@@ -1,0 +1,152 @@
+import { NextResponse } from "next/server";
+import { getAppDef, type AppKey, type AppDef } from "@/components/portal/apps";
+
+type RunReqRaw = {
+  appKey: string;
+  message: string;
+  conversationId?: string;
+  userId?: string;
+};
+
+type RunReq = {
+  appKey: AppKey;
+  message: string;
+  conversationId?: string;
+  userId?: string;
+};
+
+type WorkflowRunResponse = {
+  data?: {
+    id?: string;
+    outputs?: Record<string, unknown>;
+    status?: string;
+    error?: string;
+  };
+};
+
+type ChatMessageResponse = {
+  answer?: string;
+  conversation_id?: string;
+  message_id?: string;
+  metadata?: unknown;
+};
+
+function isAppKey(x: string): x is AppKey {
+  return ["tracey", "hr", "finance_flow", "seo_flow"].includes(x);
+}
+
+function asString(v: unknown): string {
+  return typeof v === "string" ? v : "";
+}
+
+function extractWorkflowText(outputs?: Record<string, unknown>): string {
+  if (!outputs) return "";
+  const candidates = [
+    outputs["text"],
+    outputs["answer"],
+    outputs["result"],
+    outputs["final_answer"],
+  ];
+  for (const c of candidates) {
+    const s = asString(c);
+    if (s.trim()) return s;
+  }
+  const firstString = Object.values(outputs).find((x) => typeof x === "string");
+  return typeof firstString === "string" ? firstString : "";
+}
+
+export async function POST(req: Request) {
+  try {
+    const raw = (await req.json()) as RunReqRaw;
+
+    if (!raw?.appKey || !isAppKey(raw.appKey)) {
+      return NextResponse.json(
+        { answer: "", error: `Invalid appKey: ${raw?.appKey}` },
+        { status: 400 }
+      );
+    }
+
+    const body: RunReq = {
+      appKey: raw.appKey,
+      message: String(raw.message ?? ""),
+      conversationId: raw.conversationId ? String(raw.conversationId) : "",
+      userId: raw.userId ? String(raw.userId) : "axtrace-mvp-user",
+    };
+
+    const app: AppDef = getAppDef(body.appKey);
+
+    const DIFY_BASE_URL = process.env.DIFY_BASE_URL;
+    const DIFY_API_KEY = process.env[app.envKey];
+
+    if (!DIFY_BASE_URL) {
+      return NextResponse.json(
+        { answer: "", error: "Missing DIFY_BASE_URL" },
+        { status: 500 }
+      );
+    }
+
+    if (!DIFY_API_KEY) {
+      return NextResponse.json(
+        { answer: "", error: `Missing API key for ${app.key} (${app.envKey})` },
+        { status: 500 }
+      );
+    }
+
+    // ✅ Chatflow (Workflow)
+    if (app.type === "chatflow") {
+      const resp = await fetch(`${DIFY_BASE_URL}/workflows/run`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${DIFY_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          inputs: { query: body.message },
+          response_mode: "blocking",
+          user: body.userId,
+        }),
+      });
+
+      const json = (await resp.json()) as WorkflowRunResponse;
+      const outputs = json?.data?.outputs ?? {};
+      const text = extractWorkflowText(outputs);
+
+      return NextResponse.json({
+        answer: text,
+        conversationId: "",
+        messageId: json?.data?.id || "",
+        outputs,
+        raw: json,
+      });
+    }
+
+    // ✅ Chatbot
+    const resp = await fetch(`${DIFY_BASE_URL}/chat-messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${DIFY_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        inputs: {},
+        query: body.message,
+        response_mode: "blocking",
+        conversation_id: body.conversationId || "",
+        user: body.userId,
+      }),
+    });
+
+    const json = (await resp.json()) as ChatMessageResponse;
+
+    return NextResponse.json({
+      answer: json.answer || "",
+      conversationId: json.conversation_id || "",
+      messageId: json.message_id || "",
+      usage: json.metadata || null,
+      raw: json,
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return NextResponse.json({ answer: "", error: msg }, { status: 500 });
+  }
+}
