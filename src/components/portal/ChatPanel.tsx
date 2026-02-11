@@ -6,6 +6,7 @@ import type { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { getAppDef, type AppKey } from "./apps";
 import type { ChartSpec } from "./ChartBlock";
+import { DEFAULT_WELCOME, WELCOME_BY_APP } from "./welcomeConfig";
 
 type Msg = {
   id: string;
@@ -55,16 +56,31 @@ function safeString(x: unknown): string {
   }
 }
 
-function newWelcomeMsg(appName: string): Msg[] {
+function newWelcomeMsg(appKey: AppKey, appName: string): Msg[] {
+  const cfg = { ...DEFAULT_WELCOME, ...(WELCOME_BY_APP[appKey] ?? {}) };
+
+  const title = cfg.title || appName;
+
+  const md = [
+    `### ${title}`,
+    cfg.tagline ? `> ${cfg.tagline}` : "",
+    "",
+    ...(cfg.bullets ?? []).map((b) => `- ${b}`),
+    cfg.cta ? `\n**${cfg.cta}**` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
   return [
     {
       id: `welcome-${Date.now()}`,
       role: "assistant",
-      content: `You’re chatting with **${appName}**. Ask a question to start.`,
+      content: md,
       ts: nowTime(),
     },
   ];
 }
+
 
 const markdownComponents: Components = {
   p: ({ children }) => (
@@ -181,7 +197,7 @@ export default function ChatPanel({
 }) {
   const [messagesByApp, setMessagesByApp] = useState<Record<string, Msg[]>>({});
   const messages: Msg[] = useMemo(
-    () => messagesByApp[appKey] ?? newWelcomeMsg(appName),
+    () => messagesByApp[appKey] ?? newWelcomeMsg(appKey, appName),
     [messagesByApp, appKey, appName]
   );
 
@@ -213,7 +229,7 @@ export default function ChatPanel({
 
   function setMessagesForCurrentApp(updater: (prev: Msg[]) => Msg[]) {
     setMessagesByApp((prev) => {
-      const current = prev[appKey] ?? newWelcomeMsg(appName);
+      const current = prev[appKey] ?? newWelcomeMsg(appKey, appName);
       return { ...prev, [appKey]: updater(current) };
     });
   }
