@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
-import { getAppDef, type AppKey, type AppDef } from "@/components/portal/apps";
+import { getAppDef, type AppKey } from "@/components/portal/apps";
+
+/**
+ * IMPORTANT:
+ * We define our own safe union here so we are not dependent
+ * on overly-narrow types inside AppDef.
+ */
+type DifyAppType = "chatbot" | "chatflow";
 
 type RunReqRaw = {
   appKey: string;
@@ -41,17 +48,23 @@ function asString(v: unknown): string {
 
 function extractWorkflowText(outputs?: Record<string, unknown>): string {
   if (!outputs) return "";
+
   const candidates = [
     outputs["text"],
     outputs["answer"],
     outputs["result"],
     outputs["final_answer"],
   ];
+
   for (const c of candidates) {
     const s = asString(c);
     if (s.trim()) return s;
   }
-  const firstString = Object.values(outputs).find((x) => typeof x === "string");
+
+  const firstString = Object.values(outputs).find(
+    (x) => typeof x === "string"
+  );
+
   return typeof firstString === "string" ? firstString : "";
 }
 
@@ -69,11 +82,15 @@ export async function POST(req: Request) {
     const body: RunReq = {
       appKey: raw.appKey,
       message: String(raw.message ?? ""),
-      conversationId: raw.conversationId ? String(raw.conversationId) : "",
-      userId: raw.userId ? String(raw.userId) : "axtrace-mvp-user",
+      conversationId: raw.conversationId
+        ? String(raw.conversationId)
+        : "",
+      userId: raw.userId
+        ? String(raw.userId)
+        : "axtrace-mvp-user",
     };
 
-    const app: AppDef = getAppDef(body.appKey);
+    const app = getAppDef(body.appKey);
 
     const DIFY_BASE_URL = process.env.DIFY_BASE_URL;
     const DIFY_API_KEY = process.env[app.envKey];
@@ -87,13 +104,24 @@ export async function POST(req: Request) {
 
     if (!DIFY_API_KEY) {
       return NextResponse.json(
-        { answer: "", error: `Missing API key for ${app.key} (${app.envKey})` },
+        {
+          answer: "",
+          error: `Missing API key for ${app.key} (${app.envKey})`,
+        },
         { status: 500 }
       );
     }
 
-    // ✅ Chatflow (Workflow)
-    if (app.type === "chatflow") {
+    /**
+     * SAFELY coerce app.type to union
+     * This avoids TypeScript "no overlap" narrowing issues
+     */
+    const appType = app.type as DifyAppType;
+
+    // ===============================
+    // ✅ CHATFLOW (Workflow)
+    // ===============================
+    if (appType === "chatflow") {
       const resp = await fetch(`${DIFY_BASE_URL}/workflows/run`, {
         method: "POST",
         headers: {
@@ -120,7 +148,9 @@ export async function POST(req: Request) {
       });
     }
 
-    // ✅ Chatbot
+    // ===============================
+    // ✅ CHATBOT
+    // ===============================
     const resp = await fetch(`${DIFY_BASE_URL}/chat-messages`, {
       method: "POST",
       headers: {
@@ -147,6 +177,9 @@ export async function POST(req: Request) {
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ answer: "", error: msg }, { status: 500 });
+    return NextResponse.json(
+      { answer: "", error: msg },
+      { status: 500 }
+    );
   }
 }
