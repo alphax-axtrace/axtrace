@@ -1,20 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 type ThemePref = "light" | "dark" | "system";
-type ActiveTab = "Account" | "Settings" | "Usage" | "Scheduled tasks" | "Data controls" | "Connectors";
+type ActiveTab =
+  | "Account"
+  | "Settings"
+  | "Usage"
+  | "Scheduled tasks"
+  | "Data controls"
+  | "Connectors";
 
-function getThemePref(): ThemePref {
-  const saved = localStorage.getItem("ax_theme");
-  if (saved === "light" || saved === "dark" || saved === "system") return saved;
-  return "system";
-}
-
-function setThemePref(pref: ThemePref) {
+function applyThemePref(pref: ThemePref) {
   localStorage.setItem("ax_theme", pref);
 
-  // Apply immediately
   const mode =
     pref === "light" || pref === "dark"
       ? pref
@@ -28,20 +27,24 @@ function setThemePref(pref: ThemePref) {
 export default function SettingsModal({
   open,
   onClose,
+  initialThemePref,
 }: {
   open: boolean;
   onClose: () => void;
+  initialThemePref: ThemePref;
 }) {
   const [tab, setTab] = useState<ActiveTab>("Settings");
   const [language, setLanguage] = useState("English");
-  const [themePref, setThemePrefState] = useState<ThemePref>("system");
 
-  useEffect(() => {
-    if (!open) return;
-    setThemePrefState(getThemePref());
-  }, [open]);
+  // ✅ No setState-in-effect: seed state from prop
+  const [themePref, setThemePrefState] = useState<ThemePref>(initialThemePref);
 
-  // ESC to close
+  // Keep state in sync when opening (prop changes when button opens modal)
+  if (open && themePref !== initialThemePref) {
+    setThemePrefState(initialThemePref);
+  }
+
+  // ESC to close (allowed: effect subscribes to external system)
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -64,7 +67,7 @@ export default function SettingsModal({
 
   const selectTheme = (pref: ThemePref) => {
     setThemePrefState(pref);
-    setThemePref(pref);
+    applyThemePref(pref);
   };
 
   return (

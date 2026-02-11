@@ -5,40 +5,47 @@ import { useEffect } from "react";
 type ThemePref = "light" | "dark" | "system";
 type ThemeMode = "light" | "dark";
 
+type LegacyMQL = MediaQueryList & {
+  addListener?: (listener: (this: MediaQueryList, ev: MediaQueryListEvent) => void) => void;
+  removeListener?: (listener: (this: MediaQueryList, ev: MediaQueryListEvent) => void) => void;
+};
+
 function resolveTheme(pref: ThemePref): ThemeMode {
   if (pref === "light" || pref === "dark") return pref;
-  const systemDark =
-    window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? false;
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   return systemDark ? "dark" : "light";
 }
 
 export default function ThemeBootstrap() {
   useEffect(() => {
-    const saved = (localStorage.getItem("ax_theme") as ThemePref | null) ?? "system";
+    const stored = localStorage.getItem("ax_theme");
     const pref: ThemePref =
-      saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
+      stored === "light" || stored === "dark" || stored === "system"
+        ? stored
+        : "system";
 
     const apply = (p: ThemePref) => {
-      const mode = resolveTheme(p);
-      document.documentElement.setAttribute("data-theme", mode);
+      document.documentElement.setAttribute("data-theme", resolveTheme(p));
     };
 
     apply(pref);
 
-    // Follow system changes if pref is system
-    if (pref === "system") {
-      const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
-      if (!mq) return;
+    if (pref !== "system") return;
 
-      const handler = () => apply("system");
-      // modern + fallback
-      // @ts-ignore
-      mq.addEventListener ? mq.addEventListener("change", handler) : mq.addListener(handler);
+    const mql = window.matchMedia("(prefers-color-scheme: dark)") as LegacyMQL;
 
-      return () => {
-        // @ts-ignore
-        mq.removeEventListener ? mq.removeEventListener("change", handler) : mq.removeListener(handler);
-      };
+    const handler = () => apply("system");
+
+    // Modern browsers
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", handler);
+      return () => mql.removeEventListener("change", handler);
+    }
+
+    // Legacy Safari fallback (only if present)
+    if (typeof mql.addListener === "function") {
+      mql.addListener(handler);
+      return () => mql.removeListener?.(handler);
     }
   }, []);
 
