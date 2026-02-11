@@ -1,0 +1,21 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - npm ci
+    build:
+      commands:
+        # Make selected env vars available to Next.js server/runtime
+        - env | grep -e DIFY_ >> .env.production
+        - env | grep -e ALLOWED_TENANTS >> .env.production
+        # Build Next.js
+        - npm run build
+  artifacts:
+    baseDirectory: .next
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - node_modules/**/*
+      - .next/cache/**/*
