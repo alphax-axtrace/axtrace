@@ -82,13 +82,17 @@ const markdownComponents: Components = {
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="text-blue-600 underline"
+      className="underline"
+      style={{ color: "var(--ax-accent)" }}
     >
       {children}
     </a>
   ),
   pre: ({ children }) => (
-    <pre className="mb-2 whitespace-pre overflow-x-auto rounded bg-gray-900 p-3 text-xs text-gray-100">
+    <pre
+      className="mb-2 whitespace-pre overflow-x-auto rounded p-3 text-xs"
+      style={{ background: "var(--ax-panel-2)", color: "var(--ax-text)" }}
+    >
       {children}
     </pre>
   ),
@@ -97,7 +101,10 @@ const markdownComponents: Components = {
     const isBlock = Boolean(className) || text.includes("\n");
     if (isBlock) return <code className={className}>{children}</code>;
     return (
-      <code className="rounded bg-gray-100 px-1 py-0.5 text-xs">
+      <code
+        className="rounded px-1 py-0.5 text-xs"
+        style={{ background: "var(--ax-panel-2)", color: "var(--ax-text)" }}
+      >
         {children}
       </code>
     );
@@ -289,19 +296,19 @@ export default function ChatPanel({
     // MVP: edit history only. Later: re-run from this message.
   }
 
-async function handleCopy(text: string) {
-  const ok = await copyToClipboardWithFallback(text);
+  async function handleCopy(text: string) {
+    const ok = await copyToClipboardWithFallback(text);
 
-  if (!ok) {
-    // Last-resort fallback: show text in debug panel
-    setLastDebug(`❌ Copy failed. Please copy manually:\n\n${text}`);
-    setDebugOpen(true);
-    return;
+    if (!ok) {
+      // Last-resort fallback: show text in debug panel
+      setLastDebug(`❌ Copy failed. Please copy manually:\n\n${text}`);
+      setDebugOpen(true);
+      return;
+    }
+
+    // Optional feedback (simple, no toast)
+    setLastDebug("✅ Copied to clipboard");
   }
-
-  // Optional feedback (simple, no toast)
-  setLastDebug("✅ Copied to clipboard");
-}
 
   async function sendText(userText: string) {
     if (sending) return;
@@ -354,7 +361,8 @@ async function handleCopy(text: string) {
       console.log("[AXTRACE DEBUG] /api/run response:", data);
 
       const cid =
-        (typeof data.conversationId === "string" || typeof data.conversationId === "number"
+        (typeof data.conversationId === "string" ||
+        typeof data.conversationId === "number"
           ? data.conversationId
           : undefined) ??
         (typeof data.data?.conversationId === "string" ||
@@ -368,8 +376,7 @@ async function handleCopy(text: string) {
 
       // Inspector charts
       const outputs = data.outputs ?? data.data?.outputs;
-      const chartJsonRaw =
-        typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
+      const chartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
 
       setInspectorChartJsonRaw(chartJsonRaw);
 
@@ -408,10 +415,13 @@ async function handleCopy(text: string) {
   return (
     <main className="flex h-full min-w-0 flex-col">
       {/* Header */}
-      <div className="flex h-14 items-center justify-between border-b px-4">
+      <div
+        className="flex h-14 items-center justify-between border-b px-4"
+        style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
+      >
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{appName}</div>
-          <div className="text-xs text-muted-foreground">
+          <div className="text-xs" style={{ color: "var(--ax-muted)" }}>
             App: {appKey} • {headerStatus}
           </div>
         </div>
@@ -437,9 +447,7 @@ async function handleCopy(text: string) {
                 key={m.id}
                 className={isUser ? "text-right" : "text-left"}
                 onMouseEnter={() => setHoverId(m.id)}
-                onMouseLeave={() =>
-                  setHoverId((prev) => (prev === m.id ? null : prev))
-                }
+                onMouseLeave={() => setHoverId((prev) => (prev === m.id ? null : prev))}
               >
                 <div className="inline-block max-w-[720px]">
                   {/* Actions */}
@@ -453,7 +461,11 @@ async function handleCopy(text: string) {
                   >
                     <button
                       onClick={() => handleCopy(m.content)}
-                      className="rounded border px-2 py-1 text-[11px] hover:bg-gray-100"
+                      className="rounded border px-2 py-1 text-[11px] hover:bg-[var(--ax-panel-2)]"
+                      style={{
+                        borderColor: "var(--ax-border-active)",
+                        color: "var(--ax-text)",
+                      }}
                       type="button"
                     >
                       Copy
@@ -462,7 +474,11 @@ async function handleCopy(text: string) {
                     {isUser && !m.isThinking ? (
                       <button
                         onClick={() => startEdit(m)}
-                        className="rounded border px-2 py-1 text-[11px] hover:bg-gray-100"
+                        className="rounded border px-2 py-1 text-[11px] hover:bg-[var(--ax-panel-2)]"
+                        style={{
+                          borderColor: "var(--ax-border-active)",
+                          color: "var(--ax-text)",
+                        }}
                         type="button"
                       >
                         Edit
@@ -474,8 +490,12 @@ async function handleCopy(text: string) {
                   <div
                     className={[
                       "rounded-lg border px-4 py-3 text-sm",
-                      isUser ? "bg-gray-100" : "bg-white",
+                      isUser ? "bg-[var(--ax-panel-2)]" : "bg-[var(--ax-panel)]",
                     ].join(" ")}
+                    style={{
+                      borderColor: "var(--ax-border-active)",
+                      color: "var(--ax-text)",
+                    }}
                   >
                     {isEditing ? (
                       <div className="space-y-2">
@@ -483,17 +503,27 @@ async function handleCopy(text: string) {
                           value={editingText}
                           onChange={(e) => setEditingText(e.target.value)}
                           className="w-full min-h-[88px] rounded border p-2 text-sm"
+                          style={{
+                            borderColor: "var(--ax-border-active)",
+                            background: "var(--ax-panel)",
+                            color: "var(--ax-text)",
+                          }}
                         />
                         <div className="flex gap-2 justify-end">
                           <button
-                            className="rounded border px-3 py-1 text-xs hover:bg-gray-100"
+                            className="rounded border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
+                            style={{
+                              borderColor: "var(--ax-border-active)",
+                              color: "var(--ax-text)",
+                            }}
                             onClick={cancelEdit}
                             type="button"
                           >
                             Cancel
                           </button>
                           <button
-                            className="rounded bg-black px-3 py-1 text-xs text-white"
+                            className="rounded px-3 py-1 text-xs text-white"
+                            style={{ background: "var(--ax-accent)" }}
                             onClick={saveEdit}
                             type="button"
                           >
@@ -502,10 +532,7 @@ async function handleCopy(text: string) {
                         </div>
                       </div>
                     ) : isAssistant ? (
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm]}
-                        components={markdownComponents}
-                      >
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
                         {bubbleText}
                       </ReactMarkdown>
                     ) : (
@@ -514,7 +541,7 @@ async function handleCopy(text: string) {
                   </div>
 
                   {/* Timestamp */}
-                  <div className="mt-1 text-[11px] text-muted-foreground">
+                  <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
                     {m.ts}
                   </div>
                 </div>
@@ -525,7 +552,10 @@ async function handleCopy(text: string) {
       </div>
 
       {/* Input + Quick Prompts */}
-      <div className="border-t p-3">
+      <div
+        className="border-t p-3"
+        style={{ borderColor: "var(--ax-border-active)" }}
+      >
         {quickPrompts.length > 0 ? (
           <div className="mx-auto mb-2 w-full max-w-3xl">
             <div className="flex flex-wrap gap-2">
@@ -534,7 +564,11 @@ async function handleCopy(text: string) {
                   key={p}
                   type="button"
                   onClick={() => sendText(p)}
-                  className="rounded-full border px-3 py-1 text-xs hover:bg-gray-100"
+                  className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
+                  style={{
+                    borderColor: "var(--ax-border-active)",
+                    color: "var(--ax-text)",
+                  }}
                 >
                   {p}
                 </button>
@@ -554,27 +588,34 @@ async function handleCopy(text: string) {
               }
             }}
             placeholder="Ask anything…"
-            className="h-11 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm"
+            className="h-11 flex-1 resize-none rounded-md border px-3 py-2 text-sm"
+            style={{
+              borderColor: "var(--ax-border-active)",
+              background: "var(--ax-panel)",
+              color: "var(--ax-text)",
+            }}
           />
           <button
             onClick={send}
             disabled={sending || !input.trim()}
-            className="h-11 rounded-md bg-black px-4 text-sm text-white disabled:opacity-50"
+            className="h-11 rounded-md px-4 text-sm text-white disabled:opacity-50"
+            style={{ background: "var(--ax-accent)" }}
             type="button"
           >
             Send
           </button>
         </div>
 
-        <div className="mx-auto mt-2 w-full max-w-3xl text-xs text-muted-foreground">
+        <div className="mx-auto mt-2 w-full max-w-3xl text-xs" style={{ color: "var(--ax-muted)" }}>
           Enter to send • Shift+Enter newline
         </div>
       </div>
 
       {/* Debug Console */}
-      <div className="border-t">
+      <div style={{ borderTop: "1px solid var(--ax-border-active)" }}>
         <button
           className="w-full px-4 py-2 text-left text-xs font-semibold"
+          style={{ color: "var(--ax-text)" }}
           onClick={() => setDebugOpen((v) => !v)}
           type="button"
         >
@@ -582,7 +623,10 @@ async function handleCopy(text: string) {
         </button>
 
         {debugOpen ? (
-          <pre className="max-h-64 overflow-auto bg-black p-3 text-xs text-white whitespace-pre-wrap">
+          <pre
+            className="max-h-64 overflow-auto p-3 text-xs whitespace-pre-wrap"
+            style={{ background: "var(--ax-panel-2)", color: "var(--ax-text)" }}
+          >
             {lastDebug || "No debug output yet. Send a message."}
           </pre>
         ) : null}
