@@ -14,7 +14,7 @@ function extractTenant(hostname: string) {
   // demo.axtrace.ai -> demo
   if (hostname.endsWith(".axtrace.ai")) return hostname.split(".")[0];
 
-  // axtrace.ai (no tenant) -> treat as demo (or return null)
+  // axtrace.ai (no tenant) -> treat as demo
   if (hostname === "axtrace.ai") return "demo";
 
   // localhost (no subdomain) -> demo for convenience
@@ -31,6 +31,12 @@ const allowedTenants = (process.env.ALLOWED_TENANTS || "demo,alphaxtec")
 
 export function middleware(req: NextRequest) {
   const hostname = normalizeHost(req);
+
+  // ✅ Allow Amplify preview domains (so main.<id>.amplifyapp.com works)
+  if (hostname.endsWith(".amplifyapp.com")) {
+    return NextResponse.next();
+  }
+
   const tenant = extractTenant(hostname).toLowerCase();
 
   // Block unknown tenants (works for wildcard in prod too)
