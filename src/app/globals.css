@@ -1,36 +1,51 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* ===== AxTrace Theme Tokens ===== */
+:root{
+  --ax-radius: 14px;
+  --ax-border: rgba(0,0,0,.10);
+  --ax-border-dark: rgba(255,255,255,.10);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html[data-theme="light"]{
+  --ax-bg: #f7f8fb;
+  --ax-panel: #ffffff;
+  --ax-panel-2: #f1f3f8;
+  --ax-border-active: var(--ax-border);
+
+  --ax-text: #0b1220;
+  --ax-muted: #5b6472;
+
+  --ax-accent: #2563eb;
+  --ax-success: #16a34a;
+  --ax-warn: #d97706;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+html[data-theme="dark"]{
+  --ax-bg: #0f1115;
+  --ax-panel: #151922;
+  --ax-panel-2: #10141c;
+  --ax-border-active: var(--ax-border-dark);
+
+  --ax-text: #e6e9ef;
+  --ax-muted: #9aa3b2;
+
+  --ax-accent: #3b82f6;
+  --ax-success: #22c55e;
+  --ax-warn: #f59e0b;
 }
-html,
-body {
-  height: 100%;
+
+html, body{
+  background: var(--ax-bg);
+  color: var(--ax-text);
 }
-:root {
-  --muted: 210 40% 96%;
+
+/* reusable */
+.ax-card{
+  background: var(--ax-panel);
+  border: 1px solid var(--ax-border-active);
+  border-radius: var(--ax-radius);
 }
-colors {
-  muted: "hsl(var(--muted))",
-}
+.ax-muted{ color: var(--ax-muted); }

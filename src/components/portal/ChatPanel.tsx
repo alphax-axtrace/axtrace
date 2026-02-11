@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { AppKey } from "./apps";
+import { getAppDef, type AppKey } from "./apps";
 import type { ChartSpec } from "./ChartBlock";
 
 type Msg = {
@@ -21,6 +21,7 @@ type Outputs = {
   result?: string;
   chart_json?: string;
   suggested_questions?: string;
+  [k: string]: unknown;
 };
 
 type RunResponse = {
@@ -119,10 +120,38 @@ function extractAnswer(data: RunResponse): string {
   );
 }
 
-async function copyToClipboard(text: string) {
+async function copyToClipboardWithFallback(text: string): Promise<boolean> {
+  // 1) Modern Clipboard API
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // ignore and fallback
+  }
+
+  // 2) Legacy fallback (works everywhere)
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "true");
+
+    // Prevent scrolling & visibility
+    textarea.style.position = "fixed";
+    textarea.style.top = "0";
+    textarea.style.left = "0";
+    textarea.style.opacity = "0";
+    textarea.style.pointerEvents = "none";
+
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+
+    const success = document.execCommand("copy");
+    document.body.removeChild(textarea);
+
+    return success;
   } catch {
     return false;
   }
@@ -149,13 +178,16 @@ export default function ChatPanel({
     [messagesByApp, appKey, appName]
   );
 
+  const appDef = useMemo(() => getAppDef(appKey), [appKey]);
+  const quickPrompts = appDef.prompts ?? [];
+
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
 
-  // Manus-style: show hover actions
+  // Hover actions
   const [hoverId, setHoverId] = useState<string | null>(null);
 
-  // Manus-style: edit message
+  // Edit user messages
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState<string>("");
 
@@ -163,7 +195,7 @@ export default function ChatPanel({
   const [, forceTick] = useState(0);
   const tickRef = useRef<number | null>(null);
 
-  // Debug panel (optional)
+  // Debug panel
   const [debugOpen, setDebugOpen] = useState(false);
   const [lastDebug, setLastDebug] = useState<string>("");
 
@@ -217,7 +249,7 @@ export default function ChatPanel({
     });
   }
 
-  // Start/stop the thinking timer loop if we have any thinking message
+  // Start/stop thinking timer
   useEffect(() => {
     const hasThinking = messages.some((m) => m.isThinking);
     if (hasThinking && tickRef.current == null) {
@@ -247,36 +279,38 @@ export default function ChatPanel({
 
   function saveEdit() {
     if (!editingId) return;
-    setMessagesForCurrentApp((prev) => {
-      const next = prev.map((m) =>
+    setMessagesForCurrentApp((prev) =>
+      prev.map((m) =>
         m.id === editingId ? { ...m, content: editingText, ts: nowTime() } : m
-      );
-      return next;
-    });
+      )
+    );
     setEditingId(null);
     setEditingText("");
-    // MVP behavior: we only edit text in history.
-    // Later: you can re-run from this message onward.
+    // MVP: edit history only. Later: re-run from this message.
   }
 
-  async function handleCopy(text: string) {
-    const ok = await copyToClipboard(text);
-    if (!ok) {
-      // fallback: show in debug
-      setLastDebug(`Copy failed. Text:\n\n${text}`);
-      setDebugOpen(true);
-    }
+async function handleCopy(text: string) {
+  const ok = await copyToClipboardWithFallback(text);
+
+  if (!ok) {
+    // Last-resort fallback: show text in debug panel
+    setLastDebug(`❌ Copy failed. Please copy manually:\n\n${text}`);
+    setDebugOpen(true);
+    return;
   }
 
-  async function send() {
+  // Optional feedback (simple, no toast)
+  setLastDebug("✅ Copied to clipboard");
+}
+
+  async function sendText(userText: string) {
     if (sending) return;
-    const userText = input.trim();
-    if (!userText) return;
+    const text = userText.trim();
+    if (!text) return;
 
     setInput("");
-    appendMessage("user", userText);
+    appendMessage("user", text);
 
-    // Thinking bubble with elapsed seconds
     appendMessage("assistant", "Thinking…", {
       isThinking: true,
       startedAt: Date.now(),
@@ -290,7 +324,7 @@ export default function ChatPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           appKey,
-          message: userText,
+          message: text,
           conversationId,
           userId: "axtrace-mvp-user",
         }),
@@ -323,7 +357,8 @@ export default function ChatPanel({
         (typeof data.conversationId === "string" || typeof data.conversationId === "number"
           ? data.conversationId
           : undefined) ??
-        (typeof data.data?.conversationId === "string" || typeof data.data?.conversationId === "number"
+        (typeof data.data?.conversationId === "string" ||
+        typeof data.data?.conversationId === "number"
           ? data.data.conversationId
           : undefined);
 
@@ -331,7 +366,7 @@ export default function ChatPanel({
 
       const answer = extractAnswer(data);
 
-      // Inspector: chart_json
+      // Inspector charts
       const outputs = data.outputs ?? data.data?.outputs;
       const chartJsonRaw =
         typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
@@ -342,9 +377,7 @@ export default function ChatPanel({
       if (chartJsonRaw.trim()) {
         try {
           const parsed = JSON.parse(chartJsonRaw) as { charts?: ChartSpec[] };
-          if (parsed?.charts && Array.isArray(parsed.charts)) {
-            charts = parsed.charts;
-          }
+          if (parsed?.charts && Array.isArray(parsed.charts)) charts = parsed.charts;
         } catch {
           charts = [];
         }
@@ -366,6 +399,10 @@ export default function ChatPanel({
     } finally {
       setSending(false);
     }
+  }
+
+  function send() {
+    return sendText(input);
   }
 
   return (
@@ -393,18 +430,19 @@ export default function ChatPanel({
                 ? Math.max(0, Math.floor((Date.now() - m.startedAt) / 1000))
                 : 0;
 
-            const bubbleText =
-              m.isThinking ? `Thinking… ${elapsed}s` : m.content;
+            const bubbleText = m.isThinking ? `Thinking… ${elapsed}s` : m.content;
 
             return (
               <div
                 key={m.id}
                 className={isUser ? "text-right" : "text-left"}
                 onMouseEnter={() => setHoverId(m.id)}
-                onMouseLeave={() => setHoverId((prev) => (prev === m.id ? null : prev))}
+                onMouseLeave={() =>
+                  setHoverId((prev) => (prev === m.id ? null : prev))
+                }
               >
                 <div className="inline-block max-w-[720px]">
-                  {/* Actions (Manus-style) */}
+                  {/* Actions */}
                   <div
                     className={[
                       "mb-1 flex items-center gap-2",
@@ -486,8 +524,25 @@ export default function ChatPanel({
         </div>
       </div>
 
-      {/* Input */}
+      {/* Input + Quick Prompts */}
       <div className="border-t p-3">
+        {quickPrompts.length > 0 ? (
+          <div className="mx-auto mb-2 w-full max-w-3xl">
+            <div className="flex flex-wrap gap-2">
+              {quickPrompts.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => sendText(p)}
+                  className="rounded-full border px-3 py-1 text-xs hover:bg-gray-100"
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         <div className="mx-auto flex w-full max-w-3xl gap-2">
           <textarea
             value={input}
@@ -510,6 +565,7 @@ export default function ChatPanel({
             Send
           </button>
         </div>
+
         <div className="mx-auto mt-2 w-full max-w-3xl text-xs text-muted-foreground">
           Enter to send • Shift+Enter newline
         </div>
