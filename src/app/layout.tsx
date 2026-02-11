@@ -1,6 +1,8 @@
+
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import ThemeBootstrap from "../components/portal/theme/ThemeBootstrap";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AxTrace Manus MVP",
-  description: "AxTrace branded Manus-style MVP",
+  title: "AxTrace MVP",
+  description: "AxTrace branded Frontend MVP",
 };
 
 export default function RootLayout({
@@ -25,6 +27,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+        <ThemeBootstrap />
         {children}
       </body>
     </html>

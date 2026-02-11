@@ -1,6 +1,7 @@
 "use client";
 
 import { APPS, type AppKey } from "./apps";
+import SettingsButton from "./settings/SettingsButton";
 
 export default function Sidebar({
   selectedKey,
