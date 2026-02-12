@@ -1,11 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import Sidebar from "./Sidebar";
 import ChatPanel from "./ChatPanel";
-import InspectorPanel from "./InspectorPanel";
+import InspectorPanel, { type AudienceMode } from "./InspectorPanel";
 import { APPS, type AppKey } from "./apps";
 import type { ChartSpec } from "./ChartBlock";
+
+function audienceStorageKey(appKey: AppKey) {
+  return `axtrace:audience:last:${appKey}`;
+}
 
 export default function AppShell() {
   const [selectedAppKey, setSelectedAppKey] = useState<AppKey>(APPS[0]?.key);
@@ -19,11 +23,61 @@ export default function AppShell() {
   const [inspectorCharts, setInspectorCharts] = useState<ChartSpec[]>([]);
   const [inspectorChartJsonRaw, setInspectorChartJsonRaw] = useState<string>("");
 
+  // ✅ Audience state (default = employee)
+  const [audience, setAudience] = useState<AudienceMode>("employee");
+  const [isSummarizing, setIsSummarizing] = useState(false);
+
+  // ✅ ChatPanel exposes a function we can call to re-summarise-only
+  const reSummarizeRef = useRef<((next: AudienceMode) => Promise<void>) | null>(
+    null
+  );
+
+  // ✅ Load persisted audience when switching app
+  useEffect(() => {
+    try {
+      const key = audienceStorageKey(selectedAppKey);
+      const saved = localStorage.getItem(key);
+      if (saved === "employee" || saved === "hr") {
+        setAudience(saved);
+      } else {
+        setAudience("employee");
+      }
+    } catch {
+      setAudience("employee");
+    }
+  }, [selectedAppKey]);
+
+  // ✅ Persist audience whenever it changes (per app)
+  useEffect(() => {
+    try {
+      const key = audienceStorageKey(selectedAppKey);
+      localStorage.setItem(key, audience);
+    } catch {
+      // ignore
+    }
+  }, [selectedAppKey, audience]);
+
   function onSelectApp(nextKey: AppKey) {
     setSelectedAppKey(nextKey);
     setConversationId("");
     setInspectorCharts([]);
     setInspectorChartJsonRaw("");
+    // ❌ do not reset audience here
+  }
+
+  async function onAudienceChange(next: AudienceMode) {
+    setAudience(next);
+
+    // Only run summary-only rerun for HR app
+    if (selectedApp?.key !== "hr") return;
+    if (!reSummarizeRef.current) return;
+
+    setIsSummarizing(true);
+    try {
+      await reSummarizeRef.current(next);
+    } finally {
+      setIsSummarizing(false);
+    }
   }
 
   if (!selectedApp) return null;
@@ -45,6 +99,10 @@ export default function AppShell() {
             setConversationId={setConversationId}
             setInspectorCharts={setInspectorCharts}
             setInspectorChartJsonRaw={setInspectorChartJsonRaw}
+            audience={audience}
+            setReSummarizeFn={(fn) => {
+              reSummarizeRef.current = fn;
+            }}
           />
         </div>
 
@@ -56,6 +114,9 @@ export default function AppShell() {
             conversationId={conversationId}
             charts={inspectorCharts}
             chartJsonRaw={inspectorChartJsonRaw}
+            audience={selectedApp.key === "hr" ? audience : undefined}
+            onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
+            isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
           />
         </div>
       </div>

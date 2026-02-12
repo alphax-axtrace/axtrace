@@ -11,7 +11,7 @@ export const APPS = [
     name: "HR Agent",
     type: "chatbot",
     envKey: "DIFY_APP_HR_KEY",
-    prompts: ["length of benefits period", "payment of salary", "childcare leave"],
+    prompts: ["annual leave", "public holiday", "sick leave","public holiday annual leave sick leave","How many days of sick leave if hospitalised?"],
   },
   {
     key: "finance_flow",

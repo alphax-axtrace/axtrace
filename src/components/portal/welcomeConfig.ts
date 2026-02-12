@@ -27,10 +27,10 @@ export const WELCOME_BY_APP: Partial<Record<AppKey, WelcomeConfig>> = {
   },
   hr: {
     title: "HR Agent",
-    tagline: "Policies in plain English.",
+    tagline: "Clear, section-referenced HR answers grounded in the Singapore Employment Act.",
     bullets: [
-      "Ask about HR policies, benefits, claims, and forms.",
-      "I’ll summarize first, then show details if needed.",
+      "Ask about leave entitlements, benefits, claims, and employer obligations.",
+      "I’ll provide a concise executive summary first, with section references available on request.",
     ],
   },
   finance_flow: {

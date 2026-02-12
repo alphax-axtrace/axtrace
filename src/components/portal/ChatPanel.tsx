@@ -8,6 +8,7 @@ import { getAppDef, type AppKey } from "./apps";
 import type { ChartSpec } from "./ChartBlock";
 import { DEFAULT_WELCOME, WELCOME_BY_APP } from "./welcomeConfig";
 import WelcomeHeader from "./WelcomeHeader";
+import type { AudienceMode } from "./InspectorPanel";
 
 type Msg = {
   id: string;
@@ -189,6 +190,10 @@ export default function ChatPanel({
   setConversationId,
   setInspectorCharts,
   setInspectorChartJsonRaw,
+
+  // ✅ NEW (optional, backward compatible)
+  audience = "employee",
+  setReSummarizeFn,
 }: {
   appKey: AppKey;
   appName: string;
@@ -196,6 +201,9 @@ export default function ChatPanel({
   setConversationId: (id: string) => void;
   setInspectorCharts: (charts: ChartSpec[]) => void;
   setInspectorChartJsonRaw: (raw: string) => void;
+
+  audience?: AudienceMode;
+  setReSummarizeFn?: (fn: (next: AudienceMode) => Promise<void>) => void;
 }) {
   const [messagesByApp, setMessagesByApp] = useState<Record<string, Msg[]>>({});
   const messages: Msg[] = useMemo(
@@ -314,17 +322,29 @@ export default function ChatPanel({
     // MVP: edit history only. Later: re-run from this message.
   }
 
+  // ✅ Register a summary-only rerun fn (demo-safe default)
+  useEffect(() => {
+    if (!setReSummarizeFn) return;
+
+    setReSummarizeFn(async (nextAudience: AudienceMode) => {
+      appendMessage(
+        "assistant",
+        `Audience set to ${nextAudience === "hr" ? "HR" : "Employee"}.`,
+        { ts: nowTime() }
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setReSummarizeFn]);
+
   async function handleCopy(text: string) {
     const ok = await copyToClipboardWithFallback(text);
 
     if (!ok) {
-      // Last-resort fallback: show text in debug panel
       setLastDebug(`❌ Copy failed. Please copy manually:\n\n${text}`);
       setDebugOpen(true);
       return;
     }
 
-    // Optional feedback (simple, no toast)
     setLastDebug("✅ Copied to clipboard");
   }
 
@@ -344,6 +364,12 @@ export default function ChatPanel({
     setSending(true);
 
     try {
+      // 🔍 DEBUG: verify what we are sending
+      console.log("[AXTRACE] sending", {
+        appKey,
+        audience,
+        conversationId,
+      });
       const res = await fetch("/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -352,6 +378,7 @@ export default function ChatPanel({
           message: text,
           conversationId,
           userId: "axtrace-mvp-user",
+          audience, // ✅ NEW (safe if backend ignores)
         }),
       });
 
@@ -394,7 +421,8 @@ export default function ChatPanel({
 
       // Inspector charts
       const outputs = data.outputs ?? data.data?.outputs;
-      const chartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
+      const chartJsonRaw =
+        typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
 
       setInspectorChartJsonRaw(chartJsonRaw);
 
@@ -633,7 +661,10 @@ export default function ChatPanel({
           </button>
         </div>
 
-        <div className="mx-auto mt-2 w-full max-w-3xl text-xs" style={{ color: "var(--ax-muted)" }}>
+        <div
+          className="mx-auto mt-2 w-full max-w-3xl text-xs"
+          style={{ color: "var(--ax-muted)" }}
+        >
           Enter to send • Shift+Enter newline
         </div>
       </div>
