@@ -49,3 +49,10 @@ html, body{
   border-radius: var(--ax-radius);
 }
 .ax-muted{ color: var(--ax-muted); }
+
+.ax-logo-light { display: inline-block; }
+.ax-logo-dark { display: none; }
+
+html[data-theme="dark"] .ax-logo-light { display: none; }
+html[data-theme="dark"] .ax-logo-dark { display: inline-block; }
+

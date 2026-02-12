@@ -8,7 +8,7 @@ export type WelcomeConfig = {
 };
 
 export const DEFAULT_WELCOME: WelcomeConfig = {
-  title: "AxTrace Copilot",
+  title: "AxTrace Platform",
   tagline: "“Show me what you’ve got.”",
   bullets: ["Ask a question to start."],
   cta: "Tip: Use the quick prompts below.",
@@ -16,7 +16,7 @@ export const DEFAULT_WELCOME: WelcomeConfig = {
 
 export const WELCOME_BY_APP: Partial<Record<AppKey, WelcomeConfig>> = {
   tracey: {
-    title: "TRACEY Bot",
+    title: "TRACEY Agent",
     tagline: "“Show me what you’ve got.”",
     bullets: [
       "Ask about AxTrace: traceability, evidence, sources, pricing.",
@@ -26,7 +26,7 @@ export const WELCOME_BY_APP: Partial<Record<AppKey, WelcomeConfig>> = {
     cta: "Tip: Use the quick prompts below to start faster.",
   },
   hr: {
-    title: "HR Bot",
+    title: "HR Agent",
     tagline: "Policies in plain English.",
     bullets: [
       "Ask about HR policies, benefits, claims, and forms.",
@@ -34,7 +34,7 @@ export const WELCOME_BY_APP: Partial<Record<AppKey, WelcomeConfig>> = {
     ],
   },
   finance_flow: {
-    title: "Finance Demo Bot",
+    title: "Finance Agent",
     tagline: "Numbers, explained.",
     bullets: [
       "Ask about finance workflows, reports, or KPI definitions.",
@@ -42,7 +42,7 @@ export const WELCOME_BY_APP: Partial<Record<AppKey, WelcomeConfig>> = {
     ],
   },
   seo_flow: {
-    title: "AI SEO Demo Bot",
+    title: "AI SEO Agent",
     tagline: "SEO answers with structure.",
     bullets: [
       "Generate FAQ + schema, meta title/description, and short sections.",
