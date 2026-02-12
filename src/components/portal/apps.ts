@@ -1,28 +1,28 @@
 export const APPS = [
   {
     key: "tracey",
-    name: "TRACEY Bot",
+    name: "TRACEY Agent",
     type: "chatbot",
     envKey: "DIFY_APP_TRACEY_KEY",
     prompts: ["axtrace ai traceability benefits", "what is ai traceability for axtrace", "axtrace pricing plan"],
   },
   {
     key: "hr",
-    name: "HR Bot",
+    name: "HR Agent",
     type: "chatbot",
     envKey: "DIFY_APP_HR_KEY",
-    prompts: ["hr policy", "referral program", "hr terms and conditions"],
+    prompts: ["length of benefits period", "payment of salary", "childcare leave"],
   },
   {
     key: "finance_flow",
-    name: "Finance Demo Bot",
+    name: "Finance Agent",
     type: "chatbot",
     envKey: "DIFY_APP_FINANCE_FLOW_KEY",
     prompts: ["Check AP", "Check AR"], // ✅ like your preview
   },
   {
     key: "seo_flow",
-    name: "AI SEO Demo Bot",
+    name: "AI SEO Agent",
     type: "chatbot",
     envKey: "DIFY_APP_SEO_FLOW_KEY",
     prompts: ["Generate meta title + description", "Create FAQ schema", "Rewrite for SEO"],

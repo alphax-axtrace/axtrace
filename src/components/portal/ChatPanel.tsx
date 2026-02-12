@@ -7,14 +7,17 @@ import remarkGfm from "remark-gfm";
 import { getAppDef, type AppKey } from "./apps";
 import type { ChartSpec } from "./ChartBlock";
 import { DEFAULT_WELCOME, WELCOME_BY_APP } from "./welcomeConfig";
+import WelcomeHeader from "./WelcomeHeader";
 
 type Msg = {
   id: string;
   role: "user" | "assistant";
   content: string;
-  ts: string; // HH:mm
+  ts: string;
   isThinking?: boolean;
-  startedAt?: number; // epoch ms (only for thinking)
+  startedAt?: number;
+  isWelcome?: boolean;
+  welcomeTitle?: string; // ✅ optional
 };
 
 type Outputs = {
@@ -59,17 +62,15 @@ function safeString(x: unknown): string {
 function newWelcomeMsg(appKey: AppKey, appName: string): Msg[] {
   const cfg = { ...DEFAULT_WELCOME, ...(WELCOME_BY_APP[appKey] ?? {}) };
 
-  const title = cfg.title || appName;
-
   const md = [
-    `### ${title}`,
     cfg.tagline ? `> ${cfg.tagline}` : "",
     "",
     ...(cfg.bullets ?? []).map((b) => `- ${b}`),
-    cfg.cta ? `\n**${cfg.cta}**` : "",
+    cfg.cta ? `\n**Tip:** ${cfg.cta.replace(/^Tip:\s*/i, "")}` : "",
   ]
     .filter(Boolean)
-    .join("\n");
+    .join("\n")
+    .trim();
 
   return [
     {
@@ -77,10 +78,11 @@ function newWelcomeMsg(appKey: AppKey, appName: string): Msg[] {
       role: "assistant",
       content: md,
       ts: nowTime(),
+      isWelcome: true,
+      welcomeTitle: cfg.title || appName, // ✅ store it once
     },
   ];
 }
-
 
 const markdownComponents: Components = {
   p: ({ children }) => (
@@ -548,9 +550,18 @@ export default function ChatPanel({
                         </div>
                       </div>
                     ) : isAssistant ? (
-                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-                        {bubbleText}
-                      </ReactMarkdown>
+                      <>
+                        {m.isWelcome ? (
+                          <WelcomeHeader title={m.welcomeTitle ?? appName} />
+                        ) : null}
+
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={markdownComponents}
+                        >
+                          {bubbleText}
+                        </ReactMarkdown>
+                      </>
                     ) : (
                       <span className="whitespace-pre-wrap">{bubbleText}</span>
                     )}
