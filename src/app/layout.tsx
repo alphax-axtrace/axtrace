@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AxTrace MVP",
-  description: "AxTrace branded Frontend MVP",
+  title: "AxTrace Demo",
+  description: "AI Traceability & Data Trust Platform | AX Trace Demo",
 };
 
 export default function RootLayout({

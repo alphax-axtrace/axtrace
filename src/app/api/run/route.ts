@@ -8,11 +8,16 @@ import { getAppDef, type AppKey } from "@/components/portal/apps";
  */
 type DifyAppType = "chatbot" | "chatflow";
 
+type AudienceMode = "employee" | "hr";
+
 type RunReqRaw = {
   appKey: string;
   message: string;
   conversationId?: string;
   userId?: string;
+
+  // ✅ NEW (optional, backward compatible)
+  audience?: AudienceMode;
 };
 
 type RunReq = {
@@ -20,6 +25,9 @@ type RunReq = {
   message: string;
   conversationId?: string;
   userId?: string;
+
+  // ✅ NEW
+  audience?: AudienceMode;
 };
 
 type WorkflowRunResponse = {
@@ -42,6 +50,10 @@ function isAppKey(x: string): x is AppKey {
   return ["tracey", "hr", "finance_flow", "seo_flow"].includes(x);
 }
 
+function isAudience(x: unknown): x is AudienceMode {
+  return x === "employee" || x === "hr";
+}
+
 function asString(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
@@ -61,10 +73,7 @@ function extractWorkflowText(outputs?: Record<string, unknown>): string {
     if (s.trim()) return s;
   }
 
-  const firstString = Object.values(outputs).find(
-    (x) => typeof x === "string"
-  );
-
+  const firstString = Object.values(outputs).find((x) => typeof x === "string");
   return typeof firstString === "string" ? firstString : "";
 }
 
@@ -82,15 +91,18 @@ export async function POST(req: Request) {
     const body: RunReq = {
       appKey: raw.appKey,
       message: String(raw.message ?? ""),
-      conversationId: raw.conversationId
-        ? String(raw.conversationId)
-        : "",
-      userId: raw.userId
-        ? String(raw.userId)
-        : "axtrace-mvp-user",
+      conversationId: raw.conversationId ? String(raw.conversationId) : "",
+      userId: raw.userId ? String(raw.userId) : "axtrace-mvp-user",
+      audience: isAudience(raw.audience) ? raw.audience : undefined, // ✅ safe
     };
 
     const app = getAppDef(body.appKey);
+console.log("[/api/run] app", {
+  key: app.key,
+  type: app.type,
+  envKey: app.envKey,
+  audience: body.audience,
+});
 
     const DIFY_BASE_URL = process.env.DIFY_BASE_URL;
     const DIFY_API_KEY = process.env[app.envKey];
@@ -104,10 +116,7 @@ export async function POST(req: Request) {
 
     if (!DIFY_API_KEY) {
       return NextResponse.json(
-        {
-          answer: "",
-          error: `Missing API key for ${app.key} (${app.envKey})`,
-        },
+        { answer: "", error: `Missing API key for ${app.key} (${app.envKey})` },
         { status: 500 }
       );
     }
@@ -129,7 +138,11 @@ export async function POST(req: Request) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          inputs: { query: body.message },
+          inputs: {
+            query: body.message,
+            // ✅ NEW: pass audience if provided
+            ...(body.audience ? { audience: body.audience } : {}),
+          },
           response_mode: "blocking",
           user: body.userId,
         }),
@@ -158,7 +171,8 @@ export async function POST(req: Request) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        inputs: {},
+        // ✅ NEW: safe optional inputs (Dify ignores unknown fields if not used)
+        inputs: body.audience ? { audience: body.audience } : {},
         query: body.message,
         response_mode: "blocking",
         conversation_id: body.conversationId || "",
@@ -177,9 +191,6 @@ export async function POST(req: Request) {
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json(
-      { answer: "", error: msg },
-      { status: 500 }
-    );
+    return NextResponse.json({ answer: "", error: msg }, { status: 500 });
   }
 }
