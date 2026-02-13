@@ -118,7 +118,9 @@ function extractAnswer(data: RunResponse): string {
     (typeof data.outputs?.text === "string" ? data.outputs.text : "") ||
     (typeof data.outputs?.result === "string" ? data.outputs.result : "") ||
     (typeof data.data?.outputs?.text === "string" ? data.data.outputs.text : "") ||
-    (typeof data.data?.outputs?.result === "string" ? data.data.outputs.result : "") ||
+    (typeof data.data?.outputs?.result === "string"
+      ? data.data.outputs.result
+      : "") ||
     (typeof data.message === "string" ? data.message : "") ||
     (typeof data.data?.message === "string" ? data.data.message : "") ||
     ""
@@ -149,11 +151,20 @@ export default function ChatPanel({
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
 
+  // ✅ Scroll container + anchor
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  // ✅ ChatGPT behavior: only auto-scroll if user is near bottom
+  const autoStickRef = useRef(true);
+
+  // Used to decide smooth vs instant scroll for "send" actions
+  const lastSendAtRef = useRef<number>(0);
+
   // Thinking timer tick (optional)
   const tickRef = useRef<number | null>(null);
   const [, forceTick] = useState(0);
 
-  // ✅ Quick prompts restored
   const appDef = useMemo(() => getAppDef(appKey), [appKey]);
   const quickPrompts = appDef.prompts ?? [];
 
@@ -186,6 +197,38 @@ export default function ChatPanel({
     if (!hydrated) return [];
     return messagesByApp[appKey] ?? [];
   }, [messagesByApp, appKey, hydrated]);
+
+  // ✅ Track whether user is near bottom based on scroll position
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+
+    const NEAR_PX = 120;
+
+    const onScroll = () => {
+      const distanceToBottom =
+        el.scrollHeight - (el.scrollTop + el.clientHeight);
+      autoStickRef.current = distanceToBottom <= NEAR_PX;
+    };
+
+    // Initialize once
+    onScroll();
+
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // ✅ Auto-scroll only if user is near bottom (ChatGPT-like)
+  useEffect(() => {
+    if (!bottomRef.current) return;
+    if (!autoStickRef.current) return;
+
+    const justSent = Date.now() - lastSendAtRef.current < 1200;
+    bottomRef.current.scrollIntoView({
+      behavior: justSent ? "smooth" : "auto",
+      block: "end",
+    });
+  }, [messages]);
 
   const headerStatus = useMemo(() => {
     if (sending) return "Thinking…";
@@ -228,6 +271,10 @@ export default function ChatPanel({
     const text = textRaw.trim();
     if (!text) return;
 
+    // ✅ When user sends (or clicks prompt), we force "stick to bottom"
+    autoStickRef.current = true;
+    lastSendAtRef.current = Date.now();
+
     setInput("");
     appendMessage("user", text);
     appendMessage("assistant", "Thinking…", { isThinking: true, startedAt: Date.now() });
@@ -248,19 +295,20 @@ export default function ChatPanel({
 
       const data = (await res.json()) as RunResponse;
 
-      // conversation id
       const cid =
         (typeof data.conversationId === "string" || typeof data.conversationId === "number"
           ? data.conversationId
           : undefined) ??
-        (typeof data.data?.conversationId === "string" || typeof data.data?.conversationId === "number"
+        (typeof data.data?.conversationId === "string" ||
+        typeof data.data?.conversationId === "number"
           ? data.data.conversationId
           : undefined);
       if (cid != null) setConversationId(String(cid));
 
-      // inspector charts
       const outputs = data.outputs ?? data.data?.outputs;
-      const chartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
+      const chartJsonRaw =
+        typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
+
       setInspectorChartJsonRaw(chartJsonRaw);
 
       let charts: ChartSpec[] = [];
@@ -304,7 +352,6 @@ export default function ChatPanel({
     };
   }, [messages]);
 
-  // Backward compatible hook
   useEffect(() => {
     if (!setReSummarizeFn) return;
     setReSummarizeFn(async () => Promise.resolve());
@@ -312,7 +359,7 @@ export default function ChatPanel({
 
   return (
     <main className="flex h-full min-w-0 flex-col">
-      {/* ✅ Header (desktop only) */}
+      {/* Header (desktop only) */}
       <div
         className="hidden md:flex h-14 items-center justify-between border-b px-4"
         style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
@@ -326,7 +373,7 @@ export default function ChatPanel({
       </div>
 
       {/* Messages */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-4">
+      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto p-4">
         <div className="mx-auto w-full max-w-3xl space-y-3">
           {messages.map((m) => (
             <div
@@ -358,6 +405,9 @@ export default function ChatPanel({
               </div>
             </div>
           ))}
+
+          {/* Scroll anchor */}
+          <div ref={bottomRef} />
         </div>
       </div>
 
@@ -366,7 +416,6 @@ export default function ChatPanel({
         className="border-t p-3"
         style={{ borderColor: "var(--ax-border-active)" }}
       >
-        {/* ✅ Quick prompts restored */}
         {quickPrompts.length > 0 ? (
           <div className="mx-auto mb-2 w-full max-w-3xl">
             <div className="flex flex-wrap gap-2">
@@ -425,7 +474,10 @@ export default function ChatPanel({
           </button>
         </div>
 
-        <div className="mx-auto mt-2 w-full max-w-3xl text-xs" style={{ color: "var(--ax-muted)" }}>
+        <div
+          className="mx-auto mt-2 w-full max-w-3xl text-xs"
+          style={{ color: "var(--ax-muted)" }}
+        >
           Enter to send • Shift+Enter newline
         </div>
       </div>
