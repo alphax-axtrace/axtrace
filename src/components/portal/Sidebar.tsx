@@ -1,158 +1,155 @@
 "use client";
 
 import Image from "next/image";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useMemo } from "react";
+import {
+  Bot,
+  BriefcaseBusiness,
+  BadgeDollarSign,
+  Sparkles,
+  Search,
+  PlusSquare,
+} from "lucide-react";
+
 import { APPS, type AppKey } from "./apps";
 import SettingsButton from "./settings/SettingsButton";
 
-export default function Sidebar({
-  selectedKey,
-  onSelect,
-  collapsed = false,
-  onToggleCollapsed,
-  onAfterSelect, // ✅ NEW (optional)
-}: {
+type Props = {
   selectedKey: AppKey;
   onSelect: (nextKey: AppKey) => void;
   collapsed?: boolean;
-  onToggleCollapsed?: () => void;
-  onAfterSelect?: () => void; // ✅ NEW
-}) {
-  const handleSelect = (nextKey: AppKey) => {
-    onSelect(nextKey);
-    onAfterSelect?.(); // ✅ close drawer if provided
-  };
+};
+
+function cx(...xs: Array<string | false | undefined | null>) {
+  return xs.filter(Boolean).join(" ");
+}
+
+function iconFor(key: AppKey) {
+  switch (key) {
+    case "tracey":
+      return Bot;
+    case "hr":
+      return BriefcaseBusiness;
+    case "finance_flow":
+      return BadgeDollarSign;
+    case "seo_flow":
+      return Sparkles;
+    default:
+      return Bot;
+  }
+}
+
+export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
+  const apps = useMemo(() => APPS, []);
+  const isCollapsed = Boolean(collapsed);
 
   return (
-    <div className="h-full p-3 flex flex-col" style={{ color: "var(--ax-text)" }}>
-      {/* Top: brand + collapse */}
-      <div className="mb-3 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={() => handleSelect(selectedKey)}
-          className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-[var(--ax-panel-2)]"
-          title="AxTrace"
-          aria-label="AxTrace"
-        >
-          <Image
-            src="/axtrace-logo-white.svg"
-            alt="AxTrace Logo"
-            width={22}
-            height={22}
-            className="ax-logo-light"
-            priority
-          />
-          <Image
-            src="/axtrace-logo-black.svg"
-            alt="AxTrace Logo"
-            width={22}
-            height={22}
-            className="ax-logo-dark"
-            priority
-          />
-
-          {!collapsed ? <span className="text-sm font-semibold">AxTrace</span> : null}
-        </button>
-
-        {onToggleCollapsed ? (
-          <button
-            type="button"
-            onClick={onToggleCollapsed}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border hover:bg-[var(--ax-panel-2)] transition"
-            style={{ borderColor: "var(--ax-border-active)" }}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={collapsed ? "Expand" : "Collapse"}
-          >
-            {collapsed ? (
-              <PanelLeftOpen size={18} style={{ color: "var(--ax-muted)" }} />
-            ) : (
-              <PanelLeftClose size={18} style={{ color: "var(--ax-muted)" }} />
-            )}
-          </button>
-        ) : null}
-      </div>
-
-      {/* Main content */}
-      {/* ✅ CHANGE: overflow-hidden -> overflow-y-auto */}
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        {!collapsed ? (
-          <>
-            <div className="mb-2 text-xs font-semibold text-muted-foreground">Apps</div>
-
-            <div className="space-y-1">
-              {APPS.map((a) => {
-                const active = a.key === selectedKey;
-
-                return (
-                  <button
-                    key={a.key}
-                    onClick={() => handleSelect(a.key)} // ✅ use handleSelect
-                    className={[
-                      "group relative w-full rounded-md px-3 py-2 text-left text-sm",
-                      "transition-colors duration-150 cursor-pointer",
-                      active ? "font-semibold" : "",
-                      active ? "bg-[var(--ax-panel-2)]" : "hover:bg-[var(--ax-panel-2)]/60",
-                    ].join(" ")}
-                    type="button"
-                  >
-                    {active ? (
-                      <span className="absolute left-0 top-0 h-full w-[3px] rounded-r bg-[var(--ax-accent)]" />
-                    ) : null}
-
-                    <span className="relative z-10">{a.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-6 mb-2 text-xs font-semibold text-muted-foreground">
-              Conversations (MVP)
-            </div>
-            <div className="rounded-md border border-[var(--ax-border-active)] p-3 text-xs text-muted-foreground">
-              MVP: 1 thread per app. Add multi-chat list later.
-            </div>
-          </>
-        ) : (
-          <div className="mt-1 flex flex-col items-center gap-2">
-            {APPS.map((a) => {
-              const active = a.key === selectedKey;
-              const letter = (a.name?.[0] ?? "A").toUpperCase();
-
-              return (
-                <button
-                  key={a.key}
-                  type="button"
-                  onClick={() => handleSelect(a.key)} // ✅ use handleSelect
-                  className="relative flex h-10 w-10 items-center justify-center rounded-xl border hover:bg-[var(--ax-panel-2)]"
-                  style={{
-                    borderColor: "var(--ax-border-active)",
-                    background: active ? "var(--ax-panel-2)" : "transparent",
-                  }}
-                  aria-label={a.name}
-                  title={a.name}
-                >
-                  {active ? (
-                    <span
-                      className="absolute left-0 top-0 h-full w-[3px] rounded-r"
-                      style={{ background: "var(--ax-accent)" }}
-                    />
-                  ) : null}
-                  <span className="text-sm font-semibold" style={{ color: "var(--ax-text)" }}>
-                    {letter}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+    <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[var(--ax-text)]">
+      {/* ===== Top brand ===== */}
+      <div
+        className={cx(
+          "shrink-0 border-b",
+          isCollapsed ? "px-2 py-3" : "px-4 py-3"
         )}
-      </div>
+        style={{ borderColor: "var(--ax-border-active)" }}
+      >
+        <div className={cx("flex items-center gap-2", isCollapsed && "justify-center")}>
+          <div className="relative h-8 w-8 shrink-0">
+            <Image
+              src="/axtrace-logo-white.svg"
+              alt="AxTrace"
+              fill
+              className="object-contain ax-logo-light"
+              priority
+            />
+            <Image
+              src="/axtrace-logo-black.svg"
+              alt="AxTrace"
+              fill
+              className="object-contain ax-logo-dark"
+              priority
+            />
+          </div>
 
-      {/* Bottom settings */}
-      <div className="mt-4 pt-3 border-t border-[var(--ax-border-active)]">
-        <div className={collapsed ? "flex justify-center" : ""}>
-          <SettingsButton />
+          {!isCollapsed && (
+            <div className="min-w-0">
+              <div className="text-sm font-semibold leading-tight truncate">
+                AxTrace
+              </div>
+              <div className="text-[11px] ax-muted truncate">Apps</div>
+            </div>
+          )}
         </div>
       </div>
-    </div>
+
+      {/* ===== Optional GPT-like actions (icon rail only) ===== */}
+      {isCollapsed ? (
+        <div className="shrink-0 px-2 pt-2">
+          <button
+            type="button"
+            className="w-full h-10 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5"
+            aria-label="New chat"
+            title="New chat"
+          >
+            <PlusSquare size={18} className="opacity-80" />
+          </button>
+
+          <button
+            type="button"
+            className="w-full h-10 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5"
+            aria-label="Search"
+            title="Search"
+          >
+            <Search size={18} className="opacity-80" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* ===== Apps list ===== */}
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className={cx("py-2", isCollapsed ? "px-2" : "px-3")}>
+          {apps.map((app) => {
+            const Icon = iconFor(app.key);
+            const active = app.key === selectedKey;
+
+            return (
+              <button
+                key={app.key}
+                type="button"
+                onClick={() => onSelect(app.key)}
+                className={cx(
+                  "w-full rounded-xl transition-colors",
+                  isCollapsed
+                    ? "h-10 flex items-center justify-center"
+                    : "px-3 py-2 flex items-center gap-3",
+                  active
+                    ? "bg-black/5 dark:bg-white/10"
+                    : "hover:bg-black/5 dark:hover:bg-white/5"
+                )}
+                title={isCollapsed ? app.name : undefined}
+              >
+                <Icon size={18} className={cx(active ? "opacity-100" : "opacity-80")} />
+                {!isCollapsed && (
+                  <div className="min-w-0 text-left">
+                    <div className="text-sm font-medium truncate">{app.name}</div>
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ===== Bottom pinned settings ===== */}
+      <div
+        className={cx("shrink-0 border-t", isCollapsed ? "p-2" : "p-3")}
+        style={{ borderColor: "var(--ax-border-active)" }}
+      >
+        <div className={cx("flex items-center", isCollapsed ? "justify-center" : "justify-between")}>
+          <SettingsButton collapsed={isCollapsed} />
+          {!isCollapsed && <div className="text-[11px] ax-muted">MVP</div>}
+        </div>
+      </div>
+    </aside>
   );
 }

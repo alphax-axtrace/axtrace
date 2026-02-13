@@ -5,13 +5,24 @@ import SettingsModal from "./SettingsModal";
 
 type ThemePref = "light" | "dark" | "system";
 
+type Props = {
+  collapsed?: boolean;
+  className?: string;
+};
+
 function readThemePref(): ThemePref {
-  const saved = localStorage.getItem("ax_theme");
-  if (saved === "light" || saved === "dark" || saved === "system") return saved;
+  try {
+    const saved = localStorage.getItem("ax_theme");
+    if (saved === "light" || saved === "dark" || saved === "system") return saved;
+  } catch {
+    // ignore (e.g., iOS private mode / blocked storage)
+  }
   return "system";
 }
 
-export default function SettingsButton() {
+export default function SettingsButton({ collapsed, className }: Props) {
+  const isCollapsed = Boolean(collapsed);
+
   const [open, setOpen] = useState(false);
   const [initialThemePref, setInitialThemePref] = useState<ThemePref>("system");
 
@@ -22,13 +33,15 @@ export default function SettingsButton() {
 
   return (
     <>
-      <div className="relative group overflow-visible">
+      <div className={["relative group overflow-visible", className ?? ""].join(" ")}>
         <button
           onClick={openSettings}
           type="button"
           aria-label="Open settings"
+          title="Settings"
           className={[
-            "flex h-9 w-9 items-center justify-center rounded-lg",
+            "flex items-center justify-center",
+            isCollapsed ? "h-10 w-10 rounded-xl" : "h-9 w-9 rounded-lg",
             "border border-[var(--ax-border-active)]",
             "bg-[var(--ax-panel)]",
             "hover:bg-[var(--ax-panel-2)] transition",
@@ -52,18 +65,20 @@ export default function SettingsButton() {
           </svg>
         </button>
 
-        {/* Hover label ABOVE icon */}
-        <div
-          className={[
-            "pointer-events-none absolute left-1/2 bottom-full -translate-x-1/2 mb-2 z-[9999]",
-            "opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all",
-            "rounded-md border border-[var(--ax-border-active)]",
-            "bg-[var(--ax-panel)] px-2 py-1 text-xs font-medium shadow-lg",
-          ].join(" ")}
-          style={{ color: "var(--ax-text)" }}
-        >
-          Settings
-        </div>
+        {/* Hover label ABOVE icon (only when expanded) */}
+        {!isCollapsed ? (
+          <div
+            className={[
+              "pointer-events-none absolute left-1/2 bottom-full -translate-x-1/2 mb-2 z-[9999]",
+              "opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all",
+              "rounded-md border border-[var(--ax-border-active)]",
+              "bg-[var(--ax-panel)] px-2 py-1 text-xs font-medium shadow-lg",
+            ].join(" ")}
+            style={{ color: "var(--ax-text)" }}
+          >
+            Settings
+          </div>
+        ) : null}
       </div>
 
       <SettingsModal
