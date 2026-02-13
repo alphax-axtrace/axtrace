@@ -68,9 +68,15 @@ function buildWelcome(appKey: AppKey, appName: string) {
 }
 
 const markdownComponents: Components = {
-  p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
-  ul: ({ children }) => <ul className="mb-2 list-disc pl-5 space-y-1">{children}</ul>,
-  ol: ({ children }) => <ol className="mb-2 list-decimal pl-5 space-y-1">{children}</ol>,
+  p: ({ children }) => (
+    <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>
+  ),
+  ul: ({ children }) => (
+    <ul className="mb-2 list-disc pl-5 space-y-1">{children}</ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="mb-2 list-decimal pl-5 space-y-1">{children}</ol>
+  ),
   li: ({ children }) => <li>{children}</li>,
   a: ({ href, children }) => (
     <a
@@ -112,19 +118,24 @@ function extractAnswer(data: RunResponse): string {
     (typeof data.data?.answer === "string" ? data.data.answer : "") ||
     (typeof data.outputs?.text === "string" ? data.outputs.text : "") ||
     (typeof data.outputs?.result === "string" ? data.outputs.result : "") ||
-    (typeof data.data?.outputs?.text === "string" ? data.data.outputs.text : "") ||
-    (typeof data.data?.outputs?.result === "string" ? data.data.outputs.result : "") ||
+    (typeof data.data?.outputs?.text === "string"
+      ? data.data.outputs.text
+      : "") ||
+    (typeof data.data?.outputs?.result === "string"
+      ? data.data.outputs.result
+      : "") ||
     (typeof data.message === "string" ? data.message : "") ||
     (typeof data.data?.message === "string" ? data.data.message : "") ||
     ""
   );
 }
 
-/** crypto.randomUUID not supported on some Safari/iOS */
 function makeId(): string {
   try {
     const c = globalThis.crypto as Crypto | undefined;
-    if (c && "randomUUID" in c && typeof c.randomUUID === "function") return c.randomUUID();
+    if (c && "randomUUID" in c && typeof c.randomUUID === "function") {
+      return c.randomUUID();
+    }
   } catch {
     // ignore
   }
@@ -160,8 +171,7 @@ export default function ChatPanel({
   setReSummarizeFn?: (fn: (next: AudienceMode) => Promise<void>) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const railRef = useRef<HTMLDivElement | null>(null); // max-w-3xl rail (for alignment)
-  const composerRef = useRef<HTMLDivElement | null>(null); // input area (for bottom offset)
+  const composerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [messagesByApp, setMessagesByApp] = useState<Record<string, Msg[]>>({});
@@ -178,9 +188,8 @@ export default function ChatPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
-  // FAB position (aligned to chat rail)
-  const [fabRight, setFabRight] = useState<number>(16);
-  const [fabBottom, setFabBottom] = useState<number>(96);
+  // Jump-to-latest bottom offset (always relative to composer height)
+  const [jumpBottom, setJumpBottom] = useState<number>(96);
 
   const appDef = useMemo(() => getAppDef(appKey), [appKey]);
   const quickPrompts = appDef.prompts ?? [];
@@ -219,7 +228,7 @@ export default function ChatPanel({
     });
   }
 
-  // Scroll listener (ChatGPT behavior)
+  // Scroll listener
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -242,7 +251,7 @@ export default function ChatPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appKey]);
 
-  // Auto-scroll only if user already near bottom
+  // Auto-scroll only if already near bottom
   useEffect(() => {
     if (!ui.nearBottom) return;
     const el = scrollRef.current;
@@ -251,7 +260,7 @@ export default function ChatPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length, ui.nearBottom, appKey]);
 
-  // Count unread when assistant appends and user is not near bottom
+  // Unread counter when assistant appends
   useEffect(() => {
     const last = messages[messages.length - 1];
     if (!last) return;
@@ -280,7 +289,10 @@ export default function ChatPanel({
   useEffect(() => {
     const hasThinking = Boolean(thinkingMsg);
     if (hasThinking && tickTimerRef.current == null) {
-      tickTimerRef.current = window.setInterval(() => setTick((x) => x + 1), 1000);
+      tickTimerRef.current = window.setInterval(
+        () => setTick((x) => x + 1),
+        1000
+      );
     }
     if (!hasThinking && tickTimerRef.current != null) {
       window.clearInterval(tickTimerRef.current);
@@ -314,7 +326,12 @@ export default function ChatPanel({
         lastAppendedAssistantIdRef.current = id;
         return [
           ...prev,
-          { id, role: "assistant", content: trimmed || "No answer returned.", ts: nowTime() },
+          {
+            id,
+            role: "assistant",
+            content: trimmed || "No answer returned.",
+            ts: nowTime(),
+          },
         ];
       }
       const idx = prev.length - 1 - revIdx;
@@ -380,7 +397,6 @@ export default function ChatPanel({
       ];
     });
 
-    // If quick prompt click: force focus to the new "Thinking"
     if (opts?.forceFocus) {
       requestAnimationFrame(() => scrollToBottomSmooth());
       setUiForCurrentApp((_s) => ({ nearBottom: true, unread: 0 }));
@@ -410,17 +426,20 @@ export default function ChatPanel({
       const data = (await res.json()) as RunResponse;
 
       const cid =
-        (typeof data.conversationId === "string" || typeof data.conversationId === "number"
+        (typeof data.conversationId === "string" ||
+        typeof data.conversationId === "number"
           ? data.conversationId
           : undefined) ??
-        (typeof data.data?.conversationId === "string" || typeof data.data?.conversationId === "number"
+        (typeof data.data?.conversationId === "string" ||
+        typeof data.data?.conversationId === "number"
           ? data.data.conversationId
           : undefined);
 
       if (cid != null) setConversationId(String(cid));
 
       const outputs = data.outputs ?? data.data?.outputs;
-      const chartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
+      const chartJsonRaw =
+        typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
       setInspectorChartJsonRaw(chartJsonRaw);
 
       let charts: ChartSpec[] = [];
@@ -462,28 +481,16 @@ export default function ChatPanel({
     autoGrow(inputRef.current);
   }, [input]);
 
-  // ✅ Align Jump-to-latest to the message rail (desktop + mobile)
+  // Compute Jump-to-latest bottom offset from composer height (this keeps it above quick prompts + input)
   useEffect(() => {
     let raf = 0;
 
     const compute = () => {
-      const rail = railRef.current;
-      if (!rail) return;
-
-      const vw = window.innerWidth;
-
-      // ✅ Desktop only: compute right gutter to align with rail
-      if (vw >= 768) {
-        const railRect = rail.getBoundingClientRect();
-        const gutter = Math.max(12, Math.round(vw - railRect.right + 12));
-        if (gutter !== fabRight) setFabRight(gutter);
-      }
-
-      // ✅ Always: compute bottom based on composer height
       const composer = composerRef.current;
-      const composerH = composer ? Math.round(composer.getBoundingClientRect().height) : 88;
-      const nextBottom = composerH + 16;
-      if (nextBottom !== fabBottom) setFabBottom(nextBottom);
+      const composerH = composer
+        ? Math.round(composer.getBoundingClientRect().height)
+        : 88;
+      setJumpBottom(composerH + 16);
     };
 
     const schedule = () => {
@@ -496,15 +503,12 @@ export default function ChatPanel({
     window.addEventListener("resize", schedule, { passive: true });
     window.addEventListener("orientationchange", schedule, { passive: true });
 
-    // iOS: visualViewport changes when keyboard opens
     const vv = window.visualViewport;
     if (vv) vv.addEventListener("resize", schedule, { passive: true });
 
-    // Observe rail/composer size changes
     let ro: ResizeObserver | null = null;
     if ("ResizeObserver" in window) {
       ro = new ResizeObserver(() => schedule());
-      if (railRef.current) ro.observe(railRef.current);
       if (composerRef.current) ro.observe(composerRef.current);
     }
 
@@ -515,7 +519,6 @@ export default function ChatPanel({
       if (ro) ro.disconnect();
       window.cancelAnimationFrame(raf);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appKey, messages.length]);
 
   const thinkingLine = (
@@ -535,7 +538,10 @@ export default function ChatPanel({
       {/* Header (Desktop only) */}
       <div
         className="hidden md:flex h-14 items-center justify-between border-b px-4"
-        style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
+        style={{
+          borderColor: "var(--ax-border-active)",
+          color: "var(--ax-text)",
+        }}
       >
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{appName}</div>
@@ -555,11 +561,13 @@ export default function ChatPanel({
           overscrollBehavior: "contain",
         }}
       >
-        <div ref={railRef} className="mx-auto w-full max-w-3xl">
+        <div className="mx-auto w-full max-w-3xl">
           {messages.map((m, i) => {
             const isUser = m.role === "user";
             const prev = messages[i - 1];
-            const grouped = Boolean(prev && prev.role === m.role && !m.isWelcome);
+            const grouped = Boolean(
+              prev && prev.role === m.role && !m.isWelcome
+            );
 
             const fadeIn =
               !isUser &&
@@ -573,18 +581,23 @@ export default function ChatPanel({
             return (
               <div
                 key={m.id}
-                className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(" ")}
+                className={[
+                  isUser ? "text-right" : "text-left",
+                  grouped ? "mt-1" : "mt-4",
+                ].join(" ")}
               >
                 <div className="inline-block max-w-[92vw] md:max-w-[720px]">
                   <div
-                    className={["relative rounded-2xl border px-4 py-3 text-sm", fadeIn].join(" ")}
+                    className={[
+                      "relative rounded-2xl border px-4 py-3 text-sm",
+                      fadeIn,
+                    ].join(" ")}
                     style={{
                       borderColor: "var(--ax-border-active)",
                       background: bubbleBg,
                       color: "var(--ax-text)",
                     }}
                   >
-                    {/* Copy button (assistant only, not thinking/welcome) */}
                     {!isUser && !m.isThinking && !m.isWelcome ? (
                       <button
                         type="button"
@@ -593,22 +606,34 @@ export default function ChatPanel({
                         aria-label="Copy message"
                         title="Copy"
                       >
-                        {copiedId === m.id ? <Check size={16} /> : <Copy size={16} />}
+                        {copiedId === m.id ? (
+                          <Check size={16} />
+                        ) : (
+                          <Copy size={16} />
+                        )}
                       </button>
                     ) : null}
 
-                    {m.isWelcome ? <WelcomeHeader title={m.welcomeTitle ?? appName} /> : null}
+                    {m.isWelcome ? (
+                      <WelcomeHeader title={m.welcomeTitle ?? appName} />
+                    ) : null}
 
                     {m.isThinking ? (
                       thinkingLine
                     ) : (
-                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        components={markdownComponents}
+                      >
                         {m.content}
                       </ReactMarkdown>
                     )}
                   </div>
 
-                  <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                  <div
+                    className="mt-1 text-[11px]"
+                    style={{ color: "var(--ax-muted)" }}
+                  >
                     {m.ts}
                   </div>
                 </div>
@@ -618,7 +643,7 @@ export default function ChatPanel({
         </div>
       </div>
 
-      {/* Jump to latest */}
+      {/* ✅ Jump to latest (ALWAYS centered in the chat column) */}
       {!ui.nearBottom ? (
         <button
           type="button"
@@ -626,20 +651,9 @@ export default function ChatPanel({
             scrollToBottomSmooth();
             setUiForCurrentApp((_s) => ({ nearBottom: true, unread: 0 }));
           }}
-          className="fixed z-50"
+          className="absolute z-50 left-1/2 -translate-x-1/2"
           style={{
-            // ✅ Mobile: centered
-            left: typeof window !== "undefined" && window.innerWidth < 768 ? "50%" : undefined,
-            transform:
-              typeof window !== "undefined" && window.innerWidth < 768
-                ? "translateX(-50%)"
-                : undefined,
-
-            // ✅ Desktop: rail-aligned (right gutter)
-            right: typeof window !== "undefined" && window.innerWidth < 768 ? undefined : `${fabRight}px`,
-
-            // ✅ Always: above composer + safe area
-            bottom: `calc(env(safe-area-inset-bottom, 0px) + ${fabBottom}px)`,
+            bottom: `calc(env(safe-area-inset-bottom, 0px) + ${jumpBottom}px)`,
           }}
         >
           <div
@@ -727,7 +741,10 @@ export default function ChatPanel({
           </button>
         </div>
 
-        <div className="mx-auto mt-2 w-full max-w-3xl text-xs" style={{ color: "var(--ax-muted)" }}>
+        <div
+          className="mx-auto mt-2 w-full max-w-3xl text-xs"
+          style={{ color: "var(--ax-muted)" }}
+        >
           Enter to send • Shift+Enter newline
         </div>
       </div>
@@ -743,6 +760,7 @@ export default function ChatPanel({
             transform: translateY(0);
           }
         }
+
         .ax-dot {
           width: 4px;
           height: 4px;
