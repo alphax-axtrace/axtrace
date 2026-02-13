@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Copy, Check } from "lucide-react";
+
 import { getAppDef, type AppKey } from "./apps";
 import type { ChartSpec } from "./ChartBlock";
 import { DEFAULT_WELCOME, WELCOME_BY_APP } from "./welcomeConfig";
@@ -52,7 +54,6 @@ function nowTime(): string {
 
 function buildWelcome(appKey: AppKey, appName: string) {
   const cfg = { ...DEFAULT_WELCOME, ...(WELCOME_BY_APP[appKey] ?? {}) };
-
   const md = [
     cfg.tagline ? `> ${cfg.tagline}` : "",
     "",
@@ -67,15 +68,9 @@ function buildWelcome(appKey: AppKey, appName: string) {
 }
 
 const markdownComponents: Components = {
-  p: ({ children }) => (
-    <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>
-  ),
-  ul: ({ children }) => (
-    <ul className="mb-2 list-disc pl-5 space-y-1">{children}</ul>
-  ),
-  ol: ({ children }) => (
-    <ol className="mb-2 list-decimal pl-5 space-y-1">{children}</ol>
-  ),
+  p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
+  ul: ({ children }) => <ul className="mb-2 list-disc pl-5 space-y-1">{children}</ul>,
+  ol: ({ children }) => <ol className="mb-2 list-decimal pl-5 space-y-1">{children}</ol>,
   li: ({ children }) => <li>{children}</li>,
   a: ({ href, children }) => (
     <a
@@ -118,14 +113,32 @@ function extractAnswer(data: RunResponse): string {
     (typeof data.outputs?.text === "string" ? data.outputs.text : "") ||
     (typeof data.outputs?.result === "string" ? data.outputs.result : "") ||
     (typeof data.data?.outputs?.text === "string" ? data.data.outputs.text : "") ||
-    (typeof data.data?.outputs?.result === "string"
-      ? data.data.outputs.result
-      : "") ||
+    (typeof data.data?.outputs?.result === "string" ? data.data.outputs.result : "") ||
     (typeof data.message === "string" ? data.message : "") ||
     (typeof data.data?.message === "string" ? data.data.message : "") ||
     ""
   );
 }
+
+/** crypto.randomUUID not supported on some Safari/iOS */
+function makeId(): string {
+  try {
+    const c = globalThis.crypto as Crypto | undefined;
+    if (c && "randomUUID" in c && typeof c.randomUUID === "function") return c.randomUUID();
+  } catch {
+    // ignore
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function autoGrow(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = "0px";
+  const next = Math.min(el.scrollHeight, 160);
+  el.style.height = `${Math.max(44, next)}px`;
+}
+
+type UiState = { nearBottom: boolean; unread: number };
 
 export default function ChatPanel({
   appKey,
@@ -146,145 +159,246 @@ export default function ChatPanel({
   audience?: AudienceMode;
   setReSummarizeFn?: (fn: (next: AudienceMode) => Promise<void>) => void;
 }) {
-  const [hydrated, setHydrated] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const railRef = useRef<HTMLDivElement | null>(null); // max-w-3xl rail (for alignment)
+  const composerRef = useRef<HTMLDivElement | null>(null); // input area (for bottom offset)
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
   const [messagesByApp, setMessagesByApp] = useState<Record<string, Msg[]>>({});
+  const [uiByApp, setUiByApp] = useState<Record<string, UiState>>({});
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
 
-  // ✅ Scroll container + anchor
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const [tick, setTick] = useState(0);
+  const tickTimerRef = useRef<number | null>(null);
 
-  // ✅ ChatGPT behavior: only auto-scroll if user is near bottom
-  const autoStickRef = useRef(true);
+  const lastAppendedAssistantIdRef = useRef<string | null>(null);
 
-  // Used to decide smooth vs instant scroll for "send" actions
-  const lastSendAtRef = useRef<number>(0);
+  // copy toast state
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
-  // Thinking timer tick (optional)
-  const tickRef = useRef<number | null>(null);
-  const [, forceTick] = useState(0);
+  // FAB position (aligned to chat rail)
+  const [fabRight, setFabRight] = useState<number>(16);
+  const [fabBottom, setFabBottom] = useState<number>(96);
 
   const appDef = useMemo(() => getAppDef(appKey), [appKey]);
   const quickPrompts = appDef.prompts ?? [];
 
-  useEffect(() => setHydrated(true), []);
-
-  // Seed welcome AFTER hydration (prevents SSR mismatch)
-  useEffect(() => {
-    if (!hydrated) return;
-
-    setMessagesByApp((prev) => {
-      const existing = prev[appKey];
-      if (existing?.length) return prev;
-
-      const w = buildWelcome(appKey, appName);
-
-      const welcome: Msg = {
-        id: `welcome-${Date.now()}`,
-        role: "assistant",
-        content: w.content,
-        ts: nowTime(),
-        isWelcome: true,
-        welcomeTitle: w.title,
-      };
-
-      return { ...prev, [appKey]: [welcome] };
-    });
-  }, [hydrated, appKey, appName]);
-
-  const messages = useMemo(() => {
-    if (!hydrated) return [];
-    return messagesByApp[appKey] ?? [];
-  }, [messagesByApp, appKey, hydrated]);
-
-  // ✅ Track whether user is near bottom based on scroll position
-  useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-
-    const NEAR_PX = 120;
-
-    const onScroll = () => {
-      const distanceToBottom =
-        el.scrollHeight - (el.scrollTop + el.clientHeight);
-      autoStickRef.current = distanceToBottom <= NEAR_PX;
+  const welcomeMsg = useMemo<Msg>(() => {
+    const w = buildWelcome(appKey, appName);
+    return {
+      id: `welcome-${appKey}`,
+      role: "assistant",
+      content: w.content,
+      ts: nowTime(),
+      isWelcome: true,
+      welcomeTitle: w.title,
     };
+  }, [appKey, appName]);
 
-    // Initialize once
-    onScroll();
+  const messages = useMemo<Msg[]>(() => {
+    const stored = messagesByApp[appKey];
+    return stored && stored.length ? stored : [welcomeMsg];
+  }, [messagesByApp, appKey, welcomeMsg]);
 
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
-  }, []);
+  const ui = uiByApp[appKey] ?? { nearBottom: true, unread: 0 };
 
-  // ✅ Auto-scroll only if user is near bottom (ChatGPT-like)
-  useEffect(() => {
-    if (!bottomRef.current) return;
-    if (!autoStickRef.current) return;
-
-    const justSent = Date.now() - lastSendAtRef.current < 1200;
-    bottomRef.current.scrollIntoView({
-      behavior: justSent ? "smooth" : "auto",
-      block: "end",
-    });
-  }, [messages]);
-
-  const headerStatus = useMemo(() => {
-    if (sending) return "Thinking…";
-    return conversationId ? "Session active" : "New session";
-  }, [sending, conversationId]);
-
-  function setMessagesForCurrentApp(updater: (prev: Msg[]) => Msg[]) {
-    setMessagesByApp((prev) => {
-      const current = prev[appKey] ?? [];
+  function setUiForCurrentApp(updater: (prev: UiState) => UiState) {
+    setUiByApp((prev) => {
+      const current = prev[appKey] ?? { nearBottom: true, unread: 0 };
       return { ...prev, [appKey]: updater(current) };
     });
   }
 
-  function appendMessage(role: Msg["role"], content: string, opts?: Partial<Msg>) {
-    setMessagesForCurrentApp((m) => [
-      ...m,
-      {
-        id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-        role,
-        content,
-        ts: nowTime(),
-        ...opts,
-      },
-    ]);
+  function setMessagesForCurrentApp(updater: (prev: Msg[]) => Msg[]) {
+    setMessagesByApp((prev) => {
+      const current = prev[appKey] ?? [];
+      const base = current.length ? current : [welcomeMsg];
+      return { ...prev, [appKey]: updater(base) };
+    });
+  }
+
+  // Scroll listener (ChatGPT behavior)
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    const onScroll = (evt: Event) => {
+      const target = evt.currentTarget as HTMLDivElement | null;
+      if (!target) return;
+
+      const nearBottom =
+        target.scrollHeight - target.scrollTop - target.clientHeight < 96;
+
+      setUiForCurrentApp((s) => ({
+        nearBottom,
+        unread: nearBottom ? 0 : s.unread,
+      }));
+    };
+
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appKey]);
+
+  // Auto-scroll only if user already near bottom
+  useEffect(() => {
+    if (!ui.nearBottom) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages.length, ui.nearBottom, appKey]);
+
+  // Count unread when assistant appends and user is not near bottom
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!last) return;
+    if (last.role !== "assistant") return;
+    if (last.isThinking) return;
+    if (!ui.nearBottom) {
+      setUiForCurrentApp((s) => ({ ...s, unread: s.unread + 1 }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages.length]);
+
+  // Thinking ticker
+  const thinkingMsg = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m.isThinking && typeof m.startedAt === "number") return m;
+    }
+    return null;
+  }, [messages]);
+
+  const thinkingSeconds = useMemo(() => {
+    if (!thinkingMsg?.startedAt) return 0;
+    return Math.max(0, Math.floor((Date.now() - thinkingMsg.startedAt) / 1000));
+  }, [thinkingMsg, tick]);
+
+  useEffect(() => {
+    const hasThinking = Boolean(thinkingMsg);
+    if (hasThinking && tickTimerRef.current == null) {
+      tickTimerRef.current = window.setInterval(() => setTick((x) => x + 1), 1000);
+    }
+    if (!hasThinking && tickTimerRef.current != null) {
+      window.clearInterval(tickTimerRef.current);
+      tickTimerRef.current = null;
+    }
+    return () => {
+      if (tickTimerRef.current != null) {
+        window.clearInterval(tickTimerRef.current);
+        tickTimerRef.current = null;
+      }
+    };
+  }, [thinkingMsg]);
+
+  const headerStatus = useMemo(() => {
+    if (thinkingMsg) return `Thinking… ${thinkingSeconds}s`;
+    return conversationId ? "Session active" : "New session";
+  }, [thinkingMsg, thinkingSeconds, conversationId]);
+
+  function scrollToBottomSmooth() {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }
 
   function replaceLastThinkingWith(answer: string) {
+    const trimmed = answer?.trim?.() ? answer.trim() : "";
     setMessagesForCurrentApp((prev) => {
       const revIdx = [...prev].reverse().findIndex((m) => m.isThinking);
-      if (revIdx === -1) return prev;
+      if (revIdx === -1) {
+        const id = makeId();
+        lastAppendedAssistantIdRef.current = id;
+        return [
+          ...prev,
+          { id, role: "assistant", content: trimmed || "No answer returned.", ts: nowTime() },
+        ];
+      }
       const idx = prev.length - 1 - revIdx;
       const next = [...prev];
-      next[idx] = { ...next[idx], isThinking: false, content: answer, ts: nowTime() };
+      const id = next[idx].id;
+      next[idx] = {
+        ...next[idx],
+        isThinking: false,
+        content: trimmed || "No answer returned.",
+        ts: nowTime(),
+      };
+      lastAppendedAssistantIdRef.current = id;
       return next;
     });
   }
 
-  async function sendText(textRaw: string) {
+  async function copyToClipboard(text: string, id: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 900);
+    } catch {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        setCopiedId(id);
+        if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 900);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  async function sendText(textRaw: string, opts?: { forceFocus?: boolean }) {
     if (sending) return;
     const text = textRaw.trim();
     if (!text) return;
 
-    // ✅ When user sends (or clicks prompt), we force "stick to bottom"
-    autoStickRef.current = true;
-    lastSendAtRef.current = Date.now();
-
     setInput("");
-    appendMessage("user", text);
-    appendMessage("assistant", "Thinking…", { isThinking: true, startedAt: Date.now() });
+
+    setMessagesForCurrentApp((prev) => {
+      const userId = makeId();
+      const thinkingId = makeId();
+      return [
+        ...prev,
+        { id: userId, role: "user", content: text, ts: nowTime() },
+        {
+          id: thinkingId,
+          role: "assistant",
+          content: "Thinking…",
+          ts: nowTime(),
+          isThinking: true,
+          startedAt: Date.now(),
+        },
+      ];
+    });
+
+    // If quick prompt click: force focus to the new "Thinking"
+    if (opts?.forceFocus) {
+      requestAnimationFrame(() => scrollToBottomSmooth());
+      setUiForCurrentApp((_s) => ({ nearBottom: true, unread: 0 }));
+    }
+
     setSending(true);
 
     try {
       const res = await fetch("/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ appKey, message: text, conversationId, audience }),
+        body: JSON.stringify({
+          appKey,
+          message: text,
+          conversationId,
+          userId: "axtrace-mvp-user",
+          audience,
+        }),
       });
 
       if (!res.ok) {
@@ -299,16 +413,14 @@ export default function ChatPanel({
         (typeof data.conversationId === "string" || typeof data.conversationId === "number"
           ? data.conversationId
           : undefined) ??
-        (typeof data.data?.conversationId === "string" ||
-        typeof data.data?.conversationId === "number"
+        (typeof data.data?.conversationId === "string" || typeof data.data?.conversationId === "number"
           ? data.data.conversationId
           : undefined);
+
       if (cid != null) setConversationId(String(cid));
 
       const outputs = data.outputs ?? data.data?.outputs;
-      const chartJsonRaw =
-        typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
-
+      const chartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
       setInspectorChartJsonRaw(chartJsonRaw);
 
       let charts: ChartSpec[] = [];
@@ -322,44 +434,105 @@ export default function ChatPanel({
       }
       setInspectorCharts(charts);
 
-      const answer = extractAnswer(data) || "No answer returned.";
-      replaceLastThinkingWith(answer);
+      replaceLastThinkingWith(extractAnswer(data) || "No answer returned.");
+
+      requestAnimationFrame(() => {
+        if (ui.nearBottom) scrollToBottomSmooth();
+      });
     } catch {
       replaceLastThinkingWith("Error occurred.");
     } finally {
       setSending(false);
+      requestAnimationFrame(() => inputRef.current?.focus());
     }
   }
 
   function send() {
-    return sendText(input);
+    void sendText(input);
   }
 
-  useEffect(() => {
-    const hasThinking = messages.some((m) => m.isThinking);
-    if (hasThinking && tickRef.current == null) {
-      tickRef.current = window.setInterval(() => forceTick((x) => x + 1), 1000);
-    }
-    if (!hasThinking && tickRef.current != null) {
-      window.clearInterval(tickRef.current);
-      tickRef.current = null;
-    }
-    return () => {
-      if (tickRef.current != null) {
-        window.clearInterval(tickRef.current);
-        tickRef.current = null;
-      }
-    };
-  }, [messages]);
-
+  // Backward compatible with AppShell
   useEffect(() => {
     if (!setReSummarizeFn) return;
-    setReSummarizeFn(async () => Promise.resolve());
+    setReSummarizeFn(async (_next: AudienceMode) => undefined);
   }, [setReSummarizeFn]);
 
+  // iOS textarea auto-grow
+  useEffect(() => {
+    autoGrow(inputRef.current);
+  }, [input]);
+
+  // ✅ Align Jump-to-latest to the message rail (desktop + mobile)
+  useEffect(() => {
+    let raf = 0;
+
+    const compute = () => {
+      const rail = railRef.current;
+      if (!rail) return;
+
+      const vw = window.innerWidth;
+
+      // ✅ Desktop only: compute right gutter to align with rail
+      if (vw >= 768) {
+        const railRect = rail.getBoundingClientRect();
+        const gutter = Math.max(12, Math.round(vw - railRect.right + 12));
+        if (gutter !== fabRight) setFabRight(gutter);
+      }
+
+      // ✅ Always: compute bottom based on composer height
+      const composer = composerRef.current;
+      const composerH = composer ? Math.round(composer.getBoundingClientRect().height) : 88;
+      const nextBottom = composerH + 16;
+      if (nextBottom !== fabBottom) setFabBottom(nextBottom);
+    };
+
+    const schedule = () => {
+      window.cancelAnimationFrame(raf);
+      raf = window.requestAnimationFrame(compute);
+    };
+
+    schedule();
+
+    window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("orientationchange", schedule, { passive: true });
+
+    // iOS: visualViewport changes when keyboard opens
+    const vv = window.visualViewport;
+    if (vv) vv.addEventListener("resize", schedule, { passive: true });
+
+    // Observe rail/composer size changes
+    let ro: ResizeObserver | null = null;
+    if ("ResizeObserver" in window) {
+      ro = new ResizeObserver(() => schedule());
+      if (railRef.current) ro.observe(railRef.current);
+      if (composerRef.current) ro.observe(composerRef.current);
+    }
+
+    return () => {
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("orientationchange", schedule);
+      if (vv) vv.removeEventListener("resize", schedule);
+      if (ro) ro.disconnect();
+      window.cancelAnimationFrame(raf);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appKey, messages.length]);
+
+  const thinkingLine = (
+    <span className="inline-flex items-center gap-2">
+      <span>Thinking</span>
+      <span className="inline-flex gap-1" aria-hidden="true">
+        <span className="ax-dot" />
+        <span className="ax-dot ax-dot2" />
+        <span className="ax-dot ax-dot3" />
+      </span>
+      <span className="opacity-70 text-xs">{thinkingSeconds}s</span>
+    </span>
+  );
+
   return (
-    <main className="flex h-full min-w-0 flex-col">
-      {/* Header (desktop only) */}
+    <main className="relative flex h-full min-w-0 flex-col">
+      {/* Header (Desktop only) */}
       <div
         className="hidden md:flex h-14 items-center justify-between border-b px-4"
         style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
@@ -368,53 +541,129 @@ export default function ChatPanel({
           <div className="truncate text-sm font-semibold">{appName}</div>
           <div className="text-xs" style={{ color: "var(--ax-muted)" }}>
             App: {appKey} • {headerStatus}
+            {ui.unread > 0 ? ` • ${ui.unread} new` : ""}
           </div>
         </div>
       </div>
 
       {/* Messages */}
-      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto p-4">
-        <div className="mx-auto w-full max-w-3xl space-y-3">
-          {messages.map((m) => (
-            <div
-              key={m.id}
-              className={m.role === "user" ? "text-right" : "text-left"}
-            >
-              <div className="inline-block max-w-[92vw] md:max-w-[720px]">
-                <div
-                  className="rounded-lg border px-4 py-3 text-sm"
-                  style={{
-                    borderColor: "var(--ax-border-active)",
-                    background: "var(--ax-panel)",
-                    color: "var(--ax-text)",
-                  }}
-                >
-                  {m.isWelcome ? (
-                    <WelcomeHeader title={m.welcomeTitle ?? appName} />
-                  ) : null}
+      <div
+        ref={scrollRef}
+        className="flex-1 min-h-0 overflow-y-auto px-3 py-4 md:p-4"
+        style={{
+          WebkitOverflowScrolling: "touch",
+          overscrollBehavior: "contain",
+        }}
+      >
+        <div ref={railRef} className="mx-auto w-full max-w-3xl">
+          {messages.map((m, i) => {
+            const isUser = m.role === "user";
+            const prev = messages[i - 1];
+            const grouped = Boolean(prev && prev.role === m.role && !m.isWelcome);
 
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    components={markdownComponents}
+            const fadeIn =
+              !isUser &&
+              !m.isWelcome &&
+              lastAppendedAssistantIdRef.current === m.id
+                ? "animate-[axFadeIn_220ms_ease-out]"
+                : "";
+
+            const bubbleBg = isUser ? "var(--ax-panel-2)" : "var(--ax-panel)";
+
+            return (
+              <div
+                key={m.id}
+                className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(" ")}
+              >
+                <div className="inline-block max-w-[92vw] md:max-w-[720px]">
+                  <div
+                    className={["relative rounded-2xl border px-4 py-3 text-sm", fadeIn].join(" ")}
+                    style={{
+                      borderColor: "var(--ax-border-active)",
+                      background: bubbleBg,
+                      color: "var(--ax-text)",
+                    }}
                   >
-                    {m.content}
-                  </ReactMarkdown>
+                    {/* Copy button (assistant only, not thinking/welcome) */}
+                    {!isUser && !m.isThinking && !m.isWelcome ? (
+                      <button
+                        type="button"
+                        onClick={() => void copyToClipboard(m.content, m.id)}
+                        className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-md opacity-70 hover:opacity-100"
+                        aria-label="Copy message"
+                        title="Copy"
+                      >
+                        {copiedId === m.id ? <Check size={16} /> : <Copy size={16} />}
+                      </button>
+                    ) : null}
+
+                    {m.isWelcome ? <WelcomeHeader title={m.welcomeTitle ?? appName} /> : null}
+
+                    {m.isThinking ? (
+                      thinkingLine
+                    ) : (
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                        {m.content}
+                      </ReactMarkdown>
+                    )}
+                  </div>
+
+                  <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                    {m.ts}
+                  </div>
                 </div>
-
-                <div className="mt-1 text-xs opacity-60">{m.ts}</div>
               </div>
-            </div>
-          ))}
-
-          {/* Scroll anchor */}
-          <div ref={bottomRef} />
+            );
+          })}
         </div>
       </div>
 
+      {/* Jump to latest */}
+      {!ui.nearBottom ? (
+        <button
+          type="button"
+          onClick={() => {
+            scrollToBottomSmooth();
+            setUiForCurrentApp((_s) => ({ nearBottom: true, unread: 0 }));
+          }}
+          className="fixed z-50"
+          style={{
+            // ✅ Mobile: centered
+            left: typeof window !== "undefined" && window.innerWidth < 768 ? "50%" : undefined,
+            transform:
+              typeof window !== "undefined" && window.innerWidth < 768
+                ? "translateX(-50%)"
+                : undefined,
+
+            // ✅ Desktop: rail-aligned (right gutter)
+            right: typeof window !== "undefined" && window.innerWidth < 768 ? undefined : `${fabRight}px`,
+
+            // ✅ Always: above composer + safe area
+            bottom: `calc(env(safe-area-inset-bottom, 0px) + ${fabBottom}px)`,
+          }}
+        >
+          <div
+            className="rounded-full px-4 py-2 text-xs shadow-lg border"
+            style={{
+              background: "var(--ax-panel)",
+              color: "var(--ax-text)",
+              borderColor: "var(--ax-border-active)",
+            }}
+          >
+            Jump to latest{ui.unread > 0 ? ` • ${ui.unread}` : ""}
+          </div>
+        </button>
+      ) : null}
+
       {/* Input + Quick Prompts */}
       <div
-        className="border-t p-3"
-        style={{ borderColor: "var(--ax-border-active)" }}
+        ref={composerRef}
+        className="border-t px-3 pt-3"
+        style={{
+          borderColor: "var(--ax-border-active)",
+          background: "var(--ax-bg)",
+          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)",
+        }}
       >
         {quickPrompts.length > 0 ? (
           <div className="mx-auto mb-2 w-full max-w-3xl">
@@ -423,7 +672,7 @@ export default function ChatPanel({
                 <button
                   key={p}
                   type="button"
-                  onClick={() => sendText(p)}
+                  onClick={() => void sendText(p, { forceFocus: true })}
                   className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
                   style={{
                     borderColor: "var(--ax-border-active)",
@@ -437,35 +686,39 @@ export default function ChatPanel({
           </div>
         ) : null}
 
-        <div className="mx-auto flex w-full max-w-3xl gap-2">
+        <div className="mx-auto flex w-full max-w-3xl gap-2 items-end">
           <textarea
-            key={hydrated ? "hydrated" : "ssr"}
+            ref={inputRef}
             suppressHydrationWarning
-            value={hydrated ? input : ""}
+            value={input}
             onChange={(e) => setInput(e.target.value)}
+            onInput={(e) => autoGrow(e.currentTarget)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                send();
+                void sendText(input);
               }
             }}
             placeholder="Ask anything…"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            className="h-11 flex-1 resize-none rounded-md border px-3 py-2 text-sm"
+            className="flex-1 resize-none rounded-md border px-3 py-2 text-base md:text-sm"
             style={{
               borderColor: "var(--ax-border-active)",
               background: "var(--ax-panel)",
               color: "var(--ax-text)",
+              minHeight: 44,
             }}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            inputMode="text"
+            enterKeyHint="send"
           />
 
           <button
             suppressHydrationWarning
             onClick={send}
-            disabled={!hydrated || sending || !input.trim()}
+            disabled={sending || !input.trim()}
             className="h-11 rounded-md px-4 text-sm text-white disabled:opacity-50"
             style={{ background: "var(--ax-accent)" }}
             type="button"
@@ -474,13 +727,49 @@ export default function ChatPanel({
           </button>
         </div>
 
-        <div
-          className="mx-auto mt-2 w-full max-w-3xl text-xs"
-          style={{ color: "var(--ax-muted)" }}
-        >
+        <div className="mx-auto mt-2 w-full max-w-3xl text-xs" style={{ color: "var(--ax-muted)" }}>
           Enter to send • Shift+Enter newline
         </div>
       </div>
+
+      <style jsx global>{`
+        @keyframes axFadeIn {
+          from {
+            opacity: 0;
+            transform: translateY(2px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        .ax-dot {
+          width: 4px;
+          height: 4px;
+          border-radius: 999px;
+          display: inline-block;
+          background: currentColor;
+          opacity: 0.35;
+          animation: axDot 1.1s infinite ease-in-out;
+        }
+        .ax-dot2 {
+          animation-delay: 0.15s;
+        }
+        .ax-dot3 {
+          animation-delay: 0.3s;
+        }
+        @keyframes axDot {
+          0%,
+          100% {
+            transform: translateY(0);
+            opacity: 0.35;
+          }
+          50% {
+            transform: translateY(-2px);
+            opacity: 0.9;
+          }
+        }
+      `}</style>
     </main>
   );
 }
