@@ -10,25 +10,30 @@ export default function Sidebar({
   onSelect,
   collapsed = false,
   onToggleCollapsed,
+  onAfterSelect, // ✅ NEW (optional)
 }: {
   selectedKey: AppKey;
   onSelect: (nextKey: AppKey) => void;
-  // backward compatible: optional props
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
+  onAfterSelect?: () => void; // ✅ NEW
 }) {
+  const handleSelect = (nextKey: AppKey) => {
+    onSelect(nextKey);
+    onAfterSelect?.(); // ✅ close drawer if provided
+  };
+
   return (
     <div className="h-full p-3 flex flex-col" style={{ color: "var(--ax-text)" }}>
       {/* Top: brand + collapse */}
       <div className="mb-3 flex items-center justify-between">
         <button
           type="button"
-          onClick={() => onSelect(selectedKey)}
+          onClick={() => handleSelect(selectedKey)}
           className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-[var(--ax-panel-2)]"
           title="AxTrace"
           aria-label="AxTrace"
         >
-          {/* Light logo */}
           <Image
             src="/axtrace-logo-white.svg"
             alt="AxTrace Logo"
@@ -37,7 +42,6 @@ export default function Sidebar({
             className="ax-logo-light"
             priority
           />
-          {/* Dark logo */}
           <Image
             src="/axtrace-logo-black.svg"
             alt="AxTrace Logo"
@@ -47,12 +51,9 @@ export default function Sidebar({
             priority
           />
 
-          {!collapsed ? (
-            <span className="text-sm font-semibold">AxTrace</span>
-          ) : null}
+          {!collapsed ? <span className="text-sm font-semibold">AxTrace</span> : null}
         </button>
 
-        {/* Collapse button */}
         {onToggleCollapsed ? (
           <button
             type="button"
@@ -72,7 +73,8 @@ export default function Sidebar({
       </div>
 
       {/* Main content */}
-      <div className="flex-1 min-h-0 overflow-hidden">
+      {/* ✅ CHANGE: overflow-hidden -> overflow-y-auto */}
+      <div className="flex-1 min-h-0 overflow-y-auto">
         {!collapsed ? (
           <>
             <div className="mb-2 text-xs font-semibold text-muted-foreground">Apps</div>
@@ -84,14 +86,12 @@ export default function Sidebar({
                 return (
                   <button
                     key={a.key}
-                    onClick={() => onSelect(a.key)}
+                    onClick={() => handleSelect(a.key)} // ✅ use handleSelect
                     className={[
                       "group relative w-full rounded-md px-3 py-2 text-left text-sm",
                       "transition-colors duration-150 cursor-pointer",
                       active ? "font-semibold" : "",
-                      active
-                        ? "bg-[var(--ax-panel-2)]"
-                        : "hover:bg-[var(--ax-panel-2)]/60",
+                      active ? "bg-[var(--ax-panel-2)]" : "hover:bg-[var(--ax-panel-2)]/60",
                     ].join(" ")}
                     type="button"
                   >
@@ -113,7 +113,6 @@ export default function Sidebar({
             </div>
           </>
         ) : (
-          // Collapsed icon rail (kept simple for MVP)
           <div className="mt-1 flex flex-col items-center gap-2">
             {APPS.map((a) => {
               const active = a.key === selectedKey;
@@ -123,7 +122,7 @@ export default function Sidebar({
                 <button
                   key={a.key}
                   type="button"
-                  onClick={() => onSelect(a.key)}
+                  onClick={() => handleSelect(a.key)} // ✅ use handleSelect
                   className="relative flex h-10 w-10 items-center justify-center rounded-xl border hover:bg-[var(--ax-panel-2)]"
                   style={{
                     borderColor: "var(--ax-border-active)",
