@@ -77,18 +77,50 @@ const markdownComponents: Components = {
     <ol className="mb-2 list-decimal pl-5 space-y-1">{children}</ol>
   ),
   li: ({ children }) => <li>{children}</li>,
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="underline"
+      style={{ color: "var(--ax-accent)" }}
+    >
+      {children}
+    </a>
+  ),
+  pre: ({ children }) => (
+    <pre
+      className="mb-2 whitespace-pre overflow-x-auto rounded p-3 text-xs"
+      style={{ background: "var(--ax-panel-2)", color: "var(--ax-text)" }}
+    >
+      {children}
+    </pre>
+  ),
+  code: ({ className, children }) => {
+    const text = String(children ?? "");
+    const isBlock = Boolean(className) || text.includes("\n");
+    if (isBlock) return <code className={className}>{children}</code>;
+    return (
+      <code
+        className="rounded px-1 py-0.5 text-xs"
+        style={{ background: "var(--ax-panel-2)", color: "var(--ax-text)" }}
+      >
+        {children}
+      </code>
+    );
+  },
 };
 
 function extractAnswer(data: RunResponse): string {
   return (
-    data.answer ||
-    data.data?.answer ||
-    data.outputs?.text ||
-    data.outputs?.result ||
-    data.data?.outputs?.text ||
-    data.data?.outputs?.result ||
-    data.message ||
-    data.data?.message ||
+    (typeof data.answer === "string" ? data.answer : "") ||
+    (typeof data.data?.answer === "string" ? data.data.answer : "") ||
+    (typeof data.outputs?.text === "string" ? data.outputs.text : "") ||
+    (typeof data.outputs?.result === "string" ? data.outputs.result : "") ||
+    (typeof data.data?.outputs?.text === "string" ? data.data.outputs.text : "") ||
+    (typeof data.data?.outputs?.result === "string" ? data.data.outputs.result : "") ||
+    (typeof data.message === "string" ? data.message : "") ||
+    (typeof data.data?.message === "string" ? data.data.message : "") ||
     ""
   );
 }
@@ -117,17 +149,15 @@ export default function ChatPanel({
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
 
-  // Thinking timer
+  // Thinking timer tick (optional)
   const tickRef = useRef<number | null>(null);
   const [, forceTick] = useState(0);
 
-  // (kept for compatibility, even if not used yet)
+  // ✅ Quick prompts restored
   const appDef = useMemo(() => getAppDef(appKey), [appKey]);
-  void appDef; // avoid unused lint if you don't use prompts here
+  const quickPrompts = appDef.prompts ?? [];
 
-  useEffect(() => {
-    setHydrated(true);
-  }, []);
+  useEffect(() => setHydrated(true), []);
 
   // Seed welcome AFTER hydration (prevents SSR mismatch)
   useEffect(() => {
@@ -173,7 +203,7 @@ export default function ChatPanel({
     setMessagesForCurrentApp((m) => [
       ...m,
       {
-        id: `${Date.now()}-${Math.random()}`,
+        id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
         role,
         content,
         ts: nowTime(),
@@ -184,28 +214,23 @@ export default function ChatPanel({
 
   function replaceLastThinkingWith(answer: string) {
     setMessagesForCurrentApp((prev) => {
-      const idx = [...prev].reverse().findIndex((m) => m.isThinking);
-      if (idx === -1) return prev;
-
-      const realIdx = prev.length - 1 - idx;
+      const revIdx = [...prev].reverse().findIndex((m) => m.isThinking);
+      if (revIdx === -1) return prev;
+      const idx = prev.length - 1 - revIdx;
       const next = [...prev];
-      next[realIdx] = { ...next[realIdx], isThinking: false, content: answer, ts: nowTime() };
+      next[idx] = { ...next[idx], isThinking: false, content: answer, ts: nowTime() };
       return next;
     });
   }
 
-  async function send() {
-    if (!input.trim() || sending) return;
+  async function sendText(textRaw: string) {
+    if (sending) return;
+    const text = textRaw.trim();
+    if (!text) return;
 
-    const text = input.trim();
     setInput("");
-
     appendMessage("user", text);
-    appendMessage("assistant", "Thinking…", {
-      isThinking: true,
-      startedAt: Date.now(),
-    });
-
+    appendMessage("assistant", "Thinking…", { isThinking: true, startedAt: Date.now() });
     setSending(true);
 
     try {
@@ -215,9 +240,15 @@ export default function ChatPanel({
         body: JSON.stringify({ appKey, message: text, conversationId, audience }),
       });
 
+      if (!res.ok) {
+        const errText = await res.text();
+        replaceLastThinkingWith(`Error (${res.status}): ${errText}`);
+        return;
+      }
+
       const data = (await res.json()) as RunResponse;
 
-      // persist conversation id if returned
+      // conversation id
       const cid =
         (typeof data.conversationId === "string" || typeof data.conversationId === "number"
           ? data.conversationId
@@ -225,10 +256,9 @@ export default function ChatPanel({
         (typeof data.data?.conversationId === "string" || typeof data.data?.conversationId === "number"
           ? data.data.conversationId
           : undefined);
-
       if (cid != null) setConversationId(String(cid));
 
-      // charts (keep your wiring alive)
+      // inspector charts
       const outputs = data.outputs ?? data.data?.outputs;
       const chartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
       setInspectorChartJsonRaw(chartJsonRaw);
@@ -237,7 +267,7 @@ export default function ChatPanel({
       if (chartJsonRaw.trim()) {
         try {
           const parsed = JSON.parse(chartJsonRaw) as { charts?: ChartSpec[] };
-          if (parsed?.charts && Array.isArray(parsed.charts)) charts = parsed.charts;
+          if (Array.isArray(parsed?.charts)) charts = parsed.charts;
         } catch {
           charts = [];
         }
@@ -253,7 +283,10 @@ export default function ChatPanel({
     }
   }
 
-  // Thinking timer tick (for any future “Thinking… 5s” UI)
+  function send() {
+    return sendText(input);
+  }
+
   useEffect(() => {
     const hasThinking = messages.some((m) => m.isThinking);
     if (hasThinking && tickRef.current == null) {
@@ -271,7 +304,7 @@ export default function ChatPanel({
     };
   }, [messages]);
 
-  // Keep this hook for backward compatibility
+  // Backward compatible hook
   useEffect(() => {
     if (!setReSummarizeFn) return;
     setReSummarizeFn(async () => Promise.resolve());
@@ -279,7 +312,7 @@ export default function ChatPanel({
 
   return (
     <main className="flex h-full min-w-0 flex-col">
-      {/* ✅ HEADER: DESKTOP ONLY */}
+      {/* ✅ Header (desktop only) */}
       <div
         className="hidden md:flex h-14 items-center justify-between border-b px-4"
         style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
@@ -328,8 +361,33 @@ export default function ChatPanel({
         </div>
       </div>
 
-      {/* INPUT AREA — HYDRATION SAFE */}
-      <div className="border-t p-3" style={{ borderColor: "var(--ax-border-active)" }}>
+      {/* Input + Quick Prompts */}
+      <div
+        className="border-t p-3"
+        style={{ borderColor: "var(--ax-border-active)" }}
+      >
+        {/* ✅ Quick prompts restored */}
+        {quickPrompts.length > 0 ? (
+          <div className="mx-auto mb-2 w-full max-w-3xl">
+            <div className="flex flex-wrap gap-2">
+              {quickPrompts.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => sendText(p)}
+                  className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
+                  style={{
+                    borderColor: "var(--ax-border-active)",
+                    color: "var(--ax-text)",
+                  }}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         <div className="mx-auto flex w-full max-w-3xl gap-2">
           <textarea
             key={hydrated ? "hydrated" : "ssr"}
@@ -365,6 +423,10 @@ export default function ChatPanel({
           >
             Send
           </button>
+        </div>
+
+        <div className="mx-auto mt-2 w-full max-w-3xl text-xs" style={{ color: "var(--ax-muted)" }}>
+          Enter to send • Shift+Enter newline
         </div>
       </div>
     </main>
