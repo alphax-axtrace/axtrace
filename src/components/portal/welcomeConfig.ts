@@ -27,9 +27,9 @@ export const WELCOME_BY_APP: Partial<Record<AppKey, WelcomeConfig>> = {
   },
   hr: {
     title: "HR Agent",
-    tagline: "Clear, section-referenced HR answers grounded in the Singapore Employment Act.",
+    tagline: "HR answers in the Singapore Employment Act. 1968 Part 10 - Holiday, Annual Leave And Sick Leave Entitlements",
     bullets: [
-      "Ask about leave entitlements, benefits, claims, and employer obligations.",
+      "Ask about leave entitlements, annual leave and holiday obligations.",
       "I’ll provide a concise executive summary first, with section references available on request.",
     ],
   },
@@ -43,7 +43,7 @@ export const WELCOME_BY_APP: Partial<Record<AppKey, WelcomeConfig>> = {
   },
   seo_flow: {
     title: "AI SEO Agent",
-    tagline: "SEO answers with structure.",
+    tagline: "Convert your content into SEO HTML format",
     bullets: [
       "Generate FAQ + schema, meta title/description, and short sections.",
       "Paste your text to generate SEO html page for best results.",
