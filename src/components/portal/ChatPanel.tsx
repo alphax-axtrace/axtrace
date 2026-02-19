@@ -1,3 +1,9 @@
+/* ======================================================================
+   FILE 1/3
+   src/components/portal/ChatPanel.tsx
+   (Workspace execution-only mode: no transcript UI)
+   ====================================================================== */
+
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -43,6 +49,31 @@ type RunResponse = {
     outputs?: Outputs;
   };
   [k: string]: unknown;
+};
+
+export type UiVariant = "classic" | "workspace";
+
+export type AssistantAnswerEvent = {
+  appKey: AppKey;
+  answer: string;
+  ts: string;
+  conversationId: string;
+};
+
+export type TaskLogEvent = {
+  appKey: AppKey;
+  appName: string;
+  kind: "quick_prompt" | "user_send";
+  text: string;
+  ts: string;
+  conversationId: string;
+};
+
+// ✅ NEW: status pipe for Workspace header
+export type WorkspaceStatus = {
+  isThinking: boolean;
+  seconds: number;
+  label: string; // "Thinking… 12s" | "Ready"
 };
 
 function nowTime(): string {
@@ -118,12 +149,8 @@ function extractAnswer(data: RunResponse): string {
     (typeof data.data?.answer === "string" ? data.data.answer : "") ||
     (typeof data.outputs?.text === "string" ? data.outputs.text : "") ||
     (typeof data.outputs?.result === "string" ? data.outputs.result : "") ||
-    (typeof data.data?.outputs?.text === "string"
-      ? data.data.outputs.text
-      : "") ||
-    (typeof data.data?.outputs?.result === "string"
-      ? data.data.outputs.result
-      : "") ||
+    (typeof data.data?.outputs?.text === "string" ? data.data.outputs.text : "") ||
+    (typeof data.data?.outputs?.result === "string" ? data.data.outputs.result : "") ||
     (typeof data.message === "string" ? data.message : "") ||
     (typeof data.data?.message === "string" ? data.data.message : "") ||
     ""
@@ -136,9 +163,7 @@ function makeId(): string {
     if (c && "randomUUID" in c && typeof c.randomUUID === "function") {
       return c.randomUUID();
     }
-  } catch {
-    // ignore
-  }
+  } catch {}
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
@@ -160,6 +185,14 @@ export default function ChatPanel({
   setInspectorChartJsonRaw,
   audience = "employee",
   setReSummarizeFn,
+
+  uiVariant = "classic",
+  onAssistantAnswer,
+
+  onTask,
+  onWorkspaceStatus,
+
+  showTranscript,
 }: {
   appKey: AppKey;
   appName: string;
@@ -169,7 +202,23 @@ export default function ChatPanel({
   setInspectorChartJsonRaw: (raw: string) => void;
   audience?: AudienceMode;
   setReSummarizeFn?: (fn: (next: AudienceMode) => Promise<void>) => void;
+
+  uiVariant?: UiVariant;
+  onAssistantAnswer?: (evt: AssistantAnswerEvent) => void;
+
+  onTask?: (evt: TaskLogEvent) => void;
+
+  // ✅ NEW
+  onWorkspaceStatus?: (s: WorkspaceStatus) => void;
+
+  // default: classic=true, workspace=false
+  showTranscript?: boolean;
 }) {
+  const isWorkspace = uiVariant === "workspace";
+
+  // ✅ workspace default = NO transcript
+  const transcriptOn = showTranscript ?? !isWorkspace;
+
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -184,11 +233,9 @@ export default function ChatPanel({
 
   const lastAppendedAssistantIdRef = useRef<string | null>(null);
 
-  // copy toast state
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
-  // Jump-to-latest bottom offset (always relative to composer height)
   const [jumpBottom, setJumpBottom] = useState<number>(96);
 
   const appDef = useMemo(() => getAppDef(appKey), [appKey]);
@@ -228,8 +275,9 @@ export default function ChatPanel({
     });
   }
 
-  // Scroll listener
+  // Scroll listener (only if transcript)
   useEffect(() => {
+    if (!transcriptOn) return;
     const el = scrollRef.current;
     if (!el) return;
 
@@ -249,19 +297,21 @@ export default function ChatPanel({
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appKey]);
+  }, [appKey, transcriptOn]);
 
-  // Auto-scroll only if already near bottom
+  // Auto-scroll only if transcript + near bottom
   useEffect(() => {
+    if (!transcriptOn) return;
     if (!ui.nearBottom) return;
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages.length, ui.nearBottom, appKey]);
+  }, [messages.length, ui.nearBottom, appKey, transcriptOn]);
 
-  // Unread counter when assistant appends
+  // Unread counter
   useEffect(() => {
+    if (!transcriptOn) return;
     const last = messages[messages.length - 1];
     if (!last) return;
     if (last.role !== "assistant") return;
@@ -270,9 +320,9 @@ export default function ChatPanel({
       setUiForCurrentApp((s) => ({ ...s, unread: s.unread + 1 }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages.length]);
+  }, [messages.length, transcriptOn]);
 
-  // Thinking ticker
+  // Thinking ticker (works even when transcript hidden)
   const thinkingMsg = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
@@ -289,10 +339,7 @@ export default function ChatPanel({
   useEffect(() => {
     const hasThinking = Boolean(thinkingMsg);
     if (hasThinking && tickTimerRef.current == null) {
-      tickTimerRef.current = window.setInterval(
-        () => setTick((x) => x + 1),
-        1000
-      );
+      tickTimerRef.current = window.setInterval(() => setTick((x) => x + 1), 1000);
     }
     if (!hasThinking && tickTimerRef.current != null) {
       window.clearInterval(tickTimerRef.current);
@@ -308,8 +355,28 @@ export default function ChatPanel({
 
   const headerStatus = useMemo(() => {
     if (thinkingMsg) return `Thinking… ${thinkingSeconds}s`;
-    return conversationId ? "Session active" : "New session";
+    return conversationId ? "Ready" : "Ready";
   }, [thinkingMsg, thinkingSeconds, conversationId]);
+
+  // ✅ push status up to Workspace header
+// ✅ keep a stable ref to avoid update loops when parent passes inline callbacks
+const onWorkspaceStatusRef = useRef<typeof onWorkspaceStatus>(onWorkspaceStatus);
+useEffect(() => {
+  onWorkspaceStatusRef.current = onWorkspaceStatus;
+}, [onWorkspaceStatus]);
+
+// ✅ push status up (dependency array stays stable and does NOT depend on callback identity)
+useEffect(() => {
+  const fn = onWorkspaceStatusRef.current;
+  if (!fn) return;
+
+  fn({
+    isThinking: Boolean(thinkingMsg),
+    seconds: thinkingSeconds,
+    label: headerStatus,
+  });
+}, [thinkingMsg, thinkingSeconds, headerStatus]);
+
 
   function scrollToBottomSmooth() {
     const el = scrollRef.current;
@@ -326,23 +393,13 @@ export default function ChatPanel({
         lastAppendedAssistantIdRef.current = id;
         return [
           ...prev,
-          {
-            id,
-            role: "assistant",
-            content: trimmed || "No answer returned.",
-            ts: nowTime(),
-          },
+          { id, role: "assistant", content: trimmed || "No answer returned.", ts: nowTime() },
         ];
       }
       const idx = prev.length - 1 - revIdx;
       const next = [...prev];
       const id = next[idx].id;
-      next[idx] = {
-        ...next[idx],
-        isThinking: false,
-        content: trimmed || "No answer returned.",
-        ts: nowTime(),
-      };
+      next[idx] = { ...next[idx], isThinking: false, content: trimmed || "No answer returned.", ts: nowTime() };
       lastAppendedAssistantIdRef.current = id;
       return next;
     });
@@ -367,9 +424,7 @@ export default function ChatPanel({
         setCopiedId(id);
         if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
         copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 900);
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
   }
 
@@ -378,8 +433,19 @@ export default function ChatPanel({
     const text = textRaw.trim();
     if (!text) return;
 
+    onTask?.({
+      appKey,
+      appName,
+      kind: opts?.forceFocus ? "quick_prompt" : "user_send",
+      text,
+      ts: nowTime(),
+      conversationId,
+    });
+
     setInput("");
 
+    // keep internal messages for thinking ticker + answer extraction,
+    // but we will NOT render transcript in workspace mode
     setMessagesForCurrentApp((prev) => {
       const userId = makeId();
       const thinkingId = makeId();
@@ -398,7 +464,7 @@ export default function ChatPanel({
     });
 
     if (opts?.forceFocus) {
-      requestAnimationFrame(() => scrollToBottomSmooth());
+      if (transcriptOn) requestAnimationFrame(() => scrollToBottomSmooth());
       setUiForCurrentApp((_s) => ({ nearBottom: true, unread: 0 }));
     }
 
@@ -426,20 +492,17 @@ export default function ChatPanel({
       const data = (await res.json()) as RunResponse;
 
       const cid =
-        (typeof data.conversationId === "string" ||
-        typeof data.conversationId === "number"
+        (typeof data.conversationId === "string" || typeof data.conversationId === "number"
           ? data.conversationId
           : undefined) ??
-        (typeof data.data?.conversationId === "string" ||
-        typeof data.data?.conversationId === "number"
+        (typeof data.data?.conversationId === "string" || typeof data.data?.conversationId === "number"
           ? data.data.conversationId
           : undefined);
 
       if (cid != null) setConversationId(String(cid));
 
       const outputs = data.outputs ?? data.data?.outputs;
-      const chartJsonRaw =
-        typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
+      const chartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
       setInspectorChartJsonRaw(chartJsonRaw);
 
       let charts: ChartSpec[] = [];
@@ -453,11 +516,21 @@ export default function ChatPanel({
       }
       setInspectorCharts(charts);
 
-      replaceLastThinkingWith(extractAnswer(data) || "No answer returned.");
+      const answerText = extractAnswer(data) || "No answer returned.";
+      replaceLastThinkingWith(answerText);
 
-      requestAnimationFrame(() => {
-        if (ui.nearBottom) scrollToBottomSmooth();
+      onAssistantAnswer?.({
+        appKey,
+        answer: answerText,
+        ts: nowTime(),
+        conversationId: cid != null ? String(cid) : conversationId,
       });
+
+      if (transcriptOn) {
+        requestAnimationFrame(() => {
+          if (ui.nearBottom) scrollToBottomSmooth();
+        });
+      }
     } catch {
       replaceLastThinkingWith("Error occurred.");
     } finally {
@@ -470,26 +543,24 @@ export default function ChatPanel({
     void sendText(input);
   }
 
-  // Backward compatible with AppShell
   useEffect(() => {
     if (!setReSummarizeFn) return;
     setReSummarizeFn(async (_next: AudienceMode) => undefined);
   }, [setReSummarizeFn]);
 
-  // iOS textarea auto-grow
   useEffect(() => {
     autoGrow(inputRef.current);
   }, [input]);
 
-  // Compute Jump-to-latest bottom offset from composer height (this keeps it above quick prompts + input)
+  // Jump-to-latest positioning only when transcript is ON
   useEffect(() => {
+    if (!transcriptOn) return;
+
     let raf = 0;
 
     const compute = () => {
       const composer = composerRef.current;
-      const composerH = composer
-        ? Math.round(composer.getBoundingClientRect().height)
-        : 88;
+      const composerH = composer ? Math.round(composer.getBoundingClientRect().height) : 88;
       setJumpBottom(composerH + 16);
     };
 
@@ -519,7 +590,7 @@ export default function ChatPanel({
       if (ro) ro.disconnect();
       window.cancelAnimationFrame(raf);
     };
-  }, [appKey, messages.length]);
+  }, [appKey, messages.length, transcriptOn]);
 
   const thinkingLine = (
     <span className="inline-flex items-center gap-2">
@@ -534,142 +605,114 @@ export default function ChatPanel({
   );
 
   return (
-    <main className="relative flex h-full min-w-0 flex-col">
-      {/* Header (Desktop only) */}
-      <div
-        className="hidden md:flex h-14 items-center justify-between border-b px-4"
-        style={{
-          borderColor: "var(--ax-border-active)",
-          color: "var(--ax-text)",
-        }}
-      >
-        <div className="min-w-0">
-          <div className="truncate text-sm font-semibold">{appName}</div>
-          <div className="text-xs" style={{ color: "var(--ax-muted)" }}>
-            App: {appKey} • {headerStatus}
-            {ui.unread > 0 ? ` • ${ui.unread} new` : ""}
-          </div>
-        </div>
-      </div>
-
-      {/* Messages */}
-      <div
-        ref={scrollRef}
-        className="flex-1 min-h-0 overflow-y-auto px-3 py-4 md:p-4"
-        style={{
-          WebkitOverflowScrolling: "touch",
-          overscrollBehavior: "contain",
-        }}
-      >
-        <div className="mx-auto w-full max-w-3xl">
-          {messages.map((m, i) => {
-            const isUser = m.role === "user";
-            const prev = messages[i - 1];
-            const grouped = Boolean(
-              prev && prev.role === m.role && !m.isWelcome
-            );
-
-            const fadeIn =
-              !isUser &&
-              !m.isWelcome &&
-              lastAppendedAssistantIdRef.current === m.id
-                ? "animate-[axFadeIn_220ms_ease-out]"
-                : "";
-
-            const bubbleBg = isUser ? "var(--ax-panel-2)" : "var(--ax-panel)";
-
-            return (
-              <div
-                key={m.id}
-                className={[
-                  isUser ? "text-right" : "text-left",
-                  grouped ? "mt-1" : "mt-4",
-                ].join(" ")}
-              >
-                <div className="inline-block max-w-[92vw] md:max-w-[720px]">
-                  <div
-                    className={[
-                      "relative rounded-2xl border px-4 py-3 text-sm",
-                      fadeIn,
-                    ].join(" ")}
-                    style={{
-                      borderColor: "var(--ax-border-active)",
-                      background: bubbleBg,
-                      color: "var(--ax-text)",
-                    }}
-                  >
-                    {!isUser && !m.isThinking && !m.isWelcome ? (
-                      <button
-                        type="button"
-                        onClick={() => void copyToClipboard(m.content, m.id)}
-                        className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-md opacity-70 hover:opacity-100"
-                        aria-label="Copy message"
-                        title="Copy"
-                      >
-                        {copiedId === m.id ? (
-                          <Check size={16} />
-                        ) : (
-                          <Copy size={16} />
-                        )}
-                      </button>
-                    ) : null}
-
-                    {m.isWelcome ? (
-                      <WelcomeHeader title={m.welcomeTitle ?? appName} />
-                    ) : null}
-
-                    {m.isThinking ? (
-                      thinkingLine
-                    ) : (
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm]}
-                        components={markdownComponents}
-                      >
-                        {m.content}
-                      </ReactMarkdown>
-                    )}
-                  </div>
-
-                  <div
-                    className="mt-1 text-[11px]"
-                    style={{ color: "var(--ax-muted)" }}
-                  >
-                    {m.ts}
-                  </div>
+    <main className={["relative flex min-w-0 flex-col", transcriptOn ? "h-full" : "h-auto"].join(" ")}>
+      {/* ✅ Only render transcript UI when transcriptOn=true */}
+      {transcriptOn ? (
+        <>
+          {/* Desktop header (classic) */}
+          {!isWorkspace ? (
+            <div
+              className="hidden md:flex h-14 items-center justify-between border-b px-4"
+              style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
+            >
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold">{appName}</div>
+                <div className="text-xs" style={{ color: "var(--ax-muted)" }}>
+                  App: {appKey} • {headerStatus}
+                  {ui.unread > 0 ? ` • ${ui.unread} new` : ""}
                 </div>
               </div>
-            );
-          })}
-        </div>
-      </div>
+            </div>
+          ) : null}
 
-      {/* ✅ Jump to latest (ALWAYS centered in the chat column) */}
-      {!ui.nearBottom ? (
-        <button
-          type="button"
-          onClick={() => {
-            scrollToBottomSmooth();
-            setUiForCurrentApp((_s) => ({ nearBottom: true, unread: 0 }));
-          }}
-          className="absolute z-50 left-1/2 -translate-x-1/2"
-          style={{
-            bottom: `calc(env(safe-area-inset-bottom, 0px) + ${jumpBottom}px)`,
-          }}
-        >
           <div
-            className="rounded-full px-4 py-2 text-xs shadow-lg border"
-            style={{
-              background: "var(--ax-panel)",
-              color: "var(--ax-text)",
-              borderColor: "var(--ax-border-active)",
-            }}
+            ref={scrollRef}
+            className="flex-1 min-h-0 overflow-y-auto px-3 py-4 md:p-4"
+            style={{ WebkitOverflowScrolling: "touch", overscrollBehavior: "contain" }}
           >
-            Jump to latest{ui.unread > 0 ? ` • ${ui.unread}` : ""}
+            <div className="mx-auto w-full max-w-3xl">
+              {messages.map((m, i) => {
+                const isUser = m.role === "user";
+                const prev = messages[i - 1];
+                const grouped = Boolean(prev && prev.role === m.role && !m.isWelcome);
+
+                const fadeIn =
+                  !isUser && !m.isWelcome && lastAppendedAssistantIdRef.current === m.id
+                    ? "animate-[axFadeIn_220ms_ease-out]"
+                    : "";
+
+                const bubbleBg = isUser ? "var(--ax-panel-2)" : "var(--ax-panel)";
+
+                return (
+                  <div
+                    key={m.id}
+                    className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(" ")}
+                  >
+                    <div className="inline-block max-w-[92vw] md:max-w-[720px]">
+                      <div
+                        className={["relative rounded-2xl border px-4 py-3 text-sm", fadeIn].join(" ")}
+                        style={{ borderColor: "var(--ax-border-active)", background: bubbleBg, color: "var(--ax-text)" }}
+                      >
+                        {!isUser && !m.isThinking && !m.isWelcome ? (
+                          <button
+                            type="button"
+                            onClick={() => void copyToClipboard(m.content, m.id)}
+                            className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-md opacity-70 hover:opacity-100"
+                            aria-label="Copy message"
+                            title="Copy"
+                          >
+                            {copiedId === m.id ? <Check size={16} /> : <Copy size={16} />}
+                          </button>
+                        ) : null}
+
+                        {m.isWelcome ? <WelcomeHeader title={m.welcomeTitle ?? appName} /> : null}
+
+                        {m.isThinking ? (
+                          thinkingLine
+                        ) : (
+                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                            {m.content}
+                          </ReactMarkdown>
+                        )}
+                      </div>
+
+                      <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                        {m.ts}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </button>
+
+          {/* Jump-to-latest */}
+          {!ui.nearBottom ? (
+            <button
+              type="button"
+              onClick={() => {
+                scrollToBottomSmooth();
+                setUiForCurrentApp((_s) => ({ nearBottom: true, unread: 0 }));
+              }}
+              className="absolute z-50 left-1/2 -translate-x-1/2"
+              style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${jumpBottom}px)` }}
+            >
+              <div
+                className="rounded-full px-4 py-2 text-xs shadow-lg border"
+                style={{
+                  background: "var(--ax-panel)",
+                  color: "var(--ax-text)",
+                  borderColor: "var(--ax-border-active)",
+                }}
+              >
+                Jump to latest{ui.unread > 0 ? ` • ${ui.unread}` : ""}
+              </div>
+            </button>
+          ) : null}
+        </>
       ) : null}
 
-      {/* Input + Quick Prompts */}
+      {/* Composer (always) */}
       <div
         ref={composerRef}
         className="border-t px-3 pt-3"
@@ -688,10 +731,7 @@ export default function ChatPanel({
                   type="button"
                   onClick={() => void sendText(p, { forceFocus: true })}
                   className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
-                  style={{
-                    borderColor: "var(--ax-border-active)",
-                    color: "var(--ax-text)",
-                  }}
+                  style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
                 >
                   {p}
                 </button>
@@ -713,7 +753,7 @@ export default function ChatPanel({
                 void sendText(input);
               }
             }}
-            placeholder="Ask anything…"
+            placeholder={isWorkspace ? "Execute task…" : "Ask anything…"}
             className="flex-1 resize-none rounded-md border px-3 py-2 text-base md:text-sm"
             style={{
               borderColor: "var(--ax-border-active)",
@@ -741,10 +781,7 @@ export default function ChatPanel({
           </button>
         </div>
 
-        <div
-          className="mx-auto mt-2 w-full max-w-3xl text-xs"
-          style={{ color: "var(--ax-muted)" }}
-        >
+        <div className="mx-auto mt-2 w-full max-w-3xl text-xs" style={{ color: "var(--ax-muted)" }}>
           Enter to send • Shift+Enter newline
         </div>
       </div>
@@ -760,7 +797,6 @@ export default function ChatPanel({
             transform: translateY(0);
           }
         }
-
         .ax-dot {
           width: 4px;
           height: 4px;

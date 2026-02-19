@@ -2,18 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ===== AxTrace Theme Tokens ===== */
+/* =========================================================
+   AxTrace Theme Tokens
+   ========================================================= */
+
 :root{
   --ax-radius: 14px;
+
+  /* Base border tokens */
   --ax-border: rgba(0,0,0,.10);
-  --ax-border-dark: rgba(255,255,255,.10);
+  --ax-border-dark: rgba(255,255,255,.22);
+
+  /* Divider token (for table rows / section separators) */
+  --ax-divider: rgba(0,0,0,.08);
+  --ax-divider-dark: rgba(255,255,255,.14);
+
+  /* Focus ring */
+  --ax-focus: rgba(37, 99, 235, .35);
 }
+
+/* =========================
+   LIGHT THEME
+   ========================= */
 
 html[data-theme="light"]{
   --ax-bg: #f7f8fb;
   --ax-panel: #ffffff;
   --ax-panel-2: #f1f3f8;
+
   --ax-border-active: var(--ax-border);
+  --ax-divider-active: var(--ax-divider);
 
   --ax-text: #0b1220;
   --ax-muted: #5b6472;
@@ -21,13 +39,40 @@ html[data-theme="light"]{
   --ax-accent: #2563eb;
   --ax-success: #16a34a;
   --ax-warn: #d97706;
+
+  /* Optional: badge tokens if you want token-based badges later */
+  --ax-badge-success-bg: #e7f7ee;
+  --ax-badge-success-text: #166534;
+  --ax-badge-success-border: #86efac;
+
+  --ax-badge-neutral-bg: #f3f4f6;
+  --ax-badge-neutral-text: #374151;
+  --ax-badge-neutral-border: #d1d5db;
+
+  --ax-badge-warn-bg: #fff7ed;
+  --ax-badge-warn-text: #9a3412;
+  --ax-badge-warn-border: #fdba74;
+
+  --ax-badge-danger-bg: #fff1f2;
+  --ax-badge-danger-text: #9f1239;
+  --ax-badge-danger-border: #fda4af;
 }
 
+/* =========================
+   DARK THEME (Balanced + Visible Borders)
+   ========================= */
+
 html[data-theme="dark"]{
-  --ax-bg: #0f1115;
-  --ax-panel: #151922;
-  --ax-panel-2: #10141c;
+  /* Canvas darker than cards */
+  --ax-bg: #0b0f16;
+
+  /* Cards slightly lifted from bg */
+  --ax-panel: #111827;
+  --ax-panel-2: #0f1623;
+
+  /* Stronger border for visibility */
   --ax-border-active: var(--ax-border-dark);
+  --ax-divider-active: var(--ax-divider-dark);
 
   --ax-text: #e6e9ef;
   --ax-muted: #9aa3b2;
@@ -35,20 +80,79 @@ html[data-theme="dark"]{
   --ax-accent: #3b82f6;
   --ax-success: #22c55e;
   --ax-warn: #f59e0b;
+
+  --ax-focus: rgba(59, 130, 246, .35);
+
+  /* Optional: badge tokens */
+  --ax-badge-success-bg: rgba(34,197,94,0.15);
+  --ax-badge-success-text: #4ade80;
+  --ax-badge-success-border: rgba(34,197,94,0.35);
+
+  --ax-badge-neutral-bg: rgba(255,255,255,0.06);
+  --ax-badge-neutral-text: #cbd5e1;
+  --ax-badge-neutral-border: rgba(255,255,255,0.12);
+
+  --ax-badge-warn-bg: rgba(245,158,11,0.15);
+  --ax-badge-warn-text: #fbbf24;
+  --ax-badge-warn-border: rgba(245,158,11,0.35);
+
+  --ax-badge-danger-bg: rgba(244,63,94,0.15);
+  --ax-badge-danger-text: #fb7185;
+  --ax-badge-danger-border: rgba(244,63,94,0.35);
 }
+
+/* =========================================================
+   Global Base
+   ========================================================= */
 
 html, body{
   background: var(--ax-bg);
   color: var(--ax-text);
+  min-height: 100%;
 }
 
-/* reusable */
+/* Better default text rendering */
+body{
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Visible focus states (keyboard accessibility) */
+:focus-visible{
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ax-focus);
+  border-radius: 10px;
+}
+
+/* =========================================================
+   Reusable Utilities
+   ========================================================= */
+
 .ax-card{
   background: var(--ax-panel);
   border: 1px solid var(--ax-border-active);
   border-radius: var(--ax-radius);
 }
-.ax-muted{ color: var(--ax-muted); }
+
+/* Dark theme lift (critical for visible borders) */
+html[data-theme="dark"] .ax-card{
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,.04),
+    0 12px 40px rgba(0,0,0,.45);
+}
+
+.ax-muted{
+  color: var(--ax-muted);
+}
+
+/* Divider utility (use for section separators + table row lines) */
+.ax-divider{
+  border-color: var(--ax-divider-active);
+}
+
+/* =========================================================
+   Logo Switching
+   ========================================================= */
 
 .ax-logo-light { display: inline-block; }
 .ax-logo-dark { display: none; }
@@ -56,3 +160,20 @@ html, body{
 html[data-theme="dark"] .ax-logo-light { display: none; }
 html[data-theme="dark"] .ax-logo-dark { display: inline-block; }
 
+/* =========================================================
+   Subtle Scrollbar (Optional but Premium)
+   ========================================================= */
+
+html[data-theme="dark"] ::-webkit-scrollbar{
+  width: 10px;
+}
+html[data-theme="dark"] ::-webkit-scrollbar-track{
+  background: transparent;
+}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb{
+  background: rgba(255,255,255,.15);
+  border-radius: 6px;
+}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover{
+  background: rgba(255,255,255,.25);
+}
