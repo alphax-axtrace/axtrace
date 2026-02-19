@@ -6,6 +6,15 @@ import type { AppKey } from "./apps";
 
 export type AudienceMode = "employee" | "hr";
 
+export type TaskLogItem = {
+  appKey: AppKey;
+  appName: string;
+  kind: "quick_prompt" | "user_send";
+  text: string;
+  ts: string;
+  conversationId: string;
+};
+
 type Props = {
   appKey: AppKey;
   appName: string;
@@ -13,15 +22,12 @@ type Props = {
   charts: ChartSpec[];
   chartJsonRaw: string;
 
-  /**
-   * NEW (optional): if you pass these, Inspector will:
-   * - show Audience toggle for HR app
-   * - persist choice per conversation
-   * - call onAudienceChange(next) when user toggles (you handle summary-only rerun)
-   */
+  // NEW: task log stream from WorkspaceRoot
+  taskLog?: TaskLogItem[];
+
   audience?: AudienceMode;
   onAudienceChange?: (next: AudienceMode) => void;
-  isSummarizing?: boolean; // show "Updating..." hint beside the toggle
+  isSummarizing?: boolean;
 };
 
 function cx(...xs: Array<string | false | null | undefined>) {
@@ -29,7 +35,6 @@ function cx(...xs: Array<string | false | null | undefined>) {
 }
 
 function storageKey(appKey: AppKey, conversationId: string) {
-  // per app + per conversation persistence
   return `axtrace:audience:${appKey}:${conversationId || "new"}`;
 }
 
@@ -39,6 +44,7 @@ export default function InspectorPanel({
   conversationId,
   charts,
   chartJsonRaw,
+  taskLog = [],
   audience,
   onAudienceChange,
   isSummarizing = false,
@@ -46,55 +52,34 @@ export default function InspectorPanel({
   const [debugOpen, setDebugOpen] = useState(false);
 
   const hasCharts = useMemo(() => charts?.length > 0, [charts]);
-
   const isHrApp = appKey === "hr";
 
-  // Local, persisted audience state (only used for HR app)
   const [localAudience, setLocalAudience] = useState<AudienceMode>("employee");
-
-  // Source of truth for UI:
-  // - if parent provides `audience`, we show that
-  // - else we use our local persisted audience
   const uiAudience = (audience ?? localAudience) as AudienceMode;
 
-  // Load persisted audience when conversation changes (HR app only)
   useEffect(() => {
     if (!isHrApp) return;
-
     try {
       const key = storageKey(appKey, conversationId);
       const saved = localStorage.getItem(key);
-      if (saved === "employee" || saved === "hr") {
-        setLocalAudience(saved);
-      } else {
-        setLocalAudience("employee");
-      }
-    } catch {
-      // ignore
-    }
+      if (saved === "employee" || saved === "hr") setLocalAudience(saved);
+      else setLocalAudience("employee");
+    } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHrApp, appKey, conversationId]);
 
-  // Persist whenever UI audience changes (HR app only)
   useEffect(() => {
     if (!isHrApp) return;
-
     try {
       const key = storageKey(appKey, conversationId);
       localStorage.setItem(key, uiAudience);
-    } catch {
-      // ignore
-    }
+    } catch {}
   }, [isHrApp, appKey, conversationId, uiAudience]);
 
   function setAudience(next: AudienceMode) {
     if (!isHrApp) return;
     if (next === uiAudience) return;
-
-    // update local immediately for snappy UI
     setLocalAudience(next);
-
-    // notify parent to re-summarise-only (recommended)
     onAudienceChange?.(next);
   }
 
@@ -106,7 +91,7 @@ export default function InspectorPanel({
       </div>
 
       <div className="flex-1 overflow-auto p-4 space-y-4">
-        {/* ✅ Audience Mode (HR only) */}
+        {/* Audience (HR only) */}
         {isHrApp ? (
           <div className="rounded border p-3">
             <div className="flex items-center justify-between mb-2">
@@ -123,9 +108,7 @@ export default function InspectorPanel({
               </div>
             </div>
 
-            {/* Animated segmented control */}
             <div className="relative grid grid-cols-2 rounded-lg border bg-background p-1">
-              {/* sliding indicator */}
               <div
                 className={cx(
                   "absolute top-1 bottom-1 w-[calc(50%-0.25rem)] rounded-md bg-foreground transition-transform duration-200 ease-out",
@@ -169,7 +152,45 @@ export default function InspectorPanel({
           </div>
         ) : null}
 
-        {/* Usage (stub) */}
+        {/* ✅ NEW: Task Log */}
+        <div className="rounded border p-3">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-semibold">Task Log</div>
+            <div className="text-[11px] text-muted-foreground">
+              {taskLog.length ? `${taskLog.length} recent` : "No tasks yet"}
+            </div>
+          </div>
+
+          {taskLog.length ? (
+            <div className="mt-3 space-y-2">
+              {taskLog.slice(0, 12).map((t, idx) => (
+                <div
+                  key={`${t.ts}-${idx}`}
+                  className="rounded-lg border px-3 py-2"
+                  style={{ borderColor: "var(--ax-border-active)" }}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="text-xs font-semibold truncate">
+                      {t.kind === "quick_prompt" ? "Quick Prompt" : "User Send"}
+                    </div>
+                    <div className="text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                      {t.ts}
+                    </div>
+                  </div>
+                  <div className="mt-1 text-xs line-clamp-2" style={{ color: "var(--ax-text)" }}>
+                    {t.text}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-2 text-xs text-muted-foreground">
+              Your executed prompts will appear here.
+            </div>
+          )}
+        </div>
+
+        {/* Usage stub */}
         <div className="rounded border p-3">
           <div className="text-xs font-semibold mb-2">Usage (stub)</div>
           <div className="text-xs space-y-1">
@@ -180,9 +201,6 @@ export default function InspectorPanel({
             <div className="flex justify-between">
               <span className="text-muted-foreground">Session</span>
               <span>{conversationId ? "Active" : "New"}</span>
-            </div>
-            <div className="mt-2 text-[11px] text-muted-foreground">
-              Next: log tokens/latency and show real usage per tenant.
             </div>
           </div>
         </div>
@@ -218,28 +236,6 @@ export default function InspectorPanel({
               {chartJsonRaw || "No chart_json returned."}
             </pre>
           ) : null}
-        </div>
-
-        {/* Quick actions */}
-        <div className="rounded border p-3">
-          <div className="text-xs font-semibold mb-2">Quick actions</div>
-          <div className="grid grid-cols-2 gap-2">
-            <button className="rounded border px-3 py-2 text-xs">Summarize</button>
-            <button className="rounded border px-3 py-2 text-xs">Rewrite</button>
-            <button className="rounded border px-3 py-2 text-xs">Extract</button>
-            <button className="rounded border px-3 py-2 text-xs">Classify</button>
-          </div>
-        </div>
-
-        {/* Feedback */}
-        <div className="rounded border p-3">
-          <div className="text-xs font-semibold mb-2">Feedback</div>
-          <div className="text-[11px] text-muted-foreground mb-2">
-            Flag incorrect response (store server-side today as logs).
-          </div>
-          <button className="w-full rounded bg-red-600 px-3 py-2 text-xs text-white">
-            Bad response
-          </button>
         </div>
       </div>
     </aside>
