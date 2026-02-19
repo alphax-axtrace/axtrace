@@ -71,6 +71,7 @@ export default function WorkspaceRoot() {
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
 
   const [lastAnswerByApp, setLastAnswerByApp] = useState<Record<string, string>>({});
+  const [lastPrompt, setLastPrompt] = useState("");
 
   // ✅ NEW: workspace status displayed in WorkspaceCanvas header
   const [statusByApp, setStatusByApp] = useState<Record<string, WorkspaceStatus>>({});
@@ -277,6 +278,7 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
             appKey={selectedApp.key}
             appName={selectedApp.name}
             lastAnswer={lastAnswer}
+            lastPrompt={lastPrompt ?? ""}   // ✅ add this
             statusLabel={status}
           />
         </div>
