@@ -26,8 +26,12 @@ export default function SettingsButton({ collapsed, className }: Props) {
   const [open, setOpen] = useState(false);
   const [initialThemePref, setInitialThemePref] = useState<ThemePref>("system");
 
+  // ✅ Required by SettingsModal props: openKey (forces a clean remount per open)
+  const [openKey, setOpenKey] = useState(0);
+
   const openSettings = () => {
     setInitialThemePref(readThemePref());
+    setOpenKey((k) => k + 1);
     setOpen(true);
   };
 
@@ -85,6 +89,7 @@ export default function SettingsButton({ collapsed, className }: Props) {
         open={open}
         onClose={() => setOpen(false)}
         initialThemePref={initialThemePref}
+        openKey={openKey}
       />
     </>
   );
