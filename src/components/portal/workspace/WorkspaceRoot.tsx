@@ -280,34 +280,42 @@ export default function WorkspaceRoot() {
           </div>
         </div>
 
-        {/* Mobile top bar */}
-        <div
-          className="md:hidden h-12 shrink-0 border-b flex items-center justify-between px-2"
-          style={{ borderColor: "var(--ax-border-active)" }}
-        >
-          <button
-            className="h-10 w-10 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Open apps"
-            type="button"
-          >
-            <Menu size={18} />
-          </button>
+{/* ===== Mobile Top Bar ===== */}
+<div
+  className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
+  style={{ borderColor: "var(--ax-border-active)" }}
+>
+  {/* Left: Menu */}
+  <button
+    className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+    onClick={() => setSidebarOpen(true)}
+    aria-label="Open apps"
+    type="button"
+  >
+    <Menu size={18} />
+  </button>
 
-          {/* ✅ Switcher on mobile */}
-          <div className="flex-1 min-w-0 px-2 flex items-center justify-center">
-            <InteractionModeSwitch compact />
-          </div>
+  {/* Center: Agent Name */}
+  <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
+    {selectedApp?.name ?? "Tracey"}{" "}
+    <span className="opacity-60">• Workspace</span>
+  </div>
 
-          <button
-            className="h-10 w-10 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
-            onClick={() => setInspectorOpen(true)}
-            aria-label="Open inspector"
-            type="button"
-          >
-            <Settings2 size={18} />
-          </button>
-        </div>
+  {/* Mode Switch */}
+  <div className="shrink-0">
+    <InteractionModeSwitch compact />
+  </div>
+
+  {/* Right: Inspector */}
+  <button
+    className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+    onClick={() => setInspectorOpen(true)}
+    aria-label="Open inspector"
+    type="button"
+  >
+    <Settings2 size={18} />
+  </button>
+</div>
 
         {/* Canvas */}
         <div className="flex-1 min-h-0 min-w-0 overflow-y-auto">
