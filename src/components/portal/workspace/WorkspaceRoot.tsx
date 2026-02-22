@@ -22,6 +22,9 @@ import { APPS, type AppKey } from "../apps";
 import type { ChartSpec } from "../ChartBlock";
 import WorkspaceCanvas from "./WorkspaceCanvas";
 
+// ✅ NEW: Interaction Mode switch (Investor WOW)
+import InteractionModeSwitch from "../InteractionModeSwitch";
+
 function audienceStorageKey(appKey: AppKey) {
   return `axtrace:audience:last:${appKey}`;
 }
@@ -191,7 +194,12 @@ export default function WorkspaceRoot() {
   function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
     setStatusByApp((prev) => {
       const cur = prev[appKey];
-      if (cur && cur.isThinking === s.isThinking && cur.seconds === s.seconds && cur.label === s.label) {
+      if (
+        cur &&
+        cur.isThinking === s.isThinking &&
+        cur.seconds === s.seconds &&
+        cur.label === s.label
+      ) {
         return prev;
       }
       return { ...prev, [appKey]: s };
@@ -216,7 +224,11 @@ export default function WorkspaceRoot() {
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className="min-w-0 flex-1 h-full overflow-hidden">
-          <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={sidebarCollapsed} />
+          <Sidebar
+            selectedKey={selectedAppKey}
+            onSelect={onSelectApp}
+            collapsed={sidebarCollapsed}
+          />
         </div>
 
         <button
@@ -248,6 +260,26 @@ export default function WorkspaceRoot() {
         ].join(" ")}
         style={{ background: "var(--ax-panel)" }}
       >
+        {/* Desktop top bar (Investor WOW) */}
+        <div
+          className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
+          style={{ borderColor: "var(--ax-border-active)" }}
+        >
+          <div className="min-w-0 flex items-center gap-2">
+            <div className="text-sm font-semibold truncate">
+              {selectedApp?.name ?? "AxTrace"}
+            </div>
+            <div className="text-xs opacity-60">• Operational</div>
+          </div>
+
+          {/* ✅ Switcher */}
+          <InteractionModeSwitch />
+
+          <div className="text-xs opacity-70" title={statusLabel}>
+            {statusLabel}
+          </div>
+        </div>
+
         {/* Mobile top bar */}
         <div
           className="md:hidden h-12 shrink-0 border-b flex items-center justify-between px-2"
@@ -262,8 +294,9 @@ export default function WorkspaceRoot() {
             <Menu size={18} />
           </button>
 
-          <div className="text-sm font-semibold truncate px-2">
-            {selectedApp?.name ?? "AxTrace"} <span className="opacity-60">• Workspace</span>
+          {/* ✅ Switcher on mobile */}
+          <div className="flex-1 min-w-0 px-2 flex items-center justify-center">
+            <InteractionModeSwitch compact />
           </div>
 
           <button
@@ -388,7 +421,8 @@ export default function WorkspaceRoot() {
             ].join(" ")}
             style={{
               borderColor: "var(--ax-border-active)",
-              boxShadow: "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+              boxShadow:
+                "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
             }}
           >
             <div
@@ -446,7 +480,8 @@ export default function WorkspaceRoot() {
             ].join(" ")}
             style={{
               borderColor: "var(--ax-border-active)",
-              boxShadow: "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+              boxShadow:
+                "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
             }}
           >
             <div
