@@ -1,10 +1,3 @@
-/* ======================================================================
-   FILE 3/3
-   src/components/portal/workspace/WorkspaceRoot.tsx
-   (Workspace execution-only: pass showTranscript={false} ALWAYS,
-    wire Thinking status into WorkspaceCanvas header)
-   ====================================================================== */
-
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -19,7 +12,11 @@ import {
 } from "lucide-react";
 
 import Sidebar from "../Sidebar";
-import ChatPanel, { type AssistantAnswerEvent, type TaskLogEvent, type WorkspaceStatus } from "../ChatPanel";
+import ChatPanel, {
+  type AssistantAnswerEvent,
+  type TaskLogEvent,
+  type WorkspaceStatus,
+} from "../ChatPanel";
 import InspectorPanel, { type AudienceMode } from "../InspectorPanel";
 import { APPS, type AppKey } from "../apps";
 import type { ChartSpec } from "../ChartBlock";
@@ -38,9 +35,6 @@ function defaultAppKey(): AppKey {
 }
 
 export default function WorkspaceRoot() {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
   const [selectedAppKey, setSelectedAppKey] = useState<AppKey>(() => defaultAppKey());
   const selectedApp = useMemo(
     () => APPS.find((a) => a.key === selectedAppKey) ?? APPS[0],
@@ -71,11 +65,14 @@ export default function WorkspaceRoot() {
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
 
   const [lastAnswerByApp, setLastAnswerByApp] = useState<Record<string, string>>({});
-  const [lastPrompt, setLastPrompt] = useState("");
 
-  // ✅ NEW: workspace status displayed in WorkspaceCanvas header
+  // ✅ lastPrompt per selected app (simple UX)
+  const [lastPrompt, setLastPrompt] = useState<string>("");
+
+  // ✅ workspace status displayed in WorkspaceCanvas header
   const [statusByApp, setStatusByApp] = useState<Record<string, WorkspaceStatus>>({});
 
+  // Load persisted desktop collapse
   useEffect(() => {
     try {
       const s = localStorage.getItem(uiStorageKey("sidebarCollapsed"));
@@ -85,6 +82,7 @@ export default function WorkspaceRoot() {
     } catch {}
   }, []);
 
+  // Persist desktop collapse
   useEffect(() => {
     try {
       localStorage.setItem(uiStorageKey("sidebarCollapsed"), sidebarCollapsed ? "1" : "0");
@@ -97,6 +95,7 @@ export default function WorkspaceRoot() {
     } catch {}
   }, [inspectorCollapsed]);
 
+  // Mount/unmount with animation timing
   useEffect(() => {
     if (sidebarOpen) setSidebarMounted(true);
     else {
@@ -113,6 +112,7 @@ export default function WorkspaceRoot() {
     }
   }, [inspectorOpen]);
 
+  // Lock background scroll while any drawer is open (iOS-friendly)
   useEffect(() => {
     const body = document.body;
     if (!anyDrawerOpen) return;
@@ -129,6 +129,7 @@ export default function WorkspaceRoot() {
     };
   }, [anyDrawerOpen]);
 
+  // Load persisted audience
   useEffect(() => {
     try {
       const key = audienceStorageKey(selectedAppKey);
@@ -140,6 +141,7 @@ export default function WorkspaceRoot() {
     }
   }, [selectedAppKey]);
 
+  // Persist audience
   useEffect(() => {
     try {
       const key = audienceStorageKey(selectedAppKey);
@@ -147,12 +149,15 @@ export default function WorkspaceRoot() {
     } catch {}
   }, [selectedAppKey, audience]);
 
+  // ✅ IMPORTANT: do NOT close drawer here (mobile needs to show selection first)
   function onSelectApp(nextKey: AppKey) {
     setSelectedAppKey(nextKey);
     setConversationId("");
     setInspectorCharts([]);
     setInspectorChartJsonRaw("");
-    setSidebarOpen(false);
+
+    // reset prompt on app switch
+    setLastPrompt("");
   }
 
   async function onAudienceChange(next: AudienceMode) {
@@ -174,6 +179,8 @@ export default function WorkspaceRoot() {
   }
 
   function onTask(evt: TaskLogEvent) {
+    setLastPrompt(evt.text);
+
     setTaskLogByApp((prev) => {
       const cur = prev[evt.appKey] ?? [];
       const next = [evt, ...cur].slice(0, 40);
@@ -181,29 +188,24 @@ export default function WorkspaceRoot() {
     });
   }
 
-function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
-  setStatusByApp((prev) => {
-    const cur = prev[appKey];
-    if (
-      cur &&
-      cur.isThinking === s.isThinking &&
-      cur.seconds === s.seconds &&
-      cur.label === s.label
-    ) {
-      return prev; // ✅ no change -> avoid rerender
-    }
-    return { ...prev, [appKey]: s };
-  });
-}
+  function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
+    setStatusByApp((prev) => {
+      const cur = prev[appKey];
+      if (cur && cur.isThinking === s.isThinking && cur.seconds === s.seconds && cur.label === s.label) {
+        return prev;
+      }
+      return { ...prev, [appKey]: s };
+    });
+  }
 
   if (!selectedApp) return null;
 
   const lastAnswer = lastAnswerByApp[selectedApp.key] ?? "";
   const taskLog = taskLogByApp[selectedApp.key] ?? [];
-  const status = statusByApp[selectedApp.key]?.label ?? "Ready";
+  const statusLabel = statusByApp[selectedApp.key]?.label ?? "Ready";
 
   return (
-    <div className="h-dvh w-full overflow-hidden flex">
+    <div className="h-[100dvh] w-full overflow-hidden flex bg-[var(--ax-bg)] text-[color:var(--ax-text)]">
       {/* DESKTOP SIDEBAR */}
       <div
         className={[
@@ -224,7 +226,7 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
           className={[
             "absolute -right-3 top-4 z-20",
             "h-7 w-7 rounded-full border shadow-sm",
-            "bg-[var(--ax-panel)] text-[var(--ax-text)]",
+            "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
             "flex items-center justify-center",
           ].join(" ")}
           style={{ borderColor: "var(--ax-border-active)" }}
@@ -247,9 +249,12 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
         style={{ background: "var(--ax-panel)" }}
       >
         {/* Mobile top bar */}
-        <div className="md:hidden h-12 shrink-0 border-b flex items-center justify-between px-2">
+        <div
+          className="md:hidden h-12 shrink-0 border-b flex items-center justify-between px-2"
+          style={{ borderColor: "var(--ax-border-active)" }}
+        >
           <button
-            className="h-10 w-10 inline-flex items-center justify-center rounded-lg hover:bg-black/5"
+            className="h-10 w-10 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
             onClick={() => setSidebarOpen(true)}
             aria-label="Open apps"
             type="button"
@@ -257,13 +262,12 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
             <Menu size={18} />
           </button>
 
-          <div className="text-sm font-semibold truncate px-2" suppressHydrationWarning>
-            {mounted ? selectedApp.name : "AxTrace"}{" "}
-            <span className="opacity-60">• Workspace</span>
+          <div className="text-sm font-semibold truncate px-2">
+            {selectedApp?.name ?? "AxTrace"} <span className="opacity-60">• Workspace</span>
           </div>
 
           <button
-            className="h-10 w-10 inline-flex items-center justify-center rounded-lg hover:bg-black/5"
+            className="h-10 w-10 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
             onClick={() => setInspectorOpen(true)}
             aria-label="Open inspector"
             type="button"
@@ -278,12 +282,12 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
             appKey={selectedApp.key}
             appName={selectedApp.name}
             lastAnswer={lastAnswer}
-            lastPrompt={lastPrompt ?? ""}   // ✅ add this
-            statusLabel={status}
+            lastPrompt={lastPrompt}
+            statusLabel={statusLabel}
           />
         </div>
 
-        {/* Composer ONLY (no chat transcript) */}
+        {/* Composer ONLY (no transcript) */}
         <div className="shrink-0 border-t" style={{ borderColor: "var(--ax-border-active)" }}>
           <ChatPanel
             appKey={selectedApp.key}
@@ -300,7 +304,6 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
             onAssistantAnswer={onAssistantAnswer}
             onTask={onTask}
             onWorkspaceStatus={(s) => onWorkspaceStatus(selectedApp.key, s)}
-            // ✅ KEY: make workspace execution-only
             showTranscript={false}
           />
         </div>
@@ -322,7 +325,7 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
           className={[
             "absolute -left-3 top-4 z-20",
             "h-7 w-7 rounded-full border shadow-sm",
-            "bg-[var(--ax-panel)] text-[var(--ax-text)]",
+            "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
             "flex items-center justify-center",
           ].join(" ")}
           style={{ borderColor: "var(--ax-border-active)" }}
@@ -337,7 +340,7 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
               onClick={() => setInspectorCollapsed(false)}
               aria-label="Open inspector"
               title="Inspector"
-              className="h-10 w-10 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5"
+              className="h-10 w-10 rounded-xl flex items-center justify-center hover:bg-[var(--ax-hover)]"
             >
               <Settings2 size={18} className="opacity-80" />
             </button>
@@ -377,20 +380,25 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
           <div
             className={[
               "absolute left-0 top-0 h-full w-[82vw] max-w-[320px]",
-              "bg-white dark:bg-[#0b0f14]",
-              "border-r border-black/10 dark:border-white/10",
-              "ring-1 ring-black/10 dark:ring-white/10",
-              "shadow-2xl",
+              "bg-[var(--ax-panel)]",
+              "border-r",
               "transition-transform duration-200 ease-out will-change-transform",
               sidebarOpen ? "translate-x-0" : "-translate-x-full",
               "rounded-r-2xl overflow-hidden",
             ].join(" ")}
+            style={{
+              borderColor: "var(--ax-border-active)",
+              boxShadow: "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+            }}
           >
-            <div className="h-12 border-b border-black/10 dark:border-white/10 flex items-center justify-between px-3">
+            <div
+              className="h-12 border-b flex items-center justify-between px-3"
+              style={{ borderColor: "var(--ax-border-active)" }}
+            >
               <div className="text-sm font-semibold">Apps</div>
               <button
                 onClick={() => setSidebarOpen(false)}
-                className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/5"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
                 aria-label="Close"
                 type="button"
               >
@@ -398,8 +406,15 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
               </button>
             </div>
 
-            <div className="h-[calc(100%-3rem)] bg-white dark:bg-[#0b0f14]">
-              <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={false} />
+            <div className="h-[calc(100%-3rem)] bg-[var(--ax-panel)]">
+              <Sidebar
+                selectedKey={selectedAppKey}
+                collapsed={false}
+                onSelect={(k) => {
+                  onSelectApp(k);
+                  window.setTimeout(() => setSidebarOpen(false), 120);
+                }}
+              />
             </div>
           </div>
         </div>
@@ -423,20 +438,25 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
           <div
             className={[
               "absolute right-0 top-0 h-full w-[92vw] max-w-md",
-              "bg-white dark:bg-[#0b0f14]",
-              "border-l border-black/10 dark:border-white/10",
-              "ring-1 ring-black/10 dark:ring-white/10",
-              "shadow-2xl",
+              "bg-[var(--ax-panel)]",
+              "border-l",
               "transition-transform duration-200 ease-out will-change-transform",
               inspectorOpen ? "translate-x-0" : "translate-x-full",
               "rounded-l-2xl overflow-hidden",
             ].join(" ")}
+            style={{
+              borderColor: "var(--ax-border-active)",
+              boxShadow: "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+            }}
           >
-            <div className="h-12 border-b border-black/10 dark:border-white/10 flex items-center justify-between px-3">
+            <div
+              className="h-12 border-b flex items-center justify-between px-3"
+              style={{ borderColor: "var(--ax-border-active)" }}
+            >
               <div className="text-sm font-semibold">Inspector</div>
               <button
                 onClick={() => setInspectorOpen(false)}
-                className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/5"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
                 aria-label="Close"
                 type="button"
               >
@@ -444,7 +464,7 @@ function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
               </button>
             </div>
 
-            <div className="h-[calc(100%-3rem)] overflow-y-auto bg-white dark:bg-[#0b0f14]">
+            <div className="h-[calc(100%-3rem)] overflow-y-auto bg-[var(--ax-panel)]">
               <InspectorPanel
                 appKey={selectedApp.key}
                 appName={selectedApp.name}

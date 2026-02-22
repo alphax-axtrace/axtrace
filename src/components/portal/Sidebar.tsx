@@ -44,13 +44,10 @@ export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
   const isCollapsed = Boolean(collapsed);
 
   return (
-    <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[var(--ax-text)]">
+    <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">
       {/* ===== Top brand ===== */}
       <div
-        className={cx(
-          "shrink-0 border-b",
-          isCollapsed ? "px-2 py-3" : "px-4 py-3"
-        )}
+        className={cx("shrink-0 border-b", isCollapsed ? "px-2 py-3" : "px-4 py-3")}
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className={cx("flex items-center gap-2", isCollapsed && "justify-center")}>
@@ -73,9 +70,7 @@ export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
 
           {!isCollapsed && (
             <div className="min-w-0">
-              <div className="text-sm font-semibold leading-tight truncate">
-                AxTrace
-              </div>
+              <div className="text-sm font-semibold leading-tight truncate">AxTrace</div>
               <div className="text-[11px] ax-muted truncate">Apps</div>
             </div>
           )}
@@ -84,23 +79,25 @@ export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
 
       {/* ===== Optional GPT-like actions (icon rail only) ===== */}
       {isCollapsed ? (
-        <div className="shrink-0 px-2 pt-2">
+        <div className="shrink-0 px-2 pt-2 space-y-1">
           <button
             type="button"
-            className="w-full h-10 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5"
+            className="w-full h-10 rounded-xl flex items-center justify-center transition-colors hover:bg-[var(--ax-hover)] focus:outline-none"
             aria-label="New chat"
             title="New chat"
+            style={{ WebkitTapHighlightColor: "transparent" }}
           >
-            <PlusSquare size={18} className="opacity-80" />
+            <PlusSquare size={18} className="text-current opacity-80" />
           </button>
 
           <button
             type="button"
-            className="w-full h-10 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5"
+            className="w-full h-10 rounded-xl flex items-center justify-center transition-colors hover:bg-[var(--ax-hover)] focus:outline-none"
             aria-label="Search"
             title="Search"
+            style={{ WebkitTapHighlightColor: "transparent" }}
           >
-            <Search size={18} className="opacity-80" />
+            <Search size={18} className="text-current opacity-80" />
           </button>
         </div>
       ) : null}
@@ -118,22 +115,47 @@ export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
                 type="button"
                 onClick={() => onSelect(app.key)}
                 className={cx(
-                  "w-full rounded-xl transition-colors",
+                  "relative w-full rounded-xl transition-colors",
                   isCollapsed
                     ? "h-10 flex items-center justify-center"
                     : "px-3 py-2 flex items-center gap-3",
-                  active
-                    ? "bg-black/5 dark:bg-white/10"
-                    : "hover:bg-black/5 dark:hover:bg-white/5"
+                  "hover:bg-[var(--ax-hover)]",
+                  "focus:outline-none"
                 )}
+                style={{ WebkitTapHighlightColor: "transparent" }}
                 title={isCollapsed ? app.name : undefined}
+                aria-current={active ? "page" : undefined}
               >
-                <Icon size={18} className={cx(active ? "opacity-100" : "opacity-80")} />
-                {!isCollapsed && (
-                  <div className="min-w-0 text-left">
-                    <div className="text-sm font-medium truncate">{app.name}</div>
-                  </div>
+                {/* ✅ Safari-proof selected overlay (with fallbacks) */}
+                {active && (
+                  <span
+                    className="absolute inset-0 rounded-xl pointer-events-none"
+                    style={{
+                      background: "var(--ax-active, rgba(255,255,255,.16))",
+                      boxShadow:
+                        "inset 0 0 0 1px var(--ax-border-active, rgba(255,255,255,.22)), 0 10px 28px rgba(0,0,0,.22)",
+                    }}
+                  />
                 )}
+
+                {/* ✅ left accent bar */}
+                {active && !isCollapsed && (
+                  <span
+                    className="absolute left-1 top-1 bottom-1 w-[3px] rounded-full pointer-events-none"
+                    style={{ background: "var(--ax-accent, #3b82f6)" }}
+                  />
+                )}
+
+                {/* content above overlay */}
+                <span className="relative z-10 flex items-center gap-3">
+                  <Icon size={18} className={cx("text-current", active ? "opacity-100" : "opacity-80")} />
+
+                  {!isCollapsed && (
+                    <span className="min-w-0 text-left">
+                      <span className="text-sm font-medium truncate block">{app.name}</span>
+                    </span>
+                  )}
+                </span>
               </button>
             );
           })}
@@ -147,7 +169,7 @@ export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
       >
         <div className={cx("flex items-center", isCollapsed ? "justify-center" : "justify-between")}>
           <SettingsButton collapsed={isCollapsed} />
-          {!isCollapsed && <div className="text-[11px] ax-muted">MVP</div>}
+          {!isCollapsed && <div className="text-[11px] ax-muted"></div>}
         </div>
       </div>
     </aside>

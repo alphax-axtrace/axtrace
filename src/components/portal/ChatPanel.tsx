@@ -1,7 +1,11 @@
 /* ======================================================================
-   FILE 1/3
    src/components/portal/ChatPanel.tsx
-   (Workspace execution-only mode: no transcript UI)
+   (Workspace execution-only mode + Task Log chips + Pin + Clear + ↑ recall)
+   + ✅ Mobile Workspace Composer Collapse (bottom-sheet)
+   Backward compatible:
+   - Classic unchanged
+   - Desktop unchanged
+   - Workspace mobile: chips/prompts collapse by default, expand on focus/tap
    ====================================================================== */
 
 "use client";
@@ -69,7 +73,6 @@ export type TaskLogEvent = {
   conversationId: string;
 };
 
-// ✅ NEW: status pipe for Workspace header
 export type WorkspaceStatus = {
   isThinking: boolean;
   seconds: number;
@@ -149,8 +152,12 @@ function extractAnswer(data: RunResponse): string {
     (typeof data.data?.answer === "string" ? data.data.answer : "") ||
     (typeof data.outputs?.text === "string" ? data.outputs.text : "") ||
     (typeof data.outputs?.result === "string" ? data.outputs.result : "") ||
-    (typeof data.data?.outputs?.text === "string" ? data.data.outputs.text : "") ||
-    (typeof data.data?.outputs?.result === "string" ? data.data.outputs.result : "") ||
+    (typeof data.data?.outputs?.text === "string"
+      ? data.data.outputs.text
+      : "") ||
+    (typeof data.data?.outputs?.result === "string"
+      ? data.data.outputs.result
+      : "") ||
     (typeof data.message === "string" ? data.message : "") ||
     (typeof data.data?.message === "string" ? data.data.message : "") ||
     ""
@@ -175,6 +182,13 @@ function autoGrow(el: HTMLTextAreaElement | null) {
 }
 
 type UiState = { nearBottom: boolean; unread: number };
+
+function taskLogStorageKey(appKey: AppKey) {
+  return `axtrace:tasklog:${appKey}`;
+}
+function pinStorageKey(appKey: AppKey) {
+  return `axtrace:taskpin:${appKey}`;
+}
 
 export default function ChatPanel({
   appKey,
@@ -208,16 +222,18 @@ export default function ChatPanel({
 
   onTask?: (evt: TaskLogEvent) => void;
 
-  // ✅ NEW
   onWorkspaceStatus?: (s: WorkspaceStatus) => void;
 
-  // default: classic=true, workspace=false
   showTranscript?: boolean;
 }) {
   const isWorkspace = uiVariant === "workspace";
 
-  // ✅ workspace default = NO transcript
-  const transcriptOn = showTranscript ?? !isWorkspace;
+  /**
+   * ✅ Transcript rules:
+   * - Classic: ALWAYS ON (cannot be turned off by props)
+   * - Workspace: default OFF, only ON if showTranscript === true
+   */
+  const transcriptOn = isWorkspace ? showTranscript === true : true;
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLDivElement | null>(null);
@@ -228,6 +244,35 @@ export default function ChatPanel({
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
 
+  // ✅ Mobile detection (Tailwind md breakpoint)
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const apply = () => setIsMobile(mq.matches);
+    apply();
+
+    // Safari fallback
+    const anyMq = mq as unknown as {
+      addEventListener?: (t: string, cb: () => void) => void;
+      removeEventListener?: (t: string, cb: () => void) => void;
+      addListener?: (cb: () => void) => void;
+      removeListener?: (cb: () => void) => void;
+    };
+
+    if (anyMq.addEventListener) anyMq.addEventListener("change", apply);
+    else if (anyMq.addListener) anyMq.addListener(apply);
+
+    return () => {
+      if (anyMq.removeEventListener) anyMq.removeEventListener("change", apply);
+      else if (anyMq.removeListener) anyMq.removeListener(apply);
+    };
+  }, []);
+
+  // ✅ Mobile composer expansion (workspace only)
+  const [mobileExpanded, setMobileExpanded] = useState(false);
+  const mobileWorkspaceCollapse = isWorkspace && isMobile;
+
+  // Thinking ticker
   const [tick, setTick] = useState(0);
   const tickTimerRef = useRef<number | null>(null);
 
@@ -237,6 +282,82 @@ export default function ChatPanel({
   const copyTimerRef = useRef<number | null>(null);
 
   const [jumpBottom, setJumpBottom] = useState<number>(96);
+
+  // ✅ Workspace execution strip data
+  const [lastExecutedText, setLastExecutedText] = useState<string>("");
+  const [lastExecutedAt, setLastExecutedAt] = useState<number | null>(null);
+
+  // ✅ Tiny task log (last 3) + pinned task
+  const [taskLog, setTaskLog] = useState<string[]>([]);
+  const [pinnedTask, setPinnedTask] = useState<string>("");
+
+  // ↑ recall index
+  const [recallIdx, setRecallIdx] = useState<number>(-1);
+
+  // Load persisted pinned + task log per app
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(taskLogStorageKey(appKey));
+      const arr = raw ? (JSON.parse(raw) as unknown) : null;
+      if (Array.isArray(arr)) {
+        setTaskLog(arr.filter((x) => typeof x === "string").slice(0, 3));
+      } else {
+        setTaskLog([]);
+      }
+    } catch {
+      setTaskLog([]);
+    }
+
+    try {
+      const p = localStorage.getItem(pinStorageKey(appKey));
+      setPinnedTask(typeof p === "string" ? p : "");
+    } catch {
+      setPinnedTask("");
+    }
+
+    setRecallIdx(-1);
+    // ✅ collapse mobile sheet when switching apps
+    setMobileExpanded(false);
+  }, [appKey]);
+
+  // Persist task log
+  useEffect(() => {
+    try {
+      localStorage.setItem(taskLogStorageKey(appKey), JSON.stringify(taskLog));
+    } catch {}
+  }, [appKey, taskLog]);
+
+  // Persist pin
+  useEffect(() => {
+    try {
+      localStorage.setItem(pinStorageKey(appKey), pinnedTask || "");
+    } catch {}
+  }, [appKey, pinnedTask]);
+
+  function pushTaskLog(textRaw: string) {
+    const t = textRaw.trim();
+    if (!t) return;
+    setTaskLog((prev) => {
+      const next = [t, ...prev.filter((x) => x !== t)];
+      return next.slice(0, 3);
+    });
+    setRecallIdx(-1);
+  }
+
+  function clearTaskLog() {
+    setTaskLog([]);
+    setRecallIdx(-1);
+  }
+
+  function pinTask(textRaw: string) {
+    const t = textRaw.trim();
+    if (!t) return;
+    setPinnedTask(t);
+  }
+
+  function unpinTask() {
+    setPinnedTask("");
+  }
 
   const appDef = useMemo(() => getAppDef(appKey), [appKey]);
   const quickPrompts = appDef.prompts ?? [];
@@ -339,7 +460,10 @@ export default function ChatPanel({
   useEffect(() => {
     const hasThinking = Boolean(thinkingMsg);
     if (hasThinking && tickTimerRef.current == null) {
-      tickTimerRef.current = window.setInterval(() => setTick((x) => x + 1), 1000);
+      tickTimerRef.current = window.setInterval(
+        () => setTick((x) => x + 1),
+        1000
+      );
     }
     if (!hasThinking && tickTimerRef.current != null) {
       window.clearInterval(tickTimerRef.current);
@@ -355,28 +479,57 @@ export default function ChatPanel({
 
   const headerStatus = useMemo(() => {
     if (thinkingMsg) return `Thinking… ${thinkingSeconds}s`;
-    return conversationId ? "Ready" : "Ready";
-  }, [thinkingMsg, thinkingSeconds, conversationId]);
+    return "Ready";
+  }, [thinkingMsg, thinkingSeconds]);
 
-  // ✅ push status up to Workspace header
-// ✅ keep a stable ref to avoid update loops when parent passes inline callbacks
-const onWorkspaceStatusRef = useRef<typeof onWorkspaceStatus>(onWorkspaceStatus);
-useEffect(() => {
-  onWorkspaceStatusRef.current = onWorkspaceStatus;
-}, [onWorkspaceStatus]);
+  // ✅ push status up to Workspace header (stable ref)
+  const onWorkspaceStatusRef = useRef<typeof onWorkspaceStatus>(
+    onWorkspaceStatus
+  );
+  useEffect(() => {
+    onWorkspaceStatusRef.current = onWorkspaceStatus;
+  }, [onWorkspaceStatus]);
 
-// ✅ push status up (dependency array stays stable and does NOT depend on callback identity)
-useEffect(() => {
-  const fn = onWorkspaceStatusRef.current;
-  if (!fn) return;
+  useEffect(() => {
+    const fn = onWorkspaceStatusRef.current;
+    if (!fn) return;
+    fn({
+      isThinking: Boolean(thinkingMsg),
+      seconds: thinkingSeconds,
+      label: headerStatus,
+    });
+  }, [thinkingMsg, thinkingSeconds, headerStatus]);
 
-  fn({
-    isThinking: Boolean(thinkingMsg),
-    seconds: thinkingSeconds,
-    label: headerStatus,
-  });
-}, [thinkingMsg, thinkingSeconds, headerStatus]);
+  // ✅ Workspace exec strip timer tick (independent from thinking ticker)
+  const [execTick, setExecTick] = useState(0);
+  const execTimerRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    const active = isWorkspace && Boolean(thinkingMsg) && Boolean(lastExecutedAt);
+    if (active && execTimerRef.current == null) {
+      execTimerRef.current = window.setInterval(
+        () => setExecTick((x) => x + 1),
+        1000
+      );
+    }
+    if (!active && execTimerRef.current != null) {
+      window.clearInterval(execTimerRef.current);
+      execTimerRef.current = null;
+    }
+    return () => {
+      if (execTimerRef.current != null) {
+        window.clearInterval(execTimerRef.current);
+        execTimerRef.current = null;
+      }
+    };
+  }, [isWorkspace, thinkingMsg, lastExecutedAt]);
+
+  const execSeconds = useMemo(() => {
+    if (!lastExecutedAt) return 0;
+    return Math.max(0, Math.floor((Date.now() - lastExecutedAt) / 1000));
+  }, [lastExecutedAt, execTick]);
+
+  const showExecStrip = isWorkspace && Boolean(thinkingMsg);
 
   function scrollToBottomSmooth() {
     const el = scrollRef.current;
@@ -393,13 +546,23 @@ useEffect(() => {
         lastAppendedAssistantIdRef.current = id;
         return [
           ...prev,
-          { id, role: "assistant", content: trimmed || "No answer returned.", ts: nowTime() },
+          {
+            id,
+            role: "assistant",
+            content: trimmed || "No answer returned.",
+            ts: nowTime(),
+          },
         ];
       }
       const idx = prev.length - 1 - revIdx;
       const next = [...prev];
       const id = next[idx].id;
-      next[idx] = { ...next[idx], isThinking: false, content: trimmed || "No answer returned.", ts: nowTime() };
+      next[idx] = {
+        ...next[idx],
+        isThinking: false,
+        content: trimmed || "No answer returned.",
+        ts: nowTime(),
+      };
       lastAppendedAssistantIdRef.current = id;
       return next;
     });
@@ -409,7 +572,8 @@ useEffect(() => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
-      if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
+      if (copyTimerRef.current != null)
+        window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 900);
     } catch {
       try {
@@ -422,7 +586,8 @@ useEffect(() => {
         document.execCommand("copy");
         document.body.removeChild(ta);
         setCopiedId(id);
-        if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
+        if (copyTimerRef.current != null)
+          window.clearTimeout(copyTimerRef.current);
         copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 900);
       } catch {}
     }
@@ -432,6 +597,14 @@ useEffect(() => {
     if (sending) return;
     const text = textRaw.trim();
     if (!text) return;
+
+    // ✅ workspace strip + task log
+    if (isWorkspace) {
+      setLastExecutedText(text);
+      setLastExecutedAt(Date.now());
+      setExecTick((x) => x + 1);
+      pushTaskLog(text);
+    }
 
     onTask?.({
       appKey,
@@ -443,9 +616,9 @@ useEffect(() => {
     });
 
     setInput("");
+    setRecallIdx(-1);
 
-    // keep internal messages for thinking ticker + answer extraction,
-    // but we will NOT render transcript in workspace mode
+    // keep internal messages for thinking ticker + answer extraction
     setMessagesForCurrentApp((prev) => {
       const userId = makeId();
       const thinkingId = makeId();
@@ -492,17 +665,20 @@ useEffect(() => {
       const data = (await res.json()) as RunResponse;
 
       const cid =
-        (typeof data.conversationId === "string" || typeof data.conversationId === "number"
+        (typeof data.conversationId === "string" ||
+        typeof data.conversationId === "number"
           ? data.conversationId
           : undefined) ??
-        (typeof data.data?.conversationId === "string" || typeof data.data?.conversationId === "number"
+        (typeof data.data?.conversationId === "string" ||
+        typeof data.data?.conversationId === "number"
           ? data.data.conversationId
           : undefined);
 
       if (cid != null) setConversationId(String(cid));
 
       const outputs = data.outputs ?? data.data?.outputs;
-      const chartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
+      const chartJsonRaw =
+        typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
       setInspectorChartJsonRaw(chartJsonRaw);
 
       let charts: ChartSpec[] = [];
@@ -535,6 +711,10 @@ useEffect(() => {
       replaceLastThinkingWith("Error occurred.");
     } finally {
       setSending(false);
+
+      // ✅ collapse sheet after submit (workspace mobile only)
+      if (mobileWorkspaceCollapse) setMobileExpanded(false);
+
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }
@@ -560,7 +740,9 @@ useEffect(() => {
 
     const compute = () => {
       const composer = composerRef.current;
-      const composerH = composer ? Math.round(composer.getBoundingClientRect().height) : 88;
+      const composerH = composer
+        ? Math.round(composer.getBoundingClientRect().height)
+        : 88;
       setJumpBottom(composerH + 16);
     };
 
@@ -604,8 +786,23 @@ useEffect(() => {
     </span>
   );
 
+  // ↑ recall list (pin first, then recent)
+  const recallList = useMemo(() => {
+    const arr: string[] = [];
+    if (pinnedTask.trim()) arr.push(pinnedTask.trim());
+    for (const t of taskLog) {
+      if (!arr.includes(t)) arr.push(t);
+    }
+    return arr;
+  }, [pinnedTask, taskLog]);
+
   return (
-    <main className={["relative flex min-w-0 flex-col", transcriptOn ? "h-full" : "h-auto"].join(" ")}>
+    <main
+      className={[
+        "relative flex min-w-0 flex-col",
+        transcriptOn ? "h-full" : "h-auto",
+      ].join(" ")}
+    >
       {/* ✅ Only render transcript UI when transcriptOn=true */}
       {transcriptOn ? (
         <>
@@ -613,7 +810,10 @@ useEffect(() => {
           {!isWorkspace ? (
             <div
               className="hidden md:flex h-14 items-center justify-between border-b px-4"
-              style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
+              style={{
+                borderColor: "var(--ax-border-active)",
+                color: "var(--ax-text)",
+              }}
             >
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold">{appName}</div>
@@ -628,30 +828,49 @@ useEffect(() => {
           <div
             ref={scrollRef}
             className="flex-1 min-h-0 overflow-y-auto px-3 py-4 md:p-4"
-            style={{ WebkitOverflowScrolling: "touch", overscrollBehavior: "contain" }}
+            style={{
+              WebkitOverflowScrolling: "touch",
+              overscrollBehavior: "contain",
+            }}
           >
             <div className="mx-auto w-full max-w-3xl">
               {messages.map((m, i) => {
                 const isUser = m.role === "user";
                 const prev = messages[i - 1];
-                const grouped = Boolean(prev && prev.role === m.role && !m.isWelcome);
+                const grouped = Boolean(
+                  prev && prev.role === m.role && !m.isWelcome
+                );
 
                 const fadeIn =
-                  !isUser && !m.isWelcome && lastAppendedAssistantIdRef.current === m.id
+                  !isUser &&
+                  !m.isWelcome &&
+                  lastAppendedAssistantIdRef.current === m.id
                     ? "animate-[axFadeIn_220ms_ease-out]"
                     : "";
 
-                const bubbleBg = isUser ? "var(--ax-panel-2)" : "var(--ax-panel)";
+                const bubbleBg = isUser
+                  ? "var(--ax-panel-2)"
+                  : "var(--ax-panel)";
 
                 return (
                   <div
                     key={m.id}
-                    className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(" ")}
+                    className={[
+                      isUser ? "text-right" : "text-left",
+                      grouped ? "mt-1" : "mt-4",
+                    ].join(" ")}
                   >
                     <div className="inline-block max-w-[92vw] md:max-w-[720px]">
                       <div
-                        className={["relative rounded-2xl border px-4 py-3 text-sm", fadeIn].join(" ")}
-                        style={{ borderColor: "var(--ax-border-active)", background: bubbleBg, color: "var(--ax-text)" }}
+                        className={[
+                          "relative rounded-2xl border px-4 py-3 text-sm",
+                          fadeIn,
+                        ].join(" ")}
+                        style={{
+                          borderColor: "var(--ax-border-active)",
+                          background: bubbleBg,
+                          color: "var(--ax-text)",
+                        }}
                       >
                         {!isUser && !m.isThinking && !m.isWelcome ? (
                           <button
@@ -661,22 +880,34 @@ useEffect(() => {
                             aria-label="Copy message"
                             title="Copy"
                           >
-                            {copiedId === m.id ? <Check size={16} /> : <Copy size={16} />}
+                            {copiedId === m.id ? (
+                              <Check size={16} />
+                            ) : (
+                              <Copy size={16} />
+                            )}
                           </button>
                         ) : null}
 
-                        {m.isWelcome ? <WelcomeHeader title={m.welcomeTitle ?? appName} /> : null}
+                        {m.isWelcome ? (
+                          <WelcomeHeader title={m.welcomeTitle ?? appName} />
+                        ) : null}
 
                         {m.isThinking ? (
                           thinkingLine
                         ) : (
-                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            components={markdownComponents}
+                          >
                             {m.content}
                           </ReactMarkdown>
                         )}
                       </div>
 
-                      <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                      <div
+                        className="mt-1 text-[11px]"
+                        style={{ color: "var(--ax-muted)" }}
+                      >
                         {m.ts}
                       </div>
                     </div>
@@ -695,7 +926,9 @@ useEffect(() => {
                 setUiForCurrentApp((_s) => ({ nearBottom: true, unread: 0 }));
               }}
               className="absolute z-50 left-1/2 -translate-x-1/2"
-              style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${jumpBottom}px)` }}
+              style={{
+                bottom: `calc(env(safe-area-inset-bottom, 0px) + ${jumpBottom}px)`,
+              }}
             >
               <div
                 className="rounded-full px-4 py-2 text-xs shadow-lg border"
@@ -712,17 +945,213 @@ useEffect(() => {
         </>
       ) : null}
 
+      {/* ✅ Mobile sheet backdrop (workspace mobile only) */}
+      {mobileWorkspaceCollapse && mobileExpanded ? (
+        <button
+          type="button"
+          className="fixed inset-0 z-40 bg-black/30"
+          onClick={() => setMobileExpanded(false)}
+          aria-label="Close composer"
+        />
+      ) : null}
+
       {/* Composer (always) */}
       <div
         ref={composerRef}
-        className="border-t px-3 pt-3"
+        className={[
+          "border-t px-3 pt-3",
+          mobileWorkspaceCollapse && mobileExpanded
+            ? "fixed left-0 right-0 bottom-0 z-50 rounded-t-2xl shadow-2xl"
+            : "",
+        ].join(" ")}
         style={{
           borderColor: "var(--ax-border-active)",
           background: "var(--ax-bg)",
           paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)",
         }}
       >
-        {quickPrompts.length > 0 ? (
+        {/* ✅ Mobile sheet handle + expand/collapse (workspace mobile only) */}
+        {mobileWorkspaceCollapse ? (
+          <div className="mx-auto mb-2 flex w-full max-w-3xl items-center justify-between">
+            <div
+              className="mx-auto h-1.5 w-12 rounded-full"
+              style={{ background: "var(--ax-border-active)" }}
+            />
+            {!mobileExpanded ? (
+              <button
+                type="button"
+                className="ml-auto text-xs px-3 py-1 rounded-full border"
+                style={{
+                  borderColor: "var(--ax-border-active)",
+                  color: "var(--ax-muted)",
+                  background: "var(--ax-panel)",
+                }}
+                onClick={() => setMobileExpanded(true)}
+              >
+                Expand
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="ml-auto text-xs px-3 py-1 rounded-full border"
+                style={{
+                  borderColor: "var(--ax-border-active)",
+                  color: "var(--ax-muted)",
+                  background: "var(--ax-panel)",
+                }}
+                onClick={() => setMobileExpanded(false)}
+              >
+                Collapse
+              </button>
+            )}
+          </div>
+        ) : null}
+
+        {/* ✅ Workspace execution strip */}
+        {showExecStrip && (!mobileWorkspaceCollapse || mobileExpanded) ? (
+          <div className="mx-auto mb-2 w-full max-w-3xl">
+            <div
+              className="rounded-2xl border px-3 py-2"
+              style={{
+                borderColor: "var(--ax-border-active)",
+                background: "var(--ax-panel)",
+                color: "var(--ax-text)",
+              }}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold flex items-center gap-2">
+                    <span className="inline-flex gap-1" aria-hidden="true">
+                      <span className="ax-dot" />
+                      <span className="ax-dot ax-dot2" />
+                      <span className="ax-dot ax-dot3" />
+                    </span>
+                    <span>Executing… {execSeconds}s</span>
+                  </div>
+                  <div
+                    className="text-[11px] mt-0.5 truncate"
+                    style={{ color: "var(--ax-muted)" }}
+                  >
+                    {lastExecutedText
+                      ? `Running: ${lastExecutedText}`
+                      : "Running selected prompt…"}
+                  </div>
+                </div>
+
+                <div
+                  className="text-[11px] whitespace-nowrap"
+                  style={{ color: "var(--ax-muted)" }}
+                >
+                  {headerStatus}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* ✅ Pinned chip + Task log chips + Clear */}
+        {isWorkspace &&
+        (pinnedTask || taskLog.length > 0) &&
+        (!mobileWorkspaceCollapse || mobileExpanded) ? (
+          <div className="mx-auto mb-2 w-full max-w-3xl">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2 min-w-0">
+                {pinnedTask ? (
+                  <div
+                    className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs"
+                    style={{
+                      borderColor: "var(--ax-border-active)",
+                      color: "var(--ax-text)",
+                      background: "var(--ax-panel)",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void sendText(pinnedTask, { forceFocus: true })
+                      }
+                      className="truncate max-w-[52vw] hover:underline"
+                      title="Run pinned task"
+                    >
+                      📌 {pinnedTask}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={unpinTask}
+                      className="ml-1 rounded-full border px-2 py-0.5"
+                      style={{
+                        borderColor: "var(--ax-border-active)",
+                        background: "var(--ax-panel-2)",
+                        color: "var(--ax-muted)",
+                      }}
+                      title="Unpin"
+                      aria-label="Unpin task"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ) : null}
+
+                {taskLog.map((t) => (
+                  <div
+                    key={t}
+                    className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs"
+                    style={{
+                      borderColor: "var(--ax-border-active)",
+                      color: "var(--ax-text)",
+                      background: "var(--ax-panel)",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => void sendText(t, { forceFocus: true })}
+                      className="truncate max-w-[44vw] hover:underline"
+                      title="Re-run task"
+                    >
+                      {t}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => pinTask(t)}
+                      className="ml-1 rounded-full border px-2 py-0.5"
+                      style={{
+                        borderColor: "var(--ax-border-active)",
+                        background: "var(--ax-panel-2)",
+                        color: "var(--ax-muted)",
+                      }}
+                      title="Pin"
+                      aria-label="Pin task"
+                    >
+                      Pin
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={clearTaskLog}
+                className="shrink-0 rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
+                style={{
+                  borderColor: "var(--ax-border-active)",
+                  color: "var(--ax-muted)",
+                  background: "var(--ax-panel)",
+                }}
+                title="Clear recent tasks"
+              >
+                Clear
+              </button>
+            </div>
+
+            <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
+              Recent tasks • tap to run • Pin keeps one task always visible • ↑
+              recalls
+            </div>
+          </div>
+        ) : null}
+
+        {/* Quick prompts (still useful in workspace) */}
+        {quickPrompts.length > 0 && (!mobileWorkspaceCollapse || mobileExpanded) ? (
           <div className="mx-auto mb-2 w-full max-w-3xl">
             <div className="flex flex-wrap gap-2">
               {quickPrompts.map((p) => (
@@ -731,7 +1160,10 @@ useEffect(() => {
                   type="button"
                   onClick={() => void sendText(p, { forceFocus: true })}
                   className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
-                  style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
+                  style={{
+                    borderColor: "var(--ax-border-active)",
+                    color: "var(--ax-text)",
+                  }}
                 >
                   {p}
                 </button>
@@ -745,9 +1177,36 @@ useEffect(() => {
             ref={inputRef}
             suppressHydrationWarning
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onFocus={() => {
+              if (mobileWorkspaceCollapse) setMobileExpanded(true);
+            }}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setRecallIdx(-1);
+            }}
             onInput={(e) => autoGrow(e.currentTarget)}
             onKeyDown={(e) => {
+              // ✅ ↑ recall (only if caret is at start and not multiline select)
+              if (e.key === "ArrowUp") {
+                const el = e.currentTarget;
+                const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
+                const emptyOrSingleLine = !el.value.includes("\n");
+                if (atStart && emptyOrSingleLine && recallList.length > 0) {
+                  e.preventDefault();
+                  setRecallIdx((prev) => {
+                    const next = Math.min(prev + 1, recallList.length - 1);
+                    const recalled = recallList[next] ?? "";
+                    setInput(recalled);
+                    requestAnimationFrame(() => {
+                      autoGrow(inputRef.current);
+                      inputRef.current?.setSelectionRange(0, 0);
+                    });
+                    return next;
+                  });
+                  return;
+                }
+              }
+
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 void sendText(input);
@@ -781,9 +1240,15 @@ useEffect(() => {
           </button>
         </div>
 
-        <div className="mx-auto mt-2 w-full max-w-3xl text-xs" style={{ color: "var(--ax-muted)" }}>
-          Enter to send • Shift+Enter newline
-        </div>
+        {/* Helper text (collapsed on workspace mobile unless expanded) */}
+        {!mobileWorkspaceCollapse || mobileExpanded ? (
+          <div
+            className="mx-auto mt-2 w-full max-w-3xl text-xs"
+            style={{ color: "var(--ax-muted)" }}
+          >
+            Enter to send • Shift+Enter newline • ↑ recalls last task
+          </div>
+        ) : null}
       </div>
 
       <style jsx global>{`

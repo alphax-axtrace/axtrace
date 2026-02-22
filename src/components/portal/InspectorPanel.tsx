@@ -87,7 +87,7 @@ export default function InspectorPanel({
     <aside className="flex h-full w-full flex-col border-l">
       <div className="flex h-14 items-center justify-between border-b px-4">
         <div className="text-sm font-semibold">Inspector</div>
-        <div className="text-xs text-muted-foreground">MVP</div>
+        <div className="text-xs text-muted-foreground"></div>
       </div>
 
       <div className="flex-1 overflow-auto p-4 space-y-4">
