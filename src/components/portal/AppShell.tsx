@@ -10,11 +10,15 @@ import {
   PanelRightClose,
   PanelRightOpen,
 } from "lucide-react";
+
 import Sidebar from "./Sidebar";
-import ChatPanel from "./ChatPanel";
+import ChatPanel, { type WorkspaceStatus, type TaskLogEvent } from "./ChatPanel";
 import InspectorPanel, { type AudienceMode } from "./InspectorPanel";
 import { APPS, type AppKey } from "./apps";
 import type { ChartSpec } from "./ChartBlock";
+
+// ✅ NEW: Interaction Mode switch (Investor WOW)
+import InteractionModeSwitch from "./InteractionModeSwitch";
 
 function audienceStorageKey(appKey: AppKey) {
   return `axtrace:audience:last:${appKey}`;
@@ -31,7 +35,7 @@ export default function AppShell() {
     [selectedAppKey]
   );
 
-  const [conversationId, setConversationId] = useState<string>("");
+  const [conversationId, setConversationIdState] = useState<string>("");
 
   const [inspectorCharts, setInspectorCharts] = useState<ChartSpec[]>([]);
   const [inspectorChartJsonRaw, setInspectorChartJsonRaw] = useState<string>("");
@@ -40,6 +44,15 @@ export default function AppShell() {
   const [isSummarizing, setIsSummarizing] = useState(false);
 
   const reSummarizeRef = useRef<((next: AudienceMode) => Promise<void>) | null>(null);
+
+  // Workspace signals
+  const [workspaceStatus, setWorkspaceStatus] = useState<WorkspaceStatus>({
+    isThinking: false,
+    seconds: 0,
+    label: "Ready",
+  });
+  const [lastTaskText, setLastTaskText] = useState<string>("");
+  const [lastPrompt, setLastPrompt] = useState<string>("");
 
   // Mobile drawer states
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -51,7 +64,7 @@ export default function AppShell() {
 
   const anyDrawerOpen = sidebarOpen || inspectorOpen;
 
-  // ✅ Desktop collapse (GPT-like)
+  // Desktop collapse (GPT-like)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
 
@@ -136,10 +149,14 @@ export default function AppShell() {
 
   function onSelectApp(nextKey: AppKey) {
     setSelectedAppKey(nextKey);
-    setConversationId("");
+    setConversationIdState("");
     setInspectorCharts([]);
     setInspectorChartJsonRaw("");
     setSidebarOpen(false);
+
+    setLastPrompt("");
+    setWorkspaceStatus({ isThinking: false, seconds: 0, label: "Ready" });
+    setLastTaskText("");
   }
 
   async function onAudienceChange(next: AudienceMode) {
@@ -159,7 +176,7 @@ export default function AppShell() {
   if (!selectedApp) return null;
 
   return (
-    <div className="h-dvh w-full overflow-hidden flex">
+    <div className="h-[100dvh] w-full overflow-hidden flex bg-[var(--ax-bg)] text-[color:var(--ax-text)]">
       {/* ================= DESKTOP SIDEBAR (GPT COLLAPSE) ================= */}
       <div
         className={[
@@ -170,11 +187,7 @@ export default function AppShell() {
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className="min-w-0 flex-1 h-full overflow-hidden">
-          <Sidebar
-            selectedKey={selectedAppKey}
-            onSelect={onSelectApp}
-            collapsed={sidebarCollapsed}
-          />
+          <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={sidebarCollapsed} />
         </div>
 
         {/* Collapse toggle */}
@@ -185,7 +198,7 @@ export default function AppShell() {
           className={[
             "absolute -right-3 top-4 z-20",
             "h-7 w-7 rounded-full border shadow-sm",
-            "bg-[var(--ax-panel)] text-[var(--ax-text)]",
+            "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
             "flex items-center justify-center",
           ].join(" ")}
           style={{ borderColor: "var(--ax-border-active)" }}
@@ -207,28 +220,60 @@ export default function AppShell() {
         ].join(" ")}
         style={{ background: "var(--ax-panel)" }}
       >
-        {/* ===== Mobile Top Bar ===== */}
-        <div className="md:hidden h-12 shrink-0 border-b flex items-center justify-between px-2">
-          <button
-            className="h-10 w-10 inline-flex items-center justify-center rounded-lg hover:bg-black/5"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Open apps"
-            type="button"
-          >
-            <Menu size={18} />
-          </button>
+        {/* ===== Desktop Top Command Bar (Investor WOW) ===== */}
+        <div
+          className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
+          style={{ borderColor: "var(--ax-border-active)" }}
+        >
+          <div className="min-w-0 flex items-center gap-2">
+            <div className="font-semibold truncate">{selectedApp.name}</div>
+            <div className="text-xs opacity-60">• Conversational</div>
+          </div>
 
-          <div className="text-sm font-semibold truncate px-2">{selectedApp.name}</div>
+          {/* ✅ Switcher */}
+          <InteractionModeSwitch />
 
-          <button
-            className="h-10 w-10 inline-flex items-center justify-center rounded-lg hover:bg-black/5"
-            onClick={() => setInspectorOpen(true)}
-            aria-label="Open inspector"
-            type="button"
-          >
-            <Settings2 size={18} />
-          </button>
+          <div className="text-xs opacity-70" title={workspaceStatus.label}>
+            {workspaceStatus.label}
+          </div>
         </div>
+
+{/* ===== Mobile Top Bar ===== */}
+<div
+  className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
+  style={{ borderColor: "var(--ax-border-active)" }}
+>
+  {/* Left: Menu */}
+  <button
+    className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+    onClick={() => setSidebarOpen(true)}
+    aria-label="Open apps"
+    type="button"
+  >
+    <Menu size={18} />
+  </button>
+
+  {/* Center: Agent Name */}
+  <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
+    {selectedApp?.name ?? "Tracey"}{" "}
+    <span className="opacity-60">• Chat</span>
+  </div>
+
+  {/* Mode Switch */}
+  <div className="shrink-0">
+    <InteractionModeSwitch compact />
+  </div>
+
+  {/* Right: Inspector */}
+  <button
+    className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+    onClick={() => setInspectorOpen(true)}
+    aria-label="Open inspector"
+    type="button"
+  >
+    <Settings2 size={18} />
+  </button>
+</div>
 
         {/* ===== Chat Area ===== */}
         <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
@@ -236,18 +281,24 @@ export default function AppShell() {
             appKey={selectedApp.key}
             appName={selectedApp.name}
             conversationId={conversationId}
-            setConversationId={setConversationId}
+            setConversationId={(id) => setConversationIdState(id)}
             setInspectorCharts={setInspectorCharts}
             setInspectorChartJsonRaw={setInspectorChartJsonRaw}
             audience={audience}
             setReSummarizeFn={(fn) => {
               reSummarizeRef.current = fn;
             }}
+            uiVariant="classic"
+            onWorkspaceStatus={(s) => setWorkspaceStatus(s)}
+            onTask={(evt: TaskLogEvent) => {
+              setLastTaskText(evt.text);
+              setLastPrompt(evt.text);
+            }}
           />
         </div>
       </div>
 
-      {/* ================= DESKTOP INSPECTOR (COLLAPSIBLE, GPT-STYLE) ================= */}
+      {/* ================= DESKTOP INSPECTOR (COLLAPSIBLE) ================= */}
       <div
         className={[
           "hidden lg:flex h-full shrink-0 border-l relative",
@@ -256,7 +307,7 @@ export default function AppShell() {
         ].join(" ")}
         style={{ borderColor: "var(--ax-border-active)" }}
       >
-        {/* Collapse toggle (top) */}
+        {/* Collapse toggle */}
         <button
           type="button"
           onClick={() => setInspectorCollapsed((v) => !v)}
@@ -264,7 +315,7 @@ export default function AppShell() {
           className={[
             "absolute -left-3 top-4 z-20",
             "h-7 w-7 rounded-full border shadow-sm",
-            "bg-[var(--ax-panel)] text-[var(--ax-text)]",
+            "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
             "flex items-center justify-center",
           ].join(" ")}
           style={{ borderColor: "var(--ax-border-active)" }}
@@ -274,20 +325,18 @@ export default function AppShell() {
 
         {/* Content */}
         {inspectorCollapsed ? (
-          // ✅ Collapsed rail (no text in the middle)
           <div className="w-full h-full flex flex-col items-center pt-14">
             <button
               type="button"
               onClick={() => setInspectorCollapsed(false)}
               aria-label="Open inspector"
               title="Inspector"
-              className="h-10 w-10 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5"
+              className="h-10 w-10 rounded-xl flex items-center justify-center hover:bg-[var(--ax-hover)]"
             >
               <Settings2 size={18} className="opacity-80" />
             </button>
           </div>
         ) : (
-          // ✅ Full inspector
           <div className="min-w-0 flex-1 h-full overflow-y-auto">
             <InspectorPanel
               appKey={selectedApp.key}
@@ -302,7 +351,6 @@ export default function AppShell() {
           </div>
         )}
       </div>
-
 
       {/* ================= MOBILE SIDEBAR DRAWER ================= */}
       {sidebarMounted && (
@@ -322,20 +370,27 @@ export default function AppShell() {
           <div
             className={[
               "absolute left-0 top-0 h-full w-[82vw] max-w-[320px]",
-              "bg-white dark:bg-[#0b0f14]",
-              "border-r border-black/10 dark:border-white/10",
-              "ring-1 ring-black/10 dark:ring-white/10",
-              "shadow-2xl",
+              "bg-[var(--ax-panel)]",
+              "border-r",
+              "ring-1 shadow-2xl",
               "transition-transform duration-200 ease-out will-change-transform",
               sidebarOpen ? "translate-x-0" : "-translate-x-full",
               "rounded-r-2xl overflow-hidden",
             ].join(" ")}
+            style={{
+              borderColor: "var(--ax-border-active)",
+              boxShadow:
+                "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+            }}
           >
-            <div className="h-12 border-b border-black/10 dark:border-white/10 flex items-center justify-between px-3">
+            <div
+              className="h-12 border-b flex items-center justify-between px-3"
+              style={{ borderColor: "var(--ax-border-active)" }}
+            >
               <div className="text-sm font-semibold">Apps</div>
               <button
                 onClick={() => setSidebarOpen(false)}
-                className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/5"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
                 aria-label="Close"
                 type="button"
               >
@@ -343,7 +398,7 @@ export default function AppShell() {
               </button>
             </div>
 
-            <div className="h-[calc(100%-3rem)] bg-white dark:bg-[#0b0f14]">
+            <div className="h-[calc(100%-3rem)] bg-[var(--ax-panel)]">
               <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={false} />
             </div>
           </div>
@@ -368,20 +423,27 @@ export default function AppShell() {
           <div
             className={[
               "absolute right-0 top-0 h-full w-[92vw] max-w-md",
-              "bg-white dark:bg-[#0b0f14]",
-              "border-l border-black/10 dark:border-white/10",
-              "ring-1 ring-black/10 dark:ring-white/10",
-              "shadow-2xl",
+              "bg-[var(--ax-panel)]",
+              "border-l",
+              "ring-1 shadow-2xl",
               "transition-transform duration-200 ease-out will-change-transform",
               inspectorOpen ? "translate-x-0" : "translate-x-full",
               "rounded-l-2xl overflow-hidden",
             ].join(" ")}
+            style={{
+              borderColor: "var(--ax-border-active)",
+              boxShadow:
+                "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+            }}
           >
-            <div className="h-12 border-b border-black/10 dark:border-white/10 flex items-center justify-between px-3">
+            <div
+              className="h-12 border-b flex items-center justify-between px-3"
+              style={{ borderColor: "var(--ax-border-active)" }}
+            >
               <div className="text-sm font-semibold">Inspector</div>
               <button
                 onClick={() => setInspectorOpen(false)}
-                className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/5"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
                 aria-label="Close"
                 type="button"
               >
@@ -389,7 +451,7 @@ export default function AppShell() {
               </button>
             </div>
 
-            <div className="h-[calc(100%-3rem)] overflow-y-auto bg-white dark:bg-[#0b0f14]">
+            <div className="h-[calc(100%-3rem)] overflow-y-auto bg-[var(--ax-panel)]">
               <InspectorPanel
                 appKey={selectedApp.key}
                 appName={selectedApp.name}

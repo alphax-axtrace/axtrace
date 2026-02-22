@@ -1,5 +1,4 @@
-
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import ThemeBootstrap from "../components/portal/theme/ThemeBootstrap";
@@ -19,11 +18,18 @@ export const metadata: Metadata = {
   description: "AI Traceability & Data Trust Platform | AX Trace Demo",
 };
 
+/* ✅ THIS IS THE CRITICAL FIX */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export default function RootLayout({
   children,
-}: Readonly<{
+}: {
   children: React.ReactNode;
-}>) {
+}) {
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
