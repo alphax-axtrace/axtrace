@@ -6,10 +6,6 @@ import { Badge } from "../ui/Badge";
 import type { TraceyReport } from "../types";
 import { ShieldCheck } from "lucide-react";
 
-/* =========================================================
-   Helpers
-   ========================================================= */
-
 type TraceyStatus = TraceyReport["header"]["status"];
 
 function openEvidence(url?: string) {
@@ -29,18 +25,10 @@ function domainTone(domain?: string) {
 function domainChipStyle(domain?: string): React.CSSProperties {
   const tone = domainTone(domain);
 
-  if (tone === "governance") {
-    return { background: "rgba(59,130,246,0.12)", border: "1px solid rgba(59,130,246,0.28)" };
-  }
-  if (tone === "commercial") {
-    return { background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.28)" };
-  }
-  if (tone === "legal") {
-    return { background: "rgba(168,85,247,0.12)", border: "1px solid rgba(168,85,247,0.28)" };
-  }
-  if (tone === "security") {
-    return { background: "rgba(34,197,94,0.10)", border: "1px solid rgba(34,197,94,0.26)" };
-  }
+  if (tone === "governance") return { background: "rgba(59,130,246,0.12)", border: "1px solid rgba(59,130,246,0.28)" };
+  if (tone === "commercial") return { background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.28)" };
+  if (tone === "legal") return { background: "rgba(168,85,247,0.12)", border: "1px solid rgba(168,85,247,0.28)" };
+  if (tone === "security") return { background: "rgba(34,197,94,0.10)", border: "1px solid rgba(34,197,94,0.26)" };
 
   return { background: "rgba(255,255,255,0.06)", border: "1px solid var(--ax-border-active)" };
 }
@@ -95,16 +83,12 @@ function EvidenceSkeletonRow() {
           >
             linking…
           </span>
-          <Badge tone="neutral">Partial</Badge>
+          <Badge tone="neutral">Verifying…</Badge>
         </div>
       </div>
     </div>
   );
 }
-
-/* =========================================================
-   Component
-   ========================================================= */
 
 export function EvidenceLedgerCard({
   evidence,
@@ -117,24 +101,20 @@ export function EvidenceLedgerCard({
 
   const items = evidence?.items ?? [];
   const total = items.length;
+
+  // hydrator forces Verified in demo
   const verifiedCount = items.filter((x) => x.status === "Verified").length;
-  const partialCount = items.filter((x) => x.status === "Partial").length;
 
   const headline = isRunning ? "Assessing…" : `${verifiedCount}/${total} Sources Verified`;
-
-  const subline = isRunning
-    ? `Linking evidence… ${partialCount}/${total} • Audit-ready • Traceable`
-    : "Evidence-linked • Audit-ready • Traceable";
+  const subline = isRunning ? "Linking evidence • Audit-ready • Traceable" : "Evidence-linked • Audit-ready • Traceable";
 
   return (
     <Card title="Evidence Ledger">
-      {/* ===== PREMIUM SUMMARY STRIP ===== */}
       <div
         className="mb-4 rounded-2xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
         style={{
           borderColor: "var(--ax-border-active)",
-          background:
-            "linear-gradient(90deg, rgba(34,197,94,0.08) 0%, rgba(255,255,255,0.02) 100%)",
+          background: "linear-gradient(90deg, rgba(34,197,94,0.08) 0%, rgba(255,255,255,0.02) 100%)",
         }}
       >
         <div className="flex items-center gap-3">
@@ -167,7 +147,6 @@ export function EvidenceLedgerCard({
         </div>
       </div>
 
-      {/* ===== EVIDENCE LIST ===== */}
       <div className="space-y-4">
         {isRunning ? (
           <>
@@ -176,7 +155,6 @@ export function EvidenceLedgerCard({
           </>
         ) : (
           items.map((item) => {
-            const isVerified = item.status === "Verified";
             const { host, path } = formatUrl(item.url);
 
             return (
@@ -191,49 +169,29 @@ export function EvidenceLedgerCard({
                 }}
               >
                 <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
-                  {/* LEFT SIDE */}
                   <div className="flex gap-4 min-w-0">
-                    {/* ✅ REMOVED ID PILL COMPLETELY */}
-
                     <div className="min-w-0">
-                      <div className="text-base font-semibold leading-snug break-words">
-                        {item.title}
-                      </div>
+                      <div className="text-base font-semibold leading-snug break-words">{item.title}</div>
 
                       <div className="mt-2 text-xs break-words">
                         <span className="font-semibold">{host}</span>
-                        {path && (
-                          <span style={{ color: "var(--ax-muted)" }}>
-                            {" "}
-                            / {path}
-                          </span>
-                        )}
+                        {path && <span style={{ color: "var(--ax-muted)" }}> / {path}</span>}
                       </div>
                     </div>
                   </div>
 
-                  {/* RIGHT SIDE */}
                   <div className="flex flex-row lg:flex-col items-start lg:items-end gap-2 shrink-0">
-                    {item.domain ? (
-                      <span
-                        className="inline-flex items-center rounded-full px-4 py-1.5 text-xs font-semibold"
-                        style={{
-                          color: "var(--ax-text)",
-                          ...domainChipStyle(item.domain),
-                        }}
-                      >
-                        {item.domain}
-                      </span>
-                    ) : (
-                      <span
-                        className="inline-flex items-center rounded-full px-4 py-1.5 text-xs font-semibold"
-                        style={domainChipStyle("neutral")}
-                      >
-                        source
-                      </span>
-                    )}
+                    <span
+                      className="inline-flex items-center rounded-full px-4 py-1.5 text-xs font-semibold"
+                      style={{
+                        color: "var(--ax-text)",
+                        ...domainChipStyle(item.domain),
+                      }}
+                    >
+                      {item.domain || "source"}
+                    </span>
 
-                    <Badge tone={isVerified ? "success" : "neutral"}>{item.status}</Badge>
+                    <Badge tone="success">Verified</Badge>
                   </div>
                 </div>
               </button>

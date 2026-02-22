@@ -50,6 +50,7 @@ export function TraceyReportView({
           variant={headerVariant}
           promptOverride={promptOverride}
           statusOverride={statusOverride}
+          tcgiScoreOverride={viewReport.confidenceModel?.tcgiScore ?? viewReport.confidenceModel?.score}
         />
       </div>
 
@@ -81,7 +82,7 @@ export function TraceyReportView({
         </div>
 
         <div className="col-span-12 lg:col-span-5">
-          <ConfidenceModelCard model={viewReport.confidenceModel} />
+          <ConfidenceModelCard model={viewReport.confidenceModel} status={viewReport.header.status} />
         </div>
       </div>
 
@@ -89,7 +90,7 @@ export function TraceyReportView({
          4) AUDIT — Footer block
          ========================================================= */}
       <div className={isWorkspace ? "pt-1" : ""}>
-        <AuditMetadataCard audit={viewReport.audit} />
+        <AuditMetadataCard audit={viewReport.audit} status={viewReport.header.status} />
       </div>
     </div>
   );
