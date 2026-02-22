@@ -1,14 +1,32 @@
+"use client";
+
 import { useRef, useState } from "react";
 import { Card } from "../ui/Card";
 import { Badge } from "../ui/Badge";
 import type { TraceyReport } from "../types";
 
+type TraceyStatus = TraceyReport["header"]["status"];
+
+function SkeletonLine({ w = "100%" }: { w?: string }) {
+  return (
+    <div
+      className="h-3 rounded-md animate-pulse"
+      style={{
+        width: w,
+        background: "color-mix(in srgb, var(--ax-text) 10%, transparent)",
+        border: "1px solid color-mix(in srgb, var(--ax-text) 12%, transparent)",
+      }}
+    />
+  );
+}
+
 export function AuditMetadataCard({
   audit,
+  status,
 }: {
   audit?: TraceyReport["audit"];
+  status?: TraceyStatus;
 }) {
-  // ✅ Hooks unconditionally
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -40,30 +58,31 @@ export function AuditMetadataCard({
 
   if (!audit) return null;
 
+  const isRunning = status === "RUNNING";
+
   const hash = audit.decisionHash ?? "";
   const ts = audit.executionTimestamp ?? "";
-  const isComputing =
-    ts.toLowerCase().includes("computing") ||
-    hash.toLowerCase().includes("computing");
+
+  const hasRecordedCore = Boolean(hash && ts);
+  const badgeText = isRunning ? "Pending" : hasRecordedCore ? "Recorded" : "Pending";
+  const badgeTone = isRunning ? "neutral" : hasRecordedCore ? "success" : "neutral";
 
   const shortHash =
     hash && hash.length > 16 ? `${hash.slice(0, 10)}…${hash.slice(-6)}` : hash;
 
   return (
     <Card title="Audit & Governance Metadata">
-      {/* Top status (fixes the “floating badge” look) */}
+      {/* Top status */}
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="text-xs" style={{ color: "var(--ax-muted)" }}>
           Immutable execution record for governance review.
         </div>
 
-        <Badge tone={isComputing ? "neutral" : "success"}>
-          {isComputing ? "Pending" : "Recorded"}
-        </Badge>
+        <Badge tone={badgeTone}>{badgeText}</Badge>
       </div>
 
       {/* =========================
-         MOBILE VIEW (Ledger Tile)
+         MOBILE VIEW
          ========================= */}
       <div className="md:hidden space-y-3">
         <div
@@ -79,7 +98,8 @@ export function AuditMetadataCard({
           </div>
 
           <div className="text-xs mt-1" style={{ color: "var(--ax-muted)" }}>
-            Execution: {audit.executionTimestamp}
+            Execution:{" "}
+            {isRunning ? <span className="inline-block align-middle w-[180px]"><SkeletonLine w="100%" /></span> : (ts || "—")}
           </div>
 
           <div className="mt-3 text-sm space-y-2">
@@ -90,10 +110,10 @@ export function AuditMetadataCard({
 
               <div className="flex items-center gap-2 min-w-0">
                 <div className="font-mono text-xs truncate max-w-[200px]">
-                  {shortHash || "—"}
+                  {isRunning ? "computing…" : (shortHash || "—")}
                 </div>
 
-                {!!hash && !isComputing ? (
+                {!!hash && !isRunning ? (
                   <button
                     type="button"
                     onClick={() => void copyToClipboard(hash)}
@@ -115,12 +135,12 @@ export function AuditMetadataCard({
                 Evidence Nodes Queried
               </div>
               <div className="text-sm font-semibold">
-                {audit.evidenceNodesQueried ?? "—"}
+                {isRunning ? "—" : (audit.evidenceNodesQueried ?? "—")}
               </div>
             </div>
           </div>
 
-          {!!hash ? (
+          {!!hash && !isRunning ? (
             <div
               className="text-xs mt-3 font-mono break-all"
               style={{ color: "var(--ax-muted)" }}
@@ -133,7 +153,7 @@ export function AuditMetadataCard({
       </div>
 
       {/* =========================
-         DESKTOP VIEW (EvidenceLedger-style table)
+         DESKTOP VIEW
          ========================= */}
       <div
         className="hidden md:block rounded-2xl border overflow-hidden mt-1"
@@ -159,69 +179,67 @@ export function AuditMetadataCard({
             </thead>
 
             <tbody style={{ color: "var(--ax-text)" }}>
-              <tr
-                className="transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
-                style={{ borderTop: "1px solid var(--ax-border-active)" }}
-              >
+              <tr style={{ borderTop: "1px solid var(--ax-border-active)" }}>
                 <td className="py-3 px-4 font-semibold">Engine</td>
                 <td className="py-3 px-4">{audit.engine}</td>
               </tr>
 
-              <tr
-                className="transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
-                style={{ borderTop: "1px solid var(--ax-border-active)" }}
-              >
+              <tr style={{ borderTop: "1px solid var(--ax-border-active)" }}>
                 <td className="py-3 px-4 font-semibold">Trace Mode</td>
                 <td className="py-3 px-4">{audit.traceMode}</td>
               </tr>
 
-              <tr
-                className="transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
-                style={{ borderTop: "1px solid var(--ax-border-active)" }}
-              >
+              <tr style={{ borderTop: "1px solid var(--ax-border-active)" }}>
                 <td className="py-3 px-4 font-semibold">Execution Time</td>
-                <td className="py-3 px-4">{audit.executionTimestamp}</td>
-              </tr>
-
-              <tr
-                className="transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
-                style={{ borderTop: "1px solid var(--ax-border-active)" }}
-              >
-                <td className="py-3 px-4 font-semibold">Decision Hash</td>
                 <td className="py-3 px-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="font-mono text-xs break-all">
-                      {hash || "—"}
-                    </div>
-
-                    {!!hash && !isComputing ? (
-                      <button
-                        type="button"
-                        onClick={() => void copyToClipboard(hash)}
-                        className="shrink-0 text-xs px-2 py-1 rounded-md border transition-all active:scale-[0.99] hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
-                        style={{
-                          borderColor: "var(--ax-border-active)",
-                          background: "var(--ax-panel)",
-                          color: "var(--ax-muted)",
-                        }}
-                      >
-                        {copied ? "Copied" : "Copy"}
-                      </button>
-                    ) : null}
-                  </div>
-
-                  <div className="text-xs mt-1" style={{ color: "var(--ax-muted)" }}>
-                    Deterministic digest of prompt + answer + execution timestamp.
-                  </div>
+                  {isRunning ? <SkeletonLine w="260px" /> : (ts || "—")}
                 </td>
               </tr>
 
-              <tr
-                className="transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
-                style={{ borderTop: "1px solid var(--ax-border-active)" }}
-              >
+              <tr style={{ borderTop: "1px solid var(--ax-border-active)" }}>
+                <td className="py-3 px-4 font-semibold">Decision Hash</td>
+                <td className="py-3 px-4">
+                  {isRunning ? (
+                    <div className="space-y-2">
+                      <SkeletonLine w="360px" />
+                      <div className="text-xs" style={{ color: "var(--ax-muted)" }}>
+                        Computing deterministic digest…
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="font-mono text-xs break-all">{hash || "—"}</div>
+
+                        {!!hash ? (
+                          <button
+                            type="button"
+                            onClick={() => void copyToClipboard(hash)}
+                            className="shrink-0 text-xs px-2 py-1 rounded-md border transition-all active:scale-[0.99] hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
+                            style={{
+                              borderColor: "var(--ax-border-active)",
+                              background: "var(--ax-panel)",
+                              color: "var(--ax-muted)",
+                            }}
+                          >
+                            {copied ? "Copied" : "Copy"}
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div className="text-xs mt-1" style={{ color: "var(--ax-muted)" }}>
+                        Deterministic digest of prompt + answer + execution timestamp.
+                      </div>
+                    </>
+                  )}
+                </td>
+              </tr>
+
+              <tr style={{ borderTop: "1px solid var(--ax-border-active)" }}>
                 <td className="py-3 px-4 font-semibold">Evidence Nodes Queried</td>
-                <td className="py-3 px-4">{audit.evidenceNodesQueried ?? "—"}</td>
+                <td className="py-3 px-4">
+                  {isRunning ? "—" : (audit.evidenceNodesQueried ?? "—")}
+                </td>
               </tr>
             </tbody>
           </table>

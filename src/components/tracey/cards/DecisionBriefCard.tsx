@@ -1,3 +1,5 @@
+"use client";
+
 import React, { useState } from "react";
 import { Card } from "../ui/Card";
 import { Badge } from "../ui/Badge";
@@ -92,7 +94,8 @@ function Row({
         <Pill>{label}</Pill>
       </div>
 
-      <div className="min-w-0 flex-1">
+      {/* IMPORTANT: allow expanded content to show fully */}
+      <div className="min-w-0 flex-1 overflow-visible">
         <div
           className={[
             "text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]",
@@ -147,7 +150,7 @@ function ExpandableText({ text, clampLines = 3 }: { text: string; clampLines?: n
 
 type DecisionBrief = TraceyReport["decisionBrief"];
 type TraceyStatus = TraceyReport["header"]["status"];
-
+type DecisionBriefWithObjective = DecisionBrief & { objective?: string | null };
 /* =========================
    Component
    ========================= */
@@ -159,6 +162,8 @@ export function DecisionBriefCard({
   brief?: DecisionBrief;
   status?: TraceyStatus;
 }) {
+  const isRunning = status === "RUNNING";
+
   const safeBrief: DecisionBrief = brief ?? {
     decisionContext: "",
     keyDetermination: "",
@@ -166,7 +171,8 @@ export function DecisionBriefCard({
     recommendedAction: "",
   };
 
-  const isRunning = status === "RUNNING";
+  // Optional future field (demo-friendly without changing types)
+  const objective = (safeBrief as DecisionBriefWithObjective).objective ?? "";
 
   const context = safeBrief.decisionContext ?? "";
   const determination = safeBrief.keyDetermination ?? "";
@@ -179,15 +185,25 @@ export function DecisionBriefCard({
   const badgeTone =
     displayRisk === "High" ? "neutral" : displayRisk === "Assessing…" ? "neutral" : "success";
 
-  const actionSummary = isRunning
+  const displayObjective = isRunning
+    ? "Assessing objective…"
+    : !isPlaceholderText(objective)
+    ? objective
+    : "Make AI decisions audit-proof";
+
+  const nextActionSummary = isRunning
     ? "Assessing next action…"
     : !isPlaceholderText(action)
     ? action
     : "Generating recommendation + evidence trail…";
 
-  const showOr = (v: string, fallback: React.ReactNode) =>
-    isPlaceholderText(v) ? fallback : v;
+  const renderSection = (v: string, skeletonLines: number) => {
+    if (isRunning) return <Skeleton lines={skeletonLines} />;
+    if (isPlaceholderText(v)) return <Skeleton lines={skeletonLines} />;
+    return <ExpandableText text={v} clampLines={3} />;
+  };
 
+  // If truly no brief, show skeleton card (kept)
   if (!brief) {
     return (
       <Card title="Traceable Decision Brief">
@@ -202,7 +218,18 @@ export function DecisionBriefCard({
     <Card title="Traceable Decision Brief">
       {/* Executive strip */}
       <div className="mt-1 grid grid-cols-1 md:grid-cols-3 gap-2">
-        <MiniMetric label="Objective" value="Make AI decisions audit-proof" />
+        <MiniMetric
+          label="Objective"
+          value={
+            isRunning ? (
+              <span className="inline-block w-[220px] align-middle">
+                <Skeleton lines={1} />
+              </span>
+            ) : (
+              displayObjective
+            )
+          }
+        />
 
         <MiniMetric
           label="Risk Without Traceability"
@@ -210,7 +237,18 @@ export function DecisionBriefCard({
           right={<Badge tone={badgeTone}>{displayRisk}</Badge>}
         />
 
-        <MiniMetric label="Next Action" value={<span className="block truncate">{actionSummary}</span>} />
+        <MiniMetric
+          label="Next Action"
+          value={
+            isRunning ? (
+              <span className="inline-block w-[240px] align-middle">
+                <Skeleton lines={1} />
+              </span>
+            ) : (
+              <span className="block truncate">{nextActionSummary}</span>
+            )
+          }
+        />
       </div>
 
       {/* Body */}
@@ -230,43 +268,33 @@ export function DecisionBriefCard({
           }}
         >
           <div className="flex items-center justify-between">
-            <div>
+            <div className="min-w-0">
               <div className="text-sm font-semibold">Executive Brief</div>
               <div className="text-xs mt-0.5" style={{ color: "var(--ax-muted)" }}>
                 What happened • Why it matters • What to do next
               </div>
             </div>
 
-            <div className="text-xs" style={{ color: "var(--ax-muted)" }}>
+            <div className="text-xs shrink-0" style={{ color: "var(--ax-muted)" }}>
               TRACEY™
             </div>
           </div>
         </div>
 
-        {/* ✅ RUNNING overrides content to avoid “static while executing” */}
-        <Row label="Context">
-          {isRunning ? <Skeleton lines={2} /> : showOr(context, <Skeleton lines={1} />)}
-        </Row>
+        {/* ✅ ALL sections: preview + show more (when not RUNNING) */}
+        <Row label="Context">{renderSection(context, 2)}</Row>
 
-        <Row label="Determination">
-          {isRunning ? (
-            <Skeleton lines={4} />
-          ) : isPlaceholderText(determination) ? (
-            <Skeleton lines={3} />
-          ) : (
-            <ExpandableText text={determination} clampLines={3} />
-          )}
-        </Row>
+        <Row label="Determination">{renderSection(determination, 4)}</Row>
 
         <Row label="Risk">
           <div className="mb-2">
             <Badge tone={badgeTone}>{displayRisk}</Badge>
           </div>
-          {isRunning ? <Skeleton lines={2} /> : showOr(riskNote, <Skeleton lines={2} />)}
+          {renderSection(riskNote, 2)}
         </Row>
 
         <Row label="Action" emphasize>
-          {isRunning ? <Skeleton lines={1} /> : showOr(action, <Skeleton lines={1} />)}
+          {renderSection(action, 2)}
         </Row>
       </div>
 

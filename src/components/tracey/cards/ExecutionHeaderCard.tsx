@@ -13,6 +13,11 @@ function clamp01(n: number) {
   return Math.max(0, Math.min(1, n));
 }
 
+function clamp100(n: number) {
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(100, n));
+}
+
 function scoreLabel(score: number) {
   if (score >= 85) return "High Confidence";
   if (score >= 70) return "Medium Confidence";
@@ -86,28 +91,35 @@ export function ExecutionHeaderCard({
   variant = "classic",
   promptOverride,
   statusOverride,
+
+  // ✅ NEW: pass confidenceModel.tcgiScore here (0–100)
+  tcgiScoreOverride,
 }: {
   header: TraceyReport["header"];
   variant?: Variant;
   promptOverride?: string;
   statusOverride?: string;
+  tcgiScoreOverride?: number; // ✅ 0..100
 }) {
   const statusText = useMemo(
     () => normalizeStatus(statusOverride ?? header?.status ?? "READY"),
     [statusOverride, header?.status]
   );
 
-  // Prefer tcgiScore if you later add it into report.confidenceModel.
-  // For now: header.confidence is 0..1
+  // ✅ HERO SCORE SOURCE OF TRUTH:
+  // 1) tcgiScoreOverride (0..100) from confidenceModel
+  // 2) fallback: header.confidence (0..1) if override not provided
   const finalScore = useMemo(() => {
-    const conf = clamp01(Number(header?.confidence ?? 0));
-    return Math.round(conf * 100);
-  }, [header?.confidence]);
+    if (typeof tcgiScoreOverride === "number" && Number.isFinite(tcgiScoreOverride)) {
+      return Math.round(clamp100(tcgiScoreOverride));
+    }
+    const conf01 = clamp01(Number(header?.confidence ?? 0));
+    return Math.round(conf01 * 100);
+  }, [tcgiScoreOverride, header?.confidence]);
 
   const confLabel = useMemo(() => scoreLabel(finalScore), [finalScore]);
 
   const promptLine = useMemo(() => {
-    // ✅ This is the correct priority: promptOverride (from WorkspaceRoot) wins.
     const raw = (promptOverride ?? header?.userPrompt ?? header?.query ?? "").trim();
     if (!raw) return "—";
     return raw.length > 140 ? `${raw.slice(0, 140)}…` : raw;
@@ -115,7 +127,6 @@ export function ExecutionHeaderCard({
 
   const evidenceCount = header?.evidenceCount ?? 0;
 
-  // Lightweight “signals” (MVP)
   const signals = useMemo(
     () => [
       { k: "Evidence", v: evidenceCount ? `${evidenceCount} items` : "—" },
@@ -128,7 +139,6 @@ export function ExecutionHeaderCard({
   const isRunning = statusText === "RUNNING";
   const isFailed = statusText === "FAILED";
 
-  // ✅ NO setState: decide what to DISPLAY based on status
   const displayScoreText = isRunning ? "—" : String(finalScore);
   const displayLabel = isRunning ? "Executing…" : confLabel;
 
@@ -137,19 +147,16 @@ export function ExecutionHeaderCard({
       className="rounded-2xl border px-4 py-3 md:px-5 md:py-4"
       style={{
         borderColor: "var(--ax-border-active)",
-        background:
-          "linear-gradient(180deg, var(--ax-panel) 0%, var(--ax-panel-2) 100%)",
+        background: "linear-gradient(180deg, var(--ax-panel) 0%, var(--ax-panel-2) 100%)",
         color: "var(--ax-text)",
       }}
     >
-      {/* TOP */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[11px] uppercase tracking-wide" style={{ color: "var(--ax-muted)" }}>
             User question
           </div>
 
-          {/* ✅ show prompt; allow wrapping on mobile so it never disappears */}
           <div className="mt-1 text-sm font-semibold leading-snug break-words">
             {promptLine}
           </div>
@@ -180,7 +187,6 @@ export function ExecutionHeaderCard({
         </div>
       </div>
 
-      {/* SCORE */}
       <div className="mt-3 flex flex-col md:flex-row md:items-end md:justify-between gap-3 md:gap-4">
         <div className="flex items-end gap-3">
           <div
@@ -199,7 +205,6 @@ export function ExecutionHeaderCard({
           </div>
         </div>
 
-        {/* ✅ Mobile: full width bar; Desktop: cap max width */}
         <div className="w-full md:w-[52%] md:max-w-[520px]">
           {isRunning ? (
             <>
@@ -223,8 +228,6 @@ export function ExecutionHeaderCard({
     </div>
   );
 
-  // ✅ Classic keeps Card title. Workspace removes it (no “double header” feel).
   if (variant === "workspace") return Hero;
-
   return <Card title="TRACEY™ Trust Assessment">{Hero}</Card>;
 }
