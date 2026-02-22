@@ -10,22 +10,41 @@ export type EvidenceItem = {
   url: string;
 };
 
+/* =========================================================
+   TRACEY Confidence & Governance Index (TCGI™)
+   ========================================================= */
+
+export type TCGIConfidenceLabel = "Low" | "Moderate" | "High";
+
+export type TCGIBreakdown = {
+  evidenceCoverage: number;      // 0–1
+  citationQuality: number;       // 0–1
+  logicalConsistency: number;    // 0–1
+  policyAlignment: number;       // 0–1
+};
+
+/* =========================================================
+   TRACEY REPORT
+   ========================================================= */
+
 export type TraceyReport = {
   header: {
     title?: string;
     subtitle?: string;
     status: TraceyStatus;
 
-    // ✅ Raw user input (what the user typed)
+    // Raw user input
     userPrompt: string;
 
-    // ✅ Optional internal/normalized query (can be different from user prompt)
+    // Optional normalized query
     query?: string;
 
     modeLabel?: string;
     generatedAt?: string;
     latencyMs?: number;
-    confidence?: number;
+
+    // Quick summary confidence
+    confidence?: number;          // legacy display score
     evidenceCount?: number;
   };
 
@@ -49,12 +68,42 @@ export type TraceyReport = {
     items: EvidenceItem[];
   };
 
+  /* =========================================================
+     CONFIDENCE MODEL (TCGI™ Core)
+     ========================================================= */
+
   confidenceModel?: {
-    sourceConsistency?: string;
+    /**
+     * Final TRACEY Confidence & Governance Index (0–100)
+     */
+    tcgiScore: number;
+
+    /**
+     * Human-readable confidence level
+     */
+    confidenceLabel: TCGIConfidenceLabel;
+
+    /**
+     * Optional sub-score breakdown
+     */
+    breakdown?: TCGIBreakdown;
+
+    /**
+     * Governance diagnostics
+     */
     contradictions?: number;
+
+    /**
+     * Backward compatibility (optional)
+     */
+    score?: number;               // legacy alias
     evidenceDepth?: "Low" | "Moderate" | "High";
-    score?: number;
+    sourceConsistency?: string;
   };
+
+  /* =========================================================
+     AUDIT & TRACE METADATA
+     ========================================================= */
 
   audit?: {
     engine?: string;
