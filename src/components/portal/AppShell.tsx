@@ -17,6 +17,9 @@ import InspectorPanel, { type AudienceMode } from "./InspectorPanel";
 import { APPS, type AppKey } from "./apps";
 import type { ChartSpec } from "./ChartBlock";
 
+// ✅ NEW: Interaction Mode switch (Investor WOW)
+import InteractionModeSwitch from "./InteractionModeSwitch";
+
 function audienceStorageKey(appKey: AppKey) {
   return `axtrace:audience:last:${appKey}`;
 }
@@ -184,11 +187,7 @@ export default function AppShell() {
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className="min-w-0 flex-1 h-full overflow-hidden">
-          <Sidebar
-            selectedKey={selectedAppKey}
-            onSelect={onSelectApp}
-            collapsed={sidebarCollapsed}
-          />
+          <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={sidebarCollapsed} />
         </div>
 
         {/* Collapse toggle */}
@@ -221,6 +220,24 @@ export default function AppShell() {
         ].join(" ")}
         style={{ background: "var(--ax-panel)" }}
       >
+        {/* ===== Desktop Top Command Bar (Investor WOW) ===== */}
+        <div
+          className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
+          style={{ borderColor: "var(--ax-border-active)" }}
+        >
+          <div className="min-w-0 flex items-center gap-2">
+            <div className="font-semibold truncate">{selectedApp.name}</div>
+            <div className="text-xs opacity-60">• Conversational</div>
+          </div>
+
+          {/* ✅ Switcher */}
+          <InteractionModeSwitch />
+
+          <div className="text-xs opacity-70" title={workspaceStatus.label}>
+            {workspaceStatus.label}
+          </div>
+        </div>
+
         {/* ===== Mobile Top Bar ===== */}
         <div
           className="md:hidden h-12 shrink-0 border-b flex items-center justify-between px-2"
@@ -235,7 +252,10 @@ export default function AppShell() {
             <Menu size={18} />
           </button>
 
-          <div className="text-sm font-semibold truncate px-2">{selectedApp.name}</div>
+          {/* ✅ Switcher on mobile */}
+          <div className="flex-1 min-w-0 px-2 flex items-center justify-center">
+            <InteractionModeSwitch compact />
+          </div>
 
           <button
             className="h-10 w-10 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
@@ -351,7 +371,6 @@ export default function AppShell() {
             ].join(" ")}
             style={{
               borderColor: "var(--ax-border-active)",
-              // ring uses same border token
               boxShadow:
                 "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
             }}
