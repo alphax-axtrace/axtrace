@@ -2,15 +2,25 @@
    src/components/portal/ChatPanel.tsx
    (Workspace execution-only mode + Task Log chips + Pin + Clear + ↑ recall)
    + ✅ Mobile Workspace Composer Collapse (bottom-sheet)
+   + ✅ HR Agent: Option B conversational render (no raw JSON in chat)
+   + ✅ Shared Task Log via props (conversation + operational consistent)
+   + ✅ Imperative composer API (Inspector click -> insert text)
    Backward compatible:
-   - Classic unchanged
+   - Classic unchanged (except HR assistant messages render as HrReportView)
    - Desktop unchanged
    - Workspace mobile: chips/prompts collapse by default, expand on focus/tap
    ====================================================================== */
 
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -21,6 +31,10 @@ import type { ChartSpec } from "./ChartBlock";
 import { DEFAULT_WELCOME, WELCOME_BY_APP } from "./welcomeConfig";
 import WelcomeHeader from "./WelcomeHeader";
 import type { AudienceMode } from "./InspectorPanel";
+
+// ✅ HR Option B renderer
+import { tryParseHrReport } from "@/components/hr/adapters/tryParseHrReport";
+import HrReportView from "@/components/hr/HrReportView";
 
 type Msg = {
   id: string;
@@ -79,6 +93,12 @@ export type WorkspaceStatus = {
   label: string; // "Thinking… 12s" | "Ready"
 };
 
+// ✅ Expose composer control (Inspector click -> insert text)
+export type ChatPanelHandle = {
+  setDraft: (text: string, opts?: { append?: boolean; focus?: boolean }) => void;
+  focus: () => void;
+};
+
 function nowTime(): string {
   const d = new Date();
   const hh = String(d.getHours()).padStart(2, "0");
@@ -102,15 +122,9 @@ function buildWelcome(appKey: AppKey, appName: string) {
 }
 
 const markdownComponents: Components = {
-  p: ({ children }) => (
-    <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>
-  ),
-  ul: ({ children }) => (
-    <ul className="mb-2 list-disc pl-5 space-y-1">{children}</ul>
-  ),
-  ol: ({ children }) => (
-    <ol className="mb-2 list-decimal pl-5 space-y-1">{children}</ol>
-  ),
+  p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
+  ul: ({ children }) => <ul className="mb-2 list-disc pl-5 space-y-1">{children}</ul>,
+  ol: ({ children }) => <ol className="mb-2 list-decimal pl-5 space-y-1">{children}</ol>,
   li: ({ children }) => <li>{children}</li>,
   a: ({ href, children }) => (
     <a
@@ -152,12 +166,8 @@ function extractAnswer(data: RunResponse): string {
     (typeof data.data?.answer === "string" ? data.data.answer : "") ||
     (typeof data.outputs?.text === "string" ? data.outputs.text : "") ||
     (typeof data.outputs?.result === "string" ? data.outputs.result : "") ||
-    (typeof data.data?.outputs?.text === "string"
-      ? data.data.outputs.text
-      : "") ||
-    (typeof data.data?.outputs?.result === "string"
-      ? data.data.outputs.result
-      : "") ||
+    (typeof data.data?.outputs?.text === "string" ? data.data.outputs.text : "") ||
+    (typeof data.data?.outputs?.result === "string" ? data.data.outputs.result : "") ||
     (typeof data.message === "string" ? data.message : "") ||
     (typeof data.data?.message === "string" ? data.data.message : "") ||
     ""
@@ -183,31 +193,17 @@ function autoGrow(el: HTMLTextAreaElement | null) {
 
 type UiState = { nearBottom: boolean; unread: number };
 
-function taskLogStorageKey(appKey: AppKey) {
-  return `axtrace:tasklog:${appKey}`;
-}
 function pinStorageKey(appKey: AppKey) {
   return `axtrace:taskpin:${appKey}`;
 }
 
-export default function ChatPanel({
-  appKey,
-  appName,
-  conversationId,
-  setConversationId,
-  setInspectorCharts,
-  setInspectorChartJsonRaw,
-  audience = "employee",
-  setReSummarizeFn,
+// ✅ Shared task log shape (from session store)
+export type SharedTaskLogItem = {
+  text: string;
+  kind?: "quick_prompt" | "user_send";
+};
 
-  uiVariant = "classic",
-  onAssistantAnswer,
-
-  onTask,
-  onWorkspaceStatus,
-
-  showTranscript,
-}: {
+type Props = {
   appKey: AppKey;
   appName: string;
   conversationId: string;
@@ -221,11 +217,41 @@ export default function ChatPanel({
   onAssistantAnswer?: (evt: AssistantAnswerEvent) => void;
 
   onTask?: (evt: TaskLogEvent) => void;
-
   onWorkspaceStatus?: (s: WorkspaceStatus) => void;
 
   showTranscript?: boolean;
-}) {
+
+  // ✅ NEW
+  hideClassicHeader?: boolean;
+
+  // ✅ NEW: one shared task log source for both modes (from PortalSessionStore.tasks)
+  sharedTaskLog?: SharedTaskLogItem[];
+};
+
+const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
+  {
+    appKey,
+    appName,
+    conversationId,
+    setConversationId,
+    setInspectorCharts,
+    setInspectorChartJsonRaw,
+    audience = "employee",
+    setReSummarizeFn,
+
+    uiVariant = "classic",
+    onAssistantAnswer,
+
+    onTask,
+    onWorkspaceStatus,
+
+    showTranscript,
+    hideClassicHeader = false,
+
+    sharedTaskLog,
+  },
+  ref
+) {
   const isWorkspace = uiVariant === "workspace";
 
   /**
@@ -287,27 +313,36 @@ export default function ChatPanel({
   const [lastExecutedText, setLastExecutedText] = useState<string>("");
   const [lastExecutedAt, setLastExecutedAt] = useState<number | null>(null);
 
-  // ✅ Tiny task log (last 3) + pinned task
-  const [taskLog, setTaskLog] = useState<string[]>([]);
+  // ✅ pinned task (keep persisted; this is UI preference)
   const [pinnedTask, setPinnedTask] = useState<string>("");
 
   // ↑ recall index
   const [recallIdx, setRecallIdx] = useState<number>(-1);
 
-  // Load persisted pinned + task log per app
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(taskLogStorageKey(appKey));
-      const arr = raw ? (JSON.parse(raw) as unknown) : null;
-      if (Array.isArray(arr)) {
-        setTaskLog(arr.filter((x) => typeof x === "string").slice(0, 3));
-      } else {
-        setTaskLog([]);
-      }
-    } catch {
-      setTaskLog([]);
-    }
+  // ✅ Imperative composer API
+  useImperativeHandle(
+    ref,
+    () => ({
+      setDraft: (text: string, opts?: { append?: boolean; focus?: boolean }) => {
+        const t = String(text ?? "");
+        setInput((prev) => (opts?.append ? `${prev}${t}` : t));
+        setRecallIdx(-1);
+        requestAnimationFrame(() => {
+          autoGrow(inputRef.current);
+          if (opts?.focus !== false) inputRef.current?.focus();
+        });
+        if (mobileWorkspaceCollapse) setMobileExpanded(true);
+      },
+      focus: () => {
+        requestAnimationFrame(() => inputRef.current?.focus());
+        if (mobileWorkspaceCollapse) setMobileExpanded(true);
+      },
+    }),
+    [mobileWorkspaceCollapse]
+  );
 
+  // Load persisted pin per app
+  useEffect(() => {
     try {
       const p = localStorage.getItem(pinStorageKey(appKey));
       setPinnedTask(typeof p === "string" ? p : "");
@@ -320,34 +355,12 @@ export default function ChatPanel({
     setMobileExpanded(false);
   }, [appKey]);
 
-  // Persist task log
-  useEffect(() => {
-    try {
-      localStorage.setItem(taskLogStorageKey(appKey), JSON.stringify(taskLog));
-    } catch {}
-  }, [appKey, taskLog]);
-
   // Persist pin
   useEffect(() => {
     try {
       localStorage.setItem(pinStorageKey(appKey), pinnedTask || "");
     } catch {}
   }, [appKey, pinnedTask]);
-
-  function pushTaskLog(textRaw: string) {
-    const t = textRaw.trim();
-    if (!t) return;
-    setTaskLog((prev) => {
-      const next = [t, ...prev.filter((x) => x !== t)];
-      return next.slice(0, 3);
-    });
-    setRecallIdx(-1);
-  }
-
-  function clearTaskLog() {
-    setTaskLog([]);
-    setRecallIdx(-1);
-  }
 
   function pinTask(textRaw: string) {
     const t = textRaw.trim();
@@ -379,6 +392,17 @@ export default function ChatPanel({
     return stored && stored.length ? stored : [welcomeMsg];
   }, [messagesByApp, appKey, welcomeMsg]);
 
+  // ✅ Map each message id -> nearest previous user prompt (for HR report view prompt)
+  const prevUserById = useMemo(() => {
+    const map: Record<string, string> = {};
+    let lastUser = "";
+    for (const m of messages) {
+      if (m.role === "user") lastUser = m.content;
+      map[m.id] = lastUser;
+    }
+    return map;
+  }, [messages]);
+
   const ui = uiByApp[appKey] ?? { nearBottom: true, unread: 0 };
 
   function setUiForCurrentApp(updater: (prev: UiState) => UiState) {
@@ -406,8 +430,7 @@ export default function ChatPanel({
       const target = evt.currentTarget as HTMLDivElement | null;
       if (!target) return;
 
-      const nearBottom =
-        target.scrollHeight - target.scrollTop - target.clientHeight < 96;
+      const nearBottom = target.scrollHeight - target.scrollTop - target.clientHeight < 96;
 
       setUiForCurrentApp((s) => ({
         nearBottom,
@@ -460,10 +483,7 @@ export default function ChatPanel({
   useEffect(() => {
     const hasThinking = Boolean(thinkingMsg);
     if (hasThinking && tickTimerRef.current == null) {
-      tickTimerRef.current = window.setInterval(
-        () => setTick((x) => x + 1),
-        1000
-      );
+      tickTimerRef.current = window.setInterval(() => setTick((x) => x + 1), 1000);
     }
     if (!hasThinking && tickTimerRef.current != null) {
       window.clearInterval(tickTimerRef.current);
@@ -483,9 +503,7 @@ export default function ChatPanel({
   }, [thinkingMsg, thinkingSeconds]);
 
   // ✅ push status up to Workspace header (stable ref)
-  const onWorkspaceStatusRef = useRef<typeof onWorkspaceStatus>(
-    onWorkspaceStatus
-  );
+  const onWorkspaceStatusRef = useRef<typeof onWorkspaceStatus>(onWorkspaceStatus);
   useEffect(() => {
     onWorkspaceStatusRef.current = onWorkspaceStatus;
   }, [onWorkspaceStatus]);
@@ -507,10 +525,7 @@ export default function ChatPanel({
   useEffect(() => {
     const active = isWorkspace && Boolean(thinkingMsg) && Boolean(lastExecutedAt);
     if (active && execTimerRef.current == null) {
-      execTimerRef.current = window.setInterval(
-        () => setExecTick((x) => x + 1),
-        1000
-      );
+      execTimerRef.current = window.setInterval(() => setExecTick((x) => x + 1), 1000);
     }
     if (!active && execTimerRef.current != null) {
       window.clearInterval(execTimerRef.current);
@@ -572,8 +587,7 @@ export default function ChatPanel({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
-      if (copyTimerRef.current != null)
-        window.clearTimeout(copyTimerRef.current);
+      if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 900);
     } catch {
       try {
@@ -586,30 +600,34 @@ export default function ChatPanel({
         document.execCommand("copy");
         document.body.removeChild(ta);
         setCopiedId(id);
-        if (copyTimerRef.current != null)
-          window.clearTimeout(copyTimerRef.current);
+        if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
         copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 900);
       } catch {}
     }
   }
 
-  async function sendText(textRaw: string, opts?: { forceFocus?: boolean }) {
+  async function sendText(
+    textRaw: string,
+    opts?: { kind?: "quick_prompt" | "user_send"; forceFocus?: boolean }
+  ) {
     if (sending) return;
     const text = textRaw.trim();
     if (!text) return;
 
-    // ✅ workspace strip + task log
+    // ✅ workspace strip
     if (isWorkspace) {
       setLastExecutedText(text);
       setLastExecutedAt(Date.now());
       setExecTick((x) => x + 1);
-      pushTaskLog(text);
     }
 
+    const kind = opts?.kind ?? "user_send";
+
+    // ✅ emit task event (AppShell writes to shared session store)
     onTask?.({
       appKey,
       appName,
-      kind: opts?.forceFocus ? "quick_prompt" : "user_send",
+      kind,
       text,
       ts: nowTime(),
       conversationId,
@@ -665,8 +683,7 @@ export default function ChatPanel({
       const data = (await res.json()) as RunResponse;
 
       const cid =
-        (typeof data.conversationId === "string" ||
-        typeof data.conversationId === "number"
+        (typeof data.conversationId === "string" || typeof data.conversationId === "number"
           ? data.conversationId
           : undefined) ??
         (typeof data.data?.conversationId === "string" ||
@@ -677,8 +694,7 @@ export default function ChatPanel({
       if (cid != null) setConversationId(String(cid));
 
       const outputs = data.outputs ?? data.data?.outputs;
-      const chartJsonRaw =
-        typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
+      const chartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
       setInspectorChartJsonRaw(chartJsonRaw);
 
       let charts: ChartSpec[] = [];
@@ -720,7 +736,7 @@ export default function ChatPanel({
   }
 
   function send() {
-    void sendText(input);
+    void sendText(input, { kind: "user_send" });
   }
 
   useEffect(() => {
@@ -740,9 +756,7 @@ export default function ChatPanel({
 
     const compute = () => {
       const composer = composerRef.current;
-      const composerH = composer
-        ? Math.round(composer.getBoundingClientRect().height)
-        : 88;
+      const composerH = composer ? Math.round(composer.getBoundingClientRect().height) : 88;
       setJumpBottom(composerH + 16);
     };
 
@@ -786,28 +800,33 @@ export default function ChatPanel({
     </span>
   );
 
-  // ↑ recall list (pin first, then recent)
+  // ✅ Shared recall list:
+  // pin first, then shared task log items (dedup)
+  const sharedTasksText = useMemo(() => {
+    const arr: string[] = [];
+    for (const item of sharedTaskLog ?? []) {
+      const t = String(item?.text ?? "").trim();
+      if (t && !arr.includes(t)) arr.push(t);
+    }
+    return arr;
+  }, [sharedTaskLog]);
+
   const recallList = useMemo(() => {
     const arr: string[] = [];
     if (pinnedTask.trim()) arr.push(pinnedTask.trim());
-    for (const t of taskLog) {
+    for (const t of sharedTasksText) {
       if (!arr.includes(t)) arr.push(t);
     }
-    return arr;
-  }, [pinnedTask, taskLog]);
+    return arr.slice(0, 20);
+  }, [pinnedTask, sharedTasksText]);
 
   return (
-    <main
-      className={[
-        "relative flex min-w-0 flex-col",
-        transcriptOn ? "h-full" : "h-auto",
-      ].join(" ")}
-    >
+    <main className={["relative flex min-w-0 flex-col", transcriptOn ? "h-full" : "h-auto"].join(" ")}>
       {/* ✅ Only render transcript UI when transcriptOn=true */}
       {transcriptOn ? (
         <>
           {/* Desktop header (classic) */}
-          {!isWorkspace ? (
+          {!isWorkspace && !hideClassicHeader ? (
             <div
               className="hidden md:flex h-14 items-center justify-between border-b px-4"
               style={{
@@ -837,35 +856,60 @@ export default function ChatPanel({
               {messages.map((m, i) => {
                 const isUser = m.role === "user";
                 const prev = messages[i - 1];
-                const grouped = Boolean(
-                  prev && prev.role === m.role && !m.isWelcome
-                );
+                const grouped = Boolean(prev && prev.role === m.role && !m.isWelcome);
 
                 const fadeIn =
-                  !isUser &&
-                  !m.isWelcome &&
-                  lastAppendedAssistantIdRef.current === m.id
+                  !isUser && !m.isWelcome && lastAppendedAssistantIdRef.current === m.id
                     ? "animate-[axFadeIn_220ms_ease-out]"
                     : "";
 
-                const bubbleBg = isUser
-                  ? "var(--ax-panel-2)"
-                  : "var(--ax-panel)";
+                // ✅ HR Option B: render assistant JSON as HrReportView in conversational mode
+                const shouldTryHrCard =
+                  appKey === "hr" &&
+                  uiVariant === "classic" &&
+                  !isUser &&
+                  !m.isThinking &&
+                  !m.isWelcome;
+
+                const hrReport = shouldTryHrCard ? tryParseHrReport(m.content) : null;
+                const renderHrCard = Boolean(hrReport);
+
+                const bubbleBg = isUser ? "var(--ax-panel-2)" : "var(--ax-panel)";
+
+                if (renderHrCard && hrReport) {
+                  const prevPrompt = prevUserById[m.id] ?? "";
+                  return (
+                    <div
+                      key={m.id}
+                      className={[grouped ? "mt-2" : "mt-4"].join(" ")}
+                      style={{ color: "var(--ax-text)" }}
+                    >
+                      <div className={fadeIn}>
+                        <HrReportView
+                          report={hrReport}
+                          title={appName}
+                          prompt={prevPrompt}
+                          variant="conversation"
+                        />
+                      </div>
+
+                      <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                        {m.ts}
+                      </div>
+                    </div>
+                  );
+                }
 
                 return (
                   <div
                     key={m.id}
-                    className={[
-                      isUser ? "text-right" : "text-left",
-                      grouped ? "mt-1" : "mt-4",
-                    ].join(" ")}
+                    className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(
+                      " "
+                    )}
                   >
                     <div className="inline-block max-w-[92vw] md:max-w-[720px]">
                       <div
-                        className={[
-                          "relative rounded-2xl border px-4 py-3 text-sm",
-                          fadeIn,
-                        ].join(" ")}
+                        className={["relative rounded-2xl border px-4 py-3 text-sm", fadeIn].join(" ")}
                         style={{
                           borderColor: "var(--ax-border-active)",
                           background: bubbleBg,
@@ -880,34 +924,22 @@ export default function ChatPanel({
                             aria-label="Copy message"
                             title="Copy"
                           >
-                            {copiedId === m.id ? (
-                              <Check size={16} />
-                            ) : (
-                              <Copy size={16} />
-                            )}
+                            {copiedId === m.id ? <Check size={16} /> : <Copy size={16} />}
                           </button>
                         ) : null}
 
-                        {m.isWelcome ? (
-                          <WelcomeHeader title={m.welcomeTitle ?? appName} />
-                        ) : null}
+                        {m.isWelcome ? <WelcomeHeader title={m.welcomeTitle ?? appName} /> : null}
 
                         {m.isThinking ? (
                           thinkingLine
                         ) : (
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            components={markdownComponents}
-                          >
+                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
                             {m.content}
                           </ReactMarkdown>
                         )}
                       </div>
 
-                      <div
-                        className="mt-1 text-[11px]"
-                        style={{ color: "var(--ax-muted)" }}
-                      >
+                      <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
                         {m.ts}
                       </div>
                     </div>
@@ -1028,20 +1060,12 @@ export default function ChatPanel({
                     </span>
                     <span>Executing… {execSeconds}s</span>
                   </div>
-                  <div
-                    className="text-[11px] mt-0.5 truncate"
-                    style={{ color: "var(--ax-muted)" }}
-                  >
-                    {lastExecutedText
-                      ? `Running: ${lastExecutedText}`
-                      : "Running selected prompt…"}
+                  <div className="text-[11px] mt-0.5 truncate" style={{ color: "var(--ax-muted)" }}>
+                    {lastExecutedText ? `Running: ${lastExecutedText}` : "Running selected prompt…"}
                   </div>
                 </div>
 
-                <div
-                  className="text-[11px] whitespace-nowrap"
-                  style={{ color: "var(--ax-muted)" }}
-                >
+                <div className="text-[11px] whitespace-nowrap" style={{ color: "var(--ax-muted)" }}>
                   {headerStatus}
                 </div>
               </div>
@@ -1049,9 +1073,9 @@ export default function ChatPanel({
           </div>
         ) : null}
 
-        {/* ✅ Pinned chip + Task log chips + Clear */}
+        {/* ✅ Pinned chip + Shared Task log chips */}
         {isWorkspace &&
-        (pinnedTask || taskLog.length > 0) &&
+        (pinnedTask || (sharedTasksText.length > 0)) &&
         (!mobileWorkspaceCollapse || mobileExpanded) ? (
           <div className="mx-auto mb-2 w-full max-w-3xl">
             <div className="flex items-center justify-between gap-3">
@@ -1067,9 +1091,7 @@ export default function ChatPanel({
                   >
                     <button
                       type="button"
-                      onClick={() =>
-                        void sendText(pinnedTask, { forceFocus: true })
-                      }
+                      onClick={() => void sendText(pinnedTask, { kind: "user_send", forceFocus: true })}
                       className="truncate max-w-[52vw] hover:underline"
                       title="Run pinned task"
                     >
@@ -1092,60 +1114,58 @@ export default function ChatPanel({
                   </div>
                 ) : null}
 
-                {taskLog.map((t) => (
-                  <div
-                    key={t}
-                    className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs"
-                    style={{
-                      borderColor: "var(--ax-border-active)",
-                      color: "var(--ax-text)",
-                      background: "var(--ax-panel)",
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => void sendText(t, { forceFocus: true })}
-                      className="truncate max-w-[44vw] hover:underline"
-                      title="Re-run task"
-                    >
-                      {t}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => pinTask(t)}
-                      className="ml-1 rounded-full border px-2 py-0.5"
+                {sharedTaskLog?.slice(0, 3).map((item, idx) => {
+                  const t = String(item?.text ?? "").trim();
+                  if (!t) return null;
+
+                  return (
+                    <div
+                      key={`${t}-${idx}`}
+                      className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs"
                       style={{
                         borderColor: "var(--ax-border-active)",
-                        background: "var(--ax-panel-2)",
-                        color: "var(--ax-muted)",
+                        color: "var(--ax-text)",
+                        background: "var(--ax-panel)",
                       }}
-                      title="Pin"
-                      aria-label="Pin task"
                     >
-                      Pin
-                    </button>
-                  </div>
-                ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void sendText(t, {
+                            kind: item.kind ?? "user_send",
+                            forceFocus: true,
+                          })
+                        }
+                        className="truncate max-w-[44vw] hover:underline"
+                        title="Re-run task"
+                      >
+                        {t}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => pinTask(t)}
+                        className="ml-1 rounded-full border px-2 py-0.5"
+                        style={{
+                          borderColor: "var(--ax-border-active)",
+                          background: "var(--ax-panel-2)",
+                          color: "var(--ax-muted)",
+                        }}
+                        title="Pin"
+                        aria-label="Pin task"
+                      >
+                        Pin
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
 
-              <button
-                type="button"
-                onClick={clearTaskLog}
-                className="shrink-0 rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
-                style={{
-                  borderColor: "var(--ax-border-active)",
-                  color: "var(--ax-muted)",
-                  background: "var(--ax-panel)",
-                }}
-                title="Clear recent tasks"
-              >
-                Clear
-              </button>
+              {/* NOTE: clear is handled by store upstream; keep as no-op UI hint */}
+              {/* If you want "Clear", do it in AppShell by clearing store tasks for this app */}
             </div>
 
             <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
-              Recent tasks • tap to run • Pin keeps one task always visible • ↑
-              recalls
+              Shared tasks • tap to run • Pin keeps one task always visible • ↑ recalls
             </div>
           </div>
         ) : null}
@@ -1158,7 +1178,7 @@ export default function ChatPanel({
                 <button
                   key={p}
                   type="button"
-                  onClick={() => void sendText(p, { forceFocus: true })}
+                  onClick={() => void sendText(p, { kind: "quick_prompt", forceFocus: true })}
                   className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
                   style={{
                     borderColor: "var(--ax-border-active)",
@@ -1193,15 +1213,15 @@ export default function ChatPanel({
                 const emptyOrSingleLine = !el.value.includes("\n");
                 if (atStart && emptyOrSingleLine && recallList.length > 0) {
                   e.preventDefault();
-                  setRecallIdx((prev) => {
-                    const next = Math.min(prev + 1, recallList.length - 1);
-                    const recalled = recallList[next] ?? "";
+                  setRecallIdx((prevIdx) => {
+                    const nextIdx = Math.min(prevIdx + 1, recallList.length - 1);
+                    const recalled = recallList[nextIdx] ?? "";
                     setInput(recalled);
                     requestAnimationFrame(() => {
                       autoGrow(inputRef.current);
                       inputRef.current?.setSelectionRange(0, 0);
                     });
-                    return next;
+                    return nextIdx;
                   });
                   return;
                 }
@@ -1209,7 +1229,7 @@ export default function ChatPanel({
 
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                void sendText(input);
+                void sendText(input, { kind: "user_send" });
               }
             }}
             placeholder={isWorkspace ? "Execute task…" : "Ask anything…"}
@@ -1242,10 +1262,7 @@ export default function ChatPanel({
 
         {/* Helper text (collapsed on workspace mobile unless expanded) */}
         {!mobileWorkspaceCollapse || mobileExpanded ? (
-          <div
-            className="mx-auto mt-2 w-full max-w-3xl text-xs"
-            style={{ color: "var(--ax-muted)" }}
-          >
+          <div className="mx-auto mt-2 w-full max-w-3xl text-xs" style={{ color: "var(--ax-muted)" }}>
             Enter to send • Shift+Enter newline • ↑ recalls last task
           </div>
         ) : null}
@@ -1291,4 +1308,6 @@ export default function ChatPanel({
       `}</style>
     </main>
   );
-}
+});
+
+export default ChatPanel;

@@ -8,9 +8,15 @@ import { TraceyReportView } from "@/components/tracey/TraceyReportView";
 import { tryParseTraceyReport } from "@/components/tracey/adapters/tryParseTraceyReport";
 import type { TraceyReport, TraceyStatus } from "@/components/tracey/types";
 
+// ✅ HR workspace
+import HrReportView from "@/components/hr/HrReportView";
+import { tryParseHrReport } from "@/components/hr/adapters/tryParseHrReport";
+import { hydrateHrReportForDemo } from "@/components/hr/adapters/hydrateHrReportForDemo";
+import type { HrReport } from "@/components/hr/types";
+
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
-   ========================================================= */
+========================================================= */
 
 function fallbackHash(input: string): string {
   let h = 0x811c9dc5;
@@ -66,13 +72,27 @@ export default function WorkspaceCanvas({
   const trimmedAnswer = (lastAnswer ?? "").trim();
   const trimmedPrompt = (lastPrompt ?? "").trim();
 
-  const statusOverride = useMemo(() => normalizeStatusFromLabel(statusLabel), [statusLabel]);
+  const statusOverride = useMemo(
+    () => normalizeStatusFromLabel(statusLabel),
+    [statusLabel]
+  );
 
-  // Prefer parsed report when Tracey agent returns valid TraceyReport JSON
-  const parsedReport = useMemo(() => {
+  // =========================
+  // TRACEY parsed report
+  // =========================
+  const parsedTraceyReport = useMemo(() => {
     if (appKey !== "tracey") return null;
     if (!trimmedAnswer) return null;
     return tryParseTraceyReport(trimmedAnswer);
+  }, [appKey, trimmedAnswer]);
+
+  // =========================
+  // HR parsed report
+  // =========================
+  const parsedHrReport = useMemo(() => {
+    if (appKey !== "hr") return null;
+    if (!trimmedAnswer) return null;
+    return tryParseHrReport(trimmedAnswer);
   }, [appKey, trimmedAnswer]);
 
   /* =========================================================
@@ -102,11 +122,19 @@ export default function WorkspaceCanvas({
     };
   }, [auditKey]);
 
-  const auditTimestamp = trimmedAnswer ? auditMeta?.executionTimestamp ?? "computing…" : "—";
-  const auditHash = trimmedAnswer ? auditMeta?.decisionHash ?? "computing…" : "—";
+  const auditTimestamp = trimmedAnswer
+    ? auditMeta?.executionTimestamp ?? "computing…"
+    : "—";
 
-  // ✅ Always supply a fully-typed TraceyReport for rendering (even while RUNNING)
-  const fallbackReport: TraceyReport = useMemo(
+  const auditHash = trimmedAnswer
+    ? auditMeta?.decisionHash ?? "computing…"
+    : "—";
+
+  /* =========================================================
+     TRACEY FALLBACK (UNCHANGED)
+  ========================================================= */
+
+  const fallbackTraceyReport: TraceyReport = useMemo(
     () => ({
       header: {
         title: "TRACEY™ Trust Assessment",
@@ -121,11 +149,14 @@ export default function WorkspaceCanvas({
 
       decisionBrief: {
         decisionContext:
-          statusOverride === "RUNNING" ? "Execution in progress" : "AI Traceability Inquiry",
+          statusOverride === "RUNNING"
+            ? "Execution in progress"
+            : "AI Traceability Inquiry",
         keyDetermination:
           statusOverride === "RUNNING"
             ? "TRACEY is generating a traceable decision brief with evidence linkage."
-            : (trimmedAnswer || "").slice(0, 240) || "No decision brief returned.",
+            : (trimmedAnswer || "").slice(0, 240) ||
+              "No decision brief returned.",
         riskWithoutTraceability: {
           level: "High",
           note: "Unverifiable AI decisions create governance exposure.",
@@ -139,16 +170,40 @@ export default function WorkspaceCanvas({
       analysis: {
         governanceAndCompliance:
           statusOverride === "RUNNING"
-            ? ["Collecting evidence…", "Checking policy alignment…", "Preparing audit metadata…"]
-            : ["Improves audit defensibility", "Enables structured evidence linkage", "Supports regulatory alignment"],
+            ? [
+                "Collecting evidence…",
+                "Checking policy alignment…",
+                "Preparing audit metadata…",
+              ]
+            : [
+                "Improves audit defensibility",
+                "Enables structured evidence linkage",
+                "Supports regulatory alignment",
+              ],
         riskExposure:
           statusOverride === "RUNNING"
-            ? ["Reducing hallucination risk…", "Validating consistency…", "Detecting contradictions…"]
-            : ["Reduces hallucination risk", "Improves accountability", "Enhances transparency"],
+            ? [
+                "Reducing hallucination risk…",
+                "Validating consistency…",
+                "Detecting contradictions…",
+              ]
+            : [
+                "Reduces hallucination risk",
+                "Improves accountability",
+                "Enhances transparency",
+              ],
         commercialAdvantage:
           statusOverride === "RUNNING"
-            ? ["Preparing customer-ready narrative…", "Summarizing business impact…", "Generating trust score…"]
-            : ["Builds stakeholder trust", "Accelerates enterprise adoption", "Strengthens governance positioning"],
+            ? [
+                "Preparing customer-ready narrative…",
+                "Summarizing business impact…",
+                "Generating trust score…",
+              ]
+            : [
+                "Builds stakeholder trust",
+                "Accelerates enterprise adoption",
+                "Strengthens governance positioning",
+              ],
       },
 
       evidence: {
@@ -189,10 +244,11 @@ export default function WorkspaceCanvas({
           logicalConsistency: statusOverride === "RUNNING" ? 0.0 : 0.84,
           policyAlignment: statusOverride === "RUNNING" ? 0.0 : 0.79,
         },
-        contradictions: statusOverride === "RUNNING" ? 0 : 0,
+        contradictions: 0,
         score: statusOverride === "RUNNING" ? 0 : 85,
         evidenceDepth: statusOverride === "RUNNING" ? "Moderate" : "High",
-        sourceConsistency: statusOverride === "RUNNING" ? "computing…" : "High",
+        sourceConsistency:
+          statusOverride === "RUNNING" ? "computing…" : "High",
       },
 
       audit: {
@@ -205,6 +261,67 @@ export default function WorkspaceCanvas({
     }),
     [appName, statusOverride, trimmedPrompt, trimmedAnswer, auditTimestamp, auditHash]
   );
+
+  /* =========================================================
+     HR FALLBACK (SAFE + WOW MODE)
+  ========================================================= */
+
+  const fallbackHrReport: HrReport = useMemo(() => {
+    return hydrateHrReportForDemo({
+      statusLabel,
+      policySummary: trimmedAnswer || undefined,
+      audience: "hr",
+      confidence: statusOverride === "RUNNING" ? 0 : 88,
+    });
+  }, [statusLabel, trimmedAnswer, statusOverride]);
+
+const hrReportToRender: HrReport = useMemo(() => {
+  // If backend is RUNNING, force live mode visuals.
+  if (statusOverride === "RUNNING") {
+    // If you want WOW live skeletons, keep data minimal during run:
+    const base = parsedHrReport ?? fallbackHrReport;
+
+    return {
+      ...base,
+      statusLabel,          // runtime label
+      confidence: 0,        // ✅ critical: not 88
+      // Optional: make cards look "in progress"
+      executiveSummary: base.executiveSummary ?? "",
+      policySummary: base.policySummary ?? base.rawText ?? "",
+      entitlements: [],
+      actionItems: [],
+      risks: [],
+      references: [],
+    };
+  }
+
+  // Not running — normal behavior
+  if (!parsedHrReport) return fallbackHrReport;
+
+  const hasStructured =
+    Boolean(parsedHrReport.entitlements?.length) ||
+    Boolean(parsedHrReport.actionItems?.length) ||
+    Boolean(parsedHrReport.risks?.length) ||
+    Boolean(parsedHrReport.references?.length) ||
+    Boolean(parsedHrReport.executiveSummary);
+
+  if (!hasStructured) {
+    return hydrateHrReportForDemo({
+      statusLabel,
+      audience: parsedHrReport.audience ?? "hr",
+      confidence: 88,
+      executiveSummary: parsedHrReport.executiveSummary,
+      policySummary: parsedHrReport.policySummary ?? parsedHrReport.rawText,
+      rawText: parsedHrReport.rawText,
+    });
+  }
+
+  return { ...parsedHrReport, statusLabel };
+}, [parsedHrReport, fallbackHrReport, statusLabel, statusOverride]);
+
+  /* =========================================================
+     RENDER
+  ========================================================= */
 
   return (
     <div
@@ -219,10 +336,16 @@ export default function WorkspaceCanvas({
     >
       {appKey === "tracey" ? (
         <TraceyReportView
-          report={parsedReport ?? fallbackReport}
+          report={parsedTraceyReport ?? fallbackTraceyReport}
           headerVariant="workspace"
           promptOverride={trimmedPrompt}
           statusOverride={statusOverride}
+        />
+      ) : appKey === "hr" ? (
+        <HrReportView
+          report={hrReportToRender}
+          title={`${appName} • Workspace`}
+          prompt={trimmedPrompt}
         />
       ) : (
         <WorkspaceCards appKey={appKey} text={lastAnswer} />

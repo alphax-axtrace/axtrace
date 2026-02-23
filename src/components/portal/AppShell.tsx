@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useEffect } from "react";
+import React, { useMemo, useRef, useState, useEffect } from "react";
 import {
   Menu,
   Settings2,
@@ -9,31 +9,160 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  CheckCircle2,
+  Clock3,
+  AlertTriangle,
 } from "lucide-react";
 
 import Sidebar from "./Sidebar";
 import ChatPanel, { type WorkspaceStatus, type TaskLogEvent } from "./ChatPanel";
-import InspectorPanel, { type AudienceMode } from "./InspectorPanel";
+import InspectorPanel, { type AudienceMode, type TaskLogItem } from "./InspectorPanel";
 import { APPS, type AppKey } from "./apps";
 import type { ChartSpec } from "./ChartBlock";
-
-// ✅ NEW: Interaction Mode switch (Investor WOW)
 import InteractionModeSwitch from "./InteractionModeSwitch";
+
+import { usePortalSession } from "@/components/portal/state/PortalSessionStore";
 
 function audienceStorageKey(appKey: AppKey) {
   return `axtrace:audience:last:${appKey}`;
 }
-
 function uiStorageKey(k: string) {
   return `axtrace:ui:${k}`;
 }
 
+function iconForStatus(status: "running" | "done" | "error") {
+  if (status === "done") return <CheckCircle2 size={14} className="opacity-80" />;
+  if (status === "error") return <AlertTriangle size={14} className="opacity-80" />;
+  return <Clock3 size={14} className="opacity-80" />;
+}
+
+function formatElapsed(ms?: number) {
+  if (!ms || ms < 0) return "";
+  const s = Math.round(ms / 100) / 10;
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rs = Math.round((s - m * 60) * 10) / 10;
+  return `${m}m ${rs}s`;
+}
+
+function hhmmFromTs(ts: number) {
+  const d = new Date(ts);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+function TaskLogMini() {
+  const { tasks } = usePortalSession();
+  if (!tasks || tasks.length === 0) return null;
+
+  return (
+    <div className="px-3 sm:px-4 pt-3" aria-label="Executed tasks">
+      <div className="flex items-center justify-between mb-2">
+        <div className="text-xs font-semibold opacity-70">Executed Tasks</div>
+        <div className="text-[11px] opacity-50">{tasks.length} total</div>
+      </div>
+
+      <div className="space-y-2">
+        {tasks.slice(0, 6).map((t) => (
+          <div
+            key={t.id}
+            className="rounded-2xl border px-3 py-2"
+            style={{
+              borderColor: "var(--ax-border-active)",
+              background: "color-mix(in srgb, var(--ax-panel) 92%, white 8%)",
+            }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold">
+                    {iconForStatus(t.status)}
+                    {t.label || "Task"}
+                  </span>
+                  {t.elapsedMs ? (
+                    <span className="text-[11px] opacity-60">{formatElapsed(t.elapsedMs)}</span>
+                  ) : null}
+                </div>
+
+                <div className="mt-1 text-xs opacity-70 break-words">{t.prompt}</div>
+              </div>
+
+              <span
+                className="shrink-0 inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                style={{
+                  background:
+                    t.status === "done"
+                      ? "rgba(34,197,94,0.12)"
+                      : t.status === "error"
+                      ? "rgba(239,68,68,0.12)"
+                      : "rgba(59,130,246,0.12)",
+                  border:
+                    t.status === "done"
+                      ? "1px solid rgba(34,197,94,0.28)"
+                      : t.status === "error"
+                      ? "1px solid rgba(239,68,68,0.28)"
+                      : "1px solid rgba(59,130,246,0.28)",
+                }}
+              >
+                {t.status === "done" ? "DONE" : t.status === "error" ? "ERROR" : "RUNNING"}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function AppShell() {
-  const [selectedAppKey, setSelectedAppKey] = useState<AppKey>(APPS[0]?.key);
+  const {
+    mode,
+    hydrateChatFromLastExecution,
+    addTask,
+    updateTask,
+    setLastExecution,
+    tasks,
+
+    selectedAppKey: rawSelectedAppKey,
+    setSelectedAppKey,
+  } = usePortalSession();
+
+  /* =========================================================
+     STABLE SELECTED APP KEY (prevents transient undefined)
+     ========================================================= */
+  const fallbackKey = (APPS?.[0]?.key ?? "tracey") as AppKey;
+  const selectedAppKey: AppKey = (rawSelectedAppKey as AppKey) || fallbackKey;
+
+  // Ensure store has a selected key after hydration
+  useEffect(() => {
+    if (!rawSelectedAppKey) setSelectedAppKey(selectedAppKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawSelectedAppKey]);
+
   const selectedApp = useMemo(
     () => APPS.find((a) => a.key === selectedAppKey) ?? APPS[0],
     [selectedAppKey]
   );
+
+  const centerRef = useRef<HTMLDivElement | null>(null);
+  const lastModeRef = useRef(mode);
+
+  useEffect(() => {
+    if (lastModeRef.current === mode) return;
+    lastModeRef.current = mode;
+
+    const el = centerRef.current;
+    if (!el) return;
+
+    el.classList.remove("ax-wow-swap");
+    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
+    el.offsetHeight;
+    el.classList.add("ax-wow-swap");
+
+    const t = window.setTimeout(() => el.classList.remove("ax-wow-swap"), 260);
+    return () => window.clearTimeout(t);
+  }, [mode]);
 
   const [conversationId, setConversationIdState] = useState<string>("");
 
@@ -42,45 +171,39 @@ export default function AppShell() {
 
   const [audience, setAudience] = useState<AudienceMode>("employee");
   const [isSummarizing, setIsSummarizing] = useState(false);
-
   const reSummarizeRef = useRef<((next: AudienceMode) => Promise<void>) | null>(null);
 
-  // Workspace signals
   const [workspaceStatus, setWorkspaceStatus] = useState<WorkspaceStatus>({
     isThinking: false,
     seconds: 0,
     label: "Ready",
   });
-  const [lastTaskText, setLastTaskText] = useState<string>("");
-  const [lastPrompt, setLastPrompt] = useState<string>("");
 
-  // Mobile drawer states
+  // Mobile drawers
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
 
-  // Keep drawers mounted for smooth close animation
   const [sidebarMounted, setSidebarMounted] = useState(false);
   const [inspectorMounted, setInspectorMounted] = useState(false);
 
   const anyDrawerOpen = sidebarOpen || inspectorOpen;
 
-  // Desktop collapse (GPT-like)
+  // Desktop collapse
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
 
-  // Load persisted desktop collapse
+  /* =========================================================
+     COLLAPSE STATE PERSIST
+     ========================================================= */
   useEffect(() => {
     try {
       const s = localStorage.getItem(uiStorageKey("sidebarCollapsed"));
       const i = localStorage.getItem(uiStorageKey("inspectorCollapsed"));
       if (s === "1") setSidebarCollapsed(true);
       if (i === "1") setInspectorCollapsed(true);
-    } catch {
-      // ignore
-    }
+    } catch {}
   }, []);
 
-  // Persist desktop collapse
   useEffect(() => {
     try {
       localStorage.setItem(uiStorageKey("sidebarCollapsed"), sidebarCollapsed ? "1" : "0");
@@ -93,7 +216,9 @@ export default function AppShell() {
     } catch {}
   }, [inspectorCollapsed]);
 
-  // Mount/unmount with animation timing
+  /* =========================================================
+     DRAWER MOUNT ANIM SUPPORT
+     ========================================================= */
   useEffect(() => {
     if (sidebarOpen) setSidebarMounted(true);
     else {
@@ -110,7 +235,9 @@ export default function AppShell() {
     }
   }, [inspectorOpen]);
 
-  // Lock background scroll while any drawer is open (iOS-friendly)
+  /* =========================================================
+     BODY SCROLL LOCK WHEN ANY DRAWER OPEN
+     ========================================================= */
   useEffect(() => {
     const body = document.body;
     if (!anyDrawerOpen) return;
@@ -127,7 +254,9 @@ export default function AppShell() {
     };
   }, [anyDrawerOpen]);
 
-  // Load persisted audience
+  /* =========================================================
+     AUDIENCE PERSIST (HR)
+     ========================================================= */
   useEffect(() => {
     try {
       const key = audienceStorageKey(selectedAppKey);
@@ -139,7 +268,6 @@ export default function AppShell() {
     }
   }, [selectedAppKey]);
 
-  // Persist audience
   useEffect(() => {
     try {
       const key = audienceStorageKey(selectedAppKey);
@@ -147,16 +275,48 @@ export default function AppShell() {
     } catch {}
   }, [selectedAppKey, audience]);
 
+  /* =========================================================
+     LABELS + VARIANT
+     ========================================================= */
+  const modeLabel = mode === "operational" ? "Operational" : "Conversational";
+  const uiVariant = mode === "operational" ? "workspace" : "classic";
+
+  /* =========================================================
+     INSPECTOR TASK LOG
+     IMPORTANT: Hook BEFORE any early return
+     ========================================================= */
+  const inspectorTaskLog: TaskLogItem[] = useMemo(() => {
+    const appKey = selectedApp?.key;
+    if (!appKey) return [];
+
+    return (tasks ?? [])
+      .filter((t) => String(t.appKey) === String(appKey))
+      .slice(0, 12)
+      .map((t) => ({
+        appKey: t.appKey,
+        appName: selectedApp?.name ?? "App",
+        kind: (t.kind as TaskLogItem["kind"]) ?? "user_send",
+        text: t.prompt,
+        ts: hhmmFromTs(t.ts),
+        conversationId,
+      }));
+  }, [tasks, selectedApp?.key, selectedApp?.name, conversationId]);
+
+  /* =========================================================
+     HANDLERS
+     ========================================================= */
   function onSelectApp(nextKey: AppKey) {
     setSelectedAppKey(nextKey);
+
     setConversationIdState("");
     setInspectorCharts([]);
     setInspectorChartJsonRaw("");
-    setSidebarOpen(false);
 
-    setLastPrompt("");
+    setSidebarOpen(false);
     setWorkspaceStatus({ isThinking: false, seconds: 0, label: "Ready" });
-    setLastTaskText("");
+
+    // keeps UX consistent when switching apps in conversational mode
+    hydrateChatFromLastExecution();
   }
 
   async function onAudienceChange(next: AudienceMode) {
@@ -173,11 +333,12 @@ export default function AppShell() {
     }
   }
 
+  // Only safe early-return: no apps configured
   if (!selectedApp) return null;
 
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex bg-[var(--ax-bg)] text-[color:var(--ax-text)]">
-      {/* ================= DESKTOP SIDEBAR (GPT COLLAPSE) ================= */}
+      {/* DESKTOP SIDEBAR */}
       <div
         className={[
           "hidden md:flex h-full shrink-0 border-r relative",
@@ -190,7 +351,6 @@ export default function AppShell() {
           <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={sidebarCollapsed} />
         </div>
 
-        {/* Collapse toggle */}
         <button
           type="button"
           onClick={() => setSidebarCollapsed((v) => !v)}
@@ -207,8 +367,9 @@ export default function AppShell() {
         </button>
       </div>
 
-      {/* ================= CENTER COLUMN ================= */}
+      {/* CENTER */}
       <div
+        ref={centerRef}
         className={[
           "flex-1 min-w-0 flex flex-col relative",
           "transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
@@ -220,17 +381,17 @@ export default function AppShell() {
         ].join(" ")}
         style={{ background: "var(--ax-panel)" }}
       >
-        {/* ===== Desktop Top Command Bar (Investor WOW) ===== */}
+        {/* Desktop top bar */}
         <div
           className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
           style={{ borderColor: "var(--ax-border-active)" }}
         >
           <div className="min-w-0 flex items-center gap-2">
             <div className="font-semibold truncate">{selectedApp.name}</div>
-            <div className="text-xs opacity-60">• Conversational</div>
+            <div className="text-xs opacity-60">• {modeLabel}</div>
           </div>
 
-          {/* ✅ Switcher */}
+          {/* keep switch centered */}
           <InteractionModeSwitch />
 
           <div className="text-xs opacity-70" title={workspaceStatus.label}>
@@ -238,44 +399,41 @@ export default function AppShell() {
           </div>
         </div>
 
-{/* ===== Mobile Top Bar ===== */}
-<div
-  className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
-  style={{ borderColor: "var(--ax-border-active)" }}
->
-  {/* Left: Menu */}
-  <button
-    className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
-    onClick={() => setSidebarOpen(true)}
-    aria-label="Open apps"
-    type="button"
-  >
-    <Menu size={18} />
-  </button>
+        {/* Mobile top bar (title + switcher + drawers) */}
+        <div
+          className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
+          style={{ borderColor: "var(--ax-border-active)" }}
+        >
+          <button
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Open apps"
+            type="button"
+          >
+            <Menu size={18} />
+          </button>
 
-  {/* Center: Agent Name */}
-  <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
-    {selectedApp?.name ?? "Tracey"}{" "}
-    <span className="opacity-60">• Chat</span>
-  </div>
+          <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
+            {selectedApp?.name ?? "Tracey"} <span className="opacity-60">• {modeLabel}</span>
+          </div>
 
-  {/* Mode Switch */}
-  <div className="shrink-0">
-    <InteractionModeSwitch compact />
-  </div>
+          <div className="shrink-0">
+            <InteractionModeSwitch compact />
+          </div>
 
-  {/* Right: Inspector */}
-  <button
-    className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
-    onClick={() => setInspectorOpen(true)}
-    aria-label="Open inspector"
-    type="button"
-  >
-    <Settings2 size={18} />
-  </button>
-</div>
+          <button
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+            onClick={() => setInspectorOpen(true)}
+            aria-label="Open inspector"
+            type="button"
+          >
+            <Settings2 size={18} />
+          </button>
+        </div>
 
-        {/* ===== Chat Area ===== */}
+        {mode === "operational" ? <TaskLogMini /> : null}
+
+        {/* Chat/Execution area */}
         <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
           <ChatPanel
             appKey={selectedApp.key}
@@ -288,17 +446,37 @@ export default function AppShell() {
             setReSummarizeFn={(fn) => {
               reSummarizeRef.current = fn;
             }}
-            uiVariant="classic"
+            uiVariant={uiVariant}
             onWorkspaceStatus={(s) => setWorkspaceStatus(s)}
+            // remove duplicate header in conversation mode (AppShell owns top bar)
+            hideClassicHeader={true}
             onTask={(evt: TaskLogEvent) => {
-              setLastTaskText(evt.text);
-              setLastPrompt(evt.text);
+              const taskId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+              const promptText = String(evt.text ?? "").trim();
+              const kind = evt.kind ?? "user_send";
+
+              addTask({
+                id: taskId,
+                ts: Date.now(),
+                appKey: selectedApp.key,
+                kind,
+                label: selectedApp.name,
+                prompt: promptText || "—",
+                status: "done",
+              });
+
+              // snapshot (optional)
+              if (promptText) {
+                setLastExecution(promptText, "");
+                updateTask(taskId, { elapsedMs: undefined });
+              }
             }}
           />
         </div>
       </div>
 
-      {/* ================= DESKTOP INSPECTOR (COLLAPSIBLE) ================= */}
+      {/* DESKTOP INSPECTOR */}
       <div
         className={[
           "hidden lg:flex h-full shrink-0 border-l relative",
@@ -307,7 +485,6 @@ export default function AppShell() {
         ].join(" ")}
         style={{ borderColor: "var(--ax-border-active)" }}
       >
-        {/* Collapse toggle */}
         <button
           type="button"
           onClick={() => setInspectorCollapsed((v) => !v)}
@@ -323,7 +500,6 @@ export default function AppShell() {
           {inspectorCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
         </button>
 
-        {/* Content */}
         {inspectorCollapsed ? (
           <div className="w-full h-full flex flex-col items-center pt-14">
             <button
@@ -347,12 +523,13 @@ export default function AppShell() {
               audience={selectedApp.key === "hr" ? audience : undefined}
               onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
               isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
+              taskLog={inspectorTaskLog}
             />
           </div>
         )}
       </div>
 
-      {/* ================= MOBILE SIDEBAR DRAWER ================= */}
+      {/* MOBILE SIDEBAR DRAWER */}
       {sidebarMounted && (
         <div className="fixed inset-0 z-50 md:hidden pointer-events-auto">
           <button
@@ -379,8 +556,7 @@ export default function AppShell() {
             ].join(" ")}
             style={{
               borderColor: "var(--ax-border-active)",
-              boxShadow:
-                "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+              boxShadow: "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
             }}
           >
             <div
@@ -405,7 +581,7 @@ export default function AppShell() {
         </div>
       )}
 
-      {/* ================= MOBILE INSPECTOR DRAWER ================= */}
+      {/* MOBILE INSPECTOR DRAWER */}
       {inspectorMounted && (
         <div className="fixed inset-0 z-50 lg:hidden pointer-events-auto">
           <button
@@ -432,8 +608,7 @@ export default function AppShell() {
             ].join(" ")}
             style={{
               borderColor: "var(--ax-border-active)",
-              boxShadow:
-                "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+              boxShadow: "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
             }}
           >
             <div
@@ -461,6 +636,7 @@ export default function AppShell() {
                 audience={selectedApp.key === "hr" ? audience : undefined}
                 onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
                 isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
+                taskLog={inspectorTaskLog}
               />
             </div>
           </div>
