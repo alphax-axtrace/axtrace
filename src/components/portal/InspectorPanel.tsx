@@ -22,8 +22,10 @@ type Props = {
   charts: ChartSpec[];
   chartJsonRaw: string;
 
-  // NEW: task log stream from WorkspaceRoot
   taskLog?: TaskLogItem[];
+
+  // ✅ optional: override click behavior
+  onInsertPrompt?: (text: string) => void;
 
   audience?: AudienceMode;
   onAudienceChange?: (next: AudienceMode) => void;
@@ -45,6 +47,7 @@ export default function InspectorPanel({
   charts,
   chartJsonRaw,
   taskLog = [],
+  onInsertPrompt,
   audience,
   onAudienceChange,
   isSummarizing = false,
@@ -82,6 +85,18 @@ export default function InspectorPanel({
     setLocalAudience(next);
     onAudienceChange?.(next);
   }
+
+  function defaultInsert(text: string) {
+    try {
+      window.dispatchEvent(
+        new CustomEvent("axtrace:insertPrompt", {
+          detail: { appKey, text },
+        })
+      );
+    } catch {}
+  }
+
+  const handleInsert = onInsertPrompt ?? defaultInsert;
 
   return (
     <aside className="flex h-full w-full flex-col border-l">
@@ -152,7 +167,7 @@ export default function InspectorPanel({
           </div>
         ) : null}
 
-        {/* ✅ NEW: Task Log */}
+        {/* Task Log */}
         <div className="rounded border p-3">
           <div className="flex items-center justify-between">
             <div className="text-xs font-semibold">Task Log</div>
@@ -177,9 +192,17 @@ export default function InspectorPanel({
                       {t.ts}
                     </div>
                   </div>
-                  <div className="mt-1 text-xs line-clamp-2" style={{ color: "var(--ax-text)" }}>
+
+                  {/* ✅ click to insert into composer */}
+                  <button
+                    type="button"
+                    onClick={() => handleInsert(t.text)}
+                    className="mt-1 w-full text-left text-xs line-clamp-2 hover:underline"
+                    style={{ color: "var(--ax-text)" }}
+                    title="Click to insert into composer"
+                  >
                     {t.text}
-                  </div>
+                  </button>
                 </div>
               ))}
             </div>

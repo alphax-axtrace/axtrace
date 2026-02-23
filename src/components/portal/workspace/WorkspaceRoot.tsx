@@ -24,7 +24,7 @@ import WorkspaceCanvas from "./WorkspaceCanvas";
 
 // ✅ NEW: Interaction Mode switch (Investor WOW)
 import InteractionModeSwitch from "../InteractionModeSwitch";
-
+import { usePortalSession } from "@/components/portal/state/PortalSessionStore";
 function audienceStorageKey(appKey: AppKey) {
   return `axtrace:audience:last:${appKey}`;
 }
@@ -38,7 +38,17 @@ function defaultAppKey(): AppKey {
 }
 
 export default function WorkspaceRoot() {
-  const [selectedAppKey, setSelectedAppKey] = useState<AppKey>(() => defaultAppKey());
+
+  const { selectedAppKey: rawSelectedAppKey, setSelectedAppKey } = usePortalSession();
+
+  // ✅ Always have a stable key on render #1 (prevents conditional hook paths)
+  const selectedAppKey: AppKey = (rawSelectedAppKey as AppKey) || defaultAppKey();
+
+  // ✅ Repair store after mount if it was empty (hydration)
+  useEffect(() => {
+    if (!rawSelectedAppKey) setSelectedAppKey(selectedAppKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawSelectedAppKey]);
   const selectedApp = useMemo(
     () => APPS.find((a) => a.key === selectedAppKey) ?? APPS[0],
     [selectedAppKey]
