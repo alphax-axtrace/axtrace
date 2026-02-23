@@ -233,3 +233,36 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb{
 html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover{
   background: rgba(255,255,255,.25);
 }
+/* =========================
+   AX WOW Interaction Switch
+   ========================= */
+
+.ax-wow-swap {
+  animation: axWowSwap 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center;
+  will-change: transform, opacity, filter;
+}
+
+@keyframes axWowSwap {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+    filter: blur(2px);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(0) scale(1.01);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ax-wow-swap {
+    animation: none !important;
+  }
+}
