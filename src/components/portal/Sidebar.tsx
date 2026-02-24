@@ -4,11 +4,12 @@ import Image from "next/image";
 import { useMemo } from "react";
 import {
   Bot,
-  BriefcaseBusiness,
+  PersonStanding,
   BadgeDollarSign,
   Sparkles,
   Search,
   PlusSquare,
+  BriefcaseConveyorBelt,
 } from "lucide-react";
 
 import { APPS, type AppKey } from "./apps";
@@ -28,8 +29,10 @@ function iconFor(key: AppKey) {
   switch (key) {
     case "tracey":
       return Bot;
+    case "asset":
+      return BriefcaseConveyorBelt;
     case "hr":
-      return BriefcaseBusiness;
+      return PersonStanding;
     case "finance_flow":
       return BadgeDollarSign;
     case "seo_flow":

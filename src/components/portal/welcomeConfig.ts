@@ -25,9 +25,21 @@ export const WELCOME_BY_APP: Partial<Record<AppKey, WelcomeConfig>> = {
     ],
     cta: "Tip: Use the quick prompts below to start faster.",
   },
+  asset: {
+    title: "Asset Agent",
+    tagline: "Installed base visibility for distributors: warranty, parts exposure, service & inventory.",
+    bullets: [
+      "Find warranty risk by brand/country/customer.",
+      "Trace a spare-part batch to affected installed assets (recall readiness).",
+      "Spot slow-moving inventory and transfer recommendations across ASEAN.",
+      "Identify customers due for maintenance next quarter (service upsell).",
+    ],
+    cta: "Tip: Use the quick prompts below to run the demo in 10 seconds.",
+  },
   hr: {
     title: "HR Agent",
-    tagline: "HR answers in the Singapore Employment Act. 1968 Part 10 - Holiday, Annual Leave And Sick Leave Entitlements",
+    tagline:
+      "HR answers in the Singapore Employment Act. 1968 Part 10 - Holiday, Annual Leave And Sick Leave Entitlements",
     bullets: [
       "Ask about leave entitlements, annual leave and holiday obligations.",
       "I’ll provide a concise executive summary first, with section references available on request.",

@@ -24,7 +24,7 @@ type Props = {
 
   taskLog?: TaskLogItem[];
 
-  // ✅ optional: override click behavior
+  // ✅ optional: override click behavior (we will ALSO dispatch global event)
   onInsertPrompt?: (text: string) => void;
 
   audience?: AudienceMode;
@@ -60,6 +60,16 @@ export default function InspectorPanel({
   const [localAudience, setLocalAudience] = useState<AudienceMode>("employee");
   const uiAudience = (audience ?? localAudience) as AudienceMode;
 
+  // ✅ Task log paging
+  const DEFAULT_TASKS = 6;
+  const TASKS_STEP = 8;
+  const [taskLimit, setTaskLimit] = useState(DEFAULT_TASKS);
+
+  useEffect(() => {
+    // reset paging when switching apps/conversations
+    setTaskLimit(DEFAULT_TASKS);
+  }, [appKey, conversationId]);
+
   useEffect(() => {
     if (!isHrApp) return;
     try {
@@ -86,17 +96,51 @@ export default function InspectorPanel({
     onAudienceChange?.(next);
   }
 
-  function defaultInsert(text: string) {
+  function dispatchInsertEvent(text: string) {
+    const t = String(text ?? "").trim();
+    if (!t) return;
     try {
       window.dispatchEvent(
         new CustomEvent("axtrace:insertPrompt", {
-          detail: { appKey, text },
+          detail: { appKey, text: t },
         })
       );
     } catch {}
   }
 
-  const handleInsert = onInsertPrompt ?? defaultInsert;
+  // ✅ IMPORTANT FIX:
+  // Always dispatch the global event (works for BOTH modes),
+  // and ALSO call optional override (if parent wants direct ref insert).
+  function handleInsert(text: string) {
+    dispatchInsertEvent(text);
+    try {
+      onInsertPrompt?.(text);
+    } catch {}
+  }
+
+  // ✅ Task log view model (dedup by text+kind, keep latest first)
+  const taskItems = useMemo(() => {
+    const out: TaskLogItem[] = [];
+    const seen = new Set<string>();
+    for (const t of taskLog) {
+      const key = `${t.kind}::${t.text}`.trim();
+      if (!t.text?.trim()) continue;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(t);
+    }
+    return out;
+  }, [taskLog]);
+
+  const hasMoreTasks = taskItems.length > taskLimit;
+  const visibleTasks = useMemo(() => taskItems.slice(0, taskLimit), [taskItems, taskLimit]);
+
+  const showMoreLabel = useMemo(() => {
+    const shown = Math.min(taskLimit, taskItems.length);
+    return hasMoreTasks
+      ? `Show more (${shown}/${taskItems.length})`
+      : `Showing ${shown}/${taskItems.length}`;
+  }, [hasMoreTasks, taskLimit, taskItems.length]);
 
   return (
     <aside className="flex h-full w-full flex-col border-l">
@@ -167,52 +211,6 @@ export default function InspectorPanel({
           </div>
         ) : null}
 
-        {/* Task Log */}
-        <div className="rounded border p-3">
-          <div className="flex items-center justify-between">
-            <div className="text-xs font-semibold">Task Log</div>
-            <div className="text-[11px] text-muted-foreground">
-              {taskLog.length ? `${taskLog.length} recent` : "No tasks yet"}
-            </div>
-          </div>
-
-          {taskLog.length ? (
-            <div className="mt-3 space-y-2">
-              {taskLog.slice(0, 12).map((t, idx) => (
-                <div
-                  key={`${t.ts}-${idx}`}
-                  className="rounded-lg border px-3 py-2"
-                  style={{ borderColor: "var(--ax-border-active)" }}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="text-xs font-semibold truncate">
-                      {t.kind === "quick_prompt" ? "Quick Prompt" : "User Send"}
-                    </div>
-                    <div className="text-[11px]" style={{ color: "var(--ax-muted)" }}>
-                      {t.ts}
-                    </div>
-                  </div>
-
-                  {/* ✅ click to insert into composer */}
-                  <button
-                    type="button"
-                    onClick={() => handleInsert(t.text)}
-                    className="mt-1 w-full text-left text-xs line-clamp-2 hover:underline"
-                    style={{ color: "var(--ax-text)" }}
-                    title="Click to insert into composer"
-                  >
-                    {t.text}
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="mt-2 text-xs text-muted-foreground">
-              Your executed prompts will appear here.
-            </div>
-          )}
-        </div>
-
         {/* Usage stub */}
         <div className="rounded border p-3">
           <div className="text-xs font-semibold mb-2">Usage (stub)</div>
@@ -236,9 +234,7 @@ export default function InspectorPanel({
           </div>
 
           {!hasCharts ? (
-            <div className="mt-2 text-xs text-muted-foreground">
-              No chart data yet. Run “Check AP/AR” to generate charts.
-            </div>
+            <div className="mt-2 text-xs text-muted-foreground">No chart data yet.</div>
           ) : (
             <div className="mt-3 space-y-3">
               {charts.map((c, idx) => (
@@ -259,6 +255,71 @@ export default function InspectorPanel({
               {chartJsonRaw || "No chart_json returned."}
             </pre>
           ) : null}
+        </div>
+
+        {/* Task Log */}
+        <div className="rounded border p-3">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-semibold">Task Log</div>
+            <div className="text-[11px] text-muted-foreground">
+              {taskItems.length ? `${taskItems.length} recent` : "No tasks yet"}
+            </div>
+          </div>
+
+          {taskItems.length ? (
+            <div className="mt-2">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  className="rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-[var(--ax-panel-2)]"
+                  style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
+                  onClick={() => {
+                    if (hasMoreTasks) setTaskLimit((v) => Math.min(v + TASKS_STEP, taskItems.length));
+                    else setTaskLimit(DEFAULT_TASKS);
+                  }}
+                >
+                  {hasMoreTasks ? showMoreLabel : `Show less (reset)`}
+                </button>
+
+                <div className="text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                  Click a task to insert into composer
+                </div>
+              </div>
+
+              <div className="mt-3 space-y-2">
+                {visibleTasks.map((t, idx) => (
+                  <div
+                    key={`${t.ts}-${idx}`}
+                    className="rounded-lg border px-3 py-2"
+                    style={{ borderColor: "var(--ax-border-active)" }}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="text-xs font-semibold truncate">
+                        {t.kind === "quick_prompt" ? "Quick Prompt" : "User Send"}
+                      </div>
+                      <div className="text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                        {t.ts}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleInsert(t.text)}
+                      className="mt-1 w-full text-left text-xs line-clamp-2 hover:underline"
+                      style={{ color: "var(--ax-text)" }}
+                      title="Click to insert into composer"
+                    >
+                      {t.text}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2 text-xs text-muted-foreground">
+              Your executed prompts will appear here.
+            </div>
+          )}
         </div>
       </div>
     </aside>

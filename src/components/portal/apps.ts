@@ -4,14 +4,36 @@ export const APPS = [
     name: "TRACEY Agent",
     type: "chatbot",
     envKey: "DIFY_APP_TRACEY_KEY",
-    prompts: ["axtrace ai traceability benefits", "what is ai traceability for axtrace", "axtrace pricing plan"],
+    prompts: [
+      "axtrace ai traceability benefits",
+      "what is ai traceability for axtrace",
+      "axtrace pricing plan",
+    ],
+  },
+  {
+    key: "asset",
+    name: "Asset Agent",
+    type: "demo", // ✅ local deterministic demo (no Dify)
+    envKey: "DIFY_APP_ASSET_DEMO_UNUSED", // keep field for backward-compat access
+    prompts: [
+      "Show Grundfos assets in Singapore with warranty expiring within 6 months",
+      "Trace spare part batch SEAL-2025-034 used in Malaysia",
+      "Show slow-moving inventory in Thailand and transfer recommendations",
+      "Which customers are due for maintenance next quarter?",
+    ],
   },
   {
     key: "hr",
     name: "HR Agent",
     type: "chatbot",
     envKey: "DIFY_APP_HR_KEY",
-    prompts: ["annual leave", "public holiday", "sick leave","public holiday annual leave sick leave","How many days of sick leave if hospitalised?"],
+    prompts: [
+      "annual leave",
+      "public holiday",
+      "sick leave",
+      "public holiday annual leave sick leave",
+      "How many days of sick leave if hospitalised?",
+    ],
   },
   {
     key: "finance_flow",
@@ -31,7 +53,7 @@ export const APPS = [
 
 export type AppDef = (typeof APPS)[number];
 export type AppKey = AppDef["key"];
-export type AppType = AppDef["type"];
+export type AppType = AppDef["type"]; // now includes "demo"
 
 export function getAppDef(appKey: AppKey): AppDef {
   const app = APPS.find((a) => a.key === appKey);
