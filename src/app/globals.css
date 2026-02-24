@@ -266,3 +266,36 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover{
     animation: none !important;
   }
 }
+/* =========================================================
+   Charts — AxTrace Premium Refinement
+   ========================================================= */
+
+:root{
+  --ax-chart-bar: var(--ax-accent);
+
+  --ax-chart-grid: rgba(0,0,0,.06);
+  --ax-chart-axis: rgba(11,18,32,.60);
+
+  --ax-chart-tooltip-bg: var(--ax-panel);
+  --ax-chart-tooltip-border: rgba(0,0,0,.12);
+  --ax-chart-tooltip-text: rgba(11,18,32,.88);
+
+  --ax-chart-cursor: rgba(0,0,0,.04);
+}
+
+html[data-theme="dark"]{
+  /* Softer, more SaaS-grade blue */
+  --ax-chart-bar: #5ea2f7;
+
+  /* Much softer grid for premium look */
+  --ax-chart-grid: rgba(255,255,255,.06);
+
+  /* Cleaner axis contrast */
+  --ax-chart-axis: rgba(230,233,239,.75);
+
+  --ax-chart-tooltip-bg: #0f1623;
+  --ax-chart-tooltip-border: rgba(255,255,255,.12);
+  --ax-chart-tooltip-text: rgba(230,233,239,.95);
+
+  --ax-chart-cursor: rgba(255,255,255,.05);
+}
