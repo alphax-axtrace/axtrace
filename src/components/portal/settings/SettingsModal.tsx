@@ -236,10 +236,10 @@ function SettingsModalBody({
               <div className="ax-muted">
                 <div className="ax-card p-4">
                   <div className="text-sm font-semibold text-[var(--ax-text)]">
-                    Coming soon
+                    Demo Version 1.0
                   </div>
                   <div className="mt-1 text-sm">
-                    This section is a placeholder for your MVP.
+                    This is a demo account.
                   </div>
                 </div>
               </div>
@@ -294,8 +294,7 @@ function SettingsModalBody({
                 {/* Footer */}
                 <section className="border-t border-[var(--ax-border-active)] pt-4">
                   <div className="ax-muted text-sm">
-                    Preference is saved per browser (localStorage). You can later
-                    extend this to per-tenant settings.
+                    Preference is saved per browser.
                   </div>
                 </section>
               </div>

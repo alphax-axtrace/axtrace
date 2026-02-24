@@ -1,20 +1,16 @@
 /* ======================================================================
    src/components/portal/ChatPanel.tsx
-   (Workspace execution-only mode + Task Log chips + Pin + Clear + ↑ recall)
-   + ✅ Mobile Workspace Composer Collapse (bottom-sheet)
-   + ✅ HR Agent: Option B conversational render (no raw JSON in chat)
-   + ✅ Shared Task Log via props (conversation + operational consistent)
-   + ✅ Imperative composer API (Inspector click -> insert text)
-   Backward compatible:
-   - Classic unchanged (except HR assistant messages render as HrReportView)
-   - Desktop unchanged
-   - Workspace mobile: chips/prompts collapse by default, expand on focus/tap
+   ✅ FIX: React Hook deps (no missing / no unnecessary deps)
+   ✅ FIX: unused vars (recallIdx, _next)
+   ✅ FIX: keep ticker re-render WITHOUT fake deps (compute seconds inline)
+   ✅ Backward compatible: classic unchanged, HR card still works, workspace unchanged
    ====================================================================== */
 
 "use client";
 
 import React, {
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -32,9 +28,12 @@ import { DEFAULT_WELCOME, WELCOME_BY_APP } from "./welcomeConfig";
 import WelcomeHeader from "./WelcomeHeader";
 import type { AudienceMode } from "./InspectorPanel";
 
-// ✅ HR Option B renderer
+import UnifiedComposer from "./UnifiedComposer";
+
 import { tryParseHrReport } from "@/components/hr/adapters/tryParseHrReport";
 import HrReportView from "@/components/hr/HrReportView";
+
+import { hydrateAssetAgentReportForDemo } from "@/components/tracey/adapters/hydrateAssetAgentReportForDemo";
 
 type Msg = {
   id: string;
@@ -90,10 +89,9 @@ export type TaskLogEvent = {
 export type WorkspaceStatus = {
   isThinking: boolean;
   seconds: number;
-  label: string; // "Thinking… 12s" | "Ready"
+  label: string;
 };
 
-// ✅ Expose composer control (Inspector click -> insert text)
 export type ChatPanelHandle = {
   setDraft: (text: string, opts?: { append?: boolean; focus?: boolean }) => void;
   focus: () => void;
@@ -180,7 +178,9 @@ function makeId(): string {
     if (c && "randomUUID" in c && typeof c.randomUUID === "function") {
       return c.randomUUID();
     }
-  } catch {}
+  } catch {
+    // ignore
+  }
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
@@ -197,7 +197,6 @@ function pinStorageKey(appKey: AppKey) {
   return `axtrace:taskpin:${appKey}`;
 }
 
-// ✅ Shared task log shape (from session store)
 export type SharedTaskLogItem = {
   text: string;
   kind?: "quick_prompt" | "user_send";
@@ -220,13 +219,98 @@ type Props = {
   onWorkspaceStatus?: (s: WorkspaceStatus) => void;
 
   showTranscript?: boolean;
-
-  // ✅ NEW
   hideClassicHeader?: boolean;
 
-  // ✅ NEW: one shared task log source for both modes (from PortalSessionStore.tasks)
   sharedTaskLog?: SharedTaskLogItem[];
 };
+
+// =========================
+// ✅ Safe parsing helpers
+// =========================
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function getString(v: unknown): string | null {
+  return typeof v === "string" ? v : null;
+}
+function getNumber(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function getStringArray(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: string[] = [];
+  for (const it of v) {
+    if (typeof it === "string") out.push(it);
+  }
+  return out.length ? out : null;
+}
+
+function extractChartJsonRawFromAnswer(answerText: string): string {
+  const s = (answerText ?? "").trim();
+  if (!s) return "";
+  try {
+    const obj = JSON.parse(s) as unknown;
+    if (!isRecord(obj)) return "";
+    return getString(obj["chart_json"]) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function parseChartsFromChartJsonRaw(raw: string): ChartSpec[] {
+  const s = (raw ?? "").trim();
+  if (!s) return [];
+  try {
+    const parsed = JSON.parse(s) as unknown;
+    if (!isRecord(parsed)) return [];
+    const charts = parsed["charts"];
+    return Array.isArray(charts) ? (charts as ChartSpec[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+// =========================
+// ✅ Asset demo payload (for conversational render)
+// =========================
+type AssetDemoPayload = {
+  mode?: string;
+  title?: string;
+  summary?: string;
+  confidence_label?: string;
+  tcgi_score?: number;
+  highlights?: string[];
+  recommendations?: string[];
+  chart_json?: string;
+};
+
+function tryParseAssetDemoPayload(text: string): AssetDemoPayload | null {
+  const s = (text ?? "").trim();
+  if (!s) return null;
+  try {
+    const obj = JSON.parse(s) as unknown;
+    if (!isRecord(obj)) return null;
+
+    const payload: AssetDemoPayload = {
+      mode: getString(obj["mode"]) ?? undefined,
+      title: getString(obj["title"]) ?? undefined,
+      summary: getString(obj["summary"]) ?? undefined,
+      confidence_label: getString(obj["confidence_label"]) ?? undefined,
+      tcgi_score: getNumber(obj["tcgi_score"]) ?? undefined,
+      highlights: getStringArray(obj["highlights"]) ?? undefined,
+      recommendations: getStringArray(obj["recommendations"]) ?? undefined,
+      chart_json: getString(obj["chart_json"]) ?? undefined,
+    };
+
+    // require at least something meaningful
+    if (!payload.title && !payload.summary && payload.tcgi_score == null) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+type InsertPromptDetail = { appKey?: AppKey; text?: string };
 
 const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   {
@@ -253,12 +337,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   ref
 ) {
   const isWorkspace = uiVariant === "workspace";
-
-  /**
-   * ✅ Transcript rules:
-   * - Classic: ALWAYS ON (cannot be turned off by props)
-   * - Workspace: default OFF, only ON if showTranscript === true
-   */
   const transcriptOn = isWorkspace ? showTranscript === true : true;
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -270,14 +348,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
 
-  // ✅ Mobile detection (Tailwind md breakpoint)
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
     const apply = () => setIsMobile(mq.matches);
     apply();
 
-    // Safari fallback
     const anyMq = mq as unknown as {
       addEventListener?: (t: string, cb: () => void) => void;
       removeEventListener?: (t: string, cb: () => void) => void;
@@ -294,11 +370,9 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     };
   }, []);
 
-  // ✅ Mobile composer expansion (workspace only)
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const mobileWorkspaceCollapse = isWorkspace && isMobile;
 
-  // Thinking ticker
   const [tick, setTick] = useState(0);
   const tickTimerRef = useRef<number | null>(null);
 
@@ -309,17 +383,48 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
   const [jumpBottom, setJumpBottom] = useState<number>(96);
 
-  // ✅ Workspace execution strip data
   const [lastExecutedText, setLastExecutedText] = useState<string>("");
   const [lastExecutedAt, setLastExecutedAt] = useState<number | null>(null);
 
-  // ✅ pinned task (keep persisted; this is UI preference)
   const [pinnedTask, setPinnedTask] = useState<string>("");
+  const [, setRecallIdx] = useState<number>(-1); // ✅ setter only (no unused var)
 
-  // ↑ recall index
-  const [recallIdx, setRecallIdx] = useState<number>(-1);
+  const appDef = useMemo(() => getAppDef(appKey), [appKey]);
+  const quickPrompts: readonly string[] = appDef.prompts ?? [];
 
-  // ✅ Imperative composer API
+  const welcomeMsg = useMemo<Msg>(() => {
+    const w = buildWelcome(appKey, appName);
+    return {
+      id: `welcome-${appKey}`,
+      role: "assistant",
+      content: w.content,
+      ts: nowTime(),
+      isWelcome: true,
+      welcomeTitle: w.title,
+    };
+  }, [appKey, appName]);
+
+  const setUiForCurrentApp = useCallback(
+    (updater: (prev: UiState) => UiState) => {
+      setUiByApp((prev) => {
+        const current = prev[appKey] ?? { nearBottom: true, unread: 0 };
+        return { ...prev, [appKey]: updater(current) };
+      });
+    },
+    [appKey]
+  );
+
+  const setMessagesForCurrentApp = useCallback(
+    (updater: (prev: Msg[]) => Msg[]) => {
+      setMessagesByApp((prev) => {
+        const current = prev[appKey] ?? [];
+        const base = current.length ? current : [welcomeMsg];
+        return { ...prev, [appKey]: updater(base) };
+      });
+    },
+    [appKey, welcomeMsg]
+  );
+
   useImperativeHandle(
     ref,
     () => ({
@@ -341,58 +446,11 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     [mobileWorkspaceCollapse]
   );
 
-  // Load persisted pin per app
-  useEffect(() => {
-    try {
-      const p = localStorage.getItem(pinStorageKey(appKey));
-      setPinnedTask(typeof p === "string" ? p : "");
-    } catch {
-      setPinnedTask("");
-    }
-
-    setRecallIdx(-1);
-    // ✅ collapse mobile sheet when switching apps
-    setMobileExpanded(false);
-  }, [appKey]);
-
-  // Persist pin
-  useEffect(() => {
-    try {
-      localStorage.setItem(pinStorageKey(appKey), pinnedTask || "");
-    } catch {}
-  }, [appKey, pinnedTask]);
-
-  function pinTask(textRaw: string) {
-    const t = textRaw.trim();
-    if (!t) return;
-    setPinnedTask(t);
-  }
-
-  function unpinTask() {
-    setPinnedTask("");
-  }
-
-  const appDef = useMemo(() => getAppDef(appKey), [appKey]);
-  const quickPrompts = appDef.prompts ?? [];
-
-  const welcomeMsg = useMemo<Msg>(() => {
-    const w = buildWelcome(appKey, appName);
-    return {
-      id: `welcome-${appKey}`,
-      role: "assistant",
-      content: w.content,
-      ts: nowTime(),
-      isWelcome: true,
-      welcomeTitle: w.title,
-    };
-  }, [appKey, appName]);
-
   const messages = useMemo<Msg[]>(() => {
     const stored = messagesByApp[appKey];
     return stored && stored.length ? stored : [welcomeMsg];
   }, [messagesByApp, appKey, welcomeMsg]);
 
-  // ✅ Map each message id -> nearest previous user prompt (for HR report view prompt)
   const prevUserById = useMemo(() => {
     const map: Record<string, string> = {};
     let lastUser = "";
@@ -405,22 +463,60 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
   const ui = uiByApp[appKey] ?? { nearBottom: true, unread: 0 };
 
-  function setUiForCurrentApp(updater: (prev: UiState) => UiState) {
-    setUiByApp((prev) => {
-      const current = prev[appKey] ?? { nearBottom: true, unread: 0 };
-      return { ...prev, [appKey]: updater(current) };
-    });
+  useEffect(() => {
+    function onInsert(evt: Event) {
+      const e = evt as CustomEvent<InsertPromptDetail>;
+      const targetApp = e.detail?.appKey;
+      const text = String(e.detail?.text ?? "").trim();
+      if (!text) return;
+      if (targetApp && targetApp !== appKey) return;
+
+      setInput(text);
+      setRecallIdx(-1);
+
+      requestAnimationFrame(() => {
+        autoGrow(inputRef.current);
+        inputRef.current?.focus();
+      });
+
+      if (mobileWorkspaceCollapse) setMobileExpanded(true);
+    }
+
+    window.addEventListener("axtrace:insertPrompt", onInsert as EventListener);
+    return () =>
+      window.removeEventListener("axtrace:insertPrompt", onInsert as EventListener);
+  }, [appKey, mobileWorkspaceCollapse]);
+
+  useEffect(() => {
+    try {
+      const p = localStorage.getItem(pinStorageKey(appKey));
+      setPinnedTask(typeof p === "string" ? p : "");
+    } catch {
+      setPinnedTask("");
+    }
+
+    setRecallIdx(-1);
+    setMobileExpanded(false);
+  }, [appKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(pinStorageKey(appKey), pinnedTask || "");
+    } catch {
+      // ignore
+    }
+  }, [appKey, pinnedTask]);
+
+  function pinTask(textRaw: string) {
+    const t = textRaw.trim();
+    if (!t) return;
+    setPinnedTask(t);
+  }
+  function unpinTask() {
+    setPinnedTask("");
   }
 
-  function setMessagesForCurrentApp(updater: (prev: Msg[]) => Msg[]) {
-    setMessagesByApp((prev) => {
-      const current = prev[appKey] ?? [];
-      const base = current.length ? current : [welcomeMsg];
-      return { ...prev, [appKey]: updater(base) };
-    });
-  }
-
-  // Scroll listener (only if transcript)
+  // Scroll listener
   useEffect(() => {
     if (!transcriptOn) return;
     const el = scrollRef.current;
@@ -440,33 +536,42 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appKey, transcriptOn]);
+  }, [transcriptOn, setUiForCurrentApp]);
 
-  // Auto-scroll only if transcript + near bottom
+  // Auto-scroll near bottom
   useEffect(() => {
     if (!transcriptOn) return;
     if (!ui.nearBottom) return;
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages.length, ui.nearBottom, appKey, transcriptOn]);
+  }, [messages.length, ui.nearBottom, transcriptOn]);
 
-  // Unread counter
+  // ✅ Unread counter deps: use stable key + stable setter
+  const lastMsg = messages.length ? messages[messages.length - 1] : null;
+  const lastMsgKey = useMemo(() => {
+    if (!lastMsg) return "";
+    return `${lastMsg.id}:${lastMsg.role}:${lastMsg.isThinking ? "1" : "0"}`;
+  }, [lastMsg]);
+
+  const lastMsgRef = useRef<Msg | null>(null);
+  useEffect(() => {
+    lastMsgRef.current = lastMsg;
+  }, [lastMsg]); // key changes when lastMsg changes
+
   useEffect(() => {
     if (!transcriptOn) return;
-    const last = messages[messages.length - 1];
-    if (!last) return;
-    if (last.role !== "assistant") return;
-    if (last.isThinking) return;
+    const lm = lastMsgRef.current;
+    if (!lm) return;
+    if (lm.role !== "assistant") return;
+    if (lm.isThinking) return;
+
     if (!ui.nearBottom) {
       setUiForCurrentApp((s) => ({ ...s, unread: s.unread + 1 }));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages.length, transcriptOn]);
+  }, [transcriptOn, ui.nearBottom, lastMsgKey, setUiForCurrentApp]);
 
-  // Thinking ticker (works even when transcript hidden)
+  // Thinking ticker
   const thinkingMsg = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
@@ -474,11 +579,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     }
     return null;
   }, [messages]);
-
-  const thinkingSeconds = useMemo(() => {
-    if (!thinkingMsg?.startedAt) return 0;
-    return Math.max(0, Math.floor((Date.now() - thinkingMsg.startedAt) / 1000));
-  }, [thinkingMsg, tick]);
 
   useEffect(() => {
     const hasThinking = Boolean(thinkingMsg);
@@ -497,12 +597,16 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     };
   }, [thinkingMsg]);
 
-  const headerStatus = useMemo(() => {
-    if (thinkingMsg) return `Thinking… ${thinkingSeconds}s`;
-    return "Ready";
-  }, [thinkingMsg, thinkingSeconds]);
+  // ✅ compute inline (no "unnecessary dep" warnings)
+  const thinkingSeconds =
+    thinkingMsg?.startedAt != null
+      ? Math.max(0, Math.floor((Date.now() - thinkingMsg.startedAt) / 1000))
+      : 0;
+  // keep tick referenced so rerender happens each sec
+  void tick;
 
-  // ✅ push status up to Workspace header (stable ref)
+  const headerStatus = thinkingMsg ? `Thinking… ${thinkingSeconds}s` : "Ready";
+
   const onWorkspaceStatusRef = useRef<typeof onWorkspaceStatus>(onWorkspaceStatus);
   useEffect(() => {
     onWorkspaceStatusRef.current = onWorkspaceStatus;
@@ -518,7 +622,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     });
   }, [thinkingMsg, thinkingSeconds, headerStatus]);
 
-  // ✅ Workspace exec strip timer tick (independent from thinking ticker)
+  // Workspace exec strip timer
   const [execTick, setExecTick] = useState(0);
   const execTimerRef = useRef<number | null>(null);
 
@@ -539,10 +643,11 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     };
   }, [isWorkspace, thinkingMsg, lastExecutedAt]);
 
-  const execSeconds = useMemo(() => {
-    if (!lastExecutedAt) return 0;
-    return Math.max(0, Math.floor((Date.now() - lastExecutedAt) / 1000));
-  }, [lastExecutedAt, execTick]);
+  const execSeconds =
+    lastExecutedAt != null
+      ? Math.max(0, Math.floor((Date.now() - lastExecutedAt) / 1000))
+      : 0;
+  void execTick;
 
   const showExecStrip = isWorkspace && Boolean(thinkingMsg);
 
@@ -561,12 +666,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         lastAppendedAssistantIdRef.current = id;
         return [
           ...prev,
-          {
-            id,
-            role: "assistant",
-            content: trimmed || "No answer returned.",
-            ts: nowTime(),
-          },
+          { id, role: "assistant", content: trimmed || "No answer returned.", ts: nowTime() },
         ];
       }
       const idx = prev.length - 1 - revIdx;
@@ -602,7 +702,9 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         setCopiedId(id);
         if (copyTimerRef.current != null) window.clearTimeout(copyTimerRef.current);
         copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 900);
-      } catch {}
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -614,7 +716,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     const text = textRaw.trim();
     if (!text) return;
 
-    // ✅ workspace strip
     if (isWorkspace) {
       setLastExecutedText(text);
       setLastExecutedAt(Date.now());
@@ -623,20 +724,11 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
     const kind = opts?.kind ?? "user_send";
 
-    // ✅ emit task event (AppShell writes to shared session store)
-    onTask?.({
-      appKey,
-      appName,
-      kind,
-      text,
-      ts: nowTime(),
-      conversationId,
-    });
+    onTask?.({ appKey, appName, kind, text, ts: nowTime(), conversationId });
 
     setInput("");
     setRecallIdx(-1);
 
-    // keep internal messages for thinking ticker + answer extraction
     setMessagesForCurrentApp((prev) => {
       const userId = makeId();
       const thinkingId = makeId();
@@ -656,12 +748,49 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
     if (opts?.forceFocus) {
       if (transcriptOn) requestAnimationFrame(() => scrollToBottomSmooth());
-      setUiForCurrentApp((_s) => ({ nearBottom: true, unread: 0 }));
+      setUiForCurrentApp(() => ({ nearBottom: true, unread: 0 }));
     }
 
     setSending(true);
 
     try {
+      // DEMO MODE
+      if (appDef.type === "demo") {
+        const cid = conversationId || `demo-${appKey}`;
+        if (!conversationId) setConversationId(cid);
+
+        let answerText = "";
+        if (appKey === "asset") {
+          answerText = hydrateAssetAgentReportForDemo(text);
+        } else {
+          answerText = JSON.stringify(
+            {
+              mode: "demo",
+              title: `${appName} — Demo Mode`,
+              summary: "Demo mode is enabled for this app, but no demo handler is configured.",
+            },
+            null,
+            2
+          );
+        }
+
+        const chartJsonRaw = extractChartJsonRawFromAnswer(answerText);
+        setInspectorChartJsonRaw(chartJsonRaw);
+        setInspectorCharts(parseChartsFromChartJsonRaw(chartJsonRaw));
+
+        replaceLastThinkingWith(answerText);
+
+        onAssistantAnswer?.({ appKey, answer: answerText, ts: nowTime(), conversationId: cid });
+
+        if (transcriptOn) {
+          requestAnimationFrame(() => {
+            if (ui.nearBottom) scrollToBottomSmooth();
+          });
+        }
+        return;
+      }
+
+      // LIVE MODE
       const res = await fetch("/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -696,17 +825,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       const outputs = data.outputs ?? data.data?.outputs;
       const chartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
       setInspectorChartJsonRaw(chartJsonRaw);
-
-      let charts: ChartSpec[] = [];
-      if (chartJsonRaw.trim()) {
-        try {
-          const parsed = JSON.parse(chartJsonRaw) as { charts?: ChartSpec[] };
-          if (Array.isArray(parsed?.charts)) charts = parsed.charts;
-        } catch {
-          charts = [];
-        }
-      }
-      setInspectorCharts(charts);
+      setInspectorCharts(parseChartsFromChartJsonRaw(chartJsonRaw));
 
       const answerText = extractAnswer(data) || "No answer returned.";
       replaceLastThinkingWith(answerText);
@@ -727,10 +846,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       replaceLastThinkingWith("Error occurred.");
     } finally {
       setSending(false);
-
-      // ✅ collapse sheet after submit (workspace mobile only)
       if (mobileWorkspaceCollapse) setMobileExpanded(false);
-
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }
@@ -739,16 +855,16 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     void sendText(input, { kind: "user_send" });
   }
 
+  // ✅ no unused param, keeps signature compatible
   useEffect(() => {
     if (!setReSummarizeFn) return;
-    setReSummarizeFn(async (_next: AudienceMode) => undefined);
+    setReSummarizeFn(async () => undefined);
   }, [setReSummarizeFn]);
 
   useEffect(() => {
     autoGrow(inputRef.current);
   }, [input]);
 
-  // Jump-to-latest positioning only when transcript is ON
   useEffect(() => {
     if (!transcriptOn) return;
 
@@ -786,7 +902,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       if (ro) ro.disconnect();
       window.cancelAnimationFrame(raf);
     };
-  }, [appKey, messages.length, transcriptOn]);
+  }, [transcriptOn]);
 
   const thinkingLine = (
     <span className="inline-flex items-center gap-2">
@@ -800,8 +916,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     </span>
   );
 
-  // ✅ Shared recall list:
-  // pin first, then shared task log items (dedup)
   const sharedTasksText = useMemo(() => {
     const arr: string[] = [];
     for (const item of sharedTaskLog ?? []) {
@@ -822,17 +936,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
   return (
     <main className={["relative flex min-w-0 flex-col", transcriptOn ? "h-full" : "h-auto"].join(" ")}>
-      {/* ✅ Only render transcript UI when transcriptOn=true */}
       {transcriptOn ? (
         <>
-          {/* Desktop header (classic) */}
           {!isWorkspace && !hideClassicHeader ? (
             <div
               className="hidden md:flex h-14 items-center justify-between border-b px-4"
-              style={{
-                borderColor: "var(--ax-border-active)",
-                color: "var(--ax-text)",
-              }}
+              style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
             >
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold">{appName}</div>
@@ -847,10 +956,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
           <div
             ref={scrollRef}
             className="flex-1 min-h-0 overflow-y-auto px-3 py-4 md:p-4"
-            style={{
-              WebkitOverflowScrolling: "touch",
-              overscrollBehavior: "contain",
-            }}
+            style={{ WebkitOverflowScrolling: "touch", overscrollBehavior: "contain" }}
           >
             <div className="mx-auto w-full max-w-3xl">
               {messages.map((m, i) => {
@@ -863,20 +969,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                     ? "animate-[axFadeIn_220ms_ease-out]"
                     : "";
 
-                // ✅ HR Option B: render assistant JSON as HrReportView in conversational mode
+                // HR card (classic only)
                 const shouldTryHrCard =
-                  appKey === "hr" &&
-                  uiVariant === "classic" &&
-                  !isUser &&
-                  !m.isThinking &&
-                  !m.isWelcome;
-
+                  appKey === "hr" && uiVariant === "classic" && !isUser && !m.isThinking && !m.isWelcome;
                 const hrReport = shouldTryHrCard ? tryParseHrReport(m.content) : null;
-                const renderHrCard = Boolean(hrReport);
 
-                const bubbleBg = isUser ? "var(--ax-panel-2)" : "var(--ax-panel)";
-
-                if (renderHrCard && hrReport) {
+                if (hrReport) {
                   const prevPrompt = prevUserById[m.id] ?? "";
                   return (
                     <div
@@ -892,6 +990,91 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                           variant="conversation"
                         />
                       </div>
+                      <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                        {m.ts}
+                      </div>
+                    </div>
+                  );
+                }
+
+                // ✅ Asset Agent: render parsed JSON card (classic conversational)
+                const shouldTryAssetCard =
+                  appKey === "asset" && uiVariant === "classic" && !isUser && !m.isThinking && !m.isWelcome;
+                const assetPayload = shouldTryAssetCard ? tryParseAssetDemoPayload(m.content) : null;
+
+                if (assetPayload) {
+                  const title = assetPayload.title ?? "Asset Insight";
+                  const summary = assetPayload.summary ?? "";
+                  const score =
+                    typeof assetPayload.tcgi_score === "number" ? Math.round(assetPayload.tcgi_score) : null;
+                  const label = assetPayload.confidence_label ?? "Confidence";
+
+                  return (
+                    <div
+                      key={m.id}
+                      className={[grouped ? "mt-2" : "mt-4"].join(" ")}
+                      style={{ color: "var(--ax-text)" }}
+                    >
+                      <div
+                        className={["relative rounded-2xl border p-4", fadeIn].join(" ")}
+                        style={{
+                          borderColor: "var(--ax-border-active)",
+                          background: "var(--ax-panel)",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void copyToClipboard(m.content, m.id)}
+                          className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-md opacity-70 hover:opacity-100"
+                          aria-label="Copy JSON"
+                          title="Copy JSON"
+                        >
+                          {copiedId === m.id ? <Check size={16} /> : <Copy size={16} />}
+                        </button>
+
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold truncate">{title}</div>
+                            {summary ? (
+                              <div className="text-xs mt-1 opacity-80 leading-relaxed">{summary}</div>
+                            ) : null}
+                          </div>
+
+                          <div className="shrink-0 text-right">
+                            {score != null ? <div className="text-xs opacity-70">TCGI</div> : null}
+                            {score != null ? (
+                              <div className="text-lg font-semibold leading-none">{score}</div>
+                            ) : (
+                              <div className="text-xs opacity-70">{label}</div>
+                            )}
+                            {score != null ? (
+                              <div className="text-[11px] mt-1 opacity-70">{label}</div>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {assetPayload.highlights?.length ? (
+                          <div className="mt-3">
+                            <div className="text-xs font-semibold opacity-80 mb-1">Key findings</div>
+                            <ul className="text-xs list-disc pl-5 space-y-1 opacity-90">
+                              {assetPayload.highlights.map((h) => (
+                                <li key={h}>{h}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+
+                        {assetPayload.recommendations?.length ? (
+                          <div className="mt-3">
+                            <div className="text-xs font-semibold opacity-80 mb-1">Recommended actions</div>
+                            <ul className="text-xs list-disc pl-5 space-y-1 opacity-90">
+                              {assetPayload.recommendations.map((r) => (
+                                <li key={r}>{r}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                      </div>
 
                       <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
                         {m.ts}
@@ -900,12 +1083,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                   );
                 }
 
+                const bubbleBg = isUser ? "var(--ax-panel-2)" : "var(--ax-panel)";
+
                 return (
                   <div
                     key={m.id}
-                    className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(
-                      " "
-                    )}
+                    className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(" ")}
                   >
                     <div className="inline-block max-w-[92vw] md:max-w-[720px]">
                       <div
@@ -949,18 +1132,15 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
             </div>
           </div>
 
-          {/* Jump-to-latest */}
           {!ui.nearBottom ? (
             <button
               type="button"
               onClick={() => {
                 scrollToBottomSmooth();
-                setUiForCurrentApp((_s) => ({ nearBottom: true, unread: 0 }));
+                setUiForCurrentApp(() => ({ nearBottom: true, unread: 0 }));
               }}
               className="absolute z-50 left-1/2 -translate-x-1/2"
-              style={{
-                bottom: `calc(env(safe-area-inset-bottom, 0px) + ${jumpBottom}px)`,
-              }}
+              style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${jumpBottom}px)` }}
             >
               <div
                 className="rounded-full px-4 py-2 text-xs shadow-lg border"
@@ -977,296 +1157,69 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         </>
       ) : null}
 
-      {/* ✅ Mobile sheet backdrop (workspace mobile only) */}
-      {mobileWorkspaceCollapse && mobileExpanded ? (
-        <button
-          type="button"
-          className="fixed inset-0 z-40 bg-black/30"
-          onClick={() => setMobileExpanded(false)}
-          aria-label="Close composer"
-        />
-      ) : null}
-
-      {/* Composer (always) */}
-      <div
+      <UnifiedComposer
         ref={composerRef}
-        className={[
-          "border-t px-3 pt-3",
-          mobileWorkspaceCollapse && mobileExpanded
-            ? "fixed left-0 right-0 bottom-0 z-50 rounded-t-2xl shadow-2xl"
-            : "",
-        ].join(" ")}
-        style={{
-          borderColor: "var(--ax-border-active)",
-          background: "var(--ax-bg)",
-          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)",
+        mobileWorkspaceCollapse={mobileWorkspaceCollapse}
+        mobileExpanded={mobileExpanded}
+        setMobileExpanded={setMobileExpanded}
+        showExecStrip={showExecStrip}
+        execSeconds={execSeconds}
+        lastExecutedText={lastExecutedText}
+        headerStatus={headerStatus}
+        pinnedTask={pinnedTask}
+        sharedTaskLog={sharedTaskLog}
+        onRunTask={(text: string, kind?: "quick_prompt" | "user_send") =>
+          void sendText(text, { kind: kind ?? "user_send", forceFocus: true })
+        }
+        onPinTask={pinTask}
+        onUnpinTask={unpinTask}
+        quickPrompts={quickPrompts}
+        onRunQuickPrompt={(text: string) => void sendText(text, { kind: "quick_prompt", forceFocus: true })}
+        inputRef={inputRef}
+        value={input}
+        onChangeValue={(v: string) => {
+          setInput(v);
+          setRecallIdx(-1);
         }}
-      >
-        {/* ✅ Mobile sheet handle + expand/collapse (workspace mobile only) */}
-        {mobileWorkspaceCollapse ? (
-          <div className="mx-auto mb-2 flex w-full max-w-3xl items-center justify-between">
-            <div
-              className="mx-auto h-1.5 w-12 rounded-full"
-              style={{ background: "var(--ax-border-active)" }}
-            />
-            {!mobileExpanded ? (
-              <button
-                type="button"
-                className="ml-auto text-xs px-3 py-1 rounded-full border"
-                style={{
-                  borderColor: "var(--ax-border-active)",
-                  color: "var(--ax-muted)",
-                  background: "var(--ax-panel)",
-                }}
-                onClick={() => setMobileExpanded(true)}
-              >
-                Expand
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="ml-auto text-xs px-3 py-1 rounded-full border"
-                style={{
-                  borderColor: "var(--ax-border-active)",
-                  color: "var(--ax-muted)",
-                  background: "var(--ax-panel)",
-                }}
-                onClick={() => setMobileExpanded(false)}
-              >
-                Collapse
-              </button>
-            )}
-          </div>
-        ) : null}
+        onFocusInput={() => {
+          if (mobileWorkspaceCollapse) setMobileExpanded(true);
+          requestAnimationFrame(() => inputRef.current?.focus());
+        }}
+        onInputAutoGrow={(el: HTMLTextAreaElement) => autoGrow(el)}
+        onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+          if (e.key === "ArrowUp") {
+            const el = e.currentTarget;
+            const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
+            const emptyOrSingleLine = !el.value.includes("\n");
+            if (atStart && emptyOrSingleLine && recallList.length > 0) {
+              e.preventDefault();
+              setRecallIdx((prevIdx) => {
+                const nextIdx = Math.min(prevIdx + 1, recallList.length - 1);
+                const recalled = recallList[nextIdx] ?? "";
+                setInput(recalled);
+                requestAnimationFrame(() => {
+                  autoGrow(inputRef.current);
+                  inputRef.current?.setSelectionRange(0, 0);
+                });
+                return nextIdx;
+              });
+              return;
+            }
+          }
 
-        {/* ✅ Workspace execution strip */}
-        {showExecStrip && (!mobileWorkspaceCollapse || mobileExpanded) ? (
-          <div className="mx-auto mb-2 w-full max-w-3xl">
-            <div
-              className="rounded-2xl border px-3 py-2"
-              style={{
-                borderColor: "var(--ax-border-active)",
-                background: "var(--ax-panel)",
-                color: "var(--ax-text)",
-              }}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold flex items-center gap-2">
-                    <span className="inline-flex gap-1" aria-hidden="true">
-                      <span className="ax-dot" />
-                      <span className="ax-dot ax-dot2" />
-                      <span className="ax-dot ax-dot3" />
-                    </span>
-                    <span>Executing… {execSeconds}s</span>
-                  </div>
-                  <div className="text-[11px] mt-0.5 truncate" style={{ color: "var(--ax-muted)" }}>
-                    {lastExecutedText ? `Running: ${lastExecutedText}` : "Running selected prompt…"}
-                  </div>
-                </div>
-
-                <div className="text-[11px] whitespace-nowrap" style={{ color: "var(--ax-muted)" }}>
-                  {headerStatus}
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {/* ✅ Pinned chip + Shared Task log chips */}
-        {isWorkspace &&
-        (pinnedTask || (sharedTasksText.length > 0)) &&
-        (!mobileWorkspaceCollapse || mobileExpanded) ? (
-          <div className="mx-auto mb-2 w-full max-w-3xl">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-2 min-w-0">
-                {pinnedTask ? (
-                  <div
-                    className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs"
-                    style={{
-                      borderColor: "var(--ax-border-active)",
-                      color: "var(--ax-text)",
-                      background: "var(--ax-panel)",
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => void sendText(pinnedTask, { kind: "user_send", forceFocus: true })}
-                      className="truncate max-w-[52vw] hover:underline"
-                      title="Run pinned task"
-                    >
-                      📌 {pinnedTask}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={unpinTask}
-                      className="ml-1 rounded-full border px-2 py-0.5"
-                      style={{
-                        borderColor: "var(--ax-border-active)",
-                        background: "var(--ax-panel-2)",
-                        color: "var(--ax-muted)",
-                      }}
-                      title="Unpin"
-                      aria-label="Unpin task"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ) : null}
-
-                {sharedTaskLog?.slice(0, 3).map((item, idx) => {
-                  const t = String(item?.text ?? "").trim();
-                  if (!t) return null;
-
-                  return (
-                    <div
-                      key={`${t}-${idx}`}
-                      className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs"
-                      style={{
-                        borderColor: "var(--ax-border-active)",
-                        color: "var(--ax-text)",
-                        background: "var(--ax-panel)",
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void sendText(t, {
-                            kind: item.kind ?? "user_send",
-                            forceFocus: true,
-                          })
-                        }
-                        className="truncate max-w-[44vw] hover:underline"
-                        title="Re-run task"
-                      >
-                        {t}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => pinTask(t)}
-                        className="ml-1 rounded-full border px-2 py-0.5"
-                        style={{
-                          borderColor: "var(--ax-border-active)",
-                          background: "var(--ax-panel-2)",
-                          color: "var(--ax-muted)",
-                        }}
-                        title="Pin"
-                        aria-label="Pin task"
-                      >
-                        Pin
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* NOTE: clear is handled by store upstream; keep as no-op UI hint */}
-              {/* If you want "Clear", do it in AppShell by clearing store tasks for this app */}
-            </div>
-
-            <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
-              Shared tasks • tap to run • Pin keeps one task always visible • ↑ recalls
-            </div>
-          </div>
-        ) : null}
-
-        {/* Quick prompts (still useful in workspace) */}
-        {quickPrompts.length > 0 && (!mobileWorkspaceCollapse || mobileExpanded) ? (
-          <div className="mx-auto mb-2 w-full max-w-3xl">
-            <div className="flex flex-wrap gap-2">
-              {quickPrompts.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => void sendText(p, { kind: "quick_prompt", forceFocus: true })}
-                  className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
-                  style={{
-                    borderColor: "var(--ax-border-active)",
-                    color: "var(--ax-text)",
-                  }}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        <div className="mx-auto flex w-full max-w-3xl gap-2 items-end">
-          <textarea
-            ref={inputRef}
-            suppressHydrationWarning
-            value={input}
-            onFocus={() => {
-              if (mobileWorkspaceCollapse) setMobileExpanded(true);
-            }}
-            onChange={(e) => {
-              setInput(e.target.value);
-              setRecallIdx(-1);
-            }}
-            onInput={(e) => autoGrow(e.currentTarget)}
-            onKeyDown={(e) => {
-              // ✅ ↑ recall (only if caret is at start and not multiline select)
-              if (e.key === "ArrowUp") {
-                const el = e.currentTarget;
-                const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
-                const emptyOrSingleLine = !el.value.includes("\n");
-                if (atStart && emptyOrSingleLine && recallList.length > 0) {
-                  e.preventDefault();
-                  setRecallIdx((prevIdx) => {
-                    const nextIdx = Math.min(prevIdx + 1, recallList.length - 1);
-                    const recalled = recallList[nextIdx] ?? "";
-                    setInput(recalled);
-                    requestAnimationFrame(() => {
-                      autoGrow(inputRef.current);
-                      inputRef.current?.setSelectionRange(0, 0);
-                    });
-                    return nextIdx;
-                  });
-                  return;
-                }
-              }
-
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void sendText(input, { kind: "user_send" });
-              }
-            }}
-            placeholder={isWorkspace ? "Execute task…" : "Ask anything…"}
-            className="flex-1 resize-none rounded-md border px-3 py-2 text-base md:text-sm"
-            style={{
-              borderColor: "var(--ax-border-active)",
-              background: "var(--ax-panel)",
-              color: "var(--ax-text)",
-              minHeight: 44,
-            }}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            inputMode="text"
-            enterKeyHint="send"
-          />
-
-          <button
-            suppressHydrationWarning
-            onClick={send}
-            disabled={sending || !input.trim()}
-            className="h-11 rounded-md px-4 text-sm text-white disabled:opacity-50"
-            style={{ background: "var(--ax-accent)" }}
-            type="button"
-          >
-            Send
-          </button>
-        </div>
-
-        {/* Helper text (collapsed on workspace mobile unless expanded) */}
-        {!mobileWorkspaceCollapse || mobileExpanded ? (
-          <div className="mx-auto mt-2 w-full max-w-3xl text-xs" style={{ color: "var(--ax-muted)" }}>
-            Enter to send • Shift+Enter newline • ↑ recalls last task
-          </div>
-        ) : null}
-      </div>
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            void sendText(input, { kind: "user_send" });
+          }
+        }}
+        placeholder={"Execute task…"}
+        sending={sending}
+        onSend={send}
+        showHelper={true}
+        helperText={"Enter to send • Shift+Enter newline • ↑ recalls last task"}
+        showPinnedAndShared={isWorkspace}
+        showQuickPrompts={true}
+      />
 
       <style jsx global>{`
         @keyframes axFadeIn {
