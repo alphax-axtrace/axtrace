@@ -15,7 +15,12 @@ import {
 } from "lucide-react";
 
 import Sidebar from "./Sidebar";
-import ChatPanel, { type WorkspaceStatus, type TaskLogEvent } from "./ChatPanel";
+import ChatPanel, {
+  type WorkspaceStatus,
+  type TaskLogEvent,
+  type ChatPanelHandle,
+  type SharedTaskLogItem,
+} from "./ChatPanel";
 import InspectorPanel, { type AudienceMode, type TaskLogItem } from "./InspectorPanel";
 import { APPS, type AppKey } from "./apps";
 import type { ChartSpec } from "./ChartBlock";
@@ -52,6 +57,7 @@ function hhmmFromTs(ts: number) {
   return `${hh}:${mm}`;
 }
 
+/** Tiny list on top of operational mode (unchanged) */
 function TaskLogMini() {
   const { tasks } = usePortalSession();
   if (!tasks || tasks.length === 0) return null;
@@ -128,15 +134,29 @@ export default function AppShell() {
     setSelectedAppKey,
   } = usePortalSession();
 
+  /**
+   * =========================================================
+   * ✅ HYDRATION-SAFE MOUNT GATE
+   * Prevents Sidebar aria-current mismatch (server vs client)
+   * by forcing a deterministic selectedKey until mounted.
+   * =========================================================
+   */
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   /* =========================================================
      STABLE SELECTED APP KEY (prevents transient undefined)
      ========================================================= */
   const fallbackKey = (APPS?.[0]?.key ?? "tracey") as AppKey;
-  const selectedAppKey: AppKey = (rawSelectedAppKey as AppKey) || fallbackKey;
+
+  // Use fallback until mounted; after mount, use store key if present.
+  const selectedAppKey: AppKey = mounted
+    ? ((rawSelectedAppKey as AppKey) || fallbackKey)
+    : fallbackKey;
 
   // Ensure store has a selected key after hydration
   useEffect(() => {
-    if (!rawSelectedAppKey) setSelectedAppKey(selectedAppKey);
+    if (!rawSelectedAppKey) setSelectedAppKey(fallbackKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawSelectedAppKey]);
 
@@ -282,8 +302,7 @@ export default function AppShell() {
   const uiVariant = mode === "operational" ? "workspace" : "classic";
 
   /* =========================================================
-     INSPECTOR TASK LOG
-     IMPORTANT: Hook BEFORE any early return
+     INSPECTOR TASK LOG (per selected app)
      ========================================================= */
   const inspectorTaskLog: TaskLogItem[] = useMemo(() => {
     const appKey = selectedApp?.key;
@@ -301,6 +320,37 @@ export default function AppShell() {
         conversationId,
       }));
   }, [tasks, selectedApp?.key, selectedApp?.name, conversationId]);
+
+  /**
+   * =========================================================
+   * ✅ SHARED TASK LOG for ChatPanel recall chips (per app)
+   * =========================================================
+   */
+  const sharedTaskLogForChatPanel: SharedTaskLogItem[] = useMemo(() => {
+    const appKey = selectedApp?.key;
+    if (!appKey) return [];
+    return (tasks ?? [])
+      .filter((t) => String(t.appKey) === String(appKey))
+      .map((t) => ({
+        text: String(t.prompt ?? ""),
+        kind: (t.kind as SharedTaskLogItem["kind"]) ?? "user_send",
+      }));
+  }, [tasks, selectedApp?.key]);
+
+  /* =========================================================
+     ✅ INSPECTOR -> COMPOSER INSERT (WORKS IN BOTH MODES)
+     ========================================================= */
+  const chatPanelRef = useRef<ChatPanelHandle | null>(null);
+
+  const handleInsertPrompt = useMemo(() => {
+    return (text: string) => {
+      const t = String(text ?? "");
+      chatPanelRef.current?.setDraft(t, { append: false, focus: true });
+
+      // If user is on mobile and inspector drawer is open, close it so they see the composer.
+      setInspectorOpen(false);
+    };
+  }, []);
 
   /* =========================================================
      HANDLERS
@@ -348,7 +398,11 @@ export default function AppShell() {
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className="min-w-0 flex-1 h-full overflow-hidden">
-          <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={sidebarCollapsed} />
+          <Sidebar
+            selectedKey={selectedAppKey}
+            onSelect={onSelectApp}
+            collapsed={sidebarCollapsed}
+          />
         </div>
 
         <button
@@ -391,7 +445,6 @@ export default function AppShell() {
             <div className="text-xs opacity-60">• {modeLabel}</div>
           </div>
 
-          {/* keep switch centered */}
           <InteractionModeSwitch />
 
           <div className="text-xs opacity-70" title={workspaceStatus.label}>
@@ -436,6 +489,9 @@ export default function AppShell() {
         {/* Chat/Execution area */}
         <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
           <ChatPanel
+            ref={(node) => {
+              chatPanelRef.current = node;
+            }}
             appKey={selectedApp.key}
             appName={selectedApp.name}
             conversationId={conversationId}
@@ -448,8 +504,8 @@ export default function AppShell() {
             }}
             uiVariant={uiVariant}
             onWorkspaceStatus={(s) => setWorkspaceStatus(s)}
-            // remove duplicate header in conversation mode (AppShell owns top bar)
             hideClassicHeader={true}
+            sharedTaskLog={sharedTaskLogForChatPanel}
             onTask={(evt: TaskLogEvent) => {
               const taskId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -524,6 +580,7 @@ export default function AppShell() {
               onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
               isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
               taskLog={inspectorTaskLog}
+              onInsertPrompt={handleInsertPrompt} // ✅ FIX: insert works in conversation + operational
             />
           </div>
         )}
@@ -637,6 +694,7 @@ export default function AppShell() {
                 onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
                 isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
                 taskLog={inspectorTaskLog}
+                onInsertPrompt={handleInsertPrompt} // ✅ FIX: insert works in conversation + operational
               />
             </div>
           </div>

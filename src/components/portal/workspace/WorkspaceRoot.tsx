@@ -14,6 +14,7 @@ import {
 import Sidebar from "../Sidebar";
 import ChatPanel, {
   type AssistantAnswerEvent,
+  type ChatPanelHandle, // ✅ NEW (imperative composer API)
   type TaskLogEvent,
   type WorkspaceStatus,
 } from "../ChatPanel";
@@ -25,6 +26,7 @@ import WorkspaceCanvas from "./WorkspaceCanvas";
 // ✅ NEW: Interaction Mode switch (Investor WOW)
 import InteractionModeSwitch from "../InteractionModeSwitch";
 import { usePortalSession } from "@/components/portal/state/PortalSessionStore";
+
 function audienceStorageKey(appKey: AppKey) {
   return `axtrace:audience:last:${appKey}`;
 }
@@ -38,7 +40,6 @@ function defaultAppKey(): AppKey {
 }
 
 export default function WorkspaceRoot() {
-
   const { selectedAppKey: rawSelectedAppKey, setSelectedAppKey } = usePortalSession();
 
   // ✅ Always have a stable key on render #1 (prevents conditional hook paths)
@@ -49,6 +50,7 @@ export default function WorkspaceRoot() {
     if (!rawSelectedAppKey) setSelectedAppKey(selectedAppKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawSelectedAppKey]);
+
   const selectedApp = useMemo(
     () => APPS.find((a) => a.key === selectedAppKey) ?? APPS[0],
     [selectedAppKey]
@@ -84,6 +86,9 @@ export default function WorkspaceRoot() {
 
   // ✅ workspace status displayed in WorkspaceCanvas header
   const [statusByApp, setStatusByApp] = useState<Record<string, WorkspaceStatus>>({});
+
+  // ✅ NEW: imperative access to composer (Inspector click -> insert text)
+  const chatRef = useRef<ChatPanelHandle | null>(null);
 
   // Load persisted desktop collapse
   useEffect(() => {
@@ -204,12 +209,7 @@ export default function WorkspaceRoot() {
   function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
     setStatusByApp((prev) => {
       const cur = prev[appKey];
-      if (
-        cur &&
-        cur.isThinking === s.isThinking &&
-        cur.seconds === s.seconds &&
-        cur.label === s.label
-      ) {
+      if (cur && cur.isThinking === s.isThinking && cur.seconds === s.seconds && cur.label === s.label) {
         return prev;
       }
       return { ...prev, [appKey]: s };
@@ -234,11 +234,7 @@ export default function WorkspaceRoot() {
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className="min-w-0 flex-1 h-full overflow-hidden">
-          <Sidebar
-            selectedKey={selectedAppKey}
-            onSelect={onSelectApp}
-            collapsed={sidebarCollapsed}
-          />
+          <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={sidebarCollapsed} />
         </div>
 
         <button
@@ -262,9 +258,7 @@ export default function WorkspaceRoot() {
         className={[
           "flex-1 min-w-0 flex flex-col relative",
           "transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-          anyDrawerOpen
-            ? "translate-x-[12px] scale-[0.97] rounded-2xl shadow-xl"
-            : "translate-x-0 scale-100 rounded-none shadow-none",
+          anyDrawerOpen ? "translate-x-[12px] scale-[0.97] rounded-2xl shadow-xl" : "translate-x-0 scale-100 rounded-none shadow-none",
           anyDrawerOpen ? "pointer-events-none" : "pointer-events-auto",
           "overflow-hidden",
         ].join(" ")}
@@ -276,13 +270,10 @@ export default function WorkspaceRoot() {
           style={{ borderColor: "var(--ax-border-active)" }}
         >
           <div className="min-w-0 flex items-center gap-2">
-            <div className="text-sm font-semibold truncate">
-              {selectedApp?.name ?? "AxTrace"}
-            </div>
+            <div className="text-sm font-semibold truncate">{selectedApp?.name ?? "AxTrace"}</div>
             <div className="text-xs opacity-60">• Operational</div>
           </div>
 
-          {/* ✅ Switcher */}
           <InteractionModeSwitch />
 
           <div className="text-xs opacity-70" title={statusLabel}>
@@ -290,42 +281,34 @@ export default function WorkspaceRoot() {
           </div>
         </div>
 
-{/* ===== Mobile Top Bar ===== */}
-<div
-  className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
-  style={{ borderColor: "var(--ax-border-active)" }}
->
-  {/* Left: Menu */}
-  <button
-    className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
-    onClick={() => setSidebarOpen(true)}
-    aria-label="Open apps"
-    type="button"
-  >
-    <Menu size={18} />
-  </button>
+        {/* ===== Mobile Top Bar ===== */}
+        <div className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2" style={{ borderColor: "var(--ax-border-active)" }}>
+          <button
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Open apps"
+            type="button"
+          >
+            <Menu size={18} />
+          </button>
 
-  {/* Center: Agent Name */}
-  <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
-    {selectedApp?.name ?? "Tracey"}{" "}
-    <span className="opacity-60">• Workspace</span>
-  </div>
+          <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
+            {selectedApp?.name ?? "Tracey"} <span className="opacity-60">• Workspace</span>
+          </div>
 
-  {/* Mode Switch */}
-  <div className="shrink-0">
-    <InteractionModeSwitch compact />
-  </div>
+          <div className="shrink-0">
+            <InteractionModeSwitch compact />
+          </div>
 
-  {/* Right: Inspector */}
-  <button
-    className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
-    onClick={() => setInspectorOpen(true)}
-    aria-label="Open inspector"
-    type="button"
-  >
-    <Settings2 size={18} />
-  </button>
-</div>
+          <button
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+            onClick={() => setInspectorOpen(true)}
+            aria-label="Open inspector"
+            type="button"
+          >
+            <Settings2 size={18} />
+          </button>
+        </div>
 
         {/* Canvas */}
         <div className="flex-1 min-h-0 min-w-0 overflow-y-auto">
@@ -341,6 +324,7 @@ export default function WorkspaceRoot() {
         {/* Composer ONLY (no transcript) */}
         <div className="shrink-0 border-t" style={{ borderColor: "var(--ax-border-active)" }}>
           <ChatPanel
+            ref={chatRef} // ✅ NEW
             appKey={selectedApp.key}
             appName={selectedApp.name}
             conversationId={conversationId}
@@ -408,6 +392,10 @@ export default function WorkspaceRoot() {
               onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
               isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
               taskLog={taskLog}
+              // ✅ NEW: click task log -> insert into composer
+              onInsertPrompt={(text) => {
+                chatRef.current?.setDraft(text, { focus: true });
+              }}
             />
           </div>
         )}
@@ -422,9 +410,7 @@ export default function WorkspaceRoot() {
             onClick={() => setSidebarOpen(false)}
             className={[
               "absolute inset-0 transition-opacity duration-200 ease-out",
-              sidebarOpen
-                ? "opacity-100 bg-black/40 backdrop-blur-[2px]"
-                : "opacity-0 bg-black/40 backdrop-blur-[2px]",
+              sidebarOpen ? "opacity-100 bg-black/40 backdrop-blur-[2px]" : "opacity-0 bg-black/40 backdrop-blur-[2px]",
             ].join(" ")}
           />
 
@@ -439,14 +425,10 @@ export default function WorkspaceRoot() {
             ].join(" ")}
             style={{
               borderColor: "var(--ax-border-active)",
-              boxShadow:
-                "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+              boxShadow: "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
             }}
           >
-            <div
-              className="h-12 border-b flex items-center justify-between px-3"
-              style={{ borderColor: "var(--ax-border-active)" }}
-            >
+            <div className="h-12 border-b flex items-center justify-between px-3" style={{ borderColor: "var(--ax-border-active)" }}>
               <div className="text-sm font-semibold">Apps</div>
               <button
                 onClick={() => setSidebarOpen(false)}
@@ -481,9 +463,7 @@ export default function WorkspaceRoot() {
             onClick={() => setInspectorOpen(false)}
             className={[
               "absolute inset-0 transition-opacity duration-200 ease-out",
-              inspectorOpen
-                ? "opacity-100 bg-black/40 backdrop-blur-[2px]"
-                : "opacity-0 bg-black/40 backdrop-blur-[2px]",
+              inspectorOpen ? "opacity-100 bg-black/40 backdrop-blur-[2px]" : "opacity-0 bg-black/40 backdrop-blur-[2px]",
             ].join(" ")}
           />
 
@@ -498,14 +478,10 @@ export default function WorkspaceRoot() {
             ].join(" ")}
             style={{
               borderColor: "var(--ax-border-active)",
-              boxShadow:
-                "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+              boxShadow: "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
             }}
           >
-            <div
-              className="h-12 border-b flex items-center justify-between px-3"
-              style={{ borderColor: "var(--ax-border-active)" }}
-            >
+            <div className="h-12 border-b flex items-center justify-between px-3" style={{ borderColor: "var(--ax-border-active)" }}>
               <div className="text-sm font-semibold">Inspector</div>
               <button
                 onClick={() => setInspectorOpen(false)}
@@ -528,6 +504,10 @@ export default function WorkspaceRoot() {
                 onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
                 isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
                 taskLog={taskLog}
+                // ✅ NEW: click task log -> insert into composer (and keep drawer open)
+                onInsertPrompt={(text) => {
+                  chatRef.current?.setDraft(text, { focus: true });
+                }}
               />
             </div>
           </div>
