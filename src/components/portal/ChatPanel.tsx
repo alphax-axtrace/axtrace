@@ -3,6 +3,7 @@
    ✅ FIX: React Hook deps (no missing / no unnecessary deps)
    ✅ FIX: unused vars (recallIdx, _next)
    ✅ FIX: keep ticker re-render WITHOUT fake deps (compute seconds inline)
+   ✅ FIX (Operational): extract structured outputs (output_json / structured_output / object outputs)
    ✅ Backward compatible: classic unchanged, HR card still works, workspace unchanged
    ====================================================================== */
 
@@ -51,6 +52,11 @@ type Outputs = {
   result?: string;
   chart_json?: string;
   suggested_questions?: string;
+
+  // ✅ Operational structured outputs (Dify / tools)
+  output_json?: unknown;
+  structured_output?: unknown;
+
   [k: string]: unknown;
 };
 
@@ -158,18 +164,70 @@ const markdownComponents: Components = {
   },
 };
 
+// =========================
+// ✅ Operational-safe stringification (no any)
+// =========================
+function asString(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (v && typeof v === "object") {
+    try {
+      return JSON.stringify(v, null, 2);
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+
+function pickFromOutputs(outputs?: Outputs | null): string {
+  if (!outputs) return "";
+
+  // 1) common
+  const t = asString(outputs.text);
+  if (t) return t;
+
+  const r = asString(outputs.result);
+  if (r) return r;
+
+  // 2) ✅ your structured payload key (Dify)
+  const oj = asString(outputs.output_json);
+  if (oj) return oj;
+
+  // 3) other structured key
+  const so = asString(outputs.structured_output);
+  if (so) return so;
+
+  // 4) fallback: stringify entire outputs (keeps "No output" from happening)
+  const all = asString(outputs);
+  if (all) return all;
+
+  return "";
+}
+
 function extractAnswer(data: RunResponse): string {
-  return (
-    (typeof data.answer === "string" ? data.answer : "") ||
-    (typeof data.data?.answer === "string" ? data.data.answer : "") ||
-    (typeof data.outputs?.text === "string" ? data.outputs.text : "") ||
-    (typeof data.outputs?.result === "string" ? data.outputs.result : "") ||
-    (typeof data.data?.outputs?.text === "string" ? data.data.outputs.text : "") ||
-    (typeof data.data?.outputs?.result === "string" ? data.data.outputs.result : "") ||
-    (typeof data.message === "string" ? data.message : "") ||
-    (typeof data.data?.message === "string" ? data.data.message : "") ||
-    ""
-  );
+  // Prefer explicit top-level answer fields (classic chat)
+  const a1 = asString(data.answer);
+  if (a1) return a1;
+
+  const a2 = asString(data.data?.answer);
+  if (a2) return a2;
+
+  // ✅ Operational mode: prefer outputs (supports output_json object)
+  const o1 = pickFromOutputs(data.outputs ?? null);
+  if (o1) return o1;
+
+  const o2 = pickFromOutputs(data.data?.outputs ?? null);
+  if (o2) return o2;
+
+  // Fallback message fields
+  const m1 = asString(data.message);
+  if (m1) return m1;
+
+  const m2 = asString(data.data?.message);
+  if (m2) return m2;
+
+  return "";
 }
 
 function makeId(): string {
@@ -823,11 +881,16 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       if (cid != null) setConversationId(String(cid));
 
       const outputs = data.outputs ?? data.data?.outputs;
-      const chartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
+
+      // ✅ Charts: prefer outputs.chart_json; fallback to embedded "chart_json" in answer payload
+      const primaryChartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
+      const answerText = extractAnswer(data) || "No answer returned.";
+      const fallbackChartJsonRaw = primaryChartJsonRaw ? "" : extractChartJsonRawFromAnswer(answerText);
+      const chartJsonRaw = primaryChartJsonRaw || fallbackChartJsonRaw;
+
       setInspectorChartJsonRaw(chartJsonRaw);
       setInspectorCharts(parseChartsFromChartJsonRaw(chartJsonRaw));
 
-      const answerText = extractAnswer(data) || "No answer returned.";
       replaceLastThinkingWith(answerText);
 
       onAssistantAnswer?.({
