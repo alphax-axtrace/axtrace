@@ -1,5 +1,9 @@
+// src/app/api/run/route.ts
 import { NextResponse } from "next/server";
 import { getAppDef, type AppKey } from "@/components/portal/apps";
+
+// ✅ HR-only cache (pilot)
+import { cacheGet, cachePut, type AudienceMode as CacheAudienceMode } from "@/lib/sharedCache";
 
 /**
  * IMPORTANT:
@@ -16,8 +20,14 @@ type RunReqRaw = {
   conversationId?: string;
   userId?: string;
 
-  // ✅ NEW (optional, backward compatible)
+  // ✅ optional (backward compatible)
   audience?: AudienceMode;
+
+  // ✅ optional (future quick prompts)
+  promptId?: string;
+
+  // ✅ optional (future; else header x-ax-mode; else default operational)
+  mode?: "operational" | "conversational";
 };
 
 type RunReq = {
@@ -25,9 +35,10 @@ type RunReq = {
   message: string;
   conversationId?: string;
   userId?: string;
-
-  // ✅ NEW
   audience?: AudienceMode;
+
+  promptId?: string;
+  mode?: "operational" | "conversational";
 };
 
 type WorkflowRunResponse = {
@@ -77,6 +88,35 @@ function extractWorkflowText(outputs?: Record<string, unknown>): string {
   return typeof firstString === "string" ? firstString : "";
 }
 
+function readMode(raw: RunReqRaw, req: Request): "operational" | "conversational" {
+  const m1 = (raw.mode || "").toLowerCase();
+  if (m1 === "operational" || m1 === "conversational") return m1;
+
+  const m2 = (req.headers.get("x-ax-mode") || "").toLowerCase();
+  if (m2 === "operational" || m2 === "conversational") return m2 as "operational" | "conversational";
+
+  return "operational";
+}
+
+/**
+ * ✅ Pilot rule:
+ * Cache only for HR, and only when it is safe (stateless) OR explicit quick prompt.
+ * - HR only: appKey === "hr"
+ * - Safe default: cache only if conversationId is empty
+ * - If you later add promptId from Quick Prompts, promptId also qualifies for caching
+ */
+function shouldUseHrCache(body: RunReq): boolean {
+  const enabled = (process.env.AX_CACHE_ENABLED || "0") === "1";
+  if (!enabled) return false;
+
+  if (body.appKey !== "hr") return false;
+
+  const isStateless = !body.conversationId;
+  const isQuickPrompt = !!(body.promptId && body.promptId.trim());
+
+  return isQuickPrompt || isStateless;
+}
+
 export async function POST(req: Request) {
   try {
     const raw = (await req.json()) as RunReqRaw;
@@ -93,16 +133,25 @@ export async function POST(req: Request) {
       message: String(raw.message ?? ""),
       conversationId: raw.conversationId ? String(raw.conversationId) : "",
       userId: raw.userId ? String(raw.userId) : "axtrace-mvp-user",
-      audience: isAudience(raw.audience) ? raw.audience : undefined, // ✅ safe
+      audience: isAudience(raw.audience) ? raw.audience : undefined,
+      promptId:
+        typeof raw.promptId === "string" && raw.promptId.trim()
+          ? raw.promptId.trim()
+          : undefined,
+      mode: readMode(raw, req),
     };
 
     const app = getAppDef(body.appKey);
-console.log("[/api/run] app", {
-  key: app.key,
-  type: app.type,
-  envKey: app.envKey,
-  audience: body.audience,
-});
+
+    console.log("[/api/run] app", {
+      key: app.key,
+      type: app.type,
+      envKey: app.envKey,
+      audience: body.audience,
+      mode: body.mode,
+      promptId: body.promptId,
+      conversationId: body.conversationId ? "(present)" : "(empty)",
+    });
 
     const DIFY_BASE_URL = process.env.DIFY_BASE_URL;
     const DIFY_API_KEY = process.env[app.envKey];
@@ -128,6 +177,39 @@ console.log("[/api/run] app", {
     const appType = app.type as DifyAppType;
 
     // ===============================
+    // ✅ HR-ONLY: Cache GET (before Dify)
+    // ===============================
+    const useHrCache = shouldUseHrCache(body);
+
+    const tenantId = (process.env.AX_TENANT_ID || "demo").trim() || "demo";
+    const policyVersion = (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
+
+    if (useHrCache) {
+      const cached = await cacheGet(
+        {
+          tenantId,
+          appKey: body.appKey,
+          mode: body.mode || "operational",
+          audience: body.audience as CacheAudienceMode | undefined,
+          policyVersion,
+        },
+        { promptId: body.promptId, message: body.message }
+      );
+
+      if (cached?.answer) {
+        return NextResponse.json({
+          ...cached,
+          cache: {
+            hit: true,
+            stored: false,
+            agent: body.appKey,
+            keyType: body.promptId ? "promptId" : "hash",
+          },
+        });
+      }
+    }
+
+    // ===============================
     // ✅ CHATFLOW (Workflow)
     // ===============================
     if (appType === "chatflow") {
@@ -140,7 +222,6 @@ console.log("[/api/run] app", {
         body: JSON.stringify({
           inputs: {
             query: body.message,
-            // ✅ NEW: pass audience if provided
             ...(body.audience ? { audience: body.audience } : {}),
           },
           response_mode: "blocking",
@@ -152,12 +233,35 @@ console.log("[/api/run] app", {
       const outputs = json?.data?.outputs ?? {};
       const text = extractWorkflowText(outputs);
 
-      return NextResponse.json({
+      const payload = {
         answer: text,
         conversationId: "",
         messageId: json?.data?.id || "",
         outputs,
         raw: json,
+      };
+
+      if (useHrCache) {
+        await cachePut(
+          {
+            tenantId,
+            appKey: body.appKey,
+            mode: body.mode || "operational",
+            audience: body.audience as CacheAudienceMode | undefined,
+            policyVersion,
+          },
+          { promptId: body.promptId, message: body.message },
+          payload
+        );
+      }
+
+      return NextResponse.json({
+        ...payload,
+        cache: {
+          hit: false,
+          stored: useHrCache,
+          agent: body.appKey,
+        },
       });
     }
 
@@ -171,7 +275,6 @@ console.log("[/api/run] app", {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        // ✅ NEW: safe optional inputs (Dify ignores unknown fields if not used)
         inputs: body.audience ? { audience: body.audience } : {},
         query: body.message,
         response_mode: "blocking",
@@ -182,12 +285,35 @@ console.log("[/api/run] app", {
 
     const json = (await resp.json()) as ChatMessageResponse;
 
-    return NextResponse.json({
+    const payload = {
       answer: json.answer || "",
       conversationId: json.conversation_id || "",
       messageId: json.message_id || "",
       usage: json.metadata || null,
       raw: json,
+    };
+
+    if (useHrCache) {
+      await cachePut(
+        {
+          tenantId,
+          appKey: body.appKey,
+          mode: body.mode || "operational",
+          audience: body.audience as CacheAudienceMode | undefined,
+          policyVersion,
+        },
+        { promptId: body.promptId, message: body.message },
+        payload
+      );
+    }
+
+    return NextResponse.json({
+      ...payload,
+      cache: {
+        hit: false,
+        stored: useHrCache,
+        agent: body.appKey,
+      },
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

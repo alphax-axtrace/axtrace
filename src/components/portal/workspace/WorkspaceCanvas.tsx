@@ -3,8 +3,9 @@
    - TRACEY workspace renderer (unchanged fallback)
    - HR workspace renderer (unchanged fallback)
    - ✅ Asset Agent (Operational): parse JSON -> polished table view
-     FIX: if installed_assets empty but inventory exists (inventory aging scenario),
-     auto-render Inventory table instead of blank Installed Assets.
+     ✅ FIX: if installed_assets empty but inventory exists (inventory aging scenario),
+        auto-render Inventory table instead of blank Installed Assets.
+   - ✅ FIX: Mobile list render (stacked cards) + Dark theme friendly (uses CSS vars)
    - Strict types (no any), backward compatible
 ========================================================= */
 
@@ -99,6 +100,7 @@ function fmtDate(s?: string) {
 }
 
 function chipStyle(tone: "good" | "warn" | "bad" | "neutral") {
+  // These RGBA chips work in both light & dark themes (background uses alpha).
   if (tone === "good") {
     return { background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.32)" };
   }
@@ -117,6 +119,92 @@ function confidenceTone(conf?: string): "good" | "warn" | "bad" | "neutral" {
   if (c.includes("med")) return "warn";
   if (c.includes("low")) return "bad";
   return "neutral";
+}
+
+function FieldRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] opacity-70">{label}</div>
+      <div className="text-sm font-medium truncate">{value}</div>
+    </div>
+  );
+}
+
+function InstalledAssetMobileCard({ a }: { a: AssetInstalledItem }) {
+  return (
+    <div
+      className="rounded-2xl border p-4"
+      style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-base font-semibold truncate">{a.equipment_id ?? "—"}</div>
+          <div className="text-xs mt-1 opacity-70 truncate">
+            {a.brand ? `${a.brand}` : "—"}
+            {a.serial_number ? ` • ${a.serial_number}` : ""}
+          </div>
+        </div>
+        {a.country ? (
+          <div
+            className="text-xs px-2.5 py-1 rounded-full shrink-0"
+            style={{ color: "var(--ax-text)", ...chipStyle("neutral") }}
+            title="Country"
+          >
+            {a.country}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <FieldRow label="Customer" value={a.customer ?? "—"} />
+        <FieldRow label="Model" value={a.model ?? "—"} />
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <FieldRow label="Install" value={fmtDate(a.install_date)} />
+        <FieldRow label="Warranty Expiry" value={fmtDate(a.warranty_expiry)} />
+      </div>
+
+      <div className="mt-3">
+        <FieldRow label="Last Service" value={fmtDate(a.last_service_date)} />
+      </div>
+    </div>
+  );
+}
+
+function InventoryMobileCard({ x }: { x: AssetInventoryItem }) {
+  const stockValue = x.stock_qty * x.unit_cost;
+
+  return (
+    <div
+      className="rounded-2xl border p-4"
+      style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-base font-semibold truncate">{x.sku}</div>
+          <div className="text-xs mt-1 opacity-70 truncate">{x.country}</div>
+        </div>
+
+        <div
+          className="text-xs px-2.5 py-1 rounded-full shrink-0"
+          style={{ color: "var(--ax-text)", ...chipStyle(x.aging_days >= 180 ? "bad" : x.aging_days >= 90 ? "warn" : "neutral") }}
+          title="Aging"
+        >
+          {x.aging_days}d
+        </div>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <FieldRow label="Qty" value={String(x.stock_qty)} />
+        <FieldRow label="Unit Cost" value={fmtMoney(x.unit_cost)} />
+      </div>
+
+      <div className="mt-3">
+        <FieldRow label="Stock Value" value={fmtMoney(stockValue)} />
+      </div>
+    </div>
+  );
 }
 
 function AssetWorkspaceView({
@@ -257,7 +345,7 @@ function AssetWorkspaceView({
         ))}
       </div>
 
-      {/* Findings Table (FIXED: auto-switch installed -> inventory) */}
+      {/* Findings (Desktop table + Mobile cards) */}
       <div
         className="rounded-2xl border overflow-hidden"
         style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}
@@ -271,11 +359,31 @@ function AssetWorkspaceView({
               : "Findings"}
           </div>
           <div className="text-xs opacity-70 mt-0.5">
-            List view (no raw JSON). Keep JSON hidden behind toggle.
+            Mobile: stacked list cards • Desktop: full table • JSON stays hidden behind toggle
           </div>
         </div>
 
-        <div className="w-full overflow-x-auto">
+        {/* ✅ Mobile stacked list (sm:hidden) */}
+        <div className="block sm:hidden p-3">
+          {showInstalledTable ? (
+            <div className="space-y-3">
+              {assets.map((a) => (
+                <InstalledAssetMobileCard key={a.equipment_id} a={a} />
+              ))}
+            </div>
+          ) : showInventoryTable ? (
+            <div className="space-y-3">
+              {inventory.map((x) => (
+                <InventoryMobileCard key={`${x.sku}-${x.country}`} x={x} />
+              ))}
+            </div>
+          ) : (
+            <div className="px-1 py-2 text-sm opacity-70">No findings returned.</div>
+          )}
+        </div>
+
+        {/* ✅ Desktop table (hidden on mobile) */}
+        <div className="hidden sm:block w-full overflow-x-auto">
           {showInstalledTable ? (
             <table className="w-full text-sm">
               <thead>
@@ -613,7 +721,7 @@ export default function WorkspaceCanvas({
      RENDER
   ========================================================= */
 
-  // ✅ Asset Agent: polished workspace view (auto-switch tables)
+  // ✅ Asset Agent: polished workspace view (auto-switch tables + mobile cards)
   if (appKey === "asset" && parsedAssetReport) {
     return <AssetWorkspaceView report={parsedAssetReport} rawJson={trimmedAnswer} statusLabel={statusLabel} />;
   }
