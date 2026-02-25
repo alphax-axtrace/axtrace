@@ -1,31 +1,62 @@
+/* ======================================================================
+   app/page.tsx
+   --------------------------------------------------------------
+   ✅ SSR safe
+   ✅ No hydration mismatch
+   ✅ Supports legacy ?ui=
+   ✅ Supports investor ?mode=
+   ✅ Default = workspace (Investor demo ready)
+   ✅ FIX: Wrap client tree in <Suspense> to satisfy useSearchParams() rule
+   ====================================================================== */
+
+import { Suspense } from "react";
 import PortalRoot, { type UiVariant } from "@/components/portal/PortalRoot";
 
+/* =========================================================
+   Types
+   ========================================================= */
+
 type Params = {
-  ui?: string; // legacy
-  mode?: string; // investor
+  ui?: string; // legacy flag
+  mode?: string; // investor flag
 };
+
+/* =========================================================
+   Variant Resolver
+   ========================================================= */
 
 function toVariant(p?: Params): UiVariant {
   const mode = (p?.mode || "").toLowerCase();
+
+  // Investor param takes priority
   if (mode === "operational") return "workspace";
   if (mode === "conversational") return "classic";
 
   const ui = (p?.ui || "").toLowerCase();
+
+  // Legacy support
   if (ui === "workspace") return "workspace";
   if (ui === "classic") return "classic";
 
-  // ✅ Investor demo default:
+  // ✅ Default (Investor demo safe)
   return "workspace";
 }
+
+/* =========================================================
+   Page
+   ========================================================= */
 
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<Params>;
+  searchParams: Params;
 }) {
-  const params = await searchParams;
+  const initialVariant: UiVariant = toVariant(searchParams);
 
-  const initialVariant: UiVariant = toVariant(params);
-
-  return <PortalRoot initialVariant={initialVariant} />;
+  // ✅ Required if any child uses useSearchParams() (directly/indirectly)
+  return (
+    <Suspense fallback={null}>
+      <PortalRoot initialVariant={initialVariant} />
+    </Suspense>
+  );
 }
