@@ -1,31 +1,55 @@
+/* ======================================================================
+   app/page.tsx
+   --------------------------------------------------------------
+   ✅ SSR safe
+   ✅ No hydration mismatch
+   ✅ Supports legacy ?ui=
+   ✅ Supports investor ?mode=
+   ✅ Default = workspace (Investor demo ready)
+   ====================================================================== */
+
 import PortalRoot, { type UiVariant } from "@/components/portal/PortalRoot";
 
+/* =========================================================
+   Types
+   ========================================================= */
+
 type Params = {
-  ui?: string; // legacy
-  mode?: string; // investor
+  ui?: string;   // legacy flag
+  mode?: string; // investor flag
 };
+
+/* =========================================================
+   Variant Resolver
+   ========================================================= */
 
 function toVariant(p?: Params): UiVariant {
   const mode = (p?.mode || "").toLowerCase();
+
+  // Investor param takes priority
   if (mode === "operational") return "workspace";
   if (mode === "conversational") return "classic";
 
   const ui = (p?.ui || "").toLowerCase();
+
+  // Legacy support
   if (ui === "workspace") return "workspace";
   if (ui === "classic") return "classic";
 
-  // ✅ Investor demo default:
+  // ✅ Default (Investor demo safe)
   return "workspace";
 }
+
+/* =========================================================
+   Page
+   ========================================================= */
 
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<Params>;
+  searchParams: { ui?: string; mode?: string };
 }) {
-  const params = await searchParams;
-
-  const initialVariant: UiVariant = toVariant(params);
+  const initialVariant: UiVariant = toVariant(searchParams);
 
   return <PortalRoot initialVariant={initialVariant} />;
 }
