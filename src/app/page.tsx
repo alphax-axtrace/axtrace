@@ -3,11 +3,13 @@
    --------------------------------------------------------------
    ✅ SSR safe
    ✅ No hydration mismatch
+   ✅ Fix: wrap CSR-bailout hooks (useSearchParams) with Suspense
    ✅ Supports legacy ?ui=
    ✅ Supports investor ?mode=
    ✅ Default = workspace (Investor demo ready)
    ====================================================================== */
 
+import { Suspense } from "react";
 import PortalRoot, { type UiVariant } from "@/components/portal/PortalRoot";
 
 /* =========================================================
@@ -15,7 +17,7 @@ import PortalRoot, { type UiVariant } from "@/components/portal/PortalRoot";
    ========================================================= */
 
 type Params = {
-  ui?: string;   // legacy flag
+  ui?: string; // legacy flag
   mode?: string; // investor flag
 };
 
@@ -47,9 +49,14 @@ function toVariant(p?: Params): UiVariant {
 export default async function Page({
   searchParams,
 }: {
-  searchParams: { ui?: string; mode?: string };
+  searchParams: Params;
 }) {
   const initialVariant: UiVariant = toVariant(searchParams);
 
-  return <PortalRoot initialVariant={initialVariant} />;
+  // ✅ Required in Next.js when descendants use useSearchParams()
+  return (
+    <Suspense fallback={<div className="h-[100dvh] w-full" />}>
+      <PortalRoot initialVariant={initialVariant} />
+    </Suspense>
+  );
 }
