@@ -2,6 +2,8 @@
    src/components/portal/workspace/WorkspaceCanvas.tsx
    - TRACEY workspace renderer (unchanged fallback)
    - HR workspace renderer (unchanged fallback)
+   - ✅ Finance Agent (Operational): parse FINANCE_REPORT JSON -> FinanceReportView
+     ✅ Backward compatible: if no JSON payload, falls back to WorkspaceCards (shows raw text)
    - ✅ Asset Agent (Operational): parse JSON -> polished table view
      ✅ FIX: if installed_assets empty but inventory exists (inventory aging scenario),
         auto-render Inventory table instead of blank Installed Assets.
@@ -24,6 +26,11 @@ import HrReportView from "@/components/hr/HrReportView";
 import { tryParseHrReport } from "@/components/hr/adapters/tryParseHrReport";
 import { hydrateHrReportForDemo } from "@/components/hr/adapters/hydrateHrReportForDemo";
 import type { HrReport } from "@/components/hr/types";
+
+// ✅ Finance workspace
+import FinanceReportView from "@/components/finance/FinanceReportView";
+import { tryParseFinanceReport } from "@/components/finance/adapters/tryParseFinanceReport";
+import type { FinanceReport } from "@/components/finance/types";
 
 // ✅ Asset Agent strict parser + types (no any)
 import {
@@ -62,10 +69,12 @@ async function sha256Safe(input: string): Promise<string> {
   }
 }
 
-type AuditMeta = {
-  executionTimestamp: string;
-  decisionHash: string;
-} | null;
+type AuditMeta =
+  | {
+      executionTimestamp: string;
+      decisionHash: string;
+    }
+  | null;
 
 function normalizeStatusFromLabel(label: string): TraceyStatus {
   const s = (label ?? "").toLowerCase();
@@ -188,7 +197,10 @@ function InventoryMobileCard({ x }: { x: AssetInventoryItem }) {
 
         <div
           className="text-xs px-2.5 py-1 rounded-full shrink-0"
-          style={{ color: "var(--ax-text)", ...chipStyle(x.aging_days >= 180 ? "bad" : x.aging_days >= 90 ? "warn" : "neutral") }}
+          style={{
+            color: "var(--ax-text)",
+            ...chipStyle(x.aging_days >= 180 ? "bad" : x.aging_days >= 90 ? "warn" : "neutral"),
+          }}
           title="Aging"
         >
           {x.aging_days}d
@@ -523,6 +535,15 @@ export default function WorkspaceCanvas({
   }, [appKey, trimmedAnswer]);
 
   // =========================
+  // FINANCE parsed report
+  // =========================
+  const financeReportToRender: FinanceReport | null = useMemo(() => {
+    if (appKey !== "finance_flow") return null;
+    if (!trimmedAnswer) return null;
+    return tryParseFinanceReport(trimmedAnswer);
+  }, [appKey, trimmedAnswer]);
+
+  // =========================
   // ASSET parsed report (strict)
   // =========================
   const parsedAssetReport = useMemo(() => {
@@ -654,7 +675,7 @@ export default function WorkspaceCanvas({
       },
 
       audit: {
-        engine: "tracey-mvp",
+        engine: "tracey-v1",
         traceMode: statusOverride === "RUNNING" ? "live" : "fallback",
         executionTimestamp: auditTimestamp,
         decisionHash: auditHash,
@@ -718,6 +739,13 @@ export default function WorkspaceCanvas({
   }, [parsedHrReport, fallbackHrReport, statusLabel, statusOverride]);
 
   /* =========================================================
+     FINANCE FALLBACK (DEMO SAFE)
+     - Only used when finance app has no parsed JSON
+     - Keeps backward compatibility: still falls back to raw WorkspaceCards if you prefer
+  ========================================================= */
+
+
+  /* =========================================================
      RENDER
   ========================================================= */
 
@@ -746,6 +774,12 @@ export default function WorkspaceCanvas({
         />
       ) : appKey === "hr" ? (
         <HrReportView report={hrReportToRender} title={`${appName} • Workspace`} prompt={trimmedPrompt} />
+      ) : appKey === "finance_flow" ? (
+        financeReportToRender ? (
+          <FinanceReportView report={financeReportToRender} />
+        ) : (
+          <WorkspaceCards appKey={appKey} text={lastAnswer} />
+        )
       ) : (
         <WorkspaceCards appKey={appKey} text={lastAnswer} />
       )}

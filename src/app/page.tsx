@@ -6,10 +6,8 @@
    ✅ Supports legacy ?ui=
    ✅ Supports investor ?mode=
    ✅ Default = workspace (Investor demo ready)
-   ✅ FIX: Wrap client tree in <Suspense> to satisfy useSearchParams() rule
    ====================================================================== */
 
-import { Suspense } from "react";
 import PortalRoot, { type UiVariant } from "@/components/portal/PortalRoot";
 
 /* =========================================================
@@ -17,7 +15,7 @@ import PortalRoot, { type UiVariant } from "@/components/portal/PortalRoot";
    ========================================================= */
 
 type Params = {
-  ui?: string; // legacy flag
+  ui?: string;   // legacy flag
   mode?: string; // investor flag
 };
 
@@ -49,14 +47,9 @@ function toVariant(p?: Params): UiVariant {
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Params;
+  searchParams: { ui?: string; mode?: string };
 }) {
   const initialVariant: UiVariant = toVariant(searchParams);
 
-  // ✅ Required if any child uses useSearchParams() (directly/indirectly)
-  return (
-    <Suspense fallback={null}>
-      <PortalRoot initialVariant={initialVariant} />
-    </Suspense>
-  );
+  return <PortalRoot initialVariant={initialVariant} />;
 }

@@ -1,21 +1,19 @@
 /* =========================================================
    src/components/portal/InteractionModeSwitch.tsx
-   Investor WOW: "Interaction Mode" switch
-   - Desktop: segmented control
-   - Mobile: dropdown-like button
-   - Persists mode in localStorage
-   - Works with Next.js App Router
+   ✅ Fix: remove flicker by deterministic initial state (URL -> LS -> default)
+   ✅ Fix: no mount-time router.replace (no double navigation)
+   ✅ Keeps URL + ui param in sync on user action
    ========================================================= */
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronsUpDown } from "lucide-react";
 
 export type InteractionMode = "conversational" | "operational";
 
-const LS_KEY = "ax_mode"; // persists across reloads
+const LS_KEY = "ax_mode";
 
 function getModeFromQuery(sp: URLSearchParams): InteractionMode | null {
   const m = (sp.get("mode") || "").toLowerCase();
@@ -27,11 +25,18 @@ function setQueryMode(sp: URLSearchParams, mode: InteractionMode) {
   const next = new URLSearchParams(sp.toString());
   next.set("mode", mode);
 
-  // Optional: keep your existing ui param in sync (safe for legacy links)
-  // If you don't want this, remove the block.
+  // Keep legacy param in sync (safe)
   next.set("ui", mode === "operational" ? "workspace" : "classic");
 
   return next;
+}
+
+function readSavedMode(): InteractionMode | null {
+  try {
+    const saved = (localStorage.getItem(LS_KEY) || "").toLowerCase();
+    if (saved === "operational" || saved === "conversational") return saved;
+  } catch {}
+  return null;
 }
 
 export default function InteractionModeSwitch({
@@ -39,7 +44,7 @@ export default function InteractionModeSwitch({
   compact = false,
 }: {
   className?: string;
-  compact?: boolean; // if true, hide label text, keep just the pill
+  compact?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -50,39 +55,30 @@ export default function InteractionModeSwitch({
     return getModeFromQuery(new URLSearchParams(searchParams.toString()));
   }, [searchParams]);
 
-  const [mode, setMode] = useState<InteractionMode>("operational");
+  // ✅ Deterministic initial mode BEFORE first paint:
+  // URL -> localStorage -> default
+  const [mode, setMode] = useState<InteractionMode>(() => {
+    if (typeof window === "undefined") return "operational";
+    return modeFromUrl ?? readSavedMode() ?? "operational";
+  });
+
   const [open, setOpen] = useState(false);
 
-  // Initialize from URL -> localStorage -> default
+  // ✅ Keep local state in sync if URL changes (e.g. back/forward, shared link)
   useEffect(() => {
-    const fromUrl = modeFromUrl;
-    if (fromUrl) {
-      setMode(fromUrl);
-      try {
-        localStorage.setItem(LS_KEY, fromUrl);
-      } catch {}
-      return;
-    }
+    if (!modeFromUrl) return;
+    if (modeFromUrl === mode) return;
+    setMode(modeFromUrl);
     try {
-      const saved = (localStorage.getItem(LS_KEY) || "") as InteractionMode;
-      if (saved === "operational" || saved === "conversational") {
-        setMode(saved);
-        // also normalize URL so share links are consistent
-        const next = setQueryMode(
-          new URLSearchParams(searchParams?.toString() || ""),
-          saved
-        );
-        router.replace(`${pathname}?${next.toString()}`);
-      }
-    } catch {
-      // ignore storage errors
-    }
+      localStorage.setItem(LS_KEY, modeFromUrl);
+    } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // run once
+  }, [modeFromUrl]);
 
   const applyMode = (nextMode: InteractionMode) => {
     setMode(nextMode);
     setOpen(false);
+
     try {
       localStorage.setItem(LS_KEY, nextMode);
     } catch {}
@@ -91,11 +87,11 @@ export default function InteractionModeSwitch({
       new URLSearchParams(searchParams?.toString() || ""),
       nextMode
     );
+
     router.push(`${pathname}?${next.toString()}`);
   };
 
-  const label =
-    mode === "operational" ? "Operational" : "Conversational";
+  const label = mode === "operational" ? "Operational" : "Conversational";
 
   return (
     <div className={["flex items-center gap-2", className ?? ""].join(" ")}>
@@ -164,7 +160,6 @@ export default function InteractionModeSwitch({
 
         {open && (
           <>
-            {/* tap-away */}
             <button
               type="button"
               className="fixed inset-0 z-40"
