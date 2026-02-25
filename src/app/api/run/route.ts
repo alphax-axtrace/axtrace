@@ -306,7 +306,7 @@ export async function POST(req: Request) {
         payload
       );
     }
-
+    //console.log("raw answer:", json.answer);
     return NextResponse.json({
       ...payload,
       cache: {

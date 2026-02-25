@@ -193,6 +193,7 @@ export default function WorkspaceRoot() {
   }
 
   function onAssistantAnswer(evt: AssistantAnswerEvent) {
+    console.log("assistantAnswer evt", evt.appKey, evt.answer?.slice?.(0, 120));
     setLastAnswerByApp((prev) => ({ ...prev, [evt.appKey]: evt.answer }));
   }
 
