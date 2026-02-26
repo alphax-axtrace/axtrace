@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import ClassicRoot from "./classic/ClassicRoot";
@@ -49,22 +49,41 @@ function InnerPortalRoot({ initialVariant }: Props) {
     return initialVariant === "workspace" ? "operational" : "conversation";
   }, [sp, initialVariant]);
 
-  // ✅ Safe effect: only synchronizes URL → store
+  /**
+   * ✅ Key idea:
+   * Render using desiredMode (URL truth) to avoid flicker.
+   * Then sync the store in an effect (no visible switch).
+   */
+  const effectiveMode: Mode = desiredMode;
+
+  // Avoid double-running hydrate on initial sync / strict replays
+  const lastHydrateRef = useRef<Mode | null>(null);
+
+  // ✅ Synchronize URL/initialVariant → store (no flicker now)
   useEffect(() => {
-    if (desiredMode !== mode) {
-      if (desiredMode === "conversation") {
-        hydrateChatFromLastExecution();
-      }
-      setMode(desiredMode);
+    if (desiredMode === mode) return;
+
+    if (desiredMode === "conversation" && lastHydrateRef.current !== "conversation") {
+      lastHydrateRef.current = "conversation";
+      hydrateChatFromLastExecution();
     }
+
+    setMode(desiredMode);
   }, [desiredMode, mode, setMode, hydrateChatFromLastExecution]);
 
-  const variant: UiVariant = useMemo(() => variantFromMode(mode), [mode]);
+  const variant: UiVariant = useMemo(
+    () => variantFromMode(effectiveMode),
+    [effectiveMode]
+  );
 
-  // Global mode switch (no remount, no state reset)
+  // Global mode switch
   useEffect(() => {
     (window as unknown as { __ax_setMode?: (m: Mode) => void }).__ax_setMode = (m) => {
-      if (m === "conversation") hydrateChatFromLastExecution();
+      if (m === "conversation" && lastHydrateRef.current !== "conversation") {
+        lastHydrateRef.current = "conversation";
+        hydrateChatFromLastExecution();
+      }
+
       setMode(m);
 
       const params = new URLSearchParams(sp?.toString() ?? "");
