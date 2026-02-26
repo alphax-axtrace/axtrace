@@ -138,7 +138,7 @@ function readTasks(): SessionTask[] {
 /* =========================================================
    EXTERNAL STORE (useSyncExternalStore)
    - No useEffect
-   - Server snapshot guarantees hydration match
+   - ✅ Supports bootstrap to prevent hydration flip
    ========================================================= */
 
 type Listener = () => void;
@@ -147,9 +147,11 @@ function createLocalStorageStore<T>(
   key: string,
   serverDefault: T,
   parse: (raw: string | null) => T,
-  serialize: (v: T) => string
+  serialize: (v: T) => string,
+  bootstrap?: T
 ) {
   const listeners = new Set<Listener>();
+  let bootstrapped = false;
 
   const emit = () => {
     for (const l of listeners) l();
@@ -158,7 +160,6 @@ function createLocalStorageStore<T>(
   const subscribe = (listener: Listener) => {
     listeners.add(listener);
 
-    // Cross-tab updates
     const onStorage = (e: StorageEvent) => {
       if (e.storageArea !== window.localStorage) return;
       if (e.key !== key) return;
@@ -173,62 +174,100 @@ function createLocalStorageStore<T>(
     };
   };
 
-  const getSnapshot = () => parse(safeRead(key));
+  const getSnapshot = () => {
+    // ✅ Bootstrap once on the client so URL/initialMode wins and we never flip
+    if (!bootstrapped && bootstrap !== undefined) {
+      bootstrapped = true;
+      safeWrite(key, serialize(bootstrap));
+      return bootstrap;
+    }
+    return parse(safeRead(key));
+  };
 
-  // ✅ This is the key to fixing hydration mismatch:
-  // server render + hydration uses the same stable value.
   const getServerSnapshot = () => serverDefault;
 
   const set = (v: T) => {
     safeWrite(key, serialize(v));
-    // Same-tab updates
     emit();
   };
 
   return { subscribe, getSnapshot, getServerSnapshot, set };
 }
 
-// Persisted MODE (hydration-safe)
-const modeStore = createLocalStorageStore<Mode>(
-  STORAGE_MODE,
-  defaultMode(),
-  (raw) => parseMode(raw) ?? defaultMode(),
-  (v) => v
-);
-
-// Persisted APP KEY (hydration-safe)
-const appStore = createLocalStorageStore<AppKey>(
-  STORAGE_APP,
-  defaultAppKey(),
-  (raw) => ((raw as AppKey) || defaultAppKey()),
-  (v) => String(v)
-);
-
 /* =========================================================
    PROVIDER
    ========================================================= */
 
-export function PortalSessionProvider({ children }: { children: React.ReactNode }) {
-  // ✅ Hydration-safe persisted state (no effects, no setState in effects)
-  const mode = useSyncExternalStore(modeStore.subscribe, modeStore.getSnapshot, modeStore.getServerSnapshot);
-  const selectedAppKey = useSyncExternalStore(appStore.subscribe, appStore.getSnapshot, appStore.getServerSnapshot);
+export function PortalSessionProvider({
+  children,
+  initialMode,
+  initialAppKey,
+}: {
+  children: React.ReactNode;
+  initialMode?: Mode; // ✅ pass from server-derived initialVariant
+  initialAppKey?: AppKey;
+}) {
+  const serverMode = initialMode ?? defaultMode();
+  const serverApp = initialAppKey ?? defaultAppKey();
+
+  // Create stores per-provider so bootstrap can differ per request
+  const modeStore = useMemo(
+    () =>
+      createLocalStorageStore<Mode>(
+        STORAGE_MODE,
+        serverMode,
+        (raw) => parseMode(raw) ?? serverMode,
+        (v) => v,
+        serverMode
+      ),
+    [serverMode]
+  );
+
+  const appStore = useMemo(
+    () =>
+      createLocalStorageStore<AppKey>(
+        STORAGE_APP,
+        serverApp,
+        (raw) => ((raw as AppKey) || serverApp),
+        (v) => String(v),
+        serverApp
+      ),
+    [serverApp]
+  );
+
+  const mode = useSyncExternalStore(
+    modeStore.subscribe,
+    modeStore.getSnapshot,
+    modeStore.getServerSnapshot
+  );
+
+  const selectedAppKey = useSyncExternalStore(
+    appStore.subscribe,
+    appStore.getSnapshot,
+    appStore.getServerSnapshot
+  );
 
   // Non-critical states can remain local
   const [draft, setDraft] = useState<string>("");
   const [chat, setChat] = useState<unknown[]>([]);
 
-  // If you want these persisted later without hydration risk, we can convert them to stores too.
   const [lastPrompt, setLastPrompt] = useState<string>("");
   const [lastAnswer, setLastAnswer] = useState<string>("");
   const [tasks, setTasks] = useState<SessionTask[]>([]);
 
-  const setMode = useCallback((m: Mode) => {
-    modeStore.set(m);
-  }, []);
+  const setMode = useCallback(
+    (m: Mode) => {
+      modeStore.set(m);
+    },
+    [modeStore]
+  );
 
-  const setSelectedAppKey = useCallback((k: AppKey) => {
-    appStore.set(k);
-  }, []);
+  const setSelectedAppKey = useCallback(
+    (k: AppKey) => {
+      appStore.set(k);
+    },
+    [appStore]
+  );
 
   const setLastExecution = useCallback((prompt: string, answer: string) => {
     const p = String(prompt ?? "");
@@ -263,7 +302,6 @@ export function PortalSessionProvider({ children }: { children: React.ReactNode 
     // stable no-op
   }, []);
 
-  // Optional: you can lazy-load persisted last/tasks on user action (no effect, no hydration risk)
   const loadPersistedExtras = useCallback(() => {
     const last = readLast();
     const t = readTasks();
@@ -314,9 +352,6 @@ export function PortalSessionProvider({ children }: { children: React.ReactNode 
       chat,
     ]
   );
-
-  // If you want last/tasks to appear immediately for the user, call loadPersistedExtras()
-  // from a button/action (e.g., "Restore session") — no effect required.
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

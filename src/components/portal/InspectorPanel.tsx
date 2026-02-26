@@ -40,6 +40,17 @@ function storageKey(appKey: AppKey, conversationId: string) {
   return `axtrace:audience:${appKey}:${conversationId || "new"}`;
 }
 
+function safeReadAudience(appKey: AppKey, conversationId: string): AudienceMode {
+  try {
+    if (typeof window === "undefined") return "employee";
+    const key = storageKey(appKey, conversationId);
+    const saved = localStorage.getItem(key);
+    return saved === "employee" || saved === "hr" ? saved : "employee";
+  } catch {
+    return "employee";
+  }
+}
+
 export default function InspectorPanel({
   appKey,
   appName,
@@ -57,30 +68,36 @@ export default function InspectorPanel({
   const hasCharts = useMemo(() => charts?.length > 0, [charts]);
   const isHrApp = appKey === "hr";
 
-  const [localAudience, setLocalAudience] = useState<AudienceMode>("employee");
-  const uiAudience = (audience ?? localAudience) as AudienceMode;
+  /* =========================================================
+     Audience (HR only) — NO setState in effects
+     - Read saved audience (per app+conversation) as derived default
+     - Keep local override state keyed by (appKey:conversationId)
+  ========================================================= */
 
-  // ✅ Task log paging
-  const DEFAULT_TASKS = 6;
-  const TASKS_STEP = 8;
-  const [taskLimit, setTaskLimit] = useState(DEFAULT_TASKS);
+  const audienceKey = useMemo(
+    () => `${appKey}:${conversationId || "new"}`,
+    [appKey, conversationId]
+  );
 
-  useEffect(() => {
-    // reset paging when switching apps/conversations
-    setTaskLimit(DEFAULT_TASKS);
-  }, [appKey, conversationId]);
-
-  useEffect(() => {
-    if (!isHrApp) return;
-    try {
-      const key = storageKey(appKey, conversationId);
-      const saved = localStorage.getItem(key);
-      if (saved === "employee" || saved === "hr") setLocalAudience(saved);
-      else setLocalAudience("employee");
-    } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const savedAudience = useMemo(() => {
+    if (!isHrApp) return "employee" as AudienceMode;
+    return safeReadAudience(appKey, conversationId);
   }, [isHrApp, appKey, conversationId]);
 
+  const [audienceState, setAudienceState] = useState<{
+    key: string;
+    value: AudienceMode;
+  }>(() => ({
+    key: audienceKey,
+    value: savedAudience,
+  }));
+
+  const localAudience =
+    audienceState.key === audienceKey ? audienceState.value : savedAudience;
+
+  const uiAudience = (audience ?? localAudience) as AudienceMode;
+
+  // Persist to localStorage (external system) — allowed in effect (NO setState here)
   useEffect(() => {
     if (!isHrApp) return;
     try {
@@ -92,9 +109,44 @@ export default function InspectorPanel({
   function setAudience(next: AudienceMode) {
     if (!isHrApp) return;
     if (next === uiAudience) return;
-    setLocalAudience(next);
+
+    // Only store a local override for current key
+    setAudienceState({ key: audienceKey, value: next });
     onAudienceChange?.(next);
   }
+
+  /* =========================================================
+     ✅ Task log paging — NO setState in effects
+     - Keep state keyed by (appKey:conversationId)
+     - Derive effective taskLimit based on current key
+  ========================================================= */
+
+  const DEFAULT_TASKS = 6;
+  const TASKS_STEP = 8;
+
+  const pagingKey = useMemo(
+    () => `${appKey}:${conversationId || "new"}`,
+    [appKey, conversationId]
+  );
+
+  const [pagingState, setPagingState] = useState<{
+    key: string;
+    limit: number;
+  }>(() => ({
+    key: pagingKey,
+    limit: DEFAULT_TASKS,
+  }));
+
+  const taskLimit =
+    pagingState.key === pagingKey ? pagingState.limit : DEFAULT_TASKS;
+
+  function setTaskLimit(next: number) {
+    setPagingState({ key: pagingKey, limit: next });
+  }
+
+  /* =========================================================
+     Insert prompt event
+  ========================================================= */
 
   function dispatchInsertEvent(text: string) {
     const t = String(text ?? "").trim();
@@ -108,9 +160,6 @@ export default function InspectorPanel({
     } catch {}
   }
 
-  // ✅ IMPORTANT FIX:
-  // Always dispatch the global event (works for BOTH modes),
-  // and ALSO call optional override (if parent wants direct ref insert).
   function handleInsert(text: string) {
     dispatchInsertEvent(text);
     try {
@@ -118,7 +167,10 @@ export default function InspectorPanel({
     } catch {}
   }
 
-  // ✅ Task log view model (dedup by text+kind, keep latest first)
+  /* =========================================================
+     Task log view model (dedup by text+kind, keep latest first)
+  ========================================================= */
+
   const taskItems = useMemo(() => {
     const out: TaskLogItem[] = [];
     const seen = new Set<string>();
@@ -133,7 +185,11 @@ export default function InspectorPanel({
   }, [taskLog]);
 
   const hasMoreTasks = taskItems.length > taskLimit;
-  const visibleTasks = useMemo(() => taskItems.slice(0, taskLimit), [taskItems, taskLimit]);
+
+  const visibleTasks = useMemo(
+    () => taskItems.slice(0, taskLimit),
+    [taskItems, taskLimit]
+  );
 
   const showMoreLabel = useMemo(() => {
     const shown = Math.min(taskLimit, taskItems.length);
@@ -234,7 +290,9 @@ export default function InspectorPanel({
           </div>
 
           {!hasCharts ? (
-            <div className="mt-2 text-xs text-muted-foreground">No chart data yet.</div>
+            <div className="mt-2 text-xs text-muted-foreground">
+              No chart data yet.
+            </div>
           ) : (
             <div className="mt-3 space-y-3">
               {charts.map((c, idx) => (
@@ -272,10 +330,18 @@ export default function InspectorPanel({
                 <button
                   type="button"
                   className="rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-[var(--ax-panel-2)]"
-                  style={{ borderColor: "var(--ax-border-active)", color: "var(--ax-text)" }}
+                  style={{
+                    borderColor: "var(--ax-border-active)",
+                    color: "var(--ax-text)",
+                  }}
                   onClick={() => {
-                    if (hasMoreTasks) setTaskLimit((v) => Math.min(v + TASKS_STEP, taskItems.length));
-                    else setTaskLimit(DEFAULT_TASKS);
+                    if (hasMoreTasks) {
+                      setTaskLimit(
+                        Math.min(taskLimit + TASKS_STEP, taskItems.length)
+                      );
+                    } else {
+                      setTaskLimit(DEFAULT_TASKS);
+                    }
                   }}
                 >
                   {hasMoreTasks ? showMoreLabel : `Show less (reset)`}

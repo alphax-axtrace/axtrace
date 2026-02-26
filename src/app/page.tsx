@@ -1,9 +1,10 @@
 /* ======================================================================
    app/page.tsx
    --------------------------------------------------------------
+   ✅ Next.js 16 FIX: searchParams can be a Promise → always await
    ✅ SSR safe
    ✅ No hydration mismatch
-   ✅ Fix: wrap CSR-bailout hooks (useSearchParams) with Suspense
+   ✅ Wrap CSR-bailout hooks (useSearchParams) with Suspense
    ✅ Supports legacy ?ui=
    ✅ Supports investor ?mode=
    ✅ Default = workspace (Investor demo ready)
@@ -17,9 +18,11 @@ import PortalRoot, { type UiVariant } from "@/components/portal/PortalRoot";
    ========================================================= */
 
 type Params = {
-  ui?: string; // legacy flag
-  mode?: string; // investor flag
+  ui?: string;
+  mode?: string;
 };
+
+type MaybePromise<T> = T | Promise<T>;
 
 /* =========================================================
    Variant Resolver
@@ -38,7 +41,6 @@ function toVariant(p?: Params): UiVariant {
   if (ui === "workspace") return "workspace";
   if (ui === "classic") return "classic";
 
-  // ✅ Default (Investor demo safe)
   return "workspace";
 }
 
@@ -49,11 +51,13 @@ function toVariant(p?: Params): UiVariant {
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Params;
+  searchParams: MaybePromise<Params>;
 }) {
-  const initialVariant: UiVariant = toVariant(searchParams);
+  // ✅ Always unwrap (works for both Promise and non-Promise)
+  const params = await searchParams;
 
-  // ✅ Required in Next.js when descendants use useSearchParams()
+  const initialVariant: UiVariant = toVariant(params);
+
   return (
     <Suspense fallback={<div className="h-[100dvh] w-full" />}>
       <PortalRoot initialVariant={initialVariant} />
