@@ -5,6 +5,8 @@
    ✅ FIX: keep ticker re-render WITHOUT fake deps (compute seconds inline)
    ✅ FIX (Operational): extract structured outputs (output_json / structured_output / object outputs)
    ✅ Upgrade (HR Conversational): render WOW chat view (NOT a series of cards)
+   ✅ Asset Agent (Conversational): render JSON as a nice card (no raw blob)
+   ✅ Mobile: UnifiedComposer expand/collapse in BOTH conversation + operational
    ✅ Backward compatible: classic unchanged for other apps, HR cards still work in workspace
    ====================================================================== */
 
@@ -185,22 +187,18 @@ function asString(v: unknown): string {
 function pickFromOutputs(outputs?: Outputs | null): string {
   if (!outputs) return "";
 
-  // 1) common
   const t = asString(outputs.text);
   if (t) return t;
 
   const r = asString(outputs.result);
   if (r) return r;
 
-  // 2) ✅ your structured payload key (Dify)
   const oj = asString(outputs.output_json);
   if (oj) return oj;
 
-  // 3) other structured key
   const so = asString(outputs.structured_output);
   if (so) return so;
 
-  // 4) fallback: stringify entire outputs (keeps "No output" from happening)
   const all = asString(outputs);
   if (all) return all;
 
@@ -208,21 +206,18 @@ function pickFromOutputs(outputs?: Outputs | null): string {
 }
 
 function extractAnswer(data: RunResponse): string {
-  // Prefer explicit top-level answer fields (classic chat)
   const a1 = asString(data.answer);
   if (a1) return a1;
 
   const a2 = asString(data.data?.answer);
   if (a2) return a2;
 
-  // ✅ Operational mode: prefer outputs (supports output_json object)
   const o1 = pickFromOutputs(data.outputs ?? null);
   if (o1) return o1;
 
   const o2 = pickFromOutputs(data.data?.outputs ?? null);
   if (o2) return o2;
 
-  // Fallback message fields
   const m1 = asString(data.message);
   if (m1) return m1;
 
@@ -299,9 +294,7 @@ function getNumber(v: unknown): number | null {
 function getStringArray(v: unknown): string[] | null {
   if (!Array.isArray(v)) return null;
   const out: string[] = [];
-  for (const it of v) {
-    if (typeof it === "string") out.push(it);
-  }
+  for (const it of v) if (typeof it === "string") out.push(it);
   return out.length ? out : null;
 }
 
@@ -347,6 +340,7 @@ type AssetDemoPayload = {
 function tryParseAssetDemoPayload(text: string): AssetDemoPayload | null {
   const s = (text ?? "").trim();
   if (!s) return null;
+
   try {
     const obj = JSON.parse(s) as unknown;
     if (!isRecord(obj)) return null;
@@ -362,7 +356,6 @@ function tryParseAssetDemoPayload(text: string): AssetDemoPayload | null {
       chart_json: getString(obj["chart_json"]) ?? undefined,
     };
 
-    // require at least something meaningful
     if (!payload.title && !payload.summary && payload.tcgi_score == null) return null;
     return payload;
   } catch {
@@ -397,6 +390,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   ref
 ) {
   const isWorkspace = uiVariant === "workspace";
+
+  /**
+   * Transcript rules:
+   * - Classic: ALWAYS ON
+   * - Workspace: default OFF, only ON if showTranscript === true
+   */
   const transcriptOn = isWorkspace ? showTranscript === true : true;
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -408,6 +407,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
 
+  // ✅ Mobile detection
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
@@ -430,9 +430,11 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     };
   }, []);
 
+  // ✅ Mobile composer expansion (NOW for BOTH modes)
   const [mobileExpanded, setMobileExpanded] = useState(false);
-  const mobileWorkspaceCollapse = isWorkspace && isMobile;
+  const mobileComposerCollapse = isMobile; // ✅ key change: was workspace-only
 
+  // Thinking ticker
   const [tick, setTick] = useState(0);
   const tickTimerRef = useRef<number | null>(null);
 
@@ -443,11 +445,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
   const [jumpBottom, setJumpBottom] = useState<number>(96);
 
+  // Workspace execution strip data
   const [lastExecutedText, setLastExecutedText] = useState<string>("");
   const [lastExecutedAt, setLastExecutedAt] = useState<number | null>(null);
 
   const [pinnedTask, setPinnedTask] = useState<string>("");
-  const [, setRecallIdx] = useState<number>(-1); // ✅ setter only (no unused var)
+  const [, setRecallIdx] = useState<number>(-1); // setter used (ArrowUp recall)
 
   const appDef = useMemo(() => getAppDef(appKey), [appKey]);
   const quickPrompts: readonly string[] = appDef.prompts ?? [];
@@ -485,6 +488,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     [appKey, welcomeMsg]
   );
 
+  // ✅ Imperative composer API
   useImperativeHandle(
     ref,
     () => ({
@@ -496,14 +500,14 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
           autoGrow(inputRef.current);
           if (opts?.focus !== false) inputRef.current?.focus();
         });
-        if (mobileWorkspaceCollapse) setMobileExpanded(true);
+        if (mobileComposerCollapse) setMobileExpanded(true);
       },
       focus: () => {
         requestAnimationFrame(() => inputRef.current?.focus());
-        if (mobileWorkspaceCollapse) setMobileExpanded(true);
+        if (mobileComposerCollapse) setMobileExpanded(true);
       },
     }),
-    [mobileWorkspaceCollapse]
+    [mobileComposerCollapse]
   );
 
   const messages = useMemo<Msg[]>(() => {
@@ -523,6 +527,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
   const ui = uiByApp[appKey] ?? { nearBottom: true, unread: 0 };
 
+  // Inspector insert prompt
   useEffect(() => {
     function onInsert(evt: Event) {
       const e = evt as CustomEvent<InsertPromptDetail>;
@@ -539,14 +544,14 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         inputRef.current?.focus();
       });
 
-      if (mobileWorkspaceCollapse) setMobileExpanded(true);
+      if (mobileComposerCollapse) setMobileExpanded(true);
     }
 
     window.addEventListener("axtrace:insertPrompt", onInsert as EventListener);
-    return () =>
-      window.removeEventListener("axtrace:insertPrompt", onInsert as EventListener);
-  }, [appKey, mobileWorkspaceCollapse]);
+    return () => window.removeEventListener("axtrace:insertPrompt", onInsert as EventListener);
+  }, [appKey, mobileComposerCollapse]);
 
+  // Load pin per app
   useEffect(() => {
     try {
       const p = localStorage.getItem(pinStorageKey(appKey));
@@ -559,6 +564,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     setMobileExpanded(false);
   }, [appKey]);
 
+  // Persist pin
   useEffect(() => {
     try {
       localStorage.setItem(pinStorageKey(appKey), pinnedTask || "");
@@ -607,7 +613,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     el.scrollTop = el.scrollHeight;
   }, [messages.length, ui.nearBottom, transcriptOn]);
 
-  // ✅ Unread counter deps: use stable key + stable setter
+  // Unread counter (stable key)
   const lastMsg = messages.length ? messages[messages.length - 1] : null;
   const lastMsgKey = useMemo(() => {
     if (!lastMsg) return "";
@@ -617,7 +623,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const lastMsgRef = useRef<Msg | null>(null);
   useEffect(() => {
     lastMsgRef.current = lastMsg;
-  }, [lastMsg]); // key changes when lastMsg changes
+  }, [lastMsg]);
 
   useEffect(() => {
     if (!transcriptOn) return;
@@ -657,12 +663,10 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     };
   }, [thinkingMsg]);
 
-  // ✅ compute inline (no "unnecessary dep" warnings)
   const thinkingSeconds =
     thinkingMsg?.startedAt != null
       ? Math.max(0, Math.floor((Date.now() - thinkingMsg.startedAt) / 1000))
       : 0;
-  // keep tick referenced so rerender happens each sec
   void tick;
 
   const headerStatus = thinkingMsg ? `Thinking… ${thinkingSeconds}s` : "Ready";
@@ -776,6 +780,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     const text = textRaw.trim();
     if (!text) return;
 
+    // workspace exec strip only in workspace
     if (isWorkspace) {
       setLastExecutedText(text);
       setLastExecutedAt(Date.now());
@@ -884,10 +889,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
       const outputs = data.outputs ?? data.data?.outputs;
 
-      // ✅ Charts: prefer outputs.chart_json; fallback to embedded "chart_json" in answer payload
+      // Charts: prefer outputs.chart_json; fallback to embedded "chart_json" in answer payload
       const primaryChartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
       const answerText = extractAnswer(data) || "No answer returned.";
-      const fallbackChartJsonRaw = primaryChartJsonRaw ? "" : extractChartJsonRawFromAnswer(answerText);
+      const fallbackChartJsonRaw = primaryChartJsonRaw
+        ? ""
+        : extractChartJsonRawFromAnswer(answerText);
       const chartJsonRaw = primaryChartJsonRaw || fallbackChartJsonRaw;
 
       setInspectorChartJsonRaw(chartJsonRaw);
@@ -911,7 +918,10 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       replaceLastThinkingWith("Error occurred.");
     } finally {
       setSending(false);
-      if (mobileWorkspaceCollapse) setMobileExpanded(false);
+
+      // ✅ collapse sheet after submit (NOW both modes on mobile)
+      if (mobileComposerCollapse) setMobileExpanded(false);
+
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }
@@ -920,7 +930,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     void sendText(input, { kind: "user_send" });
   }
 
-  // ✅ no unused param, keeps signature compatible
   useEffect(() => {
     if (!setReSummarizeFn) return;
     setReSummarizeFn(async () => undefined);
@@ -930,6 +939,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     autoGrow(inputRef.current);
   }, [input]);
 
+  // Jump-to-latest positioning
   useEffect(() => {
     if (!transcriptOn) return;
 
@@ -1036,8 +1046,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
                 // =========================
                 // ✅ HR structured render
-                // - Classic: WOW conversational (no card stack)
-                // - Workspace: keep existing card view (operational / audit-friendly)
+                // - Classic: WOW conversational
+                // - Workspace: keep HrReportView
                 // =========================
                 const shouldTryHrStructured =
                   appKey === "hr" && !isUser && !m.isThinking && !m.isWelcome;
@@ -1047,7 +1057,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                   const prevPrompt = prevUserById[m.id] ?? "";
 
                   if (uiVariant === "classic") {
-                    // ✅ WOW: conversational HR (single bubble style, progressive disclosure)
                     return (
                       <div
                         key={m.id}
@@ -1064,7 +1073,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                     );
                   }
 
-                  // ✅ Backward compatible: HR cards still available in workspace transcript
                   return (
                     <div
                       key={m.id}
@@ -1088,14 +1096,21 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
                 // ✅ Asset Agent: render parsed JSON card (classic conversational)
                 const shouldTryAssetCard =
-                  appKey === "asset" && uiVariant === "classic" && !isUser && !m.isThinking && !m.isWelcome;
+                  appKey === "asset" &&
+                  uiVariant === "classic" &&
+                  !isUser &&
+                  !m.isThinking &&
+                  !m.isWelcome;
+
                 const assetPayload = shouldTryAssetCard ? tryParseAssetDemoPayload(m.content) : null;
 
                 if (assetPayload) {
                   const title = assetPayload.title ?? "Asset Insight";
                   const summary = assetPayload.summary ?? "";
                   const score =
-                    typeof assetPayload.tcgi_score === "number" ? Math.round(assetPayload.tcgi_score) : null;
+                    typeof assetPayload.tcgi_score === "number"
+                      ? Math.round(assetPayload.tcgi_score)
+                      : null;
                   const label = assetPayload.confidence_label ?? "Confidence";
 
                   return (
@@ -1155,7 +1170,9 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
                         {assetPayload.recommendations?.length ? (
                           <div className="mt-3">
-                            <div className="text-xs font-semibold opacity-80 mb-1">Recommended actions</div>
+                            <div className="text-xs font-semibold opacity-80 mb-1">
+                              Recommended actions
+                            </div>
                             <ul className="text-xs list-disc pl-5 space-y-1 opacity-90">
                               {assetPayload.recommendations.map((r) => (
                                 <li key={r}>{r}</li>
@@ -1177,7 +1194,10 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                 return (
                   <div
                     key={m.id}
-                    className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(" ")}
+                    className={[
+                      isUser ? "text-right" : "text-left",
+                      grouped ? "mt-1" : "mt-4",
+                    ].join(" ")}
                   >
                     <div className="inline-block max-w-[92vw] md:max-w-[720px]">
                       <div
@@ -1246,69 +1266,72 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         </>
       ) : null}
 
-<UnifiedComposer
-  ref={composerRef}
-  mobileWorkspaceCollapse={mobileWorkspaceCollapse}
-  mobileExpanded={mobileExpanded}
-  setMobileExpanded={setMobileExpanded}
-  showExecStrip={showExecStrip}
-  execSeconds={execSeconds}
-  lastExecutedText={lastExecutedText}
-  headerStatus={headerStatus}
-  pinnedTask={pinnedTask}
-  sharedTaskLog={sharedTaskLog}
-  onRunTask={(text: string, kind?: "quick_prompt" | "user_send") =>
-    void sendText(text, { kind: kind ?? "user_send", forceFocus: true })
-  }
-  onPinTask={pinTask}
-  onUnpinTask={unpinTask}
-  quickPrompts={quickPrompts}
-  onRunQuickPrompt={(text: string) => void sendText(text, { kind: "quick_prompt", forceFocus: true })}
-  inputRef={inputRef}
-  value={input}
-  onChangeValue={(v: string) => {
-    setInput(v);
-    setRecallIdx(-1);
-  }}
-  onFocusInput={() => {
-    if (mobileWorkspaceCollapse) setMobileExpanded(true);
-    requestAnimationFrame(() => inputRef.current?.focus());
-  }}
-  onInputAutoGrow={(el: HTMLTextAreaElement) => autoGrow(el)}
-  onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "ArrowUp") {
-      const el = e.currentTarget;
-      const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
-      const emptyOrSingleLine = !el.value.includes("\n");
-      if (atStart && emptyOrSingleLine && recallList.length > 0) {
-        e.preventDefault();
-        setRecallIdx((prevIdx) => {
-          const nextIdx = Math.min(prevIdx + 1, recallList.length - 1);
-          const recalled = recallList[nextIdx] ?? "";
-          setInput(recalled);
-          requestAnimationFrame(() => {
-            autoGrow(inputRef.current);
-            inputRef.current?.setSelectionRange(0, 0);
-          });
-          return nextIdx;
-        });
-        return;
-      }
-    }
+      {/* ✅ Unified Composer (always) */}
+      <UnifiedComposer
+        ref={composerRef}
+        mobileWorkspaceCollapse={mobileComposerCollapse} // ✅ now both modes collapse on mobile
+        mobileExpanded={mobileExpanded}
+        setMobileExpanded={setMobileExpanded}
+        showExecStrip={showExecStrip}
+        execSeconds={execSeconds}
+        lastExecutedText={lastExecutedText}
+        headerStatus={headerStatus}
+        pinnedTask={pinnedTask}
+        sharedTaskLog={sharedTaskLog}
+        onRunTask={(text: string, kind?: "quick_prompt" | "user_send") =>
+          void sendText(text, { kind: kind ?? "user_send", forceFocus: true })
+        }
+        onPinTask={pinTask}
+        onUnpinTask={unpinTask}
+        quickPrompts={quickPrompts}
+        onRunQuickPrompt={(text: string) =>
+          void sendText(text, { kind: "quick_prompt", forceFocus: true })
+        }
+        inputRef={inputRef}
+        value={input}
+        onChangeValue={(v: string) => {
+          setInput(v);
+          setRecallIdx(-1);
+        }}
+        onFocusInput={() => {
+          if (mobileComposerCollapse) setMobileExpanded(true);
+          requestAnimationFrame(() => inputRef.current?.focus());
+        }}
+        onInputAutoGrow={(el: HTMLTextAreaElement) => autoGrow(el)}
+        onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+          if (e.key === "ArrowUp") {
+            const el = e.currentTarget;
+            const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
+            const emptyOrSingleLine = !el.value.includes("\n");
+            if (atStart && emptyOrSingleLine && recallList.length > 0) {
+              e.preventDefault();
+              setRecallIdx((prevIdx) => {
+                const nextIdx = Math.min(prevIdx + 1, recallList.length - 1);
+                const recalled = recallList[nextIdx] ?? "";
+                setInput(recalled);
+                requestAnimationFrame(() => {
+                  autoGrow(inputRef.current);
+                  inputRef.current?.setSelectionRange(0, 0);
+                });
+                return nextIdx;
+              });
+              return;
+            }
+          }
 
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void sendText(input, { kind: "user_send" });
-    }
-  }}
-  placeholder={"Execute task…"}
-  sending={sending}
-  onSend={send}
-  showHelper={true}
-  helperText={"Enter to send • Shift+Enter newline • ↑ recalls last task"}
-  showPinnedAndShared={isWorkspace}
-  showQuickPrompts={true}
-/>
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            void sendText(input, { kind: "user_send" });
+          }
+        }}
+        placeholder={"Execute task…"}
+        sending={sending}
+        onSend={send}
+        showHelper={true}
+        helperText={"Enter to send • Shift+Enter newline • ↑ recalls last task"}
+        showPinnedAndShared={isWorkspace}
+        showQuickPrompts={true}
+      />
 
       <style jsx global>{`
         @keyframes axFadeIn {
