@@ -100,45 +100,8 @@ function defaultAppKey(): AppKey {
   return "tracey" as AppKey;
 }
 
-function readLast(): { prompt: string; answer: string } {
-  const raw = safeRead(STORAGE_LAST);
-  if (!raw) return { prompt: "", answer: "" };
-  try {
-    const j = JSON.parse(raw) as { prompt?: unknown; answer?: unknown };
-    return {
-      prompt: typeof j.prompt === "string" ? j.prompt : "",
-      answer: typeof j.answer === "string" ? j.answer : "",
-    };
-  } catch {
-    return { prompt: "", answer: "" };
-  }
-}
-
-function readTasks(): SessionTask[] {
-  const raw = safeRead(STORAGE_TASKS);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return (parsed as SessionTask[]).filter(
-      (t) =>
-        t &&
-        typeof t.id === "string" &&
-        typeof t.ts === "number" &&
-        typeof t.appKey === "string" &&
-        typeof t.kind === "string" &&
-        typeof t.prompt === "string" &&
-        typeof t.status === "string"
-    );
-  } catch {
-    return [];
-  }
-}
-
 /* =========================================================
    EXTERNAL STORE (useSyncExternalStore)
-   - No useEffect
-   - ✅ Supports bootstrap to prevent hydration flip
    ========================================================= */
 
 type Listener = () => void;
@@ -175,7 +138,6 @@ function createLocalStorageStore<T>(
   };
 
   const getSnapshot = () => {
-    // ✅ Bootstrap once on the client so URL/initialMode wins and we never flip
     if (!bootstrapped && bootstrap !== undefined) {
       bootstrapped = true;
       safeWrite(key, serialize(bootstrap));
@@ -204,13 +166,12 @@ export function PortalSessionProvider({
   initialAppKey,
 }: {
   children: React.ReactNode;
-  initialMode?: Mode; // ✅ pass from server-derived initialVariant
+  initialMode?: Mode;
   initialAppKey?: AppKey;
 }) {
   const serverMode = initialMode ?? defaultMode();
   const serverApp = initialAppKey ?? defaultAppKey();
 
-  // Create stores per-provider so bootstrap can differ per request
   const modeStore = useMemo(
     () =>
       createLocalStorageStore<Mode>(
@@ -247,7 +208,6 @@ export function PortalSessionProvider({
     appStore.getServerSnapshot
   );
 
-  // Non-critical states can remain local
   const [draft, setDraft] = useState<string>("");
   const [chat, setChat] = useState<unknown[]>([]);
 
@@ -300,14 +260,6 @@ export function PortalSessionProvider({
 
   const hydrateChatFromLastExecution = useCallback(() => {
     // stable no-op
-  }, []);
-
-  const loadPersistedExtras = useCallback(() => {
-    const last = readLast();
-    const t = readTasks();
-    setLastPrompt(last.prompt);
-    setLastAnswer(last.answer);
-    setTasks(t);
   }, []);
 
   const value = useMemo<SessionState>(
