@@ -4,7 +4,8 @@
    ✅ FIX: unused vars (recallIdx, _next)
    ✅ FIX: keep ticker re-render WITHOUT fake deps (compute seconds inline)
    ✅ FIX (Operational): extract structured outputs (output_json / structured_output / object outputs)
-   ✅ Backward compatible: classic unchanged, HR card still works, workspace unchanged
+   ✅ Upgrade (HR Conversational): render WOW chat view (NOT a series of cards)
+   ✅ Backward compatible: classic unchanged for other apps, HR cards still work in workspace
    ====================================================================== */
 
 "use client";
@@ -33,6 +34,7 @@ import UnifiedComposer from "./UnifiedComposer";
 
 import { tryParseHrReport } from "@/components/hr/adapters/tryParseHrReport";
 import HrReportView from "@/components/hr/HrReportView";
+import HrChatStructuredView from "@/components/hr/HrChatStructuredView";
 
 import { hydrateAssetAgentReportForDemo } from "@/components/tracey/adapters/hydrateAssetAgentReportForDemo";
 
@@ -1032,13 +1034,37 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                     ? "animate-[axFadeIn_220ms_ease-out]"
                     : "";
 
-                // HR card (classic only)
-                const shouldTryHrCard =
-                  appKey === "hr" && uiVariant === "classic" && !isUser && !m.isThinking && !m.isWelcome;
-                const hrReport = shouldTryHrCard ? tryParseHrReport(m.content) : null;
+                // =========================
+                // ✅ HR structured render
+                // - Classic: WOW conversational (no card stack)
+                // - Workspace: keep existing card view (operational / audit-friendly)
+                // =========================
+                const shouldTryHrStructured =
+                  appKey === "hr" && !isUser && !m.isThinking && !m.isWelcome;
+                const hrReport = shouldTryHrStructured ? tryParseHrReport(m.content) : null;
 
                 if (hrReport) {
                   const prevPrompt = prevUserById[m.id] ?? "";
+
+                  if (uiVariant === "classic") {
+                    // ✅ WOW: conversational HR (single bubble style, progressive disclosure)
+                    return (
+                      <div
+                        key={m.id}
+                        className={[grouped ? "mt-2" : "mt-4"].join(" ")}
+                        style={{ color: "var(--ax-text)" }}
+                      >
+                        <div className={fadeIn}>
+                          <HrChatStructuredView report={hrReport} />
+                        </div>
+                        <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                          {m.ts}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // ✅ Backward compatible: HR cards still available in workspace transcript
                   return (
                     <div
                       key={m.id}
@@ -1220,69 +1246,69 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         </>
       ) : null}
 
-      <UnifiedComposer
-        ref={composerRef}
-        mobileWorkspaceCollapse={mobileWorkspaceCollapse}
-        mobileExpanded={mobileExpanded}
-        setMobileExpanded={setMobileExpanded}
-        showExecStrip={showExecStrip}
-        execSeconds={execSeconds}
-        lastExecutedText={lastExecutedText}
-        headerStatus={headerStatus}
-        pinnedTask={pinnedTask}
-        sharedTaskLog={sharedTaskLog}
-        onRunTask={(text: string, kind?: "quick_prompt" | "user_send") =>
-          void sendText(text, { kind: kind ?? "user_send", forceFocus: true })
-        }
-        onPinTask={pinTask}
-        onUnpinTask={unpinTask}
-        quickPrompts={quickPrompts}
-        onRunQuickPrompt={(text: string) => void sendText(text, { kind: "quick_prompt", forceFocus: true })}
-        inputRef={inputRef}
-        value={input}
-        onChangeValue={(v: string) => {
-          setInput(v);
-          setRecallIdx(-1);
-        }}
-        onFocusInput={() => {
-          if (mobileWorkspaceCollapse) setMobileExpanded(true);
-          requestAnimationFrame(() => inputRef.current?.focus());
-        }}
-        onInputAutoGrow={(el: HTMLTextAreaElement) => autoGrow(el)}
-        onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-          if (e.key === "ArrowUp") {
-            const el = e.currentTarget;
-            const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
-            const emptyOrSingleLine = !el.value.includes("\n");
-            if (atStart && emptyOrSingleLine && recallList.length > 0) {
-              e.preventDefault();
-              setRecallIdx((prevIdx) => {
-                const nextIdx = Math.min(prevIdx + 1, recallList.length - 1);
-                const recalled = recallList[nextIdx] ?? "";
-                setInput(recalled);
-                requestAnimationFrame(() => {
-                  autoGrow(inputRef.current);
-                  inputRef.current?.setSelectionRange(0, 0);
-                });
-                return nextIdx;
-              });
-              return;
-            }
-          }
+<UnifiedComposer
+  ref={composerRef}
+  mobileWorkspaceCollapse={mobileWorkspaceCollapse}
+  mobileExpanded={mobileExpanded}
+  setMobileExpanded={setMobileExpanded}
+  showExecStrip={showExecStrip}
+  execSeconds={execSeconds}
+  lastExecutedText={lastExecutedText}
+  headerStatus={headerStatus}
+  pinnedTask={pinnedTask}
+  sharedTaskLog={sharedTaskLog}
+  onRunTask={(text: string, kind?: "quick_prompt" | "user_send") =>
+    void sendText(text, { kind: kind ?? "user_send", forceFocus: true })
+  }
+  onPinTask={pinTask}
+  onUnpinTask={unpinTask}
+  quickPrompts={quickPrompts}
+  onRunQuickPrompt={(text: string) => void sendText(text, { kind: "quick_prompt", forceFocus: true })}
+  inputRef={inputRef}
+  value={input}
+  onChangeValue={(v: string) => {
+    setInput(v);
+    setRecallIdx(-1);
+  }}
+  onFocusInput={() => {
+    if (mobileWorkspaceCollapse) setMobileExpanded(true);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }}
+  onInputAutoGrow={(el: HTMLTextAreaElement) => autoGrow(el)}
+  onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "ArrowUp") {
+      const el = e.currentTarget;
+      const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
+      const emptyOrSingleLine = !el.value.includes("\n");
+      if (atStart && emptyOrSingleLine && recallList.length > 0) {
+        e.preventDefault();
+        setRecallIdx((prevIdx) => {
+          const nextIdx = Math.min(prevIdx + 1, recallList.length - 1);
+          const recalled = recallList[nextIdx] ?? "";
+          setInput(recalled);
+          requestAnimationFrame(() => {
+            autoGrow(inputRef.current);
+            inputRef.current?.setSelectionRange(0, 0);
+          });
+          return nextIdx;
+        });
+        return;
+      }
+    }
 
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            void sendText(input, { kind: "user_send" });
-          }
-        }}
-        placeholder={"Execute task…"}
-        sending={sending}
-        onSend={send}
-        showHelper={true}
-        helperText={"Enter to send • Shift+Enter newline • ↑ recalls last task"}
-        showPinnedAndShared={isWorkspace}
-        showQuickPrompts={true}
-      />
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void sendText(input, { kind: "user_send" });
+    }
+  }}
+  placeholder={"Execute task…"}
+  sending={sending}
+  onSend={send}
+  showHelper={true}
+  helperText={"Enter to send • Shift+Enter newline • ↑ recalls last task"}
+  showPinnedAndShared={isWorkspace}
+  showQuickPrompts={true}
+/>
 
       <style jsx global>{`
         @keyframes axFadeIn {
