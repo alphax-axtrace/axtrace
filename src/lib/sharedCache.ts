@@ -45,12 +45,12 @@ const CACHE_ENABLED = (process.env.AX_CACHE_ENABLED || "0") === "1";
 const CACHE_DEBUG = (process.env.AX_CACHE_DEBUG || "0") === "1";
 const TABLE_NAME = (process.env.AX_CACHE_TABLE || "").trim();
 const TTL_SECONDS = Number(process.env.AX_CACHE_TTL_SECONDS || "604800"); // default 7 days
-const AWS_REGION = (process.env.AWS_REGION || "").trim();
+const AX_AWS_REGION = (process.env.AX_AWS_REGION || "").trim();
 
 const ddbDoc: DynamoDBDocumentClient | null =
   CACHE_ENABLED && TABLE_NAME
     ? DynamoDBDocumentClient.from(
-        new DynamoDBClient(AWS_REGION ? { region: AWS_REGION } : {})
+        new DynamoDBClient(AX_AWS_REGION ? { region: AX_AWS_REGION } : {})
       )
     : null;
 
@@ -64,7 +64,7 @@ function bootLogOnce() {
   console.log("[cache/lib] boot", {
     enabled: CACHE_ENABLED,
     table: TABLE_NAME || "(empty)",
-    region: AWS_REGION || "(sdk default)",
+    region: AX_AWS_REGION || "(sdk default)",
     ttlSeconds: TTL_SECONDS,
     ddbReady: Boolean(ddbDoc),
   });
