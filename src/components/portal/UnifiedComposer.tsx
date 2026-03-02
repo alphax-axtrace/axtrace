@@ -1,6 +1,17 @@
+/* ======================================================================
+   src/components/portal/UnifiedComposer.tsx
+
+   Changelog (2026-02-27 16:40 +08:00)
+   - ✅ No `any` (ESLint clean)
+   - ✅ Backward compatible props + behaviors
+   - ✅ Mobile: sheet expand/collapse + backdrop
+   - ✅ Safe: dedupe shared tasks without O(n^2) blowups for long lists
+   - ✅ Keeps UI identical (only internal safety + typing hardening)
+   ====================================================================== */
+
 "use client";
 
-import React, { forwardRef } from "react";
+import React, { forwardRef, useMemo } from "react";
 
 export type UnifiedComposerTaskItem = {
   text: string;
@@ -90,13 +101,21 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
   },
   ref
 ) {
-  const sharedTasksText: string[] = [];
-  for (const item of sharedTaskLog ?? []) {
-    const t = String(item?.text ?? "").trim();
-    if (t && !sharedTasksText.includes(t)) sharedTasksText.push(t);
-  }
+  const sharedTasksText = useMemo(() => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const item of sharedTaskLog ?? []) {
+      const t = String(item?.text ?? "").trim();
+      if (!t) continue;
+      if (seen.has(t)) continue;
+      seen.add(t);
+      out.push(t);
+    }
+    return out;
+  }, [sharedTaskLog]);
 
   const showBackdrop = mobileWorkspaceCollapse && mobileExpanded;
+  const showBody = !mobileWorkspaceCollapse || mobileExpanded;
 
   return (
     <>
@@ -146,7 +165,7 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
         ) : null}
 
         {/* Execution Strip */}
-        {showExecStrip && (!mobileWorkspaceCollapse || mobileExpanded) ? (
+        {showExecStrip && showBody ? (
           <div className="mx-auto mb-2 w-full max-w-3xl">
             <div
               className="rounded-2xl border px-3 py-2"
@@ -157,13 +176,13 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
               }}
             >
               <div className="flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <div className="text-xs font-semibold">Executing… {execSeconds}s</div>
                   <div className="text-[11px] mt-0.5 truncate" style={{ color: "var(--ax-muted)" }}>
                     {lastExecutedText ? `Running: ${lastExecutedText}` : "Running selected prompt…"}
                   </div>
                 </div>
-                <div className="text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                <div className="text-[11px] shrink-0" style={{ color: "var(--ax-muted)" }}>
                   {headerStatus}
                 </div>
               </div>
@@ -172,9 +191,7 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
         ) : null}
 
         {/* Pinned + Shared */}
-        {showPinnedAndShared &&
-        (pinnedTask || sharedTasksText.length > 0) &&
-        (!mobileWorkspaceCollapse || mobileExpanded) ? (
+        {showPinnedAndShared && (pinnedTask || sharedTasksText.length > 0) && showBody ? (
           <div className="mx-auto mb-2 w-full max-w-3xl">
             <div className="flex flex-wrap gap-2">
               {/* Pinned */}
@@ -213,7 +230,7 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
               ) : null}
 
               {/* Shared (re-run + pin) */}
-              {sharedTaskLog?.slice(0, 3).map((item, idx) => {
+              {(sharedTaskLog ?? []).slice(0, 3).map((item, idx) => {
                 const t = String(item?.text ?? "").trim();
                 if (!t) return null;
 
@@ -261,7 +278,7 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
         ) : null}
 
         {/* Quick Prompts */}
-        {showQuickPrompts && quickPrompts.length > 0 && (!mobileWorkspaceCollapse || mobileExpanded) ? (
+        {showQuickPrompts && quickPrompts.length > 0 && showBody ? (
           <div className="mx-auto mb-2 w-full max-w-3xl flex flex-wrap gap-2">
             {quickPrompts.map((p) => (
               <button
@@ -305,24 +322,22 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
             inputMode="text"
             enterKeyHint="send"
           />
+
           <button
+            type="button"
             onClick={onSend}
             disabled={sending || !value.trim()}
             className="h-11 rounded-md px-4 text-sm text-white disabled:opacity-50"
             style={{ background: "var(--ax-accent)" }}
-            type="button"
           >
             Send
           </button>
         </div>
 
         {/* Helper */}
-        {!mobileWorkspaceCollapse || mobileExpanded ? (
+        {showBody ? (
           showHelper ? (
-            <div
-              className="mx-auto mt-2 w-full max-w-3xl text-xs"
-              style={{ color: "var(--ax-muted)" }}
-            >
+            <div className="mx-auto mt-2 w-full max-w-3xl text-xs" style={{ color: "var(--ax-muted)" }}>
               {helperText}
             </div>
           ) : null

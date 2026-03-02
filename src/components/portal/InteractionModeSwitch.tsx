@@ -1,19 +1,25 @@
 /* =========================================================
    src/components/portal/InteractionModeSwitch.tsx
-   ✅ Fix: remove flicker by deterministic initial state (URL -> LS -> default)
-   ✅ Fix: no mount-time router.replace (no double navigation)
-   ✅ Keeps URL + ui param in sync on user action
+   ✅ Fix: SSR hydration-safe (server snapshot)
+   ✅ Fix: NO useEffect, no setState in effect (avoids cascading warning)
+   ✅ URL override supported (?mode=operational|conversational)
+   ✅ Persists to localStorage
+   ✅ Keeps legacy ?ui= in sync on user action
    ========================================================= */
 
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronsUpDown } from "lucide-react";
 
 export type InteractionMode = "conversational" | "operational";
 
 const LS_KEY = "ax_mode";
+
+/* =========================================================
+   Query helpers
+   ========================================================= */
 
 function getModeFromQuery(sp: URLSearchParams): InteractionMode | null {
   const m = (sp.get("mode") || "").toLowerCase();
@@ -31,13 +37,72 @@ function setQueryMode(sp: URLSearchParams, mode: InteractionMode) {
   return next;
 }
 
-function readSavedMode(): InteractionMode | null {
+/* =========================================================
+   localStorage store (hydration-safe via getServerSnapshot)
+   ========================================================= */
+
+type Listener = () => void;
+
+function safeRead(key: string): string | null {
   try {
-    const saved = (localStorage.getItem(LS_KEY) || "").toLowerCase();
-    if (saved === "operational" || saved === "conversational") return saved;
-  } catch {}
-  return null;
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
 }
+
+function safeWrite(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {}
+}
+
+function parseSavedMode(raw: string | null): InteractionMode {
+  const v = (raw || "").toLowerCase();
+  if (v === "operational" || v === "conversational") return v;
+  return "operational";
+}
+
+const modeStore = (() => {
+  const listeners = new Set<Listener>();
+
+  const emit = () => {
+    for (const l of listeners) l();
+  };
+
+  const subscribe = (listener: Listener) => {
+    listeners.add(listener);
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.storageArea !== window.localStorage) return;
+      if (e.key !== LS_KEY) return;
+      emit();
+    };
+
+    window.addEventListener("storage", onStorage);
+
+    return () => {
+      listeners.delete(listener);
+      window.removeEventListener("storage", onStorage);
+    };
+  };
+
+  const getSnapshot = () => parseSavedMode(safeRead(LS_KEY));
+
+  // ✅ Critical: server + hydration uses same stable default
+  const getServerSnapshot = () => "operational" as InteractionMode;
+
+  const set = (m: InteractionMode) => {
+    safeWrite(LS_KEY, m);
+    emit(); // same-tab update
+  };
+
+  return { subscribe, getSnapshot, getServerSnapshot, set };
+})();
+
+/* =========================================================
+   Component
+   ========================================================= */
 
 export default function InteractionModeSwitch({
   className,
@@ -50,46 +115,40 @@ export default function InteractionModeSwitch({
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const modeFromUrl = useMemo(() => {
-    if (!searchParams) return null;
-    return getModeFromQuery(new URLSearchParams(searchParams.toString()));
+  const urlMode = useMemo(() => {
+    const sp = new URLSearchParams(searchParams?.toString() || "");
+    return getModeFromQuery(sp);
   }, [searchParams]);
 
-  // ✅ Deterministic initial mode BEFORE first paint:
-  // URL -> localStorage -> default
-  const [mode, setMode] = useState<InteractionMode>(() => {
-    if (typeof window === "undefined") return "operational";
-    return modeFromUrl ?? readSavedMode() ?? "operational";
-  });
+  // ✅ Persisted mode is hydration-safe (no SSR mismatch)
+  const savedMode = useSyncExternalStore(
+    modeStore.subscribe,
+    modeStore.getSnapshot,
+    modeStore.getServerSnapshot
+  );
+
+  // ✅ URL overrides saved mode (shareable investor links)
+  const mode: InteractionMode = urlMode ?? savedMode;
 
   const [open, setOpen] = useState(false);
 
-  // ✅ Keep local state in sync if URL changes (e.g. back/forward, shared link)
-  useEffect(() => {
-    if (!modeFromUrl) return;
-    if (modeFromUrl === mode) return;
-    setMode(modeFromUrl);
-    try {
-      localStorage.setItem(LS_KEY, modeFromUrl);
-    } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modeFromUrl]);
+  const applyMode = useCallback(
+    (nextMode: InteractionMode) => {
+      setOpen(false);
 
-  const applyMode = (nextMode: InteractionMode) => {
-    setMode(nextMode);
-    setOpen(false);
+      // persist
+      modeStore.set(nextMode);
 
-    try {
-      localStorage.setItem(LS_KEY, nextMode);
-    } catch {}
+      // sync URL (mode + ui)
+      const next = setQueryMode(
+        new URLSearchParams(searchParams?.toString() || ""),
+        nextMode
+      );
 
-    const next = setQueryMode(
-      new URLSearchParams(searchParams?.toString() || ""),
-      nextMode
-    );
-
-    router.push(`${pathname}?${next.toString()}`);
-  };
+      router.push(`${pathname}?${next.toString()}`);
+    },
+    [router, pathname, searchParams]
+  );
 
   const label = mode === "operational" ? "Operational" : "Conversational";
 

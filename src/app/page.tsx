@@ -3,15 +3,15 @@
    --------------------------------------------------------------
    ✅ Next.js 16 FIX: searchParams can be a Promise → always await
    ✅ SSR safe
-   ✅ No hydration mismatch
+   ✅ No hydration mismatch (mode is SSR-derived)
    ✅ Wrap CSR-bailout hooks (useSearchParams) with Suspense
    ✅ Supports legacy ?ui=
    ✅ Supports investor ?mode=
-   ✅ Default = workspace (Investor demo ready)
+   ✅ Default = operational (workspace)
    ====================================================================== */
 
 import { Suspense } from "react";
-import PortalRoot, { type UiVariant } from "@/components/portal/PortalRoot";
+import PortalRoot from "@/components/portal/PortalRoot";
 
 /* =========================================================
    Types
@@ -24,24 +24,25 @@ type Params = {
 
 type MaybePromise<T> = T | Promise<T>;
 
+export type InitialMode = "operational" | "conversation";
+
 /* =========================================================
-   Variant Resolver
+   Mode Resolver
    ========================================================= */
 
-function toVariant(p?: Params): UiVariant {
+function toInitialMode(p?: Params): InitialMode {
   const mode = (p?.mode || "").toLowerCase();
 
-  // Investor param takes priority
-  if (mode === "operational") return "workspace";
-  if (mode === "conversational") return "classic";
+  if (mode === "operational") return "operational";
+  if (mode === "conversational" || mode === "conversation")
+    return "conversation";
 
+  // Legacy: ui=classic implies conversational
   const ui = (p?.ui || "").toLowerCase();
+  if (ui === "classic") return "conversation";
 
-  // Legacy support
-  if (ui === "workspace") return "workspace";
-  if (ui === "classic") return "classic";
-
-  return "workspace";
+  // Default (Investor demo safe)
+  return "operational";
 }
 
 /* =========================================================
@@ -53,14 +54,13 @@ export default async function Page({
 }: {
   searchParams: MaybePromise<Params>;
 }) {
-  // ✅ Always unwrap (works for both Promise and non-Promise)
   const params = await searchParams;
 
-  const initialVariant: UiVariant = toVariant(params);
+  const initialMode: InitialMode = toInitialMode(params);
 
   return (
     <Suspense fallback={<div className="h-[100dvh] w-full" />}>
-      <PortalRoot initialVariant={initialVariant} />
+      <PortalRoot initialMode={initialMode} />
     </Suspense>
   );
 }

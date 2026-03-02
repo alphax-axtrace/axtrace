@@ -1,33 +1,46 @@
 // src/app/api/run/route.ts
+/* ======================================================================
+   CHANGELOG (local timestamp: 2026-02-27 17:10 +08:00)
+   - Added PROOF LOGS for HR cache pilot:
+     • [cache] decision
+     • [cache] HIT
+     • [cache] STORED
+     • [cache] BYPASS
+   - Logs are minimal and safe (no payload/raw dump)
+   - Strict types, no any
+   - Backward compatible
+
+   CHANGELOG (local timestamp: 2026-03-02 08:xx +08:00)
+   - ✅ CachePut now returns boolean (true=ddb wrote, false=skipped/failed)
+   - ✅ [cache] STORED only logs when cachePut() returns true
+   - ✅ Added [cache] STORE_FAILED log for visibility (no false positives)
+   - ✅ Response cache.stored reflects actual write success
+   - Backward compatible: request/response schema unchanged
+   ====================================================================== */
+
 import { NextResponse } from "next/server";
 import { getAppDef, type AppKey } from "@/components/portal/apps";
 
-// ✅ HR-only cache (pilot)
-import { cacheGet, cachePut, type AudienceMode as CacheAudienceMode } from "@/lib/sharedCache";
+import {
+  cacheGet,
+  cachePut,
+  type AudienceMode as CacheAudienceMode,
+  type CachedPayload,
+} from "@/lib/sharedCache";
 
-/**
- * IMPORTANT:
- * We define our own safe union here so we are not dependent
- * on overly-narrow types inside AppDef.
- */
 type DifyAppType = "chatbot" | "chatflow";
 
 type AudienceMode = "employee" | "hr";
+type Mode = "operational" | "conversational";
 
 type RunReqRaw = {
   appKey: string;
   message: string;
   conversationId?: string;
   userId?: string;
-
-  // ✅ optional (backward compatible)
   audience?: AudienceMode;
-
-  // ✅ optional (future quick prompts)
   promptId?: string;
-
-  // ✅ optional (future; else header x-ax-mode; else default operational)
-  mode?: "operational" | "conversational";
+  mode?: Mode;
 };
 
 type RunReq = {
@@ -36,9 +49,8 @@ type RunReq = {
   conversationId?: string;
   userId?: string;
   audience?: AudienceMode;
-
   promptId?: string;
-  mode?: "operational" | "conversational";
+  mode: Mode;
 };
 
 type WorkflowRunResponse = {
@@ -72,7 +84,7 @@ function asString(v: unknown): string {
 function extractWorkflowText(outputs?: Record<string, unknown>): string {
   if (!outputs) return "";
 
-  const candidates = [
+  const candidates: unknown[] = [
     outputs["text"],
     outputs["answer"],
     outputs["result"],
@@ -88,23 +100,23 @@ function extractWorkflowText(outputs?: Record<string, unknown>): string {
   return typeof firstString === "string" ? firstString : "";
 }
 
-function readMode(raw: RunReqRaw, req: Request): "operational" | "conversational" {
-  const m1 = (raw.mode || "").toLowerCase();
-  if (m1 === "operational" || m1 === "conversational") return m1;
+function toMode(s: unknown): Mode | null {
+  if (typeof s !== "string") return null;
+  const m = s.toLowerCase();
+  if (m === "operational" || m === "conversational") return m;
+  return null;
+}
 
-  const m2 = (req.headers.get("x-ax-mode") || "").toLowerCase();
-  if (m2 === "operational" || m2 === "conversational") return m2 as "operational" | "conversational";
+function readMode(raw: RunReqRaw, req: Request): Mode {
+  const m1 = toMode(raw.mode);
+  if (m1) return m1;
+
+  const m2 = toMode(req.headers.get("x-ax-mode"));
+  if (m2) return m2;
 
   return "operational";
 }
 
-/**
- * ✅ Pilot rule:
- * Cache only for HR, and only when it is safe (stateless) OR explicit quick prompt.
- * - HR only: appKey === "hr"
- * - Safe default: cache only if conversationId is empty
- * - If you later add promptId from Quick Prompts, promptId also qualifies for caching
- */
 function shouldUseHrCache(body: RunReq): boolean {
   const enabled = (process.env.AX_CACHE_ENABLED || "0") === "1";
   if (!enabled) return false;
@@ -117,13 +129,30 @@ function shouldUseHrCache(body: RunReq): boolean {
   return isQuickPrompt || isStateless;
 }
 
+function safeCacheAudience(a?: AudienceMode): CacheAudienceMode | undefined {
+  if (a === "employee" || a === "hr") return a;
+  return undefined;
+}
+
+type CacheMeta = {
+  hit: boolean;
+  stored: boolean;
+  agent: AppKey;
+  keyType?: "promptId" | "hash";
+};
+
+type ApiRunResponse = CachedPayload & {
+  cache?: CacheMeta;
+  error?: string;
+};
+
 export async function POST(req: Request) {
   try {
     const raw = (await req.json()) as RunReqRaw;
 
     if (!raw?.appKey || !isAppKey(raw.appKey)) {
       return NextResponse.json(
-        { answer: "", error: `Invalid appKey: ${raw?.appKey}` },
+        { answer: "", error: `Invalid appKey: ${raw?.appKey}` } satisfies ApiRunResponse,
         { status: 400 }
       );
     }
@@ -132,6 +161,7 @@ export async function POST(req: Request) {
       appKey: raw.appKey,
       message: String(raw.message ?? ""),
       conversationId: raw.conversationId ? String(raw.conversationId) : "",
+      // keep default userId (do not break existing behavior)
       userId: raw.userId ? String(raw.userId) : "axtrace-mvp-user",
       audience: isAudience(raw.audience) ? raw.audience : undefined,
       promptId:
@@ -143,60 +173,71 @@ export async function POST(req: Request) {
 
     const app = getAppDef(body.appKey);
 
-    console.log("[/api/run] app", {
-      key: app.key,
+    console.log("[/api/run]", {
+      appKey: app.key,
       type: app.type,
-      envKey: app.envKey,
-      audience: body.audience,
       mode: body.mode,
-      promptId: body.promptId,
       conversationId: body.conversationId ? "(present)" : "(empty)",
+      promptId: body.promptId ? "(present)" : "(empty)",
     });
 
     const DIFY_BASE_URL = process.env.DIFY_BASE_URL;
     const DIFY_API_KEY = process.env[app.envKey];
 
-    if (!DIFY_BASE_URL) {
+    if (!DIFY_BASE_URL || !DIFY_API_KEY) {
       return NextResponse.json(
-        { answer: "", error: "Missing DIFY_BASE_URL" },
+        { answer: "", error: "Missing Dify configuration" } satisfies ApiRunResponse,
         { status: 500 }
       );
     }
 
-    if (!DIFY_API_KEY) {
-      return NextResponse.json(
-        { answer: "", error: `Missing API key for ${app.key} (${app.envKey})` },
-        { status: 500 }
-      );
-    }
-
-    /**
-     * SAFELY coerce app.type to union
-     * This avoids TypeScript "no overlap" narrowing issues
-     */
     const appType = app.type as DifyAppType;
 
     // ===============================
-    // ✅ HR-ONLY: Cache GET (before Dify)
+    // ✅ HR CACHE DECISION LOG
     // ===============================
     const useHrCache = shouldUseHrCache(body);
 
     const tenantId = (process.env.AX_TENANT_ID || "demo").trim() || "demo";
-    const policyVersion = (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
+    const policyVersion =
+      (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
 
+    console.log("[cache] decision", {
+      enabled: (process.env.AX_CACHE_ENABLED || "0") === "1",
+      appKey: body.appKey,
+      useHrCache,
+      isStateless: !body.conversationId,
+      hasPromptId: Boolean(body.promptId),
+      tenantId,
+      policyVersion,
+    });
+
+    if (!useHrCache) {
+      console.log("[cache] BYPASS", { reason: "not eligible" });
+    }
+
+    // ===============================
+    // ✅ CACHE GET
+    // ===============================
     if (useHrCache) {
       const cached = await cacheGet(
         {
           tenantId,
           appKey: body.appKey,
-          mode: body.mode || "operational",
-          audience: body.audience as CacheAudienceMode | undefined,
+          mode: body.mode,
+          audience: safeCacheAudience(body.audience),
           policyVersion,
         },
         { promptId: body.promptId, message: body.message }
       );
 
       if (cached?.answer) {
+        console.log("[cache] HIT", {
+          appKey: body.appKey,
+          keyType: body.promptId ? "promptId" : "hash",
+          answerChars: cached.answer.length,
+        });
+
         return NextResponse.json({
           ...cached,
           cache: {
@@ -205,12 +246,12 @@ export async function POST(req: Request) {
             agent: body.appKey,
             keyType: body.promptId ? "promptId" : "hash",
           },
-        });
+        } satisfies ApiRunResponse);
       }
     }
 
     // ===============================
-    // ✅ CHATFLOW (Workflow)
+    // ✅ CHATFLOW
     // ===============================
     if (appType === "chatflow") {
       const resp = await fetch(`${DIFY_BASE_URL}/workflows/run`, {
@@ -233,7 +274,7 @@ export async function POST(req: Request) {
       const outputs = json?.data?.outputs ?? {};
       const text = extractWorkflowText(outputs);
 
-      const payload = {
+      const payload: CachedPayload = {
         answer: text,
         conversationId: "",
         messageId: json?.data?.id || "",
@@ -241,28 +282,39 @@ export async function POST(req: Request) {
         raw: json,
       };
 
-      if (useHrCache) {
-        await cachePut(
+      let stored = false;
+
+      if (useHrCache && payload.answer.trim()) {
+        stored = await cachePut(
           {
             tenantId,
             appKey: body.appKey,
-            mode: body.mode || "operational",
-            audience: body.audience as CacheAudienceMode | undefined,
+            mode: body.mode,
+            audience: safeCacheAudience(body.audience),
             policyVersion,
           },
           { promptId: body.promptId, message: body.message },
           payload
         );
+
+        if (stored) {
+          console.log("[cache] STORED", {
+            appKey: body.appKey,
+            answerChars: payload.answer.length,
+          });
+        } else {
+          console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+        }
       }
 
       return NextResponse.json({
         ...payload,
         cache: {
           hit: false,
-          stored: useHrCache,
+          stored,
           agent: body.appKey,
         },
-      });
+      } satisfies ApiRunResponse);
     }
 
     // ===============================
@@ -285,7 +337,7 @@ export async function POST(req: Request) {
 
     const json = (await resp.json()) as ChatMessageResponse;
 
-    const payload = {
+    const payload: CachedPayload = {
       answer: json.answer || "",
       conversationId: json.conversation_id || "",
       messageId: json.message_id || "",
@@ -293,30 +345,48 @@ export async function POST(req: Request) {
       raw: json,
     };
 
-    if (useHrCache) {
-      await cachePut(
+    console.log("[dify] response", {
+      appKey: body.appKey,
+      answerChars: payload.answer.length,
+    });
+
+    let stored = false;
+
+    if (useHrCache && payload.answer.trim()) {
+      stored = await cachePut(
         {
           tenantId,
           appKey: body.appKey,
-          mode: body.mode || "operational",
-          audience: body.audience as CacheAudienceMode | undefined,
+          mode: body.mode,
+          audience: safeCacheAudience(body.audience),
           policyVersion,
         },
         { promptId: body.promptId, message: body.message },
         payload
       );
+
+      if (stored) {
+        console.log("[cache] STORED", {
+          appKey: body.appKey,
+          answerChars: payload.answer.length,
+        });
+      } else {
+        console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+      }
     }
-    //console.log("raw answer:", json.answer);
+
     return NextResponse.json({
       ...payload,
       cache: {
         hit: false,
-        stored: useHrCache,
+        stored,
         agent: body.appKey,
       },
-    });
+    } satisfies ApiRunResponse);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ answer: "", error: msg }, { status: 500 });
+    return NextResponse.json({ answer: "", error: msg } satisfies ApiRunResponse, {
+      status: 500,
+    });
   }
 }
