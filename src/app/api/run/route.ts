@@ -11,7 +11,7 @@
    - Backward compatible
 
    CHANGELOG (local timestamp: 2026-03-02 08:xx +08:00)
-   - ✅ CachePut now returns boolean (true=ddb wrote, false=skipped/failed)
+   - ✅ cachePut now returns boolean (true=ddb wrote, false=skipped/failed)
    - ✅ [cache] STORED only logs when cachePut() returns true
    - ✅ Added [cache] STORE_FAILED log for visibility (no false positives)
    - ✅ Response cache.stored reflects actual write success
@@ -19,17 +19,17 @@
 
    CHANGELOG (local timestamp: 2026-03-03 09:xx +08:00)
    - ✅ Mode standardisation: canonical mode is "conversation" | "operational"
-   - ✅ Accepts "conversational" as alias
-   - ✅ x-ax-mode header supports alias
-   - ✅ Cache keys use canonical mode only
+   - ✅ Backward compatible input: accepts "conversational" as alias of "conversation"
+   - ✅ Backward compatible header: x-ax-mode accepts "conversational" too
+   - ✅ Cache keys stabilised: cacheGet/cachePut always receive canonical mode
    - No any; strict types preserved
 
    CHANGELOG (local timestamp: 2026-03-03 14:xx +08:00)
-   - ✅ Added runtime diagnostics for Amplify Web Compute:
-     • [cache] AX_KEYS_PRESENT
-     • [cache] AX_PRESENT_FLAGS
-   - Helps verify env injection in SSR runtime
-   - Safe: no secrets logged
+   - ✅ Added ENV visibility logs for Amplify Compute runtime debugging:
+     • [cache] ENV_CHECK (existing)
+     • [cache] AX_KEYS_PRESENT (safe)
+     • [cache] AX_PRESENT_FLAGS (safe)
+   - Restored chatflow path (workflows/run) to avoid breaking chatflow apps
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -44,7 +44,11 @@ import {
 
 type DifyAppType = "chatbot" | "chatflow";
 type AudienceMode = "employee" | "hr";
+
+/** ✅ Canonical everywhere */
 type Mode = "operational" | "conversation";
+
+/** ✅ Inputs accepted (backward compatible) */
 type ModeInput = "operational" | "conversation" | "conversational";
 
 type RunReqRaw = {
@@ -71,7 +75,11 @@ type WorkflowRunResponse = {
   data?: {
     id?: string;
     outputs?: Record<string, unknown>;
+    status?: string;
+    error?: string;
   };
+  // allow extra fields without any
+  [k: string]: unknown;
 };
 
 type ChatMessageResponse = {
@@ -79,6 +87,7 @@ type ChatMessageResponse = {
   conversation_id?: string;
   message_id?: string;
   metadata?: unknown;
+  [k: string]: unknown;
 };
 
 function isAppKey(x: string): x is AppKey {
@@ -112,6 +121,10 @@ function extractWorkflowText(outputs?: Record<string, unknown>): string {
   return typeof firstString === "string" ? firstString : "";
 }
 
+/* =========================================================
+   ✅ Mode normalization (single canonical output)
+   ========================================================= */
+
 function toMode(s: unknown): Mode | null {
   if (typeof s !== "string") return null;
   const m = s.toLowerCase().trim();
@@ -123,26 +136,34 @@ function toMode(s: unknown): Mode | null {
 }
 
 function readMode(raw: RunReqRaw, req: Request): Mode {
-  return (
-    toMode(raw.mode) ||
-    toMode(req.headers.get("x-ax-mode")) ||
-    "operational"
-  );
+  const m1 = toMode(raw.mode);
+  if (m1) return m1;
+
+  const m2 = toMode(req.headers.get("x-ax-mode"));
+  if (m2) return m2;
+
+  return "operational";
 }
+
+/* =========================================================
+   Cache eligibility (HR pilot)
+   ========================================================= */
 
 function shouldUseHrCache(body: RunReq): boolean {
   const enabled = (process.env.AX_CACHE_ENABLED || "0") === "1";
   if (!enabled) return false;
+
   if (body.appKey !== "hr") return false;
 
   const isStateless = !body.conversationId;
-  const isQuickPrompt = !!(body.promptId && body.promptId.trim());
+  const isQuickPrompt = Boolean(body.promptId && body.promptId.trim());
 
   return isQuickPrompt || isStateless;
 }
 
 function safeCacheAudience(a?: AudienceMode): CacheAudienceMode | undefined {
-  return a === "employee" || a === "hr" ? a : undefined;
+  if (a === "employee" || a === "hr") return a;
+  return undefined;
 }
 
 type CacheMeta = {
@@ -163,7 +184,7 @@ export async function POST(req: Request) {
 
     if (!raw?.appKey || !isAppKey(raw.appKey)) {
       return NextResponse.json(
-        { answer: "", error: `Invalid appKey: ${raw?.appKey}` },
+        { answer: "", error: `Invalid appKey: ${raw?.appKey}` } satisfies ApiRunResponse,
         { status: 400 }
       );
     }
@@ -196,15 +217,16 @@ export async function POST(req: Request) {
 
     if (!DIFY_BASE_URL || !DIFY_API_KEY) {
       return NextResponse.json(
-        { answer: "", error: "Missing Dify configuration" },
+        { answer: "", error: "Missing Dify configuration" } satisfies ApiRunResponse,
         { status: 500 }
       );
     }
 
-    // ===============================
-    // ENV CHECK
-    // ===============================
+    const appType = app.type as DifyAppType;
 
+    // ===============================
+    // ENV CHECK (Amplify Compute runtime proof)
+    // ===============================
     const tenantId = (process.env.AX_TENANT_ID || "demo").trim() || "demo";
     const policyVersion =
       (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
@@ -218,19 +240,26 @@ export async function POST(req: Request) {
       policyVersion,
     });
 
+    // ✅ TEMP: list which AX_* keys exist (safe, no values)
     console.log("[cache] AX_KEYS_PRESENT", {
       keys: Object.keys(process.env)
         .filter((k) => k.startsWith("AX_"))
         .sort(),
     });
 
+    // ✅ TEMP: presence flags (safe)
     console.log("[cache] AX_PRESENT_FLAGS", {
       AX_CACHE_ENABLED: process.env.AX_CACHE_ENABLED ? "(present)" : "(missing)",
       AX_CACHE_TABLE: process.env.AX_CACHE_TABLE ? "(present)" : "(missing)",
       AX_AWS_REGION: process.env.AX_AWS_REGION ? "(present)" : "(missing)",
       AX_CACHE_DEBUG: process.env.AX_CACHE_DEBUG ? "(present)" : "(missing)",
+      AX_TENANT_ID: process.env.AX_TENANT_ID ? "(present)" : "(missing)",
+      AX_HR_POLICY_VERSION: process.env.AX_HR_POLICY_VERSION ? "(present)" : "(missing)",
     });
 
+    // ===============================
+    // Cache decision logs
+    // ===============================
     const useHrCache = shouldUseHrCache(body);
 
     console.log("[cache] decision", {
@@ -251,7 +280,6 @@ export async function POST(req: Request) {
     // ===============================
     // CACHE GET
     // ===============================
-
     if (useHrCache) {
       const cached = await cacheGet(
         {
@@ -279,14 +307,70 @@ export async function POST(req: Request) {
             agent: body.appKey,
             keyType: body.promptId ? "promptId" : "hash",
           },
-        });
+        } satisfies ApiRunResponse);
       }
+    }
+
+    // ===============================
+    // CHATFLOW (restored - DO NOT REMOVE)
+    // ===============================
+    if (appType === "chatflow") {
+      const resp = await fetch(`${DIFY_BASE_URL}/workflows/run`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${DIFY_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          inputs: {
+            query: body.message,
+            ...(body.audience ? { audience: body.audience } : {}),
+          },
+          response_mode: "blocking",
+          user: body.userId,
+        }),
+      });
+
+      const json = (await resp.json()) as WorkflowRunResponse;
+      const outputs = (json?.data?.outputs ?? {}) as Record<string, unknown>;
+      const text = extractWorkflowText(outputs);
+
+      const payload: CachedPayload = {
+        answer: text,
+        conversationId: "",
+        messageId: asString(json?.data?.id),
+        outputs,
+        raw: json,
+      };
+
+      let stored = false;
+
+      if (useHrCache && payload.answer.trim()) {
+        stored = await cachePut(
+          {
+            tenantId,
+            appKey: body.appKey,
+            mode: body.mode,
+            audience: safeCacheAudience(body.audience),
+            policyVersion,
+          },
+          { promptId: body.promptId, message: body.message },
+          payload
+        );
+
+        if (stored) console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
+        else console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+      }
+
+      return NextResponse.json({
+        ...payload,
+        cache: { hit: false, stored, agent: body.appKey },
+      } satisfies ApiRunResponse);
     }
 
     // ===============================
     // CHATBOT
     // ===============================
-
     const resp = await fetch(`${DIFY_BASE_URL}/chat-messages`, {
       method: "POST",
       headers: {
@@ -312,10 +396,7 @@ export async function POST(req: Request) {
       raw: json,
     };
 
-    console.log("[dify] response", {
-      appKey: body.appKey,
-      answerChars: payload.answer.length,
-    });
+    console.log("[dify] response", { appKey: body.appKey, answerChars: payload.answer.length });
 
     let stored = false;
 
@@ -332,26 +413,16 @@ export async function POST(req: Request) {
         payload
       );
 
-      if (stored) {
-        console.log("[cache] STORED", {
-          appKey: body.appKey,
-          answerChars: payload.answer.length,
-        });
-      } else {
-        console.log("[cache] STORE_FAILED", { appKey: body.appKey });
-      }
+      if (stored) console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
+      else console.log("[cache] STORE_FAILED", { appKey: body.appKey });
     }
 
     return NextResponse.json({
       ...payload,
-      cache: {
-        hit: false,
-        stored,
-        agent: body.appKey,
-      },
-    });
+      cache: { hit: false, stored, agent: body.appKey },
+    } satisfies ApiRunResponse);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ answer: "", error: msg }, { status: 500 });
+    return NextResponse.json({ answer: "", error: msg } satisfies ApiRunResponse, { status: 500 });
   }
 }
