@@ -39,6 +39,12 @@
    - ✅ FIX: allow appKey list to include "asset" (was missing; caused false 400 in some UIs)
    - ✅ FIX: Dify workflow id extraction simplified + type-safe
    - ✅ SAFETY: log MODE_INPUTS only after JSON parsed; keeps route stable
+
+   CHANGELOG (local timestamp: 2026-03-03 16:35 +08:00)
+   - ✅ UPGRADE: Generalised cache eligibility (no longer HR-only):
+       • controlled by AX_CACHE_APP_ALLOWLIST (csv). If empty → allow all apps.
+       • still only caches when stateless OR quick_prompt (promptId present)
+       • keeps backward compatibility: existing env + payload unchanged
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -155,14 +161,22 @@ function readMode(raw: RunReqRaw, req: Request): Mode {
 }
 
 /* =========================================================
-   Cache eligibility (HR pilot)
+   Cache eligibility (Generalised)
+   - Controlled via AX_CACHE_APP_ALLOWLIST (csv)
+   - If allowlist empty -> allow all
+   - Only cache when stateless OR quick_prompt(promptId present)
    ========================================================= */
 
-function shouldUseHrCache(body: RunReq): boolean {
+function shouldUseCache(body: RunReq): boolean {
   const enabled = (process.env.AX_CACHE_ENABLED || "0") === "1";
   if (!enabled) return false;
 
-  if (body.appKey !== "hr") return false;
+  const allowlist = String(process.env.AX_CACHE_APP_ALLOWLIST || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+  if (allowlist.length > 0 && !allowlist.includes(body.appKey)) return false;
 
   const isStateless = !body.conversationId;
   const isQuickPrompt = Boolean(body.promptId && body.promptId.trim());
@@ -275,27 +289,28 @@ export async function POST(req: Request) {
     // ===============================
     // Cache decision logs
     // ===============================
-    const useHrCache = shouldUseHrCache(body);
+    const useCache = shouldUseCache(body);
 
     console.log("[cache] decision", {
       enabled: (process.env.AX_CACHE_ENABLED || "0") === "1",
       appKey: body.appKey,
-      useHrCache,
+      useCache,
       isStateless: !body.conversationId,
       hasPromptId: Boolean(body.promptId),
       tenantId,
       policyVersion,
       mode: body.mode,
+      allowlist: (process.env.AX_CACHE_APP_ALLOWLIST || "").trim() || "(all)",
     });
 
-    if (!useHrCache) {
+    if (!useCache) {
       console.log("[cache] BYPASS", { reason: "not eligible" });
     }
 
     // ===============================
     // CACHE GET
     // ===============================
-    if (useHrCache) {
+    if (useCache) {
       const cached = await cacheGet(
         {
           tenantId,
@@ -360,7 +375,7 @@ export async function POST(req: Request) {
 
       let stored = false;
 
-      if (useHrCache && payload.answer.trim()) {
+      if (useCache && payload.answer.trim()) {
         stored = await cachePut(
           {
             tenantId,
@@ -418,7 +433,7 @@ export async function POST(req: Request) {
 
     let stored = false;
 
-    if (useHrCache && payload.answer.trim()) {
+    if (useCache && payload.answer.trim()) {
       stored = await cachePut(
         {
           tenantId,
