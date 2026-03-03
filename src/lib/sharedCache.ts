@@ -1,4 +1,5 @@
 // src/lib/sharedCache.ts
+// 🔁 DUMMY_COMPUTE_REFRESH: 2026-03-03 cache env injection test
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
