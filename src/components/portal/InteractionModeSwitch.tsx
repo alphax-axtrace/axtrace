@@ -1,19 +1,34 @@
 /* =========================================================
    src/components/portal/InteractionModeSwitch.tsx
-   ✅ Fix: SSR hydration-safe (server snapshot)
-   ✅ Fix: NO useEffect, no setState in effect (avoids cascading warning)
-   ✅ URL override supported (?mode=operational|conversational)
-   ✅ Persists to localStorage
-   ✅ Keeps legacy ?ui= in sync on user action
+   ---------------------------------------------------------
+   CHANGELOG (2026-03-03 11:xx +08:00)
+   - ✅ Standardised canonical mode across app:
+       • Canonical internal mode: "conversation" | "operational"
+       • Canonical URL param: mode=conversation
+       • Backward compatible: still accepts "conversational"
+   - ✅ localStorage now stores canonical values only
+   - ✅ URL override still supported
+   - ✅ Hydration-safe via useSyncExternalStore
+   - ✅ Keeps legacy ui=classic/workspace in sync
+   - No any; strict types preserved
    ========================================================= */
 
 "use client";
 
-import React, { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import React, {
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronsUpDown } from "lucide-react";
 
-export type InteractionMode = "conversational" | "operational";
+/* =========================================================
+   Canonical Mode
+   ========================================================= */
+
+export type InteractionMode = "conversation" | "operational";
 
 const LS_KEY = "ax_mode";
 
@@ -21,24 +36,36 @@ const LS_KEY = "ax_mode";
    Query helpers
    ========================================================= */
 
-function getModeFromQuery(sp: URLSearchParams): InteractionMode | null {
-  const m = (sp.get("mode") || "").toLowerCase();
-  if (m === "operational" || m === "conversational") return m;
+function normalizeMode(raw: string | null): InteractionMode | null {
+  const m = (raw || "").toLowerCase().trim();
+
+  if (m === "operational") return "operational";
+
+  // ✅ accept legacy spelling
+  if (m === "conversation" || m === "conversational")
+    return "conversation";
+
   return null;
+}
+
+function getModeFromQuery(sp: URLSearchParams): InteractionMode | null {
+  return normalizeMode(sp.get("mode"));
 }
 
 function setQueryMode(sp: URLSearchParams, mode: InteractionMode) {
   const next = new URLSearchParams(sp.toString());
+
+  // ✅ always write canonical
   next.set("mode", mode);
 
-  // Keep legacy param in sync (safe)
+  // keep legacy param in sync
   next.set("ui", mode === "operational" ? "workspace" : "classic");
 
   return next;
 }
 
 /* =========================================================
-   localStorage store (hydration-safe via getServerSnapshot)
+   localStorage store (hydration-safe)
    ========================================================= */
 
 type Listener = () => void;
@@ -58,9 +85,7 @@ function safeWrite(key: string, value: string) {
 }
 
 function parseSavedMode(raw: string | null): InteractionMode {
-  const v = (raw || "").toLowerCase();
-  if (v === "operational" || v === "conversational") return v;
-  return "operational";
+  return normalizeMode(raw) ?? "operational";
 }
 
 const modeStore = (() => {
@@ -89,12 +114,12 @@ const modeStore = (() => {
 
   const getSnapshot = () => parseSavedMode(safeRead(LS_KEY));
 
-  // ✅ Critical: server + hydration uses same stable default
-  const getServerSnapshot = () => "operational" as InteractionMode;
+  // ✅ server snapshot must match default to avoid hydration mismatch
+  const getServerSnapshot = (): InteractionMode => "operational";
 
   const set = (m: InteractionMode) => {
-    safeWrite(LS_KEY, m);
-    emit(); // same-tab update
+    safeWrite(LS_KEY, m); // always canonical
+    emit();
   };
 
   return { subscribe, getSnapshot, getServerSnapshot, set };
@@ -120,14 +145,13 @@ export default function InteractionModeSwitch({
     return getModeFromQuery(sp);
   }, [searchParams]);
 
-  // ✅ Persisted mode is hydration-safe (no SSR mismatch)
   const savedMode = useSyncExternalStore(
     modeStore.subscribe,
     modeStore.getSnapshot,
     modeStore.getServerSnapshot
   );
 
-  // ✅ URL overrides saved mode (shareable investor links)
+  // ✅ URL overrides saved mode
   const mode: InteractionMode = urlMode ?? savedMode;
 
   const [open, setOpen] = useState(false);
@@ -136,10 +160,9 @@ export default function InteractionModeSwitch({
     (nextMode: InteractionMode) => {
       setOpen(false);
 
-      // persist
+      // persist canonical
       modeStore.set(nextMode);
 
-      // sync URL (mode + ui)
       const next = setQueryMode(
         new URLSearchParams(searchParams?.toString() || ""),
         nextMode
@@ -150,7 +173,8 @@ export default function InteractionModeSwitch({
     [router, pathname, searchParams]
   );
 
-  const label = mode === "operational" ? "Operational" : "Conversational";
+  const label =
+    mode === "operational" ? "Operational" : "Conversational";
 
   return (
     <div className={["flex items-center gap-2", className ?? ""].join(" ")}>
@@ -173,14 +197,14 @@ export default function InteractionModeSwitch({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => applyMode("conversational")}
+              onClick={() => applyMode("conversation")}
               className={[
                 "rounded-full px-3 py-1.5 text-sm transition",
-                mode === "conversational"
+                mode === "conversation"
                   ? "bg-neutral-900 text-white shadow"
                   : "text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800/60",
               ].join(" ")}
-              aria-pressed={mode === "conversational"}
+              aria-pressed={mode === "conversation"}
             >
               Conversational
             </button>
@@ -202,7 +226,7 @@ export default function InteractionModeSwitch({
         </div>
       </div>
 
-      {/* Mobile dropdown button */}
+      {/* Mobile dropdown */}
       <div className="sm:hidden relative">
         <button
           type="button"
@@ -232,10 +256,10 @@ export default function InteractionModeSwitch({
 
               <button
                 type="button"
-                onClick={() => applyMode("conversational")}
+                onClick={() => applyMode("conversation")}
                 className={[
                   "w-full text-left px-3 py-3 text-sm",
-                  mode === "conversational"
+                  mode === "conversation"
                     ? "bg-neutral-100 dark:bg-neutral-800/60"
                     : "hover:bg-neutral-50 dark:hover:bg-neutral-800/40",
                 ].join(" ")}

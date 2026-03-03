@@ -1,5 +1,25 @@
 "use client";
 
+/* ======================================================================
+   src/components/portal/PortalRoot.tsx
+   --------------------------------------------------------------
+   CHANGELOG (local timestamp: 2026-03-03 +08:00)
+   - Standardised "conversation" vs "conversational"
+     • Canonical internal Mode: "conversation"
+     • Canonical URL param value: mode=conversation
+     • Backward compatible: still accepts mode=conversational
+   - Kept legacy ui=classic/ui=workspace mapping
+   - No any; typed window augmentation
+   - Does not change SSR safety: URL still overrides initialMode
+
+   CHANGELOG (local timestamp: 2026-03-03 10:xx +08:00)
+   - ✅ Align with backend/cache canonical mode:
+     • Ensures URL writes mode=conversation (never conversational)
+     • Reads mode=conversational as legacy alias and normalizes to conversation
+   - ✅ Ensures mode sync happens once (anti-flicker guard preserved)
+   - No behavior change to ui=classic/workspace legacy mapping
+   ====================================================================== */
+
 import React, { useMemo, useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
@@ -20,21 +40,51 @@ type Props = {
 };
 
 /* =========================================================
+   Constants
+   ========================================================= */
+
+const URL_MODE_KEY = "mode";
+const URL_UI_KEY = "ui";
+
+const URL_MODE_OPERATIONAL = "operational";
+const URL_MODE_CONVERSATION = "conversation"; // ✅ canonical
+const URL_MODE_CONVERSATIONAL_LEGACY = "conversational"; // ✅ legacy alias
+
+type WindowWithAx = Window & {
+  __ax_setMode?: (m: Mode) => void;
+};
+
+/* =========================================================
    Helpers
    ========================================================= */
+
+function normalizeModeFromUrl(raw: string): Mode | null {
+  const m = raw.toLowerCase().trim();
+  if (m === URL_MODE_OPERATIONAL) return "operational";
+  if (m === URL_MODE_CONVERSATION) return "conversation";
+  if (m === URL_MODE_CONVERSATIONAL_LEGACY) return "conversation"; // legacy alias
+  return null;
+}
 
 function modeFromParams(sp: URLSearchParams | null): Mode | null {
   if (!sp) return null;
 
-  const mode = (sp.get("mode") || "").toLowerCase();
-  if (mode === "operational") return "operational";
-  if (mode === "conversational") return "conversation";
+  const modeRaw = sp.get(URL_MODE_KEY);
+  if (modeRaw) {
+    const normalized = normalizeModeFromUrl(modeRaw);
+    if (normalized) return normalized;
+  }
 
-  const ui = (sp.get("ui") || "").toLowerCase();
+  // Legacy support: ui=workspace/classic
+  const ui = (sp.get(URL_UI_KEY) || "").toLowerCase();
   if (ui === "workspace") return "operational";
   if (ui === "classic") return "conversation";
 
   return null;
+}
+
+function modeToUrlValue(m: Mode): string {
+  return m === "operational" ? URL_MODE_OPERATIONAL : URL_MODE_CONVERSATION;
 }
 
 function variantFromMode(mode: Mode): UiVariant {
@@ -54,12 +104,11 @@ function InnerPortalRoot({ initialMode }: Props) {
 
   /**
    * URL overrides SSR initialMode.
-   * Guarantees SSR + first client render match.
+   * Keeps SSR + first client render aligned.
    */
   const resolvedMode: Mode = useMemo(() => {
     const fromUrl = modeFromParams(sp);
-    if (fromUrl) return fromUrl;
-    return initialMode;
+    return fromUrl ?? initialMode;
   }, [sp, initialMode]);
 
   const variant: UiVariant = useMemo(
@@ -68,7 +117,7 @@ function InnerPortalRoot({ initialMode }: Props) {
   );
 
   /**
-   * Sync store once after mount (no flicker)
+   * Sync store once after mount (avoid flicker)
    */
   const syncedRef = useRef(false);
 
@@ -84,19 +133,19 @@ function InnerPortalRoot({ initialMode }: Props) {
   }, [resolvedMode, setMode, hydrateChatFromLastExecution]);
 
   /**
-   * Global mode switch (typed, no any)
+   * Global mode switch (typed)
+   * - Writes canonical URL mode=conversation|operational
+   * - Removes legacy ui= to avoid conflicts
    */
   useEffect(() => {
-    const w = window as Window & {
-      __ax_setMode?: (m: Mode) => void;
-    };
+    const w = window as WindowWithAx;
 
     w.__ax_setMode = (m: Mode) => {
       setMode(m);
 
       const params = new URLSearchParams(sp?.toString() ?? "");
-      params.set("mode", m === "operational" ? "operational" : "conversational");
-      params.delete("ui");
+      params.set(URL_MODE_KEY, modeToUrlValue(m)); // ✅ always writes "conversation" not "conversational"
+      params.delete(URL_UI_KEY);
 
       router.replace(`${pathname}?${params.toString()}`, { scroll: false });
 
