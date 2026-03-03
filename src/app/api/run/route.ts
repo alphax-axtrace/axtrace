@@ -11,24 +11,25 @@
    - Backward compatible
 
    CHANGELOG (local timestamp: 2026-03-02 08:xx +08:00)
-   - ✅ CachePut now returns boolean (true=ddb wrote, false=skipped/failed)
+   - ✅ cachePut now returns boolean (true=ddb wrote, false=skipped/failed)
    - ✅ [cache] STORED only logs when cachePut() returns true
    - ✅ Added [cache] STORE_FAILED log for visibility (no false positives)
    - ✅ Response cache.stored reflects actual write success
    - Backward compatible: request/response schema unchanged
 
    CHANGELOG (local timestamp: 2026-03-03 09:xx +08:00)
-   - ✅ Mode standardisation: canonical mode is "conversation" | "operational" everywhere
+   - ✅ Mode standardisation: canonical mode is "conversation" | "operational"
    - ✅ Backward compatible input: accepts "conversational" as alias of "conversation"
    - ✅ Backward compatible header: x-ax-mode accepts "conversational" too
    - ✅ Cache keys stabilised: cacheGet/cachePut always receive canonical mode
    - No any; strict types preserved
 
-   CHANGELOG (local timestamp: 2026-03-03 11:xx +08:00)
-   - ✅ Added ENV_CHECK log to verify Amplify Compute runtime env vars:
-     • AX_CACHE_ENABLED / AX_CACHE_TABLE / AX_AWS_REGION / AX_CACHE_DEBUG
-     • Also logs tenantId/policyVersion for sanity
-   - Safe: does not log secrets (no Dify keys, no payload)
+   CHANGELOG (local timestamp: 2026-03-03 14:xx +08:00)
+   - ✅ Added ENV visibility logs for Amplify Compute runtime debugging:
+     • [cache] ENV_CHECK (existing)
+     • [cache] AX_KEYS_PRESENT (safe)
+     • [cache] AX_PRESENT_FLAGS (safe)
+   - Restored chatflow path (workflows/run) to avoid breaking chatflow apps
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -42,7 +43,6 @@ import {
 } from "@/lib/sharedCache";
 
 type DifyAppType = "chatbot" | "chatflow";
-
 type AudienceMode = "employee" | "hr";
 
 /** ✅ Canonical everywhere */
@@ -78,6 +78,8 @@ type WorkflowRunResponse = {
     status?: string;
     error?: string;
   };
+  // allow extra fields without any
+  [k: string]: unknown;
 };
 
 type ChatMessageResponse = {
@@ -85,6 +87,7 @@ type ChatMessageResponse = {
   conversation_id?: string;
   message_id?: string;
   metadata?: unknown;
+  [k: string]: unknown;
 };
 
 function isAppKey(x: string): x is AppKey {
@@ -127,8 +130,6 @@ function toMode(s: unknown): Mode | null {
   const m = s.toLowerCase().trim();
 
   if (m === "operational") return "operational";
-
-  // ✅ accept both spellings, output canonical
   if (m === "conversation" || m === "conversational") return "conversation";
 
   return null;
@@ -144,6 +145,10 @@ function readMode(raw: RunReqRaw, req: Request): Mode {
   return "operational";
 }
 
+/* =========================================================
+   Cache eligibility (HR pilot)
+   ========================================================= */
+
 function shouldUseHrCache(body: RunReq): boolean {
   const enabled = (process.env.AX_CACHE_ENABLED || "0") === "1";
   if (!enabled) return false;
@@ -151,7 +156,7 @@ function shouldUseHrCache(body: RunReq): boolean {
   if (body.appKey !== "hr") return false;
 
   const isStateless = !body.conversationId;
-  const isQuickPrompt = !!(body.promptId && body.promptId.trim());
+  const isQuickPrompt = Boolean(body.promptId && body.promptId.trim());
 
   return isQuickPrompt || isStateless;
 }
@@ -188,14 +193,13 @@ export async function POST(req: Request) {
       appKey: raw.appKey,
       message: String(raw.message ?? ""),
       conversationId: raw.conversationId ? String(raw.conversationId) : "",
-      // keep default userId (do not break existing behavior)
       userId: raw.userId ? String(raw.userId) : "axtrace-mvp-user",
       audience: isAudience(raw.audience) ? raw.audience : undefined,
       promptId:
         typeof raw.promptId === "string" && raw.promptId.trim()
           ? raw.promptId.trim()
           : undefined,
-      mode: readMode(raw, req), // ✅ canonical
+      mode: readMode(raw, req),
     };
 
     const app = getAppDef(body.appKey);
@@ -203,7 +207,7 @@ export async function POST(req: Request) {
     console.log("[/api/run]", {
       appKey: app.key,
       type: app.type,
-      mode: body.mode, // ✅ "conversation" or "operational"
+      mode: body.mode,
       conversationId: body.conversationId ? "(present)" : "(empty)",
       promptId: body.promptId ? "(present)" : "(empty)",
     });
@@ -221,7 +225,7 @@ export async function POST(req: Request) {
     const appType = app.type as DifyAppType;
 
     // ===============================
-    // ✅ ENV CHECK (Amplify Compute runtime proof)
+    // ENV CHECK (Amplify Compute runtime proof)
     // ===============================
     const tenantId = (process.env.AX_TENANT_ID || "demo").trim() || "demo";
     const policyVersion =
@@ -236,8 +240,25 @@ export async function POST(req: Request) {
       policyVersion,
     });
 
+    // ✅ TEMP: list which AX_* keys exist (safe, no values)
+    console.log("[cache] AX_KEYS_PRESENT", {
+      keys: Object.keys(process.env)
+        .filter((k) => k.startsWith("AX_"))
+        .sort(),
+    });
+
+    // ✅ TEMP: presence flags (safe)
+    console.log("[cache] AX_PRESENT_FLAGS", {
+      AX_CACHE_ENABLED: process.env.AX_CACHE_ENABLED ? "(present)" : "(missing)",
+      AX_CACHE_TABLE: process.env.AX_CACHE_TABLE ? "(present)" : "(missing)",
+      AX_AWS_REGION: process.env.AX_AWS_REGION ? "(present)" : "(missing)",
+      AX_CACHE_DEBUG: process.env.AX_CACHE_DEBUG ? "(present)" : "(missing)",
+      AX_TENANT_ID: process.env.AX_TENANT_ID ? "(present)" : "(missing)",
+      AX_HR_POLICY_VERSION: process.env.AX_HR_POLICY_VERSION ? "(present)" : "(missing)",
+    });
+
     // ===============================
-    // ✅ HR CACHE DECISION LOG
+    // Cache decision logs
     // ===============================
     const useHrCache = shouldUseHrCache(body);
 
@@ -249,7 +270,7 @@ export async function POST(req: Request) {
       hasPromptId: Boolean(body.promptId),
       tenantId,
       policyVersion,
-      mode: body.mode, // ✅ canonical
+      mode: body.mode,
     });
 
     if (!useHrCache) {
@@ -257,14 +278,14 @@ export async function POST(req: Request) {
     }
 
     // ===============================
-    // ✅ CACHE GET
+    // CACHE GET
     // ===============================
     if (useHrCache) {
       const cached = await cacheGet(
         {
           tenantId,
           appKey: body.appKey,
-          mode: body.mode, // ✅ canonical => stable key (post-migration)
+          mode: body.mode,
           audience: safeCacheAudience(body.audience),
           policyVersion,
         },
@@ -291,7 +312,7 @@ export async function POST(req: Request) {
     }
 
     // ===============================
-    // ✅ CHATFLOW
+    // CHATFLOW (restored - DO NOT REMOVE)
     // ===============================
     if (appType === "chatflow") {
       const resp = await fetch(`${DIFY_BASE_URL}/workflows/run`, {
@@ -311,13 +332,13 @@ export async function POST(req: Request) {
       });
 
       const json = (await resp.json()) as WorkflowRunResponse;
-      const outputs = json?.data?.outputs ?? {};
+      const outputs = (json?.data?.outputs ?? {}) as Record<string, unknown>;
       const text = extractWorkflowText(outputs);
 
       const payload: CachedPayload = {
         answer: text,
         conversationId: "",
-        messageId: json?.data?.id || "",
+        messageId: asString(json?.data?.id),
         outputs,
         raw: json,
       };
@@ -329,7 +350,7 @@ export async function POST(req: Request) {
           {
             tenantId,
             appKey: body.appKey,
-            mode: body.mode, // ✅ canonical
+            mode: body.mode,
             audience: safeCacheAudience(body.audience),
             policyVersion,
           },
@@ -337,28 +358,18 @@ export async function POST(req: Request) {
           payload
         );
 
-        if (stored) {
-          console.log("[cache] STORED", {
-            appKey: body.appKey,
-            answerChars: payload.answer.length,
-          });
-        } else {
-          console.log("[cache] STORE_FAILED", { appKey: body.appKey });
-        }
+        if (stored) console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
+        else console.log("[cache] STORE_FAILED", { appKey: body.appKey });
       }
 
       return NextResponse.json({
         ...payload,
-        cache: {
-          hit: false,
-          stored,
-          agent: body.appKey,
-        },
+        cache: { hit: false, stored, agent: body.appKey },
       } satisfies ApiRunResponse);
     }
 
     // ===============================
-    // ✅ CHATBOT
+    // CHATBOT
     // ===============================
     const resp = await fetch(`${DIFY_BASE_URL}/chat-messages`, {
       method: "POST",
@@ -385,10 +396,7 @@ export async function POST(req: Request) {
       raw: json,
     };
 
-    console.log("[dify] response", {
-      appKey: body.appKey,
-      answerChars: payload.answer.length,
-    });
+    console.log("[dify] response", { appKey: body.appKey, answerChars: payload.answer.length });
 
     let stored = false;
 
@@ -397,7 +405,7 @@ export async function POST(req: Request) {
         {
           tenantId,
           appKey: body.appKey,
-          mode: body.mode, // ✅ canonical
+          mode: body.mode,
           audience: safeCacheAudience(body.audience),
           policyVersion,
         },
@@ -405,28 +413,16 @@ export async function POST(req: Request) {
         payload
       );
 
-      if (stored) {
-        console.log("[cache] STORED", {
-          appKey: body.appKey,
-          answerChars: payload.answer.length,
-        });
-      } else {
-        console.log("[cache] STORE_FAILED", { appKey: body.appKey });
-      }
+      if (stored) console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
+      else console.log("[cache] STORE_FAILED", { appKey: body.appKey });
     }
 
     return NextResponse.json({
       ...payload,
-      cache: {
-        hit: false,
-        stored,
-        agent: body.appKey,
-      },
+      cache: { hit: false, stored, agent: body.appKey },
     } satisfies ApiRunResponse);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ answer: "", error: msg } satisfies ApiRunResponse, {
-      status: 500,
-    });
+    return NextResponse.json({ answer: "", error: msg } satisfies ApiRunResponse, { status: 500 });
   }
 }

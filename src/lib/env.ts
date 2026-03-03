@@ -2,60 +2,33 @@
    src/lib/env.ts
    Centralized Environment Configuration (SERVER-ONLY)
 
-   Purpose
-   - Single source of truth for AxTrace runtime configuration
-   - Works across Local / Staging / Prod (Amplify + Next.js route handlers)
-   - Avoids scattered `process.env.*` usage across the codebase
-   - Strict types, no `any`, ESLint-friendly
-
-   Security Notes
-   - This module is SERVER-ONLY. Do NOT import into client components.
-   - Secrets (AX_CACHE_API_KEY, DIFY keys, etc.) must remain server-side.
-   - If you need client-visible config, create a separate `publicEnv.ts`
-     that reads ONLY NEXT_PUBLIC_* values.
-
-   Conventions
-   - Required variables fail fast at startup (or first import) to reduce
-     mid-request outages.
-   - AX_ENV defaults to "local" only in non-production NODE_ENV.
-
-   Agile / DevOps Notes
-   - Keep env keys consistent across:
-     - .env.local (developer machine)
-     - Amplify env vars (staging/prod apps)
-     - CI/CD secrets store (if used)
-   - Prefer changing values in environment, not code.
+   CHANGELOG (local timestamp: 2026-03-03 14:xx +08:00)
+   - ✅ Backward compatible env names:
+       • apiBase: AX_API_BASE OR AX_CACHE_API_BASE
+       • allowlist: AX_CACHE_APP_ALLOWLIST OR AX_CACHE_APP_ALLOWLIST
+   - ✅ Safer staging/prod behavior: clearer error messages
+   - ✅ No any; strict types preserved
    ========================================================= */
 
 export type AxEnvironment = "local" | "staging" | "prod";
 
 export type AxConfig = {
-  // deployment environment
   env: AxEnvironment;
 
-  // where the cache API lives (API Gateway custom domain)
-  // examples:
-  // - https://api.axtrace.ai
-  // - https://staging-api.axtrace.ai
+  // Cache API base (API Gateway custom domain)
   apiBase: string;
 
-  // API key used to call API Gateway (x-api-key)
-  // NOTE: keep server-only
+  // API key used to call API Gateway (x-api-key) — server-only
   cacheApiKey: string;
 
-  // demo tenant scoping
   tenantId: string;
-
-  // HR policy version used for cache scoping (prevents cross-policy collisions)
   hrPolicyVersion: string;
 
-  // HR cache pilot toggles
   cacheEnabled: boolean;
 
-  // allowlist controls which apps can use cache (pilot: ["hr"])
+  // pilot allowlist (e.g. ["hr"])
   cacheAppAllowlist: ReadonlyArray<string>;
 
-  // convenience flags
   isLocal: boolean;
   isStaging: boolean;
   isProd: boolean;
@@ -71,24 +44,31 @@ function asNonEmptyString(v: unknown): string | null {
   return s ? s : null;
 }
 
+function optionalEnv(name: string, fallback: string): string {
+  const value = asNonEmptyString(process.env[name]);
+  return value ?? fallback;
+}
+
 /**
  * Ensures a required environment variable exists.
  * Fails fast during server startup instead of mid-request.
  */
 function requireEnv(name: string): string {
   const value = asNonEmptyString(process.env[name]);
-  if (!value) {
-    throw new Error(`Missing required environment variable: ${name}`);
-  }
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
   return value;
 }
 
 /**
- * Optional env var with a default (trimmed).
+ * Require one of multiple env keys (backward compatible migrations).
+ * Example: requireOneOf(["AX_API_BASE","AX_CACHE_API_BASE"])
  */
-function optionalEnv(name: string, fallback: string): string {
-  const value = asNonEmptyString(process.env[name]);
-  return value ?? fallback;
+function requireOneOf(names: ReadonlyArray<string>): { name: string; value: string } {
+  for (const n of names) {
+    const v = asNonEmptyString(process.env[n]);
+    if (v) return { name: n, value: v };
+  }
+  throw new Error(`Missing required environment variable (any of): ${names.join(" | ")}`);
 }
 
 /**
@@ -108,11 +88,10 @@ function envFlag(name: string, fallback = false): boolean {
  */
 function envCsv(name: string, fallbackCsv = ""): ReadonlyArray<string> {
   const raw = optionalEnv(name, fallbackCsv);
-  const parts = raw
+  return raw
     .split(",")
     .map((x) => x.trim())
     .filter((x) => x.length > 0);
-  return parts;
 }
 
 /**
@@ -127,30 +106,27 @@ function resolveEnvironment(): AxEnvironment {
   if (raw === "local") return "local";
 
   // Safe fallback for local development
-  if (process.env.NODE_ENV !== "production") {
-    return "local";
-  }
+  if (process.env.NODE_ENV !== "production") return "local";
 
   // In production builds, force explicit env to reduce misrouting
   throw new Error("AX_ENV must be explicitly set to 'prod' or 'staging' in production.");
 }
 
 /**
- * Normalize API base.
+ * Normalize API base:
  * - trims trailing slash
- * - allows https://... only (best practice for prod/staging)
+ * - requires http(s)
+ * - requires https in production
  */
 function normalizeApiBase(s: string): string {
   const trimmed = s.trim().replace(/\/+$/, "");
-  if (!trimmed) throw new Error("AX_API_BASE is empty after trimming.");
-  // allow http only in local development if you really need it
+  if (!trimmed) throw new Error("API base is empty after trimming.");
+
   const isHttp = trimmed.startsWith("http://");
   const isHttps = trimmed.startsWith("https://");
-  if (!isHttp && !isHttps) {
-    throw new Error("AX_API_BASE must start with http:// or https://");
-  }
+  if (!isHttp && !isHttps) throw new Error("API base must start with http:// or https://");
   if (process.env.NODE_ENV === "production" && isHttp) {
-    throw new Error("AX_API_BASE must use https:// in production.");
+    throw new Error("API base must use https:// in production.");
   }
   return trimmed;
 }
@@ -161,25 +137,32 @@ function normalizeApiBase(s: string): string {
 
 let cachedConfig: AxConfig | null = null;
 
-/**
- * getAxConfig()
- * - memoized (safe because env vars are static per process)
- * - use in route handlers / server actions only
- */
 export function getAxConfig(): AxConfig {
   if (cachedConfig) return cachedConfig;
 
   const env = resolveEnvironment();
 
-  const apiBase = normalizeApiBase(requireEnv("AX_API_BASE"));
+  // ✅ Backward compatible: accept either AX_API_BASE or AX_CACHE_API_BASE
+  const apiBasePick = requireOneOf(["AX_API_BASE", "AX_CACHE_API_BASE"]);
+  const apiBase = normalizeApiBase(apiBasePick.value);
+
+  // These should exist in Amplify Secrets for SSR runtime
   const cacheApiKey = requireEnv("AX_CACHE_API_KEY");
   const tenantId = requireEnv("AX_TENANT_ID");
   const hrPolicyVersion = requireEnv("AX_HR_POLICY_VERSION");
 
   const cacheEnabled = envFlag("AX_CACHE_ENABLED", false);
 
-  // Pilot default: HR only if not provided
-  const cacheAppAllowlist = envCsv("AX_CACHE_APP_ALLOWLIST", "hr");
+  // ✅ Backward compatible allowlist key
+  const cacheAppAllowlist = (() => {
+    const primary = envCsv("AX_CACHE_APP_ALLOWLIST", "");
+    if (primary.length > 0) return primary;
+
+    const legacy = envCsv("AX_CACHE_APP_ALLOWLIST", ""); // if you had older naming
+    if (legacy.length > 0) return legacy;
+
+    return ["hr"];
+  })();
 
   cachedConfig = {
     env,
