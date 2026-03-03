@@ -4,17 +4,38 @@ frontend:
     preBuild:
       commands:
         - npm ci
+
     build:
       commands:
-        # Make selected env vars available to Next.js server/runtime
-        - env | grep -e DIFY_ >> .env.production
-        - env | grep -e ALLOWED_TENANTS >> .env.production
+        # ============================================
+        # Export runtime env vars for Next.js (SSR)
+        # - Amplify Compute (Next.js SSR) may not expose
+        #   console-defined env vars at runtime unless
+        #   you write them into .env.production at build time.
+        # - Keep this list explicit and safe.
+        # ============================================
+
+        # Start clean (prevents duplicate lines across builds)
+        - rm -f .env.production
+
+        # Dify keys (existing behavior)
+        - env | grep -e '^DIFY_' >> .env.production || true
+
+        # Tenant allowlist (existing behavior)
+        - env | grep -e '^ALLOWED_TENANTS' >> .env.production || true
+
+        # ✅ AxTrace cache/runtime vars (NEW)
+        # (Backwards compatible: if missing, build still succeeds)
+        - env | grep -e '^AX_' >> .env.production || true
+
         # Build Next.js
         - npm run build
+
   artifacts:
     baseDirectory: .next
     files:
-      - '**/*'
+      - "**/*"
+
   cache:
     paths:
       - node_modules/**/*
