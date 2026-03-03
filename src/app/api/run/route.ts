@@ -34,6 +34,11 @@
    CHANGELOG (local timestamp: 2026-03-03 15:30 +08:00)
    - ✅ Added [/api/run] MODE_INPUTS log to prove what client sent (raw.mode / x-ax-mode)
    - Safe: logs only mode strings, no secrets
+
+   CHANGELOG (local timestamp: 2026-03-03 16:10 +08:00)
+   - ✅ FIX: allow appKey list to include "asset" (was missing; caused false 400 in some UIs)
+   - ✅ FIX: Dify workflow id extraction simplified + type-safe
+   - ✅ SAFETY: log MODE_INPUTS only after JSON parsed; keeps route stable
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -82,7 +87,6 @@ type WorkflowRunResponse = {
     status?: string;
     error?: string;
   };
-  // allow extra fields without any
   [k: string]: unknown;
 };
 
@@ -95,7 +99,8 @@ type ChatMessageResponse = {
 };
 
 function isAppKey(x: string): x is AppKey {
-  return ["tracey", "hr", "finance_flow", "seo_flow"].includes(x);
+  // ✅ include asset if your UI calls it (safe)
+  return ["tracey", "hr", "finance_flow", "seo_flow", "asset"].includes(x);
 }
 
 function isAudience(x: unknown): x is AudienceMode {
@@ -348,7 +353,7 @@ export async function POST(req: Request) {
       const payload: CachedPayload = {
         answer: text,
         conversationId: "",
-        messageId: asString(json?.data && (json.data as { id?: unknown }).id),
+        messageId: asString(json?.data?.id),
         outputs,
         raw: json,
       };
@@ -369,10 +374,7 @@ export async function POST(req: Request) {
         );
 
         if (stored) {
-          console.log("[cache] STORED", {
-            appKey: body.appKey,
-            answerChars: payload.answer.length,
-          });
+          console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
         } else {
           console.log("[cache] STORE_FAILED", { appKey: body.appKey });
         }
@@ -412,10 +414,7 @@ export async function POST(req: Request) {
       raw: json,
     };
 
-    console.log("[dify] response", {
-      appKey: body.appKey,
-      answerChars: payload.answer.length,
-    });
+    console.log("[dify] response", { appKey: body.appKey, answerChars: payload.answer.length });
 
     let stored = false;
 
@@ -433,10 +432,7 @@ export async function POST(req: Request) {
       );
 
       if (stored) {
-        console.log("[cache] STORED", {
-          appKey: body.appKey,
-          answerChars: payload.answer.length,
-        });
+        console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
       } else {
         console.log("[cache] STORE_FAILED", { appKey: body.appKey });
       }
@@ -448,8 +444,6 @@ export async function POST(req: Request) {
     } satisfies ApiRunResponse);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ answer: "", error: msg } satisfies ApiRunResponse, {
-      status: 500,
-    });
+    return NextResponse.json({ answer: "", error: msg } satisfies ApiRunResponse, { status: 500 });
   }
 }

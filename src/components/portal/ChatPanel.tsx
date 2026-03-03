@@ -28,6 +28,13 @@
      • Canonical mode name is "conversation" (no "conversational" usage)
      • HrReportView variant uses "conversation" (already canonical)
    - No behavior change: API request body unchanged (mode handled by URL/store now)
+
+   Changelog (2026-03-03 15:40 +08:00)
+   - ✅ FIX: Frontend now sends canonical mode to /api/run
+     • Adds `mode: "conversation" | "operational"` to request body
+     • Adds `x-ax-mode` header (redundant but helpful for debugging)
+     • Mode source priority: URL ?mode= (supports conversational alias) → localStorage ax_mode → default operational
+   - ✅ Backward compatible: no server schema changes required
    ====================================================================== */
 
 "use client";
@@ -181,6 +188,45 @@ function makeId(): string {
     // ignore
   }
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+/* =========================================================
+   ✅ Canonical mode sender for /api/run (fixes server defaulting to operational)
+   Priority:
+     1) URL ?mode= (accepts conversational alias)
+     2) localStorage ax_mode (InteractionModeSwitch)
+     3) default operational
+   ========================================================= */
+
+type CanonicalMode = "operational" | "conversation";
+
+function toCanonicalMode(v: unknown): CanonicalMode | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim().toLowerCase();
+  if (s === "operational") return "operational";
+  if (s === "conversation" || s === "conversational") return "conversation";
+  return null;
+}
+
+function readCanonicalModeClient(): CanonicalMode {
+  // 1) URL param (highest priority)
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const m = toCanonicalMode(sp.get("mode"));
+    if (m) return m;
+  } catch {
+    // ignore
+  }
+
+  // 2) localStorage (InteractionModeSwitch uses ax_mode)
+  try {
+    const m = toCanonicalMode(localStorage.getItem("ax_mode"));
+    if (m) return m;
+  } catch {
+    // ignore
+  }
+
+  return "operational";
 }
 
 /* =========================================================
@@ -664,7 +710,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       const target = evt.currentTarget as HTMLDivElement | null;
       if (!target) return;
 
-      const nearBottom = target.scrollHeight - target.scrollTop - target.clientHeight < 96;
+      const nearBottom =
+        target.scrollHeight - target.scrollTop - target.clientHeight < 96;
 
       setUiForCurrentApp((s) => ({
         nearBottom,
@@ -1001,15 +1048,23 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       }
 
       // LIVE MODE
+      const mode = readCanonicalModeClient();
+
       const res = await fetch("/api/run", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-ax-mode": mode, // ✅ helps server + logs
+        },
         body: JSON.stringify({
           appKey,
           message: text,
           conversationId,
           userId: "axtrace-demo", // ✅ keep as requested
           audience,
+
+          // ✅ canonical mode always sent
+          mode,
 
           // ✅ HR quick prompt caching: provide stable promptId (only for quick prompts)
           promptId: kind === "quick_prompt" ? buildQuickPromptId(appKey, text) : undefined,
@@ -1040,7 +1095,9 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       // Charts: prefer outputs.chart_json; fallback to embedded "chart_json" in answer payload
       const primaryChartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
       const answerText = extractAnswer(data) || "No answer returned.";
-      const fallbackChartJsonRaw = primaryChartJsonRaw ? "" : extractChartJsonRawFromAnswer(answerText);
+      const fallbackChartJsonRaw = primaryChartJsonRaw
+        ? ""
+        : extractChartJsonRawFromAnswer(answerText);
       const chartJsonRaw = primaryChartJsonRaw || fallbackChartJsonRaw;
 
       setInspectorChartJsonRaw(chartJsonRaw);
