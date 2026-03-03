@@ -22,6 +22,12 @@
      so server can cache even when conversationId is present.
    - ✅ Keep backward compatibility: promptId only included for quick_prompt
    - ✅ Keep userId as "axtrace-demo"
+
+   Changelog (2026-03-03 10:xx +08:00)
+   - ✅ Mode standardisation:
+     • Canonical mode name is "conversation" (no "conversational" usage)
+     • HrReportView variant uses "conversation" (already canonical)
+   - No behavior change: API request body unchanged (mode handled by URL/store now)
    ====================================================================== */
 
 "use client";
@@ -384,7 +390,7 @@ function parseChartsFromChartJsonRaw(raw: string): ChartSpec[] {
 }
 
 /* =========================================================
-   Asset demo payload (for classic conversational card)
+   Asset demo payload (for classic conversation card)
    ========================================================= */
 
 type AssetDemoPayload = {
@@ -792,7 +798,10 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       if (revIdx === -1) {
         const id = makeId();
         lastAppendedAssistantIdRef.current = id;
-        return [...prev, { id, role: "assistant", content: trimmed || "No answer returned.", ts: nowTime() }];
+        return [
+          ...prev,
+          { id, role: "assistant", content: trimmed || "No answer returned.", ts: nowTime() },
+        ];
       }
       const idx = prev.length - 1 - revIdx;
       const next = [...prev];
@@ -976,7 +985,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
         replaceLastThinkingWith(answerText);
 
-        onAssistantAnswer?.({ appKey, answer: answerText, ts: nowTime(), conversationId: cid });
+        onAssistantAnswer?.({
+          appKey,
+          answer: answerText,
+          ts: nowTime(),
+          conversationId: cid,
+        });
 
         if (transcriptOn) {
           requestAnimationFrame(() => {
@@ -1026,9 +1040,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       // Charts: prefer outputs.chart_json; fallback to embedded "chart_json" in answer payload
       const primaryChartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
       const answerText = extractAnswer(data) || "No answer returned.";
-      const fallbackChartJsonRaw = primaryChartJsonRaw
-        ? ""
-        : extractChartJsonRawFromAnswer(answerText);
+      const fallbackChartJsonRaw = primaryChartJsonRaw ? "" : extractChartJsonRawFromAnswer(answerText);
       const chartJsonRaw = primaryChartJsonRaw || fallbackChartJsonRaw;
 
       setInspectorChartJsonRaw(chartJsonRaw);
@@ -1154,7 +1166,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                   );
                 }
 
-                // ✅ Asset Agent: render parsed JSON card (classic conversational)
+                // ✅ Asset Agent: render parsed JSON card (classic conversation)
                 const shouldTryAssetCard =
                   appKey === "asset" &&
                   uiVariant === "classic" &&
@@ -1254,9 +1266,10 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                 return (
                   <div
                     key={m.id}
-                    className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(
-                      " "
-                    )}
+                    className={[
+                      isUser ? "text-right" : "text-left",
+                      grouped ? "mt-1" : "mt-4",
+                    ].join(" ")}
                   >
                     <div className="inline-block max-w-[92vw] md:max-w-[720px]">
                       <div

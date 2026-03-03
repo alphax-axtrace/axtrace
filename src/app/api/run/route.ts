@@ -16,6 +16,13 @@
    - ✅ Added [cache] STORE_FAILED log for visibility (no false positives)
    - ✅ Response cache.stored reflects actual write success
    - Backward compatible: request/response schema unchanged
+
+   CHANGELOG (local timestamp: 2026-03-03 09:xx +08:00)
+   - ✅ Mode standardisation: canonical mode is "conversation" | "operational" everywhere
+   - ✅ Backward compatible input: accepts "conversational" as alias of "conversation"
+   - ✅ Backward compatible header: x-ax-mode accepts "conversational" too
+   - ✅ Cache keys stabilised: cacheGet/cachePut always receive canonical mode
+   - No any; strict types preserved
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -31,7 +38,12 @@ import {
 type DifyAppType = "chatbot" | "chatflow";
 
 type AudienceMode = "employee" | "hr";
-type Mode = "operational" | "conversational";
+
+/** ✅ Canonical everywhere */
+type Mode = "operational" | "conversation";
+
+/** ✅ Inputs accepted (backward compatible) */
+type ModeInput = "operational" | "conversation" | "conversational";
 
 type RunReqRaw = {
   appKey: string;
@@ -40,7 +52,7 @@ type RunReqRaw = {
   userId?: string;
   audience?: AudienceMode;
   promptId?: string;
-  mode?: Mode;
+  mode?: ModeInput;
 };
 
 type RunReq = {
@@ -100,10 +112,19 @@ function extractWorkflowText(outputs?: Record<string, unknown>): string {
   return typeof firstString === "string" ? firstString : "";
 }
 
+/* =========================================================
+   ✅ Mode normalization (single canonical output)
+   ========================================================= */
+
 function toMode(s: unknown): Mode | null {
   if (typeof s !== "string") return null;
-  const m = s.toLowerCase();
-  if (m === "operational" || m === "conversational") return m;
+  const m = s.toLowerCase().trim();
+
+  if (m === "operational") return "operational";
+
+  // ✅ accept both spellings, output canonical
+  if (m === "conversation" || m === "conversational") return "conversation";
+
   return null;
 }
 
@@ -168,7 +189,7 @@ export async function POST(req: Request) {
         typeof raw.promptId === "string" && raw.promptId.trim()
           ? raw.promptId.trim()
           : undefined,
-      mode: readMode(raw, req),
+      mode: readMode(raw, req), // ✅ canonical
     };
 
     const app = getAppDef(body.appKey);
@@ -176,7 +197,7 @@ export async function POST(req: Request) {
     console.log("[/api/run]", {
       appKey: app.key,
       type: app.type,
-      mode: body.mode,
+      mode: body.mode, // ✅ "conversation" or "operational"
       conversationId: body.conversationId ? "(present)" : "(empty)",
       promptId: body.promptId ? "(present)" : "(empty)",
     });
@@ -210,6 +231,7 @@ export async function POST(req: Request) {
       hasPromptId: Boolean(body.promptId),
       tenantId,
       policyVersion,
+      mode: body.mode, // ✅ canonical
     });
 
     if (!useHrCache) {
@@ -224,7 +246,7 @@ export async function POST(req: Request) {
         {
           tenantId,
           appKey: body.appKey,
-          mode: body.mode,
+          mode: body.mode, // ✅ canonical => stable key (post-migration)
           audience: safeCacheAudience(body.audience),
           policyVersion,
         },
@@ -289,7 +311,7 @@ export async function POST(req: Request) {
           {
             tenantId,
             appKey: body.appKey,
-            mode: body.mode,
+            mode: body.mode, // ✅ canonical
             audience: safeCacheAudience(body.audience),
             policyVersion,
           },
@@ -357,7 +379,7 @@ export async function POST(req: Request) {
         {
           tenantId,
           appKey: body.appKey,
-          mode: body.mode,
+          mode: body.mode, // ✅ canonical
           audience: safeCacheAudience(body.audience),
           policyVersion,
         },

@@ -8,6 +8,13 @@
    ✅ Supports legacy ?ui=
    ✅ Supports investor ?mode=
    ✅ Default = operational (workspace)
+
+   CHANGELOG (local timestamp: 2026-03-03 10:xx +08:00)
+   - ✅ Mode standardisation:
+     • Canonical mode values are "operational" | "conversation"
+     • Accepts legacy mode=conversational and normalizes to "conversation"
+     • ui=classic normalizes to "conversation"
+   - No any; strict types preserved
    ====================================================================== */
 
 import { Suspense } from "react";
@@ -31,14 +38,13 @@ export type InitialMode = "operational" | "conversation";
    ========================================================= */
 
 function toInitialMode(p?: Params): InitialMode {
-  const mode = (p?.mode || "").toLowerCase();
+  const mode = (p?.mode || "").toLowerCase().trim();
 
   if (mode === "operational") return "operational";
-  if (mode === "conversational" || mode === "conversation")
-    return "conversation";
+  if (mode === "conversation" || mode === "conversational") return "conversation";
 
-  // Legacy: ui=classic implies conversational
-  const ui = (p?.ui || "").toLowerCase();
+  // Legacy: ui=classic implies conversation
+  const ui = (p?.ui || "").toLowerCase().trim();
   if (ui === "classic") return "conversation";
 
   // Default (Investor demo safe)

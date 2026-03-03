@@ -11,7 +11,18 @@ import crypto from "crypto";
    Types
    ========================================================= */
 
-export type Mode = "operational" | "conversational";
+/**
+ * CHANGELOG (local timestamp: 2026-03-03 09:xx +08:00)
+ * - Standardised cache mode to canonical:
+ *     Mode = "operational" | "conversation"
+ * - Backward-compatible cache reads:
+ *     If canonical GET misses and mode==="conversation", also tries legacy "conversational" PK.
+ * - Cache writes are canonical only (no new legacy entries).
+ * - No any; strict types preserved.
+ */
+export type Mode = "operational" | "conversation";
+type LegacyMode = "conversational";
+
 export type AudienceMode = "employee" | "hr";
 
 export type CacheCtx = {
@@ -119,6 +130,7 @@ function sha256Hex(s: string): string {
 
 /**
  * Legacy export (kept for compatibility). Always includes MODE.
+ * NOTE: This now uses canonical Mode values.
  */
 export function buildCachePk(ctx: CacheCtx): string {
   const tenant = ctx.tenantId || "demo";
@@ -141,14 +153,20 @@ export function buildCacheSk(input: CacheKeyInput): string {
 }
 
 /**
- * Internal PK builder (NEW logic)
+ * Internal PK builder (canonical by default)
  */
-function buildCachePkForRequest(ctx: CacheCtx, input: CacheKeyInput): string {
+function buildCachePkForRequest(
+  ctx: CacheCtx,
+  input: CacheKeyInput,
+  modeOverride?: Mode | LegacyMode
+): string {
   const tenant = safeTrim(ctx.tenantId) || "demo";
   const appKey = safeTrim(ctx.appKey) || "unknown";
   const audience = safeTrim(ctx.audience) || "unknown";
   const policy = safeTrim(ctx.policyVersion) || "default";
-  const mode = safeTrim(ctx.mode) || "operational";
+
+  const modeRaw = modeOverride ?? ctx.mode;
+  const mode = safeTrim(modeRaw) || "operational";
 
   const pid = safeTrim(input.promptId);
 
@@ -168,31 +186,21 @@ function skipReason(): string | null {
   return null;
 }
 
-/* =========================
-   Public API
-   ========================= */
+/* =========================================================
+   Internal GET (single PK/SK)
+   ========================================================= */
 
-export async function cacheGet(
-  ctx: CacheCtx,
-  input: CacheKeyInput
+async function getOnce(
+  cache_pk: string,
+  cache_sk: string,
+  hasPromptId: boolean
 ): Promise<CachedPayload | null> {
-  bootLogOnce();
-
-  const reason = skipReason();
-  if (reason) {
-    if (CACHE_DEBUG) console.log("[cache/lib] GET skip", { reason });
-    return null;
-  }
-
-  const cache_pk = buildCachePkForRequest(ctx, input);
-  const cache_sk = buildCacheSk(input);
-
   if (CACHE_DEBUG) {
     console.log("[cache/lib] GET", {
       table: TABLE_NAME,
       pk: cache_pk,
       sk: cache_sk,
-      hasPromptId: Boolean(safeTrim(input.promptId)),
+      hasPromptId,
     });
   }
 
@@ -234,6 +242,43 @@ export async function cacheGet(
   }
 }
 
+/* =========================
+   Public API
+   ========================= */
+
+export async function cacheGet(
+  ctx: CacheCtx,
+  input: CacheKeyInput
+): Promise<CachedPayload | null> {
+  bootLogOnce();
+
+  const reason = skipReason();
+  if (reason) {
+    if (CACHE_DEBUG) console.log("[cache/lib] GET skip", { reason });
+    return null;
+  }
+
+  const hasPromptId = Boolean(safeTrim(input.promptId));
+  const cache_sk = buildCacheSk(input);
+
+  // 1) Canonical read
+  const pkCanonical = buildCachePkForRequest(ctx, input);
+  const canonicalHit = await getOnce(pkCanonical, cache_sk, hasPromptId);
+  if (canonicalHit) return canonicalHit;
+
+  // 2) Legacy fallback read (ONLY for conversation mode)
+  //    This prevents losing existing items keyed as MODE#conversational.
+  if (ctx.mode !== "conversation") return null;
+
+  const pkLegacy = buildCachePkForRequest(ctx, input, "conversational");
+  const legacyHit = await getOnce(pkLegacy, cache_sk, hasPromptId);
+
+  // Optional: you could rehydrate canonical here by calling cachePut.
+  // We intentionally do NOT auto-write on read to keep reads fast/simple.
+
+  return legacyHit;
+}
+
 export async function cachePut(
   ctx: CacheCtx,
   input: CacheKeyInput,
@@ -247,6 +292,7 @@ export async function cachePut(
     return false;
   }
 
+  // ✅ Writes are CANONICAL ONLY
   const cache_pk = buildCachePkForRequest(ctx, input);
   const cache_sk = buildCacheSk(input);
 
