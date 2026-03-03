@@ -30,6 +30,10 @@
      • [cache] AX_KEYS_PRESENT (safe)
      • [cache] AX_PRESENT_FLAGS (safe)
    - Restored chatflow path (workflows/run) to avoid breaking chatflow apps
+
+   CHANGELOG (local timestamp: 2026-03-03 15:30 +08:00)
+   - ✅ Added [/api/run] MODE_INPUTS log to prove what client sent (raw.mode / x-ax-mode)
+   - Safe: logs only mode strings, no secrets
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -181,6 +185,12 @@ type ApiRunResponse = CachedPayload & {
 export async function POST(req: Request) {
   try {
     const raw = (await req.json()) as RunReqRaw;
+
+    // ✅ TEMP proof: what did the client actually send?
+    console.log("[/api/run] MODE_INPUTS", {
+      rawMode: raw?.mode ?? "(missing)",
+      headerMode: req.headers.get("x-ax-mode") ?? "(missing)",
+    });
 
     if (!raw?.appKey || !isAppKey(raw.appKey)) {
       return NextResponse.json(
@@ -338,7 +348,7 @@ export async function POST(req: Request) {
       const payload: CachedPayload = {
         answer: text,
         conversationId: "",
-        messageId: asString(json?.data?.id),
+        messageId: asString(json?.data && (json.data as { id?: unknown }).id),
         outputs,
         raw: json,
       };
@@ -358,8 +368,14 @@ export async function POST(req: Request) {
           payload
         );
 
-        if (stored) console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
-        else console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+        if (stored) {
+          console.log("[cache] STORED", {
+            appKey: body.appKey,
+            answerChars: payload.answer.length,
+          });
+        } else {
+          console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+        }
       }
 
       return NextResponse.json({
@@ -389,14 +405,17 @@ export async function POST(req: Request) {
     const json = (await resp.json()) as ChatMessageResponse;
 
     const payload: CachedPayload = {
-      answer: json.answer || "",
-      conversationId: json.conversation_id || "",
-      messageId: json.message_id || "",
-      usage: json.metadata || null,
+      answer: typeof json.answer === "string" ? json.answer : "",
+      conversationId: typeof json.conversation_id === "string" ? json.conversation_id : "",
+      messageId: typeof json.message_id === "string" ? json.message_id : "",
+      usage: "metadata" in json ? json.metadata : null,
       raw: json,
     };
 
-    console.log("[dify] response", { appKey: body.appKey, answerChars: payload.answer.length });
+    console.log("[dify] response", {
+      appKey: body.appKey,
+      answerChars: payload.answer.length,
+    });
 
     let stored = false;
 
@@ -413,8 +432,14 @@ export async function POST(req: Request) {
         payload
       );
 
-      if (stored) console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
-      else console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+      if (stored) {
+        console.log("[cache] STORED", {
+          appKey: body.appKey,
+          answerChars: payload.answer.length,
+        });
+      } else {
+        console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+      }
     }
 
     return NextResponse.json({
@@ -423,6 +448,8 @@ export async function POST(req: Request) {
     } satisfies ApiRunResponse);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ answer: "", error: msg } satisfies ApiRunResponse, { status: 500 });
+    return NextResponse.json({ answer: "", error: msg } satisfies ApiRunResponse, {
+      status: 500,
+    });
   }
 }
