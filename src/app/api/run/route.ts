@@ -23,6 +23,12 @@
    - ✅ Backward compatible header: x-ax-mode accepts "conversational" too
    - ✅ Cache keys stabilised: cacheGet/cachePut always receive canonical mode
    - No any; strict types preserved
+
+   CHANGELOG (local timestamp: 2026-03-03 11:xx +08:00)
+   - ✅ Added ENV_CHECK log to verify Amplify Compute runtime env vars:
+     • AX_CACHE_ENABLED / AX_CACHE_TABLE / AX_AWS_REGION / AX_CACHE_DEBUG
+     • Also logs tenantId/policyVersion for sanity
+   - Safe: does not log secrets (no Dify keys, no payload)
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -215,13 +221,25 @@ export async function POST(req: Request) {
     const appType = app.type as DifyAppType;
 
     // ===============================
-    // ✅ HR CACHE DECISION LOG
+    // ✅ ENV CHECK (Amplify Compute runtime proof)
     // ===============================
-    const useHrCache = shouldUseHrCache(body);
-
     const tenantId = (process.env.AX_TENANT_ID || "demo").trim() || "demo";
     const policyVersion =
       (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
+
+    console.log("[cache] ENV_CHECK", {
+      AX_CACHE_ENABLED: process.env.AX_CACHE_ENABLED ?? "(undefined)",
+      AX_CACHE_TABLE: process.env.AX_CACHE_TABLE ?? "(undefined)",
+      AX_AWS_REGION: process.env.AX_AWS_REGION ?? "(undefined)",
+      AX_CACHE_DEBUG: process.env.AX_CACHE_DEBUG ?? "(undefined)",
+      tenantId,
+      policyVersion,
+    });
+
+    // ===============================
+    // ✅ HR CACHE DECISION LOG
+    // ===============================
+    const useHrCache = shouldUseHrCache(body);
 
     console.log("[cache] decision", {
       enabled: (process.env.AX_CACHE_ENABLED || "0") === "1",
