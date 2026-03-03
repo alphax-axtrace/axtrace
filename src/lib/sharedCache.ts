@@ -25,6 +25,13 @@
        Backend selection + DDB client init are resolved lazily (per call).
        Prevents "stale DDB backend" when env vars are injected at runtime.
    - ✅ Added VERSION proof log (safe) to confirm deployed compute bundle
+
+   CHANGELOG (local timestamp: 2026-03-03 16:10 +08:00)
+   - ✅ FIX: API Gateway body is now backward compatible with common Lambda schemas:
+       Sends BOTH nested {ctx,input,payload} AND flat top-level fields in BOTH
+       camelCase AND snake_case (tenant_id, app_key, policy_version, prompt_id, message, etc.)
+       This resolves API 400s like: "tenant_id, app_key, message are required".
+   - ✅ Better API error visibility: logs response body snippet (safe) on non-200
    ====================================================================== */
 
 import crypto from "crypto";
@@ -191,7 +198,7 @@ function bootLogOnce(rt: CacheRuntime) {
 
   const backend = selectBackend(rt);
 
-  console.log("[cache/lib] VERSION", "sharedCache@2026-03-03T15:45+08");
+  console.log("[cache/lib] VERSION", "sharedCache@2026-03-03T16:10+08");
   console.log("[cache/lib] boot", {
     enabled: rt.enabled,
     backend,
@@ -316,6 +323,75 @@ type ApiPutResponse = {
   stored?: boolean;
 };
 
+/**
+ * Build request body that is compatible with multiple Lambda/API schemas:
+ * - nested: { ctx, input, payload }
+ * - flat camelCase: tenantId, appKey, policyVersion, promptId, ...
+ * - flat snake_case: tenant_id, app_key, policy_version, prompt_id, ...
+ */
+function buildCompatBody(
+  ctx: CacheCtx,
+  input: CacheKeyInput,
+  payload?: Omit<CachedPayload, "cachedAt">,
+  extra?: Record<string, unknown>
+): Record<string, unknown> {
+  const tenantId = ctx.tenantId;
+  const appKey = ctx.appKey;
+  const mode = ctx.mode;
+  const audience = ctx.audience ?? "unknown";
+  const policyVersion = ctx.policyVersion;
+  const promptId = input.promptId ?? "";
+  const message = input.message ?? "";
+
+  const flat: Record<string, unknown> = {
+    // camelCase
+    tenantId,
+    appKey,
+    mode,
+    audience,
+    policyVersion,
+    promptId,
+    message,
+
+    // snake_case (your API error proves these are REQUIRED)
+    tenant_id: tenantId,
+    app_key: appKey,
+    policy_version: policyVersion,
+    prompt_id: promptId,
+  };
+
+  if (payload) {
+    const answer = payload.answer ?? "";
+    const conversationId = payload.conversationId ?? "";
+    const messageId = payload.messageId ?? "";
+
+    Object.assign(flat, {
+      // camelCase
+      answer,
+      conversationId,
+      messageId,
+      outputs: payload.outputs ?? undefined,
+      usage: payload.usage ?? undefined,
+
+      // snake_case
+      conversation_id: conversationId,
+      message_id: messageId,
+    });
+  }
+
+  return {
+    // structured (newer schema)
+    ctx,
+    input,
+    ...(payload ? { payload } : {}),
+
+    // flat (compat)
+    ...flat,
+
+    ...(extra ?? {}),
+  };
+}
+
 async function apiPostJson<T>(
   rt: CacheRuntime,
   path: string,
@@ -337,7 +413,12 @@ async function apiPostJson<T>(
   });
 
   if (!resp.ok) {
-    console.log("[cache/api] non-200", { path, status: resp.status });
+    const text = await resp.text().catch(() => "");
+    console.log("[cache/api] non-200", {
+      path,
+      status: resp.status,
+      body: text.slice(0, 800),
+    });
     return null;
   }
 
@@ -479,11 +560,11 @@ export async function cacheGet(
     if (rt.debug) console.log("[cache/lib] backend", { backend: "api" });
 
     // canonical first
-    const res1 = await apiPostJson<ApiGetResponse>(rt, "/cache/get", {
-      ctx,
-      input,
-      legacyModeFallback: false,
-    });
+    const res1 = await apiPostJson<ApiGetResponse>(
+      rt,
+      "/cache/get",
+      buildCompatBody(ctx, input, undefined, { legacyModeFallback: false })
+    );
 
     const p1 = res1?.payload ?? null;
     if (p1?.answer && p1.answer.trim()) return p1;
@@ -494,11 +575,13 @@ export async function cacheGet(
     // legacy fallback only if conversation
     if (ctx.mode !== "conversation") return null;
 
-    const res2 = await apiPostJson<ApiGetResponse>(rt, "/cache/get", {
-      ctx: { ...ctx, mode: "conversation" },
-      input,
-      legacyModeFallback: true,
-    });
+    const res2 = await apiPostJson<ApiGetResponse>(
+      rt,
+      "/cache/get",
+      buildCompatBody({ ...ctx, mode: "conversation" }, input, undefined, {
+        legacyModeFallback: true,
+      })
+    );
 
     const p2 = res2?.payload ?? null;
     if (p2?.answer && p2.answer.trim()) return p2;
@@ -552,11 +635,11 @@ export async function cachePut(
   if (backend === "api") {
     if (rt.debug) console.log("[cache/lib] backend", { backend: "api" });
 
-    const res = await apiPostJson<ApiPutResponse>(rt, "/cache/put", {
-      ctx,
-      input,
-      payload,
-    });
+    const res = await apiPostJson<ApiPutResponse>(
+      rt,
+      "/cache/put",
+      buildCompatBody(ctx, input, payload)
+    );
 
     const stored = Boolean(res?.stored);
     if (rt.debug) console.log("[cache/lib] API PUT", { stored });
