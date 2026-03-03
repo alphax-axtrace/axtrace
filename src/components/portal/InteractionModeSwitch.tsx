@@ -1,43 +1,133 @@
 /* =========================================================
    src/components/portal/InteractionModeSwitch.tsx
-   ✅ Fix: remove flicker by deterministic initial state (URL -> LS -> default)
-   ✅ Fix: no mount-time router.replace (no double navigation)
-   ✅ Keeps URL + ui param in sync on user action
+   ---------------------------------------------------------
+   CHANGELOG (2026-03-03 11:xx +08:00)
+   - ✅ Standardised canonical mode across app:
+       • Canonical internal mode: "conversation" | "operational"
+       • Canonical URL param: mode=conversation
+       • Backward compatible: still accepts "conversational"
+   - ✅ localStorage now stores canonical values only
+   - ✅ URL override still supported
+   - ✅ Hydration-safe via useSyncExternalStore
+   - ✅ Keeps legacy ui=classic/workspace in sync
+   - No any; strict types preserved
    ========================================================= */
 
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
+import React, {
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronsUpDown } from "lucide-react";
 
-export type InteractionMode = "conversational" | "operational";
+/* =========================================================
+   Canonical Mode
+   ========================================================= */
+
+export type InteractionMode = "conversation" | "operational";
 
 const LS_KEY = "ax_mode";
 
-function getModeFromQuery(sp: URLSearchParams): InteractionMode | null {
-  const m = (sp.get("mode") || "").toLowerCase();
-  if (m === "operational" || m === "conversational") return m;
+/* =========================================================
+   Query helpers
+   ========================================================= */
+
+function normalizeMode(raw: string | null): InteractionMode | null {
+  const m = (raw || "").toLowerCase().trim();
+
+  if (m === "operational") return "operational";
+
+  // ✅ accept legacy spelling
+  if (m === "conversation" || m === "conversational")
+    return "conversation";
+
   return null;
+}
+
+function getModeFromQuery(sp: URLSearchParams): InteractionMode | null {
+  return normalizeMode(sp.get("mode"));
 }
 
 function setQueryMode(sp: URLSearchParams, mode: InteractionMode) {
   const next = new URLSearchParams(sp.toString());
+
+  // ✅ always write canonical
   next.set("mode", mode);
 
-  // Keep legacy param in sync (safe)
+  // keep legacy param in sync
   next.set("ui", mode === "operational" ? "workspace" : "classic");
 
   return next;
 }
 
-function readSavedMode(): InteractionMode | null {
+/* =========================================================
+   localStorage store (hydration-safe)
+   ========================================================= */
+
+type Listener = () => void;
+
+function safeRead(key: string): string | null {
   try {
-    const saved = (localStorage.getItem(LS_KEY) || "").toLowerCase();
-    if (saved === "operational" || saved === "conversational") return saved;
-  } catch {}
-  return null;
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
 }
+
+function safeWrite(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {}
+}
+
+function parseSavedMode(raw: string | null): InteractionMode {
+  return normalizeMode(raw) ?? "operational";
+}
+
+const modeStore = (() => {
+  const listeners = new Set<Listener>();
+
+  const emit = () => {
+    for (const l of listeners) l();
+  };
+
+  const subscribe = (listener: Listener) => {
+    listeners.add(listener);
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.storageArea !== window.localStorage) return;
+      if (e.key !== LS_KEY) return;
+      emit();
+    };
+
+    window.addEventListener("storage", onStorage);
+
+    return () => {
+      listeners.delete(listener);
+      window.removeEventListener("storage", onStorage);
+    };
+  };
+
+  const getSnapshot = () => parseSavedMode(safeRead(LS_KEY));
+
+  // ✅ server snapshot must match default to avoid hydration mismatch
+  const getServerSnapshot = (): InteractionMode => "operational";
+
+  const set = (m: InteractionMode) => {
+    safeWrite(LS_KEY, m); // always canonical
+    emit();
+  };
+
+  return { subscribe, getSnapshot, getServerSnapshot, set };
+})();
+
+/* =========================================================
+   Component
+   ========================================================= */
 
 export default function InteractionModeSwitch({
   className,
@@ -50,48 +140,41 @@ export default function InteractionModeSwitch({
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const modeFromUrl = useMemo(() => {
-    if (!searchParams) return null;
-    return getModeFromQuery(new URLSearchParams(searchParams.toString()));
+  const urlMode = useMemo(() => {
+    const sp = new URLSearchParams(searchParams?.toString() || "");
+    return getModeFromQuery(sp);
   }, [searchParams]);
 
-  // ✅ Deterministic initial mode BEFORE first paint:
-  // URL -> localStorage -> default
-  const [mode, setMode] = useState<InteractionMode>(() => {
-    if (typeof window === "undefined") return "operational";
-    return modeFromUrl ?? readSavedMode() ?? "operational";
-  });
+  const savedMode = useSyncExternalStore(
+    modeStore.subscribe,
+    modeStore.getSnapshot,
+    modeStore.getServerSnapshot
+  );
+
+  // ✅ URL overrides saved mode
+  const mode: InteractionMode = urlMode ?? savedMode;
 
   const [open, setOpen] = useState(false);
 
-  // ✅ Keep local state in sync if URL changes (e.g. back/forward, shared link)
-  useEffect(() => {
-    if (!modeFromUrl) return;
-    if (modeFromUrl === mode) return;
-    setMode(modeFromUrl);
-    try {
-      localStorage.setItem(LS_KEY, modeFromUrl);
-    } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modeFromUrl]);
+  const applyMode = useCallback(
+    (nextMode: InteractionMode) => {
+      setOpen(false);
 
-  const applyMode = (nextMode: InteractionMode) => {
-    setMode(nextMode);
-    setOpen(false);
+      // persist canonical
+      modeStore.set(nextMode);
 
-    try {
-      localStorage.setItem(LS_KEY, nextMode);
-    } catch {}
+      const next = setQueryMode(
+        new URLSearchParams(searchParams?.toString() || ""),
+        nextMode
+      );
 
-    const next = setQueryMode(
-      new URLSearchParams(searchParams?.toString() || ""),
-      nextMode
-    );
+      router.push(`${pathname}?${next.toString()}`);
+    },
+    [router, pathname, searchParams]
+  );
 
-    router.push(`${pathname}?${next.toString()}`);
-  };
-
-  const label = mode === "operational" ? "Operational" : "Conversational";
+  const label =
+    mode === "operational" ? "Operational" : "Conversational";
 
   return (
     <div className={["flex items-center gap-2", className ?? ""].join(" ")}>
@@ -114,14 +197,14 @@ export default function InteractionModeSwitch({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => applyMode("conversational")}
+              onClick={() => applyMode("conversation")}
               className={[
                 "rounded-full px-3 py-1.5 text-sm transition",
-                mode === "conversational"
+                mode === "conversation"
                   ? "bg-neutral-900 text-white shadow"
                   : "text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800/60",
               ].join(" ")}
-              aria-pressed={mode === "conversational"}
+              aria-pressed={mode === "conversation"}
             >
               Conversational
             </button>
@@ -143,7 +226,7 @@ export default function InteractionModeSwitch({
         </div>
       </div>
 
-      {/* Mobile dropdown button */}
+      {/* Mobile dropdown */}
       <div className="sm:hidden relative">
         <button
           type="button"
@@ -173,10 +256,10 @@ export default function InteractionModeSwitch({
 
               <button
                 type="button"
-                onClick={() => applyMode("conversational")}
+                onClick={() => applyMode("conversation")}
                 className={[
                   "w-full text-left px-3 py-3 text-sm",
-                  mode === "conversational"
+                  mode === "conversation"
                     ? "bg-neutral-100 dark:bg-neutral-800/60"
                     : "hover:bg-neutral-50 dark:hover:bg-neutral-800/40",
                 ].join(" ")}

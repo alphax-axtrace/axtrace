@@ -3,15 +3,22 @@
    --------------------------------------------------------------
    ✅ Next.js 16 FIX: searchParams can be a Promise → always await
    ✅ SSR safe
-   ✅ No hydration mismatch
+   ✅ No hydration mismatch (mode is SSR-derived)
    ✅ Wrap CSR-bailout hooks (useSearchParams) with Suspense
    ✅ Supports legacy ?ui=
    ✅ Supports investor ?mode=
-   ✅ Default = workspace (Investor demo ready)
+   ✅ Default = operational (workspace)
+
+   CHANGELOG (local timestamp: 2026-03-03 10:xx +08:00)
+   - ✅ Mode standardisation:
+     • Canonical mode values are "operational" | "conversation"
+     • Accepts legacy mode=conversational and normalizes to "conversation"
+     • ui=classic normalizes to "conversation"
+   - No any; strict types preserved
    ====================================================================== */
 
 import { Suspense } from "react";
-import PortalRoot, { type UiVariant } from "@/components/portal/PortalRoot";
+import PortalRoot from "@/components/portal/PortalRoot";
 
 /* =========================================================
    Types
@@ -24,24 +31,24 @@ type Params = {
 
 type MaybePromise<T> = T | Promise<T>;
 
+export type InitialMode = "operational" | "conversation";
+
 /* =========================================================
-   Variant Resolver
+   Mode Resolver
    ========================================================= */
 
-function toVariant(p?: Params): UiVariant {
-  const mode = (p?.mode || "").toLowerCase();
+function toInitialMode(p?: Params): InitialMode {
+  const mode = (p?.mode || "").toLowerCase().trim();
 
-  // Investor param takes priority
-  if (mode === "operational") return "workspace";
-  if (mode === "conversational") return "classic";
+  if (mode === "operational") return "operational";
+  if (mode === "conversation" || mode === "conversational") return "conversation";
 
-  const ui = (p?.ui || "").toLowerCase();
+  // Legacy: ui=classic implies conversation
+  const ui = (p?.ui || "").toLowerCase().trim();
+  if (ui === "classic") return "conversation";
 
-  // Legacy support
-  if (ui === "workspace") return "workspace";
-  if (ui === "classic") return "classic";
-
-  return "workspace";
+  // Default (Investor demo safe)
+  return "operational";
 }
 
 /* =========================================================
@@ -53,14 +60,13 @@ export default async function Page({
 }: {
   searchParams: MaybePromise<Params>;
 }) {
-  // ✅ Always unwrap (works for both Promise and non-Promise)
   const params = await searchParams;
 
-  const initialVariant: UiVariant = toVariant(params);
+  const initialMode: InitialMode = toInitialMode(params);
 
   return (
     <Suspense fallback={<div className="h-[100dvh] w-full" />}>
-      <PortalRoot initialVariant={initialVariant} />
+      <PortalRoot initialMode={initialMode} />
     </Suspense>
   );
 }

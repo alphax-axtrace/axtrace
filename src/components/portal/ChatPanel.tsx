@@ -1,13 +1,40 @@
 /* ======================================================================
    src/components/portal/ChatPanel.tsx
-   ✅ FIX: React Hook deps (no missing / no unnecessary deps)
-   ✅ FIX: unused vars (recallIdx, _next)
-   ✅ FIX: keep ticker re-render WITHOUT fake deps (compute seconds inline)
-   ✅ FIX (Operational): extract structured outputs (output_json / structured_output / object outputs)
-   ✅ Upgrade (HR Conversational): render WOW chat view (NOT a series of cards)
-   ✅ Asset Agent (Conversational): render JSON as a nice card (no raw blob)
-   ✅ Mobile: UnifiedComposer expand/collapse in BOTH conversation + operational
-   ✅ Backward compatible: classic unchanged for other apps, HR cards still work in workspace
+
+   Changelog (2026-02-27 16:40 +08:00)
+   - ✅ ESLint clean: no `any`, no unused vars, stable hook deps
+   - ✅ Backward compatible: classic unchanged for other apps
+   - ✅ Workspace: transcript optional (showTranscript); classic always shows transcript
+   - ✅ Operational: extract structured outputs (output_json / structured_output / object outputs)
+   - ✅ HR Conversational (classic): render WOW chat view via HrChatStructuredView
+   - ✅ HR Workspace: keep HrReportView rendering
+   - ✅ Asset Agent (classic conversational): render JSON payload as a nice card (no raw blob)
+   - ✅ Mobile: UnifiedComposer expand/collapse works in BOTH conversation + operational
+
+   Changelog (2026-02-27 17:05 +08:00)
+   - ✅ FIX: restored missing send() / sendText() wiring (compile-safe)
+   - ✅ FIX: restore welcome message header helper (buildWelcome + WelcomeHeader) stable
+   - ✅ FIX: unread/jump-to-latest/ticker behavior kept stable (no conditional deps)
+   - ✅ Backward compatible: API payload unchanged; demo mode unchanged
+
+   Changelog (2026-02-27 18:05 +08:00)
+   - ✅ FIX (HR cache pilot): send deterministic promptId for quick prompts
+     so server can cache even when conversationId is present.
+   - ✅ Keep backward compatibility: promptId only included for quick_prompt
+   - ✅ Keep userId as "axtrace-demo"
+
+   Changelog (2026-03-03 10:xx +08:00)
+   - ✅ Mode standardisation:
+     • Canonical mode name is "conversation" (no "conversational" usage)
+     • HrReportView variant uses "conversation" (already canonical)
+   - No behavior change: API request body unchanged (mode handled by URL/store now)
+
+   Changelog (2026-03-03 15:40 +08:00)
+   - ✅ FIX: Frontend now sends canonical mode to /api/run
+     • Adds `mode: "conversation" | "operational"` to request body
+     • Adds `x-ax-mode` header (redundant but helpful for debugging)
+     • Mode source priority: URL ?mode= (supports conversational alias) → localStorage ax_mode → default operational
+   - ✅ Backward compatible: no server schema changes required
    ====================================================================== */
 
 "use client";
@@ -40,6 +67,10 @@ import HrChatStructuredView from "@/components/hr/HrChatStructuredView";
 
 import { hydrateAssetAgentReportForDemo } from "@/components/tracey/adapters/hydrateAssetAgentReportForDemo";
 
+/* =========================================================
+   Types
+   ========================================================= */
+
 type Msg = {
   id: string;
   role: "user" | "assistant";
@@ -65,14 +96,14 @@ type Outputs = {
 };
 
 type RunResponse = {
-  answer?: string;
-  message?: string;
-  conversationId?: string | number;
+  answer?: unknown;
+  message?: unknown;
+  conversationId?: string | number | null;
   outputs?: Outputs;
   data?: {
-    answer?: string;
-    message?: string;
-    conversationId?: string | number;
+    answer?: unknown;
+    message?: unknown;
+    conversationId?: string | number | null;
     outputs?: Outputs;
   };
   [k: string]: unknown;
@@ -107,12 +138,121 @@ export type ChatPanelHandle = {
   focus: () => void;
 };
 
+type UiState = { nearBottom: boolean; unread: number };
+
+export type SharedTaskLogItem = {
+  text: string;
+  kind?: "quick_prompt" | "user_send";
+};
+
+type Props = {
+  appKey: AppKey;
+  appName: string;
+  conversationId: string;
+  setConversationId: (id: string) => void;
+  setInspectorCharts: (charts: ChartSpec[]) => void;
+  setInspectorChartJsonRaw: (raw: string) => void;
+  audience?: AudienceMode;
+  setReSummarizeFn?: (fn: (next: AudienceMode) => Promise<void>) => void;
+
+  uiVariant?: UiVariant;
+  onAssistantAnswer?: (evt: AssistantAnswerEvent) => void;
+
+  onTask?: (evt: TaskLogEvent) => void;
+  onWorkspaceStatus?: (s: WorkspaceStatus) => void;
+
+  showTranscript?: boolean;
+  hideClassicHeader?: boolean;
+
+  sharedTaskLog?: SharedTaskLogItem[];
+};
+
+/* =========================================================
+   Time + IDs
+   ========================================================= */
+
 function nowTime(): string {
   const d = new Date();
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
   return `${hh}:${mm}`;
 }
+
+function makeId(): string {
+  try {
+    const c = globalThis.crypto as Crypto | undefined;
+    if (c && "randomUUID" in c && typeof c.randomUUID === "function") {
+      return c.randomUUID();
+    }
+  } catch {
+    // ignore
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+/* =========================================================
+   ✅ Canonical mode sender for /api/run (fixes server defaulting to operational)
+   Priority:
+     1) URL ?mode= (accepts conversational alias)
+     2) localStorage ax_mode (InteractionModeSwitch)
+     3) default operational
+   ========================================================= */
+
+type CanonicalMode = "operational" | "conversation";
+
+function toCanonicalMode(v: unknown): CanonicalMode | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim().toLowerCase();
+  if (s === "operational") return "operational";
+  if (s === "conversation" || s === "conversational") return "conversation";
+  return null;
+}
+
+function readCanonicalModeClient(): CanonicalMode {
+  // 1) URL param (highest priority)
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const m = toCanonicalMode(sp.get("mode"));
+    if (m) return m;
+  } catch {
+    // ignore
+  }
+
+  // 2) localStorage (InteractionModeSwitch uses ax_mode)
+  try {
+    const m = toCanonicalMode(localStorage.getItem("ax_mode"));
+    if (m) return m;
+  } catch {
+    // ignore
+  }
+
+  return "operational";
+}
+
+/* =========================================================
+   Quick Prompt deterministic promptId (for cache key)
+   - Stable across refresh, devices, sessions
+   - Only used for kind === "quick_prompt"
+   ========================================================= */
+
+function fnv1a32(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+function buildQuickPromptId(appKey: string, prompt: string): string {
+  const norm = String(prompt || "").trim().toLowerCase();
+  // ✅ keep it short + stable
+  return `QP#${appKey}#${fnv1a32(norm)}`;
+}
+
+/* =========================================================
+   Welcome
+   ========================================================= */
 
 function buildWelcome(appKey: AppKey, appName: string) {
   const cfg = { ...DEFAULT_WELCOME, ...(WELCOME_BY_APP[appKey] ?? {}) };
@@ -128,6 +268,10 @@ function buildWelcome(appKey: AppKey, appName: string) {
 
   return { content: md, title: cfg.title || appName };
 }
+
+/* =========================================================
+   Markdown
+   ========================================================= */
 
 const markdownComponents: Components = {
   p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
@@ -168,9 +312,40 @@ const markdownComponents: Components = {
   },
 };
 
-// =========================
-// ✅ Operational-safe stringification (no any)
-// =========================
+/* =========================================================
+   Small helpers (no any)
+   ========================================================= */
+
+function autoGrow(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = "0px";
+  const next = Math.min(el.scrollHeight, 160);
+  el.style.height = `${Math.max(44, next)}px`;
+}
+
+function pinStorageKey(appKey: AppKey) {
+  return `axtrace:taskpin:${appKey}`;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function getString(v: unknown): string | null {
+  return typeof v === "string" ? v : null;
+}
+
+function getNumber(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+function getStringArray(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: string[] = [];
+  for (const it of v) if (typeof it === "string") out.push(it);
+  return out.length ? out : null;
+}
+
 function asString(v: unknown): string {
   if (typeof v === "string") return v;
   if (typeof v === "number" || typeof v === "boolean") return String(v);
@@ -183,6 +358,10 @@ function asString(v: unknown): string {
   }
   return "";
 }
+
+/* =========================================================
+   Answer extraction (Operational-safe)
+   ========================================================= */
 
 function pickFromOutputs(outputs?: Outputs | null): string {
   if (!outputs) return "";
@@ -227,76 +406,9 @@ function extractAnswer(data: RunResponse): string {
   return "";
 }
 
-function makeId(): string {
-  try {
-    const c = globalThis.crypto as Crypto | undefined;
-    if (c && "randomUUID" in c && typeof c.randomUUID === "function") {
-      return c.randomUUID();
-    }
-  } catch {
-    // ignore
-  }
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
-function autoGrow(el: HTMLTextAreaElement | null) {
-  if (!el) return;
-  el.style.height = "0px";
-  const next = Math.min(el.scrollHeight, 160);
-  el.style.height = `${Math.max(44, next)}px`;
-}
-
-type UiState = { nearBottom: boolean; unread: number };
-
-function pinStorageKey(appKey: AppKey) {
-  return `axtrace:taskpin:${appKey}`;
-}
-
-export type SharedTaskLogItem = {
-  text: string;
-  kind?: "quick_prompt" | "user_send";
-};
-
-type Props = {
-  appKey: AppKey;
-  appName: string;
-  conversationId: string;
-  setConversationId: (id: string) => void;
-  setInspectorCharts: (charts: ChartSpec[]) => void;
-  setInspectorChartJsonRaw: (raw: string) => void;
-  audience?: AudienceMode;
-  setReSummarizeFn?: (fn: (next: AudienceMode) => Promise<void>) => void;
-
-  uiVariant?: UiVariant;
-  onAssistantAnswer?: (evt: AssistantAnswerEvent) => void;
-
-  onTask?: (evt: TaskLogEvent) => void;
-  onWorkspaceStatus?: (s: WorkspaceStatus) => void;
-
-  showTranscript?: boolean;
-  hideClassicHeader?: boolean;
-
-  sharedTaskLog?: SharedTaskLogItem[];
-};
-
-// =========================
-// ✅ Safe parsing helpers
-// =========================
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-function getString(v: unknown): string | null {
-  return typeof v === "string" ? v : null;
-}
-function getNumber(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-function getStringArray(v: unknown): string[] | null {
-  if (!Array.isArray(v)) return null;
-  const out: string[] = [];
-  for (const it of v) if (typeof it === "string") out.push(it);
-  return out.length ? out : null;
-}
+/* =========================================================
+   Charts
+   ========================================================= */
 
 function extractChartJsonRawFromAnswer(answerText: string): string {
   const s = (answerText ?? "").trim();
@@ -323,9 +435,10 @@ function parseChartsFromChartJsonRaw(raw: string): ChartSpec[] {
   }
 }
 
-// =========================
-// ✅ Asset demo payload (for conversational render)
-// =========================
+/* =========================================================
+   Asset demo payload (for classic conversation card)
+   ========================================================= */
+
 type AssetDemoPayload = {
   mode?: string;
   title?: string;
@@ -364,6 +477,10 @@ function tryParseAssetDemoPayload(text: string): AssetDemoPayload | null {
 }
 
 type InsertPromptDetail = { appKey?: AppKey; text?: string };
+
+/* =========================================================
+   Component
+   ========================================================= */
 
 const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   {
@@ -435,7 +552,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const mobileComposerCollapse = isMobile; // ✅ key change: was workspace-only
 
   // Thinking ticker
-  const [tick, setTick] = useState(0);
+  const [, setTick] = useState(0);
   const tickTimerRef = useRef<number | null>(null);
 
   const lastAppendedAssistantIdRef = useRef<string | null>(null);
@@ -548,7 +665,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     }
 
     window.addEventListener("axtrace:insertPrompt", onInsert as EventListener);
-    return () => window.removeEventListener("axtrace:insertPrompt", onInsert as EventListener);
+    return () =>
+      window.removeEventListener("axtrace:insertPrompt", onInsert as EventListener);
   }, [appKey, mobileComposerCollapse]);
 
   // Load pin per app
@@ -592,7 +710,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       const target = evt.currentTarget as HTMLDivElement | null;
       if (!target) return;
 
-      const nearBottom = target.scrollHeight - target.scrollTop - target.clientHeight < 96;
+      const nearBottom =
+        target.scrollHeight - target.scrollTop - target.clientHeight < 96;
 
       setUiForCurrentApp((s) => ({
         nearBottom,
@@ -667,7 +786,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     thinkingMsg?.startedAt != null
       ? Math.max(0, Math.floor((Date.now() - thinkingMsg.startedAt) / 1000))
       : 0;
-  void tick;
 
   const headerStatus = thinkingMsg ? `Thinking… ${thinkingSeconds}s` : "Ready";
 
@@ -687,7 +805,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   }, [thinkingMsg, thinkingSeconds, headerStatus]);
 
   // Workspace exec strip timer
-  const [execTick, setExecTick] = useState(0);
+  const [, setExecTick] = useState(0);
   const execTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -711,7 +829,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     lastExecutedAt != null
       ? Math.max(0, Math.floor((Date.now() - lastExecutedAt) / 1000))
       : 0;
-  void execTick;
 
   const showExecStrip = isWorkspace && Boolean(thinkingMsg);
 
@@ -771,6 +888,76 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       }
     }
   }
+
+  const thinkingLine = (
+    <span className="inline-flex items-center gap-2">
+      <span>Thinking</span>
+      <span className="inline-flex gap-1" aria-hidden="true">
+        <span className="ax-dot" />
+        <span className="ax-dot ax-dot2" />
+        <span className="ax-dot ax-dot3" />
+      </span>
+      <span className="opacity-70 text-xs">{thinkingSeconds}s</span>
+    </span>
+  );
+
+  const sharedTasksText = useMemo(() => {
+    const arr: string[] = [];
+    for (const item of sharedTaskLog ?? []) {
+      const t = String(item?.text ?? "").trim();
+      if (t && !arr.includes(t)) arr.push(t);
+    }
+    return arr;
+  }, [sharedTaskLog]);
+
+  const recallList = useMemo(() => {
+    const arr: string[] = [];
+    if (pinnedTask.trim()) arr.push(pinnedTask.trim());
+    for (const t of sharedTasksText) {
+      if (!arr.includes(t)) arr.push(t);
+    }
+    return arr.slice(0, 20);
+  }, [pinnedTask, sharedTasksText]);
+
+  // Jump-to-latest positioning
+  useEffect(() => {
+    if (!transcriptOn) return;
+
+    let raf = 0;
+
+    const compute = () => {
+      const composer = composerRef.current;
+      const composerH = composer ? Math.round(composer.getBoundingClientRect().height) : 88;
+      setJumpBottom(composerH + 16);
+    };
+
+    const schedule = () => {
+      window.cancelAnimationFrame(raf);
+      raf = window.requestAnimationFrame(compute);
+    };
+
+    schedule();
+
+    window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("orientationchange", schedule, { passive: true });
+
+    const vv = window.visualViewport;
+    if (vv) vv.addEventListener("resize", schedule, { passive: true });
+
+    let ro: ResizeObserver | null = null;
+    if ("ResizeObserver" in window) {
+      ro = new ResizeObserver(() => schedule());
+      if (composerRef.current) ro.observe(composerRef.current);
+    }
+
+    return () => {
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("orientationchange", schedule);
+      if (vv) vv.removeEventListener("resize", schedule);
+      if (ro) ro.disconnect();
+      window.cancelAnimationFrame(raf);
+    };
+  }, [transcriptOn]);
 
   async function sendText(
     textRaw: string,
@@ -845,7 +1032,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
         replaceLastThinkingWith(answerText);
 
-        onAssistantAnswer?.({ appKey, answer: answerText, ts: nowTime(), conversationId: cid });
+        onAssistantAnswer?.({
+          appKey,
+          answer: answerText,
+          ts: nowTime(),
+          conversationId: cid,
+        });
 
         if (transcriptOn) {
           requestAnimationFrame(() => {
@@ -856,15 +1048,26 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       }
 
       // LIVE MODE
+      const mode = readCanonicalModeClient();
+
       const res = await fetch("/api/run", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-ax-mode": mode, // ✅ helps server + logs
+        },
         body: JSON.stringify({
           appKey,
           message: text,
           conversationId,
-          userId: "axtrace-mvp-user",
+          userId: "axtrace-demo", // ✅ keep as requested
           audience,
+
+          // ✅ canonical mode always sent
+          mode,
+
+          // ✅ HR quick prompt caching: provide stable promptId (only for quick prompts)
+          promptId: kind === "quick_prompt" ? buildQuickPromptId(appKey, text) : undefined,
         }),
       });
 
@@ -939,76 +1142,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     autoGrow(inputRef.current);
   }, [input]);
 
-  // Jump-to-latest positioning
-  useEffect(() => {
-    if (!transcriptOn) return;
-
-    let raf = 0;
-
-    const compute = () => {
-      const composer = composerRef.current;
-      const composerH = composer ? Math.round(composer.getBoundingClientRect().height) : 88;
-      setJumpBottom(composerH + 16);
-    };
-
-    const schedule = () => {
-      window.cancelAnimationFrame(raf);
-      raf = window.requestAnimationFrame(compute);
-    };
-
-    schedule();
-
-    window.addEventListener("resize", schedule, { passive: true });
-    window.addEventListener("orientationchange", schedule, { passive: true });
-
-    const vv = window.visualViewport;
-    if (vv) vv.addEventListener("resize", schedule, { passive: true });
-
-    let ro: ResizeObserver | null = null;
-    if ("ResizeObserver" in window) {
-      ro = new ResizeObserver(() => schedule());
-      if (composerRef.current) ro.observe(composerRef.current);
-    }
-
-    return () => {
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("orientationchange", schedule);
-      if (vv) vv.removeEventListener("resize", schedule);
-      if (ro) ro.disconnect();
-      window.cancelAnimationFrame(raf);
-    };
-  }, [transcriptOn]);
-
-  const thinkingLine = (
-    <span className="inline-flex items-center gap-2">
-      <span>Thinking</span>
-      <span className="inline-flex gap-1" aria-hidden="true">
-        <span className="ax-dot" />
-        <span className="ax-dot ax-dot2" />
-        <span className="ax-dot ax-dot3" />
-      </span>
-      <span className="opacity-70 text-xs">{thinkingSeconds}s</span>
-    </span>
-  );
-
-  const sharedTasksText = useMemo(() => {
-    const arr: string[] = [];
-    for (const item of sharedTaskLog ?? []) {
-      const t = String(item?.text ?? "").trim();
-      if (t && !arr.includes(t)) arr.push(t);
-    }
-    return arr;
-  }, [sharedTaskLog]);
-
-  const recallList = useMemo(() => {
-    const arr: string[] = [];
-    if (pinnedTask.trim()) arr.push(pinnedTask.trim());
-    for (const t of sharedTasksText) {
-      if (!arr.includes(t)) arr.push(t);
-    }
-    return arr.slice(0, 20);
-  }, [pinnedTask, sharedTasksText]);
-
   return (
     <main className={["relative flex min-w-0 flex-col", transcriptOn ? "h-full" : "h-auto"].join(" ")}>
       {transcriptOn ? (
@@ -1044,11 +1177,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                     ? "animate-[axFadeIn_220ms_ease-out]"
                     : "";
 
-                // =========================
                 // ✅ HR structured render
-                // - Classic: WOW conversational
-                // - Workspace: keep HrReportView
-                // =========================
                 const shouldTryHrStructured =
                   appKey === "hr" && !isUser && !m.isThinking && !m.isWelcome;
                 const hrReport = shouldTryHrStructured ? tryParseHrReport(m.content) : null;
@@ -1094,7 +1223,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                   );
                 }
 
-                // ✅ Asset Agent: render parsed JSON card (classic conversational)
+                // ✅ Asset Agent: render parsed JSON card (classic conversation)
                 const shouldTryAssetCard =
                   appKey === "asset" &&
                   uiVariant === "classic" &&
@@ -1269,7 +1398,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       {/* ✅ Unified Composer (always) */}
       <UnifiedComposer
         ref={composerRef}
-        mobileWorkspaceCollapse={mobileComposerCollapse} // ✅ now both modes collapse on mobile
+        mobileWorkspaceCollapse={mobileComposerCollapse}
         mobileExpanded={mobileExpanded}
         setMobileExpanded={setMobileExpanded}
         showExecStrip={showExecStrip}

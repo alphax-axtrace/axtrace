@@ -1,5 +1,17 @@
 "use client";
 
+/* ======================================================================
+   src/components/portal/AppShell.tsx
+   --------------------------------------------------------------
+   CHANGELOG (2026-03-03 12:xx +08:00)
+   - Standardised mode naming usage in AppShell:
+       • Treat store mode as canonical: "operational" | "conversation"
+       • UI label still shows "Conversational" for "conversation"
+       • uiVariant derived from canonical mode only
+   - Backward compatible: No reliance on legacy string "conversational"
+   - No any; no behavioural refactor; existing drawers/UX unchanged
+   ====================================================================== */
+
 import React, { useMemo, useRef, useState, useEffect } from "react";
 import {
   Menu,
@@ -123,7 +135,7 @@ function TaskLogMini() {
 
 export default function AppShell() {
   const {
-    mode,
+    mode, // ✅ canonical: "operational" | "conversation"
     hydrateChatFromLastExecution,
     addTask,
     updateTask,
@@ -150,15 +162,12 @@ export default function AppShell() {
   const fallbackKey = (APPS?.[0]?.key ?? "tracey") as AppKey;
 
   // Use fallback until mounted; after mount, use store key if present.
-  const selectedAppKey: AppKey = mounted
-    ? ((rawSelectedAppKey as AppKey) || fallbackKey)
-    : fallbackKey;
+  const selectedAppKey: AppKey = mounted ? (rawSelectedAppKey || fallbackKey) : fallbackKey;
 
   // Ensure store has a selected key after hydration
   useEffect(() => {
     if (!rawSelectedAppKey) setSelectedAppKey(fallbackKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rawSelectedAppKey]);
+  }, [rawSelectedAppKey, fallbackKey, setSelectedAppKey]);
 
   const selectedApp = useMemo(
     () => APPS.find((a) => a.key === selectedAppKey) ?? APPS[0],
@@ -296,7 +305,7 @@ export default function AppShell() {
   }, [selectedAppKey, audience]);
 
   /* =========================================================
-     LABELS + VARIANT
+     LABELS + VARIANT (✅ canonical mode)
      ========================================================= */
   const modeLabel = mode === "operational" ? "Operational" : "Conversational";
   const uiVariant = mode === "operational" ? "workspace" : "classic";
@@ -365,7 +374,7 @@ export default function AppShell() {
     setSidebarOpen(false);
     setWorkspaceStatus({ isThinking: false, seconds: 0, label: "Ready" });
 
-    // keeps UX consistent when switching apps in conversational mode
+    // keeps UX consistent when switching apps in conversation mode
     hydrateChatFromLastExecution();
   }
 
@@ -398,11 +407,7 @@ export default function AppShell() {
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className="min-w-0 flex-1 h-full overflow-hidden">
-          <Sidebar
-            selectedKey={selectedAppKey}
-            onSelect={onSelectApp}
-            collapsed={sidebarCollapsed}
-          />
+          <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={sidebarCollapsed} />
         </div>
 
         <button
@@ -452,7 +457,7 @@ export default function AppShell() {
           </div>
         </div>
 
-        {/* Mobile top bar (title + switcher + drawers) */}
+        {/* Mobile top bar */}
         <div
           className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
           style={{ borderColor: "var(--ax-border-active)" }}
@@ -522,7 +527,6 @@ export default function AppShell() {
                 status: "done",
               });
 
-              // snapshot (optional)
               if (promptText) {
                 setLastExecution(promptText, "");
                 updateTask(taskId, { elapsedMs: undefined });
@@ -580,7 +584,7 @@ export default function AppShell() {
               onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
               isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
               taskLog={inspectorTaskLog}
-              onInsertPrompt={handleInsertPrompt} // ✅ FIX: insert works in conversation + operational
+              onInsertPrompt={handleInsertPrompt}
             />
           </div>
         )}
@@ -595,9 +599,7 @@ export default function AppShell() {
             onClick={() => setSidebarOpen(false)}
             className={[
               "absolute inset-0 transition-opacity duration-200 ease-out",
-              sidebarOpen
-                ? "opacity-100 bg-black/40 backdrop-blur-[2px]"
-                : "opacity-0 bg-black/40 backdrop-blur-[2px]",
+              sidebarOpen ? "opacity-100 bg-black/40 backdrop-blur-[2px]" : "opacity-0 bg-black/40 backdrop-blur-[2px]",
             ].join(" ")}
           />
 
@@ -647,9 +649,7 @@ export default function AppShell() {
             onClick={() => setInspectorOpen(false)}
             className={[
               "absolute inset-0 transition-opacity duration-200 ease-out",
-              inspectorOpen
-                ? "opacity-100 bg-black/40 backdrop-blur-[2px]"
-                : "opacity-0 bg-black/40 backdrop-blur-[2px]",
+              inspectorOpen ? "opacity-100 bg-black/40 backdrop-blur-[2px]" : "opacity-0 bg-black/40 backdrop-blur-[2px]",
             ].join(" ")}
           />
 
@@ -694,7 +694,7 @@ export default function AppShell() {
                 onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
                 isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
                 taskLog={inspectorTaskLog}
-                onInsertPrompt={handleInsertPrompt} // ✅ FIX: insert works in conversation + operational
+                onInsertPrompt={handleInsertPrompt}
               />
             </div>
           </div>
