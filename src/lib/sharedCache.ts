@@ -1,12 +1,17 @@
 // src/lib/sharedCache.ts
 // 🔁 DUMMY_COMPUTE_REFRESH: 2026-03-03 cache env injection test
+import crypto from "crypto";
+
+/**
+ * Optional DynamoDB deps (only used when explicitly configured).
+ * IMPORTANT: If you are API Gateway-only, you can remove these imports.
+ */
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
-import crypto from "crypto";
 
 /* =========================================================
    Types
@@ -20,6 +25,13 @@ import crypto from "crypto";
  *     If canonical GET misses and mode==="conversation", also tries legacy "conversational" PK.
  * - Cache writes are canonical only (no new legacy entries).
  * - No any; strict types preserved.
+ *
+ * CHANGELOG (local timestamp: 2026-03-03 15:xx +08:00)
+ * - ✅ FIX: Prefer API Gateway cache when AX_CACHE_API_BASE + AX_CACHE_API_KEY are present
+ * - ✅ Prevents Amplify Compute error: "Could not load credentials from any providers"
+ * - ✅ Backward compatible: same exports + same cacheGet/cachePut signatures
+ * - ✅ cachePut returns boolean (true=stored, false=skipped/failed)
+ * - ✅ Safe debug logs: no secrets; shows selected backend (api|ddb|off)
  */
 export type Mode = "operational" | "conversation";
 type LegacyMode = "conversational";
@@ -50,31 +62,93 @@ export type CachedPayload = {
 };
 
 /* =========================================================
-   Environment Config
+   Environment Config (SERVER ONLY)
    ========================================================= */
 
-const CACHE_ENABLED = (process.env.AX_CACHE_ENABLED || "0") === "1";
-const CACHE_DEBUG = (process.env.AX_CACHE_DEBUG || "0") === "1";
-const TABLE_NAME = (process.env.AX_CACHE_TABLE || "").trim();
-const TTL_SECONDS = Number(process.env.AX_CACHE_TTL_SECONDS || "604800"); // default 7 days
-const AX_AWS_REGION = (process.env.AX_AWS_REGION || "").trim();
+function envStr(name: string): string {
+  const v = process.env[name];
+  return typeof v === "string" ? v.trim() : "";
+}
+
+function envFlag(name: string, fallback = false): boolean {
+  const raw = envStr(name);
+  if (!raw) return fallback;
+  const s = raw.toLowerCase();
+  return s === "1" || s === "true" || s === "yes" || s === "on";
+}
+
+function envCsv(name: string): ReadonlyArray<string> {
+  const raw = envStr(name);
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
+const CACHE_ENABLED = envFlag("AX_CACHE_ENABLED", false);
+const CACHE_DEBUG = envFlag("AX_CACHE_DEBUG", false);
+
+// API Gateway cache (preferred)
+const CACHE_API_BASE = envStr("AX_CACHE_API_BASE").replace(/\/+$/, "");
+const CACHE_API_KEY = envStr("AX_CACHE_API_KEY");
+
+// DynamoDB fallback (only if you really want it)
+const TABLE_NAME = envStr("AX_CACHE_TABLE");
+const TTL_SECONDS = Number(envStr("AX_CACHE_TTL_SECONDS") || "604800"); // default 7 days
+const AX_AWS_REGION = envStr("AX_AWS_REGION");
+
+// Allowlist: if empty => allow all (backward compatible)
+const APP_ALLOWLIST = envCsv("AX_CACHE_APP_ALLOWLIST");
+
+/**
+ * Backend selection:
+ * - "api" if enabled + api base/key present
+ * - else "ddb" if enabled + table present (and code can init)
+ * - else "off"
+ */
+type CacheBackend = "api" | "ddb" | "off";
+function selectBackend(): CacheBackend {
+  if (!CACHE_ENABLED) return "off";
+  if (CACHE_API_BASE && CACHE_API_KEY) return "api";
+  if (TABLE_NAME) return "ddb";
+  return "off";
+}
+
+function appAllowed(appKey: string): boolean {
+  if (APP_ALLOWLIST.length === 0) return true;
+  return APP_ALLOWLIST.includes(appKey);
+}
+
+/* =========================================================
+   DynamoDB init (only used when backend === "ddb")
+   ========================================================= */
 
 const ddbDoc: DynamoDBDocumentClient | null =
-  CACHE_ENABLED && TABLE_NAME
+  selectBackend() === "ddb" && TABLE_NAME
     ? DynamoDBDocumentClient.from(
         new DynamoDBClient(AX_AWS_REGION ? { region: AX_AWS_REGION } : {})
       )
     : null;
 
-// Print config ONCE per server start (or per cold start)
+/* =========================================================
+   Boot log (once)
+   ========================================================= */
+
 let printedBoot = false;
 function bootLogOnce() {
   if (!CACHE_DEBUG) return;
   if (printedBoot) return;
   printedBoot = true;
 
+  const backend = selectBackend();
+
   console.log("[cache/lib] boot", {
     enabled: CACHE_ENABLED,
+    backend,
+    allowlist: APP_ALLOWLIST.length ? APP_ALLOWLIST : "(all)",
+    apiBase: CACHE_API_BASE ? "(present)" : "(missing)",
+    apiKey: CACHE_API_KEY ? "(present)" : "(missing)",
     table: TABLE_NAME || "(empty)",
     region: AX_AWS_REGION || "(sdk default)",
     ttlSeconds: TTL_SECONDS,
@@ -123,7 +197,7 @@ function sha256Hex(s: string): string {
 }
 
 /* =========================================================
-   Keying Strategy
+   Keying Strategy (DDB shape preserved)
    =========================================================
    - promptId present → cross-mode PK (MODE omitted)
    - no promptId     → mode-isolated PK (MODE included)
@@ -180,24 +254,70 @@ function buildCachePkForRequest(
   return `TENANT#${tenant}#APP#${appKey}#MODE#${mode}#AUD#${audience}#POLICY#${policy}`;
 }
 
-function skipReason(): string | null {
+/* =========================================================
+   API Gateway client
+   ========================================================= */
+
+type ApiGetResponse = {
+  payload?: CachedPayload | null;
+  answer?: string; // legacy/compat
+};
+
+type ApiPutResponse = {
+  stored?: boolean;
+};
+
+async function apiPostJson<T>(path: string, body: unknown): Promise<T | null> {
+  const base = CACHE_API_BASE;
+  const key = CACHE_API_KEY;
+
+  if (!base || !key) return null;
+
+  const url = `${base}${path.startsWith("/") ? "" : "/"}${path}`;
+
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": key,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!resp.ok) {
+    console.log("[cache/api] non-200", { path, status: resp.status });
+    return null;
+  }
+
+  const json = (await resp.json()) as T;
+  return json;
+}
+
+/* =========================================================
+   Shared gating
+   ========================================================= */
+
+function skipReason(ctx: CacheCtx): string | null {
   if (!CACHE_ENABLED) return "AX_CACHE_ENABLED!=1";
-  if (!TABLE_NAME) return "AX_CACHE_TABLE empty";
-  if (!ddbDoc) return "ddbDoc not initialized";
+  if (!appAllowed(ctx.appKey)) return "app not allowlisted";
+  const backend = selectBackend();
+  if (backend === "off") return "backend=off (missing env)";
+  if (backend === "ddb" && (!TABLE_NAME || !ddbDoc)) return "ddb not ready";
+  if (backend === "api" && (!CACHE_API_BASE || !CACHE_API_KEY)) return "api not ready";
   return null;
 }
 
 /* =========================================================
-   Internal GET (single PK/SK)
+   DDB internal GET/PUT
    ========================================================= */
 
-async function getOnce(
+async function ddbGetOnce(
   cache_pk: string,
   cache_sk: string,
   hasPromptId: boolean
 ): Promise<CachedPayload | null> {
   if (CACHE_DEBUG) {
-    console.log("[cache/lib] GET", {
+    console.log("[cache/lib] DDB GET", {
       table: TABLE_NAME,
       pk: cache_pk,
       sk: cache_sk,
@@ -224,7 +344,7 @@ async function getOnce(
     if (!answer.trim()) return null;
 
     if (CACHE_DEBUG) {
-      console.log("[cache/lib] GET hit", { answerChars: answer.length });
+      console.log("[cache/lib] DDB GET hit", { answerChars: answer.length });
     }
 
     return {
@@ -238,103 +358,18 @@ async function getOnce(
     };
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
-    console.log("[cache/lib] GET error", { msg });
+    console.log("[cache/lib] DDB GET error", { msg });
     return null;
   }
 }
 
-/* =========================
-   Public API
-   ========================= */
-
-export async function cacheGet(
-  ctx: CacheCtx,
-  input: CacheKeyInput
-): Promise<CachedPayload | null> {
-  bootLogOnce();
-
-  const reason = skipReason();
-  if (reason) {
-    if (CACHE_DEBUG) console.log("[cache/lib] GET skip", { reason });
-    return null;
-  }
-
-  const hasPromptId = Boolean(safeTrim(input.promptId));
-  const cache_sk = buildCacheSk(input);
-
-  // 1) Canonical read
-  const pkCanonical = buildCachePkForRequest(ctx, input);
-  const canonicalHit = await getOnce(pkCanonical, cache_sk, hasPromptId);
-  if (canonicalHit) return canonicalHit;
-
-  // 2) Legacy fallback read (ONLY for conversation mode)
-  //    This prevents losing existing items keyed as MODE#conversational.
-  if (ctx.mode !== "conversation") return null;
-
-  const pkLegacy = buildCachePkForRequest(ctx, input, "conversational");
-  const legacyHit = await getOnce(pkLegacy, cache_sk, hasPromptId);
-
-  // Optional: you could rehydrate canonical here by calling cachePut.
-  // We intentionally do NOT auto-write on read to keep reads fast/simple.
-
-  return legacyHit;
-}
-
-export async function cachePut(
-  ctx: CacheCtx,
-  input: CacheKeyInput,
-  payload: Omit<CachedPayload, "cachedAt">
+async function ddbPutOnce(
+  cache_pk: string,
+  cache_sk: string,
+  item: Record<string, unknown>
 ): Promise<boolean> {
-  bootLogOnce();
-
-  const reason = skipReason();
-  if (reason) {
-    if (CACHE_DEBUG) console.log("[cache/lib] PUT skip", { reason });
-    return false;
-  }
-
-  // ✅ Writes are CANONICAL ONLY
-  const cache_pk = buildCachePkForRequest(ctx, input);
-  const cache_sk = buildCacheSk(input);
-
-  const createdAt = nowEpochSeconds();
-  const ttl = createdAt + TTL_SECONDS;
-
-  const pid = safeTrim(input.promptId);
-
-  const item: Record<string, unknown> = {
-    cache_pk,
-    cache_sk,
-    createdAt,
-    ttl,
-
-    tenantId: ctx.tenantId,
-    appKey: ctx.appKey,
-
-    // stored for audit even if omitted from PK for quick prompts
-    mode: ctx.mode,
-
-    audience: ctx.audience || "unknown",
-    policyVersion: ctx.policyVersion,
-
-    promptId: pid,
-    normalizedQuestion: pid ? "" : normalizeQuestion(input.message),
-
-    answer: payload.answer || "",
-    conversationId: payload.conversationId || "",
-    messageId: payload.messageId || "",
-    outputs: payload.outputs || undefined,
-    usage: payload.usage ?? undefined,
-  };
-
   if (CACHE_DEBUG) {
-    console.log("[cache/lib] PUT", {
-      table: TABLE_NAME,
-      pk: cache_pk,
-      sk: cache_sk,
-      hasPromptId: Boolean(pid),
-      answerChars: (payload.answer || "").length,
-    });
+    console.log("[cache/lib] DDB PUT", { table: TABLE_NAME, pk: cache_pk, sk: cache_sk });
   }
 
   try {
@@ -345,12 +380,170 @@ export async function cachePut(
       })
     );
 
-    if (CACHE_DEBUG) console.log("[cache/lib] PUT ok");
-
+    if (CACHE_DEBUG) console.log("[cache/lib] DDB PUT ok");
     return true;
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
-    console.log("[cache/lib] PUT error", { msg });
+    console.log("[cache/lib] DDB PUT error", { msg });
     return false;
   }
+}
+
+/* =========================================================
+   Public API
+   ========================================================= */
+
+export async function cacheGet(
+  ctx: CacheCtx,
+  input: CacheKeyInput
+): Promise<CachedPayload | null> {
+  bootLogOnce();
+
+  const reason = skipReason(ctx);
+  if (reason) {
+    if (CACHE_DEBUG) console.log("[cache/lib] GET skip", { reason });
+    return null;
+  }
+
+  const backend = selectBackend();
+  const hasPromptId = Boolean(safeTrim(input.promptId));
+
+  // =========================
+  // API Gateway backend
+  // =========================
+  if (backend === "api") {
+    if (CACHE_DEBUG) console.log("[cache/lib] backend", { backend: "api" });
+
+    // send canonical first
+    const res1 = await apiPostJson<ApiGetResponse>("/cache/get", {
+      ctx,
+      input,
+      legacyModeFallback: false,
+    });
+
+    const p1 = res1?.payload ?? null;
+    if (p1?.answer && p1.answer.trim()) return p1;
+
+    const a1 = typeof res1?.answer === "string" ? res1.answer : "";
+    if (a1.trim()) return { answer: a1 };
+
+    // legacy fallback only if conversation
+    if (ctx.mode !== "conversation") return null;
+
+    const res2 = await apiPostJson<ApiGetResponse>("/cache/get", {
+      ctx: { ...ctx, mode: "conversation" },
+      input,
+      legacyModeFallback: true, // let API optionally try "conversational"
+    });
+
+    const p2 = res2?.payload ?? null;
+    if (p2?.answer && p2.answer.trim()) return p2;
+
+    const a2 = typeof res2?.answer === "string" ? res2.answer : "";
+    return a2.trim() ? { answer: a2 } : null;
+  }
+
+  // =========================
+  // DynamoDB backend (legacy)
+  // =========================
+  if (backend === "ddb") {
+    const cache_sk = buildCacheSk(input);
+
+    // 1) Canonical read
+    const pkCanonical = buildCachePkForRequest(ctx, input);
+    const canonicalHit = await ddbGetOnce(pkCanonical, cache_sk, hasPromptId);
+    if (canonicalHit) return canonicalHit;
+
+    // 2) Legacy fallback read (ONLY for conversation mode)
+    if (ctx.mode !== "conversation") return null;
+
+    const pkLegacy = buildCachePkForRequest(ctx, input, "conversational");
+    return await ddbGetOnce(pkLegacy, cache_sk, hasPromptId);
+  }
+
+  return null;
+}
+
+export async function cachePut(
+  ctx: CacheCtx,
+  input: CacheKeyInput,
+  payload: Omit<CachedPayload, "cachedAt">
+): Promise<boolean> {
+  bootLogOnce();
+
+  const reason = skipReason(ctx);
+  if (reason) {
+    if (CACHE_DEBUG) console.log("[cache/lib] PUT skip", { reason });
+    return false;
+  }
+
+  const backend = selectBackend();
+
+  if (!payload.answer || !payload.answer.trim()) return false;
+
+  // =========================
+  // API Gateway backend
+  // =========================
+  if (backend === "api") {
+    if (CACHE_DEBUG) console.log("[cache/lib] backend", { backend: "api" });
+
+    const res = await apiPostJson<ApiPutResponse>("/cache/put", {
+      ctx, // canonical write only
+      input,
+      payload,
+    });
+
+    const stored = Boolean(res?.stored);
+    if (CACHE_DEBUG) console.log("[cache/lib] API PUT", { stored });
+    return stored;
+  }
+
+  // =========================
+  // DynamoDB backend (legacy)
+  // =========================
+  if (backend === "ddb") {
+    const cache_pk = buildCachePkForRequest(ctx, input); // canonical only
+    const cache_sk = buildCacheSk(input);
+
+    const createdAt = nowEpochSeconds();
+    const ttl = createdAt + TTL_SECONDS;
+
+    const pid = safeTrim(input.promptId);
+
+    const item: Record<string, unknown> = {
+      cache_pk,
+      cache_sk,
+      createdAt,
+      ttl,
+
+      tenantId: ctx.tenantId,
+      appKey: ctx.appKey,
+
+      // stored for audit even if omitted from PK for quick prompts
+      mode: ctx.mode,
+
+      audience: ctx.audience || "unknown",
+      policyVersion: ctx.policyVersion,
+
+      promptId: pid,
+      normalizedQuestion: pid ? "" : normalizeQuestion(input.message),
+
+      answer: payload.answer || "",
+      conversationId: payload.conversationId || "",
+      messageId: payload.messageId || "",
+      outputs: payload.outputs || undefined,
+      usage: payload.usage ?? undefined,
+    };
+
+    if (CACHE_DEBUG) {
+      console.log("[cache/lib] DDB PUT meta", {
+        hasPromptId: Boolean(pid),
+        answerChars: (payload.answer || "").length,
+      });
+    }
+
+    return await ddbPutOnce(cache_pk, cache_sk, item);
+  }
+
+  return false;
 }
