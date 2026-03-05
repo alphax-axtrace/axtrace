@@ -1,3 +1,18 @@
+/* ======================================================================
+   src/components/portal/apps.ts
+   --------------------------------------------------------------
+   CHANGELOG (local timestamp: 2026-03-05 +08:00)
+
+   - ✅ ADD: Scheduler Agent (key="scheduler")
+       • type: "demo" (local deterministic MVP; no Dify required yet)
+       • envKey placeholder kept for backward-compat (future Dify hookup)
+       • prompts tuned for scheduling enquiry + gap/fairness/conflicts
+
+   - ✅ Types improved:
+       • AppType explicitly includes "demo"
+       • getAppDef() safer typing
+   ====================================================================== */
+
 export const APPS = [
   {
     key: "tracey",
@@ -10,11 +25,12 @@ export const APPS = [
       "axtrace pricing plan",
     ],
   },
+
   {
     key: "asset",
     name: "Asset Agent",
-    type: "demo", // ✅ local deterministic demo (no Dify)
-    envKey: "DIFY_APP_ASSET_DEMO_UNUSED", // keep field for backward-compat access
+    type: "demo", // local deterministic demo (no Dify)
+    envKey: "DIFY_APP_ASSET_DEMO_UNUSED",
     prompts: [
       "Show Grundfos assets in Singapore with warranty expiring within 6 months",
       "Trace spare part batch SEAL-2025-034 used in Malaysia",
@@ -22,6 +38,7 @@ export const APPS = [
       "Which customers are due for maintenance next quarter?",
     ],
   },
+
   {
     key: "hr",
     name: "HR Agent",
@@ -35,28 +52,73 @@ export const APPS = [
       "How many days of sick leave if hospitalised?",
     ],
   },
+
   {
     key: "finance_flow",
     name: "Finance Agent",
     type: "chatbot",
     envKey: "DIFY_APP_FINANCE_FLOW_KEY",
-    prompts: ["Check AP", "Check AR"], // ✅ like your preview
+    prompts: [
+      "Check AP",
+      "Check AR",
+    ],
   },
+
   {
     key: "seo_flow",
     name: "AI SEO Agent",
     type: "chatbot",
     envKey: "DIFY_APP_SEO_FLOW_KEY",
-    prompts: ["Generate meta title + description", "Create FAQ schema", "Rewrite for SEO"],
+    prompts: [
+      "Generate meta title + description",
+      "Create FAQ schema",
+      "Rewrite for SEO",
+    ],
   },
+
+  // =========================================================
+  // Scheduler Agent (AxTrace Workforce Scheduling MVP)
+  // =========================================================
+
+  {
+    key: "scheduler",
+    name: "Scheduler Agent",
+    type: "demo",
+    envKey: "DIFY_APP_SCHEDULER_DEMO_UNUSED",
+    prompts: [
+      "Show unassigned shifts for next week",
+      "Why is Fri Dinner Outlet A unassigned?",
+      "Summarize off-days and part-timer submissions",
+      "Balance fairness: distribute hours more evenly",
+      "Relax rule: allow untrained with warning for urgent coverage",
+    ],
+  },
+
 ] as const;
 
+/* =========================================================
+   TYPES
+========================================================= */
+
 export type AppDef = (typeof APPS)[number];
+
 export type AppKey = AppDef["key"];
-export type AppType = AppDef["type"]; // now includes "demo"
+
+export type AppType =
+  | "chatbot"
+  | "chatflow"
+  | "demo";
+
+/* =========================================================
+   HELPERS
+========================================================= */
 
 export function getAppDef(appKey: AppKey): AppDef {
   const app = APPS.find((a) => a.key === appKey);
-  if (!app) throw new Error(`Unknown appKey: ${appKey}`);
+
+  if (!app) {
+    throw new Error(`Unknown appKey: ${appKey}`);
+  }
+
   return app;
 }

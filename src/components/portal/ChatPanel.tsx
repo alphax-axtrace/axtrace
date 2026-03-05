@@ -1,3 +1,4 @@
+// src/components/portal/ChatPanel.tsx
 /* ======================================================================
    src/components/portal/ChatPanel.tsx
 
@@ -35,6 +36,37 @@
      • Adds `x-ax-mode` header (redundant but helpful for debugging)
      • Mode source priority: URL ?mode= (supports conversational alias) → localStorage ax_mode → default operational
    - ✅ Backward compatible: no server schema changes required
+
+   Changelog (2026-03-05 +08:00)
+   - ✅ ADD: Scheduler demo runner in demo mode (runSchedulerDemo)
+   - ✅ FIX: Avoid duplicate scheduler demo execution (single run per sendText)
+   - ✅ FIX: Scheduler conversation quick prompts now return real answers (not “demo ready”):
+       • For demo apps: scheduler conversation uses local snapshot + responder (no /api/run dependency)
+       • For demo apps: scheduler operational remains local runner (fast deterministic)
+       • Snapshot persists across quick prompts for consistent answers
+   - ✅ No any; strict types preserved
+
+   Changelog (2026-03-06 +08:00)
+   - ✅ FIX: Workspace Scheduler UI not showing
+     • NEW: Expose sendText() on ChatPanelHandle (WorkspaceRoot rerun-safe)
+     • NEW: Emit latest operational structured output_json via onOperationalOutputJson(appKey, outputJson)
+     • Supports Dify shapes: outputs.output_json / outputs.structured_output / direct object answer
+     • Backward compatible: if callback not provided, behavior unchanged
+
+   Changelog (2026-03-07 +08:00)
+   - ✅ FIX: React Hook deps for sendText()
+     • callApiRun now useCallback (stable) to satisfy deps
+     • replaceLastThinkingWith now useCallback (stable) to satisfy deps
+     • sendText guarded by sendingRef (prevents race + removes `sending` from deps)
+     • resolves ESLint: missing deps (callApiRun/replaceLastThinkingWith)
+   - ✅ No behavior change: API payload + demo behavior unchanged
+
+   Changelog (2026-03-08 +08:00)
+   - ✅ FIX (Scheduler demo): Ensure POST /api/run fires in Workspace Operational mode
+     • Previously scheduler demo executed locally inside ChatPanel, so no network request occurred.
+     • Now: scheduler demo uses /api/run when mode === "operational" (so server logs + workspace JSON pipeline work).
+     • Conversation mode remains local snapshot responder by default.
+     • Optional: set NEXT_PUBLIC_SCHEDULER_DEMO_VIA_API=1 to force scheduler conversation through /api/run too.
    ====================================================================== */
 
 "use client";
@@ -66,6 +98,9 @@ import HrReportView from "@/components/hr/HrReportView";
 import HrChatStructuredView from "@/components/hr/HrChatStructuredView";
 
 import { hydrateAssetAgentReportForDemo } from "@/components/tracey/adapters/hydrateAssetAgentReportForDemo";
+
+// ✅ Scheduler demo runner
+import { runSchedulerDemo } from "@/components/scheduler/demo/runSchedulerDemo";
 
 /* =========================================================
    Types
@@ -136,6 +171,9 @@ export type WorkspaceStatus = {
 export type ChatPanelHandle = {
   setDraft: (text: string, opts?: { append?: boolean; focus?: boolean }) => void;
   focus: () => void;
+
+  // ✅ allow WorkspaceRoot to rerun last prompt safely
+  sendText: (text: string) => void;
 };
 
 type UiState = { nearBottom: boolean; unread: number };
@@ -165,6 +203,9 @@ type Props = {
   hideClassicHeader?: boolean;
 
   sharedTaskLog?: SharedTaskLogItem[];
+
+  // ✅ emit latest structured operational output_json for workspace rendering
+  onOperationalOutputJson?: (appKey: AppKey, outputJson: unknown) => void;
 };
 
 /* =========================================================
@@ -191,11 +232,7 @@ function makeId(): string {
 }
 
 /* =========================================================
-   ✅ Canonical mode sender for /api/run (fixes server defaulting to operational)
-   Priority:
-     1) URL ?mode= (accepts conversational alias)
-     2) localStorage ax_mode (InteractionModeSwitch)
-     3) default operational
+   ✅ Canonical mode sender for /api/run
    ========================================================= */
 
 type CanonicalMode = "operational" | "conversation";
@@ -231,8 +268,6 @@ function readCanonicalModeClient(): CanonicalMode {
 
 /* =========================================================
    Quick Prompt deterministic promptId (for cache key)
-   - Stable across refresh, devices, sessions
-   - Only used for kind === "quick_prompt"
    ========================================================= */
 
 function fnv1a32(input: string): string {
@@ -246,7 +281,6 @@ function fnv1a32(input: string): string {
 
 function buildQuickPromptId(appKey: string, prompt: string): string {
   const norm = String(prompt || "").trim().toLowerCase();
-  // ✅ keep it short + stable
   return `QP#${appKey}#${fnv1a32(norm)}`;
 }
 
@@ -357,6 +391,367 @@ function asString(v: unknown): string {
     }
   }
   return "";
+}
+
+function getRec(v: unknown): Record<string, unknown> | null {
+  return isRecord(v) ? v : null;
+}
+
+function getArr(v: unknown): unknown[] | null {
+  return Array.isArray(v) ? v : null;
+}
+
+function readPublicFlag(name: string): boolean {
+  // NEXT_PUBLIC_ vars are inlined at build time
+  try {
+    const v = (process.env as Record<string, string | undefined>)[name];
+    return String(v ?? "").trim() === "1";
+  } catch {
+    return false;
+  }
+}
+
+/* =========================================================
+   ✅ Operational output_json picker (workspace renderer)
+   ========================================================= */
+
+function pickOperationalOutputJson(payload: unknown): unknown | null {
+  if (!payload) return null;
+
+  if (isRecord(payload)) {
+    const direct = payload;
+
+    if (direct.output_json != null) return direct.output_json;
+    if (direct.structured_output != null) return direct.structured_output;
+
+    if (isRecord(direct.outputs)) {
+      const o = direct.outputs;
+      if (o.output_json != null) return o.output_json;
+      if (o.structured_output != null) return o.structured_output;
+    }
+
+    if (isRecord(direct.data) && isRecord(direct.data.outputs)) {
+      const o = direct.data.outputs;
+      if (o.output_json != null) return o.output_json;
+      if (o.structured_output != null) return o.structured_output;
+    }
+
+    if (Object.keys(direct).length > 0) return direct;
+  }
+
+  return null;
+}
+
+function extractOperationalOutputFromRunResponse(data: RunResponse): unknown | null {
+  const out1 = data.outputs;
+  if (out1) {
+    if (out1.output_json != null) return out1.output_json;
+    if (out1.structured_output != null) return out1.structured_output;
+  }
+
+  const out2 = data.data?.outputs;
+  if (out2) {
+    if (out2.output_json != null) return out2.output_json;
+    if (out2.structured_output != null) return out2.structured_output;
+  }
+
+  const a1 = pickOperationalOutputJson(data.answer);
+  if (a1) return a1;
+
+  const a2 = pickOperationalOutputJson(data.data?.answer);
+  if (a2) return a2;
+
+  const whole = pickOperationalOutputJson(data);
+  if (whole) return whole;
+
+  return null;
+}
+
+/* =========================================================
+   ✅ Demo runner safe extraction (no any)
+   ========================================================= */
+
+type DemoResult = { answer: string; outputs?: Record<string, unknown>; raw?: unknown };
+
+function runSchedulerDemoSafe(message: string): DemoResult {
+  const r: unknown = runSchedulerDemo(message);
+  if (!isRecord(r)) return { answer: "" };
+
+  const answer = typeof r["answer"] === "string" ? (r["answer"] as string) : "";
+  const outputs = isRecord(r["outputs"]) ? (r["outputs"] as Record<string, unknown>) : undefined;
+  const raw = "raw" in r ? r["raw"] : undefined;
+
+  return { answer, outputs, raw };
+}
+
+/* =========================================================
+   ✅ Scheduler demo conversational responder (local)
+   ========================================================= */
+
+type SchedulerSnapshot = {
+  weekLabel?: string;
+  unassignedSlots?: number;
+  confidencePct?: number;
+  state?: Record<string, unknown>;
+  policy?: Record<string, unknown>;
+  meta?: Record<string, unknown>;
+};
+
+function getSchedulerSnapshotFromDemo(demo: DemoResult): SchedulerSnapshot {
+  const out = demo.outputs ?? undefined;
+
+  const outputJson =
+    (out && getRec(out["output_json"])) ||
+    (out && getRec(out["structured_output"])) ||
+    getRec(demo.raw) ||
+    undefined;
+
+  const state =
+    (outputJson ? getRec(outputJson["state"]) : null) || (out ? getRec(out["state"]) : null) || undefined;
+
+  const policy =
+    (outputJson ? getRec(outputJson["policy"]) : null) || (out ? getRec(out["policy"]) : null) || undefined;
+
+  const meta =
+    (outputJson ? getRec(outputJson["meta"]) : null) ||
+    (outputJson ? getRec(outputJson["metadata"]) : null) ||
+    (out ? getRec(out["meta"]) : null) ||
+    undefined;
+
+  const weekLabel =
+    (state ? getString(getRec(state["week"])?.["label"]) : null) ||
+    (meta ? getString(meta["week"]) : null) ||
+    undefined;
+
+  const unassignedSlots =
+    (meta ? getNumber(meta["unassignedSlots"]) : null) ??
+    (meta ? getNumber(meta["unassigned_slots"]) : null) ??
+    undefined;
+
+  const confidencePct =
+    (meta ? getNumber(meta["confidencePct"]) : null) ??
+    (meta ? getNumber(meta["confidence_pct"]) : null) ??
+    undefined;
+
+  return { weekLabel, unassignedSlots, confidencePct, state, policy, meta };
+}
+
+function isUnassignedSlot(slot: Record<string, unknown>) {
+  const st = getString(slot["status"])?.toUpperCase();
+  return st === "UNASSIGNED" || st === "OPEN" || st === "EMPTY";
+}
+
+function slotLabel(slot: Record<string, unknown>) {
+  const outlet = getString(slot["outlet_name"]) ?? getString(slot["outlet"]) ?? "Outlet";
+  const dow = getString(slot["dow"]) ?? getString(slot["day"]) ?? "?";
+  const shift = getString(slot["shift"]) ?? getString(slot["shift_name"]) ?? "Shift";
+  const role = getString(slot["role"]) ?? "";
+  const time =
+    getString(slot["time"]) ??
+    (getString(slot["start"]) && getString(slot["end"])
+      ? `${getString(slot["start"])}–${getString(slot["end"])}`
+      : "");
+  const bits = [outlet, dow, shift, time, role].filter(Boolean);
+  return bits.join(" • ");
+}
+
+function collectUnassignedSlots(state?: Record<string, unknown>): Record<string, unknown>[] {
+  if (!state) return [];
+  const slots = getArr(state["slots"]);
+  if (!slots) return [];
+  const out: Record<string, unknown>[] = [];
+  for (const s of slots) {
+    const r = getRec(s);
+    if (!r) continue;
+    if (isUnassignedSlot(r)) out.push(r);
+  }
+  return out;
+}
+
+function summarizeOffDaysAndPt(state?: Record<string, unknown>): string {
+  if (!state) {
+    return "I can’t find worker data in the demo snapshot yet. Open **Board** once (Operational) to load the demo state.";
+  }
+
+  const workers = getArr(state["workers"]);
+  if (!workers || workers.length === 0) return "No workers found in demo state.";
+
+  let ft = 0;
+  let pt = 0;
+  const offDayCounts: Record<string, number> = {};
+  const ptSubs: { id: string; name: string; count: number }[] = [];
+
+  for (const w of workers) {
+    const wr = getRec(w);
+    if (!wr) continue;
+
+    const type = (getString(wr["type"]) ?? getString(wr["employment"]) ?? "").toUpperCase();
+    if (type.includes("FT")) ft++;
+    else if (type.includes("PT")) pt++;
+
+    const off = getArr(wr["off_days"]) ?? getArr(wr["offDays"]) ?? null;
+    if (off) {
+      for (const d of off) {
+        const ds = typeof d === "string" ? d : asString(d);
+        if (!ds) continue;
+        offDayCounts[ds] = (offDayCounts[ds] ?? 0) + 1;
+      }
+    }
+
+    const subs =
+      getArr(wr["submissions"]) ??
+      getArr(wr["availability"]) ??
+      getArr(wr["preferred_shifts"]) ??
+      getArr(wr["preferredShifts"]) ??
+      null;
+
+    if (subs && subs.length) {
+      const id = getString(wr["id"]) ?? "PT";
+      const name = getString(wr["name"]) ?? "";
+      ptSubs.push({ id, name, count: subs.length });
+    }
+  }
+
+  const offSorted = Object.entries(offDayCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 7);
+
+  const ptSorted = ptSubs.sort((a, b) => b.count - a.count).slice(0, 8);
+
+  const lines: string[] = [];
+  lines.push(`**Headcount (demo):** FT ${ft} • PT ${pt}`);
+
+  if (offSorted.length) {
+    lines.push("");
+    lines.push("**Most common off-days:**");
+    for (const [day, c] of offSorted) lines.push(`- ${day}: ${c} workers`);
+  }
+
+  if (ptSorted.length) {
+    lines.push("");
+    lines.push("**Top PT availability submissions:**");
+    for (const s of ptSorted) {
+      lines.push(`- ${s.id}${s.name ? ` — ${s.name}` : ""}: ${s.count} submissions`);
+    }
+  }
+
+  return lines.join("\n");
+}
+
+function schedulerConversationAnswer(prompt: string, snap: SchedulerSnapshot): string {
+  const p = (prompt ?? "").trim();
+  const s = p.toLowerCase();
+
+  const state = snap.state;
+  const unassigned = collectUnassignedSlots(state);
+
+  const headerBits = [
+    snap.weekLabel ? `Week **${snap.weekLabel}**` : "",
+    typeof snap.unassignedSlots === "number"
+      ? `Unassigned **${snap.unassignedSlots}**`
+      : unassigned.length
+      ? `Unassigned **${unassigned.length}**`
+      : "",
+    typeof snap.confidencePct === "number" ? `Confidence **${snap.confidencePct}%**` : "",
+  ].filter(Boolean);
+
+  const header = headerBits.length ? `${headerBits.join(" • ")}\n\n` : "";
+
+  if (
+    s.includes("why") &&
+    s.includes("unassigned") &&
+    (s.includes("outlet a") || s.includes("fri") || s.includes("dinner"))
+  ) {
+    const matches = unassigned.filter((slot) => {
+      const outlet = (getString(slot["outlet_name"]) ?? "").toLowerCase();
+      const shift = (getString(slot["shift"]) ?? "").toLowerCase();
+      const dow = (getString(slot["dow"]) ?? "").toLowerCase();
+      const okOutlet = outlet.includes("outlet a") || outlet === "a" || outlet.endsWith(" a");
+      const okDinner = shift.includes("dinner");
+      const okFri = dow.includes("fri");
+      return (okOutlet && (okDinner || okFri)) || (okDinner && okFri && outlet.includes("a"));
+    });
+
+    const reasons: string[] = [];
+    const insights = state ? getRec(state["insights"]) : null;
+    const conflicts = insights ? getArr(insights["conflicts"]) : null;
+    if (conflicts) {
+      for (const c of conflicts) {
+        const cr = getRec(c);
+        if (!cr) continue;
+        const r = getString(cr["reason"]) ?? getString(cr["message"]) ?? "";
+        if (r) reasons.push(r);
+      }
+    }
+
+    const lines: string[] = [];
+    lines.push(`${header}Here’s why it’s showing as **unassigned** (demo rules):`);
+    lines.push("");
+    lines.push("- **No eligible worker matched all constraints** for that slot (training/ban/visa/fairness/etc.).");
+
+    if (reasons.length) {
+      lines.push("- **Detected conflicts (sample):**");
+      for (const r of reasons.slice(0, 4)) lines.push(`  - ${r}`);
+    } else {
+      lines.push(
+        "- Common blockers: **not trained for the outlet**, **banned from outlet**, **visa hour cap**, or **fairness cap**."
+      );
+    }
+
+    if (matches.length) {
+      lines.push("");
+      lines.push("**Affected slot(s) (sample):**");
+      for (const m of matches.slice(0, 6)) lines.push(`- ${slotLabel(m)}`);
+    } else if (unassigned.length) {
+      lines.push("");
+      lines.push("Open **Board** → tap the slot → **Inspect** to see the exact rule that blocked assignments.");
+    }
+
+    lines.push("");
+    lines.push("Try: **Relax rule: allow untrained with warning for urgent coverage**.");
+    return lines.join("\n");
+  }
+
+  if (s.includes("show") && s.includes("unassigned")) {
+    const lines: string[] = [];
+    lines.push(`${header}Here are the **unassigned slots** (top groups):`);
+
+    if (!unassigned.length) {
+      lines.push("");
+      lines.push("No unassigned slots found in current demo snapshot. Open **Board** once (Operational) to load state.");
+      return lines.join("\n");
+    }
+
+    const buckets: Record<string, Record<string, unknown>[]> = {};
+    for (const slot of unassigned) {
+      const key = [
+        getString(slot["outlet_name"]) ?? "Outlet",
+        getString(slot["dow"]) ?? "?",
+        getString(slot["shift"]) ?? "Shift",
+      ].join(" • ");
+      (buckets[key] ||= []).push(slot);
+    }
+
+    const sorted = Object.entries(buckets)
+      .sort((a, b) => b[1].length - a[1].length)
+      .slice(0, 10);
+
+    lines.push("");
+    for (const [k, arr] of sorted) lines.push(`- **${k}** — ${arr.length} slot(s)`);
+
+    lines.push("");
+    lines.push("Open **Board** → tap a slot → **Assign** to close gaps.");
+    return lines.join("\n");
+  }
+
+  if (s.includes("off") || s.includes("part") || s.includes("submission")) {
+    return `${header}${summarizeOffDaysAndPt(state)}`;
+  }
+
+  return `${header}Try:
+- **Show unassigned shifts for next week**
+- **Why is Fri Dinner Outlet A unassigned?**
+- **Summarize off-days and part-timer submissions**`;
 }
 
 /* =========================================================
@@ -503,6 +898,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     hideClassicHeader = false,
 
     sharedTaskLog,
+
+    onOperationalOutputJson,
   },
   ref
 ) {
@@ -519,10 +916,19 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const composerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
+  // ✅ Scheduler demo snapshot persists across quick prompts (conversation mode)
+  const schedulerSnapRef = useRef<SchedulerSnapshot | null>(null);
+
   const [messagesByApp, setMessagesByApp] = useState<Record<string, Msg[]>>({});
   const [uiByApp, setUiByApp] = useState<Record<string, UiState>>({});
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+
+  // ✅ sending guard (stable, avoids deps churn + prevents double-send)
+  const sendingRef = useRef(false);
+  useEffect(() => {
+    sendingRef.current = sending;
+  }, [sending]);
 
   // ✅ Mobile detection
   const [isMobile, setIsMobile] = useState(false);
@@ -547,9 +953,9 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     };
   }, []);
 
-  // ✅ Mobile composer expansion (NOW for BOTH modes)
+  // ✅ Mobile composer expansion
   const [mobileExpanded, setMobileExpanded] = useState(false);
-  const mobileComposerCollapse = isMobile; // ✅ key change: was workspace-only
+  const mobileComposerCollapse = isMobile;
 
   // Thinking ticker
   const [, setTick] = useState(0);
@@ -567,7 +973,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const [lastExecutedAt, setLastExecutedAt] = useState<number | null>(null);
 
   const [pinnedTask, setPinnedTask] = useState<string>("");
-  const [, setRecallIdx] = useState<number>(-1); // setter used (ArrowUp recall)
+  const [, setRecallIdx] = useState<number>(-1);
 
   const appDef = useMemo(() => getAppDef(appKey), [appKey]);
   const quickPrompts: readonly string[] = appDef.prompts ?? [];
@@ -605,7 +1011,293 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     [appKey, welcomeMsg]
   );
 
-  // ✅ Imperative composer API
+  // ✅ stable replacer (so sendText deps are correct)
+  const replaceLastThinkingWith = useCallback(
+    (answer: string) => {
+      const trimmed = answer?.trim?.() ? answer.trim() : "";
+
+      setMessagesForCurrentApp((prev) => {
+        const revIdx = [...prev].reverse().findIndex((m) => m.isThinking);
+        if (revIdx === -1) {
+          const id = makeId();
+          lastAppendedAssistantIdRef.current = id;
+          return [...prev, { id, role: "assistant", content: trimmed || "No answer returned.", ts: nowTime() }];
+        }
+
+        const idx = prev.length - 1 - revIdx;
+        const next = [...prev];
+        const id = next[idx].id;
+
+        next[idx] = {
+          ...next[idx],
+          isThinking: false,
+          content: trimmed || "No answer returned.",
+          ts: nowTime(),
+        };
+
+        lastAppendedAssistantIdRef.current = id;
+        return next;
+      });
+    },
+    [setMessagesForCurrentApp]
+  );
+
+  // ✅ stable API caller
+  const callApiRun = useCallback(
+    async (text: string, kind: "quick_prompt" | "user_send") => {
+      const mode = readCanonicalModeClient();
+
+      console.log("[ui] POST /api/run", { appKey, mode, kind, chars: text.length });
+
+      const res = await fetch("/api/run", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-ax-mode": mode,
+        },
+        body: JSON.stringify({
+          appKey,
+          message: text,
+          conversationId,
+          userId: "axtrace-demo",
+          audience,
+          mode,
+          promptId: kind === "quick_prompt" ? buildQuickPromptId(appKey, text) : undefined,
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Error (${res.status}): ${errText}`);
+      }
+
+      const data = (await res.json()) as RunResponse;
+
+      const cid =
+        (typeof data.conversationId === "string" || typeof data.conversationId === "number"
+          ? data.conversationId
+          : undefined) ??
+        (typeof data.data?.conversationId === "string" || typeof data.data?.conversationId === "number"
+          ? data.data.conversationId
+          : undefined);
+
+      if (cid != null) setConversationId(String(cid));
+
+      const outputs = data.outputs ?? data.data?.outputs;
+
+      const primaryChartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
+      const answerText = extractAnswer(data) || "No answer returned.";
+      const fallbackChartJsonRaw = primaryChartJsonRaw ? "" : extractChartJsonRawFromAnswer(answerText);
+      const chartJsonRaw = primaryChartJsonRaw || fallbackChartJsonRaw;
+
+      setInspectorChartJsonRaw(chartJsonRaw);
+      setInspectorCharts(parseChartsFromChartJsonRaw(chartJsonRaw));
+
+      const outputJson = extractOperationalOutputFromRunResponse(data);
+
+      return { answerText, cid: cid != null ? String(cid) : conversationId, mode, outputJson };
+    },
+    [
+      appKey,
+      conversationId,
+      audience,
+      setConversationId,
+      setInspectorCharts,
+      setInspectorChartJsonRaw,
+    ]
+  );
+
+  const sendText = useCallback(
+    async (textRaw: string, opts?: { kind?: "quick_prompt" | "user_send"; forceFocus?: boolean }) => {
+      if (sendingRef.current) return;
+
+      const text = textRaw.trim();
+      if (!text) return;
+
+      if (isWorkspace) {
+        setLastExecutedText(text);
+        setLastExecutedAt(Date.now());
+      }
+
+      const kind = opts?.kind ?? "user_send";
+
+      onTask?.({ appKey, appName, kind, text, ts: nowTime(), conversationId });
+
+      setInput("");
+      setRecallIdx(-1);
+
+      setMessagesForCurrentApp((prev) => {
+        const userId = makeId();
+        const thinkingId = makeId();
+        return [
+          ...prev,
+          { id: userId, role: "user", content: text, ts: nowTime() },
+          {
+            id: thinkingId,
+            role: "assistant",
+            content: "Thinking…",
+            ts: nowTime(),
+            isThinking: true,
+            startedAt: Date.now(),
+          },
+        ];
+      });
+
+      if (opts?.forceFocus) {
+        setUiForCurrentApp(() => ({ nearBottom: true, unread: 0 }));
+      }
+
+      setSending(true);
+
+      try {
+        const modeNow = readCanonicalModeClient();
+
+        // =====================================================
+        // DEMO MODE
+        // =====================================================
+        if (appDef.type === "demo") {
+          const cid = conversationId || `demo-${appKey}`;
+          if (!conversationId) setConversationId(cid);
+
+          let answerText = "";
+          let chartJsonRaw = "";
+          let outputJson: unknown | null = null;
+
+          if (appKey === "asset") {
+            answerText = hydrateAssetAgentReportForDemo(text);
+            chartJsonRaw = extractChartJsonRawFromAnswer(answerText);
+          } else if (appKey === "scheduler") {
+            // ✅ FIX: Scheduler demo should POST /api/run in Operational workspace
+            // so server logs + JSON pipeline is exercised.
+            const forceViaApi = readPublicFlag("NEXT_PUBLIC_SCHEDULER_DEMO_VIA_API");
+
+            if (modeNow === "operational" || forceViaApi) {
+              const via = await callApiRun(text, kind);
+
+              answerText = via.answerText;
+              outputJson = via.outputJson;
+
+              // charts already set in callApiRun()
+              replaceLastThinkingWith(answerText);
+
+              if (via.mode === "operational" && outputJson != null) {
+                onOperationalOutputJson?.(appKey, outputJson);
+              }
+
+              onAssistantAnswer?.({
+                appKey,
+                answer: answerText,
+                ts: nowTime(),
+                conversationId: via.cid,
+              });
+
+              return;
+            }
+
+            // ✅ Default: Conversation mode remains local snapshot responder
+            const demo = runSchedulerDemoSafe(text);
+            const snap = getSchedulerSnapshotFromDemo(demo);
+            if (snap.state) schedulerSnapRef.current = snap;
+
+            const effectiveSnap = schedulerSnapRef.current ?? snap;
+
+            answerText = schedulerConversationAnswer(text, effectiveSnap);
+
+            const outChart =
+              demo.outputs && typeof demo.outputs["chart_json"] === "string"
+                ? String(demo.outputs["chart_json"])
+                : "";
+
+            chartJsonRaw = outChart.trim() ? outChart : extractChartJsonRawFromAnswer(answerText);
+
+            outputJson =
+              (demo.outputs ? demo.outputs["output_json"] : null) ??
+              (demo.outputs ? demo.outputs["structured_output"] : null) ??
+              (isRecord(demo.raw) ? demo.raw : null);
+          } else {
+            answerText = JSON.stringify(
+              {
+                mode: "demo",
+                title: `${appName} — Demo Mode`,
+                summary: "Demo mode is enabled for this app, but no demo handler is configured.",
+              },
+              null,
+              2
+            );
+
+            chartJsonRaw = extractChartJsonRawFromAnswer(answerText);
+          }
+
+          if (chartJsonRaw) {
+            setInspectorChartJsonRaw(chartJsonRaw);
+            setInspectorCharts(parseChartsFromChartJsonRaw(chartJsonRaw));
+          } else {
+            setInspectorChartJsonRaw("");
+            setInspectorCharts([]);
+          }
+
+          replaceLastThinkingWith(answerText);
+
+          if (modeNow === "operational" && outputJson != null) {
+            onOperationalOutputJson?.(appKey, outputJson);
+          }
+
+          onAssistantAnswer?.({
+            appKey,
+            answer: answerText,
+            ts: nowTime(),
+            conversationId: cid,
+          });
+
+          return;
+        }
+
+        // =====================================================
+        // LIVE MODE
+        // =====================================================
+        const { answerText, cid, mode, outputJson } = await callApiRun(text, kind);
+
+        replaceLastThinkingWith(answerText);
+
+        if (mode === "operational" && outputJson != null) {
+          onOperationalOutputJson?.(appKey, outputJson);
+        }
+
+        onAssistantAnswer?.({
+          appKey,
+          answer: answerText,
+          ts: nowTime(),
+          conversationId: cid,
+        });
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : "Error occurred.";
+        replaceLastThinkingWith(msg);
+      } finally {
+        setSending(false);
+        if (mobileComposerCollapse) setMobileExpanded(false);
+        requestAnimationFrame(() => inputRef.current?.focus());
+      }
+    },
+    [
+      isWorkspace,
+      appKey,
+      appName,
+      conversationId,
+      appDef.type,
+      mobileComposerCollapse,
+      onTask,
+      onAssistantAnswer,
+      onOperationalOutputJson,
+      setConversationId,
+      setInspectorCharts,
+      setInspectorChartJsonRaw,
+      setMessagesForCurrentApp,
+      setUiForCurrentApp,
+      replaceLastThinkingWith,
+      callApiRun,
+    ]
+  );
+
   useImperativeHandle(
     ref,
     () => ({
@@ -613,18 +1305,25 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         const t = String(text ?? "");
         setInput((prev) => (opts?.append ? `${prev}${t}` : t));
         setRecallIdx(-1);
+
         requestAnimationFrame(() => {
           autoGrow(inputRef.current);
           if (opts?.focus !== false) inputRef.current?.focus();
         });
+
         if (mobileComposerCollapse) setMobileExpanded(true);
       },
+
       focus: () => {
         requestAnimationFrame(() => inputRef.current?.focus());
         if (mobileComposerCollapse) setMobileExpanded(true);
       },
+
+      sendText: (text: string) => {
+        void sendText(text, { kind: "user_send", forceFocus: true });
+      },
     }),
-    [mobileComposerCollapse]
+    [mobileComposerCollapse, sendText]
   );
 
   const messages = useMemo<Msg[]>(() => {
@@ -644,7 +1343,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
   const ui = uiByApp[appKey] ?? { nearBottom: true, unread: 0 };
 
-  // Inspector insert prompt
   useEffect(() => {
     function onInsert(evt: Event) {
       const e = evt as CustomEvent<InsertPromptDetail>;
@@ -665,11 +1363,9 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     }
 
     window.addEventListener("axtrace:insertPrompt", onInsert as EventListener);
-    return () =>
-      window.removeEventListener("axtrace:insertPrompt", onInsert as EventListener);
+    return () => window.removeEventListener("axtrace:insertPrompt", onInsert as EventListener);
   }, [appKey, mobileComposerCollapse]);
 
-  // Load pin per app
   useEffect(() => {
     try {
       const p = localStorage.getItem(pinStorageKey(appKey));
@@ -682,7 +1378,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     setMobileExpanded(false);
   }, [appKey]);
 
-  // Persist pin
   useEffect(() => {
     try {
       localStorage.setItem(pinStorageKey(appKey), pinnedTask || "");
@@ -700,7 +1395,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     setPinnedTask("");
   }
 
-  // Scroll listener
   useEffect(() => {
     if (!transcriptOn) return;
     const el = scrollRef.current;
@@ -710,8 +1404,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       const target = evt.currentTarget as HTMLDivElement | null;
       if (!target) return;
 
-      const nearBottom =
-        target.scrollHeight - target.scrollTop - target.clientHeight < 96;
+      const nearBottom = target.scrollHeight - target.scrollTop - target.clientHeight < 96;
 
       setUiForCurrentApp((s) => ({
         nearBottom,
@@ -723,7 +1416,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     return () => el.removeEventListener("scroll", onScroll);
   }, [transcriptOn, setUiForCurrentApp]);
 
-  // Auto-scroll near bottom
   useEffect(() => {
     if (!transcriptOn) return;
     if (!ui.nearBottom) return;
@@ -732,7 +1424,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     el.scrollTop = el.scrollHeight;
   }, [messages.length, ui.nearBottom, transcriptOn]);
 
-  // Unread counter (stable key)
   const lastMsg = messages.length ? messages[messages.length - 1] : null;
   const lastMsgKey = useMemo(() => {
     if (!lastMsg) return "";
@@ -756,7 +1447,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     }
   }, [transcriptOn, ui.nearBottom, lastMsgKey, setUiForCurrentApp]);
 
-  // Thinking ticker
   const thinkingMsg = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
@@ -804,7 +1494,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     });
   }, [thinkingMsg, thinkingSeconds, headerStatus]);
 
-  // Workspace exec strip timer
   const [, setExecTick] = useState(0);
   const execTimerRef = useRef<number | null>(null);
 
@@ -826,9 +1515,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   }, [isWorkspace, thinkingMsg, lastExecutedAt]);
 
   const execSeconds =
-    lastExecutedAt != null
-      ? Math.max(0, Math.floor((Date.now() - lastExecutedAt) / 1000))
-      : 0;
+    lastExecutedAt != null ? Math.max(0, Math.floor((Date.now() - lastExecutedAt) / 1000)) : 0;
 
   const showExecStrip = isWorkspace && Boolean(thinkingMsg);
 
@@ -836,32 +1523,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }
-
-  function replaceLastThinkingWith(answer: string) {
-    const trimmed = answer?.trim?.() ? answer.trim() : "";
-    setMessagesForCurrentApp((prev) => {
-      const revIdx = [...prev].reverse().findIndex((m) => m.isThinking);
-      if (revIdx === -1) {
-        const id = makeId();
-        lastAppendedAssistantIdRef.current = id;
-        return [
-          ...prev,
-          { id, role: "assistant", content: trimmed || "No answer returned.", ts: nowTime() },
-        ];
-      }
-      const idx = prev.length - 1 - revIdx;
-      const next = [...prev];
-      const id = next[idx].id;
-      next[idx] = {
-        ...next[idx],
-        isThinking: false,
-        content: trimmed || "No answer returned.",
-        ts: nowTime(),
-      };
-      lastAppendedAssistantIdRef.current = id;
-      return next;
-    });
   }
 
   async function copyToClipboard(text: string, id: string) {
@@ -919,7 +1580,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     return arr.slice(0, 20);
   }, [pinnedTask, sharedTasksText]);
 
-  // Jump-to-latest positioning
   useEffect(() => {
     if (!transcriptOn) return;
 
@@ -958,176 +1618,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       window.cancelAnimationFrame(raf);
     };
   }, [transcriptOn]);
-
-  async function sendText(
-    textRaw: string,
-    opts?: { kind?: "quick_prompt" | "user_send"; forceFocus?: boolean }
-  ) {
-    if (sending) return;
-    const text = textRaw.trim();
-    if (!text) return;
-
-    // workspace exec strip only in workspace
-    if (isWorkspace) {
-      setLastExecutedText(text);
-      setLastExecutedAt(Date.now());
-      setExecTick((x) => x + 1);
-    }
-
-    const kind = opts?.kind ?? "user_send";
-
-    onTask?.({ appKey, appName, kind, text, ts: nowTime(), conversationId });
-
-    setInput("");
-    setRecallIdx(-1);
-
-    setMessagesForCurrentApp((prev) => {
-      const userId = makeId();
-      const thinkingId = makeId();
-      return [
-        ...prev,
-        { id: userId, role: "user", content: text, ts: nowTime() },
-        {
-          id: thinkingId,
-          role: "assistant",
-          content: "Thinking…",
-          ts: nowTime(),
-          isThinking: true,
-          startedAt: Date.now(),
-        },
-      ];
-    });
-
-    if (opts?.forceFocus) {
-      if (transcriptOn) requestAnimationFrame(() => scrollToBottomSmooth());
-      setUiForCurrentApp(() => ({ nearBottom: true, unread: 0 }));
-    }
-
-    setSending(true);
-
-    try {
-      // DEMO MODE
-      if (appDef.type === "demo") {
-        const cid = conversationId || `demo-${appKey}`;
-        if (!conversationId) setConversationId(cid);
-
-        let answerText = "";
-        if (appKey === "asset") {
-          answerText = hydrateAssetAgentReportForDemo(text);
-        } else {
-          answerText = JSON.stringify(
-            {
-              mode: "demo",
-              title: `${appName} — Demo Mode`,
-              summary: "Demo mode is enabled for this app, but no demo handler is configured.",
-            },
-            null,
-            2
-          );
-        }
-
-        const chartJsonRaw = extractChartJsonRawFromAnswer(answerText);
-        setInspectorChartJsonRaw(chartJsonRaw);
-        setInspectorCharts(parseChartsFromChartJsonRaw(chartJsonRaw));
-
-        replaceLastThinkingWith(answerText);
-
-        onAssistantAnswer?.({
-          appKey,
-          answer: answerText,
-          ts: nowTime(),
-          conversationId: cid,
-        });
-
-        if (transcriptOn) {
-          requestAnimationFrame(() => {
-            if (ui.nearBottom) scrollToBottomSmooth();
-          });
-        }
-        return;
-      }
-
-      // LIVE MODE
-      const mode = readCanonicalModeClient();
-
-      const res = await fetch("/api/run", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-ax-mode": mode, // ✅ helps server + logs
-        },
-        body: JSON.stringify({
-          appKey,
-          message: text,
-          conversationId,
-          userId: "axtrace-demo", // ✅ keep as requested
-          audience,
-
-          // ✅ canonical mode always sent
-          mode,
-
-          // ✅ HR quick prompt caching: provide stable promptId (only for quick prompts)
-          promptId: kind === "quick_prompt" ? buildQuickPromptId(appKey, text) : undefined,
-        }),
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        replaceLastThinkingWith(`Error (${res.status}): ${errText}`);
-        return;
-      }
-
-      const data = (await res.json()) as RunResponse;
-
-      const cid =
-        (typeof data.conversationId === "string" || typeof data.conversationId === "number"
-          ? data.conversationId
-          : undefined) ??
-        (typeof data.data?.conversationId === "string" ||
-        typeof data.data?.conversationId === "number"
-          ? data.data.conversationId
-          : undefined);
-
-      if (cid != null) setConversationId(String(cid));
-
-      const outputs = data.outputs ?? data.data?.outputs;
-
-      // Charts: prefer outputs.chart_json; fallback to embedded "chart_json" in answer payload
-      const primaryChartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
-      const answerText = extractAnswer(data) || "No answer returned.";
-      const fallbackChartJsonRaw = primaryChartJsonRaw
-        ? ""
-        : extractChartJsonRawFromAnswer(answerText);
-      const chartJsonRaw = primaryChartJsonRaw || fallbackChartJsonRaw;
-
-      setInspectorChartJsonRaw(chartJsonRaw);
-      setInspectorCharts(parseChartsFromChartJsonRaw(chartJsonRaw));
-
-      replaceLastThinkingWith(answerText);
-
-      onAssistantAnswer?.({
-        appKey,
-        answer: answerText,
-        ts: nowTime(),
-        conversationId: cid != null ? String(cid) : conversationId,
-      });
-
-      if (transcriptOn) {
-        requestAnimationFrame(() => {
-          if (ui.nearBottom) scrollToBottomSmooth();
-        });
-      }
-    } catch {
-      replaceLastThinkingWith("Error occurred.");
-    } finally {
-      setSending(false);
-
-      // ✅ collapse sheet after submit (NOW both modes on mobile)
-      if (mobileComposerCollapse) setMobileExpanded(false);
-
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
-  }
 
   function send() {
     void sendText(input, { kind: "user_send" });
@@ -1178,8 +1668,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                     : "";
 
                 // ✅ HR structured render
-                const shouldTryHrStructured =
-                  appKey === "hr" && !isUser && !m.isThinking && !m.isWelcome;
+                const shouldTryHrStructured = appKey === "hr" && !isUser && !m.isThinking && !m.isWelcome;
                 const hrReport = shouldTryHrStructured ? tryParseHrReport(m.content) : null;
 
                 if (hrReport) {
@@ -1209,12 +1698,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                       style={{ color: "var(--ax-text)" }}
                     >
                       <div className={fadeIn}>
-                        <HrReportView
-                          report={hrReport}
-                          title={appName}
-                          prompt={prevPrompt}
-                          variant="conversation"
-                        />
+                        <HrReportView report={hrReport} title={appName} prompt={prevPrompt} variant="conversation" />
                       </div>
                       <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
                         {m.ts}
@@ -1225,21 +1709,14 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
                 // ✅ Asset Agent: render parsed JSON card (classic conversation)
                 const shouldTryAssetCard =
-                  appKey === "asset" &&
-                  uiVariant === "classic" &&
-                  !isUser &&
-                  !m.isThinking &&
-                  !m.isWelcome;
+                  appKey === "asset" && uiVariant === "classic" && !isUser && !m.isThinking && !m.isWelcome;
 
                 const assetPayload = shouldTryAssetCard ? tryParseAssetDemoPayload(m.content) : null;
 
                 if (assetPayload) {
                   const title = assetPayload.title ?? "Asset Insight";
                   const summary = assetPayload.summary ?? "";
-                  const score =
-                    typeof assetPayload.tcgi_score === "number"
-                      ? Math.round(assetPayload.tcgi_score)
-                      : null;
+                  const score = typeof assetPayload.tcgi_score === "number" ? Math.round(assetPayload.tcgi_score) : null;
                   const label = assetPayload.confidence_label ?? "Confidence";
 
                   return (
@@ -1268,9 +1745,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <div className="text-sm font-semibold truncate">{title}</div>
-                            {summary ? (
-                              <div className="text-xs mt-1 opacity-80 leading-relaxed">{summary}</div>
-                            ) : null}
+                            {summary ? <div className="text-xs mt-1 opacity-80 leading-relaxed">{summary}</div> : null}
                           </div>
 
                           <div className="shrink-0 text-right">
@@ -1280,9 +1755,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                             ) : (
                               <div className="text-xs opacity-70">{label}</div>
                             )}
-                            {score != null ? (
-                              <div className="text-[11px] mt-1 opacity-70">{label}</div>
-                            ) : null}
+                            {score != null ? <div className="text-[11px] mt-1 opacity-70">{label}</div> : null}
                           </div>
                         </div>
 
@@ -1299,9 +1772,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
                         {assetPayload.recommendations?.length ? (
                           <div className="mt-3">
-                            <div className="text-xs font-semibold opacity-80 mb-1">
-                              Recommended actions
-                            </div>
+                            <div className="text-xs font-semibold opacity-80 mb-1">Recommended actions</div>
                             <ul className="text-xs list-disc pl-5 space-y-1 opacity-90">
                               {assetPayload.recommendations.map((r) => (
                                 <li key={r}>{r}</li>
@@ -1321,13 +1792,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                 const bubbleBg = isUser ? "var(--ax-panel-2)" : "var(--ax-panel)";
 
                 return (
-                  <div
-                    key={m.id}
-                    className={[
-                      isUser ? "text-right" : "text-left",
-                      grouped ? "mt-1" : "mt-4",
-                    ].join(" ")}
-                  >
+                  <div key={m.id} className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(" ")}>
                     <div className="inline-block max-w-[92vw] md:max-w-[720px]">
                       <div
                         className={["relative rounded-2xl border px-4 py-3 text-sm", fadeIn].join(" ")}
@@ -1395,7 +1860,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         </>
       ) : null}
 
-      {/* ✅ Unified Composer (always) */}
       <UnifiedComposer
         ref={composerRef}
         mobileWorkspaceCollapse={mobileComposerCollapse}
@@ -1413,9 +1877,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         onPinTask={pinTask}
         onUnpinTask={unpinTask}
         quickPrompts={quickPrompts}
-        onRunQuickPrompt={(text: string) =>
-          void sendText(text, { kind: "quick_prompt", forceFocus: true })
-        }
+        onRunQuickPrompt={(text: string) => void sendText(text, { kind: "quick_prompt", forceFocus: true })}
         inputRef={inputRef}
         value={input}
         onChangeValue={(v: string) => {

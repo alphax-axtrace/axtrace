@@ -26,6 +26,7 @@ import {
   Search,
   PlusSquare,
   BriefcaseConveyorBelt,
+  CalendarClock,
 } from "lucide-react";
 
 import { APPS, type AppKey } from "./apps";
@@ -57,6 +58,8 @@ function iconFor(key: AppKey) {
       return BadgeDollarSign;
     case "seo_flow":
       return Sparkles;
+    case "scheduler":
+      return CalendarClock;
     default:
       return Bot;
   }
