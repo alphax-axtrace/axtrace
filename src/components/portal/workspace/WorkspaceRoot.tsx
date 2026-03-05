@@ -1,5 +1,17 @@
 "use client";
 
+/* ======================================================================
+   src/components/portal/workspace/WorkspaceRoot.tsx
+   --------------------------------------------------------------
+   CHANGELOG (local timestamp: 2026-03-05 11:xx +08:00)
+   - ✅ Tenant pill available in BOTH modes via shared hook (no hydration mismatch)
+   - ✅ FIX: removed useEffect(setState) "cascading renders" warning
+     • uses useSyncExternalStore snapshot (server: "multi · prod", client: real)
+   - ✅ Pass tenantLabel into <Sidebar /> (desktop + mobile drawer)
+   - ✅ Strict types: no any
+   - ✅ Backward compatible: keeps panel open/close + drawers
+   ====================================================================== */
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Menu,
@@ -14,7 +26,7 @@ import {
 import Sidebar from "../Sidebar";
 import ChatPanel, {
   type AssistantAnswerEvent,
-  type ChatPanelHandle, // ✅ NEW (imperative composer API)
+  type ChatPanelHandle,
   type TaskLogEvent,
   type WorkspaceStatus,
 } from "../ChatPanel";
@@ -23,9 +35,13 @@ import { APPS, type AppKey } from "../apps";
 import type { ChartSpec } from "../ChartBlock";
 import WorkspaceCanvas from "./WorkspaceCanvas";
 
-// ✅ NEW: Interaction Mode switch (Investor WOW)
 import InteractionModeSwitch from "../InteractionModeSwitch";
 import { usePortalSession } from "@/components/portal/state/PortalSessionStore";
+import { useTenantLabel } from "@/components/portal/tenantLabel";
+
+/* =========================================================
+   Existing WorkspaceRoot
+   ========================================================= */
 
 function audienceStorageKey(appKey: AppKey) {
   return `axtrace:audience:last:${appKey}`;
@@ -42,10 +58,8 @@ function defaultAppKey(): AppKey {
 export default function WorkspaceRoot() {
   const { selectedAppKey: rawSelectedAppKey, setSelectedAppKey } = usePortalSession();
 
-  // ✅ Always have a stable key on render #1 (prevents conditional hook paths)
   const selectedAppKey: AppKey = (rawSelectedAppKey as AppKey) || defaultAppKey();
 
-  // ✅ Repair store after mount if it was empty (hydration)
   useEffect(() => {
     if (!rawSelectedAppKey) setSelectedAppKey(selectedAppKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,15 +94,14 @@ export default function WorkspaceRoot() {
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
 
   const [lastAnswerByApp, setLastAnswerByApp] = useState<Record<string, string>>({});
-
-  // ✅ lastPrompt per selected app (simple UX)
   const [lastPrompt, setLastPrompt] = useState<string>("");
 
-  // ✅ workspace status displayed in WorkspaceCanvas header
   const [statusByApp, setStatusByApp] = useState<Record<string, WorkspaceStatus>>({});
 
-  // ✅ NEW: imperative access to composer (Inspector click -> insert text)
   const chatRef = useRef<ChatPanelHandle | null>(null);
+
+  // ✅ tenant label (SSR-safe, no setState-in-effect)
+  const tenantLabel = useTenantLabel();
 
   // Load persisted desktop collapse
   useEffect(() => {
@@ -130,7 +143,7 @@ export default function WorkspaceRoot() {
     }
   }, [inspectorOpen]);
 
-  // Lock background scroll while any drawer is open (iOS-friendly)
+  // Lock background scroll while any drawer is open
   useEffect(() => {
     const body = document.body;
     if (!anyDrawerOpen) return;
@@ -167,14 +180,11 @@ export default function WorkspaceRoot() {
     } catch {}
   }, [selectedAppKey, audience]);
 
-  // ✅ IMPORTANT: do NOT close drawer here (mobile needs to show selection first)
   function onSelectApp(nextKey: AppKey) {
     setSelectedAppKey(nextKey);
     setConversationId("");
     setInspectorCharts([]);
     setInspectorChartJsonRaw("");
-
-    // reset prompt on app switch
     setLastPrompt("");
   }
 
@@ -193,7 +203,6 @@ export default function WorkspaceRoot() {
   }
 
   function onAssistantAnswer(evt: AssistantAnswerEvent) {
-    console.log("assistantAnswer evt", evt.appKey, evt.answer?.slice?.(0, 120));
     setLastAnswerByApp((prev) => ({ ...prev, [evt.appKey]: evt.answer }));
   }
 
@@ -235,7 +244,12 @@ export default function WorkspaceRoot() {
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className="min-w-0 flex-1 h-full overflow-hidden">
-          <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={sidebarCollapsed} />
+          <Sidebar
+            selectedKey={selectedAppKey}
+            onSelect={onSelectApp}
+            collapsed={sidebarCollapsed}
+            tenantLabel={tenantLabel}
+          />
         </div>
 
         <button
@@ -265,11 +279,8 @@ export default function WorkspaceRoot() {
         ].join(" ")}
         style={{ background: "var(--ax-panel)" }}
       >
-        {/* Desktop top bar (Investor WOW) */}
-        <div
-          className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
-          style={{ borderColor: "var(--ax-border-active)" }}
-        >
+        {/* Desktop top bar */}
+        <div className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4" style={{ borderColor: "var(--ax-border-active)" }}>
           <div className="min-w-0 flex items-center gap-2">
             <div className="text-sm font-semibold truncate">{selectedApp?.name ?? "AxTrace"}</div>
             <div className="text-xs opacity-60">• Operational</div>
@@ -282,7 +293,7 @@ export default function WorkspaceRoot() {
           </div>
         </div>
 
-        {/* ===== Mobile Top Bar ===== */}
+        {/* Mobile top bar */}
         <div className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2" style={{ borderColor: "var(--ax-border-active)" }}>
           <button
             className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
@@ -322,10 +333,10 @@ export default function WorkspaceRoot() {
           />
         </div>
 
-        {/* Composer ONLY (no transcript) */}
+        {/* Composer */}
         <div className="shrink-0 border-t" style={{ borderColor: "var(--ax-border-active)" }}>
           <ChatPanel
-            ref={chatRef} // ✅ NEW
+            ref={chatRef}
             appKey={selectedApp.key}
             appName={selectedApp.name}
             conversationId={conversationId}
@@ -393,7 +404,6 @@ export default function WorkspaceRoot() {
               onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
               isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
               taskLog={taskLog}
-              // ✅ NEW: click task log -> insert into composer
               onInsertPrompt={(text) => {
                 chatRef.current?.setDraft(text, { focus: true });
               }}
@@ -445,6 +455,7 @@ export default function WorkspaceRoot() {
               <Sidebar
                 selectedKey={selectedAppKey}
                 collapsed={false}
+                tenantLabel={tenantLabel}
                 onSelect={(k) => {
                   onSelectApp(k);
                   window.setTimeout(() => setSidebarOpen(false), 120);
@@ -505,7 +516,6 @@ export default function WorkspaceRoot() {
                 onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
                 isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
                 taskLog={taskLog}
-                // ✅ NEW: click task log -> insert into composer (and keep drawer open)
                 onInsertPrompt={(text) => {
                   chatRef.current?.setDraft(text, { focus: true });
                 }}
