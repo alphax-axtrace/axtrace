@@ -5,77 +5,86 @@
    --------------------------------------------------------------
    Small “GPT-style” badge shown bottom-left to indicate:
    - tenant slug
-   - env (staging/prod/local)
+   - env (staging/prod)
 
-   MVP logic:
-   - Prefer ?tenant= query param (entry portal testing)
-   - Else derive from hostname patterns
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-05
+   - Replaced duplicated hostname parsing with canonical resolver:
+       resolveTenant(host, href)
+   - Fix: staging-demo.axtrace.ai shows "demo • stg" (not "multi • stg")
+   - Fix: staging-app.axtrace.ai?tenant=infinix shows "infinix • stg"
+
+   2026-03-05 (latest)
+   - Exported helper getTenantBadgeLabel() so Sidebar/Settings tooltip
+     can reuse the exact same label logic without duplicating parsing.
    ====================================================================== */
 
 import React, { useMemo } from "react";
-import { useSearchParams } from "next/navigation";
+import { resolveTenant } from "@/tenants/resolveTenant";
 
-type TenantEnv = "local" | "staging" | "prod";
+type Variant = "pill" | "header";
 
-type TenantBadgeInfo = {
-  tenant: string;
-  env: TenantEnv;
-  host: string;
+type Props = {
+  variant?: Variant;
+  className?: string;
+
+  /** If true, hides the badge in prod env. Default: false */
+  hideInProd?: boolean;
 };
 
-function normalizeHost(host: string): string {
-  const h = host.toLowerCase().trim();
-  return h.includes(":") ? h.split(":")[0] : h;
+function envShort(env: "prod" | "staging") {
+  return env === "staging" ? "stg" : "prd";
 }
 
-function inferEnvFromHost(host: string): TenantEnv {
-  if (host === "localhost" || host.endsWith(".localhost")) return "local";
-  if (host.startsWith("staging-")) return "staging";
-  return "prod";
+/**
+ * Shared label builder (string), used by:
+ * - TenantBadge component itself
+ * - Sidebar / Settings tooltip (via import)
+ */
+export function getTenantBadgeLabel(host: string, href: string): string {
+  const { tenant, env } = resolveTenant(host, href);
+  return `${tenant} • ${envShort(env)}`;
 }
 
-function tenantFromHost(host: string): string {
-  // staging-<tenant>.axtrace.ai
-  if (host.startsWith("staging-") && host.endsWith(".axtrace.ai")) {
-    const first = host.split(".")[0]; // staging-xxx
-    const slug = first.replace("staging-", "");
-    return slug || "(none)";
+/** Client-only convenience (safe for "use client" callers) */
+export function getTenantBadgeLabelFromBrowser(): string {
+  if (typeof window === "undefined") return "app • prd";
+  return getTenantBadgeLabel(window.location.host, window.location.href);
+}
+
+export default function TenantBadge({
+  variant = "pill",
+  className,
+  hideInProd = false,
+}: Props) {
+  const info = useMemo(() => {
+    const host = window.location.host;
+    const href = window.location.href;
+    const resolved = resolveTenant(host, href);
+    return { ...resolved, label: getTenantBadgeLabel(host, href) };
+  }, []);
+
+  if (hideInProd && info.env === "prod") return null;
+
+  if (variant === "header") {
+    return (
+      <span className={className ?? "select-none text-xs opacity-70"}>
+        {info.label}
+      </span>
+    );
   }
-
-  // <tenant>.axtrace.ai
-  if (host.endsWith(".axtrace.ai")) {
-    const slug = host.split(".")[0];
-    // entry portals
-    if (slug === "app" || slug === "demo") return "(none)";
-    return slug || "(none)";
-  }
-
-  return "(none)";
-}
-
-export default function TenantBadge() {
-  const sp = useSearchParams();
-
-  const info: TenantBadgeInfo = useMemo(() => {
-    const host = normalizeHost(window.location.host);
-    const env = inferEnvFromHost(host);
-
-    const qpTenant = (sp?.get("tenant") || "").trim().toLowerCase();
-    const tenant = qpTenant || tenantFromHost(host);
-
-    return { tenant, env, host };
-  }, [sp]);
-
-  // Optional: show only in non-prod
-  // if (info.env === "prod") return null;
 
   return (
-    <div className="fixed bottom-3 left-3 z-[9999] select-none rounded-full border bg-background/80 px-3 py-1 text-xs shadow-sm backdrop-blur">
-      <span className="font-medium">Tenant:</span>{" "}
-      <span className="font-mono">{info.tenant}</span>
-      <span className="mx-2 opacity-50">•</span>
-      <span className="font-medium">Env:</span>{" "}
-      <span className="font-mono">{info.env}</span>
+    <div
+      className={
+        className ??
+        "fixed bottom-3 left-3 z-[9999] select-none rounded-full border bg-background/80 px-3 py-1 text-xs shadow-sm backdrop-blur"
+      }
+      aria-label="tenant-badge"
+      title={info.label}
+    >
+      <span className="font-mono">{info.label}</span>
     </div>
   );
 }

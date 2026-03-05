@@ -9,15 +9,16 @@
    - ✅ NEW: `variant="pill"` renders tenant pill that opens SettingsModal
    - ✅ Tooltip: collapsed icon can show tenant/env in title/hover
    - ✅ Preserves ref handle type (SettingsButtonHandle)
+
+   2026-03-05 (latest)
+   - ✅ FIX: If tenantLabel is not provided, compute canonical label from browser
+     (uses TenantBadge helper → resolveTenant(host, href)).
+     Prevents stale/wrong "multi" label in tooltip/pill across pages.
    ====================================================================== */
 
-import React, {
-  forwardRef,
-  useImperativeHandle,
-  useMemo,
-  useState,
-} from "react";
+import React, { forwardRef, useImperativeHandle, useMemo, useState } from "react";
 import SettingsModal from "./SettingsModal";
+import { getTenantBadgeLabelFromBrowser } from "@/components/portal/TenantBadge";
 
 type ThemePref = "light" | "dark" | "system";
 
@@ -38,6 +39,8 @@ type Props = {
    * Optional label used for:
    * - pill text (e.g. "infinix • stg")
    * - collapsed tooltip (e.g. "Settings • infinix • stg")
+   *
+   * If omitted, we compute it from the browser URL.
    */
   tenantLabel?: string;
 };
@@ -76,11 +79,20 @@ const SettingsButton = forwardRef<SettingsButtonHandle, Props>(function Settings
   // Required by SettingsModal props: openKey forces a clean remount per open
   const [openKey, setOpenKey] = useState<number>(0);
 
+  // ✅ Canonical effective label (self-healing)
+  const effectiveTenantLabel = useMemo(() => {
+    const passed = (tenantLabel || "").trim();
+    if (passed) return passed;
+
+    // client-only safe (this file is "use client")
+    return getTenantBadgeLabelFromBrowser();
+  }, [tenantLabel]);
+
   const tooltip = useMemo(() => {
-    const t = shortTenantLabel(tenantLabel);
+    const t = shortTenantLabel(effectiveTenantLabel);
     if (!t) return "Settings";
     return `Settings • ${t}`;
-  }, [tenantLabel]);
+  }, [effectiveTenantLabel]);
 
   const openSettings = () => {
     setInitialThemePref(readThemePref());
@@ -97,9 +109,9 @@ const SettingsButton = forwardRef<SettingsButtonHandle, Props>(function Settings
   );
 
   const pillText = useMemo(() => {
-    const t = shortTenantLabel(tenantLabel);
+    const t = shortTenantLabel(effectiveTenantLabel);
     return t || "settings";
-  }, [tenantLabel]);
+  }, [effectiveTenantLabel]);
 
   return (
     <>
@@ -184,7 +196,7 @@ const SettingsButton = forwardRef<SettingsButtonHandle, Props>(function Settings
             ].join(" ")}
             style={{ color: "var(--ax-text)" }}
           >
-            {tenantLabel ? `Settings • ${shortTenantLabel(tenantLabel)}` : "Settings"}
+            {effectiveTenantLabel ? `Settings • ${shortTenantLabel(effectiveTenantLabel)}` : "Settings"}
           </div>
         ) : null}
       </div>

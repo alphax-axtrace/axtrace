@@ -8,6 +8,12 @@
    - ✅ UX: collapsed sidebar keeps gear icon; tooltip includes tenant/env
    - ✅ Strict types: no any
    - ✅ Backward compatible: app list, actions, layout unchanged
+
+   2026-03-05 (latest)
+   - ✅ FIX: tenant pill label now reuses TenantBadge module helper
+     (canonical resolveTenant(host, href) under the hood)
+     - staging-demo.axtrace.ai => "demo • stg"
+     - staging-app.axtrace.ai?tenant=infinix => "infinix • stg"
    ====================================================================== */
 
 import Image from "next/image";
@@ -24,13 +30,14 @@ import {
 
 import { APPS, type AppKey } from "./apps";
 import SettingsButton, { type SettingsButtonVariant } from "./settings/SettingsButton";
+import { getTenantBadgeLabelFromBrowser } from "./TenantBadge";
 
 type Props = {
   selectedKey: AppKey;
   onSelect: (nextKey: AppKey) => void;
   collapsed?: boolean;
 
-  /** optional label like "infinix • stg" */
+  /** optional label like "infinix • stg" (kept for backward compatibility) */
   tenantLabel?: string;
 };
 
@@ -60,6 +67,15 @@ export default function Sidebar({ selectedKey, onSelect, collapsed, tenantLabel 
   const isCollapsed = Boolean(collapsed);
 
   const settingsVariant: SettingsButtonVariant = isCollapsed ? "icon" : "pill";
+
+  // ✅ Prefer parent-provided label (backward compatible), otherwise compute from browser URL.
+  const effectiveTenantLabel = useMemo(() => {
+    const passed = (tenantLabel || "").trim();
+    if (passed) return passed;
+
+    // client-only (Sidebar is "use client"), safe to read window here
+    return getTenantBadgeLabelFromBrowser();
+  }, [tenantLabel]);
 
   return (
     <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">
@@ -165,7 +181,10 @@ export default function Sidebar({ selectedKey, onSelect, collapsed, tenantLabel 
                 )}
 
                 <span className="relative z-10 flex items-center gap-3">
-                  <Icon size={18} className={cx("text-current", active ? "opacity-100" : "opacity-80")} />
+                  <Icon
+                    size={18}
+                    className={cx("text-current", active ? "opacity-100" : "opacity-80")}
+                  />
 
                   {!isCollapsed && (
                     <span className="min-w-0 text-left">
@@ -188,7 +207,7 @@ export default function Sidebar({ selectedKey, onSelect, collapsed, tenantLabel 
           <SettingsButton
             collapsed={isCollapsed}
             variant={settingsVariant}
-            tenantLabel={tenantLabel}
+            tenantLabel={effectiveTenantLabel}
           />
           {!isCollapsed && <div className="text-[11px] ax-muted"></div>}
         </div>

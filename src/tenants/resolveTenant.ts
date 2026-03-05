@@ -36,6 +36,19 @@
    - Default tenant = "app" when missing
    - Strict tenant validation
    - Maintains backward compatibility
+
+   2026-03-05 (later)
+   - Added helpers:
+       • resolveRequestHost(headers) → prefers x-forwarded-host (CloudFront/Amplify safe)
+       • fastExtractTenantFromUrl(url) → avoids new URL() parsing in hot paths
+
+   2026-03-05 (latest)
+   - Removed unused extractTenantFromUrl() to satisfy ESLint no-unused-vars
+   - All tenant query parsing now uses fastExtractTenantFromUrl()
+
+   2026-03-05 (latest-2)
+   - FIX: resolveRequestHost now accepts Next.js ReadonlyHeaders (async headers())
+     by using a minimal HeadersLike type with `.get()`.
    ====================================================================== */
 
 export type TenantEnv = "prod" | "staging";
@@ -57,7 +70,7 @@ const RESERVED_SLUGS: readonly string[] = [
   "api",
   "docs",
   "status",
-];
+] as const;
 
 /* ----------------------------------------------------------------------
    Normalize host
@@ -75,52 +88,73 @@ function normalizeHost(host?: string | null): string {
 }
 
 /* ----------------------------------------------------------------------
+   Helper: safely read forwarded host (CloudFront / Amplify safe)
+
+   Next.js server runtime provides ReadonlyHeaders (not DOM Headers).
+   We accept a minimal "headers-like" interface with `.get()`.
+
+   - x-forwarded-host may be a comma-separated list
+   - prefer x-forwarded-host over host
+------------------------------------------------------------------------ */
+
+type HeadersLike = {
+  get: (name: string) => string | null;
+};
+
+function firstHeaderValue(v?: string | null): string {
+  if (!v) return "";
+  const first = v.split(",")[0];
+  return first ? first.trim() : "";
+}
+
+export function resolveRequestHost(headers: HeadersLike): string {
+  const xfHost = firstHeaderValue(headers.get("x-forwarded-host"));
+  const host = firstHeaderValue(headers.get("host"));
+  return xfHost || host;
+}
+
+/* ----------------------------------------------------------------------
    Validate tenant slug
+
+   - lowercase
+   - must not be reserved
+   - 2..63 chars
+   - [a-z0-9-] only
 ------------------------------------------------------------------------ */
 
 function isValidTenantSlug(slug: string): boolean {
   const clean = slug.trim().toLowerCase();
-
   if (!clean) return false;
-
   if (RESERVED_SLUGS.includes(clean)) return false;
-
   return /^[a-z0-9-]{2,63}$/.test(clean);
 }
 
 /* ----------------------------------------------------------------------
-   Extract tenant from URL
+   Fast tenant extraction from URL (no URL constructor)
+
+   Works for absolute and relative URLs because we only scan querystring.
 ------------------------------------------------------------------------ */
 
-function extractTenantFromUrl(url?: string | null): string | null {
+function fastExtractTenantFromUrl(url?: string | null): string | null {
   if (!url) return null;
 
-  try {
-    const parsed = new URL(url);
-    const tenant = parsed.searchParams.get("tenant");
+  const qIdx = url.indexOf("?");
+  if (qIdx === -1) return null;
 
-    if (!tenant) return null;
+  const qs = url.slice(qIdx + 1);
+  const match = qs.match(/(?:^|&)tenant=([^&]+)/);
 
-    const clean = tenant.trim().toLowerCase();
+  if (!match) return null;
 
-    if (isValidTenantSlug(clean)) {
-      return clean;
-    }
-
-    return null;
-  } catch {
-    return null;
-  }
+  const value = decodeURIComponent(match[1]).trim().toLowerCase();
+  return value || null;
 }
 
 /* ----------------------------------------------------------------------
    MAIN RESOLVER
 ------------------------------------------------------------------------ */
 
-export function resolveTenant(
-  host?: string | null,
-  url?: string | null,
-): TenantInfo {
+export function resolveTenant(host?: string | null, url?: string | null): TenantInfo {
   const cleanHost = normalizeHost(host);
 
   /* -------------------------------------------------------------
@@ -128,7 +162,8 @@ export function resolveTenant(
   ------------------------------------------------------------- */
 
   if (cleanHost === "localhost" || cleanHost === "127.0.0.1") {
-    const tenant = extractTenantFromUrl(url) ?? "app";
+    const raw = fastExtractTenantFromUrl(url);
+    const tenant = raw && isValidTenantSlug(raw) ? raw : "app";
 
     return {
       tenant,
@@ -156,10 +191,13 @@ export function resolveTenant(
 
   /* -------------------------------------------------------------
      Multi-tenant portals
+     - tenant from ?tenant=
+     - default tenant = "app"
   ------------------------------------------------------------- */
 
   if (cleanHost === "app.axtrace.ai") {
-    const tenant = extractTenantFromUrl(url) ?? "app";
+    const raw = fastExtractTenantFromUrl(url);
+    const tenant = raw && isValidTenantSlug(raw) ? raw : "app";
 
     return {
       tenant,
@@ -168,7 +206,8 @@ export function resolveTenant(
   }
 
   if (cleanHost === "staging-app.axtrace.ai") {
-    const tenant = extractTenantFromUrl(url) ?? "app";
+    const raw = fastExtractTenantFromUrl(url);
+    const tenant = raw && isValidTenantSlug(raw) ? raw : "app";
 
     return {
       tenant,
@@ -181,12 +220,9 @@ export function resolveTenant(
      staging-tenant.axtrace.ai
   ------------------------------------------------------------- */
 
-  if (
-    cleanHost.startsWith("staging-") &&
-    cleanHost.endsWith(".axtrace.ai")
-  ) {
+  if (cleanHost.startsWith("staging-") && cleanHost.endsWith(".axtrace.ai")) {
     const subdomain = cleanHost.split(".")[0];
-    const slug = subdomain.replace("staging-", "");
+    const slug = subdomain.replace("staging-", "").trim().toLowerCase();
 
     if (isValidTenantSlug(slug)) {
       return {
@@ -202,7 +238,7 @@ export function resolveTenant(
   ------------------------------------------------------------- */
 
   if (cleanHost.endsWith(".axtrace.ai")) {
-    const slug = cleanHost.split(".")[0];
+    const slug = (cleanHost.split(".")[0] || "").trim().toLowerCase();
 
     if (isValidTenantSlug(slug)) {
       return {
