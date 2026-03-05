@@ -1,5 +1,6 @@
 /* =========================================================
    src/components/portal/workspace/WorkspaceCanvas.tsx
+
    - TRACEY workspace renderer (unchanged fallback)
    - HR workspace renderer (unchanged fallback)
    - ✅ Finance Agent (Operational): parse FINANCE_REPORT JSON -> FinanceReportView
@@ -8,7 +9,32 @@
      ✅ FIX: if installed_assets empty but inventory exists (inventory aging scenario),
         auto-render Inventory table instead of blank Installed Assets.
    - ✅ FIX: Mobile list render (stacked cards) + Dark theme friendly (uses CSS vars)
+   - ✅ Scheduler Agent (Operational):
+       • First try: parse Scheduler Demo payload -> FULL SchedulerWorkspaceView (board + config + insights)
+       • Fallback: parse Scheduler report JSON -> Scheduler summary workspace view (existing KPI + blockers)
+     ✅ Backward compatible: if no JSON payload (or unknown shape), falls back to WorkspaceCards
    - Strict types (no any), backward compatible
+
+   Changelog (2026-03-05 +08:00)
+   - ✅ ADD: Scheduler operational renderer:
+       • tries to parse scheduler JSON report (outputs.output_json / structured_output / raw JSON)
+       • renders KPI + unassigned summary + top blockers + suggested next actions
+       • safe fallbacks when demo returns minimal payload
+   - ✅ Backward compatible: scheduler keeps WorkspaceCards when parsing fails
+
+   Changelog (2026-03-06 +08:00)
+   - ✅ UPGRADE: Scheduler operational renderer now prefers FULL Workspace UI when demo output_json is present:
+       • Detects { state, policy, meta } payload (direct / outputs.output_json / structured_output / nested)
+       • Renders "@/components/scheduler/SchedulerWorkspaceView" (board/config/insights)
+       • Keeps existing summary view as fallback (no break)
+   - ✅ FIX: avoids naming collision by renaming summary view component
+
+   Changelog (2026-03-06 (late) +08:00)
+   - ✅ FIX (Scheduler FULL UI not showing):
+       • Support API responses shaped like { answer: "<JSON string>" }
+       • Unwrap + JSON.parse(answer) to reach { state, policy, meta }
+       • Also supports { raw: { answer: "<JSON>" } } and outputs.output_json / structured_output
+       • Prevents "Generated Output" fallback when structured payload exists
 ========================================================= */
 
 "use client";
@@ -39,6 +65,10 @@ import {
   type InstalledAsset as AssetInstalledItem,
   type InventoryItem as AssetInventoryItem,
 } from "@/components/tracey/adapters/tryParseAssetAgentReport";
+
+// ✅ Scheduler FULL workspace UI (board/config/insights)
+import SchedulerWorkspaceView from "@/components/scheduler/SchedulerWorkspaceView";
+import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSchedulerDemo";
 
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
@@ -85,6 +115,55 @@ function normalizeStatusFromLabel(label: string): TraceyStatus {
 }
 
 /* =========================================================
+   Generic strict helpers (no any)
+========================================================= */
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function getString(v: unknown): string | null {
+  return typeof v === "string" ? v : null;
+}
+
+function getNumber(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+function getArray(v: unknown): unknown[] | null {
+  return Array.isArray(v) ? v : null;
+}
+
+function tryParseJson(text: string): unknown | null {
+  const s = (text ?? "").trim();
+  if (!s) return null;
+  try {
+    return JSON.parse(s) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/** unwrap responses shaped like: { answer: "<json string>" } */
+function unwrapAnswerJson(root: unknown): unknown {
+  if (!isRecord(root)) return root;
+
+  const ans = root.answer;
+  if (typeof ans === "string") {
+    const inner = tryParseJson(ans);
+    if (inner) return inner;
+  }
+
+  // Sometimes nested in raw.answer
+  if (isRecord(root.raw) && typeof root.raw.answer === "string") {
+    const inner = tryParseJson(root.raw.answer);
+    if (inner) return inner;
+  }
+
+  return root;
+}
+
+/* =========================================================
    Asset Agent helpers (strict)
 ========================================================= */
 
@@ -109,7 +188,6 @@ function fmtDate(s?: string) {
 }
 
 function chipStyle(tone: "good" | "warn" | "bad" | "neutral") {
-  // These RGBA chips work in both light & dark themes (background uses alpha).
   if (tone === "good") {
     return { background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.32)" };
   }
@@ -141,10 +219,7 @@ function FieldRow({ label, value }: { label: string; value: string }) {
 
 function InstalledAssetMobileCard({ a }: { a: AssetInstalledItem }) {
   return (
-    <div
-      className="rounded-2xl border p-4"
-      style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}
-    >
+    <div className="rounded-2xl border p-4" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-base font-semibold truncate">{a.equipment_id ?? "—"}</div>
@@ -154,11 +229,7 @@ function InstalledAssetMobileCard({ a }: { a: AssetInstalledItem }) {
           </div>
         </div>
         {a.country ? (
-          <div
-            className="text-xs px-2.5 py-1 rounded-full shrink-0"
-            style={{ color: "var(--ax-text)", ...chipStyle("neutral") }}
-            title="Country"
-          >
+          <div className="text-xs px-2.5 py-1 rounded-full shrink-0" style={{ color: "var(--ax-text)", ...chipStyle("neutral") }} title="Country">
             {a.country}
           </div>
         ) : null}
@@ -185,10 +256,7 @@ function InventoryMobileCard({ x }: { x: AssetInventoryItem }) {
   const stockValue = x.stock_qty * x.unit_cost;
 
   return (
-    <div
-      className="rounded-2xl border p-4"
-      style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}
-    >
+    <div className="rounded-2xl border p-4" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-base font-semibold truncate">{x.sku}</div>
@@ -219,21 +287,12 @@ function InventoryMobileCard({ x }: { x: AssetInventoryItem }) {
   );
 }
 
-function AssetWorkspaceView({
-  report,
-  rawJson,
-  statusLabel,
-}: {
-  report: AssetAgentReport;
-  rawJson: string;
-  statusLabel: string;
-}) {
+function AssetWorkspaceView({ report, rawJson, statusLabel }: { report: AssetAgentReport; rawJson: string; statusLabel: string }) {
   const [showJson, setShowJson] = useState(false);
 
   const assets: AssetInstalledItem[] = Array.isArray(report.installed_assets) ? report.installed_assets : [];
   const inventory: AssetInventoryItem[] = Array.isArray(report.inventory) ? report.inventory : [];
 
-  // KPI strip (safe default)
   const expiringCount = assets.length;
   const atRiskCustomers = new Set(assets.map((a) => a.customer).filter(Boolean)).size;
 
@@ -246,19 +305,12 @@ function AssetWorkspaceView({
 
   return (
     <div className="mx-auto w-full max-w-[1400px] px-3 sm:px-4 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 pb-28 sm:pb-6">
-      {/* Header */}
-      <div
-        className="rounded-2xl border px-4 py-3"
-        style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}
-      >
+      <div className="rounded-2xl border px-4 py-3" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-sm sm:text-base font-semibold truncate">
-              {report.title || "Asset Agent Output"}
-            </div>
+            <div className="text-sm sm:text-base font-semibold truncate">{report.title || "Asset Agent Output"}</div>
             <div className="text-xs mt-1 opacity-70">{statusLabel}</div>
 
-            {/* ✅ Echo prompt (Option B) */}
             {report.prompt ? (
               <div className="text-xs mt-2 opacity-70">
                 <span className="font-semibold">Prompt:</span> {report.prompt}
@@ -267,29 +319,16 @@ function AssetWorkspaceView({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div
-              className="text-xs px-2.5 py-1 rounded-full"
-              style={{ color: "var(--ax-text)", ...chipStyle(tone) }}
-              title="Confidence"
-            >
+            <div className="text-xs px-2.5 py-1 rounded-full" style={{ color: "var(--ax-text)", ...chipStyle(tone) }} title="Confidence">
               {tcgi != null ? `TGCI™ ${tcgi}` : "TGCI™ —"} • {confidence}
             </div>
 
-            {/* Only show Exposure if provided (inventory scenario uses opportunity_value) */}
             {typeof report.revenue_exposure === "number" && Number.isFinite(report.revenue_exposure) ? (
-              <div
-                className="text-xs px-2.5 py-1 rounded-full"
-                style={{ color: "var(--ax-text)", ...chipStyle("neutral") }}
-                title="Revenue exposure"
-              >
+              <div className="text-xs px-2.5 py-1 rounded-full" style={{ color: "var(--ax-text)", ...chipStyle("neutral") }} title="Revenue exposure">
                 Exposure: {fmtMoney(report.revenue_exposure)}
               </div>
             ) : typeof report.opportunity_value === "number" && Number.isFinite(report.opportunity_value) ? (
-              <div
-                className="text-xs px-2.5 py-1 rounded-full"
-                style={{ color: "var(--ax-text)", ...chipStyle("neutral") }}
-                title="Opportunity value"
-              >
+              <div className="text-xs px-2.5 py-1 rounded-full" style={{ color: "var(--ax-text)", ...chipStyle("neutral") }} title="Opportunity value">
                 Opportunity: {fmtMoney(report.opportunity_value)}
               </div>
             ) : null}
@@ -297,40 +336,23 @@ function AssetWorkspaceView({
         </div>
       </div>
 
-      {/* Summary */}
-      <div
-        className="rounded-2xl border p-4"
-        style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}
-      >
+      <div className="rounded-2xl border p-4" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
         <div className="text-sm font-semibold">Executive Summary</div>
         <div className="text-sm mt-2 leading-relaxed opacity-90">{report.summary || "—"}</div>
 
         <div className="mt-3 flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
-            style={{ borderColor: "var(--ax-border-active)" }}
-          >
+          <button type="button" className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]" style={{ borderColor: "var(--ax-border-active)" }}>
             Generate Outreach Email
           </button>
-          <button
-            type="button"
-            className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
-            style={{ borderColor: "var(--ax-border-active)" }}
-          >
+          <button type="button" className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]" style={{ borderColor: "var(--ax-border-active)" }}>
             Create Service Schedule
           </button>
-          <button
-            type="button"
-            className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
-            style={{ borderColor: "var(--ax-border-active)" }}
-          >
+          <button type="button" className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]" style={{ borderColor: "var(--ax-border-active)" }}>
             Export CSV
           </button>
         </div>
       </div>
 
-      {/* KPI strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[
           { k: "Expiring < 6m", v: String(expiringCount) },
@@ -346,36 +368,21 @@ function AssetWorkspaceView({
           },
           { k: "Data Confidence", v: confidence },
         ].map((it) => (
-          <div
-            key={it.k}
-            className="rounded-2xl border p-3"
-            style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}
-          >
+          <div key={it.k} className="rounded-2xl border p-3" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
             <div className="text-[11px] opacity-70">{it.k}</div>
             <div className="text-sm font-semibold mt-1 truncate">{it.v}</div>
           </div>
         ))}
       </div>
 
-      {/* Findings (Desktop table + Mobile cards) */}
-      <div
-        className="rounded-2xl border overflow-hidden"
-        style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}
-      >
+      <div className="rounded-2xl border overflow-hidden" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
         <div className="px-4 py-3 border-b" style={{ borderColor: "var(--ax-border-active)" }}>
           <div className="text-sm font-semibold">
-            {showInstalledTable
-              ? `Installed Assets (Near Expiry) (${assets.length})`
-              : showInventoryTable
-              ? `Inventory Items (Aging / Slow Moving) (${inventory.length})`
-              : "Findings"}
+            {showInstalledTable ? `Installed Assets (Near Expiry) (${assets.length})` : showInventoryTable ? `Inventory Items (Aging / Slow Moving) (${inventory.length})` : "Findings"}
           </div>
-          <div className="text-xs opacity-70 mt-0.5">
-            Mobile: stacked list cards • Desktop: full table • JSON stays hidden behind toggle
-          </div>
+          <div className="text-xs opacity-70 mt-0.5">Mobile: stacked list cards • Desktop: full table • JSON stays hidden behind toggle</div>
         </div>
 
-        {/* ✅ Mobile stacked list (sm:hidden) */}
         <div className="block sm:hidden p-3">
           {showInstalledTable ? (
             <div className="space-y-3">
@@ -394,7 +401,6 @@ function AssetWorkspaceView({
           )}
         </div>
 
-        {/* ✅ Desktop table (hidden on mobile) */}
         <div className="hidden sm:block w-full overflow-x-auto">
           {showInstalledTable ? (
             <table className="w-full text-sm">
@@ -411,11 +417,7 @@ function AssetWorkspaceView({
               </thead>
               <tbody>
                 {assets.map((a) => (
-                  <tr
-                    key={a.equipment_id}
-                    className="border-t"
-                    style={{ borderColor: "var(--ax-border-active)" }}
-                  >
+                  <tr key={a.equipment_id} className="border-t" style={{ borderColor: "var(--ax-border-active)" }}>
                     <td className="px-4 py-3 font-semibold whitespace-nowrap">
                       {a.equipment_id}
                       <div className="text-[11px] opacity-70 font-normal">
@@ -449,11 +451,7 @@ function AssetWorkspaceView({
                 {inventory.map((x) => {
                   const stockValue = x.stock_qty * x.unit_cost;
                   return (
-                    <tr
-                      key={`${x.sku}-${x.country}`}
-                      className="border-t"
-                      style={{ borderColor: "var(--ax-border-active)" }}
-                    >
+                    <tr key={`${x.sku}-${x.country}`} className="border-t" style={{ borderColor: "var(--ax-border-active)" }}>
                       <td className="px-4 py-3 font-semibold whitespace-nowrap">{x.sku}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{x.country}</td>
                       <td className="px-3 py-3 text-right">{x.stock_qty}</td>
@@ -470,25 +468,432 @@ function AssetWorkspaceView({
           )}
         </div>
 
-        {/* JSON toggle */}
         <div className="px-4 py-3 border-t" style={{ borderColor: "var(--ax-border-active)" }}>
-          <button
-            type="button"
-            className="text-xs underline opacity-80 hover:opacity-100"
-            onClick={() => setShowJson((v) => !v)}
-          >
+          <button type="button" className="text-xs underline opacity-80 hover:opacity-100" onClick={() => setShowJson((v) => !v)}>
             {showJson ? "Hide Generated JSON" : "View Generated JSON"}
           </button>
 
           {showJson ? (
-            <pre
-              className="mt-2 whitespace-pre-wrap break-words rounded-xl p-3 text-xs"
-              style={{ background: "var(--ax-panel-2)", color: "var(--ax-text)" }}
-            >
+            <pre className="mt-2 whitespace-pre-wrap break-words rounded-xl p-3 text-xs" style={{ background: "var(--ax-panel-2)", color: "var(--ax-text)" }}>
               {rawJson}
             </pre>
           ) : null}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* =========================================================
+   Scheduler Agent (Operational)
+   - Prefer FULL SchedulerWorkspaceView when output_json is present
+   - Fallback to existing summary view when only report-style JSON is available
+========================================================= */
+
+/**
+ * Try to find the "demo/full workspace" payload shaped like:
+ *   { state: {...}, policy: {...}, meta: {...} }
+ *
+ * Supports wrappers:
+ * - direct object
+ * - { answer: "<json string>" }  ✅ (this was your failing case)
+ * - outputs.output_json / structured_output
+ * - data.outputs.output_json / structured_output
+ * - root.report / root.raw
+ */
+function pickSchedulerFullPayload(root0: unknown): unknown | null {
+  const root = unwrapAnswerJson(root0);
+
+  if (!isRecord(root)) return null;
+
+  const out1 = isRecord(root.outputs) ? (root.outputs as Record<string, unknown>) : null;
+
+  const data = isRecord(root.data) ? (root.data as Record<string, unknown>) : null;
+  const out2 = data && isRecord(data.outputs) ? (data.outputs as Record<string, unknown>) : null;
+
+  const candidates: unknown[] = [
+    root,
+    root.output_json,
+    root.structured_output,
+    out1?.output_json,
+    out1?.structured_output,
+    out2?.output_json,
+    out2?.structured_output,
+    root.report,
+    root.raw,
+  ];
+
+  for (const c0 of candidates) {
+    const c = unwrapAnswerJson(c0);
+    if (!isRecord(c)) continue;
+    if (isRecord(c.state) && isRecord(c.policy) && isRecord(c.meta)) return c;
+  }
+
+  return null;
+}
+
+function isSchedulerDemoOutputJson(v: unknown): v is SchedulerDemoOutputJson {
+  if (!isRecord(v)) return false;
+  if (!isRecord(v.state) || !isRecord(v.policy) || !isRecord(v.meta)) return false;
+
+  // light sanity checks to prevent false positives
+  const state = v.state as Record<string, unknown>;
+  const week = state.week;
+  if (!isRecord(week)) return false;
+  if (typeof week.label !== "string") return false;
+
+  return true;
+}
+
+/** Returns SchedulerDemoOutputJson if available, else null */
+function tryParseSchedulerDemoOutputJson(textOrJson: string): SchedulerDemoOutputJson | null {
+  const root0 = tryParseJson(textOrJson);
+  if (!root0) return null;
+
+  // ✅ Important: unwrap { answer: "<json>" } first
+  const root = unwrapAnswerJson(root0);
+
+  const payload = pickSchedulerFullPayload(root);
+  if (!payload) return null;
+
+  return isSchedulerDemoOutputJson(payload) ? payload : null;
+}
+
+/* ---------- Existing report-style scheduler summary parser (unchanged) ---------- */
+
+type SchedulerSlot = {
+  id?: string;
+  outlet?: string;
+  outlet_name?: string;
+  dow?: string;
+  day?: string;
+  shift?: string;
+  shift_name?: string;
+  role?: string;
+  start?: string;
+  end?: string;
+  time?: string;
+  status?: string;
+  reason?: string;
+};
+
+type SchedulerBlocker = {
+  code?: string;
+  reason?: string;
+  count?: number;
+};
+
+type SchedulerReport = {
+  title?: string;
+  week_label?: string;
+
+  unassigned_slots?: number;
+  filled_slots?: number;
+  total_slots?: number;
+  confidence_label?: string;
+  confidence_pct?: number;
+
+  unassigned?: SchedulerSlot[];
+  blockers?: SchedulerBlocker[];
+  suggested_actions?: string[];
+
+  [k: string]: unknown;
+};
+
+function pickSchedulerPayload(root0: unknown): Record<string, unknown> | null {
+  const root = unwrapAnswerJson(root0);
+
+  if (!isRecord(root)) return null;
+
+  const direct = root;
+  const out1 = isRecord(direct.outputs) ? (direct.outputs as Record<string, unknown>) : null;
+
+  const data = isRecord(direct.data) ? (direct.data as Record<string, unknown>) : null;
+  const out2 = data && isRecord(data.outputs) ? (data.outputs as Record<string, unknown>) : null;
+
+  const candidates: unknown[] = [
+    direct,
+    out1?.output_json,
+    out1?.structured_output,
+    out2?.output_json,
+    out2?.structured_output,
+    direct.output_json,
+    direct.structured_output,
+    direct.report,
+    direct.raw,
+  ];
+
+  for (const c0 of candidates) {
+    const c = unwrapAnswerJson(c0);
+    if (isRecord(c)) return c;
+  }
+
+  return null;
+}
+
+function tryParseSchedulerReport(textOrJson: string): SchedulerReport | null {
+  const root0 = tryParseJson(textOrJson);
+  if (!root0) return null;
+
+  const payload = pickSchedulerPayload(root0);
+  if (!payload) return null;
+
+  const hasAny =
+    payload["slots"] != null ||
+    payload["unassigned_slots"] != null ||
+    payload["unassigned"] != null ||
+    payload["week"] != null ||
+    payload["gaps"] != null ||
+    payload["blockers"] != null;
+
+  if (!hasAny) return null;
+
+  const weekLabel =
+    (isRecord(payload.week) ? getString((payload.week as Record<string, unknown>).label) : null) ??
+    getString(payload.week_label) ??
+    getString(payload.week) ??
+    undefined;
+
+  const state = isRecord(payload.state) ? (payload.state as Record<string, unknown>) : null;
+  const slotsRaw =
+    getArray(payload.unassigned) ??
+    getArray(payload.gaps) ??
+    getArray(payload.slots) ??
+    (state ? getArray(state.slots) : null) ??
+    null;
+
+  const slots: SchedulerSlot[] = [];
+  if (slotsRaw) {
+    for (const it of slotsRaw) {
+      if (!isRecord(it)) continue;
+      const r = it as Record<string, unknown>;
+      slots.push({
+        id: getString(r.id) ?? undefined,
+        outlet: getString(r.outlet) ?? undefined,
+        outlet_name: getString(r.outlet_name) ?? undefined,
+        dow: getString(r.dow) ?? undefined,
+        day: getString(r.day) ?? undefined,
+        shift: getString(r.shift) ?? undefined,
+        shift_name: getString(r.shift_name) ?? undefined,
+        role: getString(r.role) ?? undefined,
+        start: getString(r.start) ?? undefined,
+        end: getString(r.end) ?? undefined,
+        time: getString(r.time) ?? undefined,
+        status: getString(r.status) ?? undefined,
+        reason: getString(r.reason) ?? getString(r.block_reason) ?? undefined,
+      });
+    }
+  }
+
+  const blockersRaw =
+    getArray(payload.blockers) ??
+    (isRecord(payload.insights) ? getArray((payload.insights as Record<string, unknown>).conflicts) : null) ??
+    null;
+
+  const blockers: SchedulerBlocker[] = [];
+  if (blockersRaw) {
+    for (const it of blockersRaw) {
+      if (!isRecord(it)) continue;
+      const r = it as Record<string, unknown>;
+      blockers.push({
+        code: getString(r.code) ?? undefined,
+        reason: getString(r.reason) ?? getString(r.message) ?? undefined,
+        count: getNumber(r.count) ?? undefined,
+      });
+    }
+  }
+
+  const suggested =
+    (getArray(payload.suggested_actions) ?? getArray(payload.suggested_questions))?.filter((x) => typeof x === "string") as
+      | string[]
+      | undefined;
+
+  const meta = isRecord(payload.meta) ? (payload.meta as Record<string, unknown>) : null;
+
+  const unassignedSlots =
+    getNumber(payload.unassigned_slots) ??
+    getNumber(payload.unassignedSlots) ??
+    (meta ? getNumber(meta.unassignedSlots) ?? getNumber(meta.unassigned_slots) : null) ??
+    undefined;
+
+  const filledSlots =
+    getNumber(payload.filled_slots) ??
+    getNumber(payload.filledSlots) ??
+    (meta ? getNumber(meta.filledSlots) ?? getNumber(meta.filled_slots) : null) ??
+    undefined;
+
+  const totalSlots =
+    getNumber(payload.total_slots) ??
+    getNumber(payload.totalSlots) ??
+    (meta ? getNumber(meta.totalSlots) ?? getNumber(meta.total_slots) : null) ??
+    undefined;
+
+  const confidenceLabel =
+    getString(payload.confidence_label) ??
+    getString(payload.confidenceLabel) ??
+    (meta ? getString(meta.confidenceLabel) ?? getString(meta.confidence_label) : null) ??
+    undefined;
+
+  const confidencePct =
+    getNumber(payload.confidence_pct) ??
+    getNumber(payload.confidencePct) ??
+    (meta ? getNumber(meta.confidencePct) ?? getNumber(meta.confidence_pct) : null) ??
+    undefined;
+
+  const title = getString(payload.title) ?? "Scheduler Agent — Operational";
+
+  const report: SchedulerReport = {
+    title,
+    week_label: weekLabel,
+    unassigned_slots: unassignedSlots,
+    filled_slots: filledSlots,
+    total_slots: totalSlots,
+    confidence_label: confidenceLabel,
+    confidence_pct: confidencePct,
+    unassigned: slots.length ? slots : undefined,
+    blockers: blockers.length ? blockers : undefined,
+    suggested_actions: suggested?.length ? suggested : undefined,
+  };
+
+  const meaningful =
+    report.week_label ||
+    typeof report.unassigned_slots === "number" ||
+    (report.unassigned?.length ?? 0) > 0 ||
+    (report.blockers?.length ?? 0) > 0;
+
+  return meaningful ? report : null;
+}
+
+function slotShortLabel(s: SchedulerSlot): string {
+  const outlet = s.outlet_name ?? s.outlet ?? "Outlet";
+  const day = s.dow ?? s.day ?? "?";
+  const shift = s.shift_name ?? s.shift ?? "Shift";
+  const role = s.role ? ` • ${s.role}` : "";
+  const time = s.time ?? (s.start && s.end ? `${s.start}–${s.end}` : "");
+  const timeBit = time ? ` • ${time}` : "";
+  return `${outlet} • ${day} • ${shift}${timeBit}${role}`;
+}
+
+/** Renamed to avoid collision with imported SchedulerWorkspaceView */
+function SchedulerWorkspaceSummaryView({ report, rawJson, statusLabel }: { report: SchedulerReport; rawJson: string; statusLabel: string }) {
+  const [showJson, setShowJson] = useState(false);
+
+  const unassignedCount = typeof report.unassigned_slots === "number" ? report.unassigned_slots : report.unassigned?.length ?? 0;
+
+  const totalSlots =
+    typeof report.total_slots === "number" ? report.total_slots : typeof report.filled_slots === "number" ? report.filled_slots + unassignedCount : undefined;
+
+  const confLabel = report.confidence_label ?? "—";
+  const confTone = confidenceTone(confLabel);
+  const week = report.week_label ?? "—";
+
+  const topUnassigned = (report.unassigned ?? []).slice(0, 10);
+  const topBlockers = (report.blockers ?? []).slice(0, 6);
+
+  return (
+    <div className="mx-auto w-full max-w-[1400px] px-3 sm:px-4 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 pb-28 sm:pb-6">
+      <div className="rounded-2xl border px-4 py-3" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm sm:text-base font-semibold truncate">{report.title ?? "Scheduler Agent"}</div>
+            <div className="text-xs mt-1 opacity-70">{statusLabel}</div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="text-xs px-2.5 py-1 rounded-full" style={{ color: "var(--ax-text)", ...chipStyle(confTone) }} title="Confidence">
+              {confLabel}
+              {typeof report.confidence_pct === "number" ? ` • ${Math.round(report.confidence_pct)}%` : ""}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {[
+          { k: "Week", v: week },
+          { k: "Unassigned", v: String(unassignedCount) },
+          { k: "Filled", v: typeof report.filled_slots === "number" ? String(report.filled_slots) : "—" },
+          { k: "Total Slots", v: typeof totalSlots === "number" ? String(totalSlots) : "—" },
+        ].map((it) => (
+          <div key={it.k} className="rounded-2xl border p-3" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
+            <div className="text-[11px] opacity-70">{it.k}</div>
+            <div className="text-sm font-semibold mt-1 truncate">{it.v}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="rounded-2xl border overflow-hidden" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
+        <div className="px-4 py-3 border-b" style={{ borderColor: "var(--ax-border-active)" }}>
+          <div className="text-sm font-semibold">Unassigned Slots (sample)</div>
+          <div className="text-xs opacity-70 mt-0.5">Open Board to inspect each slot and assign coverage.</div>
+        </div>
+
+        <div className="p-3 sm:p-4">
+          {topUnassigned.length ? (
+            <ul className="text-sm space-y-2">
+              {topUnassigned.map((s, idx) => (
+                <li key={`${s.id ?? idx}`} className="flex items-start gap-2">
+                  <span className="mt-[6px] h-1.5 w-1.5 rounded-full bg-current opacity-40" />
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{slotShortLabel(s)}</div>
+                    {s.reason ? <div className="text-xs opacity-70 mt-0.5">{s.reason}</div> : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="text-sm opacity-70">No unassigned list returned in JSON. (Backward compatible)</div>
+          )}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border overflow-hidden" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
+        <div className="px-4 py-3 border-b" style={{ borderColor: "var(--ax-border-active)" }}>
+          <div className="text-sm font-semibold">Top Rule Conflicts / Blockers</div>
+          <div className="text-xs opacity-70 mt-0.5">Training, bans, visa limits, fairness caps, etc.</div>
+        </div>
+
+        <div className="p-3 sm:p-4">
+          {topBlockers.length ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {topBlockers.map((b, idx) => (
+                <div key={`${b.code ?? idx}`} className="rounded-2xl border p-3" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
+                  <div className="text-xs font-semibold truncate">{b.code ?? "BLOCKER"}</div>
+                  <div className="text-sm mt-1 leading-relaxed opacity-90">{b.reason ?? "—"}</div>
+                  {typeof b.count === "number" ? <div className="text-xs mt-2 opacity-70">Affected: {b.count}</div> : null}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-sm opacity-70">No blockers returned in JSON.</div>
+          )}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border p-4" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
+        <div className="text-sm font-semibold">Next Actions</div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(report.suggested_actions?.length ? report.suggested_actions : ["Open Board", "Show gaps for next week", "Inspect conflicts", "Auto-fill with fairness"])
+            .slice(0, 8)
+            .map((t) => (
+              <button key={t} type="button" className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]" style={{ borderColor: "var(--ax-border-active)" }}>
+                {t}
+              </button>
+            ))}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border overflow-hidden" style={{ borderColor: "var(--ax-border-active)", background: "var(--ax-panel)" }}>
+        <div className="px-4 py-3 border-b" style={{ borderColor: "var(--ax-border-active)" }}>
+          <button type="button" className="text-xs underline opacity-80 hover:opacity-100" onClick={() => setShowJson((v) => !v)}>
+            {showJson ? "Hide Generated JSON" : "View Generated JSON"}
+          </button>
+        </div>
+        {showJson ? (
+          <pre className="p-4 whitespace-pre-wrap break-words text-xs" style={{ background: "var(--ax-panel-2)", color: "var(--ax-text)" }}>
+            {rawJson}
+          </pre>
+        ) : null}
       </div>
     </div>
   );
@@ -516,45 +921,43 @@ export default function WorkspaceCanvas({
 
   const statusOverride = useMemo(() => normalizeStatusFromLabel(statusLabel), [statusLabel]);
 
-  // =========================
-  // TRACEY parsed report
-  // =========================
   const parsedTraceyReport = useMemo(() => {
     if (appKey !== "tracey") return null;
     if (!trimmedAnswer) return null;
     return tryParseTraceyReport(trimmedAnswer);
   }, [appKey, trimmedAnswer]);
 
-  // =========================
-  // HR parsed report
-  // =========================
   const parsedHrReport = useMemo(() => {
     if (appKey !== "hr") return null;
     if (!trimmedAnswer) return null;
     return tryParseHrReport(trimmedAnswer);
   }, [appKey, trimmedAnswer]);
 
-  // =========================
-  // FINANCE parsed report
-  // =========================
   const financeReportToRender: FinanceReport | null = useMemo(() => {
     if (appKey !== "finance_flow") return null;
     if (!trimmedAnswer) return null;
     return tryParseFinanceReport(trimmedAnswer);
   }, [appKey, trimmedAnswer]);
 
-  // =========================
-  // ASSET parsed report (strict)
-  // =========================
   const parsedAssetReport = useMemo(() => {
     if (appKey !== "asset") return null;
     if (!trimmedAnswer) return null;
     return tryParseAssetAgentReport(trimmedAnswer);
   }, [appKey, trimmedAnswer]);
 
-  /* =========================================================
-     Deterministic Audit (Per New Answer)
-  ========================================================= */
+  // ✅ Scheduler parsed outputs (NOW supports { answer: "<json>" })
+  const parsedSchedulerDemoOutput = useMemo(() => {
+    if (appKey !== "scheduler") return null;
+    if (!trimmedAnswer) return null;
+    return tryParseSchedulerDemoOutputJson(trimmedAnswer);
+  }, [appKey, trimmedAnswer]);
+
+  const parsedSchedulerReport = useMemo(() => {
+    if (appKey !== "scheduler") return null;
+    if (!trimmedAnswer) return null;
+    return tryParseSchedulerReport(trimmedAnswer);
+  }, [appKey, trimmedAnswer]);
+
   const [auditMeta, setAuditMeta] = useState<AuditMeta>(null);
 
   const auditKey = useMemo(() => {
@@ -582,10 +985,6 @@ export default function WorkspaceCanvas({
   const auditTimestamp = trimmedAnswer ? auditMeta?.executionTimestamp ?? "computing…" : "—";
   const auditHash = trimmedAnswer ? auditMeta?.decisionHash ?? "computing…" : "—";
 
-  /* =========================================================
-     TRACEY FALLBACK (UNCHANGED)
-  ========================================================= */
-
   const fallbackTraceyReport: TraceyReport = useMemo(
     () => ({
       header: {
@@ -598,23 +997,18 @@ export default function WorkspaceCanvas({
         evidenceCount: statusOverride === "RUNNING" ? 0 : 3,
         generatedAt: new Date().toISOString(),
       },
-
       decisionBrief: {
         decisionContext: statusOverride === "RUNNING" ? "Execution in progress" : "AI Traceability Inquiry",
         keyDetermination:
           statusOverride === "RUNNING"
             ? "TRACEY is generating a traceable decision brief with evidence linkage."
             : (trimmedAnswer || "").slice(0, 240) || "No decision brief returned.",
-        riskWithoutTraceability: {
-          level: "High",
-          note: "Unverifiable AI decisions create governance exposure.",
-        },
+        riskWithoutTraceability: { level: "High", note: "Unverifiable AI decisions create governance exposure." },
         recommendedAction:
           statusOverride === "RUNNING"
             ? "Please wait while TRACEY compiles evidence and governance checks."
             : "Adopt structured AI traceability before scaling enterprise deployment.",
       },
-
       analysis: {
         governanceAndCompliance:
           statusOverride === "RUNNING"
@@ -629,36 +1023,16 @@ export default function WorkspaceCanvas({
             ? ["Preparing customer-ready narrative…", "Summarizing business impact…", "Generating trust score…"]
             : ["Builds stakeholder trust", "Accelerates enterprise adoption", "Strengthens governance positioning"],
       },
-
       evidence: {
         items:
           statusOverride === "RUNNING"
             ? []
             : [
-                {
-                  id: "AX-01",
-                  title: "AI Without Traceability = Business Risk",
-                  domain: "Governance",
-                  status: "Verified",
-                  url: "https://www.axtrace.ai/blog/ai-without-traceability-business-risk",
-                },
-                {
-                  id: "AX-02",
-                  title: "What is AI Traceability",
-                  domain: "Governance",
-                  status: "Verified",
-                  url: "https://www.axtrace.ai/blog/what-is-ai-traceability",
-                },
-                {
-                  id: "AX-03",
-                  title: "AX Pricing Plan & Commercial Offering",
-                  domain: "Commercial",
-                  status: "Verified",
-                  url: "https://www.axtrace.ai/pricing-plan",
-                },
+                { id: "AX-01", title: "AI Without Traceability = Business Risk", domain: "Governance", status: "Verified", url: "https://www.axtrace.ai/blog/ai-without-traceability-business-risk" },
+                { id: "AX-02", title: "What is AI Traceability", domain: "Governance", status: "Verified", url: "https://www.axtrace.ai/blog/what-is-ai-traceability" },
+                { id: "AX-03", title: "AX Pricing Plan & Commercial Offering", domain: "Commercial", status: "Verified", url: "https://www.axtrace.ai/pricing-plan" },
               ],
       },
-
       confidenceModel: {
         tcgiScore: statusOverride === "RUNNING" ? 0 : 85,
         confidenceLabel: statusOverride === "RUNNING" ? "Moderate" : "High",
@@ -673,7 +1047,6 @@ export default function WorkspaceCanvas({
         evidenceDepth: statusOverride === "RUNNING" ? "Moderate" : "High",
         sourceConsistency: statusOverride === "RUNNING" ? "computing…" : "High",
       },
-
       audit: {
         engine: "tracey-v1",
         traceMode: statusOverride === "RUNNING" ? "live" : "fallback",
@@ -684,10 +1057,6 @@ export default function WorkspaceCanvas({
     }),
     [appName, statusOverride, trimmedPrompt, trimmedAnswer, auditTimestamp, auditHash]
   );
-
-  /* =========================================================
-     HR FALLBACK (SAFE + WOW MODE)
-  ========================================================= */
 
   const fallbackHrReport: HrReport = useMemo(() => {
     return hydrateHrReportForDemo({
@@ -701,7 +1070,6 @@ export default function WorkspaceCanvas({
   const hrReportToRender: HrReport = useMemo(() => {
     if (statusOverride === "RUNNING") {
       const base = parsedHrReport ?? fallbackHrReport;
-
       return {
         ...base,
         statusLabel,
@@ -738,48 +1106,29 @@ export default function WorkspaceCanvas({
     return { ...parsedHrReport, statusLabel };
   }, [parsedHrReport, fallbackHrReport, statusLabel, statusOverride]);
 
-  /* =========================================================
-     FINANCE FALLBACK (DEMO SAFE)
-     - Only used when finance app has no parsed JSON
-     - Keeps backward compatibility: still falls back to raw WorkspaceCards if you prefer
-  ========================================================= */
-
-
-  /* =========================================================
-     RENDER
-  ========================================================= */
-
-  // ✅ Asset Agent: polished workspace view (auto-switch tables + mobile cards)
+  // ✅ Asset Agent
   if (appKey === "asset" && parsedAssetReport) {
     return <AssetWorkspaceView report={parsedAssetReport} rawJson={trimmedAnswer} statusLabel={statusLabel} />;
   }
 
+  // ✅ Scheduler Agent: FULL UI (board/config/insights)
+  if (appKey === "scheduler" && parsedSchedulerDemoOutput) {
+    return <SchedulerWorkspaceView outputJson={parsedSchedulerDemoOutput} />;
+  }
+
+  // ✅ Scheduler Agent: fallback summary UI
+  if (appKey === "scheduler" && parsedSchedulerReport) {
+    return <SchedulerWorkspaceSummaryView report={parsedSchedulerReport} rawJson={trimmedAnswer} statusLabel={statusLabel} />;
+  }
+
   return (
-    <div
-      className={[
-        "mx-auto w-full",
-        "max-w-[1400px]",
-        "px-3 sm:px-4 lg:px-6",
-        "py-3 sm:py-4",
-        "space-y-3 sm:space-y-4",
-        "pb-28 sm:pb-6",
-      ].join(" ")}
-    >
+    <div className={["mx-auto w-full", "max-w-[1400px]", "px-3 sm:px-4 lg:px-6", "py-3 sm:py-4", "space-y-3 sm:space-y-4", "pb-28 sm:pb-6"].join(" ")}>
       {appKey === "tracey" ? (
-        <TraceyReportView
-          report={parsedTraceyReport ?? fallbackTraceyReport}
-          headerVariant="workspace"
-          promptOverride={trimmedPrompt}
-          statusOverride={statusOverride}
-        />
+        <TraceyReportView report={parsedTraceyReport ?? fallbackTraceyReport} headerVariant="workspace" promptOverride={trimmedPrompt} statusOverride={statusOverride} />
       ) : appKey === "hr" ? (
         <HrReportView report={hrReportToRender} title={`${appName} • Workspace`} prompt={trimmedPrompt} />
       ) : appKey === "finance_flow" ? (
-        financeReportToRender ? (
-          <FinanceReportView report={financeReportToRender} />
-        ) : (
-          <WorkspaceCards appKey={appKey} text={lastAnswer} />
-        )
+        financeReportToRender ? <FinanceReportView report={financeReportToRender} /> : <WorkspaceCards appKey={appKey} text={lastAnswer} />
       ) : (
         <WorkspaceCards appKey={appKey} text={lastAnswer} />
       )}

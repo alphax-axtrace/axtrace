@@ -1,5 +1,30 @@
 "use client";
 
+/* ======================================================================
+   src/components/portal/workspace/WorkspaceRoot.tsx
+   --------------------------------------------------------------
+   CHANGELOG (local timestamp: 2026-03-05 11:xx +08:00)
+   - ✅ Tenant pill available in BOTH modes via shared hook (no hydration mismatch)
+   - ✅ FIX: removed useEffect(setState) "cascading renders" warning
+     • uses useSyncExternalStore snapshot (server: "multi · prod", client: real)
+   - ✅ Pass tenantLabel into <Sidebar /> (desktop + mobile drawer)
+   - ✅ Strict types: no any
+   - ✅ Backward compatible: keeps panel open/close + drawers
+
+   CHANGELOG (2026-03-06 +08:00)
+   - ✅ FIX: Removed premature wiring for outputJson / onRerun / onOperationalOutputJson
+     • WorkspaceCanvas currently renders operational UI by parsing lastAnswer (assistant answer)
+     • ChatPanelHandle does not expose sendText; ChatPanel props do not include onOperationalOutputJson
+     • Avoids TS errors and keeps runtime behavior stable
+
+   CHANGELOG (2026-03-06 23:xx +08:00)
+   - ✅ FIX: Workspace operational UI not showing when backend returns structured output_json
+     • Wire ChatPanel.onOperationalOutputJson(appKey, outputJson)
+     • Backward compatible: store outputJson as prettified JSON string into lastAnswerByApp[appKey]
+       so existing WorkspaceCanvas(lastAnswer) continues to work without signature changes
+     • Keeps lastAnswerByApp updates for normal assistant answers (conversation mode etc.)
+   ====================================================================== */
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Menu,
@@ -14,7 +39,7 @@ import {
 import Sidebar from "../Sidebar";
 import ChatPanel, {
   type AssistantAnswerEvent,
-  type ChatPanelHandle, // ✅ NEW (imperative composer API)
+  type ChatPanelHandle,
   type TaskLogEvent,
   type WorkspaceStatus,
 } from "../ChatPanel";
@@ -23,9 +48,13 @@ import { APPS, type AppKey } from "../apps";
 import type { ChartSpec } from "../ChartBlock";
 import WorkspaceCanvas from "./WorkspaceCanvas";
 
-// ✅ NEW: Interaction Mode switch (Investor WOW)
 import InteractionModeSwitch from "../InteractionModeSwitch";
 import { usePortalSession } from "@/components/portal/state/PortalSessionStore";
+import { useTenantLabel } from "@/components/portal/tenantLabel";
+
+/* =========================================================
+   Helpers (no any)
+========================================================= */
 
 function audienceStorageKey(appKey: AppKey) {
   return `axtrace:audience:last:${appKey}`;
@@ -39,13 +68,24 @@ function defaultAppKey(): AppKey {
   return (APPS[0]?.key ?? "tracey") as AppKey;
 }
 
+function safePrettyJson(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (v && typeof v === "object") {
+    try {
+      return JSON.stringify(v, null, 2);
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+
 export default function WorkspaceRoot() {
   const { selectedAppKey: rawSelectedAppKey, setSelectedAppKey } = usePortalSession();
 
-  // ✅ Always have a stable key on render #1 (prevents conditional hook paths)
   const selectedAppKey: AppKey = (rawSelectedAppKey as AppKey) || defaultAppKey();
 
-  // ✅ Repair store after mount if it was empty (hydration)
   useEffect(() => {
     if (!rawSelectedAppKey) setSelectedAppKey(selectedAppKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,9 +104,13 @@ export default function WorkspaceRoot() {
   const [audience, setAudience] = useState<AudienceMode>("employee");
   const [isSummarizing, setIsSummarizing] = useState(false);
 
-  const reSummarizeRef = useRef<((next: AudienceMode) => Promise<void>) | null>(null);
+  const reSummarizeRef = useRef<((next: AudienceMode) => Promise<void>) | null>(
+    null
+  );
 
-  const [taskLogByApp, setTaskLogByApp] = useState<Record<string, TaskLogEvent[]>>({});
+  const [taskLogByApp, setTaskLogByApp] = useState<
+    Record<string, TaskLogEvent[]>
+  >({});
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -79,16 +123,19 @@ export default function WorkspaceRoot() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
 
-  const [lastAnswerByApp, setLastAnswerByApp] = useState<Record<string, string>>({});
-
-  // ✅ lastPrompt per selected app (simple UX)
+  const [lastAnswerByApp, setLastAnswerByApp] = useState<Record<string, string>>(
+    {}
+  );
   const [lastPrompt, setLastPrompt] = useState<string>("");
 
-  // ✅ workspace status displayed in WorkspaceCanvas header
-  const [statusByApp, setStatusByApp] = useState<Record<string, WorkspaceStatus>>({});
+  const [statusByApp, setStatusByApp] = useState<Record<string, WorkspaceStatus>>(
+    {}
+  );
 
-  // ✅ NEW: imperative access to composer (Inspector click -> insert text)
   const chatRef = useRef<ChatPanelHandle | null>(null);
+
+  // ✅ tenant label (SSR-safe, no setState-in-effect)
+  const tenantLabel = useTenantLabel();
 
   // Load persisted desktop collapse
   useEffect(() => {
@@ -103,13 +150,19 @@ export default function WorkspaceRoot() {
   // Persist desktop collapse
   useEffect(() => {
     try {
-      localStorage.setItem(uiStorageKey("sidebarCollapsed"), sidebarCollapsed ? "1" : "0");
+      localStorage.setItem(
+        uiStorageKey("sidebarCollapsed"),
+        sidebarCollapsed ? "1" : "0"
+      );
     } catch {}
   }, [sidebarCollapsed]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(uiStorageKey("inspectorCollapsed"), inspectorCollapsed ? "1" : "0");
+      localStorage.setItem(
+        uiStorageKey("inspectorCollapsed"),
+        inspectorCollapsed ? "1" : "0"
+      );
     } catch {}
   }, [inspectorCollapsed]);
 
@@ -130,7 +183,7 @@ export default function WorkspaceRoot() {
     }
   }, [inspectorOpen]);
 
-  // Lock background scroll while any drawer is open (iOS-friendly)
+  // Lock background scroll while any drawer is open
   useEffect(() => {
     const body = document.body;
     if (!anyDrawerOpen) return;
@@ -167,14 +220,11 @@ export default function WorkspaceRoot() {
     } catch {}
   }, [selectedAppKey, audience]);
 
-  // ✅ IMPORTANT: do NOT close drawer here (mobile needs to show selection first)
   function onSelectApp(nextKey: AppKey) {
     setSelectedAppKey(nextKey);
     setConversationId("");
     setInspectorCharts([]);
     setInspectorChartJsonRaw("");
-
-    // reset prompt on app switch
     setLastPrompt("");
   }
 
@@ -193,7 +243,7 @@ export default function WorkspaceRoot() {
   }
 
   function onAssistantAnswer(evt: AssistantAnswerEvent) {
-    console.log("assistantAnswer evt", evt.appKey, evt.answer?.slice?.(0, 120));
+    // Normal path: assistant “answerText” (conversation mode or operational text answers)
     setLastAnswerByApp((prev) => ({ ...prev, [evt.appKey]: evt.answer }));
   }
 
@@ -210,7 +260,12 @@ export default function WorkspaceRoot() {
   function onWorkspaceStatus(appKey: AppKey, s: WorkspaceStatus) {
     setStatusByApp((prev) => {
       const cur = prev[appKey];
-      if (cur && cur.isThinking === s.isThinking && cur.seconds === s.seconds && cur.label === s.label) {
+      if (
+        cur &&
+        cur.isThinking === s.isThinking &&
+        cur.seconds === s.seconds &&
+        cur.label === s.label
+      ) {
         return prev;
       }
       return { ...prev, [appKey]: s };
@@ -235,7 +290,12 @@ export default function WorkspaceRoot() {
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className="min-w-0 flex-1 h-full overflow-hidden">
-          <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={sidebarCollapsed} />
+          <Sidebar
+            selectedKey={selectedAppKey}
+            onSelect={onSelectApp}
+            collapsed={sidebarCollapsed}
+            tenantLabel={tenantLabel}
+          />
         </div>
 
         <button
@@ -250,7 +310,11 @@ export default function WorkspaceRoot() {
           ].join(" ")}
           style={{ borderColor: "var(--ax-border-active)" }}
         >
-          {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          {sidebarCollapsed ? (
+            <PanelLeftOpen size={16} />
+          ) : (
+            <PanelLeftClose size={16} />
+          )}
         </button>
       </div>
 
@@ -259,20 +323,24 @@ export default function WorkspaceRoot() {
         className={[
           "flex-1 min-w-0 flex flex-col relative",
           "transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-          anyDrawerOpen ? "translate-x-[12px] scale-[0.97] rounded-2xl shadow-xl" : "translate-x-0 scale-100 rounded-none shadow-none",
+          anyDrawerOpen
+            ? "translate-x-[12px] scale-[0.97] rounded-2xl shadow-xl"
+            : "translate-x-0 scale-100 rounded-none shadow-none",
           anyDrawerOpen ? "pointer-events-none" : "pointer-events-auto",
           "overflow-hidden",
         ].join(" ")}
         style={{ background: "var(--ax-panel)" }}
       >
-        {/* Desktop top bar (Investor WOW) */}
+        {/* Desktop top bar */}
         <div
           className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
           style={{ borderColor: "var(--ax-border-active)" }}
         >
           <div className="min-w-0 flex items-center gap-2">
-            <div className="text-sm font-semibold truncate">{selectedApp?.name ?? "AxTrace"}</div>
-            <div className="text-xs opacity-60">• Operational</div>
+            <div className="text-sm font-semibold truncate">
+              {selectedApp?.name ?? "AxTrace"}
+            </div>
+            <div className="text-xs opacity-60">• Workspace</div>
           </div>
 
           <InteractionModeSwitch />
@@ -282,8 +350,11 @@ export default function WorkspaceRoot() {
           </div>
         </div>
 
-        {/* ===== Mobile Top Bar ===== */}
-        <div className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2" style={{ borderColor: "var(--ax-border-active)" }}>
+        {/* Mobile top bar */}
+        <div
+          className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
+          style={{ borderColor: "var(--ax-border-active)" }}
+        >
           <button
             className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
             onClick={() => setSidebarOpen(true)}
@@ -294,7 +365,8 @@ export default function WorkspaceRoot() {
           </button>
 
           <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
-            {selectedApp?.name ?? "Tracey"} <span className="opacity-60">• Workspace</span>
+            {selectedApp?.name ?? "Tracey"}{" "}
+            <span className="opacity-60">• Workspace</span>
           </div>
 
           <div className="shrink-0">
@@ -322,10 +394,10 @@ export default function WorkspaceRoot() {
           />
         </div>
 
-        {/* Composer ONLY (no transcript) */}
+        {/* Composer */}
         <div className="shrink-0 border-t" style={{ borderColor: "var(--ax-border-active)" }}>
           <ChatPanel
-            ref={chatRef} // ✅ NEW
+            ref={chatRef}
             appKey={selectedApp.key}
             appName={selectedApp.name}
             conversationId={conversationId}
@@ -341,6 +413,13 @@ export default function WorkspaceRoot() {
             onTask={onTask}
             onWorkspaceStatus={(s) => onWorkspaceStatus(selectedApp.key, s)}
             showTranscript={false}
+            // ✅ NEW: when operational returns output_json, store it into lastAnswer
+            // so WorkspaceCanvas can render without changing its props.
+            onOperationalOutputJson={(appKey, outputJson) => {
+              const json = safePrettyJson(outputJson);
+              if (!json) return;
+              setLastAnswerByApp((prev) => ({ ...prev, [appKey]: json }));
+            }}
           />
         </div>
       </div>
@@ -366,7 +445,11 @@ export default function WorkspaceRoot() {
           ].join(" ")}
           style={{ borderColor: "var(--ax-border-active)" }}
         >
-          {inspectorCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
+          {inspectorCollapsed ? (
+            <PanelRightOpen size={16} />
+          ) : (
+            <PanelRightClose size={16} />
+          )}
         </button>
 
         {inspectorCollapsed ? (
@@ -393,7 +476,6 @@ export default function WorkspaceRoot() {
               onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
               isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
               taskLog={taskLog}
-              // ✅ NEW: click task log -> insert into composer
               onInsertPrompt={(text) => {
                 chatRef.current?.setDraft(text, { focus: true });
               }}
@@ -411,7 +493,9 @@ export default function WorkspaceRoot() {
             onClick={() => setSidebarOpen(false)}
             className={[
               "absolute inset-0 transition-opacity duration-200 ease-out",
-              sidebarOpen ? "opacity-100 bg-black/40 backdrop-blur-[2px]" : "opacity-0 bg-black/40 backdrop-blur-[2px]",
+              sidebarOpen
+                ? "opacity-100 bg-black/40 backdrop-blur-[2px]"
+                : "opacity-0 bg-black/40 backdrop-blur-[2px]",
             ].join(" ")}
           />
 
@@ -426,10 +510,14 @@ export default function WorkspaceRoot() {
             ].join(" ")}
             style={{
               borderColor: "var(--ax-border-active)",
-              boxShadow: "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+              boxShadow:
+                "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
             }}
           >
-            <div className="h-12 border-b flex items-center justify-between px-3" style={{ borderColor: "var(--ax-border-active)" }}>
+            <div
+              className="h-12 border-b flex items-center justify-between px-3"
+              style={{ borderColor: "var(--ax-border-active)" }}
+            >
               <div className="text-sm font-semibold">Apps</div>
               <button
                 onClick={() => setSidebarOpen(false)}
@@ -445,6 +533,7 @@ export default function WorkspaceRoot() {
               <Sidebar
                 selectedKey={selectedAppKey}
                 collapsed={false}
+                tenantLabel={tenantLabel}
                 onSelect={(k) => {
                   onSelectApp(k);
                   window.setTimeout(() => setSidebarOpen(false), 120);
@@ -464,7 +553,9 @@ export default function WorkspaceRoot() {
             onClick={() => setInspectorOpen(false)}
             className={[
               "absolute inset-0 transition-opacity duration-200 ease-out",
-              inspectorOpen ? "opacity-100 bg-black/40 backdrop-blur-[2px]" : "opacity-0 bg-black/40 backdrop-blur-[2px]",
+              inspectorOpen
+                ? "opacity-100 bg-black/40 backdrop-blur-[2px]"
+                : "opacity-0 bg-black/40 backdrop-blur-[2px]",
             ].join(" ")}
           />
 
@@ -479,10 +570,14 @@ export default function WorkspaceRoot() {
             ].join(" ")}
             style={{
               borderColor: "var(--ax-border-active)",
-              boxShadow: "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
+              boxShadow:
+                "0 0 0 1px var(--ax-border-active), 0 18px 60px rgba(0,0,0,.45)",
             }}
           >
-            <div className="h-12 border-b flex items-center justify-between px-3" style={{ borderColor: "var(--ax-border-active)" }}>
+            <div
+              className="h-12 border-b flex items-center justify-between px-3"
+              style={{ borderColor: "var(--ax-border-active)" }}
+            >
               <div className="text-sm font-semibold">Inspector</div>
               <button
                 onClick={() => setInspectorOpen(false)}
@@ -505,7 +600,6 @@ export default function WorkspaceRoot() {
                 onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
                 isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
                 taskLog={taskLog}
-                // ✅ NEW: click task log -> insert into composer (and keep drawer open)
                 onInsertPrompt={(text) => {
                   chatRef.current?.setDraft(text, { focus: true });
                 }}

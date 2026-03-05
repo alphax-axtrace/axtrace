@@ -10,9 +10,17 @@
        • uiVariant derived from canonical mode only
    - Backward compatible: No reliance on legacy string "conversational"
    - No any; no behavioural refactor; existing drawers/UX unchanged
+
+   CHANGELOG (2026-03-05 14:xx +08:00)
+   - ✅ Tenant pill support added (both modes)
+       • Sidebar now receives tenantLabel (desktop + mobile drawer)
+   - ✅ Removed "mounted gate" state to satisfy strict lint:
+       • NO setState inside useEffect (even setMounted(true))
+       • Uses useSyncExternalStore for hydration-safe "hasMounted"
+   - ✅ Backward compatible: drawers + inspector unchanged
    ====================================================================== */
 
-import React, { useMemo, useRef, useState, useEffect } from "react";
+import React, { useMemo, useRef, useState, useEffect, useSyncExternalStore } from "react";
 import {
   Menu,
   Settings2,
@@ -39,6 +47,26 @@ import type { ChartSpec } from "./ChartBlock";
 import InteractionModeSwitch from "./InteractionModeSwitch";
 
 import { usePortalSession } from "@/components/portal/state/PortalSessionStore";
+import { useTenantLabel } from "@/components/portal/tenantLabel";
+
+/* =========================================================
+   Stable "mounted" signal WITHOUT setState/useEffect
+   ========================================================= */
+
+function useHasMounted(): boolean {
+  return useSyncExternalStore(
+    // subscribe
+    () => () => {},
+    // getSnapshot (client)
+    () => true,
+    // getServerSnapshot (server)
+    () => false
+  );
+}
+
+/* =========================================================
+   Helpers
+   ========================================================= */
 
 function audienceStorageKey(appKey: AppKey) {
   return `axtrace:audience:last:${appKey}`;
@@ -135,7 +163,7 @@ function TaskLogMini() {
 
 export default function AppShell() {
   const {
-    mode, // ✅ canonical: "operational" | "conversation"
+    mode,
     hydrateChatFromLastExecution,
     addTask,
     updateTask,
@@ -146,28 +174,25 @@ export default function AppShell() {
     setSelectedAppKey,
   } = usePortalSession();
 
-  /**
-   * =========================================================
-   * ✅ HYDRATION-SAFE MOUNT GATE
-   * Prevents Sidebar aria-current mismatch (server vs client)
-   * by forcing a deterministic selectedKey until mounted.
-   * =========================================================
-   */
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // ✅ Tenant label in both modes
+  const tenantLabel = useTenantLabel();
+
+  // ✅ Mounted signal without setState in effect
+  const hasMounted = useHasMounted();
 
   /* =========================================================
-     STABLE SELECTED APP KEY (prevents transient undefined)
+     STABLE SELECTED APP KEY (no setState mount gate)
      ========================================================= */
   const fallbackKey = (APPS?.[0]?.key ?? "tracey") as AppKey;
 
-  // Use fallback until mounted; after mount, use store key if present.
-  const selectedAppKey: AppKey = mounted ? (rawSelectedAppKey || fallbackKey) : fallbackKey;
+  // Pre-hydration: deterministic fallbackKey. Post-hydration: use store key if present.
+  const selectedAppKey: AppKey = hasMounted ? (rawSelectedAppKey || fallbackKey) : fallbackKey;
 
-  // Ensure store has a selected key after hydration
+  // Ensure store has a selected key after hydration (allowed: effect talks to external store)
   useEffect(() => {
+    if (!hasMounted) return;
     if (!rawSelectedAppKey) setSelectedAppKey(fallbackKey);
-  }, [rawSelectedAppKey, fallbackKey, setSelectedAppKey]);
+  }, [hasMounted, rawSelectedAppKey, fallbackKey, setSelectedAppKey]);
 
   const selectedApp = useMemo(
     () => APPS.find((a) => a.key === selectedAppKey) ?? APPS[0],
@@ -305,7 +330,7 @@ export default function AppShell() {
   }, [selectedAppKey, audience]);
 
   /* =========================================================
-     LABELS + VARIANT (✅ canonical mode)
+     LABELS + VARIANT
      ========================================================= */
   const modeLabel = mode === "operational" ? "Operational" : "Conversational";
   const uiVariant = mode === "operational" ? "workspace" : "classic";
@@ -330,11 +355,6 @@ export default function AppShell() {
       }));
   }, [tasks, selectedApp?.key, selectedApp?.name, conversationId]);
 
-  /**
-   * =========================================================
-   * ✅ SHARED TASK LOG for ChatPanel recall chips (per app)
-   * =========================================================
-   */
   const sharedTaskLogForChatPanel: SharedTaskLogItem[] = useMemo(() => {
     const appKey = selectedApp?.key;
     if (!appKey) return [];
@@ -346,24 +366,16 @@ export default function AppShell() {
       }));
   }, [tasks, selectedApp?.key]);
 
-  /* =========================================================
-     ✅ INSPECTOR -> COMPOSER INSERT (WORKS IN BOTH MODES)
-     ========================================================= */
   const chatPanelRef = useRef<ChatPanelHandle | null>(null);
 
   const handleInsertPrompt = useMemo(() => {
     return (text: string) => {
       const t = String(text ?? "");
       chatPanelRef.current?.setDraft(t, { append: false, focus: true });
-
-      // If user is on mobile and inspector drawer is open, close it so they see the composer.
       setInspectorOpen(false);
     };
   }, []);
 
-  /* =========================================================
-     HANDLERS
-     ========================================================= */
   function onSelectApp(nextKey: AppKey) {
     setSelectedAppKey(nextKey);
 
@@ -374,7 +386,6 @@ export default function AppShell() {
     setSidebarOpen(false);
     setWorkspaceStatus({ isThinking: false, seconds: 0, label: "Ready" });
 
-    // keeps UX consistent when switching apps in conversation mode
     hydrateChatFromLastExecution();
   }
 
@@ -392,7 +403,6 @@ export default function AppShell() {
     }
   }
 
-  // Only safe early-return: no apps configured
   if (!selectedApp) return null;
 
   return (
@@ -407,7 +417,12 @@ export default function AppShell() {
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className="min-w-0 flex-1 h-full overflow-hidden">
-          <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={sidebarCollapsed} />
+          <Sidebar
+            selectedKey={selectedAppKey}
+            onSelect={onSelectApp}
+            collapsed={sidebarCollapsed}
+            tenantLabel={tenantLabel}
+          />
         </div>
 
         <button
@@ -491,7 +506,6 @@ export default function AppShell() {
 
         {mode === "operational" ? <TaskLogMini /> : null}
 
-        {/* Chat/Execution area */}
         <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
           <ChatPanel
             ref={(node) => {
@@ -634,7 +648,12 @@ export default function AppShell() {
             </div>
 
             <div className="h-[calc(100%-3rem)] bg-[var(--ax-panel)]">
-              <Sidebar selectedKey={selectedAppKey} onSelect={onSelectApp} collapsed={false} />
+              <Sidebar
+                selectedKey={selectedAppKey}
+                onSelect={onSelectApp}
+                collapsed={false}
+                tenantLabel={tenantLabel}
+              />
             </div>
           </div>
         </div>

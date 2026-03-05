@@ -1,5 +1,21 @@
 "use client";
 
+/* ======================================================================
+   src/components/portal/Sidebar.tsx
+   --------------------------------------------------------------
+   CHANGELOG (local timestamp: 2026-03-05 06:xx +08:00)
+   - ✅ UX: expanded sidebar shows tenant pill instead of gear
+   - ✅ UX: collapsed sidebar keeps gear icon; tooltip includes tenant/env
+   - ✅ Strict types: no any
+   - ✅ Backward compatible: app list, actions, layout unchanged
+
+   2026-03-05 (latest)
+   - ✅ FIX: tenant pill label now reuses TenantBadge module helper
+     (canonical resolveTenant(host, href) under the hood)
+     - staging-demo.axtrace.ai => "demo • stg"
+     - staging-app.axtrace.ai?tenant=infinix => "infinix • stg"
+   ====================================================================== */
+
 import Image from "next/image";
 import { useMemo } from "react";
 import {
@@ -10,15 +26,20 @@ import {
   Search,
   PlusSquare,
   BriefcaseConveyorBelt,
+  CalendarClock,
 } from "lucide-react";
 
 import { APPS, type AppKey } from "./apps";
-import SettingsButton from "./settings/SettingsButton";
+import SettingsButton, { type SettingsButtonVariant } from "./settings/SettingsButton";
+import { getTenantBadgeLabelFromBrowser } from "./TenantBadge";
 
 type Props = {
   selectedKey: AppKey;
   onSelect: (nextKey: AppKey) => void;
   collapsed?: boolean;
+
+  /** optional label like "infinix • stg" (kept for backward compatibility) */
+  tenantLabel?: string;
 };
 
 function cx(...xs: Array<string | false | undefined | null>) {
@@ -37,14 +58,27 @@ function iconFor(key: AppKey) {
       return BadgeDollarSign;
     case "seo_flow":
       return Sparkles;
+    case "scheduler":
+      return CalendarClock;
     default:
       return Bot;
   }
 }
 
-export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
+export default function Sidebar({ selectedKey, onSelect, collapsed, tenantLabel }: Props) {
   const apps = useMemo(() => APPS, []);
   const isCollapsed = Boolean(collapsed);
+
+  const settingsVariant: SettingsButtonVariant = isCollapsed ? "icon" : "pill";
+
+  // ✅ Prefer parent-provided label (backward compatible), otherwise compute from browser URL.
+  const effectiveTenantLabel = useMemo(() => {
+    const passed = (tenantLabel || "").trim();
+    if (passed) return passed;
+
+    // client-only (Sidebar is "use client"), safe to read window here
+    return getTenantBadgeLabelFromBrowser();
+  }, [tenantLabel]);
 
   return (
     <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">
@@ -129,7 +163,7 @@ export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
                 title={isCollapsed ? app.name : undefined}
                 aria-current={active ? "page" : undefined}
               >
-                {/* ✅ Safari-proof selected overlay (with fallbacks) */}
+                {/* ✅ selected overlay */}
                 {active && (
                   <span
                     className="absolute inset-0 rounded-xl pointer-events-none"
@@ -149,9 +183,11 @@ export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
                   />
                 )}
 
-                {/* content above overlay */}
                 <span className="relative z-10 flex items-center gap-3">
-                  <Icon size={18} className={cx("text-current", active ? "opacity-100" : "opacity-80")} />
+                  <Icon
+                    size={18}
+                    className={cx("text-current", active ? "opacity-100" : "opacity-80")}
+                  />
 
                   {!isCollapsed && (
                     <span className="min-w-0 text-left">
@@ -171,7 +207,11 @@ export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className={cx("flex items-center", isCollapsed ? "justify-center" : "justify-between")}>
-          <SettingsButton collapsed={isCollapsed} />
+          <SettingsButton
+            collapsed={isCollapsed}
+            variant={settingsVariant}
+            tenantLabel={effectiveTenantLabel}
+          />
           {!isCollapsed && <div className="text-[11px] ax-muted"></div>}
         </div>
       </div>
