@@ -1,5 +1,15 @@
 "use client";
 
+/* ======================================================================
+   src/components/portal/Sidebar.tsx
+   --------------------------------------------------------------
+   CHANGELOG (local timestamp: 2026-03-05 06:xx +08:00)
+   - ✅ UX: expanded sidebar shows tenant pill instead of gear
+   - ✅ UX: collapsed sidebar keeps gear icon; tooltip includes tenant/env
+   - ✅ Strict types: no any
+   - ✅ Backward compatible: app list, actions, layout unchanged
+   ====================================================================== */
+
 import Image from "next/image";
 import { useMemo } from "react";
 import {
@@ -13,12 +23,15 @@ import {
 } from "lucide-react";
 
 import { APPS, type AppKey } from "./apps";
-import SettingsButton from "./settings/SettingsButton";
+import SettingsButton, { type SettingsButtonVariant } from "./settings/SettingsButton";
 
 type Props = {
   selectedKey: AppKey;
   onSelect: (nextKey: AppKey) => void;
   collapsed?: boolean;
+
+  /** optional label like "infinix • stg" */
+  tenantLabel?: string;
 };
 
 function cx(...xs: Array<string | false | undefined | null>) {
@@ -42,9 +55,11 @@ function iconFor(key: AppKey) {
   }
 }
 
-export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
+export default function Sidebar({ selectedKey, onSelect, collapsed, tenantLabel }: Props) {
   const apps = useMemo(() => APPS, []);
   const isCollapsed = Boolean(collapsed);
+
+  const settingsVariant: SettingsButtonVariant = isCollapsed ? "icon" : "pill";
 
   return (
     <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">
@@ -129,7 +144,7 @@ export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
                 title={isCollapsed ? app.name : undefined}
                 aria-current={active ? "page" : undefined}
               >
-                {/* ✅ Safari-proof selected overlay (with fallbacks) */}
+                {/* ✅ selected overlay */}
                 {active && (
                   <span
                     className="absolute inset-0 rounded-xl pointer-events-none"
@@ -149,7 +164,6 @@ export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
                   />
                 )}
 
-                {/* content above overlay */}
                 <span className="relative z-10 flex items-center gap-3">
                   <Icon size={18} className={cx("text-current", active ? "opacity-100" : "opacity-80")} />
 
@@ -171,7 +185,11 @@ export default function Sidebar({ selectedKey, onSelect, collapsed }: Props) {
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div className={cx("flex items-center", isCollapsed ? "justify-center" : "justify-between")}>
-          <SettingsButton collapsed={isCollapsed} />
+          <SettingsButton
+            collapsed={isCollapsed}
+            variant={settingsVariant}
+            tenantLabel={tenantLabel}
+          />
           {!isCollapsed && <div className="text-[11px] ax-muted"></div>}
         </div>
       </div>

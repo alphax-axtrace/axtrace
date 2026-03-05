@@ -1,5 +1,16 @@
 // src/app/api/run/route.ts
 /* ======================================================================
+   AxTrace /api/run – Dify proxy + optional shared-cache
+   ----------------------------------------------------------------------
+   This route:
+   - Accepts UI requests from AxTrace Portal
+   - Normalizes mode values (conversation vs conversational)
+   - Resolves tenant + env (staging/prod) for cache scoping + logs
+   - Calls Dify chatbot or chatflow endpoints
+   - Optionally caches stateless / quick_prompt executions in DynamoDB
+
+   ======================================================================
+
    CHANGELOG (local timestamp: 2026-02-27 17:10 +08:00)
    - Added PROOF LOGS for HR cache pilot:
      • [cache] decision
@@ -43,8 +54,34 @@
    CHANGELOG (local timestamp: 2026-03-03 16:35 +08:00)
    - ✅ UPGRADE: Generalised cache eligibility (no longer HR-only):
        • controlled by AX_CACHE_APP_ALLOWLIST (csv). If empty → allow all apps.
-       • still only caches when stateless OR quick_prompt (promptId present)
+       • still only caches when stateless OR quick_prompt(promptId present)
        • keeps backward compatibility: existing env + payload unchanged
+
+   CHANGELOG (local timestamp: 2026-03-04 18:xx +08:00)
+   - ✅ Multi-tenant staging readiness:
+       • tenantId now prefers request header x-ax-tenant (set by middleware)
+       • fallback remains AX_TENANT_ID then "demo" (backward compatible)
+       • env inference added for safe logs (x-ax-env or host prefix)
+       • Added [/api/run] TENANT_CTX proof log (safe)
+
+   CHANGELOG (local timestamp: 2026-03-04 20:xx +08:00)
+   - ✅ Localhost + entry-portal safety:
+       • Accept x-forwarded-host or host for env inference
+       • Resolve tenantId from header safely; trims + lowercases
+       • Added [/api/run] TENANT_CTX includes forwarded host + host (safe)
+       • No behavior change to caching or Dify calls
+
+   CHANGELOG (local timestamp: 2026-03-04 20:45 +08:00)
+   - ✅ Copy-paste hygiene:
+       • Ensured route.ts ends with proper closing braces
+       • No logic change
+
+   CHANGELOG (local timestamp: 2026-03-04 21:10 +08:00)
+   - ✅ Robustness + team clarity:
+       • Added comments explaining tenant/env resolution + cache eligibility
+       • Safer JSON parsing (guards for non-object outputs)
+       • Explicit response typing for API payload (no any)
+       • No behavior change (should be drop-in replacement)
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -56,6 +93,10 @@ import {
   type AudienceMode as CacheAudienceMode,
   type CachedPayload,
 } from "@/lib/sharedCache";
+
+/* =========================================================
+   Types
+   ========================================================= */
 
 type DifyAppType = "chatbot" | "chatflow";
 type AudienceMode = "employee" | "hr";
@@ -104,8 +145,12 @@ type ChatMessageResponse = {
   [k: string]: unknown;
 };
 
+/* =========================================================
+   Guards / helpers
+   ========================================================= */
+
 function isAppKey(x: string): x is AppKey {
-  // ✅ include asset if your UI calls it (safe)
+  // ✅ include asset if your UI uses it
   return ["tracey", "hr", "finance_flow", "seo_flow", "asset"].includes(x);
 }
 
@@ -117,6 +162,14 @@ function asString(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/**
+ * Extract a reasonable text answer from a workflow output object.
+ * Different Dify flows may put the final answer into different keys.
+ */
 function extractWorkflowText(outputs?: Record<string, unknown>): string {
   if (!outputs) return "";
 
@@ -140,16 +193,26 @@ function extractWorkflowText(outputs?: Record<string, unknown>): string {
    ✅ Mode normalization (single canonical output)
    ========================================================= */
 
+/**
+ * Normalize any mode input into canonical Mode.
+ * - "conversational" is accepted but normalized to "conversation"
+ */
 function toMode(s: unknown): Mode | null {
   if (typeof s !== "string") return null;
-  const m = s.toLowerCase().trim();
 
+  const m = s.toLowerCase().trim();
   if (m === "operational") return "operational";
   if (m === "conversation" || m === "conversational") return "conversation";
 
   return null;
 }
 
+/**
+ * Read mode from:
+ * 1) body.mode
+ * 2) header x-ax-mode
+ * 3) default operational
+ */
 function readMode(raw: RunReqRaw, req: Request): Mode {
   const m1 = toMode(raw.mode);
   if (m1) return m1;
@@ -161,7 +224,64 @@ function readMode(raw: RunReqRaw, req: Request): Mode {
 }
 
 /* =========================================================
-   Cache eligibility (Generalised)
+   ✅ Tenant + Env resolution (safe, backward compatible)
+   ========================================================= */
+
+type AxEnv = "prod" | "staging";
+
+/**
+ * Normalize host values:
+ * - lowercase
+ * - trim
+ * - strip :port
+ */
+function normalizeHost(h: string): string {
+  const s = h.toLowerCase().trim();
+  return s.includes(":") ? s.split(":")[0] : s;
+}
+
+/**
+ * Infer env for logging/diagnostics:
+ * 1) x-ax-env (preferred when set by middleware)
+ * 2) hostname prefix "staging-"
+ * Default: prod
+ *
+ * Note:
+ * In Amplify/CloudFront, x-forwarded-host may carry the real domain.
+ * Locally, host should be your mapped host like staging-demo.axtrace.ai:3000.
+ */
+function inferEnvFromRequest(req: Request): AxEnv {
+  const forwardedHost = normalizeHost(req.headers.get("x-forwarded-host") || "");
+  const host = normalizeHost(req.headers.get("host") || "");
+
+  const hdr = (req.headers.get("x-ax-env") || "").toLowerCase().trim();
+  if (hdr === "staging") return "staging";
+  if (hdr === "prod" || hdr === "production") return "prod";
+
+  const basis = forwardedHost || host;
+  if (basis.startsWith("staging-")) return "staging";
+
+  return "prod";
+}
+
+/**
+ * tenantId precedence:
+ * 1) x-ax-tenant (recommended; set by middleware)
+ * 2) AX_TENANT_ID (legacy env)
+ * 3) "demo" fallback
+ */
+function resolveTenantId(req: Request): string {
+  const headerTenant = (req.headers.get("x-ax-tenant") || "").trim().toLowerCase();
+  if (headerTenant) return headerTenant;
+
+  const envTenant = (process.env.AX_TENANT_ID || "").trim().toLowerCase();
+  if (envTenant) return envTenant;
+
+  return "demo";
+}
+
+/* =========================================================
+   Cache eligibility (generalized)
    - Controlled via AX_CACHE_APP_ALLOWLIST (csv)
    - If allowlist empty -> allow all
    - Only cache when stateless OR quick_prompt(promptId present)
@@ -176,6 +296,7 @@ function shouldUseCache(body: RunReq): boolean {
     .map((x) => x.trim())
     .filter(Boolean);
 
+  // If allowlist provided, only cache those apps
   if (allowlist.length > 0 && !allowlist.includes(body.appKey)) return false;
 
   const isStateless = !body.conversationId;
@@ -201,11 +322,15 @@ type ApiRunResponse = CachedPayload & {
   error?: string;
 };
 
+/* =========================================================
+   Handler
+   ========================================================= */
+
 export async function POST(req: Request) {
   try {
     const raw = (await req.json()) as RunReqRaw;
 
-    // ✅ TEMP proof: what did the client actually send?
+    // ✅ PROOF: what did the client actually send?
     console.log("[/api/run] MODE_INPUTS", {
       rawMode: raw?.mode ?? "(missing)",
       headerMode: req.headers.get("x-ax-mode") ?? "(missing)",
@@ -254,12 +379,25 @@ export async function POST(req: Request) {
     const appType = app.type as DifyAppType;
 
     // ===============================
-    // ENV CHECK (Amplify Compute runtime proof)
+    // ✅ Tenant + Env context (staging ready)
     // ===============================
-    const tenantId = (process.env.AX_TENANT_ID || "demo").trim() || "demo";
+    const tenantId = resolveTenantId(req);
+    const axEnv: AxEnv = inferEnvFromRequest(req);
+
+    // HR pilot uses policyVersion as part of cache scope
     const policyVersion =
       (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
 
+    console.log("[/api/run] TENANT_CTX", {
+      tenantId,
+      env: axEnv,
+      host: normalizeHost(req.headers.get("host") || ""),
+      forwardedHost: normalizeHost(req.headers.get("x-forwarded-host") || ""),
+    });
+
+    // ===============================
+    // ENV CHECK (Amplify Compute runtime proof)
+    // ===============================
     console.log("[cache] ENV_CHECK", {
       AX_CACHE_ENABLED: process.env.AX_CACHE_ENABLED ?? "(undefined)",
       AX_CACHE_TABLE: process.env.AX_CACHE_TABLE ?? "(undefined)",
@@ -362,7 +500,8 @@ export async function POST(req: Request) {
       });
 
       const json = (await resp.json()) as WorkflowRunResponse;
-      const outputs = (json?.data?.outputs ?? {}) as Record<string, unknown>;
+      const outputsRaw = json?.data?.outputs;
+      const outputs: Record<string, unknown> = isRecord(outputsRaw) ? outputsRaw : {};
       const text = extractWorkflowText(outputs);
 
       const payload: CachedPayload = {
@@ -389,7 +528,10 @@ export async function POST(req: Request) {
         );
 
         if (stored) {
-          console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
+          console.log("[cache] STORED", {
+            appKey: body.appKey,
+            answerChars: payload.answer.length,
+          });
         } else {
           console.log("[cache] STORE_FAILED", { appKey: body.appKey });
         }
@@ -447,7 +589,10 @@ export async function POST(req: Request) {
       );
 
       if (stored) {
-        console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
+        console.log("[cache] STORED", {
+          appKey: body.appKey,
+          answerChars: payload.answer.length,
+        });
       } else {
         console.log("[cache] STORE_FAILED", { appKey: body.appKey });
       }
@@ -459,6 +604,8 @@ export async function POST(req: Request) {
     } satisfies ApiRunResponse);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ answer: "", error: msg } satisfies ApiRunResponse, { status: 500 });
+    return NextResponse.json({ answer: "", error: msg } satisfies ApiRunResponse, {
+      status: 500,
+    });
   }
 }
