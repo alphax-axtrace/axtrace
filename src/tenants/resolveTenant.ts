@@ -3,60 +3,50 @@
 
    PURPOSE
    ----------------------------------------------------------------------
-   Resolve tenant + environment from request host.
+   Resolve tenant + environment from request host and optional URL.
 
-   This allows AxTrace to support:
+   Supports AxTrace:
 
-   - Multi-tenant entry portal
+   Multi-tenant entry portal
        app.axtrace.ai
        staging-app.axtrace.ai
+       → tenant from ?tenant=<slug>
+       → default tenant = "app"
 
-   - Demo environments
+   Demo environments
        demo.axtrace.ai
        staging-demo.axtrace.ai
 
-   - Enterprise tenant vanity domains
+   Enterprise tenant vanity domains
        alphaxtec.axtrace.ai
        staging-alphaxtec.axtrace.ai
        staging-armstrong.axtrace.ai
 
    OUTPUT
    ----------------------------------------------------------------------
-   tenant: tenant slug (ex: "alphaxtec")
+   tenant: tenant slug
    env:    "prod" | "staging"
 
-   NOTE
+   ======================================================================
+
+   CHANGELOG
    ----------------------------------------------------------------------
-   This function is used by:
-   - middleware
-   - api routes (/api/run)
-   - server components
-
-   Keep this logic centralized to avoid inconsistent tenant detection.
-
-   LOCAL DEVELOPMENT
-   ----------------------------------------------------------------------
-   Supports hosts file testing such as:
-
-   127.0.0.1  staging-app.axtrace.ai
-   127.0.0.1  staging-alphaxtec.axtrace.ai
-
-   Then access:
-
-   http://staging-app.axtrace.ai:3000
+   2026-03-05
+   - Added support for ?tenant=<slug>
+   - Default tenant = "app" when missing
+   - Strict tenant validation
+   - Maintains backward compatibility
    ====================================================================== */
 
 export type TenantEnv = "prod" | "staging";
 
 export type TenantInfo = {
-  tenant: string | null;
+  tenant: string;
   env: TenantEnv;
 };
 
 /* ----------------------------------------------------------------------
-   System reserved hostnames
-
-   These must NEVER become tenant slugs.
+   Reserved hostnames
 ------------------------------------------------------------------------ */
 
 const RESERVED_SLUGS: readonly string[] = [
@@ -67,18 +57,10 @@ const RESERVED_SLUGS: readonly string[] = [
   "api",
   "docs",
   "status",
-] as const;
+];
 
 /* ----------------------------------------------------------------------
-   Normalize host header
-
-   - lowercases
-   - strips port
-   - guards against empty values
-
-   Example:
-   staging-app.axtrace.ai:3000
-   -> staging-app.axtrace.ai
+   Normalize host
 ------------------------------------------------------------------------ */
 
 function normalizeHost(host?: string | null): string {
@@ -93,40 +75,69 @@ function normalizeHost(host?: string | null): string {
 }
 
 /* ----------------------------------------------------------------------
-   Helper: check if slug is allowed
+   Validate tenant slug
 ------------------------------------------------------------------------ */
 
 function isValidTenantSlug(slug: string): boolean {
-  if (!slug) return false;
-  if (RESERVED_SLUGS.includes(slug)) return false;
-  return true;
+  const clean = slug.trim().toLowerCase();
+
+  if (!clean) return false;
+
+  if (RESERVED_SLUGS.includes(clean)) return false;
+
+  return /^[a-z0-9-]{2,63}$/.test(clean);
 }
 
 /* ----------------------------------------------------------------------
-   Main resolver
+   Extract tenant from URL
 ------------------------------------------------------------------------ */
 
-export function resolveTenant(host?: string | null): TenantInfo {
+function extractTenantFromUrl(url?: string | null): string | null {
+  if (!url) return null;
+
+  try {
+    const parsed = new URL(url);
+    const tenant = parsed.searchParams.get("tenant");
+
+    if (!tenant) return null;
+
+    const clean = tenant.trim().toLowerCase();
+
+    if (isValidTenantSlug(clean)) {
+      return clean;
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   MAIN RESOLVER
+------------------------------------------------------------------------ */
+
+export function resolveTenant(
+  host?: string | null,
+  url?: string | null,
+): TenantInfo {
   const cleanHost = normalizeHost(host);
 
   /* -------------------------------------------------------------
-     Local dev fallback
-
-     If running on localhost or 127.0.0.1, treat as staging app.
+     Local development
   ------------------------------------------------------------- */
 
-  if (
-    cleanHost === "localhost" ||
-    cleanHost === "127.0.0.1"
-  ) {
+  if (cleanHost === "localhost" || cleanHost === "127.0.0.1") {
+    const tenant = extractTenantFromUrl(url) ?? "app";
+
     return {
-      tenant: null,
+      tenant,
       env: "staging",
     };
   }
 
   /* -------------------------------------------------------------
-     1. Explicit demo environments
+     Demo environments
   ------------------------------------------------------------- */
 
   if (cleanHost === "demo.axtrace.ai") {
@@ -144,28 +155,30 @@ export function resolveTenant(host?: string | null): TenantInfo {
   }
 
   /* -------------------------------------------------------------
-     2. Entry portals (multi-tenant app)
+     Multi-tenant portals
   ------------------------------------------------------------- */
 
   if (cleanHost === "app.axtrace.ai") {
+    const tenant = extractTenantFromUrl(url) ?? "app";
+
     return {
-      tenant: null,
+      tenant,
       env: "prod",
     };
   }
 
   if (cleanHost === "staging-app.axtrace.ai") {
+    const tenant = extractTenantFromUrl(url) ?? "app";
+
     return {
-      tenant: null,
+      tenant,
       env: "staging",
     };
   }
 
   /* -------------------------------------------------------------
-     3. Staging enterprise vanity domains
-
-     Pattern:
-     staging-<tenant>.axtrace.ai
+     Staging vanity tenant domains
+     staging-tenant.axtrace.ai
   ------------------------------------------------------------- */
 
   if (
@@ -184,10 +197,8 @@ export function resolveTenant(host?: string | null): TenantInfo {
   }
 
   /* -------------------------------------------------------------
-     4. Production tenant domains
-
-     Pattern:
-     <tenant>.axtrace.ai
+     Production vanity tenant domains
+     tenant.axtrace.ai
   ------------------------------------------------------------- */
 
   if (cleanHost.endsWith(".axtrace.ai")) {
@@ -202,13 +213,11 @@ export function resolveTenant(host?: string | null): TenantInfo {
   }
 
   /* -------------------------------------------------------------
-     5. Fallback
-
-     Unknown host → safe default
+     Safe fallback
   ------------------------------------------------------------- */
 
   return {
-    tenant: null,
+    tenant: "app",
     env: "prod",
   };
 }
