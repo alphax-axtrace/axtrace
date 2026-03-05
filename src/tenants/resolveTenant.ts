@@ -49,6 +49,13 @@
    2026-03-05 (latest-2)
    - FIX: resolveRequestHost now accepts Next.js ReadonlyHeaders (async headers())
      by using a minimal HeadersLike type with `.get()`.
+
+   2026-03-06
+   - FIX: normalizeHost() now safely handles comma-separated host values
+     (some proxies may pass "a,b" style values even outside x-forwarded-host),
+     trims whitespace, strips protocol, and strips port reliably.
+     This prevents demo domains like staging-demo.axtrace.ai from falling through
+     to fallback tenants (e.g., "multi").
    ====================================================================== */
 
 export type TenantEnv = "prod" | "staging";
@@ -73,18 +80,43 @@ const RESERVED_SLUGS: readonly string[] = [
 ] as const;
 
 /* ----------------------------------------------------------------------
+   Helper: take first value of a possibly comma-separated header/host string
+------------------------------------------------------------------------ */
+
+function firstValue(v?: string | null): string {
+  if (!v) return "";
+  const first = v.split(",")[0];
+  return first ? first.trim() : "";
+}
+
+/* ----------------------------------------------------------------------
    Normalize host
+
+   - lowercases
+   - picks first value if comma-separated
+   - strips protocol if accidentally present
+   - strips port
 ------------------------------------------------------------------------ */
 
 function normalizeHost(host?: string | null): string {
-  if (!host) return "";
+  const raw = firstValue(host);
+  if (!raw) return "";
 
-  const lower = host.toLowerCase();
-  const idx = lower.indexOf(":");
+  let h = raw.toLowerCase();
 
-  if (idx === -1) return lower;
+  // If an upstream accidentally includes protocol, strip it.
+  if (h.startsWith("http://")) h = h.slice("http://".length);
+  if (h.startsWith("https://")) h = h.slice("https://".length);
 
-  return lower.slice(0, idx);
+  // Remove path if present (defensive)
+  const slashIdx = h.indexOf("/");
+  if (slashIdx !== -1) h = h.slice(0, slashIdx);
+
+  // Strip port
+  const portIdx = h.indexOf(":");
+  if (portIdx !== -1) h = h.slice(0, portIdx);
+
+  return h.trim();
 }
 
 /* ----------------------------------------------------------------------
@@ -101,15 +133,9 @@ type HeadersLike = {
   get: (name: string) => string | null;
 };
 
-function firstHeaderValue(v?: string | null): string {
-  if (!v) return "";
-  const first = v.split(",")[0];
-  return first ? first.trim() : "";
-}
-
 export function resolveRequestHost(headers: HeadersLike): string {
-  const xfHost = firstHeaderValue(headers.get("x-forwarded-host"));
-  const host = firstHeaderValue(headers.get("host"));
+  const xfHost = firstValue(headers.get("x-forwarded-host"));
+  const host = firstValue(headers.get("host"));
   return xfHost || host;
 }
 
@@ -221,7 +247,7 @@ export function resolveTenant(host?: string | null, url?: string | null): Tenant
   ------------------------------------------------------------- */
 
   if (cleanHost.startsWith("staging-") && cleanHost.endsWith(".axtrace.ai")) {
-    const subdomain = cleanHost.split(".")[0];
+    const subdomain = (cleanHost.split(".")[0] || "").trim().toLowerCase();
     const slug = subdomain.replace("staging-", "").trim().toLowerCase();
 
     if (isValidTenantSlug(slug)) {
