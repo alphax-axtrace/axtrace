@@ -14,12 +14,30 @@
    - staging-<tenant>.axtrace.ai         => "<tenant> · stg"
    - app.axtrace.ai?tenant=xxx           => "xxx · prod" (or "multi · prod")
    - staging-app.axtrace.ai?tenant=xxx   => "xxx · stg"  (or "multi · stg")
-   - demo.axtrace.ai?tenant=xxx          => "xxx · prod" (or "multi · prod")
-   - staging-demo.axtrace.ai?tenant=xxx  => "xxx · stg"  (or "multi · stg")
+   - demo.axtrace.ai                     => "demo · prod"
+   - staging-demo.axtrace.ai             => "demo · stg"
+   - demo.axtrace.ai?tenant=xxx          => "xxx · prod" (or "demo · prod" if missing)
+   - staging-demo.axtrace.ai?tenant=xxx  => "xxx · stg"  (or "demo · stg" if missing)
    - localhost / 127.0.0.1 (any port)    => "<tenant|multi> · local"
 
    STRICT TYPES
    - no any
+
+   ======================================================================
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-05
+   - Initial SSR-safe tenant label hook using useSyncExternalStore.
+
+   2026-03-09
+   - FIX: demo hosts should default to tenant "demo" (not "multi") when
+     no ?tenant= is provided.
+     • demo.axtrace.ai           => demo · prod
+     • staging-demo.axtrace.ai   => demo · stg
+   - FIX: normalizeHost now also handles comma-separated values and
+     accidental protocol/path fragments defensively.
+   - Keeps SSR snapshot stable (no hydration mismatch), no any.
    ====================================================================== */
 
 import { useSyncExternalStore } from "react";
@@ -32,22 +50,33 @@ export type TenantInfo = {
   host: string; // normalized host (no port)
 };
 
-function normalizeHost(hostWithPort: string): string {
-  const h = hostWithPort.toLowerCase().trim();
-  return h.includes(":") ? (h.split(":")[0] || "") : h;
+/* ----------------------------------------------------------------------
+   Host normalization (defensive)
+------------------------------------------------------------------------ */
+
+function firstValue(v: string): string {
+  const first = v.split(",")[0];
+  return (first || "").trim();
+}
+
+function normalizeHost(hostLike: string): string {
+  // hostLike might be: "staging-demo.axtrace.ai:443", or even "https://x/y"
+  let h = firstValue(hostLike).toLowerCase().trim();
+
+  if (h.startsWith("http://")) h = h.slice("http://".length);
+  if (h.startsWith("https://")) h = h.slice("https://".length);
+
+  const slashIdx = h.indexOf("/");
+  if (slashIdx !== -1) h = h.slice(0, slashIdx);
+
+  const colonIdx = h.indexOf(":");
+  if (colonIdx !== -1) h = h.slice(0, colonIdx);
+
+  return h.trim();
 }
 
 function isLocalHost(host: string): boolean {
   return host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost");
-}
-
-function isEntryPortalHost(host: string): boolean {
-  return (
-    host === "app.axtrace.ai" ||
-    host === "demo.axtrace.ai" ||
-    host === "staging-app.axtrace.ai" ||
-    host === "staging-demo.axtrace.ai"
-  );
 }
 
 function envShort(env: TenantEnv): "prod" | "stg" | "local" {
@@ -56,20 +85,44 @@ function envShort(env: TenantEnv): "prod" | "stg" | "local" {
   return "prod";
 }
 
+/* ----------------------------------------------------------------------
+   Browser parser
+------------------------------------------------------------------------ */
+
 export function parseTenantInfoFromBrowser(): TenantInfo {
   const host = normalizeHost(window.location.host);
-  const url = new URL(window.location.href);
-  const qpTenant = (url.searchParams.get("tenant") || "").trim().toLowerCase();
+
+  // Avoid throwing on weird URLs; URL() can still fail in some edge cases.
+  let qpTenant = "";
+  try {
+    const url = new URL(window.location.href);
+    qpTenant = (url.searchParams.get("tenant") || "").trim().toLowerCase();
+  } catch {
+    qpTenant = "";
+  }
 
   // Local dev (port allowed)
   if (isLocalHost(host)) {
     return { tenant: qpTenant || "multi", env: "local", host };
   }
 
-  // Entry portals: tenant via ?tenant=
-  if (isEntryPortalHost(host)) {
-    const env: TenantEnv = host.startsWith("staging-") ? "staging" : "prod";
-    return { tenant: qpTenant || "multi", env, host };
+  // Demo environments (SPECIAL DEFAULT = "demo")
+  // IMPORTANT: demo host should not show "multi" by default.
+  if (host === "demo.axtrace.ai") {
+    return { tenant: qpTenant || "demo", env: "prod", host };
+  }
+
+  if (host === "staging-demo.axtrace.ai") {
+    return { tenant: qpTenant || "demo", env: "staging", host };
+  }
+
+  // Entry portals: tenant via ?tenant= (default multi)
+  if (host === "app.axtrace.ai") {
+    return { tenant: qpTenant || "multi", env: "prod", host };
+  }
+
+  if (host === "staging-app.axtrace.ai") {
+    return { tenant: qpTenant || "multi", env: "staging", host };
   }
 
   // staging-<tenant>.axtrace.ai
