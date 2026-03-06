@@ -1,5 +1,7 @@
 // src/app/api/claims/list/route.ts
 
+export const runtime = "nodejs";
+
 import { NextResponse } from "next/server";
 import { listClaims } from "@/lib/claims/listClaims";
 
