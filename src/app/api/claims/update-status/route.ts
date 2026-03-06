@@ -1,5 +1,7 @@
 // src/app/api/claims/update-status/route.ts
 
+export const runtime = "nodejs";
+
 import { NextResponse } from "next/server";
 import { updateClaimStatus } from "@/lib/claims/updateClaimStatus";
 

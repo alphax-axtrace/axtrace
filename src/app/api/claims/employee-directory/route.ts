@@ -1,5 +1,3 @@
-// src/app/api/claims/employee-directory/route.ts
-
 export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
@@ -17,6 +15,8 @@ export async function GET() {
       items,
     });
   } catch (e: unknown) {
+    console.error("employee-directory GET failed:", e);
+
     const reason =
       e instanceof Error ? e.message : "Failed to list employee directory";
 
@@ -73,6 +73,8 @@ export async function POST(req: Request) {
       item,
     });
   } catch (e: unknown) {
+    console.error("employee-directory POST failed:", e);
+
     const reason =
       e instanceof Error ? e.message : "Failed to upsert employee directory";
 
