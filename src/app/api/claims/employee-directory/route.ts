@@ -1,3 +1,7 @@
+// src/app/api/claims/employee-directory/route.ts
+
+export const runtime = "nodejs";
+
 import { NextResponse } from "next/server";
 import {
   listEmployeeDirectory,
