@@ -94,6 +94,17 @@ export const APPS = [
     ],
   },
 
+  {
+    key: "claims",
+    name: "Claims Agent",
+    type: "workspace",
+    envKey: "DIFY_APP_CLAIMS_FLOW_KEY",
+    prompts: [
+      "List claims in MAIN workspace",
+      "Show rejected claims with reason",
+      "Open latest claim detail"
+    ],
+  }
 ] as const;
 
 /* =========================================================

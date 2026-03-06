@@ -13,6 +13,7 @@
        • First try: parse Scheduler Demo payload -> FULL SchedulerWorkspaceView (board + config + insights)
        • Fallback: parse Scheduler report JSON -> Scheduler summary workspace view (existing KPI + blockers)
      ✅ Backward compatible: if no JSON payload (or unknown shape), falls back to WorkspaceCards
+   - ✅ Claims Agent (Operational): dedicated workspace renderer via ClaimsWorkspaceView
    - Strict types (no any), backward compatible
 
    Changelog (2026-03-05 +08:00)
@@ -57,6 +58,9 @@ import type { HrReport } from "@/components/hr/types";
 import FinanceReportView from "@/components/finance/FinanceReportView";
 import { tryParseFinanceReport } from "@/components/finance/adapters/tryParseFinanceReport";
 import type { FinanceReport } from "@/components/finance/types";
+
+// ✅ Claims workspace (NEW)
+import ClaimsWorkspaceView from "@/components/claims/ClaimsWorkspaceView";
 
 // ✅ Asset Agent strict parser + types (no any)
 import {
@@ -1107,6 +1111,17 @@ export default function WorkspaceCanvas({
   }, [parsedHrReport, fallbackHrReport, statusLabel, statusOverride]);
 
   // ✅ Asset Agent
+  /* =========================================================
+     FINANCE FALLBACK (DEMO SAFE)
+     - Only used when finance app has no parsed JSON
+     - Keeps backward compatibility: still falls back to raw WorkspaceCards if you prefer
+  ========================================================= */
+
+  /* =========================================================
+     RENDER
+  ========================================================= */
+
+  // ✅ Asset Agent: polished workspace view (auto-switch tables + mobile cards)
   if (appKey === "asset" && parsedAssetReport) {
     return <AssetWorkspaceView report={parsedAssetReport} rawJson={trimmedAnswer} statusLabel={statusLabel} />;
   }
@@ -1116,9 +1131,20 @@ export default function WorkspaceCanvas({
     return <SchedulerWorkspaceView outputJson={parsedSchedulerDemoOutput} />;
   }
 
-  // ✅ Scheduler Agent: fallback summary UI
+    // ✅ Scheduler Agent: fallback summary UI
   if (appKey === "scheduler" && parsedSchedulerReport) {
-    return <SchedulerWorkspaceSummaryView report={parsedSchedulerReport} rawJson={trimmedAnswer} statusLabel={statusLabel} />;
+    return (
+      <SchedulerWorkspaceSummaryView
+        report={parsedSchedulerReport}
+        rawJson={trimmedAnswer}
+        statusLabel={statusLabel}
+      />
+    );
+  }
+
+  // ✅ Claims Agent: dedicated workspace renderer
+  if (appKey === "claims") {
+    return <ClaimsWorkspaceView statusLabel={statusLabel} />;
   }
 
   return (
