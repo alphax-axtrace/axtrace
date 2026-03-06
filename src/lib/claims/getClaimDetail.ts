@@ -10,12 +10,16 @@ import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { resolveEmployeeByPhone } from "@/lib/claims/employeeDirectory";
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const ddb = DynamoDBDocumentClient.from(
+  new DynamoDBClient({
+    region: process.env.AX_AWS_REGION  || "ap-southeast-1",
+  })
+);
 const s3 = new S3Client({});
 
-const CASES_TABLE = process.env.CLAIMS_CASES_TABLE || "CLAIMS_CASES";
-const AUDIT_TABLE = process.env.CLAIMS_AUDIT_TABLE || "CLAIMS_AUDIT";
-const DEFAULT_BUCKET = (process.env.CLAIMS_BUCKET || "").trim();
+const CASES_TABLE = process.env.AX_CLAIMS_CASES_TABLE || "CLAIMS_CASES";
+const AUDIT_TABLE = process.env.AX_CLAIMS_AUDIT_TABLE || "CLAIMS_AUDIT";
+const DEFAULT_BUCKET = (process.env.AX_CLAIMS_BUCKET || "").trim();
 const SIGNED_URL_EXPIRES_SEC = parseInt(
   (process.env.SIGNED_URL_EXPIRES_SEC || "900").trim(),
   10

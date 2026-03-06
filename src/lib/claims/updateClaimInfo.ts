@@ -8,10 +8,14 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const ddb = DynamoDBDocumentClient.from(
+  new DynamoDBClient({
+    region: process.env.AX_AWS_REGION  || "ap-southeast-1",
+  })
+);
 
-const CASE_TABLE = process.env.CLAIMS_CASES_TABLE || "CLAIMS_CASES";
-const AUDIT_TABLE = process.env.CLAIMS_AUDIT_TABLE || "CLAIMS_AUDIT";
+const CASE_TABLE = process.env.AX_CLAIMS_CASES_TABLE || "CLAIMS_CASES";
+const AUDIT_TABLE = process.env.AX_CLAIMS_AUDIT_TABLE || "CLAIMS_AUDIT";
 
 type Input = {
   id: string;

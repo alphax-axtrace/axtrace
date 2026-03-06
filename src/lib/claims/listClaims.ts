@@ -5,11 +5,15 @@ import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import type { ClaimCase } from "@/components/claims/types";
 import { resolveEmployeeByPhone } from "@/lib/claims/employeeDirectory";
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const ddb = DynamoDBDocumentClient.from(
+  new DynamoDBClient({
+    region: process.env.AX_AWS_REGION  || "ap-southeast-1",
+  })
+);
 
-const TABLE = process.env.CLAIMS_CASES_TABLE || "CLAIMS_CASES";
-const GSI = process.env.CLAIMS_CASES_GSI || "byWorkspaceSubmittedAt";
-const WORKSPACE_DEFAULT = process.env.CLAIMS_WORKSPACE || "MAIN";
+const TABLE = process.env.AX_CLAIMS_CASES_TABLE || "CLAIMS_CASES";
+const GSI = process.env.AX_CLAIMS_CASES_GSI || "byWorkspaceSubmittedAt";
+const WORKSPACE_DEFAULT = process.env.AX_CLAIMS_WORKSPACE || "MAIN";
 
 function decodeNextToken(nextToken?: string): Record<string, any> | undefined {
   if (!nextToken) return undefined;

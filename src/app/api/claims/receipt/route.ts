@@ -4,10 +4,14 @@ import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const ddb = DynamoDBDocumentClient.from(
+  new DynamoDBClient({
+    region: process.env.AX_AWS_REGION  || "ap-southeast-1",
+  })
+);
 const s3 = new S3Client({});
 
-const TABLE = process.env.CLAIMS_CASES_TABLE || "CLAIMS_CASES";
+const TABLE = process.env.AX_CLAIMS_CASES_TABLE || "CLAIMS_CASES";
 
 export async function GET(req: Request) {
 
