@@ -5,37 +5,18 @@
    This route:
    - Accepts UI requests from AxTrace Portal
    - Normalizes mode values (conversation vs conversational)
-   - Resolves tenant + env (staging/prod) for cache scoping + logs
+   - Resolves env (staging/prod) for cache scoping + logs
+   - Uses authorizeRequest(req) as the trusted auth/tenant gate
    - Calls Dify chatbot or chatflow endpoints
    - Optionally caches stateless / quick_prompt executions in DynamoDB
-   - ✅ Supports local "demo" apps (e.g. Scheduler Agent MVP)
+   - Supports local "demo" apps (e.g. Scheduler Agent MVP)
 
-   ======================================================================
+   Security rules:
+   - Trusted tenant comes ONLY from auth.resolvedTenantId
+   - Query/body/header tenant is UI hint only, never security control
+   - Demo/public host may proceed anonymously if authorizeRequest allows
+   - Private tenants require authentication
 
-   CHANGELOG (local timestamp: 2026-03-05 +08:00)
-   - ✅ ADD: local demo handler for app.type === "demo"
-       • supports appKey="scheduler" (deterministic demo runner)
-       • does NOT require Dify env vars for demo apps
-   - ✅ FIX: isAppKey now includes "scheduler"
-   - ✅ FIX: avoid TS error when demo runner type doesn't declare `raw`
-       • treat demo result as unknown and extract fields safely (no any)
-   - ✅ No any; strict types preserved
-
-   CHANGELOG (2026-03-06 +08:00)
-   - ✅ FIX (Scheduler demo / Operational UI):
-       • When appKey="scheduler" AND mode="operational",
-         return structured JSON as `answer` (stringified), so WorkspaceCanvas can JSON.parse()
-         and render FULL SchedulerWorkspaceView.
-       • Keep human-friendly text in outputs.text for backward compatibility.
-       • Conversation mode remains unchanged (answer stays human-readable).
-
-   CHANGELOG (2026-03-06 2nd patch +08:00)
-   - ✅ FIX: robust structured payload extraction for Scheduler demo
-       • Supports nested raw.outputs.output_json / raw.data.outputs.output_json
-       • Supports output_json as object OR stringified JSON
-       • Falls back to root payload when it already contains {state,policy,meta}
-   - ✅ ADD: proof logs for scheduler operational (answer head + looksJson)
-   - ✅ TEMP: keep cache disabled for scheduler to avoid stale cached text responses
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -48,8 +29,8 @@ import {
   type CachedPayload,
 } from "@/lib/sharedCache";
 
-// ✅ Scheduler local demo runner
 import { runSchedulerDemo } from "@/components/scheduler/demo/runSchedulerDemo";
+import { authorizeRequest } from "@/lib/auth/authorizeRequest";
 
 /* =========================================================
    Types
@@ -58,10 +39,10 @@ import { runSchedulerDemo } from "@/components/scheduler/demo/runSchedulerDemo";
 type DifyAppType = "chatbot" | "chatflow";
 type AudienceMode = "employee" | "hr";
 
-/** ✅ Canonical everywhere */
+/** Canonical internal mode */
 type Mode = "operational" | "conversation";
 
-/** ✅ Inputs accepted (backward compatible) */
+/** Accepted inputs (backward compatible) */
 type ModeInput = "operational" | "conversation" | "conversational";
 
 type RunReqRaw = {
@@ -72,6 +53,7 @@ type RunReqRaw = {
   audience?: AudienceMode;
   promptId?: string;
   mode?: ModeInput;
+  tenant?: string; // UI hint only, never trusted
 };
 
 type RunReq = {
@@ -102,12 +84,30 @@ type ChatMessageResponse = {
   [k: string]: unknown;
 };
 
+type AxEnv = "prod" | "staging";
+
+type CacheMeta = {
+  hit: boolean;
+  stored: boolean;
+  agent: AppKey;
+  keyType?: "promptId" | "hash";
+};
+
+type ApiRunResponse = CachedPayload & {
+  cache?: CacheMeta;
+  error?: string;
+  auth?: {
+    ok: boolean;
+    reason?: string;
+    resolvedTenantId?: string | null;
+  };
+};
+
 /* =========================================================
    Guards / helpers
    ========================================================= */
 
 function isAppKey(x: string): x is AppKey {
-  // ✅ include demo apps that the UI can send
   return ["tracey", "hr", "finance_flow", "seo_flow", "asset", "scheduler"].includes(x);
 }
 
@@ -157,7 +157,7 @@ function extractWorkflowText(outputs?: Record<string, unknown>): string {
 }
 
 /* =========================================================
-   ✅ Mode normalization (single canonical output)
+   Mode normalization
    ========================================================= */
 
 function toMode(s: unknown): Mode | null {
@@ -181,10 +181,8 @@ function readMode(raw: RunReqRaw, req: Request): Mode {
 }
 
 /* =========================================================
-   ✅ Tenant + Env resolution (safe, backward compatible)
+   Host/env helpers
    ========================================================= */
-
-type AxEnv = "prod" | "staging";
 
 function normalizeHost(h: string): string {
   const s = h.toLowerCase().trim();
@@ -205,26 +203,40 @@ function inferEnvFromRequest(req: Request): AxEnv {
   return "prod";
 }
 
-function resolveTenantId(req: Request): string {
-  const headerTenant = (req.headers.get("x-ax-tenant") || "").trim().toLowerCase();
-  if (headerTenant) return headerTenant;
+function readTenantHints(
+  req: Request,
+  raw?: RunReqRaw
+): {
+  headerTenant?: string;
+  queryTenant?: string;
+  bodyTenant?: string;
+} {
+  const url = new URL(req.url);
 
-  const envTenant = (process.env.AX_TENANT_ID || "").trim().toLowerCase();
-  if (envTenant) return envTenant;
+  const headerTenant =
+    (req.headers.get("x-ax-tenant") || "").trim().toLowerCase() || undefined;
 
-  return "demo";
+  const queryTenant =
+    (url.searchParams.get("tenant") || "").trim().toLowerCase() || undefined;
+
+  const bodyTenant =
+    typeof raw?.tenant === "string" && raw.tenant.trim()
+      ? raw.tenant.trim().toLowerCase()
+      : undefined;
+
+  return { headerTenant, queryTenant, bodyTenant };
 }
 
 /* =========================================================
-   Cache eligibility (generalized)
+   Cache eligibility
    - Controlled via AX_CACHE_APP_ALLOWLIST (csv)
    - If allowlist empty -> allow all
    - Only cache when stateless OR quick_prompt(promptId present)
    ========================================================= */
 
 function shouldUseCache(body: RunReq): boolean {
-  // ✅ TEMP: disable cache for scheduler demo while iterating,
-  // to prevent old text answers from blocking JSON workspace UI.
+  // TEMP: disable cache for scheduler while iterating,
+  // to avoid stale text answers blocking operational JSON UI.
   if (body.appKey === "scheduler") return false;
 
   const enabled = (process.env.AX_CACHE_ENABLED || "0") === "1";
@@ -248,21 +260,9 @@ function safeCacheAudience(a?: AudienceMode): CacheAudienceMode | undefined {
   return undefined;
 }
 
-type CacheMeta = {
-  hit: boolean;
-  stored: boolean;
-  agent: AppKey;
-  keyType?: "promptId" | "hash";
-};
-
-type ApiRunResponse = CachedPayload & {
-  cache?: CacheMeta;
-  error?: string;
-};
-
 /* =========================================================
-   ✅ Local demo app execution (strict)
-========================================================= */
+   Local demo app execution
+   ========================================================= */
 
 function pickDemoAnswer(v: unknown): string {
   if (!isRecord(v)) return "";
@@ -283,8 +283,8 @@ function pickDemoRaw(v: unknown): Record<string, unknown> | undefined {
 }
 
 /**
- * Scheduler FULL workspace expects a payload shaped like:
- *   { state: {...}, policy: {...}, meta: {...} }
+ * Scheduler FULL workspace expects:
+ * { state: {...}, policy: {...}, meta: {...} }
  */
 function looksLikeSchedulerFullPayload(x: unknown): x is Record<string, unknown> {
   if (!isRecord(x)) return false;
@@ -297,46 +297,45 @@ function looksLikeSchedulerFullPayload(x: unknown): x is Record<string, unknown>
  * - root.outputs.output_json / structured_output
  * - root.raw.outputs.output_json / structured_output
  * - root.raw.data.outputs.output_json / structured_output
- * - also supports output_json as stringified JSON
+ * - output_json can be object or stringified JSON
  */
 function pickSchedulerStructuredPayload(v: unknown): unknown | null {
   if (!isRecord(v)) return null;
 
   const candidates: unknown[] = [];
 
-  // 1) root itself
   candidates.push(v);
 
-  // 2) root.outputs.*
   const out = pickDemoOutputs(v);
   if (out) {
     candidates.push(out["output_json"], out["structured_output"]);
   }
 
-  // 3) root.raw.*
   const raw = pickDemoRaw(v);
   if (raw) {
     candidates.push(raw);
 
     const rawOut = isRecord(raw["outputs"]) ? (raw["outputs"] as Record<string, unknown>) : null;
-    if (rawOut) candidates.push(rawOut["output_json"], rawOut["structured_output"]);
+    if (rawOut) {
+      candidates.push(rawOut["output_json"], rawOut["structured_output"]);
+    }
 
     const rawData = isRecord(raw["data"]) ? (raw["data"] as Record<string, unknown>) : null;
     const rawDataOut =
-      rawData && isRecord(rawData["outputs"]) ? (rawData["outputs"] as Record<string, unknown>) : null;
-    if (rawDataOut) candidates.push(rawDataOut["output_json"], rawDataOut["structured_output"]);
+      rawData && isRecord(rawData["outputs"])
+        ? (rawData["outputs"] as Record<string, unknown>)
+        : null;
+
+    if (rawDataOut) {
+      candidates.push(rawDataOut["output_json"], rawDataOut["structured_output"]);
+    }
   }
 
   for (const c of candidates) {
     if (!c) continue;
 
-    // if already the full payload object
     if (looksLikeSchedulerFullPayload(c)) return c;
 
-    // if output_json is object but wrapped
-    if (isRecord(c) && looksLikeSchedulerFullPayload(c)) return c;
-
-    // if stringified JSON
     if (typeof c === "string") {
       const parsed = tryParseJsonString(c);
       if (parsed && looksLikeSchedulerFullPayload(parsed)) return parsed;
@@ -368,17 +367,16 @@ function demoPayload(appKey: AppKey, message: string, mode: Mode): CachedPayload
       const answerJson =
         structured && typeof structured === "object"
           ? jsonStringifySafe(structured)
-          : (answerText || "");
+          : answerText || "";
 
       const mergedOutputs: Record<string, unknown> = {
         ...(outputs ?? {}),
         text:
-          (outputs?.text && typeof outputs.text === "string")
+          outputs?.text && typeof outputs.text === "string"
             ? outputs.text
-            : (answerText || "Scheduler demo (operational)"),
+            : answerText || "Scheduler demo (operational)",
       };
 
-      // ✅ proof logs
       console.log("[demo] scheduler answer head", answerJson.slice(0, 32));
       console.log("[demo] scheduler answer looksJson", answerJson.trim().startsWith("{"));
 
@@ -391,7 +389,6 @@ function demoPayload(appKey: AppKey, message: string, mode: Mode): CachedPayload
       };
     }
 
-    // conversation mode: keep human answer
     return {
       answer: answerText || "",
       conversationId: "",
@@ -422,7 +419,37 @@ function demoPayload(appKey: AppKey, message: string, mode: Mode): CachedPayload
 
 export async function POST(req: Request) {
   try {
+    // 1) Authorize FIRST
+    const auth = await authorizeRequest(req);
+
+    if (!auth.ok) {
+      const status = auth.reason === "login_required" ? 401 : 403;
+
+      console.warn("[/api/run] AUTH_DENY", {
+        reason: auth.reason,
+        status,
+        resolvedTenantId: auth.resolvedTenantId,
+        host: normalizeHost(req.headers.get("host") || ""),
+        forwardedHost: normalizeHost(req.headers.get("x-forwarded-host") || ""),
+      });
+
+      return NextResponse.json(
+        {
+          answer: "",
+          error: auth.reason,
+          auth: {
+            ok: false,
+            reason: auth.reason,
+            resolvedTenantId: auth.resolvedTenantId,
+          },
+        } satisfies ApiRunResponse,
+        { status }
+      );
+    }
+
+    // 2) Parse body only after auth gate passes
     const raw = (await req.json()) as RunReqRaw;
+    const tenantHints = readTenantHints(req, raw);
 
     console.log("[/api/run] MODE_INPUTS", {
       rawMode: raw?.mode ?? "(missing)",
@@ -440,7 +467,7 @@ export async function POST(req: Request) {
       appKey: raw.appKey,
       message: String(raw.message ?? ""),
       conversationId: raw.conversationId ? String(raw.conversationId) : "",
-      userId: raw.userId ? String(raw.userId) : "axtrace-mvp-user",
+      userId: auth.context.sessionUser?.email || (raw.userId ? String(raw.userId) : "axtrace-mvp-user"),
       audience: isAudience(raw.audience) ? raw.audience : undefined,
       promptId:
         typeof raw.promptId === "string" && raw.promptId.trim()
@@ -457,26 +484,32 @@ export async function POST(req: Request) {
       mode: body.mode,
       conversationId: body.conversationId ? "(present)" : "(empty)",
       promptId: body.promptId ? "(present)" : "(empty)",
+      trustedTenantId: auth.resolvedTenantId,
     });
 
-    // ===============================
-    // ✅ Tenant + Env context
-    // ===============================
-    const tenantId = resolveTenantId(req);
+    // 3) Trusted tenant comes ONLY from auth result
+    const tenantId = auth.resolvedTenantId || "demo";
     const axEnv: AxEnv = inferEnvFromRequest(req);
-
     const policyVersion = (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
 
     console.log("[/api/run] TENANT_CTX", {
-      tenantId,
+      trustedTenantId: tenantId,
       env: axEnv,
       host: normalizeHost(req.headers.get("host") || ""),
       forwardedHost: normalizeHost(req.headers.get("x-forwarded-host") || ""),
+      tenantHints,
     });
 
-    // ===============================
-    // Cache decision logs
-    // ===============================
+    if (tenantHints.headerTenant || tenantHints.queryTenant || tenantHints.bodyTenant) {
+      console.log("[/api/run] TENANT_HINT_IGNORED", {
+        trustedTenantId: tenantId,
+        headerTenant: tenantHints.headerTenant ?? "(missing)",
+        queryTenant: tenantHints.queryTenant ?? "(missing)",
+        bodyTenant: tenantHints.bodyTenant ?? "(missing)",
+      });
+    }
+
+    // 4) Cache decision
     const useCache = shouldUseCache(body);
 
     console.log("[cache] decision", {
@@ -491,9 +524,9 @@ export async function POST(req: Request) {
       allowlist: (process.env.AX_CACHE_APP_ALLOWLIST || "").trim() || "(all)",
     });
 
-    // ===============================
-    // ✅ DEMO APPS
-    // ===============================
+    // ======================================================
+    // DEMO APPS
+    // ======================================================
     if (app.type === "demo") {
       if (useCache) {
         const cached = await cacheGet(
@@ -522,6 +555,10 @@ export async function POST(req: Request) {
               agent: body.appKey,
               keyType: body.promptId ? "promptId" : "hash",
             },
+            auth: {
+              ok: true,
+              resolvedTenantId: tenantId,
+            },
           } satisfies ApiRunResponse);
         }
       }
@@ -542,19 +579,29 @@ export async function POST(req: Request) {
           payload
         );
 
-        if (stored) console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
-        else console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+        if (stored) {
+          console.log("[cache] STORED", {
+            appKey: body.appKey,
+            answerChars: payload.answer.length,
+          });
+        } else {
+          console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+        }
       }
 
       return NextResponse.json({
         ...payload,
         cache: { hit: false, stored, agent: body.appKey },
+        auth: {
+          ok: true,
+          resolvedTenantId: tenantId,
+        },
       } satisfies ApiRunResponse);
     }
 
-    // ===============================
-    // Dify config (only for chatbot/chatflow)
-    // ===============================
+    // ======================================================
+    // Dify config (chatbot/chatflow only)
+    // ======================================================
     const DIFY_BASE_URL = process.env.DIFY_BASE_URL;
     const DIFY_API_KEY = process.env[app.envKey];
 
@@ -567,9 +614,9 @@ export async function POST(req: Request) {
 
     const appType = app.type as DifyAppType;
 
-    // ===============================
+    // ======================================================
     // CACHE GET (Dify)
-    // ===============================
+    // ======================================================
     if (useCache) {
       const cached = await cacheGet(
         {
@@ -597,13 +644,17 @@ export async function POST(req: Request) {
             agent: body.appKey,
             keyType: body.promptId ? "promptId" : "hash",
           },
+          auth: {
+            ok: true,
+            resolvedTenantId: tenantId,
+          },
         } satisfies ApiRunResponse);
       }
     }
 
-    // ===============================
+    // ======================================================
     // CHATFLOW
-    // ===============================
+    // ======================================================
     if (appType === "chatflow") {
       const resp = await fetch(`${DIFY_BASE_URL}/workflows/run`, {
         method: "POST",
@@ -649,19 +700,29 @@ export async function POST(req: Request) {
           payload
         );
 
-        if (stored) console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
-        else console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+        if (stored) {
+          console.log("[cache] STORED", {
+            appKey: body.appKey,
+            answerChars: payload.answer.length,
+          });
+        } else {
+          console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+        }
       }
 
       return NextResponse.json({
         ...payload,
         cache: { hit: false, stored, agent: body.appKey },
+        auth: {
+          ok: true,
+          resolvedTenantId: tenantId,
+        },
       } satisfies ApiRunResponse);
     }
 
-    // ===============================
+    // ======================================================
     // CHATBOT
-    // ===============================
+    // ======================================================
     const resp = await fetch(`${DIFY_BASE_URL}/chat-messages`, {
       method: "POST",
       headers: {
@@ -687,7 +748,10 @@ export async function POST(req: Request) {
       raw: json,
     };
 
-    console.log("[dify] response", { appKey: body.appKey, answerChars: payload.answer.length });
+    console.log("[dify] response", {
+      appKey: body.appKey,
+      answerChars: payload.answer.length,
+    });
 
     let stored = false;
 
@@ -704,18 +768,29 @@ export async function POST(req: Request) {
         payload
       );
 
-      if (stored) console.log("[cache] STORED", { appKey: body.appKey, answerChars: payload.answer.length });
-      else console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+      if (stored) {
+        console.log("[cache] STORED", {
+          appKey: body.appKey,
+          answerChars: payload.answer.length,
+        });
+      } else {
+        console.log("[cache] STORE_FAILED", { appKey: body.appKey });
+      }
     }
 
     return NextResponse.json({
       ...payload,
       cache: { hit: false, stored, agent: body.appKey },
+      auth: {
+        ok: true,
+        resolvedTenantId: tenantId,
+      },
     } satisfies ApiRunResponse);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ answer: "", error: msg } satisfies ApiRunResponse, {
-      status: 500,
-    });
+    return NextResponse.json(
+      { answer: "", error: msg } satisfies ApiRunResponse,
+      { status: 500 }
+    );
   }
 }
