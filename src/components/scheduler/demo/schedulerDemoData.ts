@@ -70,7 +70,7 @@ const DAYS: DayOfWeek[] = [0, 1, 2, 3, 4, 5, 6];
 function req(
   outlet_id: OutletId,
   dow: DayOfWeek,
-  shift: "LUNCH" | "DINNER",
+  shift: "MORNING" | "NIGHT",
   start: string,
   end: string,
   required_headcount: number,
@@ -92,7 +92,7 @@ export const contract_requirements: ContractRequirement[] = [
     req(
       "OUTLET_A",
       dow,
-      "LUNCH",
+      "MORNING",
       "11:00",
       "15:00",
       dow >= 5 ? 5 : 4,
@@ -101,7 +101,7 @@ export const contract_requirements: ContractRequirement[] = [
     req(
       "OUTLET_A",
       dow,
-      "DINNER",
+      "NIGHT",
       "17:00",
       "22:00",
       dow >= 5 ? 6 : 5,
@@ -113,7 +113,7 @@ export const contract_requirements: ContractRequirement[] = [
     req(
       "OUTLET_B",
       dow,
-      "LUNCH",
+      "MORNING",
       "11:00",
       "15:00",
       3,
@@ -122,7 +122,7 @@ export const contract_requirements: ContractRequirement[] = [
     req(
       "OUTLET_B",
       dow,
-      "DINNER",
+      "NIGHT",
       "17:00",
       "22:00",
       dow >= 5 ? 5 : 4,
@@ -134,7 +134,7 @@ export const contract_requirements: ContractRequirement[] = [
     req(
       "OUTLET_C",
       dow,
-      "LUNCH",
+      "MORNING",
       "11:30",
       "15:30",
       3,
@@ -143,7 +143,7 @@ export const contract_requirements: ContractRequirement[] = [
     req(
       "OUTLET_C",
       dow,
-      "DINNER",
+      "NIGHT",
       "17:30",
       "22:30",
       dow >= 5 ? 4 : 3,

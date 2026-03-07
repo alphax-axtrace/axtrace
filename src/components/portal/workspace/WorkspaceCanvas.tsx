@@ -73,7 +73,7 @@ import {
 // ✅ Scheduler FULL workspace UI (board/config/insights)
 import SchedulerWorkspaceView from "@/components/scheduler/SchedulerWorkspaceView";
 import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSchedulerDemo";
-
+import SchedulerAdminPage from "@/components/scheduler/SchedulerAdminPage";
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
 ========================================================= */
@@ -105,9 +105,9 @@ async function sha256Safe(input: string): Promise<string> {
 
 type AuditMeta =
   | {
-      executionTimestamp: string;
-      decisionHash: string;
-    }
+    executionTimestamp: string;
+    decisionHash: string;
+  }
   | null;
 
 function normalizeStatusFromLabel(label: string): TraceyStatus {
@@ -367,8 +367,8 @@ function AssetWorkspaceView({ report, rawJson, statusLabel }: { report: AssetAge
               typeof report.revenue_exposure === "number"
                 ? fmtMoney(report.revenue_exposure)
                 : typeof report.opportunity_value === "number"
-                ? fmtMoney(report.opportunity_value)
-                : "—",
+                  ? fmtMoney(report.opportunity_value)
+                  : "—",
           },
           { k: "Data Confidence", v: confidence },
         ].map((it) => (
@@ -709,8 +709,8 @@ function tryParseSchedulerReport(textOrJson: string): SchedulerReport | null {
 
   const suggested =
     (getArray(payload.suggested_actions) ?? getArray(payload.suggested_questions))?.filter((x) => typeof x === "string") as
-      | string[]
-      | undefined;
+    | string[]
+    | undefined;
 
   const meta = isRecord(payload.meta) ? (payload.meta as Record<string, unknown>) : null;
 
@@ -1032,10 +1032,10 @@ export default function WorkspaceCanvas({
           statusOverride === "RUNNING"
             ? []
             : [
-                { id: "AX-01", title: "AI Without Traceability = Business Risk", domain: "Governance", status: "Verified", url: "https://www.axtrace.ai/blog/ai-without-traceability-business-risk" },
-                { id: "AX-02", title: "What is AI Traceability", domain: "Governance", status: "Verified", url: "https://www.axtrace.ai/blog/what-is-ai-traceability" },
-                { id: "AX-03", title: "AX Pricing Plan & Commercial Offering", domain: "Commercial", status: "Verified", url: "https://www.axtrace.ai/pricing-plan" },
-              ],
+              { id: "AX-01", title: "AI Without Traceability = Business Risk", domain: "Governance", status: "Verified", url: "https://www.axtrace.ai/blog/ai-without-traceability-business-risk" },
+              { id: "AX-02", title: "What is AI Traceability", domain: "Governance", status: "Verified", url: "https://www.axtrace.ai/blog/what-is-ai-traceability" },
+              { id: "AX-03", title: "AX Pricing Plan & Commercial Offering", domain: "Commercial", status: "Verified", url: "https://www.axtrace.ai/pricing-plan" },
+            ],
       },
       confidenceModel: {
         tcgiScore: statusOverride === "RUNNING" ? 0 : 85,
@@ -1126,12 +1126,17 @@ export default function WorkspaceCanvas({
     return <AssetWorkspaceView report={parsedAssetReport} rawJson={trimmedAnswer} statusLabel={statusLabel} />;
   }
 
+  // ✅ Scheduler Agent: default landing = Admin page
+  if (appKey === "scheduler" && !trimmedAnswer) {
+    return <SchedulerAdminPage />;
+  }
+
   // ✅ Scheduler Agent: FULL UI (board/config/insights)
   if (appKey === "scheduler" && parsedSchedulerDemoOutput) {
     return <SchedulerWorkspaceView outputJson={parsedSchedulerDemoOutput} />;
   }
 
-    // ✅ Scheduler Agent: fallback summary UI
+  // ✅ Scheduler Agent: fallback summary UI
   if (appKey === "scheduler" && parsedSchedulerReport) {
     return (
       <SchedulerWorkspaceSummaryView

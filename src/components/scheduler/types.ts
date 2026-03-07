@@ -114,7 +114,7 @@ export type ContractRequirement = {
 
   dow: DayOfWeek;
 
-  shift: "LUNCH" | "DINNER";
+  shift: "MORNING" | "NIGHT";
 
   start: string;
   end: string;
@@ -168,7 +168,7 @@ export type JobSlot = {
 
   date: string; // YYYY-MM-DD
 
-  shift: "LUNCH" | "DINNER";
+  shift: "MORNING" | "NIGHT";
 
   start: string;
   end: string;
@@ -197,7 +197,7 @@ export type Gap = {
 
   dow: DayOfWeek;
 
-  shift: "LUNCH" | "DINNER";
+  shift: "MORNING" | "NIGHT";
 
   start: string;
   end: string;

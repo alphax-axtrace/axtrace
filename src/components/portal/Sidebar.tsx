@@ -14,6 +14,11 @@
      (canonical resolveTenant(host, href) under the hood)
      - staging-demo.axtrace.ai => "demo • stg"
      - staging-app.axtrace.ai?tenant=infinix => "infinix • stg"
+
+   2026-03-07
+   - ✅ ADD: Logout button beside tenant pill in expanded sidebar footer
+   - ✅ Red background logout button
+   - ✅ Preserves next + dev_host for local simulation
    ====================================================================== */
 
 import Image from "next/image";
@@ -27,6 +32,7 @@ import {
   PlusSquare,
   BriefcaseConveyorBelt,
   CalendarClock,
+  LogOut,
 } from "lucide-react";
 
 import { APPS, type AppKey } from "./apps";
@@ -65,18 +71,42 @@ function iconFor(key: AppKey) {
   }
 }
 
+function buildLogoutHref(): string {
+  if (typeof window === "undefined") {
+    return "/api/auth/logout?next=/";
+  }
+
+  const currentUrl = new URL(window.location.href);
+  const logoutUrl = new URL("/api/auth/logout", window.location.origin);
+
+  logoutUrl.searchParams.set(
+    "next",
+    `${currentUrl.pathname}${currentUrl.search}`
+  );
+
+  const devHost = (currentUrl.searchParams.get("dev_host") || "").trim();
+  if (devHost) {
+    logoutUrl.searchParams.set("dev_host", devHost);
+  }
+
+  return `${logoutUrl.pathname}${logoutUrl.search}`;
+}
+
+function doLogout(): void {
+  window.location.href = buildLogoutHref();
+}
+
 export default function Sidebar({ selectedKey, onSelect, collapsed, tenantLabel }: Props) {
   const apps = useMemo(() => APPS, []);
   const isCollapsed = Boolean(collapsed);
 
   const settingsVariant: SettingsButtonVariant = isCollapsed ? "icon" : "pill";
 
-  // ✅ Prefer parent-provided label (backward compatible), otherwise compute from browser URL.
+  // Prefer parent-provided label (backward compatible), otherwise compute from browser URL.
   const effectiveTenantLabel = useMemo(() => {
     const passed = (tenantLabel || "").trim();
     if (passed) return passed;
 
-    // client-only (Sidebar is "use client"), safe to read window here
     return getTenantBadgeLabelFromBrowser();
   }, [tenantLabel]);
 
@@ -163,7 +193,6 @@ export default function Sidebar({ selectedKey, onSelect, collapsed, tenantLabel 
                 title={isCollapsed ? app.name : undefined}
                 aria-current={active ? "page" : undefined}
               >
-                {/* ✅ selected overlay */}
                 {active && (
                   <span
                     className="absolute inset-0 rounded-xl pointer-events-none"
@@ -175,7 +204,6 @@ export default function Sidebar({ selectedKey, onSelect, collapsed, tenantLabel 
                   />
                 )}
 
-                {/* ✅ left accent bar */}
                 {active && !isCollapsed && (
                   <span
                     className="absolute left-1 top-1 bottom-1 w-[3px] rounded-full pointer-events-none"
@@ -206,13 +234,26 @@ export default function Sidebar({ selectedKey, onSelect, collapsed, tenantLabel 
         className={cx("shrink-0 border-t", isCollapsed ? "p-2" : "p-3")}
         style={{ borderColor: "var(--ax-border-active)" }}
       >
-        <div className={cx("flex items-center", isCollapsed ? "justify-center" : "justify-between")}>
+        <div className={cx("flex items-center", isCollapsed ? "justify-center" : "justify-between gap-2")}>
           <SettingsButton
             collapsed={isCollapsed}
             variant={settingsVariant}
             tenantLabel={effectiveTenantLabel}
           />
-          {!isCollapsed && <div className="text-[11px] ax-muted"></div>}
+
+          {!isCollapsed && (
+            <button
+              type="button"
+              onClick={doLogout}
+              className="inline-flex h-9 items-center gap-2 rounded-full px-3 text-xs font-medium text-white shadow-sm transition-colors hover:opacity-90"
+              style={{ backgroundColor: "#dc2626" }}
+              aria-label="Logout"
+              title="Logout"
+            >
+              <LogOut size={14} />
+              <span>Logout</span>
+            </button>
+          )}
         </div>
       </div>
     </aside>

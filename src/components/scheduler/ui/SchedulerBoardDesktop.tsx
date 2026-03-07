@@ -66,7 +66,7 @@ export default function ScheduleBoardDesktop(props: Props) {
           <tbody>
             {outletOrder.flatMap((outletId) => {
               const outletName = outlets.find((o) => o.id === outletId)?.name ?? outletId;
-              const shifts: Array<"LUNCH"|"DINNER"> = ["LUNCH","DINNER"];
+              const shifts: Array<"MORNING"|"NIGHT"> = ["MORNING","NIGHT"];
 
               return shifts.map((shift) => (
                 <tr key={`${outletId}-${shift}`} className="border-t border-slate-200 dark:border-slate-800">
