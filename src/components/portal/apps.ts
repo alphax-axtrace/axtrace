@@ -87,7 +87,7 @@ export const APPS = [
     envKey: "DIFY_APP_SCHEDULER_DEMO_UNUSED",
     prompts: [
       "Show unassigned shifts for next week",
-      "Why is Fri Dinner Outlet A unassigned?",
+      "Why is Fri NIGHT Outlet A unassigned?",
       "Summarize off-days and part-timer submissions",
       "Balance fairness: distribute hours more evenly",
       "Relax rule: allow untrained with warning for urgent coverage",

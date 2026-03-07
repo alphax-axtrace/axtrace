@@ -31,7 +31,7 @@ type AssignResult = {
   assignedHoursByWorker: Record<string, number>;
 };
 
-type ShiftType = "LUNCH" | "DINNER";
+type ShiftType = "MORNING" | "NIGHT";
 
 /* =========================================================
    DISTANCE HEURISTIC
@@ -384,7 +384,7 @@ export function assignSchedulerV1(args: {
         impact: "May reduce gaps but increases risk",
       },
       {
-        text: "Use Floating FT supervisor for weekend dinners",
+        text: "Use Floating FT supervisor for weekend NIGHTs",
         impact: "Reduces understaffing risk",
       },
       {

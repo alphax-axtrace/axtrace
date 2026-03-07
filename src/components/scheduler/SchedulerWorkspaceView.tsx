@@ -294,11 +294,15 @@ export default function SchedulerWorkspaceView(props: {
           ...s,
           status: workerId ? ("ASSIGNED" as const) : ("UNASSIGNED" as const),
           assigned_worker_id: workerId ?? undefined,
-          assigned_worker_label: assignedWorker ? `${assignedWorker.id} — ${assignedWorker.name}` : undefined,
+          assigned_worker_label: assignedWorker
+            ? `${assignedWorker.id} — ${assignedWorker.name}`
+            : undefined,
 
-          // Helpful aliases used in some widgets
-          worker_id: workerId ?? undefined,
-          worker_name: assignedWorker ? assignedWorker.name : undefined,
+          // // Helpful aliases used in some widgets
+          // worker_id: workerId ?? undefined,
+          // worker_name: assignedWorker ? assignedWorker.name : undefined,
+
+
         };
       });
 
@@ -504,8 +508,8 @@ export default function SchedulerWorkspaceView(props: {
                 state={state}
                 policy={policy}
                 setPolicy={setPolicy}
-                onLoadDemo={() => {}}
-                onGenerateSlots={() => {}}
+                onLoadDemo={() => { }}
+                onGenerateSlots={() => { }}
                 onAutoAssign={onAutoAssign}
                 onManualAssign={(slotId) => setPickerSlotId(slotId)}
               />
@@ -581,8 +585,8 @@ export default function SchedulerWorkspaceView(props: {
                 cutoffLabel="Wed 23:59"
                 policy={policy}
                 setPolicy={setPolicy}
-                onLoadDemo={() => {}}
-                onGenerateSlots={() => {}}
+                onLoadDemo={() => { }}
+                onGenerateSlots={() => { }}
                 onAutoAssign={onAutoAssign}
                 onRerun={onAutoAssign}
               />
@@ -617,8 +621,8 @@ export default function SchedulerWorkspaceView(props: {
                       cutoffLabel="Wed 23:59"
                       policy={policy}
                       setPolicy={setPolicy}
-                      onLoadDemo={() => {}}
-                      onGenerateSlots={() => {}}
+                      onLoadDemo={() => { }}
+                      onGenerateSlots={() => { }}
                       onAutoAssign={onAutoAssign}
                       onRerun={onAutoAssign}
                     />
@@ -640,8 +644,8 @@ export default function SchedulerWorkspaceView(props: {
                 state={state}
                 policy={policy}
                 setPolicy={setPolicy}
-                onLoadDemo={() => {}}
-                onGenerateSlots={() => {}}
+                onLoadDemo={() => { }}
+                onGenerateSlots={() => { }}
                 onAutoAssign={onAutoAssign}
                 onManualAssign={(slotId) => setPickerSlotId(slotId)}
               />
