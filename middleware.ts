@@ -1,11 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
-import { resolveHostPolicy } from "@/lib/auth/resolveHostPolicy";
 
 /* =========================================================
-   Types
+   AxTrace lightweight middleware
+   ---------------------------------------------------------
+   Purpose:
+   - Safe for Amplify / production
+   - No DynamoDB call in middleware
+   - No heavy auth logic in middleware
+   - Only:
+     * normalize effective host
+     * infer env / tenant from host
+     * decide public vs private host
+     * redirect /login or /
+     * forward x-ax-* headers
 ========================================================= */
 
 type AxEnv = "prod" | "staging";
+
+type LightweightHostPolicy = {
+  host: string;
+  env: AxEnv;
+  tenantId: string | null;
+  sharedPortal: boolean;
+  requireLogin: boolean;
+  authProvider: "none" | "microsoft" | "cognito";
+};
 
 type TenantContext = {
   tenant: string | null;
@@ -16,17 +35,21 @@ type TenantContext = {
    Helpers
 ========================================================= */
 
+function normalizeHostValue(host: string): string {
+  return (host || "").toLowerCase().trim().split(":")[0];
+}
+
 function normalizeHost(req: NextRequest): string {
   const devHost = req.nextUrl.searchParams.get("dev_host");
 
-  // 仅本地开发允许用 ?dev_host=xxx 来模拟域名
+  // local-only host simulation
   if (process.env.NODE_ENV !== "production" && devHost) {
-    return devHost.toLowerCase().trim().split(":")[0];
+    return normalizeHostValue(devHost);
   }
 
-  const xfHost = req.headers.get("x-forwarded-host");
-  const host = (xfHost || req.headers.get("host") || "").toLowerCase().trim();
-  return host.split(":")[0];
+  const forwardedHost = req.headers.get("x-forwarded-host");
+  const host = forwardedHost || req.headers.get("host") || "";
+  return normalizeHostValue(host);
 }
 
 function currentDevHost(req: NextRequest): string {
@@ -42,14 +65,20 @@ function withDevHost(req: NextRequest, url: URL): URL {
   return url;
 }
 
-const RESERVED_SLUGS: readonly string[] = ["www", "admin", "api", "docs", "status"] as const;
+function inferEnvFromHost(hostname: string): AxEnv {
+  return hostname.startsWith("staging-") ? "staging" : "prod";
+}
+
+const RESERVED_SLUGS: readonly string[] = [
+  "www",
+  "admin",
+  "api",
+  "docs",
+  "status",
+] as const;
 
 function isReservedSlug(slug: string): boolean {
   return RESERVED_SLUGS.includes(slug as (typeof RESERVED_SLUGS)[number]);
-}
-
-function inferEnvFromHost(hostname: string): AxEnv {
-  return hostname.startsWith("staging-") ? "staging" : "prod";
 }
 
 function tenantFromHost(hostname: string): string | null {
@@ -57,14 +86,14 @@ function tenantFromHost(hostname: string): string | null {
   if (hostname === "staging-demo.axtrace.ai") return "demo";
 
   if (hostname.startsWith("staging-") && hostname.endsWith(".axtrace.ai")) {
-    const firstLabel = hostname.split(".")[0];
+    const firstLabel = hostname.split(".")[0] || "";
     const slug = firstLabel.replace("staging-", "").trim();
-    return slug.length > 0 ? slug : null;
+    return slug || null;
   }
 
   if (hostname.endsWith(".axtrace.ai")) {
-    const firstLabel = hostname.split(".")[0].trim();
-    return firstLabel.length > 0 ? firstLabel : null;
+    const firstLabel = hostname.split(".")[0] || "";
+    return firstLabel.trim() || null;
   }
 
   return null;
@@ -90,18 +119,141 @@ function isPublicPath(pathname: string): boolean {
 }
 
 /* =========================================================
-   Allowlist
+   Allowlist (lightweight guard only)
 ========================================================= */
 
-const allowedTenants: readonly string[] = (process.env.ALLOWED_TENANTS || "demo,alphaxtec")
+const allowedTenants: readonly string[] = (
+  process.env.ALLOWED_TENANTS || "demo,alphaxtec"
+)
   .split(",")
   .map((t) => t.trim().toLowerCase())
   .filter((t) => t.length > 0);
 
-const DEFAULT_TENANT: string = (process.env.DEFAULT_TENANT || "").trim().toLowerCase();
+const DEFAULT_TENANT: string = (process.env.DEFAULT_TENANT || "")
+  .trim()
+  .toLowerCase();
 
 function isAllowedTenant(slug: string): boolean {
   return allowedTenants.includes(slug.toLowerCase());
+}
+
+/* =========================================================
+   Lightweight host policy
+   ---------------------------------------------------------
+   IMPORTANT:
+   - Keep this middleware policy lightweight and deterministic
+   - Do NOT query DynamoDB here
+   - Authoritative auth still happens later in server routes
+========================================================= */
+
+function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
+  const host = normalizeHostValue(hostname);
+
+  // private tenant - alphaxtec prod
+  if (host === "alphaxtec.axtrace.ai") {
+    return {
+      host,
+      env: "prod",
+      tenantId: "alphaxtec",
+      sharedPortal: false,
+      requireLogin: true,
+      authProvider: "microsoft",
+    };
+  }
+
+  // private tenant - alphaxtec staging
+  if (host === "staging-alphaxtec.axtrace.ai") {
+    return {
+      host,
+      env: "staging",
+      tenantId: "alphaxtec",
+      sharedPortal: false,
+      requireLogin: true,
+      authProvider: "microsoft",
+    };
+  }
+
+  // public demo
+  if (host === "demo.axtrace.ai") {
+    return {
+      host,
+      env: "prod",
+      tenantId: "demo",
+      sharedPortal: false,
+      requireLogin: false,
+      authProvider: "none",
+    };
+  }
+
+  // optional staging demo support
+  if (host === "staging-demo.axtrace.ai") {
+    return {
+      host,
+      env: "staging",
+      tenantId: "demo",
+      sharedPortal: false,
+      requireLogin: false,
+      authProvider: "none",
+    };
+  }
+
+  // shared portals
+  if (host === "app.axtrace.ai") {
+    return {
+      host,
+      env: "prod",
+      tenantId: null,
+      sharedPortal: true,
+      requireLogin: false,
+      authProvider: "none",
+    };
+  }
+
+  if (host === "staging-app.axtrace.ai") {
+    return {
+      host,
+      env: "staging",
+      tenantId: null,
+      sharedPortal: true,
+      requireLogin: false,
+      authProvider: "none",
+    };
+  }
+
+  // localhost fallback for local development
+  if (host === "localhost" || host === "127.0.0.1") {
+    return {
+      host,
+      env: "prod",
+      tenantId: null,
+      sharedPortal: true,
+      requireLogin: false,
+      authProvider: "none",
+    };
+  }
+
+  // generic fallback:
+  // vanity host under axtrace.ai => private tenant by convention
+  if (host.endsWith(".axtrace.ai") && !isEntryPortalHost(host)) {
+    return {
+      host,
+      env: inferEnvFromHost(host),
+      tenantId: tenantFromHost(host),
+      sharedPortal: false,
+      requireLogin: true,
+      authProvider: "microsoft",
+    };
+  }
+
+  // final safe fallback
+  return {
+    host,
+    env: inferEnvFromHost(host),
+    tenantId: null,
+    sharedPortal: true,
+    requireLogin: false,
+    authProvider: "none",
+  };
 }
 
 /* =========================================================
@@ -113,9 +265,11 @@ function resolveContext(req: NextRequest): TenantContext {
   const env: AxEnv = inferEnvFromHost(hostname);
 
   if (isEntryPortalHost(hostname)) {
-    const qp = (req.nextUrl.searchParams.get("tenant") || "").trim().toLowerCase();
-    if (qp) return { tenant: qp, env };
+    const qp = (req.nextUrl.searchParams.get("tenant") || "")
+      .trim()
+      .toLowerCase();
 
+    if (qp) return { tenant: qp, env };
     if (DEFAULT_TENANT) return { tenant: DEFAULT_TENANT, env };
 
     return { tenant: null, env };
@@ -126,87 +280,14 @@ function resolveContext(req: NextRequest): TenantContext {
 }
 
 /* =========================================================
-   Middleware
+   Header helper
 ========================================================= */
 
-export async function middleware(req: NextRequest): Promise<NextResponse> {
-  const hostname = normalizeHost(req);
-
-  if (hostname.endsWith(".amplifyapp.com")) {
-    return NextResponse.next();
-  }
-
-  const ctx = resolveContext(req);
-  const hostPolicy = await resolveHostPolicy(hostname);
-  const pathname = req.nextUrl.pathname;
-  const session = req.cookies.get("ax_session")?.value;
-
-  console.log("[middleware]", {
-    host: hostname,
-    pathname,
-    tenant: ctx.tenant,
-    requireLogin: hostPolicy.requireLogin,
-    hasSession: Boolean(session),
-  });
-
-  if (ctx.tenant && isReservedSlug(ctx.tenant)) {
-    return new NextResponse("Tenant not found", { status: 404 });
-  }
-
-  if (ctx.tenant && !isAllowedTenant(ctx.tenant)) {
-    return new NextResponse("Tenant not found", { status: 404 });
-  }
-
-  // ======================================================
-  // Login enforcement
-  // ======================================================
-
-  // Public paths
-  if (isPublicPath(pathname)) {
-    // Public hosts should not stay on /login
-    if (pathname === "/login" && !hostPolicy.requireLogin) {
-      const homeUrl = withDevHost(req, new URL("/", req.url));
-      return NextResponse.redirect(homeUrl);
-    }
-
-    // Already logged in -> no need to stay on /login
-    if (pathname === "/login" && session) {
-      const next = req.nextUrl.searchParams.get("next") || "/";
-      const nextUrl = withDevHost(req, new URL(next, req.url));
-      return NextResponse.redirect(nextUrl);
-    }
-
-    const requestHeaders = new Headers(req.headers);
-    requestHeaders.set("x-ax-env", ctx.env);
-    requestHeaders.set("x-ax-host", hostname);
-
-    if (ctx.tenant) requestHeaders.set("x-ax-tenant", ctx.tenant);
-    else requestHeaders.delete("x-ax-tenant");
-
-    const res = NextResponse.next({
-      request: {
-        headers: requestHeaders,
-      },
-    });
-
-    res.headers.set("x-ax-env", ctx.env);
-    res.headers.set("x-ax-host", hostname);
-    if (ctx.tenant) res.headers.set("x-ax-tenant", ctx.tenant);
-    else res.headers.delete("x-ax-tenant");
-
-    return res;
-  }
-
-  // Private tenant host must login
-  if (hostPolicy.requireLogin && !session) {
-    const loginUrl = withDevHost(req, new URL("/login", req.url));
-    loginUrl.searchParams.set("next", pathname + req.nextUrl.search);
-    return NextResponse.redirect(loginUrl);
-  }
-
-  // ======================================================
-  // Forward tenant/env headers
-  // ======================================================
+function applyAxHeaders(
+  req: NextRequest,
+  ctx: TenantContext,
+  hostname: string
+): NextResponse {
   const requestHeaders = new Headers(req.headers);
 
   requestHeaders.set("x-ax-env", ctx.env);
@@ -234,6 +315,74 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   }
 
   return res;
+}
+
+/* =========================================================
+   Middleware
+========================================================= */
+
+export function middleware(req: NextRequest): NextResponse {
+  const hostname = normalizeHost(req);
+
+  if (hostname.endsWith(".amplifyapp.com")) {
+    return NextResponse.next();
+  }
+
+  const ctx = resolveContext(req);
+  const hostPolicy = resolveLightweightHostPolicy(hostname);
+  const pathname = req.nextUrl.pathname;
+  const session = req.cookies.get("ax_session")?.value;
+
+  console.log("[middleware/light]", {
+    host: hostname,
+    pathname,
+    tenant: ctx.tenant,
+    requireLogin: hostPolicy.requireLogin,
+    sharedPortal: hostPolicy.sharedPortal,
+    hasSession: Boolean(session),
+  });
+
+  // light tenant guard
+  if (ctx.tenant && isReservedSlug(ctx.tenant)) {
+    return new NextResponse("Tenant not found", { status: 404 });
+  }
+
+  if (ctx.tenant && !isAllowedTenant(ctx.tenant)) {
+    return new NextResponse("Tenant not found", { status: 404 });
+  }
+
+  // public paths
+  if (isPublicPath(pathname)) {
+    // public hosts should not stay on /login
+    if (pathname === "/login" && !hostPolicy.requireLogin) {
+      const homeUrl = withDevHost(req, new URL("/", req.url));
+
+      // for demo host, keep a visible tenant hint for UX
+      if (hostPolicy.tenantId) {
+        homeUrl.searchParams.set("tenant", hostPolicy.tenantId);
+      }
+
+      return NextResponse.redirect(homeUrl);
+    }
+
+    // already logged in -> don't stay on /login
+    if (pathname === "/login" && session) {
+      const next = req.nextUrl.searchParams.get("next") || "/";
+      const nextUrl = withDevHost(req, new URL(next, req.url));
+      return NextResponse.redirect(nextUrl);
+    }
+
+    return applyAxHeaders(req, ctx, hostname);
+  }
+
+  // private tenant host requires session
+  if (hostPolicy.requireLogin && !session) {
+    const loginUrl = withDevHost(req, new URL("/login", req.url));
+    loginUrl.searchParams.set("next", pathname + req.nextUrl.search);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  return applyAxHeaders(req, ctx, hostname);
 }
 
 export const config = {
