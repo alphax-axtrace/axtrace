@@ -79,6 +79,7 @@ export function runSchedulerDemo(message: string): SchedulerDemoRunResult {
       ...hydrated,
       slots: res.slots,
       insights: res.insights,
+      assignedHoursByWorker: res.assignedHoursByWorker,
     },
     policy: hydrated.policy,
     insights: res.insights,

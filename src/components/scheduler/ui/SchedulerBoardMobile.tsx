@@ -24,7 +24,7 @@ import SchedulerInspectorPanel from "./SchedulerInspectorPanel";
 import { dowLabel } from "../engine/utils";
 
 type Tab = "board" | "gaps" | "insights" | "config";
-type Shift = "LUNCH" | "DINNER";
+type Shift = "MORNING" | "NIGHT";
 
 const DAYS: DayOfWeek[] = [0, 1, 2, 3, 4, 5, 6];
 
@@ -34,7 +34,7 @@ function parseOutletId(v: string, fallback: OutletId): OutletId {
 }
 
 function parseShift(v: string): Shift {
-  return v === "LUNCH" ? "LUNCH" : "DINNER";
+  return v === "MORNING" ? "MORNING" : "NIGHT";
 }
 
 export default function ScheduleBoardMobile(props: {
@@ -55,7 +55,7 @@ export default function ScheduleBoardMobile(props: {
     state.outlets[0]?.id ?? "OUTLET_A"
   );
 
-  const [shift, setShift] = useState<Shift>("DINNER");
+  const [shift, setShift] = useState<Shift>("NIGHT");
 
   const [dow, setDow] = useState<DayOfWeek>(0);
 
@@ -117,8 +117,8 @@ export default function ScheduleBoardMobile(props: {
                 value={shift}
                 onChange={(e) => setShift(parseShift(e.target.value))}
               >
-                <option value="LUNCH">Lunch</option>
-                <option value="DINNER">Dinner</option>
+                <option value="MORNING">MORNING</option>
+                <option value="NIGHT">NIGHT</option>
               </select>
 
             </div>

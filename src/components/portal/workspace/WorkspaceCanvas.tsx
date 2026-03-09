@@ -13,6 +13,7 @@
        • First try: parse Scheduler Demo payload -> FULL SchedulerWorkspaceView (board + config + insights)
        • Fallback: parse Scheduler report JSON -> Scheduler summary workspace view (existing KPI + blockers)
      ✅ Backward compatible: if no JSON payload (or unknown shape), falls back to WorkspaceCards
+   - ✅ Claims Agent (Operational): dedicated workspace renderer via ClaimsWorkspaceView
    - Strict types (no any), backward compatible
 
    Changelog (2026-03-05 +08:00)
@@ -58,6 +59,9 @@ import FinanceReportView from "@/components/finance/FinanceReportView";
 import { tryParseFinanceReport } from "@/components/finance/adapters/tryParseFinanceReport";
 import type { FinanceReport } from "@/components/finance/types";
 
+// ✅ Claims workspace (NEW)
+import ClaimsWorkspaceView from "@/components/claims/ClaimsWorkspaceView";
+
 // ✅ Asset Agent strict parser + types (no any)
 import {
   tryParseAssetAgentReport,
@@ -69,7 +73,7 @@ import {
 // ✅ Scheduler FULL workspace UI (board/config/insights)
 import SchedulerWorkspaceView from "@/components/scheduler/SchedulerWorkspaceView";
 import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSchedulerDemo";
-
+import SchedulerAdminPage from "@/components/scheduler/SchedulerAdminPage";
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
 ========================================================= */
@@ -101,9 +105,9 @@ async function sha256Safe(input: string): Promise<string> {
 
 type AuditMeta =
   | {
-      executionTimestamp: string;
-      decisionHash: string;
-    }
+    executionTimestamp: string;
+    decisionHash: string;
+  }
   | null;
 
 function normalizeStatusFromLabel(label: string): TraceyStatus {
@@ -363,8 +367,8 @@ function AssetWorkspaceView({ report, rawJson, statusLabel }: { report: AssetAge
               typeof report.revenue_exposure === "number"
                 ? fmtMoney(report.revenue_exposure)
                 : typeof report.opportunity_value === "number"
-                ? fmtMoney(report.opportunity_value)
-                : "—",
+                  ? fmtMoney(report.opportunity_value)
+                  : "—",
           },
           { k: "Data Confidence", v: confidence },
         ].map((it) => (
@@ -705,8 +709,8 @@ function tryParseSchedulerReport(textOrJson: string): SchedulerReport | null {
 
   const suggested =
     (getArray(payload.suggested_actions) ?? getArray(payload.suggested_questions))?.filter((x) => typeof x === "string") as
-      | string[]
-      | undefined;
+    | string[]
+    | undefined;
 
   const meta = isRecord(payload.meta) ? (payload.meta as Record<string, unknown>) : null;
 
@@ -1028,10 +1032,10 @@ export default function WorkspaceCanvas({
           statusOverride === "RUNNING"
             ? []
             : [
-                { id: "AX-01", title: "AI Without Traceability = Business Risk", domain: "Governance", status: "Verified", url: "https://www.axtrace.ai/blog/ai-without-traceability-business-risk" },
-                { id: "AX-02", title: "What is AI Traceability", domain: "Governance", status: "Verified", url: "https://www.axtrace.ai/blog/what-is-ai-traceability" },
-                { id: "AX-03", title: "AX Pricing Plan & Commercial Offering", domain: "Commercial", status: "Verified", url: "https://www.axtrace.ai/pricing-plan" },
-              ],
+              { id: "AX-01", title: "AI Without Traceability = Business Risk", domain: "Governance", status: "Verified", url: "https://www.axtrace.ai/blog/ai-without-traceability-business-risk" },
+              { id: "AX-02", title: "What is AI Traceability", domain: "Governance", status: "Verified", url: "https://www.axtrace.ai/blog/what-is-ai-traceability" },
+              { id: "AX-03", title: "AX Pricing Plan & Commercial Offering", domain: "Commercial", status: "Verified", url: "https://www.axtrace.ai/pricing-plan" },
+            ],
       },
       confidenceModel: {
         tcgiScore: statusOverride === "RUNNING" ? 0 : 85,
@@ -1107,8 +1111,24 @@ export default function WorkspaceCanvas({
   }, [parsedHrReport, fallbackHrReport, statusLabel, statusOverride]);
 
   // ✅ Asset Agent
+  /* =========================================================
+     FINANCE FALLBACK (DEMO SAFE)
+     - Only used when finance app has no parsed JSON
+     - Keeps backward compatibility: still falls back to raw WorkspaceCards if you prefer
+  ========================================================= */
+
+  /* =========================================================
+     RENDER
+  ========================================================= */
+
+  // ✅ Asset Agent: polished workspace view (auto-switch tables + mobile cards)
   if (appKey === "asset" && parsedAssetReport) {
     return <AssetWorkspaceView report={parsedAssetReport} rawJson={trimmedAnswer} statusLabel={statusLabel} />;
+  }
+
+  // ✅ Scheduler Agent: default landing = Admin page
+  if (appKey === "scheduler" && !trimmedAnswer) {
+    return <SchedulerAdminPage />;
   }
 
   // ✅ Scheduler Agent: FULL UI (board/config/insights)
@@ -1118,7 +1138,18 @@ export default function WorkspaceCanvas({
 
   // ✅ Scheduler Agent: fallback summary UI
   if (appKey === "scheduler" && parsedSchedulerReport) {
-    return <SchedulerWorkspaceSummaryView report={parsedSchedulerReport} rawJson={trimmedAnswer} statusLabel={statusLabel} />;
+    return (
+      <SchedulerWorkspaceSummaryView
+        report={parsedSchedulerReport}
+        rawJson={trimmedAnswer}
+        statusLabel={statusLabel}
+      />
+    );
+  }
+
+  // ✅ Claims Agent: dedicated workspace renderer
+  if (appKey === "claims") {
+    return <ClaimsWorkspaceView statusLabel={statusLabel} />;
   }
 
   return (
