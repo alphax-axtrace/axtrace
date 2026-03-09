@@ -1,31 +1,30 @@
 "use client";
 
+/* ======================================================================
+   src/components/scheduler/ui/SchedulerAdminSummary.tsx
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Right-side detail panel for Scheduler Admin page.
+
+   This component intentionally renders only the detailed master data
+   tables for the admin workspace.
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-09
+   - ✅ REMOVE: duplicated "Master Data Summary" top card
+   - ✅ KEEP: Workers table
+   - ✅ KEEP: Outlets table
+   - ✅ KEEP: Contract Requirements table
+   - ✅ PREP: component now acts as right-side detail content for split layout
+   ====================================================================== */
+
 import { workers, outlets, contract_requirements } from "../demo/schedulerDemoData";
 
 export default function SchedulerAdminSummary() {
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border p-4">
-        <div className="text-sm font-semibold mb-3">Master Data Summary</div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-xl border p-3">
-            <div className="text-xs text-slate-500">Workers</div>
-            <div className="text-lg font-semibold mt-1">{workers.length}</div>
-          </div>
-
-          <div className="rounded-xl border p-3">
-            <div className="text-xs text-slate-500">Outlets</div>
-            <div className="text-lg font-semibold mt-1">{outlets.length}</div>
-          </div>
-
-          <div className="rounded-xl border p-3">
-            <div className="text-xs text-slate-500">Requirements</div>
-            <div className="text-lg font-semibold mt-1">{contract_requirements.length}</div>
-          </div>
-        </div>
-      </div>
-
       <div className="rounded-2xl border p-4">
         <div className="text-sm font-semibold mb-3">Workers</div>
         <div className="overflow-auto">
@@ -96,7 +95,10 @@ export default function SchedulerAdminSummary() {
             </thead>
             <tbody>
               {contract_requirements.map((r, i) => (
-                <tr key={`${r.outlet_id}-${r.dow}-${r.shift}-${i}`} className="border-b">
+                <tr
+                  key={`${r.outlet_id}-${r.dow}-${r.shift}-${i}`}
+                  className="border-b"
+                >
                   <td className="py-2 pr-3">{r.outlet_id}</td>
                   <td className="py-2 pr-3">{r.dow}</td>
                   <td className="py-2 pr-3">{r.shift}</td>

@@ -49,6 +49,18 @@
        • Adds "Next Unassigned" action to speed bulk assignment
        • Mobile: keeps existing inline WorkerPicker (tab flow unchanged)
    - ✅ No `any`, strict typing preserved
+
+   2026-03-09
+   - ✅ ADD: Publish Schedule action
+       • Sends current state/policy/meta to /api/scheduler/publish
+       • Shows success / failure banner
+       • Keeps demo UX intact (no DB dependency yet)
+
+   2026-03-09
+   - ✅ ADD: Send Notifications action
+       • Uses notificationCandidates returned by publish API
+       • Calls /api/scheduler/send-notifications
+       • Shows queued success / failure banner
    ====================================================================== */
 
 import React, { useMemo, useState } from "react";
@@ -75,6 +87,56 @@ import WorkerPicker from "./ui/WorkerPicker";
 import { autoAssignDemo } from "./demo/autoAssignDemo";
 
 type Tab = "board" | "gaps" | "insights" | "config";
+
+type NotificationCandidate = {
+  slotId: string;
+  workerId: string;
+  workerLabel: string;
+  weekLabel: string;
+  outlet: string;
+  shift: string;
+  day: string;
+  start?: string;
+  end?: string;
+  timeLabel?: string;
+  messageText?: string;
+};
+
+type PublishResponse = {
+  ok: boolean;
+  published: boolean;
+  tenantId?: string | null;
+  weekLabel?: string;
+  summary?: {
+    totalSlots: number;
+    assignedSlots: number;
+    unassignedSlots: number;
+  };
+  notificationCandidates?: NotificationCandidate[];
+  reason?: string;
+};
+
+type SendNotificationsResponse = {
+  ok: boolean;
+  sent: boolean;
+  tenantId?: string | null;
+  weekLabel?: string;
+  result?: {
+    total: number;
+    queued: number;
+    failed: number;
+    items: Array<{
+      slotId: string;
+      workerId: string;
+      workerLabel: string;
+      ok: boolean;
+      channel: "mock_whatsapp";
+      status: "queued";
+      messagePreview: string;
+    }>;
+  };
+  reason?: string;
+};
 
 /* =========================================================
    Tiny safe helpers (no any)
@@ -111,7 +173,6 @@ function isSlotUnassigned(s: JobSlot): boolean {
 }
 
 function pickSlotLabel(slot: JobSlot): string {
-  // best-effort: support different slot shapes without any
   const r = slot as unknown as Record<string, unknown>;
   const dow = getString(r["dow"]) ?? getString(r["day"]) ?? getString(r["weekday"]) ?? "";
   const shift = getString(r["shift"]) ?? "";
@@ -139,10 +200,11 @@ function nextUnassignedSlotId(state: SchedulerState, afterId: string): string | 
   for (let i = idx + 1; i < slots.length; i++) {
     if (isSlotUnassigned(slots[i])) return slots[i].id;
   }
-  // wrap-around
+
   for (let i = 0; i <= idx; i++) {
     if (isSlotUnassigned(slots[i])) return slots[i].id;
   }
+
   return null;
 }
 
@@ -153,7 +215,6 @@ function nextUnassignedSlotId(state: SchedulerState, afterId: string): string | 
 function runAutoAssignSafe(prev: SchedulerState): { nextSlots: JobSlot[] | null; summary: string } {
   const seed = prev.week?.label ?? "demo-seed";
 
-  // Prevent TS from inferring the demo's looser SchedulerState type.
   const demoParam = prev as unknown as Parameters<typeof autoAssignDemo>[0];
   const demoResUnknown: unknown = autoAssignDemo(demoParam, { seed });
 
@@ -168,8 +229,6 @@ function runAutoAssignSafe(prev: SchedulerState): { nextSlots: JobSlot[] | null;
   const arr = getArr(nextSlotsUnknown);
   if (!arr) return { nextSlots: null, summary };
 
-  // We accept the shape as JobSlot[] because our UI components already expect JobSlot.
-  // If any slot is malformed, it will fail gracefully downstream (UI is defensive).
   const nextSlots = arr.filter((x) => isRecord(x)) as unknown as JobSlot[];
 
   return { nextSlots, summary };
@@ -197,7 +256,6 @@ function Drawer(props: {
       ].join(" ")}
       aria-hidden={!open}
     >
-      {/* Backdrop */}
       <div
         className={[
           "absolute inset-0 transition-opacity duration-200",
@@ -207,7 +265,6 @@ function Drawer(props: {
         onClick={onClose}
       />
 
-      {/* Panel */}
       <div
         className={[
           "absolute right-0 top-0 h-full w-[440px] max-w-[92vw]",
@@ -266,10 +323,21 @@ export default function SchedulerWorkspaceView(props: {
   // Selected slot (for manual assignment)
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
 
-  // ✅ WOW: desktop rail controls
+  // Desktop rail controls
   const [leftCollapsed, setLeftCollapsed] = useState<boolean>(false);
   const [rightCollapsed, setRightCollapsed] = useState<boolean>(false);
   const [focusMode, setFocusMode] = useState<boolean>(false);
+
+  // Publish states
+  const [publishLoading, setPublishLoading] = useState<boolean>(false);
+  const [publishMessage, setPublishMessage] = useState<string>("");
+  const [publishError, setPublishError] = useState<string>("");
+
+  // Send notification states
+  const [notificationCandidates, setNotificationCandidates] = useState<NotificationCandidate[]>([]);
+  const [sendLoading, setSendLoading] = useState<boolean>(false);
+  const [sendMessage, setSendMessage] = useState<string>("");
+  const [sendError, setSendError] = useState<string>("");
 
   const slot = useMemo(() => {
     if (!pickerSlotId) return null;
@@ -277,10 +345,6 @@ export default function SchedulerWorkspaceView(props: {
   }, [pickerSlotId, state.slots]);
 
   const gaps = state.insights?.gaps ?? [];
-
-  /* =========================================================
-     Manual Assign (STRICT TYPE SAFE)
-  ========================================================= */
 
   function onManualAssign(slotId: string, workerId: string | null) {
     setState((prev) => {
@@ -297,12 +361,6 @@ export default function SchedulerWorkspaceView(props: {
           assigned_worker_label: assignedWorker
             ? `${assignedWorker.id} — ${assignedWorker.name}`
             : undefined,
-
-          // // Helpful aliases used in some widgets
-          // worker_id: workerId ?? undefined,
-          // worker_name: assignedWorker ? assignedWorker.name : undefined,
-
-
         };
       });
 
@@ -311,7 +369,6 @@ export default function SchedulerWorkspaceView(props: {
   }
 
   function onAutoAssign() {
-    // ✅ Local deterministic sim (no POST, no backend)
     const { nextSlots, summary } = runAutoAssignSafe(state);
 
     if (nextSlots && nextSlots.length) {
@@ -320,21 +377,115 @@ export default function SchedulerWorkspaceView(props: {
 
     if (summary.trim()) setLastAutoSummary(summary);
 
-    // Optional external hook (future: call Dify tool / analytics)
     onRerun?.();
   }
 
-  /* =========================================================
-     Header values (safe, no state.meta)
-  ========================================================= */
+  async function onPublish() {
+    try {
+      setPublishLoading(true);
+      setPublishError("");
+      setPublishMessage("");
+
+      const payload: SchedulerDemoOutputJson = {
+        kind: outputJson.kind,
+        state,
+        policy,
+        insights: state.insights ?? null,
+        meta: {
+          ...outputJson.meta,
+          weekLabel,
+          confidencePct:
+            typeof confidence === "number"
+              ? confidence
+              : outputJson.meta.confidencePct,
+          unassignedSlots: unassigned,
+        },
+      };
+
+      const resp = await fetch("/api/scheduler/publish", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          appKey: "scheduler",
+          outputJson: payload,
+        }),
+      });
+
+      const json = (await resp.json()) as PublishResponse;
+
+      if (!resp.ok || !json.ok) {
+        throw new Error(json.reason || "Failed to publish schedule.");
+      }
+
+      const assigned = json.summary?.assignedSlots ?? 0;
+      const unassignedSlots = json.summary?.unassignedSlots ?? 0;
+      const total = json.summary?.totalSlots ?? 0;
+
+      setNotificationCandidates(
+        Array.isArray(json.notificationCandidates) ? json.notificationCandidates : []
+      );
+      setSendMessage("");
+      setSendError("");
+
+      setPublishMessage(
+        `Published successfully • Week: ${json.weekLabel || weekLabel} • Assigned: ${assigned}/${total} • Unassigned: ${unassignedSlots}`
+      );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to publish schedule.";
+      setPublishError(message);
+    } finally {
+      setPublishLoading(false);
+    }
+  }
+
+  async function onSendNotifications() {
+    try {
+      setSendLoading(true);
+      setSendError("");
+      setSendMessage("");
+
+      if (!notificationCandidates.length) {
+        throw new Error("No notification candidates available. Please publish schedule first.");
+      }
+
+      const resp = await fetch("/api/scheduler/send-notifications", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          appKey: "scheduler",
+          weekLabel,
+          notificationCandidates,
+        }),
+      });
+
+      const json = (await resp.json()) as SendNotificationsResponse;
+
+      if (!resp.ok || !json.ok) {
+        throw new Error(json.reason || "Failed to send notifications.");
+      }
+
+      const total = json.result?.total ?? 0;
+      const queued = json.result?.queued ?? 0;
+      const failed = json.result?.failed ?? 0;
+
+      setSendMessage(
+        `Notifications queued • Week: ${json.weekLabel || weekLabel} • Total: ${total} • Queued: ${queued} • Failed: ${failed}`
+      );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to send notifications.";
+      setSendError(message);
+    } finally {
+      setSendLoading(false);
+    }
+  }
 
   const weekLabel = state.week?.label ?? outputJson.state.week.label;
   const unassigned = countUnassignedSlots(state);
   const confidence = getNum(outputJson.meta.confidencePct);
-
-  /* =========================================================
-     Small UI helpers
-  ========================================================= */
 
   function tabBtn(active: boolean): string {
     return [
@@ -359,11 +510,7 @@ export default function SchedulerWorkspaceView(props: {
   const leftW = leftCollapsed ? "56px" : "320px";
   const rightW = rightCollapsed ? "40px" : "360px";
 
-  /* =========================================================
-     WOW: Drawer assignment (Desktop)
-  ========================================================= */
-
-  const drawerOpen = !!slot && !focusMode; // focus mode: keep UI ultra clean
+  const drawerOpen = !!slot && !focusMode;
   const drawerTitle = slot ? "Assign Worker" : "Assign Worker";
   const drawerSubtitle = slot ? pickSlotLabel(slot) : undefined;
 
@@ -379,9 +526,6 @@ export default function SchedulerWorkspaceView(props: {
 
   return (
     <div className="h-full flex flex-col">
-      {/* =====================================================
-          Header
-      ===================================================== */}
       <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-sm font-semibold truncate">Scheduler Agent — Operational</div>
@@ -392,7 +536,6 @@ export default function SchedulerWorkspaceView(props: {
             {` • Unassigned: ${unassigned}`}
           </div>
 
-          {/* ✅ Auto Assign summary banner */}
           {lastAutoSummary.trim() ? (
             <div className="mt-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 px-3 py-2">
               <div className="flex items-start justify-between gap-3">
@@ -409,9 +552,76 @@ export default function SchedulerWorkspaceView(props: {
               </div>
             </div>
           ) : null}
+
+          {publishMessage ? (
+            <div className="mt-2 text-xs rounded-xl border border-emerald-200 bg-emerald-50/80 dark:border-emerald-900/40 dark:bg-emerald-950/20 px-3 py-2 text-emerald-700 dark:text-emerald-300">
+              <div className="flex items-start justify-between gap-3">
+                <div className="whitespace-pre-wrap leading-relaxed">{publishMessage}</div>
+                <button
+                  type="button"
+                  className="shrink-0 opacity-70 hover:opacity-100"
+                  onClick={() => setPublishMessage("")}
+                  aria-label="Dismiss publish message"
+                  title="Dismiss"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {publishError ? (
+            <div className="mt-2 text-xs rounded-xl border border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20 px-3 py-2 text-red-700 dark:text-red-300">
+              <div className="flex items-start justify-between gap-3">
+                <div className="whitespace-pre-wrap leading-relaxed">{publishError}</div>
+                <button
+                  type="button"
+                  className="shrink-0 opacity-70 hover:opacity-100"
+                  onClick={() => setPublishError("")}
+                  aria-label="Dismiss publish error"
+                  title="Dismiss"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {sendMessage ? (
+            <div className="mt-2 text-xs rounded-xl border border-blue-200 bg-blue-50/80 dark:border-blue-900/40 dark:bg-blue-950/20 px-3 py-2 text-blue-700 dark:text-blue-300">
+              <div className="flex items-start justify-between gap-3">
+                <div className="whitespace-pre-wrap leading-relaxed">{sendMessage}</div>
+                <button
+                  type="button"
+                  className="shrink-0 opacity-70 hover:opacity-100"
+                  onClick={() => setSendMessage("")}
+                  aria-label="Dismiss send message"
+                  title="Dismiss"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {sendError ? (
+            <div className="mt-2 text-xs rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-900/40 dark:bg-amber-950/20 px-3 py-2 text-amber-700 dark:text-amber-300">
+              <div className="flex items-start justify-between gap-3">
+                <div className="whitespace-pre-wrap leading-relaxed">{sendError}</div>
+                <button
+                  type="button"
+                  className="shrink-0 opacity-70 hover:opacity-100"
+                  onClick={() => setSendError("")}
+                  aria-label="Dismiss send error"
+                  title="Dismiss"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
 
-        {/* Mobile tabs only (desktop uses panes) */}
         <div className="flex gap-2 lg:hidden">
           <button className={tabBtn(tab === "board")} onClick={() => setTab("board")}>
             Board
@@ -427,15 +637,12 @@ export default function SchedulerWorkspaceView(props: {
           </button>
         </div>
 
-        {/* Desktop actions + WOW rail controls */}
         <div className="hidden lg:flex gap-2 items-center">
-          {/* Focus mode */}
           <button
             type="button"
             className={iconBtn(focusMode)}
             onClick={() => {
               setFocusMode((v) => !v);
-              // keep UX clean: close drawer when entering focus mode
               if (!focusMode) setPickerSlotId(null);
             }}
             title={focusMode ? "Exit focus mode" : "Focus mode"}
@@ -444,7 +651,6 @@ export default function SchedulerWorkspaceView(props: {
             {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
 
-          {/* Left collapse */}
           {!focusMode && (
             <button
               type="button"
@@ -457,7 +663,6 @@ export default function SchedulerWorkspaceView(props: {
             </button>
           )}
 
-          {/* Right collapse */}
           {!focusMode && (
             <button
               type="button"
@@ -490,31 +695,80 @@ export default function SchedulerWorkspaceView(props: {
           >
             Auto Assign
           </button>
+
+          <button
+            className="rounded-lg px-3 py-1.5 text-xs border border-emerald-300 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-500 dark:text-slate-950"
+            onClick={onPublish}
+            disabled={publishLoading}
+            title="Publish schedule"
+          >
+            {publishLoading ? "Publishing..." : "Publish"}
+          </button>
+
+          <button
+            className="rounded-lg px-3 py-1.5 text-xs border border-blue-300 bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 dark:border-blue-800 dark:bg-blue-500 dark:text-slate-950"
+            onClick={onSendNotifications}
+            disabled={sendLoading || notificationCandidates.length === 0}
+            title="Send notifications"
+          >
+            {sendLoading
+              ? "Sending..."
+              : `Send Notifications${notificationCandidates.length ? ` (${notificationCandidates.length})` : ""}`}
+          </button>
         </div>
       </div>
 
-      {/* =====================================================
-          Content (Responsive)
-      ===================================================== */}
       <div className="flex-1 min-h-0">
-        {/* ===================================================
-            MOBILE (<lg): Tabbed flow
-        =================================================== */}
         <div className="lg:hidden h-full min-h-0 overflow-auto p-4">
-          {/* BOARD */}
+          <div className="mb-4 flex gap-2 flex-wrap">
+            <button
+              className="rounded-lg px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800"
+              onClick={() => {
+                setLastAutoSummary("");
+                onRerun?.();
+              }}
+            >
+              Re-run
+            </button>
+
+            <button
+              className="rounded-lg px-3 py-1.5 text-xs bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              onClick={onAutoAssign}
+            >
+              Auto Assign
+            </button>
+
+            <button
+              className="rounded-lg px-3 py-1.5 text-xs border border-emerald-300 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-500 dark:text-slate-950"
+              onClick={onPublish}
+              disabled={publishLoading}
+            >
+              {publishLoading ? "Publishing..." : "Publish"}
+            </button>
+
+            <button
+              className="rounded-lg px-3 py-1.5 text-xs border border-blue-300 bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 dark:border-blue-800 dark:bg-blue-500 dark:text-slate-950"
+              onClick={onSendNotifications}
+              disabled={sendLoading || notificationCandidates.length === 0}
+            >
+              {sendLoading
+                ? "Sending..."
+                : `Send${notificationCandidates.length ? ` (${notificationCandidates.length})` : ""}`}
+            </button>
+          </div>
+
           {tab === "board" && (
             <div className="max-w-3xl">
               <ScheduleBoardMobile
                 state={state}
                 policy={policy}
                 setPolicy={setPolicy}
-                onLoadDemo={() => { }}
-                onGenerateSlots={() => { }}
+                onLoadDemo={() => {}}
+                onGenerateSlots={() => {}}
                 onAutoAssign={onAutoAssign}
                 onManualAssign={(slotId) => setPickerSlotId(slotId)}
               />
 
-              {/* Mobile keeps inline picker (simple + expected on mobile) */}
               {slot && (
                 <div className="mt-4">
                   <WorkerPicker
@@ -536,7 +790,6 @@ export default function SchedulerWorkspaceView(props: {
             </div>
           )}
 
-          {/* GAPS */}
           {tab === "gaps" && (
             <div className="max-w-3xl space-y-2">
               <div className="text-base font-semibold">Gaps</div>
@@ -560,7 +813,6 @@ export default function SchedulerWorkspaceView(props: {
             </div>
           )}
 
-          {/* INSIGHTS */}
           {tab === "insights" && (
             <div className="max-w-3xl">
               <SchedulerInspectorPanel
@@ -577,7 +829,6 @@ export default function SchedulerWorkspaceView(props: {
             </div>
           )}
 
-          {/* CONFIG */}
           {tab === "config" && (
             <div className="max-w-3xl">
               <SchedulerConfigPanel
@@ -585,8 +836,8 @@ export default function SchedulerWorkspaceView(props: {
                 cutoffLabel="Wed 23:59"
                 policy={policy}
                 setPolicy={setPolicy}
-                onLoadDemo={() => { }}
-                onGenerateSlots={() => { }}
+                onLoadDemo={() => {}}
+                onGenerateSlots={() => {}}
                 onAutoAssign={onAutoAssign}
                 onRerun={onAutoAssign}
               />
@@ -594,18 +845,13 @@ export default function SchedulerWorkspaceView(props: {
           )}
         </div>
 
-        {/* ===================================================
-            DESKTOP (lg+): Collapsible 3-pane workspace UI
-        =================================================== */}
         <div className="hidden lg:flex h-full min-h-0 p-4 gap-4">
-          {/* LEFT: Config rail */}
           {showDesktopRails ? (
             <section
               className="min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out"
               style={{ width: leftW }}
               aria-label="Schedule Config Panel"
             >
-              {/* Collapsed = tiny rail label */}
               {leftCollapsed ? (
                 <div className="h-full flex items-center justify-center">
                   <div className="text-[10px] tracking-widest text-slate-500 rotate-90 select-none">
@@ -621,8 +867,8 @@ export default function SchedulerWorkspaceView(props: {
                       cutoffLabel="Wed 23:59"
                       policy={policy}
                       setPolicy={setPolicy}
-                      onLoadDemo={() => { }}
-                      onGenerateSlots={() => { }}
+                      onLoadDemo={() => {}}
+                      onGenerateSlots={() => {}}
                       onAutoAssign={onAutoAssign}
                       onRerun={onAutoAssign}
                     />
@@ -632,7 +878,6 @@ export default function SchedulerWorkspaceView(props: {
             </section>
           ) : null}
 
-          {/* CENTER: Board */}
           <section className="flex-1 min-w-0 min-h-0 overflow-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40">
             <div className="p-3">
               <div className="flex items-center justify-between gap-3 mb-2">
@@ -644,17 +889,14 @@ export default function SchedulerWorkspaceView(props: {
                 state={state}
                 policy={policy}
                 setPolicy={setPolicy}
-                onLoadDemo={() => { }}
-                onGenerateSlots={() => { }}
+                onLoadDemo={() => {}}
+                onGenerateSlots={() => {}}
                 onAutoAssign={onAutoAssign}
                 onManualAssign={(slotId) => setPickerSlotId(slotId)}
               />
-
-              {/* ✅ Removed inline WorkerPicker on desktop to avoid scroll-jump UX */}
             </div>
           </section>
 
-          {/* RIGHT: Insights rail */}
           {showDesktopRails ? (
             <section
               className="min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out"
@@ -690,9 +932,6 @@ export default function SchedulerWorkspaceView(props: {
         </div>
       </div>
 
-      {/* =====================================================
-          WOW: Desktop Drawer Picker (no scrolling)
-      ===================================================== */}
       <div className="hidden lg:block">
         <Drawer
           open={drawerOpen}
@@ -714,7 +953,6 @@ export default function SchedulerWorkspaceView(props: {
         >
           {slot ? (
             <div className="space-y-3">
-              {/* Context strip */}
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-950/40 px-3 py-2">
                 <div className="text-xs text-slate-500">Selected slot</div>
                 <div className="text-sm font-semibold mt-0.5">{pickSlotLabel(slot)}</div>
@@ -724,7 +962,6 @@ export default function SchedulerWorkspaceView(props: {
                 </div>
               </div>
 
-              {/* Picker */}
               <WorkerPicker
                 slot={slot}
                 workers={state.workers}
@@ -733,7 +970,6 @@ export default function SchedulerWorkspaceView(props: {
                 onAssign={(workerId) => {
                   onManualAssign(slot.id, workerId);
 
-                  // Keep drawer open for speed: move to next unassigned automatically
                   const next = nextUnassignedSlotId(state, slot.id);
                   if (next) setPickerSlotId(next);
                   else setPickerSlotId(null);
