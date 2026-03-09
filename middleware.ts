@@ -342,7 +342,7 @@ export function middleware(req: NextRequest): NextResponse {
     hasSession: Boolean(session),
   });
 
-  // light tenant guard
+  // lightweight tenant guard
   if (ctx.tenant && isReservedSlug(ctx.tenant)) {
     return new NextResponse("Tenant not found", { status: 404 });
   }
@@ -353,11 +353,10 @@ export function middleware(req: NextRequest): NextResponse {
 
   // public paths
   if (isPublicPath(pathname)) {
-    // public hosts should not stay on /login
+    // shared/public host should not stay on /login
     if (pathname === "/login" && !hostPolicy.requireLogin) {
       const homeUrl = withDevHost(req, new URL("/", req.url));
 
-      // for demo host, keep a visible tenant hint for UX
       if (hostPolicy.tenantId) {
         homeUrl.searchParams.set("tenant", hostPolicy.tenantId);
       }
@@ -365,11 +364,14 @@ export function middleware(req: NextRequest): NextResponse {
       return NextResponse.redirect(homeUrl);
     }
 
-    // already logged in -> don't stay on /login
-    if (pathname === "/login" && session) {
-      const next = req.nextUrl.searchParams.get("next") || "/";
-      const nextUrl = withDevHost(req, new URL(next, req.url));
-      return NextResponse.redirect(nextUrl);
+    // IMPORTANT:
+    // Allow /login even if session exists.
+    // This is needed for:
+    // - wrong account signed in
+    // - unprovisioned user
+    // - "Return to login" from access denied page
+    if (pathname === "/login") {
+      return applyAxHeaders(req, ctx, hostname);
     }
 
     return applyAxHeaders(req, ctx, hostname);
