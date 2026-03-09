@@ -1,5 +1,25 @@
 "use client";
 
+/* ======================================================================
+   src/components/portal/PortalRoot.tsx
+   --------------------------------------------------------------
+   CHANGELOG
+
+   2026-03-09 +08:00
+   - ✅ ADD: tenant-based app guard using tenantApps config
+   - ✅ ADD: parse current tenant and allowed apps before PortalSessionProvider init
+   - ✅ ADD: redirect invalid / disallowed app query to first allowed app
+   - ✅ ADD: keep unrestricted tenants backward-compatible
+   - ✅ ADD: preserve existing mode / login / workspace access behavior
+
+   Notes:
+   - If tenant has explicit app restriction (e.g. infinix -> scheduler only),
+     direct URL access such as ?tenant=infinix&app=claims will be corrected
+     to ?tenant=infinix&app=scheduler
+   - If tenant has no explicit restriction (e.g. alphaxtec, demo),
+     existing "all apps visible" behavior is preserved
+   ====================================================================== */
+
 import React, {
   useMemo,
   useEffect,
@@ -19,6 +39,7 @@ import {
   type Mode,
 } from "@/components/portal/state/PortalSessionStore";
 import type { AppKey } from "@/components/portal/apps";
+import { getAllowedAppsForTenant } from "@/components/portal/tenantApps";
 
 export type UiVariant = "classic" | "workspace";
 export type InitialMode = "operational" | "conversation";
@@ -400,8 +421,7 @@ function InnerPortalRoot({ initialMode }: Props) {
   const router = useRouter();
   const pathname = usePathname();
 
-  const { setMode, hydrateChatFromLastExecution } =
-    usePortalSession();
+  const { setMode, hydrateChatFromLastExecution } = usePortalSession();
 
   const resolvedMode: Mode = useMemo(() => {
     const fromUrl = modeFromParams(sp);
@@ -433,14 +453,37 @@ function InnerPortalRoot({ initialMode }: Props) {
     getServerSnapshot
   );
 
-  const tenantLabel = useMemo(() => {
+  const tenantInfo = useMemo(() => {
     try {
-      const info = parseTenantInfo();
-      return tenantLabelFromInfo(info);
+      return parseTenantInfo();
     } catch {
-      return "multi · prod";
+      return { tenant: "multi", env: "prod" as const };
     }
   }, []);
+
+  const tenantLabel = useMemo(() => {
+    return tenantLabelFromInfo(tenantInfo);
+  }, [tenantInfo]);
+
+  const allowedApps = useMemo(() => {
+    return getAllowedAppsForTenant(tenantInfo.tenant);
+  }, [tenantInfo]);
+
+  const requestedApp = useMemo(() => {
+    return appFromParams(sp);
+  }, [sp]);
+
+  const effectiveApp = useMemo<AppKey | null>(() => {
+    if (allowedApps.length === 0) {
+      return requestedApp;
+    }
+
+    if (requestedApp && allowedApps.includes(requestedApp)) {
+      return requestedApp;
+    }
+
+    return allowedApps[0] ?? null;
+  }, [allowedApps, requestedApp]);
 
   useEffect(() => {
     const w = window as WindowWithAx;
@@ -452,6 +495,29 @@ function InnerPortalRoot({ initialMode }: Props) {
   }, [tenantLabel]);
 
   useEffect(() => {
+    if (allowedApps.length === 0) return;
+
+    const currentApp = requestedApp;
+    const nextApp = effectiveApp;
+
+    if (!nextApp) return;
+    if (currentApp === nextApp) return;
+
+    const params = new URLSearchParams(sp?.toString() ?? "");
+    params.set("app", nextApp);
+
+    const nextUrl = buildUrl(pathname, params);
+    const currentUrl = buildUrl(
+      pathname,
+      new URLSearchParams(sp?.toString() ?? "")
+    );
+
+    if (nextUrl !== currentUrl) {
+      router.replace(nextUrl, { scroll: false });
+    }
+  }, [allowedApps, effectiveApp, pathname, requestedApp, router, sp]);
+
+  useEffect(() => {
     const w = window as WindowWithAx;
 
     w.__ax_setMode = (m: Mode) => {
@@ -460,6 +526,10 @@ function InnerPortalRoot({ initialMode }: Props) {
       const params = new URLSearchParams(sp?.toString() ?? "");
       params.set(URL_MODE_KEY, modeToUrlValue(m));
       params.delete(URL_UI_KEY);
+
+      if (allowedApps.length > 0 && effectiveApp) {
+        params.set("app", effectiveApp);
+      }
 
       const nextUrl = buildUrl(pathname, params);
 
@@ -480,7 +550,15 @@ function InnerPortalRoot({ initialMode }: Props) {
     return () => {
       delete w.__ax_setMode;
     };
-  }, [hydrateChatFromLastExecution, pathname, router, setMode, sp]);
+  }, [
+    allowedApps.length,
+    effectiveApp,
+    hydrateChatFromLastExecution,
+    pathname,
+    router,
+    setMode,
+    sp,
+  ]);
 
   return (
     <div className="h-full w-full transition-all duration-200 ease-out">
@@ -498,14 +576,40 @@ function InnerPortalRoot({ initialMode }: Props) {
 function PortalRootInner({ initialMode }: Props) {
   const sp = useSearchParams();
 
+  const tenantInfo = useMemo(() => {
+    if (typeof window === "undefined") {
+      return { tenant: "multi", env: "prod" as const };
+    }
+
+    try {
+      return parseTenantInfo();
+    } catch {
+      return { tenant: "multi", env: "prod" as const };
+    }
+  }, []);
+
+  const allowedApps = useMemo(() => {
+    return getAllowedAppsForTenant(tenantInfo.tenant);
+  }, [tenantInfo]);
+
   const resolvedApp = useMemo(() => {
-    return appFromParams(sp);
-  }, [sp]);
+    const requested = appFromParams(sp);
+
+    if (allowedApps.length === 0) {
+      return requested ?? undefined;
+    }
+
+    if (requested && allowedApps.includes(requested)) {
+      return requested;
+    }
+
+    return allowedApps[0] ?? undefined;
+  }, [sp, allowedApps]);
 
   return (
     <PortalSessionProvider
       initialMode={initialMode}
-      initialAppKey={resolvedApp ?? undefined}
+      initialAppKey={resolvedApp}
     >
       <InnerPortalRoot initialMode={initialMode} />
     </PortalSessionProvider>

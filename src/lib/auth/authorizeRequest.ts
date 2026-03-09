@@ -1,3 +1,62 @@
+/* ======================================================================
+   src/lib/auth/authorizeRequest.ts
+   ----------------------------------------------------------------------
+
+   CHANGELOG
+
+   2026-03-09
+   ----------------------------------------------------------------------
+   FIX: Public tenant access (demo) incorrectly blocked by provisioning
+
+   Problem
+   -------
+   Previously the authorization flow required a provisioned user
+   whenever a session cookie existed.
+
+   This caused the following issue:
+
+       demo.axtrace.ai
+       requireLogin = false
+       session cookie exists
+       user not in AXTRACE_USERS
+       → user_not_provisioned
+
+   Demo tenants should allow anonymous or unprovisioned users.
+
+   Solution
+   --------
+   Introduced early return rule:
+
+       if (!context.requireLogin) → allow
+
+   This allows:
+       • demo.axtrace.ai
+       • staging-demo.axtrace.ai
+       • shared portals
+
+   to work without provisioning.
+
+   ----------------------------------------------------------------------
+
+   Behavior Matrix
+   ----------------------------------------------------------------------
+
+   Tenant Type      requireLogin     Provisioning Required
+   -------------------------------------------------------
+   demo             false            NO
+   alphaxtec        true             YES
+   infinix          true             YES
+   shared portal    false            NO
+
+   ----------------------------------------------------------------------
+
+   No behavior change for:
+   - Microsoft login tenants
+   - Provisioned enterprise users
+   - Tenant mismatch protection
+
+   ====================================================================== */
+
 import { resolveRequestContext, type ResolvedRequestContext } from "./resolveRequestContext";
 import { getUserProfile, type UserProfile } from "./getUserProfile";
 
@@ -32,18 +91,25 @@ export type AuthorizationDecision =
  * 4) Provisioned user must be active
  * 5) If host pins tenant, user profile tenant must match pinned tenant
  */
+
 export async function authorizeRequest(
   req?: Request
 ): Promise<AuthorizationDecision> {
   const context = await resolveRequestContext(req);
 
-  // Public host + anonymous access is allowed
-  if (!context.requireLogin && !context.sessionUser) {
+  /* =========================================================
+     Public tenant access
+     ---------------------------------------------------------
+     If host does NOT require login (demo/public tenant),
+     allow access even if the user is not provisioned.
+  ========================================================= */
+
+  if (!context.requireLogin) {
     return {
       ok: true,
       reason: "allowed",
       resolvedTenantId: context.resolvedTenantId,
-      role: null,
+      role: context.sessionUser ? "user" : null,
       userProfile: null,
       context,
     };
@@ -62,6 +128,7 @@ export async function authorizeRequest(
   }
 
   const profile = await getUserProfile(context.sessionUser.email);
+
   if (!profile) {
     return {
       ok: false,
@@ -98,7 +165,10 @@ export async function authorizeRequest(
   return {
     ok: true,
     reason: "allowed",
-    resolvedTenantId: context.hostTenantId || profile.tenantId || context.resolvedTenantId,
+    resolvedTenantId:
+      context.hostTenantId ||
+      profile.tenantId ||
+      context.resolvedTenantId,
     role: profile.role,
     userProfile: profile,
     context,
