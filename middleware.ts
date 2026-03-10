@@ -1,5 +1,3 @@
-import { NextRequest, NextResponse } from "next/server";
-
 /* =========================================================
    AxTrace lightweight middleware
    ---------------------------------------------------------
@@ -13,7 +11,37 @@ import { NextRequest, NextResponse } from "next/server";
      * decide public vs private host
      * redirect /login or /
      * forward x-ax-* headers
+
+   CHANGELOG
+
+   2026-03-09
+   - ✅ FIX: allow /login even when session exists
+     - avoids redirect loop for unprovisioned users
+     - supports "Return to login" flow from access denied page
+
+   2026-03-09
+   - ✅ ADD: infinix to default ALLOWED_TENANTS fallback
+     - supports local/shared portal testing with tenant=infinix
+     - prevents "Tenant not found" for infinix when env var is not set
+
+   2026-03-09
+   - ✅ CONFIRMED: demo / staging-demo remain public
+     - requireLogin = false
+     - authProvider = none
+     - middleware does not redirect demo to /login
+
+   2026-03-09
+   - ✅ FIX: allow shared portal hosts to stay on /login
+     - staging-app.axtrace.ai and app.axtrace.ai can render login page
+     - prevents /login from being auto-redirected back to /
+     - fixes Logout flow so shared portal users return to login instead of root
+
+   2026-03-09
+   - ✅ KEEP: demo / staging-demo do not stay on /login
+     - public demo host still redirects /login back to home
+     - preserves anonymous demo entry behavior
 ========================================================= */
+import { NextRequest, NextResponse } from "next/server";
 
 type AxEnv = "prod" | "staging";
 
@@ -123,7 +151,7 @@ function isPublicPath(pathname: string): boolean {
 ========================================================= */
 
 const allowedTenants: readonly string[] = (
-  process.env.ALLOWED_TENANTS || "demo,alphaxtec"
+  process.env.ALLOWED_TENANTS || "demo,alphaxtec,infinix"
 )
   .split(",")
   .map((t) => t.trim().toLowerCase())
@@ -185,7 +213,7 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
     };
   }
 
-  // optional staging demo support
+  // public staging demo
   if (host === "staging-demo.axtrace.ai") {
     return {
       host,
@@ -353,8 +381,13 @@ export function middleware(req: NextRequest): NextResponse {
 
   // public paths
   if (isPublicPath(pathname)) {
-    // shared/public host should not stay on /login
-    if (pathname === "/login" && !hostPolicy.requireLogin) {
+    // Only non-shared public hosts (e.g. demo) should be redirected away from /login.
+    // Shared portals (app / staging-app) must be allowed to render /login.
+    if (
+      pathname === "/login" &&
+      !hostPolicy.requireLogin &&
+      !hostPolicy.sharedPortal
+    ) {
       const homeUrl = withDevHost(req, new URL("/", req.url));
 
       if (hostPolicy.tenantId) {
@@ -364,12 +397,12 @@ export function middleware(req: NextRequest): NextResponse {
       return NextResponse.redirect(homeUrl);
     }
 
-    // IMPORTANT:
     // Allow /login even if session exists.
     // This is needed for:
     // - wrong account signed in
     // - unprovisioned user
     // - "Return to login" from access denied page
+    // - shared portal logout flow
     if (pathname === "/login") {
       return applyAxHeaders(req, ctx, hostname);
     }
