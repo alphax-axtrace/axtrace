@@ -1,12 +1,22 @@
 /* ======================================================================
    src/components/agents/scheduler/engine/assignSchedulerV1.ts
    --------------------------------------------------------------
-   CHANGELOG (2026-03-05 +08:00)
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-05
+   - ✅ strict typing (OutletId, DayOfWeek, Shift)
+   - ✅ removed all `any`
+   - ✅ deterministic assignment scoring
+   - ✅ safe parsing for gaps + conflicts
 
-   - strict typing (OutletId, DayOfWeek, Shift)
-   - removed all `any`
-   - deterministic assignment scoring
-   - safe parsing for gaps + conflicts
+   2026-03-10
+   - ✅ UPDATE: relax demo-only assumptions to support real AxTrace scheduler data
+   - ✅ UPDATE: worker type checks now support both demo uppercase and real lowercase values
+   - ✅ UPDATE: shift handling is no longer restricted to MORNING / NIGHT only
+   - ✅ UPDATE: day-of-week sorting now supports numeric demo values and real string values
+   - ✅ UPDATE: zone distance scoring now supports free-form real location strings
+   - ✅ ADD: prevent same worker from being assigned to overlapping slots in the same time window
+   - ✅ KEEP: existing deterministic assignment flow and insights structure
    ====================================================================== */
 
 import type {
@@ -31,18 +41,83 @@ type AssignResult = {
   assignedHoursByWorker: Record<string, number>;
 };
 
-type ShiftType = "MORNING" | "NIGHT";
+/* =========================================================
+   SAFE HELPERS
+========================================================= */
+
+function isFullTime(type: string): boolean {
+  const v = type.trim().toLowerCase();
+  return v === "full_time";
+}
+
+function isPartTime(type: string): boolean {
+  const v = type.trim().toLowerCase();
+  return v === "part_time";
+}
+
+function dayOfWeekSortValue(value: DayOfWeek): number {
+  if (typeof value === "number") return value;
+
+  const s = String(value).trim().toLowerCase();
+  const mapping: Record<string, number> = {
+    "0": 0,
+    "1": 1,
+    "2": 2,
+    "3": 3,
+    "4": 4,
+    "5": 5,
+    "6": 6,
+    mon: 0,
+    monday: 0,
+    tue: 1,
+    tues: 1,
+    tuesday: 1,
+    wed: 2,
+    wednesday: 2,
+    thu: 3,
+    thur: 3,
+    thurs: 3,
+    thursday: 3,
+    fri: 4,
+    friday: 4,
+    sat: 5,
+    saturday: 5,
+    sun: 6,
+    sunday: 6,
+  };
+
+  return mapping[s] ?? 99;
+}
+
+function hasOverlappingAssignedSlot(args: {
+  slots: JobSlot[];
+  candidateWorkerId: string;
+  targetSlot: JobSlot;
+}): boolean {
+  const { slots, candidateWorkerId, targetSlot } = args;
+
+  return slots.some((existing) => {
+    if (existing.status !== "ASSIGNED") return false;
+    if (existing.assigned_worker_id !== candidateWorkerId) return false;
+    if (existing.date !== targetSlot.date) return false;
+
+    return overlaps(existing.start, existing.end, targetSlot.start, targetSlot.end);
+  });
+}
 
 /* =========================================================
    DISTANCE HEURISTIC
 ========================================================= */
 
 function zoneDistanceScore(a: Outlet["zone"], b: Outlet["zone"]): number {
-  if (a === b) return 1;
+  const left = String(a ?? "").trim().toLowerCase();
+  const right = String(b ?? "").trim().toLowerCase();
 
-  const pairs = new Set(["C-E", "E-C", "C-W", "W-C"]);
+  if (!left || !right) return 0.6;
+  if (left === right) return 1;
 
-  if (pairs.has(`${a}-${b}`)) return 0.7;
+  const pairs = new Set(["c-e", "e-c", "c-w", "w-c"]);
+  if (pairs.has(`${left}-${right}`)) return 0.7;
 
   return 0.4;
 }
@@ -66,15 +141,16 @@ function isEligible(args: {
 
   const wAvail = worker.availability.filter((a) => a.dow === slot.dow);
 
-  const canWorkThisShift = wAvail.some((a) =>
-    overlaps(a.start, a.end, slot.start, slot.end)
-  );
+  const canWorkThisShift =
+    wAvail.length === 0
+      ? true
+      : wAvail.some((a) => overlaps(a.start, a.end, slot.start, slot.end));
 
   if (!canWorkThisShift) reasons.push("Unavailable");
 
   /* ---------- FT off day ---------- */
 
-  if (worker.type === "FULL_TIME" && worker.ft_off_days?.includes(slot.dow)) {
+  if (isFullTime(worker.type) && worker.ft_off_days?.includes(slot.dow)) {
     reasons.push("Full-time off day");
   }
 
@@ -154,10 +230,13 @@ export function assignSchedulerV1(args: {
   /* ---------- slot ordering ---------- */
 
   const orderedSlots = [...slots].sort((a, b) => {
-    if (a.outlet_id !== b.outlet_id)
+    if (a.outlet_id !== b.outlet_id) {
       return a.outlet_id.localeCompare(b.outlet_id);
+    }
 
-    if (a.dow !== b.dow) return a.dow - b.dow;
+    const aDow = dayOfWeekSortValue(a.dow);
+    const bDow = dayOfWeekSortValue(b.dow);
+    if (aDow !== bDow) return aDow - bDow;
 
     if (a.shift !== b.shift) return a.shift.localeCompare(b.shift);
 
@@ -169,7 +248,7 @@ export function assignSchedulerV1(args: {
     flags: [],
   }));
 
-  const ptWorkers = workers.filter((w) => w.type === "PART_TIME");
+  const ptWorkers = workers.filter((w) => isPartTime(w.type));
 
   const submissionsReceived = ptWorkers.filter(
     (w) => w.availability.length > 0
@@ -195,6 +274,17 @@ export function assignSchedulerV1(args: {
         assignedHours,
       });
 
+      const alreadyBusyInOverlappingSlot = hasOverlappingAssignedSlot({
+        slots: updated,
+        candidateWorkerId: w.id,
+        targetSlot: slot,
+      });
+
+      if (alreadyBusyInOverlappingSlot) {
+        elig.ok = false;
+        elig.reasons.push("Worker already assigned to overlapping slot");
+      }
+
       /* ---------- scoring ---------- */
 
       const fairness =
@@ -208,10 +298,13 @@ export function assignSchedulerV1(args: {
 
       let priorityBoost = 0;
 
-      if (w.type === "FULL_TIME" && w.primary_outlet_id === slot.outlet_id)
+      if (isFullTime(w.type) && w.primary_outlet_id === slot.outlet_id) {
         priorityBoost = 0.25;
-      else if (w.type === "FULL_TIME" && w.floating) priorityBoost = 0.18;
-      else if (w.type === "PART_TIME") priorityBoost = 0.05;
+      } else if (isFullTime(w.type) && w.floating) {
+        priorityBoost = 0.18;
+      } else if (isPartTime(w.type)) {
+        priorityBoost = 0.05;
+      }
 
       const score =
         priorityBoost +
@@ -247,7 +340,9 @@ export function assignSchedulerV1(args: {
     const shiftHours = durationHours(slot.start, slot.end);
 
     slot.assigned_worker_id = chosen.id;
-    slot.assigned_worker_label = chosen.id;
+    slot.assigned_worker_label = chosen.name
+      ? `${chosen.id} — ${chosen.name}`
+      : chosen.id;
     slot.status = "ASSIGNED";
 
     assignedHoursByWorker[chosen.id] += shiftHours;
@@ -268,8 +363,7 @@ export function assignSchedulerV1(args: {
 
   for (const s of updated) {
     if (s.status === "UNASSIGNED") {
-      const k = `${s.outlet_id}|${s.dow}|${s.shift}|${s.start}-${s.end}`;
-
+      const k = `${s.outlet_id}|${String(s.dow)}|${s.shift}|${s.start}-${s.end}`;
       gapsMap.set(k, (gapsMap.get(k) ?? 0) + 1);
     }
   }
@@ -278,14 +372,13 @@ export function assignSchedulerV1(args: {
     const [outlet_id, dowStr, shift, time] = k.split("|");
 
     const outlet = outletMap.get(outlet_id as OutletId);
-
     const [start, end] = time.split("-");
 
     return {
       outlet_id: outlet_id as OutletId,
       outlet_name: outlet?.name ?? outlet_id,
-      dow: Number(dowStr) as DayOfWeek,
-      shift: shift as ShiftType,
+      dow: /^\d+$/.test(dowStr) ? (Number(dowStr) as DayOfWeek) : dowStr,
+      shift,
       start,
       end,
       missing,
@@ -307,7 +400,6 @@ export function assignSchedulerV1(args: {
       : 0;
 
   const top = [...ptHours].sort((a, b) => b.hours - a.hours).slice(0, 5);
-
   const bottom = [...ptHours].sort((a, b) => a.hours - b.hours).slice(0, 5);
 
   /* =========================================================
@@ -320,27 +412,30 @@ export function assignSchedulerV1(args: {
     (w) => w.visa_type === "StudentPass"
   );
 
-  if (sampleStudent)
+  if (sampleStudent) {
     conflicts.push({
       code: "STUDENT_CAP",
       text: `${sampleStudent.id} – Student visa limit may restrict more shifts`,
     });
+  }
 
   const sampleBanned = workers.find((w) => w.banned_outlets.length > 0);
 
-  if (sampleBanned)
+  if (sampleBanned) {
     conflicts.push({
       code: "BANNED_OUTLET",
       text: `${sampleBanned.id} – Banned from at least one outlet`,
     });
+  }
 
   const totalGaps = gaps.reduce((a, b) => a + b.missing, 0);
 
-  if (totalGaps > 0)
+  if (totalGaps > 0) {
     conflicts.push({
       code: "UNDERSTAFFED",
       text: `Unassigned slots remain: ${totalGaps}`,
     });
+  }
 
   /* =========================================================
      CONFIDENCE SCORE
@@ -358,7 +453,7 @@ export function assignSchedulerV1(args: {
   const insights: SchedulerInsights = {
     week_label: weekLabel,
 
-    ft_count: workers.filter((w) => w.type === "FULL_TIME").length,
+    ft_count: workers.filter((w) => isFullTime(w.type)).length,
     pt_count: ptWorkers.length,
 
     submissions: {
@@ -384,12 +479,12 @@ export function assignSchedulerV1(args: {
         impact: "May reduce gaps but increases risk",
       },
       {
-        text: "Use Floating FT supervisor for weekend NIGHTs",
+        text: "Use floating full-time workers for high-priority uncovered shifts",
         impact: "Reduces understaffing risk",
       },
       {
-        text: "Increase fairness weight to distribute PT hours",
-        impact: "Balances PT workload",
+        text: "Increase fairness weight to distribute part-time hours",
+        impact: "Balances part-time workload",
       },
     ],
   };

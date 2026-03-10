@@ -1,8 +1,69 @@
+/* ======================================================================
+   src/components/scheduler/engine/generateJobSlots.ts
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Generate scheduler job slots from outlet + requirement inputs.
+
+   This engine now supports:
+   - demo requirements using weekStart + dow
+   - real requirements using explicit date when provided
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-10
+   - ✅ ADD: file header and CHANGELOG
+   - ✅ KEEP: existing demo slot generation behavior
+   - ✅ ADD: explicit requirement.date support for real scheduler master data
+   - ✅ KEEP: additive MVP-safe slot generation path
+   ====================================================================== */
+
 import type { ContractRequirement, JobSlot, Outlet } from "../types";
 import { dateAddDays, stableHash } from "./utils";
 
+function toDowNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+
+    const asNumber = Number(trimmed);
+    if (Number.isInteger(asNumber) && asNumber >= 0 && asNumber <= 6) {
+      return asNumber;
+    }
+  }
+
+  return null;
+}
+
+function pickRequirementDate(args: {
+  requirement: ContractRequirement;
+  weekStart: string;
+}): string {
+  const { requirement, weekStart } = args;
+
+  const explicitDate =
+    "date" in requirement && typeof requirement.date === "string"
+      ? requirement.date.trim()
+      : "";
+
+  if (explicitDate) {
+    return explicitDate;
+  }
+
+  const dowNumber = toDowNumber(requirement.dow);
+  if (dowNumber !== null) {
+    return dateAddDays(weekStart, dowNumber);
+  }
+
+  return weekStart;
+}
+
 export function generateJobSlots(args: {
-  weekStart: string; // YYYY-MM-DD (Mon)
+  weekStart: string; // YYYY-MM-DD (Mon) for demo; real flow may also pass exact schedule date
   outlets: Outlet[];
   requirements: ContractRequirement[];
 }): JobSlot[] {
@@ -11,14 +72,21 @@ export function generateJobSlots(args: {
   const outletMap = new Map(outlets.map((o) => [o.id, o]));
 
   const slots: JobSlot[] = [];
+
   for (const r of requirements) {
     const outlet = outletMap.get(r.outlet_id);
     if (!outlet) continue;
 
-    const date = dateAddDays(weekStart, r.dow);
+    const date = pickRequirementDate({
+      requirement: r,
+      weekStart,
+    });
 
     for (let i = 0; i < r.required_headcount; i++) {
-      const id = stableHash(`${weekStart}|${r.outlet_id}|${r.dow}|${r.shift}|${r.start}-${r.end}|${i}`);
+      const id = stableHash(
+        `${date}|${r.outlet_id}|${String(r.dow)}|${r.shift}|${r.start}-${r.end}|${i}`
+      );
+
       slots.push({
         id,
         outlet_id: r.outlet_id,
@@ -34,5 +102,6 @@ export function generateJobSlots(args: {
       });
     }
   }
+
   return slots;
 }

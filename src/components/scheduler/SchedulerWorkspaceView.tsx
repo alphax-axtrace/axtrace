@@ -8,10 +8,10 @@
    Workspace renderer for Scheduler Agent (Operational mode).
 
    - ✅ Mobile: tabbed UX (Board / Gaps / Insights / Config)
-   - ✅ Desktop (lg+): true 3-pane workspace UI
+   - ✅ Desktop (lg+): workspace UI
        Left:   SchedulerConfigPanel
-       Center: Board (temporary: reuses ScheduleBoardMobile until desktop board exists)
-       Right:  SchedulerInspectorPanel (Weekly Insights)
+       Center: SchedulerWeeklyBoard
+       Right:  Weekly Insights (temporarily hidden in current step)
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -49,18 +49,36 @@
        • Adds "Next Unassigned" action to speed bulk assignment
        • Mobile: keeps existing inline WorkerPicker (tab flow unchanged)
    - ✅ No `any`, strict typing preserved
-
-   2026-03-09
    - ✅ ADD: Publish Schedule action
        • Sends current state/policy/meta to /api/scheduler/publish
        • Shows success / failure banner
        • Keeps demo UX intact (no DB dependency yet)
-
-   2026-03-09
    - ✅ ADD: Send Notifications action
        • Uses notificationCandidates returned by publish API
        • Calls /api/scheduler/send-notifications
        • Shows queued success / failure banner
+
+   2026-03-10
+   - ✅ FIX: pass policy + slots into WorkerPicker so manual assignment eligibility matches scheduler engine
+   - ✅ FIX: Auto Assign now uses assignSchedulerV1 for both demo and real workspace state
+   - ✅ REMOVE: real workspace dependency on autoAssignDemo field mapping
+   - ✅ ADD: desktop workspace center now uses MVP weekly board shell
+   - ✅ ADD: board-first desktop schedule view with worker rows and day columns
+   - ✅ KEEP: mobile ScheduleBoardMobile flow unchanged for MVP safety
+   - ✅ KEEP: config rail, insights rail, publish, and notification actions unchanged
+   - ✅ ADD: desktop weekly board now supports click-to-reassign interaction
+   - ✅ ADD: WorkerPicker can now open directly from assigned board cards
+   - ✅ ADD: desktop weekly board now supports same-day drag-and-drop move / swap
+   - ✅ FIX: pass onBoardMoveOrSwap handler from workspace into desktop weekly board
+   - ✅ UPDATE: temporarily hide desktop Weekly Insights panel so center scheduler workspace can expand
+   - ✅ UPDATE: move desktop Open Shifts rendering into right-side workspace panel
+   - ✅ KEEP: drag/drop + manual assignment behavior preserved by portal-based render
+   - ✅ FIX: restore right-side rail collapse behavior for Open Shifts panel
+   - ✅ ADD: right rail toggle button with 360px → 40px collapse behavior
+
+   2026-03-11
+   - ✅ FIX: initial workspace state now resets all incoming slots to UNASSIGNED
+   - ✅ FIX: default board starts empty and Open Shifts shows all slots until Auto Assign is clicked
    ====================================================================== */
 
 import React, { useMemo, useState } from "react";
@@ -77,14 +95,11 @@ import type { SchedulerPolicy, SchedulerState, JobSlot } from "./types";
 import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
 
 import ScheduleBoardMobile from "./ui/SchedulerBoardMobile";
+import SchedulerWeeklyBoard from "./ui/SchedulerWeeklyBoard";
 import SchedulerInspectorPanel from "./ui/SchedulerInspectorPanel";
 import SchedulerConfigPanel from "./ui/SchedulerConfigPanel";
 import WorkerPicker from "./ui/WorkerPicker";
-
-// ✅ Local demo auto-assign engine (no backend)
-// NOTE: This demo module may use a looser SchedulerState type.
-// We intentionally treat its output as unknown and merge safely.
-import { autoAssignDemo } from "./demo/autoAssignDemo";
+import { assignSchedulerV1 } from "./engine/assignSchedulerV1";
 
 type Tab = "board" | "gaps" | "insights" | "config";
 
@@ -142,16 +157,8 @@ type SendNotificationsResponse = {
    Tiny safe helpers (no any)
 ========================================================= */
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 function getString(v: unknown): string | null {
   return typeof v === "string" ? v : null;
-}
-
-function getArr(v: unknown): unknown[] | null {
-  return Array.isArray(v) ? v : null;
 }
 
 function getNum(v: unknown): number | null {
@@ -208,34 +215,38 @@ function nextUnassignedSlotId(state: SchedulerState, afterId: string): string | 
   return null;
 }
 
-/**
- * Run demo auto-assign and extract ONLY the fields we know are compatible
- * with SchedulerState from ./types (slots + workers), plus summary text.
- */
-function runAutoAssignSafe(prev: SchedulerState): { nextSlots: JobSlot[] | null; summary: string } {
-  const seed = prev.week?.label ?? "demo-seed";
+function buildAutoAssignSummary(args: {
+  assignedBefore: number;
+  assignedAfter: number;
+  remainingUnassigned: number;
+}): string {
+  const { assignedBefore, assignedAfter, remainingUnassigned } = args;
+  const newlyAssigned = Math.max(0, assignedAfter - assignedBefore);
 
-  const demoParam = prev as unknown as Parameters<typeof autoAssignDemo>[0];
-  const demoResUnknown: unknown = autoAssignDemo(demoParam, { seed });
+  return [
+    "✅ **Auto Assign completed**",
+    `- Assigned: **${newlyAssigned}**`,
+    `- Remaining unassigned: **${remainingUnassigned}**`,
+  ].join("\n");
+}
 
-  if (!isRecord(demoResUnknown)) return { nextSlots: null, summary: "" };
+function buildInitialWorkspaceState(outputJson: SchedulerDemoOutputJson): SchedulerState {
+  const normalizedSlots: JobSlot[] = outputJson.state.slots.map((slot) => ({
+    ...slot,
+    status: "UNASSIGNED" as const,
+    assigned_worker_id: undefined,
+    assigned_worker_label: undefined,
+    flags: Array.isArray(slot.flags) ? slot.flags : [],
+  }));
 
-  const summary = getString(demoResUnknown["summaryMarkdown"]) ?? "";
-
-  const nextStateUnknown = demoResUnknown["state"];
-  if (!isRecord(nextStateUnknown)) return { nextSlots: null, summary };
-
-  const nextSlotsUnknown = nextStateUnknown["slots"];
-  const arr = getArr(nextSlotsUnknown);
-  if (!arr) return { nextSlots: null, summary };
-
-  const nextSlots = arr.filter((x) => isRecord(x)) as unknown as JobSlot[];
-
-  return { nextSlots, summary };
+  return {
+    ...outputJson.state,
+    slots: normalizedSlots,
+  };
 }
 
 /* =========================================================
-   Drawer (Desktop WOW picker, no-scroll assignment)
+   Drawer
 ========================================================= */
 
 function Drawer(props: {
@@ -312,28 +323,16 @@ export default function SchedulerWorkspaceView(props: {
   const { outputJson, onRerun } = props;
 
   const [tab, setTab] = useState<Tab>("board");
-
-  // Working copies (demo mode = local state)
-  const [state, setState] = useState<SchedulerState>(outputJson.state);
+  const [state, setState] = useState<SchedulerState>(() => buildInitialWorkspaceState(outputJson));
   const [policy, setPolicy] = useState<SchedulerPolicy>(outputJson.policy);
-
-  // After Auto Assign we show a short summary banner
   const [lastAutoSummary, setLastAutoSummary] = useState<string>("");
-
-  // Selected slot (for manual assignment)
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
-
-  // Desktop rail controls
   const [leftCollapsed, setLeftCollapsed] = useState<boolean>(false);
   const [rightCollapsed, setRightCollapsed] = useState<boolean>(false);
   const [focusMode, setFocusMode] = useState<boolean>(false);
-
-  // Publish states
   const [publishLoading, setPublishLoading] = useState<boolean>(false);
   const [publishMessage, setPublishMessage] = useState<string>("");
   const [publishError, setPublishError] = useState<string>("");
-
-  // Send notification states
   const [notificationCandidates, setNotificationCandidates] = useState<NotificationCandidate[]>([]);
   const [sendLoading, setSendLoading] = useState<boolean>(false);
   const [sendMessage, setSendMessage] = useState<string>("");
@@ -364,18 +363,135 @@ export default function SchedulerWorkspaceView(props: {
         };
       });
 
-      return { ...prev, slots: nextSlots };
+      return {
+        ...prev,
+        slots: nextSlots,
+      };
+    });
+  }
+
+  function buildWorkerDisplayLabel(
+    workerId: string,
+    workers: SchedulerState["workers"]
+  ): string {
+    const worker = workers.find((w) => w.id === workerId);
+    if (!worker) return workerId;
+    return worker.name?.trim() ? `${worker.id} — ${worker.name}` : worker.id;
+  }
+
+  function onBoardMoveOrSwap(
+    sourceSlotId: string,
+    targetWorkerId: string,
+    targetDayKey: string
+  ) {
+    setState((prev) => {
+      const sourceSlot = prev.slots.find((slot) => slot.id === sourceSlotId);
+      if (!sourceSlot) return prev;
+
+      const sourceDayKey = String(sourceSlot.dow);
+      if (sourceDayKey !== String(targetDayKey)) {
+        return prev;
+      }
+
+      const sourceWorkerId = String(sourceSlot.assigned_worker_id ?? "");
+      if (!sourceWorkerId) return prev;
+
+      if (sourceWorkerId === targetWorkerId) {
+        return prev;
+      }
+
+      const targetSlot =
+        prev.slots.find(
+          (slot) =>
+            slot.id !== sourceSlotId &&
+            slot.status === "ASSIGNED" &&
+            String(slot.dow) === String(targetDayKey) &&
+            String(slot.assigned_worker_id ?? "") === targetWorkerId
+        ) ?? null;
+
+      const nextSlots: JobSlot[] = prev.slots.map((slot) => {
+        if (slot.id === sourceSlotId) {
+          return {
+            ...slot,
+            status: "ASSIGNED" as const,
+            assigned_worker_id: targetWorkerId,
+            assigned_worker_label: buildWorkerDisplayLabel(
+              targetWorkerId,
+              prev.workers
+            ),
+          };
+        }
+
+        if (targetSlot && slot.id === targetSlot.id) {
+          return {
+            ...slot,
+            status: "ASSIGNED" as const,
+            assigned_worker_id: sourceWorkerId,
+            assigned_worker_label: buildWorkerDisplayLabel(
+              sourceWorkerId,
+              prev.workers
+            ),
+          };
+        }
+
+        return slot;
+      });
+
+      return {
+        ...prev,
+        slots: nextSlots,
+      };
     });
   }
 
   function onAutoAssign() {
-    const { nextSlots, summary } = runAutoAssignSafe(state);
+    const assignedBefore = state.slots.reduce(
+      (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
+      0
+    );
 
-    if (nextSlots && nextSlots.length) {
-      setState((prev) => ({ ...prev, slots: nextSlots }));
-    }
+    const resetSlots: JobSlot[] = state.slots.map((slot) => ({
+      ...slot,
+      assigned_worker_id: undefined,
+      assigned_worker_label: undefined,
+      status: "UNASSIGNED" as const,
+      flags: [],
+    }));
 
-    if (summary.trim()) setLastAutoSummary(summary);
+    const res = assignSchedulerV1({
+      weekLabel: state.week.label,
+      weekStart: state.week.week_start,
+      outlets: state.outlets,
+      workers: state.workers,
+      slots: resetSlots,
+      policy,
+    });
+
+    const assignedAfter = res.slots.reduce(
+      (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
+      0
+    );
+
+    const remainingUnassigned = res.slots.reduce(
+      (acc, s) => acc + (s.status === "UNASSIGNED" ? 1 : 0),
+      0
+    );
+
+    setState((prev) => ({
+      ...prev,
+      policy,
+      slots: res.slots,
+      insights: res.insights,
+      assignedHoursByWorker: res.assignedHoursByWorker,
+    }));
+
+    setLastAutoSummary(
+      buildAutoAssignSummary({
+        assignedBefore,
+        assignedAfter,
+        remainingUnassigned,
+      })
+    );
 
     onRerun?.();
   }
@@ -485,7 +601,10 @@ export default function SchedulerWorkspaceView(props: {
 
   const weekLabel = state.week?.label ?? outputJson.state.week.label;
   const unassigned = countUnassignedSlots(state);
-  const confidence = getNum(outputJson.meta.confidencePct);
+  const confidence =
+    getNum(state.insights?.confidence) !== null
+      ? Math.round((getNum(state.insights?.confidence) ?? 0) * 100)
+      : getNum(outputJson.meta.confidencePct);
 
   function tabBtn(active: boolean): string {
     return [
@@ -507,8 +626,10 @@ export default function SchedulerWorkspaceView(props: {
   }
 
   const showDesktopRails = !focusMode;
+  const showInsightsPanel = false;
   const leftW = leftCollapsed ? "56px" : "320px";
   const rightW = rightCollapsed ? "40px" : "360px";
+  const openShiftsPanelTargetId = "scheduler-open-shifts-panel";
 
   const drawerOpen = !!slot && !focusMode;
   const drawerTitle = slot ? "Assign Worker" : "Assign Worker";
@@ -652,27 +773,27 @@ export default function SchedulerWorkspaceView(props: {
           </button>
 
           {!focusMode && (
-            <button
-              type="button"
-              className={iconBtn(leftCollapsed)}
-              onClick={() => setLeftCollapsed((v) => !v)}
-              title={leftCollapsed ? "Expand config panel" : "Collapse config panel"}
-              aria-label={leftCollapsed ? "Expand config panel" : "Collapse config panel"}
-            >
-              {leftCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-            </button>
-          )}
+            <>
+              <button
+                type="button"
+                className={iconBtn(leftCollapsed)}
+                onClick={() => setLeftCollapsed((v) => !v)}
+                title={leftCollapsed ? "Expand config panel" : "Collapse config panel"}
+                aria-label={leftCollapsed ? "Expand config panel" : "Collapse config panel"}
+              >
+                {leftCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+              </button>
 
-          {!focusMode && (
-            <button
-              type="button"
-              className={iconBtn(rightCollapsed)}
-              onClick={() => setRightCollapsed((v) => !v)}
-              title={rightCollapsed ? "Expand insights panel" : "Collapse insights panel"}
-              aria-label={rightCollapsed ? "Expand insights panel" : "Collapse insights panel"}
-            >
-              {rightCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
-            </button>
+              <button
+                type="button"
+                className={iconBtn(rightCollapsed)}
+                onClick={() => setRightCollapsed((v) => !v)}
+                title={rightCollapsed ? "Expand open shifts panel" : "Collapse open shifts panel"}
+                aria-label={rightCollapsed ? "Expand open shifts panel" : "Collapse open shifts panel"}
+              >
+                {rightCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
+              </button>
+            </>
           )}
 
           <div className="w-px h-6 bg-slate-200 dark:bg-slate-800 mx-1" />
@@ -766,7 +887,7 @@ export default function SchedulerWorkspaceView(props: {
                 onLoadDemo={() => {}}
                 onGenerateSlots={() => {}}
                 onAutoAssign={onAutoAssign}
-                onManualAssign={(slotId) => setPickerSlotId(slotId)}
+                onManualAssign={(slotId: string) => setPickerSlotId(slotId)}
               />
 
               {slot && (
@@ -775,6 +896,8 @@ export default function SchedulerWorkspaceView(props: {
                     slot={slot}
                     workers={state.workers}
                     outlets={state.outlets}
+                    policy={policy}
+                    slots={state.slots}
                     onClose={() => setPickerSlotId(null)}
                     onAssign={(workerId) => {
                       onManualAssign(slot.id, workerId);
@@ -885,14 +1008,12 @@ export default function SchedulerWorkspaceView(props: {
                 <div className="text-xs text-slate-500 truncate">{weekLabel}</div>
               </div>
 
-              <ScheduleBoardMobile
+              <SchedulerWeeklyBoard
                 state={state}
                 policy={policy}
-                setPolicy={setPolicy}
-                onLoadDemo={() => {}}
-                onGenerateSlots={() => {}}
-                onAutoAssign={onAutoAssign}
-                onManualAssign={(slotId) => setPickerSlotId(slotId)}
+                onManualAssign={onManualAssign}
+                onBoardMoveOrSwap={onBoardMoveOrSwap}
+                openShiftsPortalTargetId={openShiftsPanelTargetId}
               />
             </div>
           </section>
@@ -901,32 +1022,57 @@ export default function SchedulerWorkspaceView(props: {
             <section
               className="min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out"
               style={{ width: rightW }}
-              aria-label="Weekly Insights Panel"
+              aria-label="Open Shifts Panel"
             >
               {rightCollapsed ? (
                 <div className="h-full flex items-center justify-center">
-                  <div className="text-[10px] tracking-widest text-slate-500 -rotate-90 select-none">
-                    INSIGHTS
+                  <div className="text-[10px] tracking-widest text-slate-500 -rotate-90 select-none whitespace-nowrap">
+                    OPEN SHIFTS
                   </div>
                 </div>
               ) : (
                 <div className="h-full min-h-0 overflow-auto">
                   <div className="p-3">
-                    <div className="text-sm font-semibold mb-2">Weekly Insights</div>
-                    <SchedulerInspectorPanel
-                      insights={state.insights}
-                      onRelaxRule={() => setPolicy({ ...policy, enforce_trained_outlet: false })}
-                      onRebalance={() =>
-                        setPolicy({
-                          ...policy,
-                          fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
-                        })
-                      }
-                      onRerun={onAutoAssign}
+                    <div className="text-sm font-semibold mb-2">Open Shifts</div>
+
+                    <div
+                      id={openShiftsPanelTargetId}
+                      className="min-h-[120px]"
                     />
+
+                    {!showInsightsPanel ? (
+                      <div className="mt-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-2 text-[11px] text-slate-500">
+                        Weekly Insights is temporarily hidden in this step.
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               )}
+            </section>
+          ) : null}
+
+          {showDesktopRails && showInsightsPanel ? (
+            <section
+              className="min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out"
+              style={{ width: "360px" }}
+              aria-label="Weekly Insights Panel"
+            >
+              <div className="h-full min-h-0 overflow-auto">
+                <div className="p-3">
+                  <div className="text-sm font-semibold mb-2">Weekly Insights</div>
+                  <SchedulerInspectorPanel
+                    insights={state.insights}
+                    onRelaxRule={() => setPolicy({ ...policy, enforce_trained_outlet: false })}
+                    onRebalance={() =>
+                      setPolicy({
+                        ...policy,
+                        fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
+                      })
+                    }
+                    onRerun={onAutoAssign}
+                  />
+                </div>
+              </div>
             </section>
           ) : null}
         </div>
@@ -966,6 +1112,8 @@ export default function SchedulerWorkspaceView(props: {
                 slot={slot}
                 workers={state.workers}
                 outlets={state.outlets}
+                policy={policy}
+                slots={state.slots}
                 onClose={() => setPickerSlotId(null)}
                 onAssign={(workerId) => {
                   onManualAssign(slot.id, workerId);
