@@ -77,6 +77,11 @@
    - ✅ UPDATE: remove explicit "View →" labels for cleaner enterprise admin UI
    - ✅ UPDATE: unify summary card hover styling with subtle blue clickable affordance
    - ✅ UPDATE: pin back action to right side of detail header
+
+   2026-03-11
+   - ✅ FIX: pass admin-owned start/end date range into SchedulerWorkspaceView
+   - ✅ FIX: sync workspace date picker changes back into admin page state
+   - ✅ KEEP: admin/workspace date context now remains aligned when switching views
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
@@ -483,6 +488,15 @@ export default function SchedulerAdminPage() {
     setMasterDetailView(detailView);
   }
 
+  function handleSharedDateRangeChange(start: string, end: string) {
+    setScheduleStartDate(start);
+    setScheduleEndDate(end);
+    setRightPanelMode("results");
+    setMasterDetailView("all");
+    setResultsRows([]);
+    setResultsSource("");
+  }
+
   if (view === "workspace" && workspaceOutput) {
     return (
       <div className="h-full flex flex-col">
@@ -507,6 +521,9 @@ export default function SchedulerAdminPage() {
           <SchedulerWorkspaceView
             outputJson={workspaceOutput}
             tenantId={tenantId}
+            startDate={scheduleStartDate}
+            endDate={scheduleEndDate}
+            onDateRangeChange={handleSharedDateRangeChange}
           />
         </div>
       </div>
@@ -612,14 +629,7 @@ export default function SchedulerAdminPage() {
                     <SchedulerDateRangePicker
                       startDate={scheduleStartDate}
                       endDate={scheduleEndDate}
-                      onChange={(start, end) => {
-                        setScheduleStartDate(start);
-                        setScheduleEndDate(end);
-                        setRightPanelMode("results");
-                        setMasterDetailView("all");
-                        setResultsRows([]);
-                        setResultsSource("");
-                      }}
+                      onChange={handleSharedDateRangeChange}
                     />
 
                     <div className="mt-2 text-[11px] text-slate-500">

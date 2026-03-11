@@ -38,10 +38,17 @@
    - ✅ UPDATE: improve visual grouping for Context, Rules, Weights, Filters, and Actions
    - ✅ KEEP: existing props and behavior unchanged
    - ✅ KEEP: Date Range is display-only in this step (no picker logic added)
+
+   2026-03-11
+   - ✅ UPDATE: move Filters section directly below Context for scheduler-first workflow
+   - ✅ ADD: workspace Date Range picker support via parent-controlled start/end props
+   - ✅ REPLACE: display-only Date Range card with SchedulerDateRangePicker in workspace config
+   - ✅ KEEP: rules / weights / actions unchanged
    ====================================================================== */
 
 import React from "react";
 import type { SchedulerPolicy } from "../types";
+import SchedulerDateRangePicker from "./SchedulerDateRangePicker";
 
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -59,6 +66,10 @@ type Props = {
 
   tenantId?: string;
   tenantLocked?: boolean;
+
+  startDate: string;
+  endDate: string;
+  onDateRangeChange: (start: string, end: string) => void;
 
   workerTypeOptions: string[];
   zoneOptions: string[];
@@ -131,12 +142,6 @@ function formatTenantLabel(tenantId?: string): string {
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
-}
-
-function formatDateRangeLabel(weekLabel: string): string {
-  const raw = weekLabel.trim();
-  if (!raw) return "Current week";
-  return raw.replace(/^Schedule\s*/i, "");
 }
 
 function SectionCard(props: {
@@ -220,6 +225,9 @@ export default function SchedulerConfigPanel(props: Props) {
     onRerun,
     tenantId,
     tenantLocked = false,
+    startDate,
+    endDate,
+    onDateRangeChange,
     workerTypeOptions,
     zoneOptions,
     outletOptions,
@@ -235,7 +243,6 @@ export default function SchedulerConfigPanel(props: Props) {
 
   const tenantLabel = formatTenantLabel(tenantId);
   const hasTenant = (tenantId || "").trim().length > 0;
-  const dateRangeLabel = formatDateRangeLabel(weekLabel);
 
   const statusOptions: Array<{ value: FilterStatus; label: string }> = [
     { value: "all", label: "All" },
@@ -246,7 +253,7 @@ export default function SchedulerConfigPanel(props: Props) {
   return (
     <div className="space-y-4">
       <div className="px-1">
-        <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
+        <div className="text-sm font-semibold">
           Schedule Config
         </div>
         <div className="mt-1 text-xs text-slate-500">
@@ -256,34 +263,62 @@ export default function SchedulerConfigPanel(props: Props) {
 
       <SectionCard title="Context">
         <div className="space-y-3">
-          {/* <InfoCard
-            label="Tenant"
-            value={tenantLabel}
-            helper={
-              tenantLocked
-                ? "Tenant is locked by current URL context and cannot be changed here."
-                : hasTenant
-                  ? "Tenant context detected."
-                  : "No tenant bound from current URL context."
-            }
-            badge={
-              tenantLocked ? (
-                <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
-                  Locked
-                </span>
-              ) : null
-            }
-          /> */}
+          <div>
+            <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Date Range
+            </div>
 
-          <InfoCard
-            label="Date Range"
-            value={dateRangeLabel}
-            helper="Weekly selection (Mon–Sun)."
+            <SchedulerDateRangePicker
+              startDate={startDate}
+              endDate={endDate}
+              onChange={onDateRangeChange}
+            />
+
+            <div className="mt-2 text-xs text-slate-500">
+              Weekly selection (Mon–Sun). Updates the current scheduler week context.
+            </div>
+          </div>
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Filters">
+        <div className="grid grid-cols-1 gap-3">
+          <FilterSelect
+            label="Worker Type"
+            value={selectedWorkerType}
+            onChange={setSelectedWorkerType}
+            options={[
+              { value: "all", label: "All" },
+              ...workerTypeOptions.map((value) => ({ value, label: value })),
+            ]}
           />
 
-          <div className="text-xs text-slate-500">
-            Default range uses the current scheduler week.
-          </div>
+          <FilterSelect
+            label="Zone"
+            value={selectedZone}
+            onChange={setSelectedZone}
+            options={[
+              { value: "all", label: "All" },
+              ...zoneOptions.map((value) => ({ value, label: value })),
+            ]}
+          />
+
+          <FilterSelect
+            label="Outlet"
+            value={selectedOutlet}
+            onChange={setSelectedOutlet}
+            options={[
+              { value: "all", label: "All" },
+              ...outletOptions.map((value) => ({ value, label: value })),
+            ]}
+          />
+
+          <FilterSelect
+            label="Status"
+            value={selectedStatus}
+            onChange={(value) => setSelectedStatus(value as FilterStatus)}
+            options={statusOptions}
+          />
         </div>
       </SectionCard>
 
@@ -328,47 +363,6 @@ export default function SchedulerConfigPanel(props: Props) {
             label="Discipline"
             value={policy.discipline_weight}
             onChange={(v) => setPolicy({ ...policy, discipline_weight: v })}
-          />
-        </div>
-      </SectionCard>
-
-      <SectionCard title="Filters">
-        <div className="grid grid-cols-1 gap-3">
-          <FilterSelect
-            label="Worker Type"
-            value={selectedWorkerType}
-            onChange={setSelectedWorkerType}
-            options={[
-              { value: "all", label: "All" },
-              ...workerTypeOptions.map((value) => ({ value, label: value })),
-            ]}
-          />
-
-          <FilterSelect
-            label="Zone"
-            value={selectedZone}
-            onChange={setSelectedZone}
-            options={[
-              { value: "all", label: "All" },
-              ...zoneOptions.map((value) => ({ value, label: value })),
-            ]}
-          />
-
-          <FilterSelect
-            label="Outlet"
-            value={selectedOutlet}
-            onChange={setSelectedOutlet}
-            options={[
-              { value: "all", label: "All" },
-              ...outletOptions.map((value) => ({ value, label: value })),
-            ]}
-          />
-
-          <FilterSelect
-            label="Status"
-            value={selectedStatus}
-            onChange={(value) => setSelectedStatus(value as FilterStatus)}
-            options={statusOptions}
           />
         </div>
       </SectionCard>

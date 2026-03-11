@@ -108,6 +108,17 @@
    - ✅ FIX: right Open Shifts rail now keeps a single stable portal target DOM across collapse/expand
    - ✅ FIX: collapse behavior now changes width/visibility only and no longer swaps portal target branches
    - ✅ KEEP: desktop Open Shifts rendering contract unchanged for SchedulerWeeklyBoard portal usage
+
+   2026-03-11
+   - ✅ ADD: workspace-owned date range state for SchedulerConfigPanel picker
+   - ✅ ADD: optional parent-controlled date range props for Admin ↔ Workspace sync
+   - ✅ FIX: Focus mode no longer unmounts the Open Shifts portal target DOM
+   - ✅ REMOVE: duplicate board header week label on desktop center panel
+
+   2026-03-11
+   - ✅ ADD: workspace-owned highlighted day state for Open Shifts → Weekly Board focus linkage
+   - ✅ ADD: open shift Assign action now expands right rail and highlights matching board day
+   - ✅ FIX: clear highlighted day when drawer closes or assignment completes
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -268,6 +279,11 @@ function isSlotUnassigned(s: JobSlot): boolean {
   return !st || st === "UNASSIGNED" || st === "OPEN" || st === "EMPTY";
 }
 
+function getSlotDayKey(slot: JobSlot): string {
+  const record = slot as unknown as Record<string, unknown>;
+  return String(record["dow"] ?? record["day"] ?? record["weekday"] ?? "");
+}
+
 function pickSlotLabel(slot: JobSlot): string {
   const r = slot as unknown as Record<string, unknown>;
   const dow = getString(r["dow"]) ?? getString(r["day"]) ?? getString(r["weekday"]) ?? "";
@@ -338,6 +354,56 @@ function resolveTenantIdFromUrl(): string {
 
   const params = new URLSearchParams(window.location.search);
   return (params.get("tenant") || "").trim().toLowerCase();
+}
+
+function toIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function fromIsoDate(value: string): Date | null {
+  if (!value) return null;
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function addDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  next.setHours(0, 0, 0, 0);
+  return next;
+}
+
+function resolveInitialDateRange(args: {
+  outputJson: SchedulerDemoOutputJson;
+  startDate?: string;
+  endDate?: string;
+}): { start: string; end: string } {
+  const propStart = (args.startDate || "").trim();
+  const propEnd = (args.endDate || "").trim();
+
+  if (propStart && propEnd) {
+    return propStart <= propEnd
+      ? { start: propStart, end: propEnd }
+      : { start: propEnd, end: propStart };
+  }
+
+  const weekStart = args.outputJson.state.week?.week_start || "";
+  const startDate = fromIsoDate(weekStart);
+
+  if (startDate) {
+    return {
+      start: toIsoDate(startDate),
+      end: toIsoDate(addDays(startDate, 6)),
+    };
+  }
+
+  return {
+    start: propStart,
+    end: propEnd || propStart,
+  };
 }
 
 /* =========================================================
@@ -415,11 +481,36 @@ export default function SchedulerWorkspaceView(props: {
   outputJson: SchedulerDemoOutputJson;
   tenantId?: string;
   onRerun?: () => void;
+  startDate?: string;
+  endDate?: string;
+  onDateRangeChange?: (start: string, end: string) => void;
 }) {
-  const { outputJson, tenantId: tenantIdProp, onRerun } = props;
+  const {
+    outputJson,
+    tenantId: tenantIdProp,
+    onRerun,
+    startDate: startDateProp,
+    endDate: endDateProp,
+    onDateRangeChange,
+  } = props;
 
   const [tab, setTab] = useState<Tab>("board");
   const [state, setState] = useState<SchedulerState>(() => buildInitialWorkspaceState(outputJson));
+  const [scheduleStartDate, setScheduleStartDate] = useState<string>(() => {
+    return resolveInitialDateRange({
+      outputJson,
+      startDate: startDateProp,
+      endDate: endDateProp,
+    }).start;
+  });
+  const [scheduleEndDate, setScheduleEndDate] = useState<string>(() => {
+    return resolveInitialDateRange({
+      outputJson,
+      startDate: startDateProp,
+      endDate: endDateProp,
+    }).end;
+  });
+
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
     setPolicy(outputJson.policy);
@@ -430,11 +521,22 @@ export default function SchedulerWorkspaceView(props: {
     setSendMessage("");
     setSendError("");
     setPickerSlotId(null);
-  }, [outputJson]);
+    setHighlightedDayKey(null);
+
+    const nextRange = resolveInitialDateRange({
+      outputJson,
+      startDate: startDateProp,
+      endDate: endDateProp,
+    });
+
+    setScheduleStartDate(nextRange.start);
+    setScheduleEndDate(nextRange.end);
+  }, [outputJson, startDateProp, endDateProp]);
 
   const [policy, setPolicy] = useState<SchedulerPolicy>(outputJson.policy);
   const [lastAutoSummary, setLastAutoSummary] = useState<string>("");
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
+  const [highlightedDayKey, setHighlightedDayKey] = useState<string | null>(null);
   const [leftCollapsed, setLeftCollapsed] = useState<boolean>(false);
   const [rightCollapsed, setRightCollapsed] = useState<boolean>(false);
   const [focusMode, setFocusMode] = useState<boolean>(false);
@@ -761,6 +863,20 @@ export default function SchedulerWorkspaceView(props: {
     }
   }
 
+  function handleDateRangeChange(start: string, end: string) {
+    setScheduleStartDate(start);
+    setScheduleEndDate(end);
+    onDateRangeChange?.(start, end);
+  }
+
+  function handleOpenShiftFocus(slotId: string, dayKey: string) {
+    setPickerSlotId(slotId);
+    setHighlightedDayKey(dayKey);
+    if (rightCollapsed) {
+      setRightCollapsed(false);
+    }
+  }
+
   const weekLabel = state.week?.label ?? outputJson.state.week.label;
   const unassigned = countUnassignedSlots(state);
   const confidence =
@@ -787,10 +903,10 @@ export default function SchedulerWorkspaceView(props: {
     ].join(" ");
   }
 
-  const showDesktopRails = !focusMode;
+  const showDesktopConfigRail = !focusMode;
   const showInsightsPanel = false;
   const leftW = leftCollapsed ? "56px" : "320px";
-  const rightW = rightCollapsed ? "40px" : "360px";
+  const rightW = focusMode ? "0px" : rightCollapsed ? "40px" : "360px";
   const openShiftsPanelTargetId = "scheduler-open-shifts-panel";
 
   const drawerOpen = !!slot && !focusMode;
@@ -800,11 +916,19 @@ export default function SchedulerWorkspaceView(props: {
   function openNextUnassigned() {
     if (!pickerSlotId) {
       const first = firstUnassignedSlotId(state);
-      if (first) setPickerSlotId(first);
+      if (first) {
+        setPickerSlotId(first);
+        const firstSlot = state.slots.find((s) => s.id === first) ?? null;
+        setHighlightedDayKey(firstSlot ? getSlotDayKey(firstSlot) : null);
+      }
       return;
     }
     const next = nextUnassignedSlotId(state, pickerSlotId);
-    if (next) setPickerSlotId(next);
+    if (next) {
+      setPickerSlotId(next);
+      const nextSlot = state.slots.find((s) => s.id === next) ?? null;
+      setHighlightedDayKey(nextSlot ? getSlotDayKey(nextSlot) : null);
+    }
   }
 
   return (
@@ -926,7 +1050,10 @@ export default function SchedulerWorkspaceView(props: {
             className={iconBtn(focusMode)}
             onClick={() => {
               setFocusMode((v) => !v);
-              if (!focusMode) setPickerSlotId(null);
+              if (!focusMode) {
+                setPickerSlotId(null);
+                setHighlightedDayKey(null);
+              }
             }}
             title={focusMode ? "Exit focus mode" : "Focus mode"}
             aria-label={focusMode ? "Exit focus mode" : "Focus mode"}
@@ -1060,14 +1187,19 @@ export default function SchedulerWorkspaceView(props: {
                     outlets={state.outlets}
                     policy={policy}
                     slots={state.slots}
-                    onClose={() => setPickerSlotId(null)}
+                    onClose={() => {
+                      setPickerSlotId(null);
+                      setHighlightedDayKey(null);
+                    }}
                     onAssign={(workerId) => {
                       onManualAssign(slot.id, workerId);
                       setPickerSlotId(null);
+                      setHighlightedDayKey(null);
                     }}
                     onUnassign={() => {
                       onManualAssign(slot.id, null);
                       setPickerSlotId(null);
+                      setHighlightedDayKey(null);
                     }}
                   />
                 </div>
@@ -1127,6 +1259,9 @@ export default function SchedulerWorkspaceView(props: {
                 onRerun={onAutoAssign}
                 tenantId={tenantId}
                 tenantLocked={tenantLocked}
+                startDate={scheduleStartDate}
+                endDate={scheduleEndDate}
+                onDateRangeChange={handleDateRangeChange}
                 workerTypeOptions={workerTypeOptions}
                 zoneOptions={zoneOptions}
                 outletOptions={outletOptions}
@@ -1144,7 +1279,7 @@ export default function SchedulerWorkspaceView(props: {
         </div>
 
         <div className="hidden lg:flex h-full min-h-0 p-4 gap-4">
-          {showDesktopRails ? (
+          {showDesktopConfigRail ? (
             <section
               className="min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out"
               style={{ width: leftW }}
@@ -1169,6 +1304,9 @@ export default function SchedulerWorkspaceView(props: {
                     onRerun={onAutoAssign}
                     tenantId={tenantId}
                     tenantLocked={tenantLocked}
+                    startDate={scheduleStartDate}
+                    endDate={scheduleEndDate}
+                    onDateRangeChange={handleDateRangeChange}
                     workerTypeOptions={workerTypeOptions}
                     zoneOptions={zoneOptions}
                     outletOptions={outletOptions}
@@ -1190,7 +1328,6 @@ export default function SchedulerWorkspaceView(props: {
             <div className="p-3">
               <div className="flex items-center justify-between gap-3 mb-2">
                 <div className="text-sm font-semibold">Weekly Schedule</div>
-                <div className="text-xs text-slate-500 truncate">{weekLabel}</div>
               </div>
 
               <SchedulerWeeklyBoard
@@ -1203,58 +1340,62 @@ export default function SchedulerWorkspaceView(props: {
                 selectedZone={selectedZone}
                 selectedOutlet={selectedOutlet}
                 selectedStatus={selectedStatus}
+                highlightedDayKey={highlightedDayKey}
+                onOpenShiftFocus={handleOpenShiftFocus}
               />
             </div>
           </section>
 
-          {showDesktopRails ? (
-            <section
-              className="relative min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out"
-              style={{ width: rightW }}
-              aria-label="Open Shifts Panel"
+          <section
+            className={[
+              "relative min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out",
+              focusMode ? "opacity-0 pointer-events-none" : "opacity-100",
+            ].join(" ")}
+            style={{ width: rightW }}
+            aria-label="Open Shifts Panel"
+            aria-hidden={focusMode}
+          >
+            <div
+              className={[
+                "absolute inset-0 transition-opacity duration-200",
+                rightCollapsed && !focusMode ? "opacity-100" : "opacity-0 pointer-events-none",
+              ].join(" ")}
+              aria-hidden={!rightCollapsed || focusMode}
             >
-              <div
-                className={[
-                  "absolute inset-0 transition-opacity duration-200",
-                  rightCollapsed ? "opacity-100" : "opacity-0 pointer-events-none",
-                ].join(" ")}
-                aria-hidden={!rightCollapsed}
-              >
-                <div className="h-full flex items-center justify-center">
-                  <div className="text-[10px] tracking-widest text-slate-500 -rotate-90 select-none whitespace-nowrap">
-                    OPEN SHIFTS
-                  </div>
+              <div className="h-full flex items-center justify-center">
+                <div className="text-[10px] tracking-widest text-slate-500 -rotate-90 select-none whitespace-nowrap">
+                  OPEN SHIFTS
                 </div>
               </div>
+            </div>
 
-              <div
-                className={[
-                  "h-full min-h-0 overflow-hidden transition-opacity duration-200",
-                  rightCollapsed ? "opacity-0 pointer-events-none" : "opacity-100",
-                ].join(" ")}
-                aria-hidden={rightCollapsed}
-              >
-                <div className="h-full min-h-0 overflow-auto">
-                  <div className="p-3">
-                    <div className="text-sm font-semibold mb-2">Open Shifts</div>
+            <div
+              className={[
+                "h-full min-h-0 overflow-hidden transition-opacity duration-200",
+                rightCollapsed || focusMode ? "opacity-0 pointer-events-none" : "opacity-100",
+              ].join(" ")}
+              aria-hidden={rightCollapsed || focusMode}
+            >
+              <div className="h-full min-h-0 overflow-auto">
+                <div className="p-3">
+                  <div className="text-sm font-semibold mb-2">Open Shifts</div>
 
-                    <div
-                      id={openShiftsPanelTargetId}
-                      className="min-h-[120px]"
-                    />
+                  <div
+                    id={openShiftsPanelTargetId}
+                    className="min-h-[120px]"
+                  />
 
-                    {!showInsightsPanel ? (
-                      <div className="mt-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-2 text-[11px] text-slate-500">
-                        Weekly Insights is temporarily hidden in this step.
-                      </div>
-                    ) : null}
-                  </div>
+                  {!showInsightsPanel ? (
+                    <div className="mt-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-2 text-[11px] text-slate-500">
+                      Weekly Insights is temporarily hidden in this step.
+                    </div>
+                  ) : null}
                 </div>
               </div>
-            </section>
-          ) : null}
+            </div>
+          </section>
 
-          {showDesktopRails && showInsightsPanel ? (
+          {!focusMode && showInsightsPanel ? (
             <section
               className="min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out"
               style={{ width: "360px" }}
@@ -1286,7 +1427,10 @@ export default function SchedulerWorkspaceView(props: {
           open={drawerOpen}
           title={drawerTitle}
           subtitle={drawerSubtitle}
-          onClose={() => setPickerSlotId(null)}
+          onClose={() => {
+            setPickerSlotId(null);
+            setHighlightedDayKey(null);
+          }}
           actions={
             <button
               type="button"
@@ -1317,16 +1461,26 @@ export default function SchedulerWorkspaceView(props: {
                 outlets={state.outlets}
                 policy={policy}
                 slots={state.slots}
-                onClose={() => setPickerSlotId(null)}
+                onClose={() => {
+                  setPickerSlotId(null);
+                  setHighlightedDayKey(null);
+                }}
                 onAssign={(workerId) => {
                   onManualAssign(slot.id, workerId);
 
                   const next = nextUnassignedSlotId(state, slot.id);
-                  if (next) setPickerSlotId(next);
-                  else setPickerSlotId(null);
+                  if (next) {
+                    setPickerSlotId(next);
+                    const nextSlot = state.slots.find((s) => s.id === next) ?? null;
+                    setHighlightedDayKey(nextSlot ? getSlotDayKey(nextSlot) : null);
+                  } else {
+                    setPickerSlotId(null);
+                    setHighlightedDayKey(null);
+                  }
                 }}
                 onUnassign={() => {
                   onManualAssign(slot.id, null);
+                  setHighlightedDayKey(getSlotDayKey(slot));
                 }}
               />
             </div>
