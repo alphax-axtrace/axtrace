@@ -79,9 +79,17 @@
    2026-03-11
    - ✅ FIX: initial workspace state now resets all incoming slots to UNASSIGNED
    - ✅ FIX: default board starts empty and Open Shifts shows all slots until Auto Assign is clicked
+   - ✅ FIX: publish request now sends tenantId for MVP real-tenant flow
+   - ✅ ADD: safe tenant resolution from prop first, then URL query fallback
+   - ✅ FIX: preserve backend-restored ASSIGNED slots when workspace loads
+   - ✅ FIX: no longer force-reset incoming slots to UNASSIGNED on mount
+   - ✅ ADD: sync local workspace state when outputJson changes after rerun / reload
+   - ✅ FIX: Auto Assign now fills only UNASSIGNED slots
+   - ✅ KEEP: existing ASSIGNED slots are preserved during auto assignment
+   - ✅ FIX: manual assignments and published-restored assignments are no longer overwritten by Auto Assign
    ====================================================================== */
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Maximize2,
   Minimize2,
@@ -233,9 +241,6 @@ function buildAutoAssignSummary(args: {
 function buildInitialWorkspaceState(outputJson: SchedulerDemoOutputJson): SchedulerState {
   const normalizedSlots: JobSlot[] = outputJson.state.slots.map((slot) => ({
     ...slot,
-    status: "UNASSIGNED" as const,
-    assigned_worker_id: undefined,
-    assigned_worker_label: undefined,
     flags: Array.isArray(slot.flags) ? slot.flags : [],
   }));
 
@@ -243,6 +248,15 @@ function buildInitialWorkspaceState(outputJson: SchedulerDemoOutputJson): Schedu
     ...outputJson.state,
     slots: normalizedSlots,
   };
+}
+
+function resolveTenantIdFromUrl(): string {
+  if (typeof window === "undefined") {
+    return "";
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  return (params.get("tenant") || "").trim().toLowerCase();
 }
 
 /* =========================================================
@@ -318,12 +332,24 @@ function Drawer(props: {
 
 export default function SchedulerWorkspaceView(props: {
   outputJson: SchedulerDemoOutputJson;
+  tenantId?: string;
   onRerun?: () => void;
 }) {
-  const { outputJson, onRerun } = props;
+  const { outputJson, tenantId: tenantIdProp, onRerun } = props;
 
   const [tab, setTab] = useState<Tab>("board");
   const [state, setState] = useState<SchedulerState>(() => buildInitialWorkspaceState(outputJson));
+  useEffect(() => {
+    setState(buildInitialWorkspaceState(outputJson));
+    setPolicy(outputJson.policy);
+    setLastAutoSummary("");
+    setPublishMessage("");
+    setPublishError("");
+    setNotificationCandidates([]);
+    setSendMessage("");
+    setSendError("");
+    setPickerSlotId(null);
+  }, [outputJson]);
   const [policy, setPolicy] = useState<SchedulerPolicy>(outputJson.policy);
   const [lastAutoSummary, setLastAutoSummary] = useState<string>("");
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
@@ -337,6 +363,10 @@ export default function SchedulerWorkspaceView(props: {
   const [sendLoading, setSendLoading] = useState<boolean>(false);
   const [sendMessage, setSendMessage] = useState<string>("");
   const [sendError, setSendError] = useState<string>("");
+
+  const tenantId = useMemo(() => {
+    return (tenantIdProp?.trim().toLowerCase() || resolveTenantIdFromUrl() || "").trim();
+  }, [tenantIdProp]);
 
   const slot = useMemo(() => {
     if (!pickerSlotId) return null;
@@ -450,12 +480,9 @@ export default function SchedulerWorkspaceView(props: {
       0
     );
 
-    const resetSlots: JobSlot[] = state.slots.map((slot) => ({
+    const inputSlots: JobSlot[] = state.slots.map((slot) => ({
       ...slot,
-      assigned_worker_id: undefined,
-      assigned_worker_label: undefined,
-      status: "UNASSIGNED" as const,
-      flags: [],
+      flags: Array.isArray(slot.flags) ? slot.flags : [],
     }));
 
     const res = assignSchedulerV1({
@@ -463,7 +490,7 @@ export default function SchedulerWorkspaceView(props: {
       weekStart: state.week.week_start,
       outlets: state.outlets,
       workers: state.workers,
-      slots: resetSlots,
+      slots: inputSlots,
       policy,
     });
 
@@ -502,6 +529,10 @@ export default function SchedulerWorkspaceView(props: {
       setPublishError("");
       setPublishMessage("");
 
+      if (!tenantId) {
+        throw new Error("Tenant ID is required for publish.");
+      }
+
       const payload: SchedulerDemoOutputJson = {
         kind: outputJson.kind,
         state,
@@ -525,6 +556,7 @@ export default function SchedulerWorkspaceView(props: {
         },
         body: JSON.stringify({
           appKey: "scheduler",
+          tenantId,
           outputJson: payload,
         }),
       });
@@ -884,8 +916,8 @@ export default function SchedulerWorkspaceView(props: {
                 state={state}
                 policy={policy}
                 setPolicy={setPolicy}
-                onLoadDemo={() => {}}
-                onGenerateSlots={() => {}}
+                onLoadDemo={() => { }}
+                onGenerateSlots={() => { }}
                 onAutoAssign={onAutoAssign}
                 onManualAssign={(slotId: string) => setPickerSlotId(slotId)}
               />
@@ -959,8 +991,8 @@ export default function SchedulerWorkspaceView(props: {
                 cutoffLabel="Wed 23:59"
                 policy={policy}
                 setPolicy={setPolicy}
-                onLoadDemo={() => {}}
-                onGenerateSlots={() => {}}
+                onLoadDemo={() => { }}
+                onGenerateSlots={() => { }}
                 onAutoAssign={onAutoAssign}
                 onRerun={onAutoAssign}
               />
@@ -990,8 +1022,8 @@ export default function SchedulerWorkspaceView(props: {
                       cutoffLabel="Wed 23:59"
                       policy={policy}
                       setPolicy={setPolicy}
-                      onLoadDemo={() => {}}
-                      onGenerateSlots={() => {}}
+                      onLoadDemo={() => { }}
+                      onGenerateSlots={() => { }}
                       onAutoAssign={onAutoAssign}
                       onRerun={onAutoAssign}
                     />

@@ -5,9 +5,10 @@
    ----------------------------------------------------------------------
    Generate scheduler job slots from outlet + requirement inputs.
 
-   This engine now supports:
-   - demo requirements using weekStart + dow
-   - real requirements using explicit date when provided
+   This engine supports:
+   - demo requirements using weekStart + dow fallback date generation
+   - real requirements using explicit requirement.date when provided
+   - stable multi-slot generation based on required_headcount
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -16,13 +17,23 @@
    - ✅ KEEP: existing demo slot generation behavior
    - ✅ ADD: explicit requirement.date support for real scheduler master data
    - ✅ KEEP: additive MVP-safe slot generation path
+
+   2026-03-11
+   - ✅ UPDATE: clarify weekStart semantics as Monday anchor / fallback base date
+   - ✅ KEEP: explicit requirement.date as highest-priority source of slot date
+   - ✅ KEEP: stable slot id generation for weekly scheduler compatibility
    ====================================================================== */
 
 import type { ContractRequirement, JobSlot, Outlet } from "../types";
 import { dateAddDays, stableHash } from "./utils";
 
 function toDowNumber(value: unknown): number | null {
-  if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6) {
+  if (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 6
+  ) {
     return value;
   }
 
@@ -63,14 +74,13 @@ function pickRequirementDate(args: {
 }
 
 export function generateJobSlots(args: {
-  weekStart: string; // YYYY-MM-DD (Mon) for demo; real flow may also pass exact schedule date
+  weekStart: string; // YYYY-MM-DD Monday anchor / fallback base date
   outlets: Outlet[];
   requirements: ContractRequirement[];
 }): JobSlot[] {
   const { weekStart, outlets, requirements } = args;
 
   const outletMap = new Map(outlets.map((o) => [o.id, o]));
-
   const slots: JobSlot[] = [];
 
   for (const r of requirements) {

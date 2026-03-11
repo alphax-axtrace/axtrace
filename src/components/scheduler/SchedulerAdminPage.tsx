@@ -21,7 +21,7 @@
    2026-03-09
    - ✅ ADD: tenant selector for Scheduler Admin MVP
    - ✅ ADD: schedule date selector for Scheduler Admin MVP
-   - ✅ ADD: workspace-style Scheduler Admin header
+   - ✅ ADD: workspace-style admin header
    - ✅ ADD: top-right action buttons
        • Generate Schedule
        • View Results / Master Data toggle
@@ -50,6 +50,8 @@
    2026-03-10
    - ✅ ADD: Worker Phone column in results table for WhatsApp notification readiness
 
+   2026-03-11
+   - ✅ FIX: pass selected tenantId into SchedulerWorkspaceView for publish flow
    ====================================================================== */
 
 import { useEffect, useState } from "react";
@@ -332,7 +334,10 @@ export default function SchedulerAdminPage() {
         </div>
 
         <div className="flex-1 min-h-0">
-          <SchedulerWorkspaceView outputJson={workspaceOutput} />
+          <SchedulerWorkspaceView
+            outputJson={workspaceOutput}
+            tenantId={tenantId}
+          />
         </div>
       </div>
     );

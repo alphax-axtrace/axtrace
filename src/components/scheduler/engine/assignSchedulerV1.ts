@@ -17,6 +17,12 @@
    - ✅ UPDATE: zone distance scoring now supports free-form real location strings
    - ✅ ADD: prevent same worker from being assigned to overlapping slots in the same time window
    - ✅ KEEP: existing deterministic assignment flow and insights structure
+
+   2026-03-11
+   - ✅ FIX: preserve preassigned / manually assigned / published-restored slots during auto assign
+   - ✅ FIX: auto assign now fills UNASSIGNED slots only
+   - ✅ ADD: locked assigned slots now contribute to overlap checks and assignedHoursByWorker baseline
+   - ✅ KEEP: deterministic assignment ordering for open slots
    ====================================================================== */
 
 import type {
@@ -89,6 +95,10 @@ function dayOfWeekSortValue(value: DayOfWeek): number {
   return mapping[s] ?? 99;
 }
 
+function isLockedAssignedSlot(slot: JobSlot): boolean {
+  return slot.status === "ASSIGNED" && !!slot.assigned_worker_id;
+}
+
 function hasOverlappingAssignedSlot(args: {
   slots: JobSlot[];
   candidateWorkerId: string;
@@ -103,6 +113,42 @@ function hasOverlappingAssignedSlot(args: {
 
     return overlaps(existing.start, existing.end, targetSlot.start, targetSlot.end);
   });
+}
+
+function sortSlots(a: JobSlot, b: JobSlot): number {
+  const aDate = String(a.date ?? "");
+  const bDate = String(b.date ?? "");
+  if (aDate !== bDate) {
+    return aDate.localeCompare(bDate);
+  }
+
+  if (a.outlet_id !== b.outlet_id) {
+    return a.outlet_id.localeCompare(b.outlet_id);
+  }
+
+  const aDow = dayOfWeekSortValue(a.dow);
+  const bDow = dayOfWeekSortValue(b.dow);
+  if (aDow !== bDow) return aDow - bDow;
+
+  if (a.shift !== b.shift) return a.shift.localeCompare(b.shift);
+
+  if (a.start !== b.start) return a.start.localeCompare(b.start);
+
+  return a.id.localeCompare(b.id);
+}
+
+function calculateAssignedHoursForLockedSlots(slots: JobSlot[]): Record<string, number> {
+  const result: Record<string, number> = {};
+
+  for (const slot of slots) {
+    if (!isLockedAssignedSlot(slot)) continue;
+    if (!slot.assigned_worker_id) continue;
+
+    const hours = durationHours(slot.start, slot.end);
+    result[slot.assigned_worker_id] = (result[slot.assigned_worker_id] ?? 0) + hours;
+  }
+
+  return result;
 }
 
 /* =========================================================
@@ -224,26 +270,39 @@ export function assignSchedulerV1(args: {
   );
 
   const assignedHoursByWorker: Record<string, number> = {};
+  for (const w of workers) {
+    assignedHoursByWorker[w.id] = 0;
+  }
 
-  for (const w of workers) assignedHoursByWorker[w.id] = 0;
+  /* ---------- preserve locked assigned slots ---------- */
 
-  /* ---------- slot ordering ---------- */
+  const lockedAssignedSlots: JobSlot[] = slots
+    .filter((slot) => isLockedAssignedSlot(slot))
+    .map((slot) => ({
+      ...slot,
+      flags: Array.isArray(slot.flags) ? slot.flags : [],
+    }))
+    .sort(sortSlots);
 
-  const orderedSlots = [...slots].sort((a, b) => {
-    if (a.outlet_id !== b.outlet_id) {
-      return a.outlet_id.localeCompare(b.outlet_id);
-    }
+  const lockedAssignedHours = calculateAssignedHoursForLockedSlots(lockedAssignedSlots);
+  for (const [workerId, hours] of Object.entries(lockedAssignedHours)) {
+    assignedHoursByWorker[workerId] = (assignedHoursByWorker[workerId] ?? 0) + hours;
+  }
 
-    const aDow = dayOfWeekSortValue(a.dow);
-    const bDow = dayOfWeekSortValue(b.dow);
-    if (aDow !== bDow) return aDow - bDow;
+  /* ---------- open slot ordering ---------- */
 
-    if (a.shift !== b.shift) return a.shift.localeCompare(b.shift);
+  const openSlots = slots
+    .filter((slot) => !isLockedAssignedSlot(slot))
+    .map((slot) => ({
+      ...slot,
+      status: "UNASSIGNED" as const,
+      assigned_worker_id: undefined,
+      assigned_worker_label: undefined,
+      flags: [],
+    }))
+    .sort(sortSlots);
 
-    return a.start.localeCompare(b.start);
-  });
-
-  const updated: JobSlot[] = orderedSlots.map((s) => ({
+  const updatedOpenSlots: JobSlot[] = openSlots.map((s) => ({
     ...s,
     flags: [],
   }));
@@ -256,11 +315,14 @@ export function assignSchedulerV1(args: {
 
   /* =========================================================
      SLOT ASSIGNMENT LOOP
+     - only UNASSIGNED slots enter loop
+     - locked assigned slots remain untouched
   ========================================================= */
 
-  for (const slot of updated) {
-    const outlet = outletMap.get(slot.outlet_id);
+  const occupancySlots: JobSlot[] = [...lockedAssignedSlots, ...updatedOpenSlots];
 
+  for (const slot of updatedOpenSlots) {
+    const outlet = outletMap.get(slot.outlet_id);
     if (!outlet) continue;
 
     const candidates = workers.map((w) => {
@@ -275,7 +337,7 @@ export function assignSchedulerV1(args: {
       });
 
       const alreadyBusyInOverlappingSlot = hasOverlappingAssignedSlot({
-        slots: updated,
+        slots: occupancySlots,
         candidateWorkerId: w.id,
         targetSlot: slot,
       });
@@ -336,7 +398,6 @@ export function assignSchedulerV1(args: {
     }
 
     const chosen = eligible[0].w;
-
     const shiftHours = durationHours(slot.start, slot.end);
 
     slot.assigned_worker_id = chosen.id;
@@ -356,12 +417,18 @@ export function assignSchedulerV1(args: {
   }
 
   /* =========================================================
+     MERGED FINAL SLOTS
+  ========================================================= */
+
+  const finalSlots: JobSlot[] = [...lockedAssignedSlots, ...updatedOpenSlots].sort(sortSlots);
+
+  /* =========================================================
      GAP ANALYSIS
   ========================================================= */
 
   const gapsMap = new Map<string, number>();
 
-  for (const s of updated) {
+  for (const s of finalSlots) {
     if (s.status === "UNASSIGNED") {
       const k = `${s.outlet_id}|${String(s.dow)}|${s.shift}|${s.start}-${s.end}`;
       gapsMap.set(k, (gapsMap.get(k) ?? 0) + 1);
@@ -443,7 +510,7 @@ export function assignSchedulerV1(args: {
 
   const confidence = Math.max(
     0.55,
-    Math.min(0.92, 1 - totalGaps / Math.max(1, updated.length))
+    Math.min(0.92, 1 - totalGaps / Math.max(1, finalSlots.length))
   );
 
   /* =========================================================
@@ -490,7 +557,7 @@ export function assignSchedulerV1(args: {
   };
 
   return {
-    slots: updated,
+    slots: finalSlots,
     insights,
     assignedHoursByWorker,
   };
