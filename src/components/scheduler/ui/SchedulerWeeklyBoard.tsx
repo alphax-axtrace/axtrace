@@ -47,6 +47,22 @@
    - ✅ UPDATE: assigned cards are more compact for planner-friendly density
    - ✅ ADD: weekday header now shows small date label under Mon/Tue/etc
    - ✅ ADD: lightweight day distribution summary to help verify weekly slot data
+   - ✅ ADD: weekly board header now shows full week range label on the right
+   - ✅ UPDATE: remove MVP / Step debug wording for more product-like UI
+   - ✅ UPDATE: simplify drag guidance copy for end-user readability
+
+   2026-03-11
+   - ✅ REMOVE: center board-local filter bar UI
+   - ✅ REMOVE: board-owned filter state for Worker Type, Zone, Outlet, and Status
+   - ✅ ADD: receive filter values from parent workspace via props
+   - ✅ KEEP: existing filtering behavior for workers, assigned slots, unassigned slots, and Open Shifts
+   - ✅ KEEP: drag/drop, WorkerPicker, and portal-based Open Shifts rendering unchanged
+
+   2026-03-11
+   - ✅ FIX: Zone filter no longer hides worker rows
+   - ✅ UPDATE: Zone now filters schedule slots only (assigned + unassigned)
+   - ✅ KEEP: Worker Type remains worker-row filter
+   - ✅ KEEP: Outlet and Status behavior unchanged
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -109,11 +125,6 @@ function getString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function getStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((v): v is string => typeof v === "string");
-}
-
 function getSlotStatus(slot: JobSlot): string {
   const raw = (slot as unknown as Record<string, unknown>)["status"];
   return String(raw ?? "").toUpperCase();
@@ -159,15 +170,6 @@ function getWorkerLabel(worker: SchedulerState["workers"][number]): string {
 function getWorkerType(worker: SchedulerState["workers"][number]): string {
   const record = worker as unknown as Record<string, unknown>;
   return getString(record["worker_type"]) || getString(record["type"]) || "";
-}
-
-function getWorkerZones(worker: SchedulerState["workers"][number]): string[] {
-  const record = worker as unknown as Record<string, unknown>;
-  const preferredLocations =
-    getStringArray(record["preferred_locations"]) ||
-    getStringArray(record["zones"]) ||
-    getStringArray(record["zone"]);
-  return preferredLocations;
 }
 
 function getOutletZoneBySlot(
@@ -281,6 +283,15 @@ function formatShortDateUtc(date: Date): string {
   }).format(date);
 }
 
+function formatFullDateUtc(date: Date): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
 function DraggableAssignmentCard(props: {
   slot: JobSlot;
   onEdit: (slotId: string) => void;
@@ -302,8 +313,8 @@ function DraggableAssignmentCard(props: {
 
   const style = transform
     ? {
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-      }
+      transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+    }
     : undefined;
 
   return (
@@ -316,7 +327,7 @@ function DraggableAssignmentCard(props: {
         "px-2.5 py-1.5 hover:shadow-sm transition-shadow cursor-grab active:cursor-grabbing",
         isDragging ? "opacity-60 shadow-lg" : "",
       ].join(" ")}
-      title="Drag to move/swap within the same day"
+      title="Drag to move or swap within the same day"
       {...attributes}
       {...listeners}
     >
@@ -343,7 +354,7 @@ function DraggableAssignmentCard(props: {
             e.stopPropagation();
             onEdit(slot.id);
           }}
-          title="Edit with Worker Picker"
+          title="Edit assignment"
         >
           Edit
         </button>
@@ -484,7 +495,7 @@ function OpenShiftsPanelContent(props: {
 
       {!showOpenShifts ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
-          Open Shifts is hidden by the current status filter.
+          Open shifts are hidden by the current status filter.
         </div>
       ) : !unassignedSlots.length ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
@@ -523,6 +534,10 @@ export default function SchedulerWeeklyBoard(props: {
     targetDayKey: string
   ) => void;
   openShiftsPortalTargetId?: string;
+  selectedWorkerType: string;
+  selectedZone: string;
+  selectedOutlet: string;
+  selectedStatus: FilterStatus;
 }) {
   const {
     state,
@@ -530,17 +545,16 @@ export default function SchedulerWeeklyBoard(props: {
     onManualAssign,
     onBoardMoveOrSwap,
     openShiftsPortalTargetId,
+    selectedWorkerType,
+    selectedZone,
+    selectedOutlet,
+    selectedStatus,
   } = props;
 
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
   const [activeDragDayKey, setActiveDragDayKey] = useState<string | null>(null);
   const [activeDragType, setActiveDragType] = useState<BoardDragData["type"] | null>(null);
   const [openShiftsPortalNode, setOpenShiftsPortalNode] = useState<Element | null>(null);
-
-  const [selectedWorkerType, setSelectedWorkerType] = useState<string>("all");
-  const [selectedZone, setSelectedZone] = useState<string>("all");
-  const [selectedOutlet, setSelectedOutlet] = useState<string>("all");
-  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("all");
 
   useEffect(() => {
     if (!openShiftsPortalTargetId) {
@@ -574,52 +588,18 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [state.week]);
 
-  const workerTypeOptions = useMemo(() => {
-    const values = Array.from(
-      new Set(
-        state.workers
-          .map((worker) => getWorkerType(worker))
-          .filter((value) => value.trim().length > 0)
-      )
+  const weekRangeLabel = useMemo(() => {
+    const weekStartRaw = getString(
+      (state.week as unknown as Record<string, unknown>)["week_start"]
     );
-    values.sort((a, b) => a.localeCompare(b));
-    return values;
-  }, [state.workers]);
 
-  const zoneOptions = useMemo(() => {
-    const zoneSet = new Set<string>();
+    const start = parseIsoDateAsUtc(weekStartRaw);
+    if (!start) return "";
 
-    for (const worker of state.workers) {
-      for (const zone of getWorkerZones(worker)) {
-        if (zone.trim()) zoneSet.add(zone);
-      }
-    }
+    const end = addDaysUtc(start, 6);
 
-    for (const slot of state.slots) {
-      const zone = getOutletZoneBySlot(slot, state.outlets);
-      if (zone.trim()) zoneSet.add(zone);
-    }
-
-    return Array.from(zoneSet).sort((a, b) => a.localeCompare(b));
-  }, [state.outlets, state.slots, state.workers]);
-
-  const outletOptions = useMemo(() => {
-    const values = Array.from(
-      new Set(
-        state.slots
-          .map((slot) => getOutletLabel(slot))
-          .filter((value) => value.trim().length > 0)
-      )
-    );
-    values.sort((a, b) => a.localeCompare(b));
-    return values;
-  }, [state.slots]);
-
-  const statusOptions: Array<{ value: FilterStatus; label: string }> = [
-    { value: "all", label: "All" },
-    { value: "assigned", label: "Assigned" },
-    { value: "open", label: "Open" },
-  ];
+    return `${formatFullDateUtc(start)} → ${formatFullDateUtc(end)}`;
+  }, [state.week]);
 
   const baseAssignedSlots = useMemo(
     () => state.slots.filter((slot) => isAssignedSlot(slot)),
@@ -640,16 +620,9 @@ export default function SchedulerWeeklyBoard(props: {
         return false;
       }
 
-      if (selectedZone !== "all") {
-        const zones = getWorkerZones(worker);
-        if (!zones.includes(selectedZone)) {
-          return false;
-        }
-      }
-
       return true;
     });
-  }, [selectedWorkerType, selectedZone, state.workers]);
+  }, [selectedWorkerType, state.workers]);
 
   const assignedSlots = useMemo(() => {
     return baseAssignedSlots.filter((slot) => {
@@ -700,7 +673,7 @@ export default function SchedulerWeeklyBoard(props: {
       map.set(worker.id, 0);
     }
 
-    for (const slot of assignedSlots) {
+    for (const slot of baseAssignedSlots) {
       const workerId = getWorkerId(slot);
       if (!workerId) continue;
 
@@ -709,7 +682,7 @@ export default function SchedulerWeeklyBoard(props: {
     }
 
     return map;
-  }, [assignedSlots, visibleWorkers]);
+  }, [baseAssignedSlots, visibleWorkers]);
 
   const dayLabelMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -718,20 +691,6 @@ export default function SchedulerWeeklyBoard(props: {
     }
     return map;
   }, [days]);
-
-  const daySlotCountMap = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const day of days) {
-      map.set(day.key, 0);
-    }
-
-    for (const slot of state.slots) {
-      const key = String(slot.dow);
-      map.set(key, (map.get(key) ?? 0) + 1);
-    }
-
-    return map;
-  }, [days, state.slots]);
 
   const pickerSlot = useMemo(() => {
     if (!pickerSlotId) return null;
@@ -779,7 +738,7 @@ export default function SchedulerWeeklyBoard(props: {
 
     if (activeData.type === "unassigned-slot" && overData.type === "board-cell") {
       if (activeData.dayKey !== overData.targetDayKey) return;
-      onManualAssign(activeData.slotId, overData.targetWorkerId);
+      onManualAssign(activeData.slotId, overData.targetWorkerId ?? null);
       return;
     }
 
@@ -808,101 +767,23 @@ export default function SchedulerWeeklyBoard(props: {
       <div className="space-y-3 relative">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/20 px-3 py-2 flex items-center justify-between gap-3">
           <div className="text-xs text-slate-500">
-            MVP Weekly Board • Rows: {visibleWorkers.length} workers • Columns: {days.length} days
+            {visibleWorkers.length} workers • {days.length} days
           </div>
-          <div className="text-xs text-slate-500">
-            Assigned Slots: {totalAssigned} • Open Shifts: {unassignedSlots.length}
-          </div>
-        </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/10 px-3 py-2 text-xs text-slate-500">
-          Visible raw slot count by day:
-          {" "}
-          {days.map((day, index) => (
-            <span key={day.key}>
-              {index > 0 ? " • " : ""}
-              {day.label} {daySlotCountMap.get(day.key) ?? 0}
+          <div className="flex items-center gap-4 text-xs text-slate-500">
+            {weekRangeLabel && (
+              <span className="font-medium text-slate-600 dark:text-slate-300">
+                {weekRangeLabel}
+              </span>
+            )}
+            <span>
+              Assigned Slots: {totalAssigned} • Open Shifts: {unassignedSlots.length}
             </span>
-          ))}
-        </div>
-
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/40 p-3">
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Worker Type
-              </label>
-              <select
-                value={selectedWorkerType}
-                onChange={(e) => setSelectedWorkerType(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-              >
-                <option value="all">All</option>
-                {workerTypeOptions.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Zone
-              </label>
-              <select
-                value={selectedZone}
-                onChange={(e) => setSelectedZone(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-              >
-                <option value="all">All</option>
-                {zoneOptions.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Outlet
-              </label>
-              <select
-                value={selectedOutlet}
-                onChange={(e) => setSelectedOutlet(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-              >
-                <option value="all">All</option>
-                {outletOptions.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Status
-              </label>
-              <select
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value as FilterStatus)}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-              >
-                {statusOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/10 px-3 py-2 text-xs text-slate-500">
-          Drag rule: only same-day move / swap is enabled in MVP. Cross-day drag is disabled.
+          Drag and drop shifts within the same day.
         </div>
 
         {!openShiftsPortalTargetId && (
@@ -983,10 +864,6 @@ export default function SchedulerWeeklyBoard(props: {
           </div>
         ) : null}
 
-        <div className="text-xs text-slate-500">
-          Current Step 5 behavior: local filter bar supports worker type, zone, outlet, and status filtering.
-        </div>
-
         {pickerSlot ? (
           <div className="absolute inset-0 z-30 bg-black/30 flex items-center justify-center p-4">
             <div className="w-full max-w-[760px]">
@@ -998,7 +875,7 @@ export default function SchedulerWeeklyBoard(props: {
                 slots={state.slots}
                 onClose={() => setPickerSlotId(null)}
                 onAssign={(workerId) => {
-                  onManualAssign(pickerSlot.id, workerId);
+                  onManualAssign(pickerSlot.id, workerId ?? null);
                   setPickerSlotId(null);
                 }}
                 onUnassign={() => {

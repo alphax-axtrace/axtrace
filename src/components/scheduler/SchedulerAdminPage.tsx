@@ -52,11 +52,37 @@
 
    2026-03-11
    - ✅ FIX: pass selected tenantId into SchedulerWorkspaceView for publish flow
+   - ✅ ADD: resolve tenant from URL query when present
+   - ✅ ADD: lock tenant selection UI when tenant is supplied in URL context
+   - ✅ KEEP: all master/run/results requests bound to selected tenantId state
+   - ✅ ADD: schedule date range state (start/end) for admin config
+   - ✅ ADD: default range now resolves to current week (Mon-Sun)
+   - ✅ UPDATE: admin and workspace context labels now display date range
+   - ✅ KEEP: current run/results API compatibility by sending start date as schedule_date
+   - ✅ REPLACE: native inline date inputs with Sling-style date range dropdown component
+   - ✅ REPLACE: View Results now sends true date range to /api/scheduler/results
+
+   2026-03-11
+   - ✅ UPDATE: admin page now defaults to Results Table on initial load
+   - ✅ ADD: shared loadResults helper for initial load, tenant/date change, and manual toggle
+   - ✅ ADD: master detail drill-down state for Workers / Outlets / Requirements / Availability
+   - ✅ ADD: clickable Master Data Summary cards to open single-section detail view
+   - ✅ ADD: Back to Master Data Details action from single-section master detail mode
+   - ✅ HIDE: Send Notifications button via local feature flag
+   - ✅ KEEP: existing workspace generation flow unchanged
+
+   2026-03-11
+   - ✅ FIX: keep Schedule Config card title correct after summary UX update
+   - ✅ UPDATE: move "Select a card to view details" hint into Master Data Summary card
+   - ✅ UPDATE: remove explicit "View →" labels for cleaner enterprise admin UI
+   - ✅ UPDATE: unify summary card hover styling with subtle blue clickable affordance
+   - ✅ UPDATE: pin back action to right side of detail header
    ====================================================================== */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import SchedulerAdminSummary from "./ui/SchedulerAdminSummary";
 import SchedulerWorkspaceView from "./SchedulerWorkspaceView";
+import SchedulerDateRangePicker from "./ui/SchedulerDateRangePicker";
 import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
 
 const TENANT_OPTIONS = [
@@ -64,6 +90,15 @@ const TENANT_OPTIONS = [
   { value: "demo", label: "Demo" },
   { value: "alphaxtec", label: "AlphaXtec" },
 ] as const;
+
+const SHOW_SEND_NOTIFICATIONS_BUTTON = false;
+
+type MasterDetailView =
+  | "all"
+  | "workers"
+  | "outlets"
+  | "requirements"
+  | "availability";
 
 type SchedulerApiResponse = {
   ok: boolean;
@@ -93,6 +128,8 @@ type SchedulerResultsApiResponse = {
   output_json?: SchedulerDemoOutputJson;
   schedule_rows?: SchedulerResultsRow[];
   reason?: string;
+  start_date?: string;
+  end_date?: string;
 };
 
 type SchedulerMasterRestaurant = {
@@ -140,22 +177,124 @@ type SchedulerMasterApiResponse = {
   reason?: string;
 };
 
-function getTodayIsoDate(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
+function toIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
 
+function getStartOfWeekIsoDate(input?: Date): string {
+  const date = input ? new Date(input) : new Date();
+  const day = date.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const start = new Date(date);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() + diffToMonday);
+  return toIsoDate(start);
+}
+
+function getEndOfWeekIsoDate(input?: Date): string {
+  const date = input ? new Date(input) : new Date();
+  const day = date.getDay();
+  const diffToSunday = day === 0 ? 0 : 7 - day;
+  const end = new Date(date);
+  end.setHours(0, 0, 0, 0);
+  end.setDate(end.getDate() + diffToSunday);
+  return toIsoDate(end);
+}
+
+function normalizeDateRange(start: string, end: string): { start: string; end: string } {
+  if (!start && !end) {
+    return {
+      start: getStartOfWeekIsoDate(),
+      end: getEndOfWeekIsoDate(),
+    };
+  }
+
+  if (!start) {
+    return { start: end, end };
+  }
+
+  if (!end) {
+    return { start, end: start };
+  }
+
+  return start <= end ? { start, end } : { start: end, end: start };
+}
+
+function formatDateRangeLabel(start: string, end: string): string {
+  if (!start && !end) return "Not selected";
+  if (!start) return end;
+  if (!end) return start;
+  if (start === end) return start;
+  return `${start} → ${end}`;
+}
+
+function resolveTenantIdFromUrl(): string {
+  if (typeof window === "undefined") {
+    return "";
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  return (params.get("tenant") || "").trim().toLowerCase();
+}
+
+function getTenantLabel(value: string): string {
+  const matched = TENANT_OPTIONS.find((opt) => opt.value === value);
+  if (matched) return matched.label;
+
+  if (!value.trim()) return "Not bound";
+
+  return value
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function getMasterPanelTitle(detailView: MasterDetailView): string {
+  switch (detailView) {
+    case "workers":
+      return "Workers";
+    case "outlets":
+      return "Outlets";
+    case "requirements":
+      return "Contract Requirements";
+    case "availability":
+      return "Availability";
+    case "all":
+    default:
+      return "Master Data Details";
+  }
+}
+
+function summaryCardClass(isActive: boolean): string {
+  return [
+    "w-full rounded-xl border p-3 text-left cursor-pointer transition-all",
+    isActive
+      ? "border-blue-300 bg-blue-50 shadow-sm"
+      : "border-slate-200 dark:border-slate-800 hover:bg-blue-50 hover:border-blue-300 dark:hover:bg-slate-900/30",
+  ].join(" ");
+}
+
 export default function SchedulerAdminPage() {
+  const urlTenantId = useMemo(() => resolveTenantIdFromUrl(), []);
+  const tenantLocked = Boolean(urlTenantId);
+
+  const initialWeekStart = useMemo(() => getStartOfWeekIsoDate(), []);
+  const initialWeekEnd = useMemo(() => getEndOfWeekIsoDate(), []);
+
   const [view, setView] = useState<"admin" | "workspace">("admin");
   const [rightPanelMode, setRightPanelMode] = useState<"master" | "results">(
-    "master"
+    "results"
   );
+  const [masterDetailView, setMasterDetailView] =
+    useState<MasterDetailView>("all");
 
-  const [tenantId, setTenantId] = useState<string>("infinix");
-  const [scheduleDate, setScheduleDate] = useState<string>(getTodayIsoDate());
+  const [tenantId, setTenantId] = useState<string>(urlTenantId || "infinix");
+  const [scheduleStartDate, setScheduleStartDate] = useState<string>(initialWeekStart);
+  const [scheduleEndDate, setScheduleEndDate] = useState<string>(initialWeekEnd);
 
   const [runLoading, setRunLoading] = useState<boolean>(false);
   const [resultsLoading, setResultsLoading] = useState<boolean>(false);
@@ -181,6 +320,19 @@ export default function SchedulerAdminPage() {
   const [masterShiftRequirements, setMasterShiftRequirements] = useState<
     SchedulerMasterShiftRequirement[]
   >([]);
+
+  useEffect(() => {
+    if (!urlTenantId) return;
+    setTenantId(urlTenantId);
+  }, [urlTenantId]);
+
+  const normalizedDateRange = useMemo(() => {
+    return normalizeDateRange(scheduleStartDate, scheduleEndDate);
+  }, [scheduleStartDate, scheduleEndDate]);
+
+  const dateRangeLabel = useMemo(() => {
+    return formatDateRangeLabel(normalizedDateRange.start, normalizedDateRange.end);
+  }, [normalizedDateRange]);
 
   useEffect(() => {
     let cancelled = false;
@@ -238,6 +390,49 @@ export default function SchedulerAdminPage() {
     };
   }, [tenantId]);
 
+  async function loadResults() {
+    try {
+      setResultsLoading(true);
+      setRunError("");
+      setResultsSource("");
+
+      const query = new URLSearchParams({
+        tenant_id: tenantId,
+        start_date: normalizedDateRange.start,
+        end_date: normalizedDateRange.end,
+      });
+
+      const resp = await fetch(`/api/scheduler/results?${query.toString()}`, {
+        method: "GET",
+        cache: "no-store",
+      });
+
+      const json = (await resp.json()) as SchedulerResultsApiResponse;
+
+      if (!resp.ok || !json.ok) {
+        throw new Error(json.reason || "Failed to load scheduler results.");
+      }
+
+      setResultsRows(Array.isArray(json.schedule_rows) ? json.schedule_rows : []);
+      setResultsSource(json.source || "");
+      setRightPanelMode("results");
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to load scheduler results.";
+      setRunError(message);
+      setResultsRows([]);
+      setResultsSource("");
+    } finally {
+      setResultsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (view !== "admin") return;
+    if (rightPanelMode !== "results") return;
+    void loadResults();
+  }, [tenantId, normalizedDateRange.start, normalizedDateRange.end, view, rightPanelMode]);
+
   async function onGenerateSchedule() {
     try {
       setRunLoading(true);
@@ -251,7 +446,7 @@ export default function SchedulerAdminPage() {
         },
         body: JSON.stringify({
           tenant_id: tenantId,
-          schedule_date: scheduleDate,
+          schedule_date: normalizedDateRange.start,
         }),
       });
 
@@ -276,41 +471,16 @@ export default function SchedulerAdminPage() {
   async function onToggleResults() {
     if (rightPanelMode === "results") {
       setRightPanelMode("master");
+      setMasterDetailView("all");
       return;
     }
 
-    try {
-      setResultsLoading(true);
-      setRunError("");
-      setResultsSource("");
+    await loadResults();
+  }
 
-      const query = new URLSearchParams({
-        tenant_id: tenantId,
-        schedule_date: scheduleDate,
-      });
-
-      const resp = await fetch(`/api/scheduler/results?${query.toString()}`, {
-        method: "GET",
-        cache: "no-store",
-      });
-
-      const json = (await resp.json()) as SchedulerResultsApiResponse;
-
-      if (!resp.ok || !json.ok) {
-        throw new Error(json.reason || "Failed to load scheduler results.");
-      }
-
-      setResultsRows(Array.isArray(json.schedule_rows) ? json.schedule_rows : []);
-      setResultsSource(json.source || "");
-      setRightPanelMode("results");
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Failed to load scheduler results.";
-      setRunError(message);
-      setResultsRows([]);
-    } finally {
-      setResultsLoading(false);
-    }
+  function openMasterDetail(detailView: Exclude<MasterDetailView, "all">) {
+    setRightPanelMode("master");
+    setMasterDetailView(detailView);
   }
 
   if (view === "workspace" && workspaceOutput) {
@@ -320,7 +490,7 @@ export default function SchedulerAdminPage() {
           <div className="min-w-0">
             <div className="text-sm font-semibold">Scheduler Workspace</div>
             <div className="text-xs text-slate-500 mt-1">
-              Tenant: {tenantId} • Schedule Date: {scheduleDate}
+              Tenant: {tenantId} • Date Range: {dateRangeLabel}
               {runSource ? ` • Source: ${runSource}` : ""}
             </div>
           </div>
@@ -349,7 +519,7 @@ export default function SchedulerAdminPage() {
         <div className="min-w-0">
           <div className="text-sm font-semibold">Scheduler Admin</div>
           <div className="text-xs text-slate-500 mt-1">
-            Review master data and generate schedule for the selected tenant and date.
+            Review master data and generate schedule for the selected tenant and date range.
           </div>
         </div>
 
@@ -363,16 +533,18 @@ export default function SchedulerAdminPage() {
               ? "Loading Results..."
               : rightPanelMode === "results"
                 ? "Master Data"
-                : "View Results"}
+                : "Results"}
           </button>
 
-          <button
-            className="rounded-lg px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800 opacity-50 cursor-not-allowed"
-            disabled
-            title="MVP next step"
-          >
-            Send Notifications
-          </button>
+          {SHOW_SEND_NOTIFICATIONS_BUTTON ? (
+            <button
+              className="rounded-lg px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800 opacity-50 cursor-not-allowed"
+              disabled
+              title="MVP next step"
+            >
+              Send Notifications
+            </button>
+          ) : null}
 
           <button
             className="rounded-lg px-3 py-1.5 text-xs bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 disabled:opacity-60"
@@ -387,7 +559,7 @@ export default function SchedulerAdminPage() {
       <div className="flex-1 min-h-0 overflow-auto p-4">
         <div className="grid grid-cols-1 xl:grid-cols-[320px_minmax(0,1fr)] gap-4 items-start">
           <div className="space-y-4">
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden">
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-visible">
               <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
                 <div className="text-sm font-semibold">Schedule Config</div>
               </div>
@@ -396,54 +568,62 @@ export default function SchedulerAdminPage() {
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
                   <div>
                     <label className="block text-xs text-slate-500 mb-2">Tenant</label>
-                    <select
-                      value={tenantId}
-                      onChange={(e) => {
-                        setTenantId(e.target.value);
-                        setRightPanelMode("master");
-                        setResultsRows([]);
-                        setResultsSource("");
-                      }}
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-                    >
-                      {TENANT_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+
+                    {tenantLocked ? (
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="text-sm font-medium">
+                            {getTenantLabel(tenantId)}
+                          </div>
+                          <span className="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
+                            Locked
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[11px] text-slate-500">
+                          Tenant is bound from current URL context and cannot be changed here.
+                        </div>
+                      </div>
+                    ) : (
+                      <select
+                        value={tenantId}
+                        onChange={(e) => {
+                          setTenantId(e.target.value);
+                          setRightPanelMode("results");
+                          setMasterDetailView("all");
+                          setResultsRows([]);
+                          setResultsSource("");
+                        }}
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                      >
+                        {TENANT_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
 
                   <div>
                     <label className="block text-xs text-slate-500 mb-2">
-                      Schedule Date
+                      Date Range
                     </label>
-                    <input
-                      type="date"
-                      value={scheduleDate}
-                      onChange={(e) => {
-                        setScheduleDate(e.target.value);
-                        setRightPanelMode("master");
+
+                    <SchedulerDateRangePicker
+                      startDate={scheduleStartDate}
+                      endDate={scheduleEndDate}
+                      onChange={(start, end) => {
+                        setScheduleStartDate(start);
+                        setScheduleEndDate(end);
+                        setRightPanelMode("results");
+                        setMasterDetailView("all");
                         setResultsRows([]);
                         setResultsSource("");
                       }}
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
                     />
-                  </div>
-                </div>
 
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 bg-slate-50/60 dark:bg-slate-900/30">
-                  <div className="text-xs text-slate-500">Selected Run Context</div>
-                  <div className="text-sm font-medium mt-1">
-                    Tenant: {tenantId} • Date: {scheduleDate}
-                  </div>
-                  <div className="text-xs text-slate-500 mt-2">
-                    Current MVP behavior:
-                    <div className="mt-1">
-                      • Generate Schedule → <span className="font-semibold">/api/scheduler/run</span>
-                    </div>
-                    <div>
-                      • View Results ↔ <span className="font-semibold">Results / Master Data toggle</span>
+                    <div className="mt-2 text-[11px] text-slate-500">
+                      Default range uses the current week (Mon-Sun).
                     </div>
                   </div>
                 </div>
@@ -465,50 +645,85 @@ export default function SchedulerAdminPage() {
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
                 <div className="text-sm font-semibold">Master Data Summary</div>
+                <div className="text-[11px] text-slate-400 mt-1">
+                  Select a card to view details
+                </div>
               </div>
 
               <div className="p-4 space-y-3">
-                <div className="rounded-xl border p-3 border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => openMasterDetail("workers")}
+                  className={summaryCardClass(
+                    rightPanelMode === "master" && masterDetailView === "workers"
+                  )}
+                >
                   <div className="text-xs text-slate-500">Workers</div>
                   <div className="text-lg font-semibold mt-1">
                     {masterLoading ? "Loading..." : masterWorkers.length}
                   </div>
-                </div>
+                </button>
 
-                <div className="rounded-xl border p-3 border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => openMasterDetail("outlets")}
+                  className={summaryCardClass(
+                    rightPanelMode === "master" && masterDetailView === "outlets"
+                  )}
+                >
                   <div className="text-xs text-slate-500">Outlets</div>
                   <div className="text-lg font-semibold mt-1">
                     {masterLoading ? "Loading..." : masterRestaurants.length}
                   </div>
-                </div>
+                </button>
 
-                <div className="rounded-xl border p-3 border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => openMasterDetail("requirements")}
+                  className={summaryCardClass(
+                    rightPanelMode === "master" && masterDetailView === "requirements"
+                  )}
+                >
                   <div className="text-xs text-slate-500">Requirements</div>
                   <div className="text-lg font-semibold mt-1">
                     {masterLoading ? "Loading..." : masterShiftRequirements.length}
                   </div>
-                </div>
+                </button>
 
-                <div className="rounded-xl border p-3 border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => openMasterDetail("availability")}
+                  className={summaryCardClass(
+                    rightPanelMode === "master" && masterDetailView === "availability"
+                  )}
+                >
                   <div className="text-xs text-slate-500">Availability</div>
                   <div className="text-lg font-semibold mt-1">
                     {masterLoading ? "Loading..." : masterAvailability.length}
                   </div>
-                </div>
+                </button>
               </div>
             </div>
           </div>
 
           <div className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-              <div className="text-sm font-semibold">
-                {rightPanelMode === "master" ? "Master Data Details" : "Results Table"}
+              <div className="text-sm font-semibold min-w-0">
+                {rightPanelMode === "master"
+                  ? getMasterPanelTitle(masterDetailView)
+                  : "Results Table"}
               </div>
-              <div className="text-xs text-slate-500">
-                Tenant: {tenantId} • Date: {scheduleDate}
-                {rightPanelMode === "results" && resultsSource
-                  ? ` • Source: ${resultsSource}`
-                  : ""}
+
+              <div className="flex items-center justify-end gap-3 shrink-0 ml-auto">
+                {rightPanelMode === "master" && masterDetailView !== "all" ? (
+                  <button
+                    type="button"
+                    className="rounded-lg px-2.5 py-1 text-xs border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/30"
+                    onClick={() => setMasterDetailView("all")}
+                  >
+                    ← Back to Master Data Details
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -517,11 +732,13 @@ export default function SchedulerAdminPage() {
                 <SchedulerAdminSummary
                   restaurants={masterRestaurants}
                   workers={masterWorkers}
+                  availability={masterAvailability}
                   shiftRequirements={masterShiftRequirements}
+                  detailView={masterDetailView}
                 />
               ) : (
                 <div className="rounded-2xl border p-4">
-                  <div className="text-sm font-semibold mb-3">Results Table</div>
+                  <div className="text-sm font-semibold mb-3">My Schedule</div>
                   <div className="overflow-auto">
                     <table className="w-full text-sm">
                       <thead>
@@ -556,7 +773,7 @@ export default function SchedulerAdminPage() {
                         ) : (
                           <tr>
                             <td className="py-3 pr-3 text-slate-500" colSpan={8}>
-                              No results found for the selected tenant and date.
+                              No results found for the selected tenant and date range.
                             </td>
                           </tr>
                         )}
