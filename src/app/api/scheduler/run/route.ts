@@ -37,6 +37,30 @@
    - ✅ ADD: real tenant /run now returns raw weekly open shifts only
    - ✅ ADD: complete default SchedulerInsights object to satisfy strict types
    - ✅ KEEP: Auto Assign responsibility in workspace frontend action
+   - ✅ ADD: merge persisted published ASSIGNMENT entities back into generated slots
+   - ✅ FIX: refresh / rerun now preserves published worker assignment placement
+
+   2026-03-11 (Weekly Generation)
+   - ✅ FIX: scheduler run now treats schedule_date as anchor date, not single-day only
+   - ✅ ADD: derive full Mon-Sun week range from schedule_date
+   - ✅ FIX: SHIFT_REQUIREMENT filtering now includes the full selected week
+   - ✅ FIX: persisted ASSIGNMENT loading now includes the full selected week
+   - ✅ KEEP: existing output_json contract and slot merge behavior unchanged
+
+   2026-03-11 (Assignment Key Stability)
+   - ✅ FIX: merge now supports both legacy ASSIGNMENT key and slot-id-aware key
+   - ✅ FIX: prevents same-signature sibling slots from collapsing into one persisted key
+   - ✅ FIX: real tenant run no longer defaults into mock mode unless explicitly enabled
+
+   2026-03-11 (Schedules Table Migration)
+   - ✅ FIX: published assignments are now loaded from AX_SCHEDULES instead of AX_SCHEDULER_MASTER
+   - ✅ KEEP: AX_SCHEDULER_MASTER is now used for master data only
+   - ✅ KEEP: existing output_json response contract unchanged
+
+   2026-03-11 (Assignment Merge Hardening)
+   - ✅ FIX: published assignment merge now matches by slot_id only
+   - ✅ REMOVE: legacy signature fallback during run merge to prevent duplicate restored slots
+   - ✅ FIX: publish + rerun no longer duplicates same worker/day/time cards on weekly board
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -80,6 +104,26 @@ type SchedulerRunApiResponse = {
   reason?: string;
 };
 
+type PersistedAssignmentItem = {
+  pk?: string;
+  sk?: string;
+  entity_type?: string;
+  week_label?: string;
+  date?: string;
+  slot_id?: string;
+  outlet_id?: string;
+  outlet_name?: string;
+  restaurant_id?: string;
+  restaurant_name?: string;
+  shift?: string;
+  start?: string;
+  end?: string;
+  worker_id?: string;
+  worker_label?: string;
+  worker_name?: string;
+  status?: string;
+};
+
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 const MASTER_TABLE =
@@ -87,8 +131,13 @@ const MASTER_TABLE =
   process.env.AX_SCHEDULER_MASTER_TABLE ||
   "AX_SCHEDULER_MASTER";
 
+const SCHEDULES_TABLE =
+  process.env.SCHEDULES_TABLE ||
+  process.env.AX_SCHEDULES_TABLE ||
+  "AX_SCHEDULES";
+
 function useMockMode(): boolean {
-  const v = (process.env.SCHEDULER_ADMIN_USE_LOCAL_DEMO || "true")
+  const v = (process.env.SCHEDULER_ADMIN_USE_LOCAL_DEMO || "false")
     .trim()
     .toLowerCase();
 
@@ -164,6 +213,55 @@ function asStringArray(v: unknown): string[] {
   return [];
 }
 
+function encodeKeyPart(v: string): string {
+  return encodeURIComponent(v.trim());
+}
+
+function parseIsoDate(value: string): Date | null {
+  const trimmed = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return null;
+  }
+
+  const date = new Date(`${trimmed}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  return date;
+}
+
+function formatIsoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function addDaysIso(value: string, days: number): string {
+  const base = parseIsoDate(value);
+  if (!base) return value;
+
+  const next = new Date(base);
+  next.setUTCDate(next.getUTCDate() + days);
+  return formatIsoDate(next);
+}
+
+function getWeekStartMonday(anchorDate: string): string {
+  const date = parseIsoDate(anchorDate);
+  if (!date) return anchorDate;
+
+  const day = date.getUTCDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+
+  const monday = new Date(date);
+  monday.setUTCDate(monday.getUTCDate() + diffToMonday);
+
+  return formatIsoDate(monday);
+}
+
+function getWeekDatesFromAnchor(anchorDate: string): string[] {
+  const monday = getWeekStartMonday(anchorDate);
+  return Array.from({ length: 7 }, (_, index) => addDaysIso(monday, index));
+}
+
 async function loadAllTenantItems(
   tenantId: string
 ): Promise<Record<string, unknown>[]> {
@@ -196,7 +294,54 @@ async function loadAllTenantItems(
   return items;
 }
 
-function normalizeMasterItems(items: Record<string, unknown>[]): SchedulerMasterPayload {
+async function loadPublishedAssignments(
+  tenantId: string,
+  scheduleDate: string
+): Promise<PersistedAssignmentItem[]> {
+  const weekDates = getWeekDatesFromAnchor(scheduleDate);
+
+  const results = await Promise.all(
+    weekDates.map(async (date) => {
+      const pk = `TENANT#${tenantId}#DATE#${date}`;
+      const prefix = "RESTAURANT#";
+      const items: PersistedAssignmentItem[] = [];
+      let lastEvaluatedKey: Record<string, unknown> | undefined = undefined;
+
+      do {
+        const resp = await ddb.send(
+          new QueryCommand({
+            TableName: SCHEDULES_TABLE,
+            KeyConditionExpression: "pk = :pk AND begins_with(sk, :skPrefix)",
+            ExpressionAttributeValues: {
+              ":pk": pk,
+              ":skPrefix": prefix,
+            },
+            ExclusiveStartKey: lastEvaluatedKey,
+          })
+        );
+
+        const pageItems = Array.isArray(resp.Items)
+          ? (resp.Items as PersistedAssignmentItem[])
+          : [];
+
+        items.push(...pageItems);
+        lastEvaluatedKey = resp.LastEvaluatedKey as
+          | Record<string, unknown>
+          | undefined;
+      } while (lastEvaluatedKey);
+
+      return items;
+    })
+  );
+
+  return results
+    .flat()
+    .filter((item) => asString(item.status).toLowerCase() === "assigned");
+}
+
+function normalizeMasterItems(
+  items: Record<string, unknown>[]
+): SchedulerMasterPayload {
   const restaurants: SchedulerMasterRestaurant[] = [];
   const workers: SchedulerMasterWorker[] = [];
   const availability: SchedulerMasterAvailability[] = [];
@@ -286,10 +431,12 @@ function buildContractRequirements(
     ? master.shift_requirements
     : [];
 
+  const weekDates = new Set(getWeekDatesFromAnchor(scheduleDate));
+
   return requirements
     .filter((item) => {
       const itemDate = asString(item.date);
-      return !scheduleDate || itemDate === scheduleDate;
+      return !scheduleDate || weekDates.has(itemDate);
     })
     .map((item) => {
       const { start, end } = splitShiftRange(item.shift);
@@ -360,7 +507,8 @@ function buildInitialInsights(args: {
       received: totalWorkers,
       total: totalWorkers,
     },
-    rules_label: "Initial weekly open shifts generated. No auto-assignment applied yet.",
+    rules_label:
+      "Initial weekly open shifts generated. No auto-assignment applied yet.",
     confidence: 0,
     gaps: [],
     conflicts: [],
@@ -378,25 +526,113 @@ function buildInitialInsights(args: {
   };
 }
 
+function mergeAssignmentsIntoSlots(args: {
+  slots: JobSlot[];
+  assignments: PersistedAssignmentItem[];
+}): {
+  slots: JobSlot[];
+  assignedHoursByWorker: Record<string, number>;
+} {
+  const { slots, assignments } = args;
+
+  const assignmentMapBySlotId = new Map<string, PersistedAssignmentItem>();
+
+  for (const item of assignments) {
+    const slotId = asString(item.slot_id);
+    if (slotId) {
+      assignmentMapBySlotId.set(slotId, item);
+    }
+  }
+
+  const mergedSlots: JobSlot[] = slots.map((slot) => {
+    const slotId = asString(slot.id);
+    const matched = slotId ? assignmentMapBySlotId.get(slotId) : undefined;
+
+    if (!matched) {
+      return slot;
+    }
+
+    const workerId = asString(matched.worker_id);
+    const workerLabel =
+      asString(matched.worker_label) || asString(matched.worker_name);
+
+    if (!workerId) {
+      return slot;
+    }
+
+    return {
+      ...slot,
+      status: "ASSIGNED",
+      assigned_worker_id: workerId,
+      assigned_worker_label: workerLabel || workerId,
+    };
+  });
+
+  const assignedHoursByWorker: Record<string, number> = {};
+  for (const slot of mergedSlots) {
+    if (slot.status !== "ASSIGNED" || !slot.assigned_worker_id) continue;
+
+    const start = asString(slot.start);
+    const end = asString(slot.end);
+
+    const startParts = start.split(":");
+    const endParts = end.split(":");
+
+    if (startParts.length !== 2 || endParts.length !== 2) continue;
+
+    const startMin = Number(startParts[0]) * 60 + Number(startParts[1]);
+    const endMin = Number(endParts[0]) * 60 + Number(endParts[1]);
+
+    if (
+      !Number.isFinite(startMin) ||
+      !Number.isFinite(endMin) ||
+      endMin <= startMin
+    ) {
+      continue;
+    }
+
+    const hours = (endMin - startMin) / 60;
+    assignedHoursByWorker[slot.assigned_worker_id] =
+      (assignedHoursByWorker[slot.assigned_worker_id] ?? 0) + hours;
+  }
+
+  return {
+    slots: mergedSlots,
+    assignedHoursByWorker,
+  };
+}
+
 function buildRealOutputJson(args: {
   tenantId: string;
   scheduleDate: string;
   master: SchedulerMasterPayload;
+  assignments: PersistedAssignmentItem[];
 }): SchedulerDemoOutputJson {
-  const { scheduleDate, master } = args;
+  const { scheduleDate, master, assignments } = args;
 
-  const hydrated = hydrateSchedulerWeekFromMasterData(master, scheduleDate);
+  const weekStart = getWeekStartMonday(scheduleDate);
+
+  const hydrated = hydrateSchedulerWeekFromMasterData(master, weekStart);
 
   const requirements = buildContractRequirements(master, scheduleDate);
 
   const generatedSlots = generateJobSlots({
-    weekStart: scheduleDate,
+    weekStart,
     outlets: hydrated.outlets,
     requirements,
   });
 
   const openShiftSlots = buildOpenShiftSlots(generatedSlots);
-  const unassignedSlots = openShiftSlots.length;
+
+  const merged = mergeAssignmentsIntoSlots({
+    slots: openShiftSlots,
+    assignments,
+  });
+
+  const unassignedSlots = merged.slots.reduce(
+    (acc, slot) => acc + (slot.status === "UNASSIGNED" ? 1 : 0),
+    0
+  );
 
   const initialInsights = buildInitialInsights({
     weekLabel: hydrated.week.label,
@@ -408,9 +644,12 @@ function buildRealOutputJson(args: {
     kind: "scheduler_demo_v1",
     state: {
       ...hydrated,
-      slots: openShiftSlots,
+      slots: merged.slots,
       insights: initialInsights,
-      assignedHoursByWorker: buildInitialAssignedHoursByWorker(master.workers),
+      assignedHoursByWorker: {
+        ...buildInitialAssignedHoursByWorker(master.workers),
+        ...merged.assignedHoursByWorker,
+      },
     },
     policy: hydrated.policy,
     insights: initialInsights,
@@ -449,7 +688,20 @@ export async function POST(req: Request) {
     // =========================================================
     // DEMO TENANT
     // =========================================================
-    if (tenantId === "demo" || useMockMode()) {
+    if (tenantId === "demo") {
+      const demo = runSchedulerDemo("init");
+
+      return NextResponse.json({
+        ok: true,
+        source: "demo",
+        tenant_id: tenantId,
+        schedule_date: scheduleDate,
+        output_json: demo.outputs.output_json,
+      } satisfies SchedulerRunApiResponse);
+    }
+
+    // Optional local override for non-demo tenant during explicit development
+    if (useMockMode()) {
       const demo = runSchedulerDemo("init");
 
       return NextResponse.json({
@@ -464,12 +716,17 @@ export async function POST(req: Request) {
     // =========================================================
     // REAL TENANT
     // =========================================================
-    const items = await loadAllTenantItems(tenantId);
+    const [items, assignments] = await Promise.all([
+      loadAllTenantItems(tenantId),
+      loadPublishedAssignments(tenantId, scheduleDate),
+    ]);
+
     const master = normalizeMasterItems(items);
     const outputJson = buildRealOutputJson({
       tenantId,
       scheduleDate,
       master,
+      assignments,
     });
 
     return NextResponse.json({
