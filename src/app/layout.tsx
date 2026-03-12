@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
 import ThemeBootstrap from "../components/portal/theme/ThemeBootstrap";
+import AmplifyBootstrap from "./amplify-bootstrap";
 import { resolveTenant, resolveRequestHost } from "@/tenants/resolveTenant";
 
 /* ======================================================================
@@ -37,7 +38,6 @@ function titleCaseTenant(s: string): string {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  // ✅ Next.js (your version): headers() returns Promise<ReadonlyHeaders>
   const h = await headers();
 
   const host = resolveRequestHost(h);
@@ -58,7 +58,6 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-/* ✅ Critical iOS viewport fix */
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -69,6 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+        <AmplifyBootstrap />
         <ThemeBootstrap />
         {children}
       </body>

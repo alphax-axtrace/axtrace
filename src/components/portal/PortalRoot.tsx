@@ -3,25 +3,21 @@
 /* ======================================================================
    src/components/portal/PortalRoot.tsx
    --------------------------------------------------------------
-   PURPOSE
-   ----------------------------------------------------------------------
-   AxTrace portal root component. Chooses which UI to render:
-   - WorkspaceRoot (operational mode)
-   - ClassicRoot   (conversation mode)
+   CHANGELOG
 
-   Mode resolution order:
-   1) URL params (?mode=...) override
-   2) SSR-provided initialMode as fallback
+   2026-03-09 +08:00
+   - ✅ ADD: tenant-based app guard using tenantApps config
+   - ✅ ADD: parse current tenant and allowed apps before PortalSessionProvider init
+   - ✅ ADD: redirect invalid / disallowed app query to first allowed app
+   - ✅ ADD: keep unrestricted tenants backward-compatible
+   - ✅ ADD: preserve existing mode / login / workspace access behavior
 
-   ======================================================================
-
-   CHANGELOG (2026-03-05)
-   - FIX: removed setState inside effect for tenant detection
-   - Uses useSyncExternalStore for window.location snapshot
-   - Avoids cascading render warning
-   - Tenant label available for BOTH modes
-   - No hydration mismatch
-   - Strict types (no any)
+   Notes:
+   - If tenant has explicit app restriction (e.g. infinix -> scheduler only),
+     direct URL access such as ?tenant=infinix&app=claims will be corrected
+     to ?tenant=infinix&app=scheduler
+   - If tenant has no explicit restriction (e.g. alphaxtec, demo),
+     existing "all apps visible" behavior is preserved
    ====================================================================== */
 
 import React, {
@@ -29,6 +25,7 @@ import React, {
   useEffect,
   useRef,
   useSyncExternalStore,
+  useState,
 } from "react";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -41,10 +38,8 @@ import {
   usePortalSession,
   type Mode,
 } from "@/components/portal/state/PortalSessionStore";
-
-/* =========================================================
-   Types
-   ========================================================= */
+import type { AppKey } from "@/components/portal/apps";
+import { getAllowedAppsForTenant } from "@/components/portal/tenantApps";
 
 export type UiVariant = "classic" | "workspace";
 export type InitialMode = "operational" | "conversation";
@@ -58,9 +53,24 @@ type WindowWithAx = Window & {
   __ax_tenantLabel?: string;
 };
 
-/* =========================================================
-   URL constants
-   ========================================================= */
+type WorkspaceAccessResponse = {
+  ok?: boolean;
+  authorization?: {
+    ok?: boolean;
+    reason?: string;
+    resolvedTenantId?: string | null;
+    role?: string | null;
+  };
+  context?: {
+    host?: string;
+    env?: string;
+    hostTenantId?: string | null;
+    resolvedTenantId?: string | null;
+    sharedPortal?: boolean;
+    requireLogin?: boolean;
+    authProvider?: string;
+  };
+};
 
 const URL_MODE_KEY = "mode";
 const URL_UI_KEY = "ui";
@@ -69,9 +79,47 @@ const URL_MODE_OPERATIONAL = "operational";
 const URL_MODE_CONVERSATION = "conversation";
 const URL_MODE_CONVERSATIONAL_LEGACY = "conversational";
 
-/* =========================================================
-   Mode helpers
-   ========================================================= */
+/**
+ * 改这里即可：
+ * - 如果你的登录页是 /login，就保持不变
+ * - 如果你的登录入口其实是首页，就改成 "/"
+ */
+const LOGIN_PATH = "/login";
+
+function buildLoginHref(): string {
+  if (typeof window === "undefined") {
+    return `${LOGIN_PATH}?next=${encodeURIComponent("/")}`;
+  }
+
+  const currentUrl = new URL(window.location.href);
+  const next = `${currentUrl.pathname}${currentUrl.search}`;
+
+  const loginUrl = new URL(LOGIN_PATH, window.location.origin);
+  loginUrl.searchParams.set("next", next);
+
+  const devHost = (currentUrl.searchParams.get("dev_host") || "").trim();
+  if (devHost) {
+    loginUrl.searchParams.set("dev_host", devHost);
+  }
+
+  return `${loginUrl.pathname}${loginUrl.search}`;
+}
+
+function buildDebugContextUrl(): string {
+  if (typeof window === "undefined") {
+    return "/api/debug/context";
+  }
+
+  const currentUrl = new URL(window.location.href);
+  const apiUrl = new URL("/api/debug/context", window.location.origin);
+
+  const devHost = (currentUrl.searchParams.get("dev_host") || "").trim();
+  if (devHost) {
+    apiUrl.searchParams.set("dev_host", devHost);
+  }
+
+  return `${apiUrl.pathname}${apiUrl.search}`;
+}
 
 function normalizeModeFromUrl(raw: string): Mode | null {
   const m = raw.toLowerCase().trim();
@@ -116,9 +164,25 @@ function buildUrl(pathname: string, params: URLSearchParams): string {
   return qs ? `${pathname}?${qs}` : pathname;
 }
 
-/* =========================================================
-   Tenant helpers
-   ========================================================= */
+function appFromParams(sp: URLSearchParams | null): AppKey | null {
+  if (!sp) return null;
+
+  const raw = (sp.get("app") || "").trim().toLowerCase();
+
+  if (
+    raw === "tracey" ||
+    raw === "asset" ||
+    raw === "hr" ||
+    raw === "finance_flow" ||
+    raw === "seo_flow" ||
+    raw === "scheduler" ||
+    raw === "claims"
+  ) {
+    return raw as AppKey;
+  }
+
+  return null;
+}
 
 type TenantEnv = "prod" | "staging" | "local";
 
@@ -189,10 +253,6 @@ function tenantLabelFromInfo(info: TenantInfo): string {
   return `${info.tenant} · ${envShort(info.env)}`;
 }
 
-/* =========================================================
-   Location subscription (React external store pattern)
-   ========================================================= */
-
 function subscribeLocation(cb: () => void) {
   window.addEventListener("popstate", cb);
   window.addEventListener("hashchange", cb);
@@ -211,21 +271,157 @@ function getServerSnapshot(): string {
   return "";
 }
 
-/* =========================================================
-   Inner
-   ========================================================= */
+function formatAccessReason(reason?: string): string {
+  switch ((reason || "").trim()) {
+    case "login_required":
+      return "Login required.";
+    case "user_not_provisioned":
+      return "Your account is not provisioned for this workspace.";
+    case "user_inactive":
+      return "Your account is inactive.";
+    case "tenant_mismatch":
+      return "Your account does not belong to this tenant.";
+    case "access_check_failed":
+      return "Unable to verify workspace access right now.";
+    default:
+      return "You do not have access to this workspace.";
+  }
+}
+
+function WorkspaceAccessGate({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [allowed, setAllowed] = useState(false);
+  const [reason, setReason] = useState<string>("");
+  const [hostInfo, setHostInfo] = useState<string>("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function run() {
+      try {
+        setLoading(true);
+
+        const resp = await fetch(buildDebugContextUrl(), {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        });
+
+        const json = (await resp.json()) as WorkspaceAccessResponse;
+
+        if (cancelled) return;
+
+        const authOk = json.authorization?.ok === true;
+        const host = json.context?.host || "";
+        const tenant =
+          json.context?.resolvedTenantId ||
+          json.context?.hostTenantId ||
+          "";
+        const hostLabel = [host, tenant].filter(Boolean).join(" · ");
+
+        setHostInfo(hostLabel);
+
+        if (resp.ok && authOk) {
+          setAllowed(true);
+          setReason("");
+        } else {
+          setAllowed(false);
+          setReason(json.authorization?.reason || "access_denied");
+        }
+      } catch {
+        if (cancelled) return;
+        setAllowed(false);
+        setReason("access_check_failed");
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    run();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    if (allowed) return;
+
+    if (reason === "login_required") {
+      router.replace(buildLoginHref());
+    }
+  }, [allowed, loading, reason, router]);
+
+  if (loading) {
+    return (
+      <div className="flex h-full w-full items-center justify-center">
+        <div className="rounded-xl border border-neutral-200 bg-white px-6 py-5 text-sm text-neutral-600 shadow-sm">
+          Checking workspace access...
+        </div>
+      </div>
+    );
+  }
+
+  if (!allowed) {
+    return (
+      <div className="flex h-full w-full items-center justify-center p-6">
+        <div className="w-full max-w-lg rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
+          <div className="text-lg font-semibold text-neutral-900">
+            Access denied
+          </div>
+          <div className="mt-2 text-sm text-neutral-600">
+            {formatAccessReason(reason)}
+          </div>
+
+          {hostInfo ? (
+            <div className="mt-4 rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-500">
+              {hostInfo}
+            </div>
+          ) : null}
+
+          <div className="mt-5 text-xs text-neutral-500">
+            Please sign in with a provisioned account for this tenant.
+          </div>
+
+          <div className="mt-5 flex gap-3">
+            <button
+              type="button"
+              onClick={() => router.replace(buildLoginHref())}
+              className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
+            >
+              Return to login
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+}
 
 function InnerPortalRoot({ initialMode }: Props) {
   const sp = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
 
-  const { setMode, hydrateChatFromLastExecution } =
-    usePortalSession();
-
-  /* =========================================================
-     Resolve mode
-  ========================================================= */
+  const { setMode, hydrateChatFromLastExecution } = usePortalSession();
 
   const resolvedMode: Mode = useMemo(() => {
     const fromUrl = modeFromParams(sp);
@@ -236,10 +432,6 @@ function InnerPortalRoot({ initialMode }: Props) {
     () => variantFromMode(resolvedMode),
     [resolvedMode]
   );
-
-  /* =========================================================
-     Sync store once (anti flicker)
-  ========================================================= */
 
   const syncedRef = useRef(false);
 
@@ -255,24 +447,43 @@ function InnerPortalRoot({ initialMode }: Props) {
     }
   }, [resolvedMode, setMode, hydrateChatFromLastExecution]);
 
-  /* =========================================================
-     Tenant label via external store
-  ========================================================= */
-
   useSyncExternalStore(
     subscribeLocation,
     getLocationSnapshot,
     getServerSnapshot
   );
 
-  const tenantLabel = useMemo(() => {
+  const tenantInfo = useMemo(() => {
     try {
-      const info = parseTenantInfo();
-      return tenantLabelFromInfo(info);
+      return parseTenantInfo();
     } catch {
-      return "multi · prod";
+      return { tenant: "multi", env: "prod" as const };
     }
   }, []);
+
+  const tenantLabel = useMemo(() => {
+    return tenantLabelFromInfo(tenantInfo);
+  }, [tenantInfo]);
+
+  const allowedApps = useMemo(() => {
+    return getAllowedAppsForTenant(tenantInfo.tenant);
+  }, [tenantInfo]);
+
+  const requestedApp = useMemo(() => {
+    return appFromParams(sp);
+  }, [sp]);
+
+  const effectiveApp = useMemo<AppKey | null>(() => {
+    if (allowedApps.length === 0) {
+      return requestedApp;
+    }
+
+    if (requestedApp && allowedApps.includes(requestedApp)) {
+      return requestedApp;
+    }
+
+    return allowedApps[0] ?? null;
+  }, [allowedApps, requestedApp]);
 
   useEffect(() => {
     const w = window as WindowWithAx;
@@ -283,9 +494,28 @@ function InnerPortalRoot({ initialMode }: Props) {
     };
   }, [tenantLabel]);
 
-  /* =========================================================
-     Global mode switch
-  ========================================================= */
+  useEffect(() => {
+    if (allowedApps.length === 0) return;
+
+    const currentApp = requestedApp;
+    const nextApp = effectiveApp;
+
+    if (!nextApp) return;
+    if (currentApp === nextApp) return;
+
+    const params = new URLSearchParams(sp?.toString() ?? "");
+    params.set("app", nextApp);
+
+    const nextUrl = buildUrl(pathname, params);
+    const currentUrl = buildUrl(
+      pathname,
+      new URLSearchParams(sp?.toString() ?? "")
+    );
+
+    if (nextUrl !== currentUrl) {
+      router.replace(nextUrl, { scroll: false });
+    }
+  }, [allowedApps, effectiveApp, pathname, requestedApp, router, sp]);
 
   useEffect(() => {
     const w = window as WindowWithAx;
@@ -296,6 +526,10 @@ function InnerPortalRoot({ initialMode }: Props) {
       const params = new URLSearchParams(sp?.toString() ?? "");
       params.set(URL_MODE_KEY, modeToUrlValue(m));
       params.delete(URL_UI_KEY);
+
+      if (allowedApps.length > 0 && effectiveApp) {
+        params.set("app", effectiveApp);
+      }
 
       const nextUrl = buildUrl(pathname, params);
 
@@ -316,12 +550,22 @@ function InnerPortalRoot({ initialMode }: Props) {
     return () => {
       delete w.__ax_setMode;
     };
-  }, [hydrateChatFromLastExecution, pathname, router, setMode, sp]);
+  }, [
+    allowedApps.length,
+    effectiveApp,
+    hydrateChatFromLastExecution,
+    pathname,
+    router,
+    setMode,
+    sp,
+  ]);
 
   return (
     <div className="h-full w-full transition-all duration-200 ease-out">
       {variant === "workspace" ? (
-        <WorkspaceRoot />
+        <WorkspaceAccessGate>
+          <WorkspaceRoot />
+        </WorkspaceAccessGate>
       ) : (
         <ClassicRoot />
       )}
@@ -329,14 +573,49 @@ function InnerPortalRoot({ initialMode }: Props) {
   );
 }
 
-/* =========================================================
-   Root
-   ========================================================= */
+function PortalRootInner({ initialMode }: Props) {
+  const sp = useSearchParams();
 
-export default function PortalRoot({ initialMode }: Props) {
+  const tenantInfo = useMemo(() => {
+    if (typeof window === "undefined") {
+      return { tenant: "multi", env: "prod" as const };
+    }
+
+    try {
+      return parseTenantInfo();
+    } catch {
+      return { tenant: "multi", env: "prod" as const };
+    }
+  }, []);
+
+  const allowedApps = useMemo(() => {
+    return getAllowedAppsForTenant(tenantInfo.tenant);
+  }, [tenantInfo]);
+
+  const resolvedApp = useMemo(() => {
+    const requested = appFromParams(sp);
+
+    if (allowedApps.length === 0) {
+      return requested ?? undefined;
+    }
+
+    if (requested && allowedApps.includes(requested)) {
+      return requested;
+    }
+
+    return allowedApps[0] ?? undefined;
+  }, [sp, allowedApps]);
+
   return (
-    <PortalSessionProvider initialMode={initialMode}>
+    <PortalSessionProvider
+      initialMode={initialMode}
+      initialAppKey={resolvedApp}
+    >
       <InnerPortalRoot initialMode={initialMode} />
     </PortalSessionProvider>
   );
+}
+
+export default function PortalRoot({ initialMode }: Props) {
+  return <PortalRootInner initialMode={initialMode} />;
 }

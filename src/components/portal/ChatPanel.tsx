@@ -660,16 +660,16 @@ function schedulerConversationAnswer(prompt: string, snap: SchedulerSnapshot): s
   if (
     s.includes("why") &&
     s.includes("unassigned") &&
-    (s.includes("outlet a") || s.includes("fri") || s.includes("dinner"))
+    (s.includes("outlet a") || s.includes("fri") || s.includes("NIGHT"))
   ) {
     const matches = unassigned.filter((slot) => {
       const outlet = (getString(slot["outlet_name"]) ?? "").toLowerCase();
       const shift = (getString(slot["shift"]) ?? "").toLowerCase();
       const dow = (getString(slot["dow"]) ?? "").toLowerCase();
       const okOutlet = outlet.includes("outlet a") || outlet === "a" || outlet.endsWith(" a");
-      const okDinner = shift.includes("dinner");
+      const okNIGHT = shift.includes("NIGHT");
       const okFri = dow.includes("fri");
-      return (okOutlet && (okDinner || okFri)) || (okDinner && okFri && outlet.includes("a"));
+      return (okOutlet && (okNIGHT || okFri)) || (okNIGHT && okFri && outlet.includes("a"));
     });
 
     const reasons: string[] = [];
@@ -750,7 +750,7 @@ function schedulerConversationAnswer(prompt: string, snap: SchedulerSnapshot): s
 
   return `${header}Try:
 - **Show unassigned shifts for next week**
-- **Why is Fri Dinner Outlet A unassigned?**
+- **Why is Fri NIGHT Outlet A unassigned?**
 - **Summarize off-days and part-timer submissions**`;
 }
 

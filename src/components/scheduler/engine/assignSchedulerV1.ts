@@ -1,12 +1,32 @@
 /* ======================================================================
    src/components/agents/scheduler/engine/assignSchedulerV1.ts
    --------------------------------------------------------------
-   CHANGELOG (2026-03-05 +08:00)
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-05
+   - ✅ strict typing (OutletId, DayOfWeek, Shift)
+   - ✅ removed all `any`
+   - ✅ deterministic assignment scoring
+   - ✅ safe parsing for gaps + conflicts
 
-   - strict typing (OutletId, DayOfWeek, Shift)
-   - removed all `any`
-   - deterministic assignment scoring
-   - safe parsing for gaps + conflicts
+   2026-03-10
+   - ✅ UPDATE: relax demo-only assumptions to support real AxTrace scheduler data
+   - ✅ UPDATE: worker type checks now support both demo uppercase and real lowercase values
+   - ✅ UPDATE: shift handling is no longer restricted to MORNING / NIGHT only
+   - ✅ UPDATE: day-of-week sorting now supports numeric demo values and real string values
+   - ✅ UPDATE: zone distance scoring now supports free-form real location strings
+   - ✅ ADD: prevent same worker from being assigned to overlapping slots in the same time window
+   - ✅ KEEP: existing deterministic assignment flow and insights structure
+
+   2026-03-11
+   - ✅ FIX: preserve preassigned / manually assigned / published-restored slots during auto assign
+   - ✅ FIX: auto assign now fills UNASSIGNED slots only
+   - ✅ ADD: locked assigned slots now contribute to overlap checks and assignedHoursByWorker baseline
+   - ✅ KEEP: deterministic assignment ordering for open slots
+   
+   2026-03-12
+   - ✅ ADD: daily hours cap enforcement with MAX_HOURS_PER_DAY = 8
+   - ✅ FIX: auto assign now blocks workers whose same-day assigned hours would exceed daily limit
    ====================================================================== */
 
 import type {
@@ -31,18 +51,141 @@ type AssignResult = {
   assignedHoursByWorker: Record<string, number>;
 };
 
-type ShiftType = "LUNCH" | "DINNER";
+/* =========================================================
+   SAFE HELPERS
+========================================================= */
+
+function isFullTime(type: string): boolean {
+  const v = type.trim().toLowerCase();
+  return v === "full_time";
+}
+
+function isPartTime(type: string): boolean {
+  const v = type.trim().toLowerCase();
+  return v === "part_time";
+}
+
+function dayOfWeekSortValue(value: DayOfWeek): number {
+  if (typeof value === "number") return value;
+
+  const s = String(value).trim().toLowerCase();
+  const mapping: Record<string, number> = {
+    "0": 0,
+    "1": 1,
+    "2": 2,
+    "3": 3,
+    "4": 4,
+    "5": 5,
+    "6": 6,
+    mon: 0,
+    monday: 0,
+    tue: 1,
+    tues: 1,
+    tuesday: 1,
+    wed: 2,
+    wednesday: 2,
+    thu: 3,
+    thur: 3,
+    thurs: 3,
+    thursday: 3,
+    fri: 4,
+    friday: 4,
+    sat: 5,
+    saturday: 5,
+    sun: 6,
+    sunday: 6,
+  };
+
+  return mapping[s] ?? 99;
+}
+
+function isLockedAssignedSlot(slot: JobSlot): boolean {
+  return slot.status === "ASSIGNED" && !!slot.assigned_worker_id;
+}
+
+function hasOverlappingAssignedSlot(args: {
+  slots: JobSlot[];
+  candidateWorkerId: string;
+  targetSlot: JobSlot;
+}): boolean {
+  const { slots, candidateWorkerId, targetSlot } = args;
+
+  return slots.some((existing) => {
+    if (existing.status !== "ASSIGNED") return false;
+    if (existing.assigned_worker_id !== candidateWorkerId) return false;
+    if (existing.date !== targetSlot.date) return false;
+
+    return overlaps(existing.start, existing.end, targetSlot.start, targetSlot.end);
+  });
+}
+
+function sortSlots(a: JobSlot, b: JobSlot): number {
+  const aDate = String(a.date ?? "");
+  const bDate = String(b.date ?? "");
+  if (aDate !== bDate) {
+    return aDate.localeCompare(bDate);
+  }
+
+  if (a.outlet_id !== b.outlet_id) {
+    return a.outlet_id.localeCompare(b.outlet_id);
+  }
+
+  const aDow = dayOfWeekSortValue(a.dow);
+  const bDow = dayOfWeekSortValue(b.dow);
+  if (aDow !== bDow) return aDow - bDow;
+
+  if (a.shift !== b.shift) return a.shift.localeCompare(b.shift);
+
+  if (a.start !== b.start) return a.start.localeCompare(b.start);
+
+  return a.id.localeCompare(b.id);
+}
+
+function calculateAssignedHoursForLockedSlots(slots: JobSlot[]): Record<string, number> {
+  const result: Record<string, number> = {};
+
+  for (const slot of slots) {
+    if (!isLockedAssignedSlot(slot)) continue;
+    if (!slot.assigned_worker_id) continue;
+
+    const hours = durationHours(slot.start, slot.end);
+    result[slot.assigned_worker_id] = (result[slot.assigned_worker_id] ?? 0) + hours;
+  }
+
+  return result;
+}
+
+function getAssignedHoursForWorkerOnDate(args: {
+  slots: JobSlot[];
+  workerId: string;
+  date: string;
+  excludeSlotId?: string;
+}): number {
+  const { slots, workerId, date, excludeSlotId } = args;
+
+  return slots.reduce((sum, existing) => {
+    if (existing.status !== "ASSIGNED") return sum;
+    if (existing.assigned_worker_id !== workerId) return sum;
+    if (existing.date !== date) return sum;
+    if (excludeSlotId && existing.id === excludeSlotId) return sum;
+
+    return sum + durationHours(existing.start, existing.end);
+  }, 0);
+}
 
 /* =========================================================
    DISTANCE HEURISTIC
 ========================================================= */
 
 function zoneDistanceScore(a: Outlet["zone"], b: Outlet["zone"]): number {
-  if (a === b) return 1;
+  const left = String(a ?? "").trim().toLowerCase();
+  const right = String(b ?? "").trim().toLowerCase();
 
-  const pairs = new Set(["C-E", "E-C", "C-W", "W-C"]);
+  if (!left || !right) return 0.6;
+  if (left === right) return 1;
 
-  if (pairs.has(`${a}-${b}`)) return 0.7;
+  const pairs = new Set(["c-e", "e-c", "c-w", "w-c"]);
+  if (pairs.has(`${left}-${right}`)) return 0.7;
 
   return 0.4;
 }
@@ -57,8 +200,9 @@ function isEligible(args: {
   worker: Worker;
   policy: SchedulerPolicy;
   assignedHours: number;
+  occupancySlots: JobSlot[];
 }): { ok: boolean; reasons: string[] } {
-  const { slot, outlet, worker, policy, assignedHours } = args;
+  const { slot, outlet, worker, policy, assignedHours, occupancySlots } = args;
 
   const reasons: string[] = [];
 
@@ -66,15 +210,16 @@ function isEligible(args: {
 
   const wAvail = worker.availability.filter((a) => a.dow === slot.dow);
 
-  const canWorkThisShift = wAvail.some((a) =>
-    overlaps(a.start, a.end, slot.start, slot.end)
-  );
+  const canWorkThisShift =
+    wAvail.length === 0
+      ? true
+      : wAvail.some((a) => overlaps(a.start, a.end, slot.start, slot.end));
 
   if (!canWorkThisShift) reasons.push("Unavailable");
 
   /* ---------- FT off day ---------- */
 
-  if (worker.type === "FULL_TIME" && worker.ft_off_days?.includes(slot.dow)) {
+  if (isFullTime(worker.type) && worker.ft_off_days?.includes(slot.dow)) {
     reasons.push("Full-time off day");
   }
 
@@ -106,6 +251,23 @@ function isEligible(args: {
     reasons.push("Halal-sensitive outlet requires halal-approved staff");
   }
 
+  /* ---------- daily cap ---------- */
+
+  {
+    const assignedHoursForDay = getAssignedHoursForWorkerOnDate({
+      slots: occupancySlots,
+      workerId: worker.id,
+      date: slot.date,
+      excludeSlotId: slot.id,
+    });
+
+    const shiftHours = durationHours(slot.start, slot.end);
+
+    if (assignedHoursForDay + shiftHours > 8) {
+      reasons.push("Daily hours limit reached");
+    }
+  }
+
   /* ---------- student cap ---------- */
 
   if (policy.enforce_student_cap && worker.visa_type === "StudentPass") {
@@ -125,10 +287,8 @@ function isEligible(args: {
       reasons.push("Max weekly hours exceeded");
     }
   }
-
   return { ok: reasons.length === 0, reasons };
 }
-
 /* =========================================================
    MAIN SCHEDULER
 ========================================================= */
@@ -148,28 +308,44 @@ export function assignSchedulerV1(args: {
   );
 
   const assignedHoursByWorker: Record<string, number> = {};
+  for (const w of workers) {
+    assignedHoursByWorker[w.id] = 0;
+  }
 
-  for (const w of workers) assignedHoursByWorker[w.id] = 0;
+  /* ---------- preserve locked assigned slots ---------- */
 
-  /* ---------- slot ordering ---------- */
+  const lockedAssignedSlots: JobSlot[] = slots
+    .filter((slot) => isLockedAssignedSlot(slot))
+    .map((slot) => ({
+      ...slot,
+      flags: Array.isArray(slot.flags) ? slot.flags : [],
+    }))
+    .sort(sortSlots);
 
-  const orderedSlots = [...slots].sort((a, b) => {
-    if (a.outlet_id !== b.outlet_id)
-      return a.outlet_id.localeCompare(b.outlet_id);
+  const lockedAssignedHours = calculateAssignedHoursForLockedSlots(lockedAssignedSlots);
+  for (const [workerId, hours] of Object.entries(lockedAssignedHours)) {
+    assignedHoursByWorker[workerId] = (assignedHoursByWorker[workerId] ?? 0) + hours;
+  }
 
-    if (a.dow !== b.dow) return a.dow - b.dow;
+  /* ---------- open slot ordering ---------- */
 
-    if (a.shift !== b.shift) return a.shift.localeCompare(b.shift);
+  const openSlots = slots
+    .filter((slot) => !isLockedAssignedSlot(slot))
+    .map((slot) => ({
+      ...slot,
+      status: "UNASSIGNED" as const,
+      assigned_worker_id: undefined,
+      assigned_worker_label: undefined,
+      flags: [],
+    }))
+    .sort(sortSlots);
 
-    return a.start.localeCompare(b.start);
-  });
-
-  const updated: JobSlot[] = orderedSlots.map((s) => ({
+  const updatedOpenSlots: JobSlot[] = openSlots.map((s) => ({
     ...s,
     flags: [],
   }));
 
-  const ptWorkers = workers.filter((w) => w.type === "PART_TIME");
+  const ptWorkers = workers.filter((w) => isPartTime(w.type));
 
   const submissionsReceived = ptWorkers.filter(
     (w) => w.availability.length > 0
@@ -177,11 +353,14 @@ export function assignSchedulerV1(args: {
 
   /* =========================================================
      SLOT ASSIGNMENT LOOP
+     - only UNASSIGNED slots enter loop
+     - locked assigned slots remain untouched
   ========================================================= */
 
-  for (const slot of updated) {
-    const outlet = outletMap.get(slot.outlet_id);
+  const occupancySlots: JobSlot[] = [...lockedAssignedSlots, ...updatedOpenSlots];
 
+  for (const slot of updatedOpenSlots) {
+    const outlet = outletMap.get(slot.outlet_id);
     if (!outlet) continue;
 
     const candidates = workers.map((w) => {
@@ -193,7 +372,19 @@ export function assignSchedulerV1(args: {
         worker: w,
         policy,
         assignedHours,
+        occupancySlots,
       });
+
+      const alreadyBusyInOverlappingSlot = hasOverlappingAssignedSlot({
+        slots: occupancySlots,
+        candidateWorkerId: w.id,
+        targetSlot: slot,
+      });
+
+      if (alreadyBusyInOverlappingSlot) {
+        elig.ok = false;
+        elig.reasons.push("Worker already assigned to overlapping slot");
+      }
 
       /* ---------- scoring ---------- */
 
@@ -208,10 +399,13 @@ export function assignSchedulerV1(args: {
 
       let priorityBoost = 0;
 
-      if (w.type === "FULL_TIME" && w.primary_outlet_id === slot.outlet_id)
+      if (isFullTime(w.type) && w.primary_outlet_id === slot.outlet_id) {
         priorityBoost = 0.25;
-      else if (w.type === "FULL_TIME" && w.floating) priorityBoost = 0.18;
-      else if (w.type === "PART_TIME") priorityBoost = 0.05;
+      } else if (isFullTime(w.type) && w.floating) {
+        priorityBoost = 0.18;
+      } else if (isPartTime(w.type)) {
+        priorityBoost = 0.05;
+      }
 
       const score =
         priorityBoost +
@@ -243,11 +437,12 @@ export function assignSchedulerV1(args: {
     }
 
     const chosen = eligible[0].w;
-
     const shiftHours = durationHours(slot.start, slot.end);
 
     slot.assigned_worker_id = chosen.id;
-    slot.assigned_worker_label = chosen.id;
+    slot.assigned_worker_label = chosen.name
+      ? `${chosen.id} — ${chosen.name}`
+      : chosen.id;
     slot.status = "ASSIGNED";
 
     assignedHoursByWorker[chosen.id] += shiftHours;
@@ -261,15 +456,20 @@ export function assignSchedulerV1(args: {
   }
 
   /* =========================================================
+     MERGED FINAL SLOTS
+  ========================================================= */
+
+  const finalSlots: JobSlot[] = [...lockedAssignedSlots, ...updatedOpenSlots].sort(sortSlots);
+
+  /* =========================================================
      GAP ANALYSIS
   ========================================================= */
 
   const gapsMap = new Map<string, number>();
 
-  for (const s of updated) {
+  for (const s of finalSlots) {
     if (s.status === "UNASSIGNED") {
-      const k = `${s.outlet_id}|${s.dow}|${s.shift}|${s.start}-${s.end}`;
-
+      const k = `${s.outlet_id}|${String(s.dow)}|${s.shift}|${s.start}-${s.end}`;
       gapsMap.set(k, (gapsMap.get(k) ?? 0) + 1);
     }
   }
@@ -278,14 +478,13 @@ export function assignSchedulerV1(args: {
     const [outlet_id, dowStr, shift, time] = k.split("|");
 
     const outlet = outletMap.get(outlet_id as OutletId);
-
     const [start, end] = time.split("-");
 
     return {
       outlet_id: outlet_id as OutletId,
       outlet_name: outlet?.name ?? outlet_id,
-      dow: Number(dowStr) as DayOfWeek,
-      shift: shift as ShiftType,
+      dow: /^\d+$/.test(dowStr) ? (Number(dowStr) as DayOfWeek) : dowStr,
+      shift,
       start,
       end,
       missing,
@@ -307,7 +506,6 @@ export function assignSchedulerV1(args: {
       : 0;
 
   const top = [...ptHours].sort((a, b) => b.hours - a.hours).slice(0, 5);
-
   const bottom = [...ptHours].sort((a, b) => a.hours - b.hours).slice(0, 5);
 
   /* =========================================================
@@ -320,27 +518,30 @@ export function assignSchedulerV1(args: {
     (w) => w.visa_type === "StudentPass"
   );
 
-  if (sampleStudent)
+  if (sampleStudent) {
     conflicts.push({
       code: "STUDENT_CAP",
       text: `${sampleStudent.id} – Student visa limit may restrict more shifts`,
     });
+  }
 
   const sampleBanned = workers.find((w) => w.banned_outlets.length > 0);
 
-  if (sampleBanned)
+  if (sampleBanned) {
     conflicts.push({
       code: "BANNED_OUTLET",
       text: `${sampleBanned.id} – Banned from at least one outlet`,
     });
+  }
 
   const totalGaps = gaps.reduce((a, b) => a + b.missing, 0);
 
-  if (totalGaps > 0)
+  if (totalGaps > 0) {
     conflicts.push({
       code: "UNDERSTAFFED",
       text: `Unassigned slots remain: ${totalGaps}`,
     });
+  }
 
   /* =========================================================
      CONFIDENCE SCORE
@@ -348,7 +549,7 @@ export function assignSchedulerV1(args: {
 
   const confidence = Math.max(
     0.55,
-    Math.min(0.92, 1 - totalGaps / Math.max(1, updated.length))
+    Math.min(0.92, 1 - totalGaps / Math.max(1, finalSlots.length))
   );
 
   /* =========================================================
@@ -358,7 +559,7 @@ export function assignSchedulerV1(args: {
   const insights: SchedulerInsights = {
     week_label: weekLabel,
 
-    ft_count: workers.filter((w) => w.type === "FULL_TIME").length,
+    ft_count: workers.filter((w) => isFullTime(w.type)).length,
     pt_count: ptWorkers.length,
 
     submissions: {
@@ -384,18 +585,18 @@ export function assignSchedulerV1(args: {
         impact: "May reduce gaps but increases risk",
       },
       {
-        text: "Use Floating FT supervisor for weekend dinners",
+        text: "Use floating full-time workers for high-priority uncovered shifts",
         impact: "Reduces understaffing risk",
       },
       {
-        text: "Increase fairness weight to distribute PT hours",
-        impact: "Balances PT workload",
+        text: "Increase fairness weight to distribute part-time hours",
+        impact: "Balances part-time workload",
       },
     ],
   };
 
   return {
-    slots: updated,
+    slots: finalSlots,
     insights,
     assignedHoursByWorker,
   };

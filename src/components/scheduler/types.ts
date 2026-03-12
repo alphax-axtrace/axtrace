@@ -1,45 +1,66 @@
 /* ======================================================================
    src/components/agents/scheduler/types.ts
    --------------------------------------------------------------
-   CHANGELOG (2026-03-05 +08:00)
-
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-05
    - ✅ Introduced DayOfWeek type (0..6)
    - ✅ Removed duplicate weekday unions
    - ✅ Strict types for scheduler engine
    - ✅ Compatible with demoData.ts dataset
    - ✅ No `any`
+
+   2026-03-10
+   - ✅ UPDATE: preserve demo enum types while supporting real AxTrace scheduler values
+   - ✅ ADD: DemoOutletId / DemoZone / DemoShift / DemoSkill explicit demo types
+   - ✅ UPDATE: OutletId / Zone / Skill / shift-compatible fields now accept demo values and real string values
+   - ✅ UPDATE: WorkerType supports both demo uppercase and real lowercase values
+   - ✅ UPDATE: DayOfWeek supports numeric demo value and real string value
+   - ✅ KEEP: existing SchedulerState / JobSlot structure for MVP-safe additive migration
    ====================================================================== */
 
 /* =========================================================
    CORE ENUM TYPES
 ========================================================= */
 
-export type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type DemoDayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type DayOfWeek = DemoDayOfWeek | string;
 
-export type WorkerType = "FULL_TIME" | "PART_TIME";
+export type DemoWorkerType = "FULL_TIME" | "PART_TIME";
+export type WorkerType =
+  | DemoWorkerType
+  | "full_time"
+  | "part_time"
+  | string;
 
-export type Skill =
+export type DemoSkill =
   | "Crew"
   | "SeniorCrew"
   | "Supervisor"
   | "Kitchen"
   | "Cashier";
+export type Skill = DemoSkill | string;
 
-export type OutletId =
+export type DemoOutletId =
   | "OUTLET_A"
   | "OUTLET_B"
   | "OUTLET_C";
+export type OutletId = DemoOutletId | string;
 
-export type Zone = "N" | "E" | "C" | "W";
+export type DemoZone = "N" | "E" | "C" | "W";
+export type Zone = DemoZone | string;
+
+export type DemoShift = "MORNING" | "NIGHT";
+export type ShiftValue = DemoShift | string;
 
 /* =========================================================
    AVAILABILITY
 ========================================================= */
 
 export type AvailabilityWindow = {
-  dow: DayOfWeek;        // 0=Mon ... 6=Sun
-  start: string;         // "HH:MM"
-  end: string;           // "HH:MM"
+  dow: DayOfWeek; // demo: 0=Mon ... 6=Sun, real: may also be string
+  start: string; // "HH:MM"
+  end: string;   // "HH:MM"
 };
 
 /* =========================================================
@@ -64,7 +85,7 @@ export type Worker = {
   /* ---------- PART TIME ---------- */
 
   hourly_rate?: number;
-  visa_type?: "StudentPass" | "LTVP" | "WorkPermit" | "None";
+  visa_type?: "StudentPass" | "LTVP" | "WorkPermit" | "None" | string;
 
   /* ---------- COMMON ---------- */
 
@@ -114,7 +135,7 @@ export type ContractRequirement = {
 
   dow: DayOfWeek;
 
-  shift: "LUNCH" | "DINNER";
+  shift: ShiftValue;
 
   start: string;
   end: string;
@@ -168,7 +189,7 @@ export type JobSlot = {
 
   date: string; // YYYY-MM-DD
 
-  shift: "LUNCH" | "DINNER";
+  shift: ShiftValue;
 
   start: string;
   end: string;
@@ -197,7 +218,7 @@ export type Gap = {
 
   dow: DayOfWeek;
 
-  shift: "LUNCH" | "DINNER";
+  shift: ShiftValue;
 
   start: string;
   end: string;
