@@ -1,6 +1,6 @@
 /* ======================================================================
    src/components/agents/scheduler/ui/WorkerPicker.tsx
-   --------------------------------------------------------------
+
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-05
@@ -16,6 +16,12 @@
    - ✅ UPDATE: trained outlet rule only blocks when policy enforces it
    - ✅ ADD: overlapping-slot conflict prevention in manual worker assignment
    - ✅ KEEP: existing picker layout and eligible/blocked list UX
+
+   2026-03-12
+   - ✅ FIX: current assigned worker is excluded from Eligible list
+   - ✅ UPDATE: current assigned worker now appears in Blocked list with reason
+   - ✅ ADD: daily assigned hours calculation for WorkerPicker eligibility
+   - ✅ FIX: workers exceeding 8 daily hours are now blocked in WorkerPicker
    ====================================================================== */
 
 "use client";
@@ -52,6 +58,28 @@ function hasOverlappingAssignedSlot(args: {
   });
 }
 
+function getAssignedHoursForWorkerOnDate(args: {
+  slots: JobSlot[];
+  workerId: string;
+  date: string;
+  excludeSlotId?: string;
+}): number {
+  const { slots, workerId, date, excludeSlotId } = args;
+
+  return slots.reduce((sum, existing) => {
+    if (existing.status !== "ASSIGNED") return sum;
+    if (existing.assigned_worker_id !== workerId) return sum;
+    if (existing.date !== date) return sum;
+    if (excludeSlotId && existing.id === excludeSlotId) return sum;
+
+    return sum + durationHours(existing.start, existing.end);
+  }, 0);
+}
+
+function isCurrentAssignedWorker(slot: JobSlot, worker: Worker): boolean {
+  return slot.assigned_worker_id === worker.id;
+}
+
 function eligibleReason(args: {
   slot: JobSlot;
   outlet: Outlet;
@@ -59,6 +87,8 @@ function eligibleReason(args: {
   policy: SchedulerPolicy;
   allSlots: JobSlot[];
 }): { ok: boolean; reasons: string[] } {
+
+
   const { slot, outlet, worker, policy, allSlots } = args;
 
   const reasons: string[] = [];
@@ -70,8 +100,13 @@ function eligibleReason(args: {
     availabilityForDay.length === 0
       ? true
       : availabilityForDay.some((x) =>
-          overlaps(x.start, x.end, slot.start, slot.end)
-        );
+        overlaps(x.start, x.end, slot.start, slot.end)
+      );
+
+  // current assigned worker should not appear in eligible replacement list
+  if (isCurrentAssignedWorker(slot, worker)) {
+    reasons.push("Current assigned worker");
+  }
 
   if (!canWork) reasons.push("Unavailable");
 
@@ -106,12 +141,35 @@ function eligibleReason(args: {
     reasons.push("Halal-sensitive outlet");
   }
 
-  // weekly hour cap
+  // daily hour cap
   {
-    const assignedHours = 0;
+    const assignedHoursForDay = getAssignedHoursForWorkerOnDate({
+      slots: allSlots,
+      workerId: worker.id,
+      date: slot.date,
+      excludeSlotId: slot.id,
+    });
+
     const shiftHours = durationHours(slot.start, slot.end);
 
-    if (assignedHours + shiftHours > worker.max_weekly_hours) {
+    if (assignedHoursForDay + shiftHours > 8) {
+      reasons.push("Daily hours limit reached");
+    }
+  }
+
+  // weekly hour cap
+  {
+    const assignedHoursForWeek = allSlots.reduce((sum, existing) => {
+      if (existing.status !== "ASSIGNED") return sum;
+      if (existing.assigned_worker_id !== worker.id) return sum;
+      if (existing.id === slot.id) return sum;
+
+      return sum + durationHours(existing.start, existing.end);
+    }, 0);
+
+    const shiftHours = durationHours(slot.start, slot.end);
+
+    if (assignedHoursForWeek + shiftHours > worker.max_weekly_hours) {
       reasons.push("Max weekly hours exceeded");
     }
   }
@@ -157,8 +215,8 @@ export default function WorkerPicker(props: {
       needle.length === 0
         ? workers
         : workers.filter((w) =>
-            `${w.id} ${w.name}`.toLowerCase().includes(needle)
-          );
+          `${w.id} ${w.name}`.toLowerCase().includes(needle)
+        );
 
     return filtered.map((w) => {
       const check = eligibleReason({

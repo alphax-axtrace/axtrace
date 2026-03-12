@@ -50,35 +50,44 @@
    - ✅ ADD: weekly board header now shows full week range label on the right
    - ✅ UPDATE: remove MVP / Step debug wording for more product-like UI
    - ✅ UPDATE: simplify drag guidance copy for end-user readability
-
-   2026-03-11
    - ✅ REMOVE: center board-local filter bar UI
    - ✅ REMOVE: board-owned filter state for Worker Type, Zone, Outlet, and Status
    - ✅ ADD: receive filter values from parent workspace via props
    - ✅ KEEP: existing filtering behavior for workers, assigned slots, unassigned slots, and Open Shifts
    - ✅ KEEP: drag/drop, WorkerPicker, and portal-based Open Shifts rendering unchanged
-
-   2026-03-11
    - ✅ FIX: Zone filter no longer hides worker rows
    - ✅ UPDATE: Zone now filters schedule slots only (assigned + unassigned)
    - ✅ KEEP: Worker Type remains worker-row filter
    - ✅ KEEP: Outlet and Status behavior unchanged
-
-   2026-03-11
    - ✅ ADD: Open Shifts now groups unassigned slots by weekday for faster planner scanning
    - ✅ ADD: Open Shift cards now support click-to-assign via existing WorkerPicker flow
    - ✅ UPDATE: Open Shifts cards now show clearer outlet / time / shift metadata
    - ✅ KEEP: drag-to-assign and portal-based rendering unchanged
-
-   2026-03-11
    - ✅ ADD: support external highlighted day focus from workspace
    - ✅ ADD: open shift Assign action can now notify parent workspace for board day highlighting
    - ✅ UPDATE: weekday header and board cells show focused day styling when applicable
-
-   2026-03-11
    - ✅ ADD: auto-scroll board horizontally to focused day column when highlightedDayKey changes
    - ✅ ADD: stable header refs for weekday columns
    - ✅ KEEP: existing highlight, drag/drop, and picker flows unchanged
+   - ✅ ADD: focusedSlotId support from workspace for inline board assignment
+   - ✅ ADD: same-day eligible worker cells now show inline "+" action
+   - ✅ ADD: focused day cells can show inline add action even when not empty
+   - ✅ KEEP: existing drag/drop, and open-shift portal behavior unchanged
+   - ✅ FIX: yellow focused-day column now renders one inline "+" per eligible open slot
+   - ✅ FIX: empty focused-day cells can show multiple "+" actions when multiple open slots are available
+   - ✅ KEEP: existing assignment cards remain visible above inline "+" actions
+
+   2026-03-12
+   - ✅ ADD: frontend Open Shifts aggregation by day + outlet + time + shift
+   - ✅ ADD: aggregated Open Shift card now shows assigned / required summary
+   - ✅ ADD: fully assigned shift requirements are now hidden from Open Shifts
+   - ✅ KEEP: click-to-assign and drag-to-assign by using first open slot in each aggregated group
+   - ✅ ADD: worker/day cell capacity model with MAX_HOURS_PER_DAY = 8
+   - ✅ ADD: per-cell assigned hour calculation and remaining capacity logic
+   - ✅ FIX: each worker/day cell now shows only one yellow "+" action
+   - ✅ ADD: cell-level eligible open shift chooser for manual assignment
+   - ✅ UPDATE: empty eligible cells now show one full yellow add box
+   - ✅ KEEP: existing drag/drop, aggregation, and WorkerPicker flows unchanged
    ====================================================================== */
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -131,10 +140,30 @@ type BoardDay = {
   dateLabel: string;
 };
 
+type AggregatedOpenShiftCard = {
+  aggregateKey: string;
+  dayKey: string;
+  dayLabel: string;
+  outletLabel: string;
+  shiftLabel: string;
+  timeLabel: string;
+  requiredCount: number;
+  assignedCount: number;
+  openCount: number;
+  representativeOpenSlot: JobSlot;
+};
+
 type OpenShiftGroup = {
   dayKey: string;
   dayLabel: string;
-  slots: JobSlot[];
+  items: AggregatedOpenShiftCard[];
+};
+
+const MAX_HOURS_PER_DAY = 8;
+
+type CellAssignTarget = {
+  workerId: string;
+  dayKey: string;
 };
 
 function isUnassignedSlot(slot: JobSlot): boolean {
@@ -145,6 +174,11 @@ function isUnassignedSlot(slot: JobSlot): boolean {
 
 function getString(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+function getStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v): v is string => typeof v === "string");
 }
 
 function getSlotStatus(slot: JobSlot): string {
@@ -165,6 +199,19 @@ function formatTimeRange(slot: JobSlot): string {
 
   const shift = getString((slot as unknown as Record<string, unknown>)["shift"]);
   return shift || "Shift";
+}
+
+function formatDurationHours(slot: JobSlot): string {
+  const hours = getSlotDurationHours(slot);
+  if (!hours) return "";
+
+  const rounded = Math.round(hours * 10) / 10;
+
+  if (Number.isInteger(rounded)) {
+    return `${rounded} hrs`;
+  }
+
+  return `${rounded.toFixed(1)} hrs`;
 }
 
 function getShiftLabel(slot: JobSlot): string {
@@ -199,6 +246,20 @@ function getWorkerType(worker: SchedulerState["workers"][number]): string {
   return getString(record["worker_type"]) || getString(record["type"]) || "";
 }
 
+function getWorkerLocationPreferences(
+  worker: SchedulerState["workers"][number]
+): string[] {
+  const record = worker as unknown as Record<string, unknown>;
+  return [
+    ...getStringArray(record["preferred_locations"]),
+    ...getStringArray(record["zones"]),
+    ...getStringArray(record["zone"]),
+    ...getStringArray(record["preferred_outlets"]),
+  ]
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
 function getOutletZoneBySlot(
   slot: JobSlot,
   outlets: SchedulerState["outlets"]
@@ -227,6 +288,56 @@ function getOutletZoneBySlot(
     getString(outletRecord["location"]) ||
     ""
   );
+}
+
+function getOutletLocationTokensBySlot(
+  slot: JobSlot,
+  outlets: SchedulerState["outlets"]
+): string[] {
+  const record = slot as unknown as Record<string, unknown>;
+  const slotOutletId = getString(record["outlet_id"]).trim();
+  const slotOutletName =
+    (getString(record["outlet_name"]) || getString(record["outlet"])).trim();
+
+  const outlet =
+    outlets.find((o) => {
+      const outletRecord = o as unknown as Record<string, unknown>;
+      const outletId = getString(outletRecord["id"]).trim();
+      const outletName = getString(outletRecord["name"]).trim();
+      return (
+        (slotOutletId && outletId === slotOutletId) ||
+        (slotOutletName && outletName === slotOutletName)
+      );
+    }) ?? null;
+
+  const outletRecord = outlet as unknown as Record<string, unknown> | null;
+
+  const tokens = [
+    slotOutletId,
+    slotOutletName,
+    outletRecord ? getString(outletRecord["zone"]).trim() : "",
+    outletRecord ? getString(outletRecord["location"]).trim() : "",
+    outletRecord ? getString(outletRecord["name"]).trim() : "",
+  ];
+
+  return tokens.filter(Boolean);
+}
+
+function workerAllowsSlotLocation(
+  worker: SchedulerState["workers"][number],
+  slot: JobSlot,
+  outlets: SchedulerState["outlets"]
+): boolean {
+  const preferences = getWorkerLocationPreferences(worker).map((v) =>
+    v.toLowerCase()
+  );
+  if (!preferences.length) return true;
+
+  const outletTokens = getOutletLocationTokensBySlot(slot, outlets).map((v) =>
+    v.toLowerCase()
+  );
+
+  return outletTokens.some((token) => preferences.includes(token));
 }
 
 function getCellAssignments(
@@ -271,36 +382,197 @@ function sortSlotsWithinDay(slots: JobSlot[]): JobSlot[] {
   return next;
 }
 
-function buildOpenShiftGroups(args: {
-  unassignedSlots: JobSlot[];
+function buildOpenShiftAggregateKey(slot: JobSlot): string {
+  return [
+    String(slot.dow),
+    getOutletLabel(slot),
+    getString((slot as unknown as Record<string, unknown>)["start"]),
+    getString((slot as unknown as Record<string, unknown>)["end"]),
+    getShiftLabel(slot),
+  ].join("||");
+}
+
+function buildAggregatedOpenShiftGroups(args: {
+  visibleAssignedSlots: JobSlot[];
+  visibleUnassignedSlots: JobSlot[];
   days: BoardDay[];
   dayLabelMap: Map<string, string>;
 }): OpenShiftGroup[] {
-  const { unassignedSlots, days, dayLabelMap } = args;
+  const { visibleAssignedSlots, visibleUnassignedSlots, days, dayLabelMap } = args;
 
-  const slotMap = new Map<string, JobSlot[]>();
+  const aggregateMap = new Map<
+    string,
+    {
+      dayKey: string;
+      outletLabel: string;
+      shiftLabel: string;
+      timeLabel: string;
+      assignedSlots: JobSlot[];
+      openSlots: JobSlot[];
+    }
+  >();
 
-  for (const slot of unassignedSlots) {
-    const dayKey = String(slot.dow);
-    const current = slotMap.get(dayKey) ?? [];
-    current.push(slot);
-    slotMap.set(dayKey, current);
+  const allVisibleSlots = [...visibleAssignedSlots, ...visibleUnassignedSlots];
+
+  for (const slot of allVisibleSlots) {
+    const aggregateKey = buildOpenShiftAggregateKey(slot);
+    const existing = aggregateMap.get(aggregateKey) ?? {
+      dayKey: String(slot.dow),
+      outletLabel: getOutletLabel(slot),
+      shiftLabel: getShiftLabel(slot),
+      timeLabel: formatTimeRange(slot),
+      assignedSlots: [],
+      openSlots: [],
+    };
+
+    if (isAssignedSlot(slot)) {
+      existing.assignedSlots.push(slot);
+    } else if (isUnassignedSlot(slot)) {
+      existing.openSlots.push(slot);
+    }
+
+    aggregateMap.set(aggregateKey, existing);
+  }
+
+  const byDay = new Map<string, AggregatedOpenShiftCard[]>();
+
+  for (const [aggregateKey, aggregate] of aggregateMap.entries()) {
+    const requiredCount = aggregate.assignedSlots.length + aggregate.openSlots.length;
+    const assignedCount = aggregate.assignedSlots.length;
+    const openCount = aggregate.openSlots.length;
+
+    if (requiredCount <= 0 || openCount <= 0) continue;
+
+    const representativeOpenSlot = sortSlotsWithinDay(aggregate.openSlots)[0];
+    if (!representativeOpenSlot) continue;
+
+    const card: AggregatedOpenShiftCard = {
+      aggregateKey,
+      dayKey: aggregate.dayKey,
+      dayLabel: dayLabelMap.get(aggregate.dayKey) || aggregate.dayKey,
+      outletLabel: aggregate.outletLabel,
+      shiftLabel: aggregate.shiftLabel,
+      timeLabel: aggregate.timeLabel,
+      requiredCount,
+      assignedCount,
+      openCount,
+      representativeOpenSlot,
+    };
+
+    const current = byDay.get(aggregate.dayKey) ?? [];
+    current.push(card);
+    byDay.set(aggregate.dayKey, current);
   }
 
   const groups: OpenShiftGroup[] = [];
 
   for (const day of days) {
-    const slots = sortSlotsWithinDay(slotMap.get(day.key) ?? []);
-    if (!slots.length) continue;
+    const items = [...(byDay.get(day.key) ?? [])];
+
+    items.sort((a, b) => {
+      const timeCompare = a.timeLabel.localeCompare(b.timeLabel);
+      if (timeCompare !== 0) return timeCompare;
+
+      const outletCompare = a.outletLabel.localeCompare(b.outletLabel);
+      if (outletCompare !== 0) return outletCompare;
+
+      return a.aggregateKey.localeCompare(b.aggregateKey);
+    });
+
+    if (!items.length) continue;
 
     groups.push({
       dayKey: day.key,
       dayLabel: dayLabelMap.get(day.key) || day.label,
-      slots,
+      items,
     });
   }
 
   return groups;
+}
+
+function buildAggregatedOpenShiftCardsForDay(args: {
+  assignedSlots: JobSlot[];
+  eligibleOpenSlots: JobSlot[];
+  dayKey: string;
+  dayLabel: string;
+}): AggregatedOpenShiftCard[] {
+  const { assignedSlots, eligibleOpenSlots, dayKey, dayLabel } = args;
+
+  const aggregateMap = new Map<
+    string,
+    {
+      outletLabel: string;
+      shiftLabel: string;
+      timeLabel: string;
+      assignedSlots: JobSlot[];
+      openSlots: JobSlot[];
+    }
+  >();
+
+  const sameDayAssignedSlots = assignedSlots.filter(
+    (slot) => String(slot.dow) === dayKey
+  );
+
+  const allSlots = [...sameDayAssignedSlots, ...eligibleOpenSlots];
+
+  for (const slot of allSlots) {
+    const aggregateKey = buildOpenShiftAggregateKey(slot);
+
+    const existing = aggregateMap.get(aggregateKey) ?? {
+      outletLabel: getOutletLabel(slot),
+      shiftLabel: getShiftLabel(slot),
+      timeLabel: formatTimeRange(slot),
+      assignedSlots: [],
+      openSlots: [],
+    };
+
+    if (isAssignedSlot(slot)) {
+      existing.assignedSlots.push(slot);
+    } else if (isUnassignedSlot(slot)) {
+      existing.openSlots.push(slot);
+    }
+
+    aggregateMap.set(aggregateKey, existing);
+  }
+
+  const items: AggregatedOpenShiftCard[] = [];
+
+  for (const [aggregateKey, aggregate] of aggregateMap.entries()) {
+    const requiredCount = aggregate.assignedSlots.length + aggregate.openSlots.length;
+    const assignedCount = aggregate.assignedSlots.length;
+    const openCount = aggregate.openSlots.length;
+
+    if (openCount <= 0) continue;
+
+    const representativeOpenSlot = sortSlotsWithinDay(aggregate.openSlots)[0];
+    if (!representativeOpenSlot) continue;
+
+    items.push({
+      aggregateKey,
+      dayKey,
+      dayLabel,
+      outletLabel: aggregate.outletLabel,
+      shiftLabel: aggregate.shiftLabel,
+      timeLabel: aggregate.timeLabel,
+      requiredCount,
+      assignedCount,
+      openCount,
+      representativeOpenSlot,
+    });
+  }
+
+  items.sort((a, b) => {
+    const timeCompare = a.timeLabel.localeCompare(b.timeLabel);
+    if (timeCompare !== 0) return timeCompare;
+
+    const outletCompare = a.outletLabel.localeCompare(b.outletLabel);
+    if (outletCompare !== 0) return outletCompare;
+
+    return a.aggregateKey.localeCompare(b.aggregateKey);
+  });
+
+  return items;
 }
 
 function parseHourMinutes(value: string): number | null {
@@ -325,6 +597,115 @@ function getSlotDurationHours(slot: JobSlot): number {
   if (endMin <= startMin) return 0;
 
   return (endMin - startMin) / 60;
+}
+
+function rangesOverlap(aStart: string, aEnd: string, bStart: string, bEnd: string): boolean {
+  const aStartMin = parseHourMinutes(aStart);
+  const aEndMin = parseHourMinutes(aEnd);
+  const bStartMin = parseHourMinutes(bStart);
+  const bEndMin = parseHourMinutes(bEnd);
+
+  if (
+    aStartMin === null ||
+    aEndMin === null ||
+    bStartMin === null ||
+    bEndMin === null
+  ) {
+    return false;
+  }
+
+  return aStartMin < bEndMin && bStartMin < aEndMin;
+}
+
+function slotConflictsWithAssignedSlot(
+  candidateSlot: JobSlot,
+  assignedSlot: JobSlot
+): boolean {
+  const candidateRecord = candidateSlot as unknown as Record<string, unknown>;
+  const assignedRecord = assignedSlot as unknown as Record<string, unknown>;
+
+  const candidateStart = getString(candidateRecord["start"]);
+  const candidateEnd = getString(candidateRecord["end"]);
+  const assignedStart = getString(assignedRecord["start"]);
+  const assignedEnd = getString(assignedRecord["end"]);
+
+  return rangesOverlap(candidateStart, candidateEnd, assignedStart, assignedEnd);
+}
+
+function getAssignedHoursForWorkerDay(
+  slots: JobSlot[],
+  workerId: string,
+  dayKey: string
+): number {
+  return slots.reduce((sum, slot) => {
+    if (!isAssignedSlot(slot)) return sum;
+    if (getWorkerId(slot) !== workerId) return sum;
+    if (String(slot.dow) !== dayKey) return sum;
+    return sum + getSlotDurationHours(slot);
+  }, 0);
+}
+
+function canAssignWorkerToSlot(args: {
+  worker: SchedulerState["workers"][number];
+  dayKey: string;
+  candidateSlot: JobSlot;
+  assignedSlots: JobSlot[];
+  outlets: SchedulerState["outlets"];
+  maxHoursPerDay: number;
+}): boolean {
+  const { worker, dayKey, candidateSlot, assignedSlots, outlets, maxHoursPerDay } = args;
+
+  if (!isUnassignedSlot(candidateSlot)) return false;
+  if (String(candidateSlot.dow) !== dayKey) return false;
+  if (!workerAllowsSlotLocation(worker, candidateSlot, outlets)) return false;
+
+  const assignedHours = getAssignedHoursForWorkerDay(
+    assignedSlots,
+    worker.id,
+    dayKey
+  );
+  const candidateHours = getSlotDurationHours(candidateSlot);
+  const remainingHours = maxHoursPerDay - assignedHours;
+
+  if (candidateHours <= 0) return false;
+  if (candidateHours > remainingHours) return false;
+
+  for (const slot of assignedSlots) {
+    if (!isAssignedSlot(slot)) continue;
+    if (getWorkerId(slot) !== worker.id) continue;
+    if (String(slot.dow) !== dayKey) continue;
+    if (slot.id === candidateSlot.id) continue;
+
+    if (slotConflictsWithAssignedSlot(candidateSlot, slot)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function getEligibleOpenSlotsForWorkerDay(args: {
+  worker: SchedulerState["workers"][number];
+  dayKey: string;
+  unassignedSlots: JobSlot[];
+  assignedSlots: JobSlot[];
+  outlets: SchedulerState["outlets"];
+  maxHoursPerDay: number;
+}): JobSlot[] {
+  const { worker, dayKey, unassignedSlots, assignedSlots, outlets, maxHoursPerDay } = args;
+
+  return unassignedSlots
+    .filter((slot) => String(slot.dow) === dayKey)
+    .filter((slot) =>
+      canAssignWorkerToSlot({
+        worker,
+        dayKey,
+        candidateSlot: slot,
+        assignedSlots,
+        outlets,
+        maxHoursPerDay,
+      })
+    );
 }
 
 function formatHoursLabel(hours: number): string {
@@ -370,6 +751,37 @@ function formatFullDateUtc(date: Date): string {
   }).format(date);
 }
 
+function InlineAddSlotButton(props: {
+  onClick: () => void;
+  compact?: boolean;
+  disabled?: boolean;
+}) {
+  const { onClick, compact = false, disabled = false } = props;
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      className={[
+        "w-full rounded-lg border transition-colors",
+        disabled
+          ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed"
+          : "border-dashed border-amber-300 bg-amber-50/90 text-amber-700 hover:bg-amber-100",
+        compact
+          ? "px-2.5 py-2 text-xs"
+          : "px-2.5 py-2 text-xs min-h-[64px]",
+      ].join(" ")}
+      onClick={onClick}
+      title="Assign open shift here"
+      aria-label="Assign open shift here"
+    >
+      <div className="flex h-full w-full items-center justify-center">
+        <div className="font-semibold text-base leading-none">+</div>
+      </div>
+    </button>
+  );
+}
+
 function DraggableAssignmentCard(props: {
   slot: JobSlot;
   onEdit: (slotId: string) => void;
@@ -391,8 +803,8 @@ function DraggableAssignmentCard(props: {
 
   const style = transform
     ? {
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-      }
+      transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+    }
     : undefined;
 
   return (
@@ -441,20 +853,20 @@ function DraggableAssignmentCard(props: {
   );
 }
 
-function DraggableUnassignedCard(props: {
-  slot: JobSlot;
-  dayLabel: string;
+function DraggableAggregatedOpenShiftCard(props: {
+  item: AggregatedOpenShiftCard;
   onAssignClick: (slotId: string, dayKey: string) => void;
 }) {
-  const { slot, dayLabel, onAssignClick } = props;
+  const { item, onAssignClick } = props;
 
-  const dayKey = String(slot.dow);
+  const representativeSlot = item.representativeOpenSlot;
+  const dayKey = item.dayKey;
 
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: `unassigned:${slot.id}`,
+    id: `unassigned:${representativeSlot.id}`,
     data: {
       type: "unassigned-slot",
-      slotId: slot.id,
+      slotId: representativeSlot.id,
       dayKey,
     } satisfies DragUnassignedCardData,
   });
@@ -477,20 +889,15 @@ function DraggableUnassignedCard(props: {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="font-semibold text-amber-900 line-clamp-1">
-            {getOutletLabel(slot)}
+            {item.outletLabel}
           </div>
 
           <div className="text-[11px] text-amber-700 mt-0.5">
-            {dayLabel} • {formatTimeRange(slot)}
+            {item.dayLabel} • {item.timeLabel} • {formatDurationHours(item.representativeOpenSlot)}
           </div>
 
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex rounded-full border border-amber-300 px-1.5 py-0.5 text-[9px] font-medium text-amber-700">
-              {getShiftLabel(slot)}
-            </span>
-            <span className="inline-flex rounded-full border border-amber-300 px-1.5 py-0.5 text-[9px] font-medium text-amber-700">
-              UNASSIGNED
-            </span>
+          <div className="mt-2 text-[11px] font-semibold text-amber-800">
+            {item.assignedCount} / {item.requiredCount} assigned
           </div>
         </div>
 
@@ -500,12 +907,77 @@ function DraggableUnassignedCard(props: {
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
-            onAssignClick(slot.id, dayKey);
+            onAssignClick(representativeSlot.id, dayKey);
           }}
           title="Assign this shift"
         >
           Assign
         </button>
+      </div>
+    </div>
+  );
+}
+
+function CellEligibleShiftChooser(props: {
+  worker: SchedulerState["workers"][number];
+  dayKey: string;
+  dayLabel: string;
+  items: AggregatedOpenShiftCard[];
+  onClose: () => void;
+  onAssign: (slotId: string) => void;
+}) {
+  const { worker, dayKey, dayLabel, items, onClose, onAssign } = props;
+
+  return (
+    <div className="absolute inset-0 z-30 bg-black/30 flex items-center justify-center p-4">
+      <div className="w-full max-w-[560px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xl">
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Add Shift
+            </div>
+            <div className="text-xs text-slate-500 mt-1">
+              {getWorkerLabel(worker)} • {dayLabel}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="text-xs text-slate-500 hover:text-slate-700"
+            onClick={onClose}
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="p-4">
+          {!items.length ? (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
+              No eligible open shifts for this worker/day.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {items.map((item) => (
+                <button
+                  key={item.aggregateKey}
+                  type="button"
+                  className="w-full rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-left hover:bg-amber-100 transition-colors"
+                  onClick={() => onAssign(item.representativeOpenSlot.id)}
+                >
+                  <div className="font-semibold text-amber-900">
+                    {item.outletLabel}
+                  </div>
+                  <div className="text-[11px] text-amber-700 mt-0.5">
+                    {dayLabel} • {item.timeLabel} • {formatDurationHours(item.representativeOpenSlot)}
+                  </div>
+                  <div className="mt-2 text-[11px] font-semibold text-amber-800">
+                    {item.assignedCount} / {item.requiredCount} assigned
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -517,9 +989,24 @@ function DroppableBoardCell(props: {
   canDrop: boolean;
   isDropHintVisible: boolean;
   isHighlightedDay: boolean;
+  showInlineAdd: boolean;
+  isDragActive: boolean;
+  disableInlineAdd: boolean;
+  onInlineAdd: () => void;
   children: React.ReactNode;
 }) {
-  const { workerId, dayKey, canDrop, isDropHintVisible, isHighlightedDay, children } = props;
+  const {
+    workerId,
+    dayKey,
+    canDrop,
+    isDropHintVisible,
+    isHighlightedDay,
+    showInlineAdd,
+    isDragActive,
+    disableInlineAdd,
+    onInlineAdd,
+    children,
+  } = props;
 
   const { setNodeRef, isOver } = useDroppable({
     id: `cell:${workerId}:${dayKey}`,
@@ -531,36 +1018,63 @@ function DroppableBoardCell(props: {
     } satisfies DropCellData,
   });
 
+  const hasChildren = React.Children.count(children) > 0;
+
   return (
     <div
       ref={setNodeRef}
       className={[
-        "border-b border-r border-slate-200 dark:border-slate-800 p-2 min-h-[96px] bg-white dark:bg-slate-950",
-        isHighlightedDay
-          ? "bg-amber-50/40 dark:bg-amber-950/10"
+        "border-b border-r border-slate-200 dark:border-slate-800 p-2 min-h-[96px] bg-white dark:bg-slate-950 transition-colors",
+        isHighlightedDay ? "bg-amber-50/40 dark:bg-amber-950/10" : "",
+        isDragActive && !canDrop
+          ? "bg-slate-50/70 dark:bg-slate-900/30 opacity-55"
           : "",
         isOver && canDrop
           ? "ring-2 ring-emerald-400 ring-inset bg-emerald-50/40 dark:bg-emerald-950/10"
           : "",
       ].join(" ")}
     >
-      {children ? (
-        children
+      {hasChildren ? (
+        <div className="flex flex-col gap-1.5">
+          {children}
+          {showInlineAdd ? (
+            <InlineAddSlotButton
+              onClick={onInlineAdd}
+              compact
+              disabled={disableInlineAdd}
+            />
+          ) : null}
+        </div>
+      ) : showInlineAdd ? (
+        <div className="h-full flex">
+          <InlineAddSlotButton
+            onClick={onInlineAdd}
+            disabled={disableInlineAdd}
+          />
+        </div>
       ) : (
         <div
           className={[
-            "h-full rounded-xl border px-3 py-2 flex items-center justify-center text-center",
-            isHighlightedDay
-              ? "border-amber-200 bg-amber-50/60 dark:border-amber-900/40 dark:bg-amber-950/10"
-              : "border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/10",
+            "h-full rounded-xl border px-3 py-2 flex items-center justify-center text-center transition-colors",
+            isDragActive && !canDrop
+              ? "border-dashed border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/30"
+              : isHighlightedDay
+                ? "border-amber-200 bg-amber-50/60 dark:border-amber-900/40 dark:bg-amber-950/10"
+                : "border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/10",
           ].join(" ")}
         >
-          {isDropHintVisible ? (
+          {isDropHintVisible && canDrop ? (
             <div>
               <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                 Drop shift here
               </div>
               <div className="text-[10px] text-slate-500 mt-1">Same day only</div>
+            </div>
+          ) : isDragActive && !canDrop ? (
+            <div>
+              <div className="text-[11px] text-slate-400">
+                Different day
+              </div>
             </div>
           ) : (
             <div>
@@ -582,6 +1096,7 @@ function DroppableBoardCell(props: {
 
 function OpenShiftsPanelContent(props: {
   showOpenShifts: boolean;
+  assignedSlots: JobSlot[];
   unassignedSlots: JobSlot[];
   dayLabelMap: Map<string, string>;
   days: BoardDay[];
@@ -591,6 +1106,7 @@ function OpenShiftsPanelContent(props: {
 }) {
   const {
     showOpenShifts,
+    assignedSlots,
     unassignedSlots,
     dayLabelMap,
     days,
@@ -609,12 +1125,18 @@ function OpenShiftsPanelContent(props: {
 
   const groups = useMemo(
     () =>
-      buildOpenShiftGroups({
-        unassignedSlots,
+      buildAggregatedOpenShiftGroups({
+        visibleAssignedSlots: assignedSlots,
+        visibleUnassignedSlots: unassignedSlots,
         days,
         dayLabelMap,
       }),
-    [unassignedSlots, days, dayLabelMap]
+    [assignedSlots, unassignedSlots, days, dayLabelMap]
+  );
+
+  const aggregatedOpenShiftCount = groups.reduce(
+    (sum, group) => sum + group.items.length,
+    0
   );
 
   return (
@@ -638,7 +1160,7 @@ function OpenShiftsPanelContent(props: {
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
           Open shifts are hidden by the current status filter.
         </div>
-      ) : !unassignedSlots.length ? (
+      ) : !aggregatedOpenShiftCount ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
           No open shifts for the current filters.
         </div>
@@ -661,16 +1183,15 @@ function OpenShiftsPanelContent(props: {
                     {group.dayLabel}
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    {group.slots.length} open
+                    {group.items.length} open shifts
                   </div>
                 </div>
 
                 <div className="p-2 flex flex-col gap-2">
-                  {group.slots.map((slot) => (
-                    <DraggableUnassignedCard
-                      key={slot.id}
-                      slot={slot}
-                      dayLabel={group.dayLabel}
+                  {group.items.map((item) => (
+                    <DraggableAggregatedOpenShiftCard
+                      key={item.aggregateKey}
+                      item={item}
                       onAssignClick={onAssignClick}
                     />
                   ))}
@@ -699,6 +1220,7 @@ export default function SchedulerWeeklyBoard(props: {
   selectedOutlet: string;
   selectedStatus: FilterStatus;
   highlightedDayKey?: string | null;
+  focusedSlotId?: string | null;
   onOpenShiftFocus?: (slotId: string, dayKey: string) => void;
 }) {
   const {
@@ -712,12 +1234,15 @@ export default function SchedulerWeeklyBoard(props: {
     selectedOutlet,
     selectedStatus,
     highlightedDayKey = null,
+    focusedSlotId = null,
     onOpenShiftFocus,
   } = props;
 
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
+  const [cellAssignTarget, setCellAssignTarget] = useState<CellAssignTarget | null>(null);
   const [activeDragDayKey, setActiveDragDayKey] = useState<string | null>(null);
   const [activeDragType, setActiveDragType] = useState<BoardDragData["type"] | null>(null);
+  const [activeDragSlotId, setActiveDragSlotId] = useState<string | null>(null);
   const [openShiftsPortalNode, setOpenShiftsPortalNode] = useState<Element | null>(null);
 
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
@@ -870,6 +1395,26 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [baseUnassignedSlots, selectedOutlet, selectedZone, state.outlets]);
 
+  const aggregatedOpenShiftGroups = useMemo(
+    () =>
+      buildAggregatedOpenShiftGroups({
+        visibleAssignedSlots: assignedSlots,
+        visibleUnassignedSlots: unassignedSlots,
+        days,
+        dayLabelMap: new Map(days.map((day) => [day.key, day.label])),
+      }),
+    [assignedSlots, unassignedSlots, days]
+  );
+
+  const aggregatedOpenShiftCount = useMemo(
+    () =>
+      aggregatedOpenShiftGroups.reduce(
+        (sum, group) => sum + group.items.length,
+        0
+      ),
+    [aggregatedOpenShiftGroups]
+  );
+
   const totalAssigned = assignedSlots.length;
 
   const workerHoursMap = useMemo(() => {
@@ -903,6 +1448,40 @@ export default function SchedulerWeeklyBoard(props: {
     return state.slots.find((slot) => slot.id === pickerSlotId) ?? null;
   }, [pickerSlotId, state.slots]);
 
+  const focusedSlot = useMemo(() => {
+    if (!focusedSlotId) return null;
+    return state.slots.find((slot) => slot.id === focusedSlotId) ?? null;
+  }, [focusedSlotId, state.slots]);
+
+  const cellAssignWorker = useMemo(() => {
+    if (!cellAssignTarget) return null;
+    return visibleWorkers.find((worker) => worker.id === cellAssignTarget.workerId) ?? null;
+  }, [cellAssignTarget, visibleWorkers]);
+
+  const cellAssignEligibleSlots = useMemo(() => {
+    if (!cellAssignTarget || !cellAssignWorker) return [];
+
+    return getEligibleOpenSlotsForWorkerDay({
+      worker: cellAssignWorker,
+      dayKey: cellAssignTarget.dayKey,
+      unassignedSlots,
+      assignedSlots: baseAssignedSlots,
+      outlets: state.outlets,
+      maxHoursPerDay: MAX_HOURS_PER_DAY,
+    });
+  }, [cellAssignTarget, cellAssignWorker, unassignedSlots, baseAssignedSlots, state.outlets]);
+
+  const cellAssignEligibleItems = useMemo(() => {
+    if (!cellAssignTarget) return [];
+
+    return buildAggregatedOpenShiftCardsForDay({
+      assignedSlots,
+      eligibleOpenSlots: cellAssignEligibleSlots,
+      dayKey: cellAssignTarget.dayKey,
+      dayLabel: dayLabelMap.get(cellAssignTarget.dayKey) || cellAssignTarget.dayKey,
+    });
+  }, [cellAssignTarget, assignedSlots, cellAssignEligibleSlots, dayLabelMap]);
+
   const showOpenShifts =
     selectedStatus === "all" || selectedStatus === "open";
   const showAssignedBoard =
@@ -914,6 +1493,7 @@ export default function SchedulerWeeklyBoard(props: {
   const openShiftsPanelContent = (
     <OpenShiftsPanelContent
       showOpenShifts={showOpenShifts}
+      assignedSlots={assignedSlots}
       unassignedSlots={unassignedSlots}
       dayLabelMap={dayLabelMap}
       days={days}
@@ -934,11 +1514,13 @@ export default function SchedulerWeeklyBoard(props: {
     if (!data) return;
     setActiveDragDayKey(data.dayKey ?? null);
     setActiveDragType(data.type);
+    setActiveDragSlotId(data.slotId ?? null);
   }
 
   function handleDragCancel(_event: DragCancelEvent) {
     setActiveDragDayKey(null);
     setActiveDragType(null);
+    setActiveDragSlotId(null);
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -947,11 +1529,32 @@ export default function SchedulerWeeklyBoard(props: {
 
     setActiveDragDayKey(null);
     setActiveDragType(null);
+    setActiveDragSlotId(null);
 
     if (!activeData || !overData) return;
 
     if (activeData.type === "unassigned-slot" && overData.type === "board-cell") {
       if (activeData.dayKey !== overData.targetDayKey) return;
+
+      const targetWorker =
+        visibleWorkers.find((worker) => worker.id === overData.targetWorkerId) ?? null;
+
+      const candidateSlot =
+        state.slots.find((slot) => slot.id === activeData.slotId) ?? null;
+
+      if (!targetWorker || !candidateSlot) return;
+
+      const canAssign = canAssignWorkerToSlot({
+        worker: targetWorker,
+        dayKey: overData.targetDayKey,
+        candidateSlot,
+        assignedSlots: baseAssignedSlots,
+        outlets: state.outlets,
+        maxHoursPerDay: MAX_HOURS_PER_DAY,
+      });
+
+      if (!canAssign) return;
+
       onManualAssign(activeData.slotId, overData.targetWorkerId ?? null);
       return;
     }
@@ -991,7 +1594,7 @@ export default function SchedulerWeeklyBoard(props: {
               </span>
             )}
             <span>
-              Assigned Slots: {totalAssigned} • Open Shifts: {unassignedSlots.length}
+              Assigned Slots: {totalAssigned} • Open Shifts: {aggregatedOpenShiftCount}
             </span>
           </div>
         </div>
@@ -1075,6 +1678,48 @@ export default function SchedulerWeeklyBoard(props: {
                       activeDragDayKey === null ||
                       activeDragDayKey === day.key;
 
+                    const assignedHoursForCell = getAssignedHoursForWorkerDay(
+                      baseAssignedSlots,
+                      worker.id,
+                      day.key
+                    );
+
+                    const eligibleOpenSlotsForCell = getEligibleOpenSlotsForWorkerDay({
+                      worker,
+                      dayKey: day.key,
+                      unassignedSlots,
+                      assignedSlots: baseAssignedSlots,
+                      outlets: state.outlets,
+                      maxHoursPerDay: MAX_HOURS_PER_DAY,
+                    });
+
+                    const showInlineAdd =
+                      assignedHoursForCell < MAX_HOURS_PER_DAY &&
+                      eligibleOpenSlotsForCell.length > 0;
+
+                    const activeDraggedSlot =
+                      activeDragType === "unassigned-slot" && activeDragSlotId
+                        ? state.slots.find((slot) => slot.id === activeDragSlotId) ?? null
+                        : null;
+
+                    const draggedSlotCanAssignToCell =
+                      activeDraggedSlot !== null &&
+                      canAssignWorkerToSlot({
+                        worker,
+                        dayKey: day.key,
+                        candidateSlot: activeDraggedSlot,
+                        assignedSlots: baseAssignedSlots,
+                        outlets: state.outlets,
+                        maxHoursPerDay: MAX_HOURS_PER_DAY,
+                      });
+
+                    const disableInlineAdd =
+                      showInlineAdd &&
+                      activeDragType === "unassigned-slot" &&
+                      activeDragDayKey === day.key &&
+                      activeDraggedSlot !== null &&
+                      !draggedSlotCanAssignToCell;
+
                     return (
                       <DroppableBoardCell
                         key={`${worker.id}-${day.key}`}
@@ -1083,9 +1728,18 @@ export default function SchedulerWeeklyBoard(props: {
                         canDrop={canDrop}
                         isDropHintVisible={activeDragDayKey === day.key}
                         isHighlightedDay={highlightedDayKey === day.key}
+                        showInlineAdd={showInlineAdd}
+                        isDragActive={activeDragDayKey !== null}
+                        disableInlineAdd={disableInlineAdd}
+                        onInlineAdd={() => {
+                          setCellAssignTarget({
+                            workerId: worker.id,
+                            dayKey: day.key,
+                          });
+                        }}
                       >
                         {cellSlots.length ? (
-                          <div className="flex flex-col gap-1.5">
+                          <>
                             {cellSlots.map((slot) => (
                               <DraggableAssignmentCard
                                 key={slot.id}
@@ -1093,7 +1747,7 @@ export default function SchedulerWeeklyBoard(props: {
                                 onEdit={(slotId) => setPickerSlotId(slotId)}
                               />
                             ))}
-                          </div>
+                          </>
                         ) : null}
                       </DroppableBoardCell>
                     );
@@ -1125,6 +1779,20 @@ export default function SchedulerWeeklyBoard(props: {
               />
             </div>
           </div>
+        ) : null}
+
+        {cellAssignTarget && cellAssignWorker ? (
+          <CellEligibleShiftChooser
+            worker={cellAssignWorker}
+            dayKey={cellAssignTarget.dayKey}
+            dayLabel={dayLabelMap.get(cellAssignTarget.dayKey) || cellAssignTarget.dayKey}
+            items={cellAssignEligibleItems}
+            onClose={() => setCellAssignTarget(null)}
+            onAssign={(slotId) => {
+              onManualAssign(slotId, cellAssignTarget.workerId);
+              setCellAssignTarget(null);
+            }}
+          />
         ) : null}
       </div>
 

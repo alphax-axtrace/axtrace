@@ -1,5 +1,3 @@
-// src/app/api/scheduler/publish/route.ts
-
 /* ======================================================================
    src/app/api/scheduler/publish/route.ts
 
@@ -11,6 +9,8 @@
    - validates scheduler publish request
    - computes publish summary / notification candidates
    - persists published assignments into DynamoDB for later reload
+   - removes stale assignment rows when a slot is unassigned and republished
+   - keeps AX_SCHEDULES aligned with the latest workspace publish state
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -34,6 +34,11 @@
    - ✅ FIX: published scheduler assignments now persist into AX_SCHEDULES instead of AX_SCHEDULER_MASTER
    - ✅ KEEP: existing publish response contract unchanged
    - ✅ ADD: write schedule result fields required by Scheduler Results table
+
+   2026-03-12
+   - ✅ FIX: unassign + republish now removes stale worker assignment rows from AX_SCHEDULES
+   - ✅ FIX: publish delete step now removes all rows for the same slot token, regardless of worker id
+   - ✅ KEEP: assigned publish behavior unchanged
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -42,6 +47,7 @@ import {
   DynamoDBDocumentClient,
   DeleteCommand,
   PutCommand,
+  QueryCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { authorizeRequest } from "@/lib/auth/authorizeRequest";
 import {
@@ -225,6 +231,70 @@ function buildAssignmentItem(args: {
   };
 }
 
+async function deleteExistingRowsForSlot(args: {
+  tenantId: string;
+  slot: PublishableSlot;
+}): Promise<void> {
+  const { tenantId, slot } = args;
+
+  const date = asString(slot.date);
+  const outletId = asString(slot.outlet_id);
+  const shift = asString(slot.shift);
+  const start = asString(slot.start);
+  const end = asString(slot.end);
+
+  if (!date || !outletId || !shift || !start || !end) {
+    return;
+  }
+
+  const pk = `TENANT#${tenantId}#DATE#${date}`;
+  const slotToken = encodeKeyPart(asString(slot.id) || buildAssignmentSk(slot));
+  const prefix = [
+    "RESTAURANT",
+    encodeKeyPart(outletId),
+    "SHIFT",
+    encodeKeyPart(shift),
+  ].join("#");
+
+  let lastEvaluatedKey: Record<string, unknown> | undefined = undefined;
+
+  do {
+    const resp = await ddb.send(
+      new QueryCommand({
+        TableName: SCHEDULES_TABLE,
+        KeyConditionExpression: "pk = :pk AND begins_with(sk, :prefix)",
+        ExpressionAttributeValues: {
+          ":pk": pk,
+          ":prefix": prefix,
+        },
+        ExclusiveStartKey: lastEvaluatedKey,
+      })
+    );
+
+    const items = Array.isArray(resp.Items)
+      ? (resp.Items as Array<Record<string, unknown>>)
+      : [];
+
+    for (const item of items) {
+      const sk = asString(item.sk);
+      if (!sk || !sk.includes(`#SLOT#${slotToken}`)) {
+        continue;
+      }
+
+      await ddb.send(
+        new DeleteCommand({
+          TableName: SCHEDULES_TABLE,
+          Key: { pk, sk },
+        })
+      );
+    }
+
+    lastEvaluatedKey = resp.LastEvaluatedKey as
+      | Record<string, unknown>
+      | undefined;
+  } while (lastEvaluatedKey);
+}
+
 async function persistPublishedAssignments(args: {
   tenantId: string;
   weekLabel: string;
@@ -250,46 +320,10 @@ async function persistPublishedAssignments(args: {
       continue;
     }
 
-    const pk = `TENANT#${tenantId}#DATE#${date}`;
-    const slotToken = encodeKeyPart(asString(slot.id) || buildAssignmentSk(slot));
-
-    // deterministic per-slot result row
-    const assignedSk = [
-      "RESTAURANT",
-      encodeKeyPart(outletId),
-      "SHIFT",
-      encodeKeyPart(shift),
-      "WORKER",
-      encodeKeyPart(workerId || "UNASSIGNED"),
-      "SLOT",
-      slotToken,
-    ].join("#");
-
-    // delete the two possible shapes:
-    // 1) previous assigned row for this slot+worker
-    // 2) unassigned placeholder row for same slot
-    const possibleWorkerKeys = new Set<string>([
-      assignedSk,
-      [
-        "RESTAURANT",
-        encodeKeyPart(outletId),
-        "SHIFT",
-        encodeKeyPart(shift),
-        "WORKER",
-        encodeKeyPart("UNASSIGNED"),
-        "SLOT",
-        slotToken,
-      ].join("#"),
-    ]);
-
-    for (const sk of possibleWorkerKeys) {
-      await ddb.send(
-        new DeleteCommand({
-          TableName: SCHEDULES_TABLE,
-          Key: { pk, sk },
-        })
-      );
-    }
+    await deleteExistingRowsForSlot({
+      tenantId,
+      slot,
+    });
 
     const status = normalizeSlotStatus(slot.status);
     if (status !== "ASSIGNED" || !workerId) {
