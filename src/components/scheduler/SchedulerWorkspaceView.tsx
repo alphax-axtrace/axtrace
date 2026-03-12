@@ -119,6 +119,17 @@
    - ✅ ADD: workspace-owned highlighted day state for Open Shifts → Weekly Board focus linkage
    - ✅ ADD: open shift Assign action now expands right rail and highlights matching board day
    - ✅ FIX: clear highlighted day when drawer closes or assignment completes
+
+   2026-03-11
+   - ✅ ADD: workspace-owned focusedSlotId state for inline board add-slot eligibility
+   - ✅ ADD: keep focusedSlotId synced with open-shift selection and bulk-next flow
+   - ✅ UPDATE: pass focusedSlotId into SchedulerWeeklyBoard for future inline "+" actions
+
+   2026-03-12
+   - ✅ UPDATE: improve Send Notifications feedback banner
+    • distinguish Twilio WhatsApp vs mock notifications
+    • show sent / queued / failed counts
+   - ✅ UPDATE: extend SendNotificationsResponse typing for real WhatsApp delivery
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -186,9 +197,14 @@ type SendNotificationsResponse = {
       workerId: string;
       workerLabel: string;
       ok: boolean;
-      channel: "mock_whatsapp";
-      status: "queued";
+      channel: "mock_whatsapp" | "twilio_whatsapp";
+      status: "queued" | "sent" | "skipped" | "failed";
       messagePreview: string;
+      mobile?: string;
+      providerMessageId?: string;
+      reason?: string;
+      slotCount?: number;
+      slotIds?: string[];
     }>;
   };
   reason?: string;
@@ -376,6 +392,33 @@ function addDays(date: Date, days: number): Date {
   return next;
 }
 
+function formatHeaderDate(value: string): string {
+  const date = fromIsoDate(value);
+  if (!date) return value;
+
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
+function buildWorkspaceWeekRangeLabel(start: string, end: string, fallback: string): string {
+  if (start && end) {
+    return `${formatHeaderDate(start)} – ${formatHeaderDate(end)}`;
+  }
+
+  if (start) {
+    return formatHeaderDate(start);
+  }
+
+  if (end) {
+    return formatHeaderDate(end);
+  }
+
+  return fallback;
+}
+
 function resolveInitialDateRange(args: {
   outputJson: SchedulerDemoOutputJson;
   startDate?: string;
@@ -521,6 +564,7 @@ export default function SchedulerWorkspaceView(props: {
     setSendMessage("");
     setSendError("");
     setPickerSlotId(null);
+    setFocusedSlotId(null);
     setHighlightedDayKey(null);
 
     const nextRange = resolveInitialDateRange({
@@ -536,6 +580,7 @@ export default function SchedulerWorkspaceView(props: {
   const [policy, setPolicy] = useState<SchedulerPolicy>(outputJson.policy);
   const [lastAutoSummary, setLastAutoSummary] = useState<string>("");
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
+  const [focusedSlotId, setFocusedSlotId] = useState<string | null>(null);
   const [highlightedDayKey, setHighlightedDayKey] = useState<string | null>(null);
   const [leftCollapsed, setLeftCollapsed] = useState<boolean>(false);
   const [rightCollapsed, setRightCollapsed] = useState<boolean>(false);
@@ -606,6 +651,14 @@ export default function SchedulerWorkspaceView(props: {
     values.sort((a, b) => a.localeCompare(b));
     return values;
   }, [state.slots]);
+
+  const notificationWorkerCount = useMemo(() => {
+    return new Set(
+      notificationCandidates
+        .map((candidate) => candidate.workerId?.trim())
+        .filter((workerId): workerId is string => Boolean(workerId))
+    ).size;
+  }, [notificationCandidates]);
 
   function onManualAssign(slotId: string, workerId: string | null) {
     setState((prev) => {
@@ -851,10 +904,25 @@ export default function SchedulerWorkspaceView(props: {
       const total = json.result?.total ?? 0;
       const queued = json.result?.queued ?? 0;
       const failed = json.result?.failed ?? 0;
+      const items = Array.isArray(json.result?.items) ? json.result.items : [];
 
-      setSendMessage(
-        `Notifications queued • Week: ${json.weekLabel || weekLabel} • Total: ${total} • Queued: ${queued} • Failed: ${failed}`
+      const sentCount = items.filter((item) => item.status === "sent").length;
+      const queuedCount = items.filter((item) => item.status === "queued").length;
+      const skippedCount = items.filter((item) => item.status === "skipped").length;
+
+      const usedRealWhatsapp = items.some(
+        (item) => item.channel === "twilio_whatsapp"
       );
+
+      if (usedRealWhatsapp) {
+        setSendMessage(
+          `WhatsApp notifications processed • Week: ${json.weekLabel || weekLabel} • Workers: ${total} • Sent: ${sentCount} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""}`
+        );
+      } else {
+        setSendMessage(
+          `Notifications queued • Week: ${json.weekLabel || weekLabel} • Workers: ${total} • Queued: ${queuedCount || queued} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""}`
+        );
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to send notifications.";
       setSendError(message);
@@ -871,6 +939,7 @@ export default function SchedulerWorkspaceView(props: {
 
   function handleOpenShiftFocus(slotId: string, dayKey: string) {
     setPickerSlotId(slotId);
+    setFocusedSlotId(slotId);
     setHighlightedDayKey(dayKey);
     if (rightCollapsed) {
       setRightCollapsed(false);
@@ -878,6 +947,11 @@ export default function SchedulerWorkspaceView(props: {
   }
 
   const weekLabel = state.week?.label ?? outputJson.state.week.label;
+  const workspaceWeekRangeLabel = buildWorkspaceWeekRangeLabel(
+    scheduleStartDate,
+    scheduleEndDate,
+    weekLabel
+  );
   const unassigned = countUnassignedSlots(state);
   const confidence =
     getNum(state.insights?.confidence) !== null
@@ -918,6 +992,7 @@ export default function SchedulerWorkspaceView(props: {
       const first = firstUnassignedSlotId(state);
       if (first) {
         setPickerSlotId(first);
+        setFocusedSlotId(first);
         const firstSlot = state.slots.find((s) => s.id === first) ?? null;
         setHighlightedDayKey(firstSlot ? getSlotDayKey(firstSlot) : null);
       }
@@ -926,6 +1001,7 @@ export default function SchedulerWorkspaceView(props: {
     const next = nextUnassignedSlotId(state, pickerSlotId);
     if (next) {
       setPickerSlotId(next);
+      setFocusedSlotId(next);
       const nextSlot = state.slots.find((s) => s.id === next) ?? null;
       setHighlightedDayKey(nextSlot ? getSlotDayKey(nextSlot) : null);
     }
@@ -938,9 +1014,10 @@ export default function SchedulerWorkspaceView(props: {
           <div className="text-sm font-semibold truncate">Scheduler Agent — Operational</div>
 
           <div className="text-xs text-slate-500 mt-0.5 truncate">
-            Week: {weekLabel}
-            {typeof confidence === "number" ? ` • Confidence: ${confidence}%` : ""}
+            Week: {workspaceWeekRangeLabel}
+            {tenantId ? ` • Tenant: ${tenantId}` : ""}
             {` • Unassigned: ${unassigned}`}
+            {typeof confidence === "number" ? ` • Confidence: ${confidence}%` : ""}
           </div>
 
           {lastAutoSummary.trim() ? (
@@ -1052,6 +1129,7 @@ export default function SchedulerWorkspaceView(props: {
               setFocusMode((v) => !v);
               if (!focusMode) {
                 setPickerSlotId(null);
+                setFocusedSlotId(null);
                 setHighlightedDayKey(null);
               }
             }}
@@ -1118,12 +1196,12 @@ export default function SchedulerWorkspaceView(props: {
           <button
             className="rounded-lg px-3 py-1.5 text-xs border border-blue-300 bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 dark:border-blue-800 dark:bg-blue-500 dark:text-slate-950"
             onClick={onSendNotifications}
-            disabled={sendLoading || notificationCandidates.length === 0}
+            disabled={sendLoading || notificationWorkerCount === 0}
             title="Send notifications"
           >
             {sendLoading
               ? "Sending..."
-              : `Send Notifications${notificationCandidates.length ? ` (${notificationCandidates.length})` : ""}`}
+              : `Send Notifications${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
           </button>
         </div>
       </div>
@@ -1159,11 +1237,11 @@ export default function SchedulerWorkspaceView(props: {
             <button
               className="rounded-lg px-3 py-1.5 text-xs border border-blue-300 bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 dark:border-blue-800 dark:bg-blue-500 dark:text-slate-950"
               onClick={onSendNotifications}
-              disabled={sendLoading || notificationCandidates.length === 0}
+              disabled={sendLoading || notificationWorkerCount === 0}
             >
               {sendLoading
                 ? "Sending..."
-                : `Send${notificationCandidates.length ? ` (${notificationCandidates.length})` : ""}`}
+                : `Send${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
             </button>
           </div>
 
@@ -1173,10 +1251,13 @@ export default function SchedulerWorkspaceView(props: {
                 state={state}
                 policy={policy}
                 setPolicy={setPolicy}
-                onLoadDemo={() => {}}
-                onGenerateSlots={() => {}}
+                onLoadDemo={() => { }}
+                onGenerateSlots={() => { }}
                 onAutoAssign={onAutoAssign}
-                onManualAssign={(slotId: string) => setPickerSlotId(slotId)}
+                onManualAssign={(slotId: string) => {
+                  setPickerSlotId(slotId);
+                  setFocusedSlotId(slotId);
+                }}
               />
 
               {slot && (
@@ -1189,16 +1270,19 @@ export default function SchedulerWorkspaceView(props: {
                     slots={state.slots}
                     onClose={() => {
                       setPickerSlotId(null);
+                      setFocusedSlotId(null);
                       setHighlightedDayKey(null);
                     }}
                     onAssign={(workerId) => {
                       onManualAssign(slot.id, workerId);
                       setPickerSlotId(null);
+                      setFocusedSlotId(null);
                       setHighlightedDayKey(null);
                     }}
                     onUnassign={() => {
                       onManualAssign(slot.id, null);
                       setPickerSlotId(null);
+                      setFocusedSlotId(null);
                       setHighlightedDayKey(null);
                     }}
                   />
@@ -1253,8 +1337,8 @@ export default function SchedulerWorkspaceView(props: {
                 cutoffLabel="Wed 23:59"
                 policy={policy}
                 setPolicy={setPolicy}
-                onLoadDemo={() => {}}
-                onGenerateSlots={() => {}}
+                onLoadDemo={() => { }}
+                onGenerateSlots={() => { }}
                 onAutoAssign={onAutoAssign}
                 onRerun={onAutoAssign}
                 tenantId={tenantId}
@@ -1298,8 +1382,8 @@ export default function SchedulerWorkspaceView(props: {
                     cutoffLabel="Wed 23:59"
                     policy={policy}
                     setPolicy={setPolicy}
-                    onLoadDemo={() => {}}
-                    onGenerateSlots={() => {}}
+                    onLoadDemo={() => { }}
+                    onGenerateSlots={() => { }}
                     onAutoAssign={onAutoAssign}
                     onRerun={onAutoAssign}
                     tenantId={tenantId}
@@ -1341,6 +1425,7 @@ export default function SchedulerWorkspaceView(props: {
                 selectedOutlet={selectedOutlet}
                 selectedStatus={selectedStatus}
                 highlightedDayKey={highlightedDayKey}
+                focusedSlotId={focusedSlotId}
                 onOpenShiftFocus={handleOpenShiftFocus}
               />
             </div>
@@ -1429,6 +1514,7 @@ export default function SchedulerWorkspaceView(props: {
           subtitle={drawerSubtitle}
           onClose={() => {
             setPickerSlotId(null);
+            setFocusedSlotId(null);
             setHighlightedDayKey(null);
           }}
           actions={
@@ -1463,6 +1549,7 @@ export default function SchedulerWorkspaceView(props: {
                 slots={state.slots}
                 onClose={() => {
                   setPickerSlotId(null);
+                  setFocusedSlotId(null);
                   setHighlightedDayKey(null);
                 }}
                 onAssign={(workerId) => {
@@ -1471,15 +1558,18 @@ export default function SchedulerWorkspaceView(props: {
                   const next = nextUnassignedSlotId(state, slot.id);
                   if (next) {
                     setPickerSlotId(next);
+                    setFocusedSlotId(next);
                     const nextSlot = state.slots.find((s) => s.id === next) ?? null;
                     setHighlightedDayKey(nextSlot ? getSlotDayKey(nextSlot) : null);
                   } else {
                     setPickerSlotId(null);
+                    setFocusedSlotId(null);
                     setHighlightedDayKey(null);
                   }
                 }}
                 onUnassign={() => {
                   onManualAssign(slot.id, null);
+                  setFocusedSlotId(slot.id);
                   setHighlightedDayKey(getSlotDayKey(slot));
                 }}
               />

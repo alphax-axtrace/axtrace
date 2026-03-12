@@ -23,6 +23,10 @@
    - ✅ FIX: auto assign now fills UNASSIGNED slots only
    - ✅ ADD: locked assigned slots now contribute to overlap checks and assignedHoursByWorker baseline
    - ✅ KEEP: deterministic assignment ordering for open slots
+   
+   2026-03-12
+   - ✅ ADD: daily hours cap enforcement with MAX_HOURS_PER_DAY = 8
+   - ✅ FIX: auto assign now blocks workers whose same-day assigned hours would exceed daily limit
    ====================================================================== */
 
 import type {
@@ -151,6 +155,24 @@ function calculateAssignedHoursForLockedSlots(slots: JobSlot[]): Record<string, 
   return result;
 }
 
+function getAssignedHoursForWorkerOnDate(args: {
+  slots: JobSlot[];
+  workerId: string;
+  date: string;
+  excludeSlotId?: string;
+}): number {
+  const { slots, workerId, date, excludeSlotId } = args;
+
+  return slots.reduce((sum, existing) => {
+    if (existing.status !== "ASSIGNED") return sum;
+    if (existing.assigned_worker_id !== workerId) return sum;
+    if (existing.date !== date) return sum;
+    if (excludeSlotId && existing.id === excludeSlotId) return sum;
+
+    return sum + durationHours(existing.start, existing.end);
+  }, 0);
+}
+
 /* =========================================================
    DISTANCE HEURISTIC
 ========================================================= */
@@ -178,8 +200,9 @@ function isEligible(args: {
   worker: Worker;
   policy: SchedulerPolicy;
   assignedHours: number;
+  occupancySlots: JobSlot[];
 }): { ok: boolean; reasons: string[] } {
-  const { slot, outlet, worker, policy, assignedHours } = args;
+  const { slot, outlet, worker, policy, assignedHours, occupancySlots } = args;
 
   const reasons: string[] = [];
 
@@ -228,6 +251,23 @@ function isEligible(args: {
     reasons.push("Halal-sensitive outlet requires halal-approved staff");
   }
 
+  /* ---------- daily cap ---------- */
+
+  {
+    const assignedHoursForDay = getAssignedHoursForWorkerOnDate({
+      slots: occupancySlots,
+      workerId: worker.id,
+      date: slot.date,
+      excludeSlotId: slot.id,
+    });
+
+    const shiftHours = durationHours(slot.start, slot.end);
+
+    if (assignedHoursForDay + shiftHours > 8) {
+      reasons.push("Daily hours limit reached");
+    }
+  }
+
   /* ---------- student cap ---------- */
 
   if (policy.enforce_student_cap && worker.visa_type === "StudentPass") {
@@ -247,10 +287,8 @@ function isEligible(args: {
       reasons.push("Max weekly hours exceeded");
     }
   }
-
   return { ok: reasons.length === 0, reasons };
 }
-
 /* =========================================================
    MAIN SCHEDULER
 ========================================================= */
@@ -334,6 +372,7 @@ export function assignSchedulerV1(args: {
         worker: w,
         policy,
         assignedHours,
+        occupancySlots,
       });
 
       const alreadyBusyInOverlappingSlot = hasOverlappingAssignedSlot({

@@ -1,229 +1,267 @@
-// src/lib/scheduler/publishSchedule.ts
+/* ======================================================================
+   src/lib/scheduler/publishSchedule.ts
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Scheduler publish helper.
+
+   This module:
+   - validates scheduler publish input
+   - computes publish summary
+   - builds WhatsApp notification candidates
+   - formats WhatsApp messages for worker shift notifications
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-10
+   - Initial publish summary + notification candidate logic
+
+   2026-03-12
+   - UPDATE: simplified WhatsApp message format for better readability
+   - ADD: short date formatter (Tue 12 Mar)
+   - UPDATE: message now shows "Day Date Time — Outlet"
+   - FIX: preserve worker mobile for notification candidates
+   - FIX: restore workerNameMap for worker label resolution
+   ====================================================================== */
 
 type PublishSlot = {
-  id?: string;
-  status?: string;
-  assigned_worker_id?: string;
-  assigned_worker_label?: string;
-  outlet?: string;
-  outlet_name?: string;
-  shift?: string;
-  start?: string;
-  end?: string;
-  dow?: string | number;
-  day?: string;
-};
+  id?: string
+  status?: string
+  assigned_worker_id?: string
+  assigned_worker_label?: string
+  outlet?: string
+  outlet_name?: string
+  shift?: string
+  start?: string
+  end?: string
+  date?: string
+  dow?: string | number
+  day?: string
+}
 
 type PublishWorker = {
-  id?: string;
-  name?: string;
-};
+  id?: string
+  name?: string
+  phone?: string
+}
 
 type PublishState = {
   week?: {
-    label?: string;
-    week_start?: string;
-  };
-  workers?: PublishWorker[];
-  slots?: PublishSlot[];
-};
+    label?: string
+    week_start?: string
+  }
+  workers?: PublishWorker[]
+  slots?: PublishSlot[]
+}
 
-type PublishPolicy = Record<string, unknown>;
+type PublishPolicy = Record<string, unknown>
 
 export type SchedulerPublishInput = {
   outputJson?: {
-    state?: PublishState;
-    policy?: PublishPolicy;
-    meta?: Record<string, unknown>;
-  };
-};
+    state?: PublishState
+    policy?: PublishPolicy
+    meta?: Record<string, unknown>
+  }
+}
 
 export type SchedulerPublishSummary = {
-  totalSlots: number;
-  assignedSlots: number;
-  unassignedSlots: number;
-};
+  totalSlots: number
+  assignedSlots: number
+  unassignedSlots: number
+}
 
 export type SchedulerNotificationCandidate = {
-  slotId: string;
-  workerId: string;
-  workerLabel: string;
-  weekLabel: string;
-  outlet: string;
-  shift: string;
-  day: string;
-  start?: string;
-  end?: string;
-  timeLabel: string;
-  messageText: string;
-};
+  slotId: string
+  workerId: string
+  workerLabel: string
+  weekLabel: string
+  outlet: string
+  shift: string
+  day: string
+  date?: string
+  start?: string
+  end?: string
+  timeLabel: string
+  messageText: string
+  mobile?: string
+}
 
 export type SchedulerPublishResult = {
-  weekLabel: string;
-  summary: SchedulerPublishSummary;
-  notificationCandidates: SchedulerNotificationCandidate[];
-};
+  weekLabel: string
+  summary: SchedulerPublishSummary
+  notificationCandidates: SchedulerNotificationCandidate[]
+}
 
 function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
+  return typeof v === "object" && v !== null && !Array.isArray(v)
 }
 
 function asString(v: unknown): string {
-  return typeof v === "string" ? v.trim() : "";
-}
-
-function asNumber(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
+  return typeof v === "string" ? v.trim() : ""
 }
 
 function isAssigned(slot: PublishSlot): boolean {
-  const status = asString(slot.status).toUpperCase();
-  if (status === "ASSIGNED") return true;
-  if (asString(slot.assigned_worker_id)) return true;
-  return false;
+  const status = asString(slot.status).toUpperCase()
+  if (status === "ASSIGNED") return true
+  if (asString(slot.assigned_worker_id)) return true
+  return false
 }
 
 function summarizeSlots(slots: PublishSlot[]): SchedulerPublishSummary {
-  let assignedSlots = 0;
+  let assignedSlots = 0
 
   for (const slot of slots) {
-    if (isAssigned(slot)) assignedSlots += 1;
+    if (isAssigned(slot)) assignedSlots += 1
   }
 
-  const totalSlots = slots.length;
-  const unassignedSlots = totalSlots - assignedSlots;
+  const totalSlots = slots.length
+  const unassignedSlots = totalSlots - assignedSlots
 
   return {
     totalSlots,
     assignedSlots,
     unassignedSlots,
-  };
+  }
 }
 
 function pickOutlet(slot: PublishSlot): string {
-  return asString(slot.outlet_name) || asString(slot.outlet) || "Unknown Outlet";
+  return asString(slot.outlet_name) || asString(slot.outlet) || "Unknown Outlet"
 }
 
 function pickShift(slot: PublishSlot): string {
-  return asString(slot.shift) || "Unknown Shift";
-}
-
-function formatDow(dow: unknown): string {
-  const n = asNumber(dow);
-  if (n === 0) return "MON";
-  if (n === 1) return "TUE";
-  if (n === 2) return "WED";
-  if (n === 3) return "THU";
-  if (n === 4) return "FRI";
-  if (n === 5) return "SAT";
-  if (n === 6) return "SUN";
-  return "";
+  return asString(slot.shift) || "Shift"
 }
 
 function pickDay(slot: PublishSlot): string {
-  const byText = asString(slot.day);
-  if (byText) return byText;
-
-  const byDowText = typeof slot.dow === "string" ? asString(slot.dow) : "";
-  if (byDowText) return byDowText;
-
-  const byDowNumber = formatDow(slot.dow);
-  if (byDowNumber) return byDowNumber;
-
-  return "Unknown Day";
+  return asString(slot.day) || ""
 }
 
 function pickTimeLabel(slot: PublishSlot): string {
-  const start = asString(slot.start);
-  const end = asString(slot.end);
+  const start = asString(slot.start)
+  const end = asString(slot.end)
 
-  if (start && end) return `${start}–${end}`;
-  if (start) return start;
-  if (end) return end;
+  if (start && end) return `${start}–${end}`
+  if (start) return start
+  if (end) return end
 
-  return "Unknown Time";
+  return ""
 }
 
 function buildWorkerNameMap(workers: PublishWorker[]): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = {}
 
   for (const w of workers) {
-    const id = asString(w.id);
-    const name = asString(w.name);
-    if (!id) continue;
-    out[id] = name;
+    const id = asString(w.id)
+    const name = asString(w.name)
+    if (!id) continue
+    out[id] = name
   }
 
-  return out;
+  return out
+}
+
+function buildWorkerMobileMap(workers: PublishWorker[]): Record<string, string> {
+  const out: Record<string, string> = {}
+
+  for (const w of workers) {
+    const id = asString(w.id)
+    const phone = asString(w.phone)
+    if (!id || !phone) continue
+    out[id] = phone
+  }
+
+  return out
 }
 
 function pickWorkerLabel(
   slot: PublishSlot,
   workerNameMap: Record<string, string>
 ): string {
-  const explicit = asString(slot.assigned_worker_label);
-  if (explicit) return explicit;
+  const explicit = asString(slot.assigned_worker_label)
+  if (explicit) return explicit
 
-  const workerId = asString(slot.assigned_worker_id);
-  if (!workerId) return "";
+  const workerId = asString(slot.assigned_worker_id)
+  if (!workerId) return ""
 
-  const workerName = workerNameMap[workerId] || "";
-  if (workerName) return `${workerId} — ${workerName}`;
+  const workerName = workerNameMap[workerId] || ""
+  if (workerName) return `${workerName}`
 
-  return workerId;
+  return workerId
 }
 
+/* ---------------------------------------------------------
+   Date formatter (Tue 12 Mar)
+--------------------------------------------------------- */
+
+function formatShortDate(dateText?: string): string {
+  if (!dateText) return ""
+
+  const d = new Date(dateText)
+  if (Number.isNaN(d.getTime())) return ""
+
+  const weekday = d.toLocaleDateString("en-US", { weekday: "short" })
+  const day = d.getDate()
+  const month = d.toLocaleDateString("en-US", { month: "short" })
+
+  return `${weekday} ${day} ${month}`
+}
+
+/* ---------------------------------------------------------
+   WhatsApp message builder
+--------------------------------------------------------- */
+
 function buildMessageText(input: {
-  workerLabel: string;
-  outlet: string;
-  day: string;
-  shift: string;
-  timeLabel: string;
-  weekLabel: string;
+  workerLabel: string
+  outlet: string
+  date?: string
+  timeLabel: string
 }): string {
+
+  const shortDate = formatShortDate(input.date)
+
   return [
     "Infinix Scheduler",
     "",
-    `Worker: ${input.workerLabel}`,
-    `Outlet: ${input.outlet}`,
-    `Day: ${input.day}`,
-    `Shift: ${input.shift}`,
-    `Time: ${input.timeLabel}`,
-    `Week: ${input.weekLabel}`,
+    `${input.workerLabel}`,
+    "",
+    `${shortDate} ${input.timeLabel} — ${input.outlet}`,
     "",
     "Reply YES to confirm",
     "Reply NO if unavailable",
-  ].join("\n");
+  ].join("\n")
 }
 
 export function publishSchedule(input: SchedulerPublishInput): SchedulerPublishResult {
-  const outputJson = input.outputJson;
+  const outputJson = input.outputJson
 
   if (!isRecord(outputJson)) {
-    throw new Error("Missing outputJson.");
+    throw new Error("Missing outputJson.")
   }
 
-  const state = outputJson.state;
+  const state = outputJson.state
   if (!isRecord(state)) {
-    throw new Error("Missing outputJson.state.");
+    throw new Error("Missing outputJson.state.")
   }
 
-  const week = isRecord(state.week) ? state.week : null;
-  const weekLabel = week ? asString(week.label) : "";
+  const week = isRecord(state.week) ? state.week : null
+  const weekLabel = week ? asString(week.label) : ""
 
-  const workersRaw = Array.isArray(state.workers) ? state.workers : [];
+  const workersRaw = Array.isArray(state.workers) ? state.workers : []
+
   const workers: PublishWorker[] = workersRaw
     .filter((x) => isRecord(x))
     .map((x) => ({
       id: asString(x.id) || undefined,
       name: asString(x.name) || undefined,
-    }));
+      phone: asString(x.phone) || undefined,
+    }))
 
-  const workerNameMap = buildWorkerNameMap(workers);
+  const workerNameMap = buildWorkerNameMap(workers)
+  const workerMobileMap = buildWorkerMobileMap(workers)
 
-  const slotsRaw = state.slots;
+  const slotsRaw = state.slots
   if (!Array.isArray(slotsRaw)) {
-    throw new Error("Missing outputJson.state.slots.");
+    throw new Error("Missing outputJson.state.slots.")
   }
 
   const slots: PublishSlot[] = slotsRaw
@@ -238,25 +276,30 @@ export function publishSchedule(input: SchedulerPublishInput): SchedulerPublishR
       shift: asString(x.shift) || undefined,
       start: asString(x.start) || undefined,
       end: asString(x.end) || undefined,
-      dow:
-        typeof x.dow === "number"
-          ? x.dow
-          : asString(x.dow) || undefined,
+      date: asString(x.date) || undefined,
       day: asString(x.day) || undefined,
-    }));
+    }))
 
-  const summary = summarizeSlots(slots);
+  const summary = summarizeSlots(slots)
 
   const notificationCandidates: SchedulerNotificationCandidate[] = slots
     .filter((slot) => isAssigned(slot))
     .map((slot) => {
-      const slotId = slot.id || "";
-      const workerId = asString(slot.assigned_worker_id);
-      const workerLabel = pickWorkerLabel(slot, workerNameMap);
-      const outlet = pickOutlet(slot);
-      const shift = pickShift(slot);
-      const day = pickDay(slot);
-      const timeLabel = pickTimeLabel(slot);
+      const slotId = slot.id || ""
+      const workerId = asString(slot.assigned_worker_id)
+
+      const workerLabel = pickWorkerLabel(slot, workerNameMap)
+      const outlet = pickOutlet(slot)
+      const shift = pickShift(slot)
+      const day = pickDay(slot)
+      const timeLabel = pickTimeLabel(slot)
+
+      const messageText = buildMessageText({
+        workerLabel,
+        outlet,
+        date: slot.date,
+        timeLabel,
+      })
 
       return {
         slotId,
@@ -266,24 +309,19 @@ export function publishSchedule(input: SchedulerPublishInput): SchedulerPublishR
         outlet,
         shift,
         day,
+        date: slot.date,
         start: asString(slot.start) || undefined,
         end: asString(slot.end) || undefined,
         timeLabel,
-        messageText: buildMessageText({
-          workerLabel,
-          outlet,
-          day,
-          shift,
-          timeLabel,
-          weekLabel,
-        }),
-      };
+        messageText,
+        mobile: workerMobileMap[workerId] || undefined,
+      }
     })
-    .filter((x) => x.slotId && x.workerId);
+    .filter((x) => x.slotId && x.workerId)
 
   return {
     weekLabel,
     summary,
     notificationCandidates,
-  };
+  }
 }

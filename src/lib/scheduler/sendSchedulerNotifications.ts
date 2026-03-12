@@ -1,4 +1,27 @@
-// src/lib/scheduler/sendSchedulerNotifications.ts
+/* ======================================================================
+   src/lib/scheduler/sendSchedulerNotifications.ts
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Sends WhatsApp notifications to workers after schedule publish.
+
+   This module:
+   - groups slots by worker
+   - builds WhatsApp message content
+   - sends notifications through the Scheduler Notify API
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-11
+   - ADD: initial worker notification batching
+   - ADD: Twilio WhatsApp send integration
+
+   2026-03-12
+   - UPDATE: improved WhatsApp message format for readability
+   - UPDATE: remove internal worker id from worker display name
+   - ADD: display total number of shifts assigned per worker
+   - UPDATE: schedule lines formatted as "Day Date | Time | Outlet"
+   ====================================================================== */
 
 import type { SchedulerNotificationCandidate } from "@/lib/scheduler/publishSchedule";
 
@@ -8,6 +31,7 @@ export type SchedulerSendNotificationItem = {
   workerLabel: string;
   outlet: string;
   day: string;
+  date?: string;
   shift: string;
   timeLabel: string;
   messageText: string;
@@ -99,6 +123,20 @@ function parseWorkerMobileMap(): Record<string, string> {
   }
 }
 
+function formatShortDate(dateText?: string): string {
+  const raw = asString(dateText);
+  if (!raw) return "";
+
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return "";
+
+  const weekday = d.toLocaleDateString("en-US", { weekday: "short" });
+  const day = d.getDate();
+  const month = d.toLocaleDateString("en-US", { month: "short" });
+
+  return `${weekday} ${day} ${month}`;
+}
+
 function toSendItem(
   x: SchedulerNotificationCandidate
 ): SchedulerSendNotificationItem {
@@ -108,16 +146,37 @@ function toSendItem(
     workerLabel: asString(x.workerLabel),
     outlet: asString(x.outlet),
     day: asString(x.day),
+    date: asString(x.date) || undefined,
     shift: asString(x.shift),
     timeLabel: asString(x.timeLabel),
     messageText: asString(x.messageText),
+    mobile: asString(x.mobile) || undefined,
   };
 }
 
-function sortSlotsForWorker(slots: SchedulerSendNotificationItem[]): SchedulerSendNotificationItem[] {
+function dedupeSlotsBySlotId(
+  slots: SchedulerSendNotificationItem[]
+): SchedulerSendNotificationItem[] {
+  const seen = new Set<string>();
+  const out: SchedulerSendNotificationItem[] = [];
+
+  for (const slot of slots) {
+    const slotId = asString(slot.slotId);
+    if (!slotId) continue;
+    if (seen.has(slotId)) continue;
+    seen.add(slotId);
+    out.push(slot);
+  }
+
+  return out;
+}
+
+function sortSlotsForWorker(
+  slots: SchedulerSendNotificationItem[]
+): SchedulerSendNotificationItem[] {
   return [...slots].sort((a, b) => {
-    const ka = `${a.day}|${a.shift}|${a.timeLabel}|${a.outlet}|${a.slotId}`;
-    const kb = `${b.day}|${b.shift}|${b.timeLabel}|${b.outlet}|${b.slotId}`;
+    const ka = `${asString(a.date)}|${a.timeLabel}|${a.outlet}|${a.slotId}`;
+    const kb = `${asString(b.date)}|${b.timeLabel}|${b.outlet}|${b.slotId}`;
     return ka.localeCompare(kb);
   });
 }
@@ -134,33 +193,32 @@ function buildWorkerBatchMap(
 
     const key = item.workerId;
     const weekLabel = asString(c.weekLabel);
-    const mobile = asString(mobileMap[item.workerId]);
+    const candidateMobile = asString(item.mobile);
+    const fallbackMobile = asString(mobileMap[item.workerId]);
+    const resolvedMobile = candidateMobile || fallbackMobile;
 
     if (!out[key]) {
       out[key] = {
         workerId: item.workerId,
         workerLabel: item.workerLabel || item.workerId,
         weekLabel,
-        mobile: mobile || undefined,
+        mobile: resolvedMobile || undefined,
         slots: [],
       };
     }
 
     out[key].slots.push(item);
 
-    // prefer better label if later item has richer workerLabel
     if (item.workerLabel && item.workerLabel.length > out[key].workerLabel.length) {
       out[key].workerLabel = item.workerLabel;
     }
 
-    // keep first non-empty week label
     if (!out[key].weekLabel && weekLabel) {
       out[key].weekLabel = weekLabel;
     }
 
-    // keep first non-empty mobile
-    if (!out[key].mobile && mobile) {
-      out[key].mobile = mobile;
+    if (!out[key].mobile && resolvedMobile) {
+      out[key].mobile = resolvedMobile;
     }
   }
 
@@ -168,29 +226,40 @@ function buildWorkerBatchMap(
 }
 
 function buildWorkerSummaryLines(slots: SchedulerSendNotificationItem[]): string[] {
-  return sortSlotsForWorker(slots).map((s) => {
-    const left = [s.day || "DAY?", s.shift || "SHIFT?"].filter(Boolean).join(" ");
+  return sortSlotsForWorker(dedupeSlotsBySlotId(slots)).map((s) => {
+    const shortDate = formatShortDate(s.date);
+    const left = shortDate || s.day || "Unknown Day";
     const mid = s.timeLabel || "Unknown Time";
     const right = s.outlet || "Unknown Outlet";
-    return `- ${left} • ${mid} • ${right}`;
+    return `${left} | ${mid} | ${right}`;
   });
 }
 
 function buildWorkerMessage(batch: WorkerBatch): string {
-  const lines = buildWorkerSummaryLines(batch.slots);
+
+  const lines = buildWorkerSummaryLines(batch.slots)
+
+  const shiftCount = lines.length
+
+  // remove worker id if label looks like "w001 — Ahmad"
+  let workerText = batch.workerLabel || batch.workerId || ""
+
+  if (workerText.includes("—")) {
+    workerText = workerText.split("—").pop()?.trim() || workerText
+  }
 
   return [
-    "Infinix Scheduler",
+    "📅 Infinix Scheduler",
     "",
-    `Worker: ${batch.workerLabel || batch.workerId}`,
-    `Week: ${batch.weekLabel || "-"}`,
+    workerText,
     "",
-    "Assigned shifts:",
+    `You have ${shiftCount} shift${shiftCount > 1 ? "s" : ""} this week:`,
+    "",
     ...lines,
     "",
-    "Reply YES to confirm all",
+    "Reply YES to confirm",
     "Reply NO if unavailable",
-  ].join("\n");
+  ].join("\n")
 }
 
 async function sendViaTwilio(input: {
@@ -276,8 +345,12 @@ export async function sendSchedulerNotifications(input: {
 
   for (const workerId of workerIds) {
     const batch = batchMap[workerId];
-    const slotIds = batch.slots.map((s) => s.slotId).filter(Boolean);
-    const messageText = buildWorkerMessage(batch);
+    const dedupedSlots = dedupeSlotsBySlotId(batch.slots);
+    const slotIds = dedupedSlots.map((s) => s.slotId).filter(Boolean);
+    const messageText = buildWorkerMessage({
+      ...batch,
+      slots: dedupedSlots,
+    });
 
     if (!batch.mobile) {
       items.push({

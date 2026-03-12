@@ -58,6 +58,11 @@
    - ✅ FIX: render dropdown via portal to avoid clipping inside scheduler rails/panels
    - ✅ ADD: fixed-position popover placement based on trigger button bounds
    - ✅ ADD: viewport-safe horizontal positioning for default/sidebar variants
+
+   2026-03-12
+   - ✅ ADD: presetMode prop to support weekly-only quick presets
+   - ✅ KEEP: admin picker can continue using full preset list
+   - ✅ FIX: workspace/sidebar picker can now hide month presets to match weekly planner behavior
    ====================================================================== */
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -67,12 +72,14 @@ import { format } from "date-fns";
 import "react-day-picker/dist/style.css";
 
 type PickerVariant = "default" | "sidebar";
+type PresetMode = "all" | "weekly";
 
 type Props = {
   startDate: string;
   endDate: string;
   onChange: (start: string, end: string) => void;
   variant?: PickerVariant;
+  presetMode?: PresetMode;
 };
 
 type PresetKey =
@@ -194,13 +201,21 @@ function presetLastMonth(): { start: Date; end: Date } {
   };
 }
 
-function detectActivePreset(startDate: string, endDate: string): PresetKey | null {
+function detectActivePreset(
+  startDate: string,
+  endDate: string,
+  presetMode: PresetMode
+): PresetKey | null {
   const candidates: Array<{ key: PresetKey; value: { start: Date; end: Date } }> = [
     { key: "this_week", value: presetThisWeek() },
     { key: "next_week", value: presetNextWeek() },
     { key: "previous_week", value: presetPreviousWeek() },
-    { key: "this_month", value: presetThisMonth() },
-    { key: "last_month", value: presetLastMonth() },
+    ...(presetMode === "all"
+      ? [
+          { key: "this_month" as const, value: presetThisMonth() },
+          { key: "last_month" as const, value: presetLastMonth() },
+        ]
+      : []),
   ];
 
   for (const candidate of candidates) {
@@ -257,7 +272,13 @@ function computePopupPosition(
 }
 
 export default function SchedulerDateRangePicker(props: Props) {
-  const { startDate, endDate, onChange, variant = "default" } = props;
+  const {
+    startDate,
+    endDate,
+    onChange,
+    variant = "default",
+    presetMode = "all",
+  } = props;
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -279,8 +300,8 @@ export default function SchedulerDateRangePicker(props: Props) {
   }, [startDate]);
 
   const activePreset = useMemo(() => {
-    return detectActivePreset(startDate, endDate);
-  }, [startDate, endDate]);
+    return detectActivePreset(startDate, endDate, presetMode);
+  }, [startDate, endDate, presetMode]);
 
   useEffect(() => {
     setMounted(true);
@@ -337,6 +358,7 @@ export default function SchedulerDateRangePicker(props: Props) {
 
   const triggerLabel = formatRangeLabel(startDate, endDate);
   const isSidebar = variant === "sidebar";
+  const showMonthPresets = presetMode === "all";
 
   const popupContent = open && mounted && popupPosition
     ? createPortal(
@@ -406,29 +428,33 @@ export default function SchedulerDateRangePicker(props: Props) {
                     <div className="mt-0.5 text-[11px] text-slate-500">Last completed week</div>
                   </button>
 
-                  <button
-                    type="button"
-                    className={presetBtnClass(activePreset === "this_month", variant)}
-                    onClick={() => {
-                      const { start, end } = presetThisMonth();
-                      applyRange(start, end);
-                    }}
-                  >
-                    <div className="text-sm font-medium">This Month</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">Full current month</div>
-                  </button>
+                  {showMonthPresets ? (
+                    <>
+                      <button
+                        type="button"
+                        className={presetBtnClass(activePreset === "this_month", variant)}
+                        onClick={() => {
+                          const { start, end } = presetThisMonth();
+                          applyRange(start, end);
+                        }}
+                      >
+                        <div className="text-sm font-medium">This Month</div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">Full current month</div>
+                      </button>
 
-                  <button
-                    type="button"
-                    className={presetBtnClass(activePreset === "last_month", variant)}
-                    onClick={() => {
-                      const { start, end } = presetLastMonth();
-                      applyRange(start, end);
-                    }}
-                  >
-                    <div className="text-sm font-medium">Last Month</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">Previous month range</div>
-                  </button>
+                      <button
+                        type="button"
+                        className={presetBtnClass(activePreset === "last_month", variant)}
+                        onClick={() => {
+                          const { start, end } = presetLastMonth();
+                          applyRange(start, end);
+                        }}
+                      >
+                        <div className="text-sm font-medium">Last Month</div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">Previous month range</div>
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               </div>
 
@@ -528,29 +554,33 @@ export default function SchedulerDateRangePicker(props: Props) {
                     <div className="mt-0.5 text-[11px] text-slate-500">Last completed week</div>
                   </button>
 
-                  <button
-                    type="button"
-                    className={presetBtnClass(activePreset === "this_month", variant)}
-                    onClick={() => {
-                      const { start, end } = presetThisMonth();
-                      applyRange(start, end);
-                    }}
-                  >
-                    <div className="text-sm font-medium">This Month</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">Full current month</div>
-                  </button>
+                  {showMonthPresets ? (
+                    <>
+                      <button
+                        type="button"
+                        className={presetBtnClass(activePreset === "this_month", variant)}
+                        onClick={() => {
+                          const { start, end } = presetThisMonth();
+                          applyRange(start, end);
+                        }}
+                      >
+                        <div className="text-sm font-medium">This Month</div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">Full current month</div>
+                      </button>
 
-                  <button
-                    type="button"
-                    className={presetBtnClass(activePreset === "last_month", variant)}
-                    onClick={() => {
-                      const { start, end } = presetLastMonth();
-                      applyRange(start, end);
-                    }}
-                  >
-                    <div className="text-sm font-medium">Last Month</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">Previous month range</div>
-                  </button>
+                      <button
+                        type="button"
+                        className={presetBtnClass(activePreset === "last_month", variant)}
+                        onClick={() => {
+                          const { start, end } = presetLastMonth();
+                          applyRange(start, end);
+                        }}
+                      >
+                        <div className="text-sm font-medium">Last Month</div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">Previous month range</div>
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               </div>
 

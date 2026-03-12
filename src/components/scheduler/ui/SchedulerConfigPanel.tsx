@@ -272,6 +272,8 @@ export default function SchedulerConfigPanel(props: Props) {
               startDate={startDate}
               endDate={endDate}
               onChange={onDateRangeChange}
+              variant="default"
+              presetMode="weekly"
             />
 
             <div className="mt-2 text-xs text-slate-500">

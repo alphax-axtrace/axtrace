@@ -5,9 +5,12 @@
    ----------------------------------------------------------------------
    Scheduler week hydration helpers.
 
-   This file now supports:
+   This file supports:
    - demo week hydration for existing demo workflow
    - real master-data hydration for real tenant workspace migration
+   - master worker field carry-forward into scheduler state workers
+   - preservation of worker phone / worker_type / preferred_locations
+     for downstream filtering, eligibility, and WhatsApp notification flow
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -17,6 +20,12 @@
    - ✅ ADD: hydrateSchedulerWeekFromMasterData() for real tenant workspace preparation
    - ✅ ADD: real master data → SchedulerState mapping helpers
    - ✅ KEEP: additive MVP-safe structure, no demo behavior removed
+
+   2026-03-12
+   - ✅ FIX: preserve worker phone from master data into scheduler state workers
+   - ✅ FIX: preserve worker_type on scheduler state workers for workspace filters
+   - ✅ FIX: preserve preferred_locations on scheduler state workers for outlet/location matching
+   - ✅ KEEP: existing demo hydration behavior unchanged
    ====================================================================== */
 
 import type {
@@ -123,13 +132,19 @@ function mapWorkersToSchedulerWorkers(
   return masterWorkers.map((item) => ({
     id: item.worker_id,
     type: toWorkerType(item.worker_type),
+    worker_type: toWorkerType(item.worker_type),
     name: item.name,
+    phone: item.phone,
+    preferred_locations: Array.isArray(item.preferred_locations)
+      ? item.preferred_locations
+      : [],
     home_postal: "",
     home_zone:
       Array.isArray(item.preferred_locations) && item.preferred_locations.length > 0
         ? item.preferred_locations[0]
         : "",
-    max_weekly_hours: item.worker_type.trim().toLowerCase() === "part_time" ? 44 : 72,
+    max_weekly_hours:
+      item.worker_type.trim().toLowerCase() === "part_time" ? 44 : 72,
     skills: (Array.isArray(item.skills) ? item.skills : []) as Skill[],
     trained_outlets: [],
     banned_outlets: [],

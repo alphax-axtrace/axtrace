@@ -82,6 +82,11 @@
    - ✅ FIX: pass admin-owned start/end date range into SchedulerWorkspaceView
    - ✅ FIX: sync workspace date picker changes back into admin page state
    - ✅ KEEP: admin/workspace date context now remains aligned when switching views
+
+   2026-03-12
+   - ✅ FIX: workspace date range changes now trigger scheduler rerun via admin-owned output loader
+   - ✅ ADD: reusable loadWorkspaceSchedule helper for both Generate Schedule and workspace date refresh
+   - ✅ KEEP: admin remains the single owner of tenant/date/workspaceOutput state
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
@@ -438,7 +443,7 @@ export default function SchedulerAdminPage() {
     void loadResults();
   }, [tenantId, normalizedDateRange.start, normalizedDateRange.end, view, rightPanelMode]);
 
-  async function onGenerateSchedule() {
+  async function loadWorkspaceSchedule(scheduleDate: string) {
     try {
       setRunLoading(true);
       setRunError("");
@@ -451,7 +456,7 @@ export default function SchedulerAdminPage() {
         },
         body: JSON.stringify({
           tenant_id: tenantId,
-          schedule_date: normalizedDateRange.start,
+          schedule_date: scheduleDate,
         }),
       });
 
@@ -473,6 +478,10 @@ export default function SchedulerAdminPage() {
     }
   }
 
+  async function onGenerateSchedule() {
+    await loadWorkspaceSchedule(normalizedDateRange.start);
+  }
+
   async function onToggleResults() {
     if (rightPanelMode === "results") {
       setRightPanelMode("master");
@@ -489,12 +498,18 @@ export default function SchedulerAdminPage() {
   }
 
   function handleSharedDateRangeChange(start: string, end: string) {
-    setScheduleStartDate(start);
-    setScheduleEndDate(end);
+    const nextRange = normalizeDateRange(start, end);
+
+    setScheduleStartDate(nextRange.start);
+    setScheduleEndDate(nextRange.end);
     setRightPanelMode("results");
     setMasterDetailView("all");
     setResultsRows([]);
     setResultsSource("");
+
+    if (view === "workspace") {
+      void loadWorkspaceSchedule(nextRange.start);
+    }
   }
 
   if (view === "workspace" && workspaceOutput) {
@@ -504,8 +519,7 @@ export default function SchedulerAdminPage() {
           <div className="min-w-0">
             <div className="text-sm font-semibold">Scheduler Workspace</div>
             <div className="text-xs text-slate-500 mt-1">
-              Tenant: {tenantId} • Date Range: {dateRangeLabel}
-              {runSource ? ` • Source: ${runSource}` : ""}
+              Plan, review, and adjust weekly schedules for the selected tenant and date range.
             </div>
           </div>
 
