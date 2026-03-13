@@ -89,38 +89,26 @@
    - ✅ FIX: manual assignments and published-restored assignments are no longer overwritten by Auto Assign
    - ✅ ADD: pass tenantId into SchedulerConfigPanel
    - ✅ ADD: lock tenant display in config panel when tenant exists in prop or URL context
-
-   2026-03-11
    - ✅ ADD: workspace-owned filter state for Worker Type, Zone, Outlet, and Status
    - ✅ ADD: workspace-derived filter options passed into SchedulerConfigPanel
    - ✅ UPDATE: SchedulerConfigPanel now renders filter UI from parent state
    - ✅ UPDATE: SchedulerWeeklyBoard now receives filter values via props
    - ✅ KEEP: existing desktop header actions unchanged
    - ✅ KEEP: drag/drop, Open Shifts, WorkerPicker, publish, and auto assign behavior unchanged
-
-   2026-03-11
    - ✅ FIX: keep Open Shifts portal target mounted when right rail collapses
    - ✅ FIX: prevent portal content loss after collapsing and reopening right rail
    - ✅ UPDATE: simplify left config rail inner wrapper to fit new section-card config panel
    - ✅ KEEP: existing workspace layout and actions unchanged
-
-   2026-03-11
    - ✅ FIX: right Open Shifts rail now keeps a single stable portal target DOM across collapse/expand
    - ✅ FIX: collapse behavior now changes width/visibility only and no longer swaps portal target branches
    - ✅ KEEP: desktop Open Shifts rendering contract unchanged for SchedulerWeeklyBoard portal usage
-
-   2026-03-11
    - ✅ ADD: workspace-owned date range state for SchedulerConfigPanel picker
    - ✅ ADD: optional parent-controlled date range props for Admin ↔ Workspace sync
    - ✅ FIX: Focus mode no longer unmounts the Open Shifts portal target DOM
    - ✅ REMOVE: duplicate board header week label on desktop center panel
-
-   2026-03-11
    - ✅ ADD: workspace-owned highlighted day state for Open Shifts → Weekly Board focus linkage
    - ✅ ADD: open shift Assign action now expands right rail and highlights matching board day
    - ✅ FIX: clear highlighted day when drawer closes or assignment completes
-
-   2026-03-11
    - ✅ ADD: workspace-owned focusedSlotId state for inline board add-slot eligibility
    - ✅ ADD: keep focusedSlotId synced with open-shift selection and bulk-next flow
    - ✅ UPDATE: pass focusedSlotId into SchedulerWeeklyBoard for future inline "+" actions
@@ -130,6 +118,20 @@
     • distinguish Twilio WhatsApp vs mock notifications
     • show sent / queued / failed counts
    - ✅ UPDATE: extend SendNotificationsResponse typing for real WhatsApp delivery
+   - ✅ ADD: integrate SchedulerToastProvider into workspace shell
+   - ✅ ADD: trigger toast notifications for auto assign, publish, and send notifications
+   - ✅ KEEP: existing header banners temporarily for safe staged migration
+   - ✅ UPDATE: convert auto assign / publish / notification toasts to single-line banner messages
+   - ✅ UPDATE: remove multi-line toast metadata usage for compact overlay feedback
+   - ✅ UPDATE: align toast wording with original workspace success / status banners
+   - ✅ UPDATE: improve Auto Assign toast message to show total assigned slots instead of delta assignments
+
+   2026-03-13
+   - ✅ REMOVE: legacy header banners for auto assign / publish / notification feedback
+   - ✅ UPDATE: workspace action feedback now uses toast overlay only
+   - ✅ ADD: local workspace audit trail state for inspector activity feed
+   - ✅ ADD: append audit entries for auto assign / publish / notifications
+   - ✅ UPDATE: pass audit items into SchedulerInspectorPanel
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -147,10 +149,16 @@ import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
 
 import ScheduleBoardMobile from "./ui/SchedulerBoardMobile";
 import SchedulerWeeklyBoard from "./ui/SchedulerWeeklyBoard";
-import SchedulerInspectorPanel from "./ui/SchedulerInspectorPanel";
+import SchedulerInspectorPanel, {
+  type SchedulerAuditItem,
+} from "./ui/SchedulerInspectorPanel";
 import SchedulerConfigPanel from "./ui/SchedulerConfigPanel";
 import WorkerPicker from "./ui/WorkerPicker";
 import { assignSchedulerV1 } from "./engine/assignSchedulerV1";
+import {
+  SchedulerToastProvider,
+  useSchedulerToast,
+} from "./ui/SchedulerToastProvider";
 
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
@@ -284,14 +292,18 @@ function getOutletZoneBySlot(
 function countUnassignedSlots(state: SchedulerState): number {
   let n = 0;
   for (const s of state.slots) {
-    const st = String((s as unknown as Record<string, unknown>)["status"] ?? "").toUpperCase();
+    const st = String(
+      (s as unknown as Record<string, unknown>)["status"] ?? ""
+    ).toUpperCase();
     if (!st || st === "UNASSIGNED" || st === "OPEN" || st === "EMPTY") n++;
   }
   return n;
 }
 
 function isSlotUnassigned(s: JobSlot): boolean {
-  const st = String((s as unknown as Record<string, unknown>)["status"] ?? "").toUpperCase();
+  const st = String(
+    (s as unknown as Record<string, unknown>)["status"] ?? ""
+  ).toUpperCase();
   return !st || st === "UNASSIGNED" || st === "OPEN" || st === "EMPTY";
 }
 
@@ -302,7 +314,8 @@ function getSlotDayKey(slot: JobSlot): string {
 
 function pickSlotLabel(slot: JobSlot): string {
   const r = slot as unknown as Record<string, unknown>;
-  const dow = getString(r["dow"]) ?? getString(r["day"]) ?? getString(r["weekday"]) ?? "";
+  const dow =
+    getString(r["dow"]) ?? getString(r["day"]) ?? getString(r["weekday"]) ?? "";
   const shift = getString(r["shift"]) ?? "";
   const outlet = getString(r["outlet_name"]) ?? getString(r["outlet"]) ?? "";
   const start = getString(r["start"]) ?? getString(r["start_time"]) ?? "";
@@ -320,7 +333,10 @@ function firstUnassignedSlotId(state: SchedulerState): string | null {
   return null;
 }
 
-function nextUnassignedSlotId(state: SchedulerState, afterId: string): string | null {
+function nextUnassignedSlotId(
+  state: SchedulerState,
+  afterId: string
+): string | null {
   const slots = state.slots;
   const idx = slots.findIndex((s) => s.id === afterId);
   if (idx === -1) return firstUnassignedSlotId(state);
@@ -351,7 +367,9 @@ function buildAutoAssignSummary(args: {
   ].join("\n");
 }
 
-function buildInitialWorkspaceState(outputJson: SchedulerDemoOutputJson): SchedulerState {
+function buildInitialWorkspaceState(
+  outputJson: SchedulerDemoOutputJson
+): SchedulerState {
   const normalizedSlots: JobSlot[] = outputJson.state.slots.map((slot) => ({
     ...slot,
     flags: Array.isArray(slot.flags) ? slot.flags : [],
@@ -403,7 +421,11 @@ function formatHeaderDate(value: string): string {
   }).format(date);
 }
 
-function buildWorkspaceWeekRangeLabel(start: string, end: string, fallback: string): string {
+function buildWorkspaceWeekRangeLabel(
+  start: string,
+  end: string,
+  fallback: string
+): string {
   if (start && end) {
     return `${formatHeaderDate(start)} – ${formatHeaderDate(end)}`;
   }
@@ -447,6 +469,19 @@ function resolveInitialDateRange(args: {
     start: propStart,
     end: propEnd || propStart,
   };
+}
+
+function formatAuditTime(date: Date): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
+function buildAuditId(prefix: string): string {
+  const randomPart = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${randomPart}`;
 }
 
 /* =========================================================
@@ -497,7 +532,11 @@ function Drawer(props: {
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-sm font-semibold truncate">{title}</div>
-            {subtitle ? <div className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</div> : null}
+            {subtitle ? (
+              <div className="text-xs text-slate-500 mt-0.5 truncate">
+                {subtitle}
+              </div>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2">
@@ -520,7 +559,7 @@ function Drawer(props: {
   );
 }
 
-export default function SchedulerWorkspaceView(props: {
+function SchedulerWorkspaceViewContent(props: {
   outputJson: SchedulerDemoOutputJson;
   tenantId?: string;
   onRerun?: () => void;
@@ -537,8 +576,12 @@ export default function SchedulerWorkspaceView(props: {
     onDateRangeChange,
   } = props;
 
+  const toast = useSchedulerToast();
+
   const [tab, setTab] = useState<Tab>("board");
-  const [state, setState] = useState<SchedulerState>(() => buildInitialWorkspaceState(outputJson));
+  const [state, setState] = useState<SchedulerState>(() =>
+    buildInitialWorkspaceState(outputJson)
+  );
   const [scheduleStartDate, setScheduleStartDate] = useState<string>(() => {
     return resolveInitialDateRange({
       outputJson,
@@ -566,6 +609,7 @@ export default function SchedulerWorkspaceView(props: {
     setPickerSlotId(null);
     setFocusedSlotId(null);
     setHighlightedDayKey(null);
+    setAuditItems([]);
 
     const nextRange = resolveInitialDateRange({
       outputJson,
@@ -581,25 +625,33 @@ export default function SchedulerWorkspaceView(props: {
   const [lastAutoSummary, setLastAutoSummary] = useState<string>("");
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
   const [focusedSlotId, setFocusedSlotId] = useState<string | null>(null);
-  const [highlightedDayKey, setHighlightedDayKey] = useState<string | null>(null);
+  const [highlightedDayKey, setHighlightedDayKey] = useState<string | null>(
+    null
+  );
   const [leftCollapsed, setLeftCollapsed] = useState<boolean>(false);
   const [rightCollapsed, setRightCollapsed] = useState<boolean>(false);
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [publishLoading, setPublishLoading] = useState<boolean>(false);
   const [publishMessage, setPublishMessage] = useState<string>("");
   const [publishError, setPublishError] = useState<string>("");
-  const [notificationCandidates, setNotificationCandidates] = useState<NotificationCandidate[]>([]);
+  const [notificationCandidates, setNotificationCandidates] = useState<
+    NotificationCandidate[]
+  >([]);
   const [sendLoading, setSendLoading] = useState<boolean>(false);
   const [sendMessage, setSendMessage] = useState<string>("");
   const [sendError, setSendError] = useState<string>("");
+  const [auditItems, setAuditItems] = useState<SchedulerAuditItem[]>([]);
 
   const [selectedWorkerType, setSelectedWorkerType] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<string>("all");
   const [selectedOutlet, setSelectedOutlet] = useState<string>("all");
-  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("all");
+  const [selectedStatus, setSelectedStatus] =
+    useState<FilterStatus>("all");
 
   const tenantId = useMemo(() => {
-    return (tenantIdProp?.trim().toLowerCase() || resolveTenantIdFromUrl() || "").trim();
+    return (
+      tenantIdProp?.trim().toLowerCase() || resolveTenantIdFromUrl() || ""
+    ).trim();
   }, [tenantIdProp]);
 
   const tenantLocked = Boolean(tenantId);
@@ -666,7 +718,9 @@ export default function SchedulerWorkspaceView(props: {
         if (s.id !== slotId) return s;
 
         const assignedWorker =
-          workerId !== null ? prev.workers.find((w) => w.id === workerId) ?? null : null;
+          workerId !== null
+            ? prev.workers.find((w) => w.id === workerId) ?? null
+            : null;
 
         return {
           ...s,
@@ -685,6 +739,23 @@ export default function SchedulerWorkspaceView(props: {
     });
   }
 
+  function appendAuditItem(item: {
+    title: string;
+    detail?: string;
+  }) {
+    const now = new Date();
+
+    setAuditItems((prev) => [
+      {
+        id: buildAuditId("audit"),
+        timeLabel: formatAuditTime(now),
+        title: item.title,
+        detail: item.detail,
+      },
+      ...prev,
+    ]);
+  }
+
   function buildWorkerDisplayLabel(
     workerId: string,
     workers: SchedulerState["workers"]
@@ -700,7 +771,9 @@ export default function SchedulerWorkspaceView(props: {
     targetDayKey: string
   ) {
     setState((prev) => {
-      const sourceSlot = prev.slots.find((slotItem) => slotItem.id === sourceSlotId);
+      const sourceSlot = prev.slots.find(
+        (slotItem) => slotItem.id === sourceSlotId
+      );
       if (!sourceSlot) return prev;
 
       const sourceDayKey = String(sourceSlot.dow);
@@ -784,10 +857,8 @@ export default function SchedulerWorkspaceView(props: {
       0
     );
 
-    const remainingUnassigned = res.slots.reduce(
-      (acc, s) => acc + (s.status === "UNASSIGNED" ? 1 : 0),
-      0
-    );
+    const totalSlots = res.slots.length;
+    const remainingUnassigned = totalSlots - assignedAfter;
 
     setState((prev) => ({
       ...prev,
@@ -804,6 +875,15 @@ export default function SchedulerWorkspaceView(props: {
         remainingUnassigned,
       })
     );
+
+    toast.success({
+      title: `Auto Assign completed • Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
+    });
+
+    appendAuditItem({
+      title: "Auto Assign",
+      detail: `Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
+    });
 
     onRerun?.();
   }
@@ -857,17 +937,37 @@ export default function SchedulerWorkspaceView(props: {
       const total = json.summary?.totalSlots ?? 0;
 
       setNotificationCandidates(
-        Array.isArray(json.notificationCandidates) ? json.notificationCandidates : []
+        Array.isArray(json.notificationCandidates)
+          ? json.notificationCandidates
+          : []
       );
       setSendMessage("");
       setSendError("");
 
       setPublishMessage(
-        `Published successfully • Week: ${json.weekLabel || weekLabel} • Assigned: ${assigned}/${total} • Unassigned: ${unassignedSlots}`
+        `Published successfully • Week: ${json.weekLabel || weekLabel
+        } • Assigned: ${assigned}/${total} • Unassigned: ${unassignedSlots}`
       );
+
+      toast.success({
+        title: `Published successfully • Week: ${json.weekLabel || weekLabel
+          } • Assigned: ${assigned}/${total} • Unassigned: ${unassignedSlots}`,
+      });
+
+      appendAuditItem({
+        title: "Publish Schedule",
+        detail: `Week: ${json.weekLabel || weekLabel} • Assigned: ${assigned}/${total} • Unassigned: ${unassignedSlots}`,
+      });
+
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to publish schedule.";
+      const message =
+        err instanceof Error ? err.message : "Failed to publish schedule.";
       setPublishError(message);
+
+      toast.error({
+        title: "Publish failed",
+        description: message,
+      });
     } finally {
       setPublishLoading(false);
     }
@@ -880,7 +980,9 @@ export default function SchedulerWorkspaceView(props: {
       setSendMessage("");
 
       if (!notificationCandidates.length) {
-        throw new Error("No notification candidates available. Please publish schedule first.");
+        throw new Error(
+          "No notification candidates available. Please publish schedule first."
+        );
       }
 
       const resp = await fetch("/api/scheduler/send-notifications", {
@@ -907,8 +1009,12 @@ export default function SchedulerWorkspaceView(props: {
       const items = Array.isArray(json.result?.items) ? json.result.items : [];
 
       const sentCount = items.filter((item) => item.status === "sent").length;
-      const queuedCount = items.filter((item) => item.status === "queued").length;
-      const skippedCount = items.filter((item) => item.status === "skipped").length;
+      const queuedCount = items.filter(
+        (item) => item.status === "queued"
+      ).length;
+      const skippedCount = items.filter(
+        (item) => item.status === "skipped"
+      ).length;
 
       const usedRealWhatsapp = items.some(
         (item) => item.channel === "twilio_whatsapp"
@@ -916,16 +1022,52 @@ export default function SchedulerWorkspaceView(props: {
 
       if (usedRealWhatsapp) {
         setSendMessage(
-          `WhatsApp notifications processed • Week: ${json.weekLabel || weekLabel} • Workers: ${total} • Sent: ${sentCount} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""}`
+          `WhatsApp notifications processed • Week: ${json.weekLabel || weekLabel
+          } • Workers: ${total} • Sent: ${sentCount} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""
+          }`
         );
+
+        toast.success({
+          title: `WhatsApp notifications processed • Week: ${json.weekLabel || weekLabel
+            } • Workers: ${total} • Sent: ${sentCount} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""
+            }`,
+        });
+
+        appendAuditItem({
+          title: "Send Notifications",
+          detail: `Week: ${json.weekLabel || weekLabel} • Workers: ${total} • Sent: ${sentCount} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""}`,
+        });
+
       } else {
         setSendMessage(
-          `Notifications queued • Week: ${json.weekLabel || weekLabel} • Workers: ${total} • Queued: ${queuedCount || queued} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""}`
+          `Notifications queued • Week: ${json.weekLabel || weekLabel
+          } • Workers: ${total} • Queued: ${queuedCount || queued
+          } • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""
+          }`
         );
+
+        toast.info({
+          title: `Notifications queued • Week: ${json.weekLabel || weekLabel
+            } • Workers: ${total} • Queued: ${queuedCount || queued
+            } • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""
+            }`,
+        });
+
+        appendAuditItem({
+          title: "Notifications queued",
+          detail: `Week: ${json.weekLabel || weekLabel} • Workers: ${total} • Queued: ${queuedCount || queued} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""}`,
+        });
+
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to send notifications.";
+      const message =
+        err instanceof Error ? err.message : "Failed to send notifications.";
       setSendError(message);
+
+      toast.error({
+        title: "Send notifications failed",
+        description: message,
+      });
     } finally {
       setSendLoading(false);
     }
@@ -978,7 +1120,7 @@ export default function SchedulerWorkspaceView(props: {
   }
 
   const showDesktopConfigRail = !focusMode;
-  const showInsightsPanel = false;
+  const showInsightsPanel = true;
   const leftW = leftCollapsed ? "56px" : "320px";
   const rightW = focusMode ? "0px" : rightCollapsed ? "40px" : "360px";
   const openShiftsPanelTargetId = "scheduler-open-shifts-panel";
@@ -1011,19 +1153,25 @@ export default function SchedulerWorkspaceView(props: {
     <div className="h-full flex flex-col">
       <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-sm font-semibold truncate">Scheduler Agent — Operational</div>
+          <div className="text-sm font-semibold truncate">
+            Scheduler Agent — Operational
+          </div>
 
           <div className="text-xs text-slate-500 mt-0.5 truncate">
             Week: {workspaceWeekRangeLabel}
             {tenantId ? ` • Tenant: ${tenantId}` : ""}
             {` • Unassigned: ${unassigned}`}
-            {typeof confidence === "number" ? ` • Confidence: ${confidence}%` : ""}
+            {typeof confidence === "number"
+              ? ` • Confidence: ${confidence}%`
+              : ""}
           </div>
 
-          {lastAutoSummary.trim() ? (
+          {/* {lastAutoSummary.trim() ? (
             <div className="mt-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 px-3 py-2">
               <div className="flex items-start justify-between gap-3">
-                <div className="whitespace-pre-wrap leading-relaxed">{lastAutoSummary}</div>
+                <div className="whitespace-pre-wrap leading-relaxed">
+                  {lastAutoSummary}
+                </div>
                 <button
                   type="button"
                   className="shrink-0 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100"
@@ -1040,7 +1188,9 @@ export default function SchedulerWorkspaceView(props: {
           {publishMessage ? (
             <div className="mt-2 text-xs rounded-xl border border-emerald-200 bg-emerald-50/80 dark:border-emerald-900/40 dark:bg-emerald-950/20 px-3 py-2 text-emerald-700 dark:text-emerald-300">
               <div className="flex items-start justify-between gap-3">
-                <div className="whitespace-pre-wrap leading-relaxed">{publishMessage}</div>
+                <div className="whitespace-pre-wrap leading-relaxed">
+                  {publishMessage}
+                </div>
                 <button
                   type="button"
                   className="shrink-0 opacity-70 hover:opacity-100"
@@ -1057,7 +1207,9 @@ export default function SchedulerWorkspaceView(props: {
           {publishError ? (
             <div className="mt-2 text-xs rounded-xl border border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20 px-3 py-2 text-red-700 dark:text-red-300">
               <div className="flex items-start justify-between gap-3">
-                <div className="whitespace-pre-wrap leading-relaxed">{publishError}</div>
+                <div className="whitespace-pre-wrap leading-relaxed">
+                  {publishError}
+                </div>
                 <button
                   type="button"
                   className="shrink-0 opacity-70 hover:opacity-100"
@@ -1074,7 +1226,9 @@ export default function SchedulerWorkspaceView(props: {
           {sendMessage ? (
             <div className="mt-2 text-xs rounded-xl border border-blue-200 bg-blue-50/80 dark:border-blue-900/40 dark:bg-blue-950/20 px-3 py-2 text-blue-700 dark:text-blue-300">
               <div className="flex items-start justify-between gap-3">
-                <div className="whitespace-pre-wrap leading-relaxed">{sendMessage}</div>
+                <div className="whitespace-pre-wrap leading-relaxed">
+                  {sendMessage}
+                </div>
                 <button
                   type="button"
                   className="shrink-0 opacity-70 hover:opacity-100"
@@ -1091,7 +1245,9 @@ export default function SchedulerWorkspaceView(props: {
           {sendError ? (
             <div className="mt-2 text-xs rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-900/40 dark:bg-amber-950/20 px-3 py-2 text-amber-700 dark:text-amber-300">
               <div className="flex items-start justify-between gap-3">
-                <div className="whitespace-pre-wrap leading-relaxed">{sendError}</div>
+                <div className="whitespace-pre-wrap leading-relaxed">
+                  {sendError}
+                </div>
                 <button
                   type="button"
                   className="shrink-0 opacity-70 hover:opacity-100"
@@ -1103,7 +1259,7 @@ export default function SchedulerWorkspaceView(props: {
                 </button>
               </div>
             </div>
-          ) : null}
+          ) : null} */}
         </div>
 
         <div className="flex gap-2 lg:hidden">
@@ -1113,7 +1269,10 @@ export default function SchedulerWorkspaceView(props: {
           <button className={tabBtn(tab === "gaps")} onClick={() => setTab("gaps")}>
             Gaps
           </button>
-          <button className={tabBtn(tab === "insights")} onClick={() => setTab("insights")}>
+          <button
+            className={tabBtn(tab === "insights")}
+            onClick={() => setTab("insights")}
+          >
             Insights
           </button>
           <button className={tabBtn(tab === "config")} onClick={() => setTab("config")}>
@@ -1146,19 +1305,37 @@ export default function SchedulerWorkspaceView(props: {
                 className={iconBtn(leftCollapsed)}
                 onClick={() => setLeftCollapsed((v) => !v)}
                 title={leftCollapsed ? "Expand config panel" : "Collapse config panel"}
-                aria-label={leftCollapsed ? "Expand config panel" : "Collapse config panel"}
+                aria-label={
+                  leftCollapsed ? "Expand config panel" : "Collapse config panel"
+                }
               >
-                {leftCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+                {leftCollapsed ? (
+                  <PanelLeftOpen size={16} />
+                ) : (
+                  <PanelLeftClose size={16} />
+                )}
               </button>
 
               <button
                 type="button"
                 className={iconBtn(rightCollapsed)}
                 onClick={() => setRightCollapsed((v) => !v)}
-                title={rightCollapsed ? "Expand open shifts panel" : "Collapse open shifts panel"}
-                aria-label={rightCollapsed ? "Expand open shifts panel" : "Collapse open shifts panel"}
+                title={
+                  rightCollapsed
+                    ? "Expand open shifts panel"
+                    : "Collapse open shifts panel"
+                }
+                aria-label={
+                  rightCollapsed
+                    ? "Expand open shifts panel"
+                    : "Collapse open shifts panel"
+                }
               >
-                {rightCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
+                {rightCollapsed ? (
+                  <PanelRightOpen size={16} />
+                ) : (
+                  <PanelRightClose size={16} />
+                )}
               </button>
             </>
           )}
@@ -1201,7 +1378,8 @@ export default function SchedulerWorkspaceView(props: {
           >
             {sendLoading
               ? "Sending..."
-              : `Send Notifications${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
+              : `Send Notifications${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""
+              }`}
           </button>
         </div>
       </div>
@@ -1305,7 +1483,9 @@ export default function SchedulerWorkspaceView(props: {
                       {g.outlet_name} • {g.shift} • {g.dow}
                     </div>
 
-                    <div className="text-xs text-slate-500 mt-1">Missing: {g.missing}</div>
+                    <div className="text-xs text-slate-500 mt-1">
+                      Missing: {g.missing}
+                    </div>
                   </div>
                 ))
               ) : (
@@ -1318,7 +1498,10 @@ export default function SchedulerWorkspaceView(props: {
             <div className="max-w-3xl">
               <SchedulerInspectorPanel
                 insights={state.insights}
-                onRelaxRule={() => setPolicy({ ...policy, enforce_trained_outlet: false })}
+                auditItems={auditItems}
+                onRelaxRule={() =>
+                  setPolicy({ ...policy, enforce_trained_outlet: false })
+                }
                 onRebalance={() =>
                   setPolicy({
                     ...policy,
@@ -1443,7 +1626,9 @@ export default function SchedulerWorkspaceView(props: {
             <div
               className={[
                 "absolute inset-0 transition-opacity duration-200",
-                rightCollapsed && !focusMode ? "opacity-100" : "opacity-0 pointer-events-none",
+                rightCollapsed && !focusMode
+                  ? "opacity-100"
+                  : "opacity-0 pointer-events-none",
               ].join(" ")}
               aria-hidden={!rightCollapsed || focusMode}
             >
@@ -1457,7 +1642,9 @@ export default function SchedulerWorkspaceView(props: {
             <div
               className={[
                 "h-full min-h-0 overflow-hidden transition-opacity duration-200",
-                rightCollapsed || focusMode ? "opacity-0 pointer-events-none" : "opacity-100",
+                rightCollapsed || focusMode
+                  ? "opacity-0 pointer-events-none"
+                  : "opacity-100",
               ].join(" ")}
               aria-hidden={rightCollapsed || focusMode}
             >
@@ -1465,10 +1652,7 @@ export default function SchedulerWorkspaceView(props: {
                 <div className="p-3">
                   <div className="text-sm font-semibold mb-2">Open Shifts</div>
 
-                  <div
-                    id={openShiftsPanelTargetId}
-                    className="min-h-[120px]"
-                  />
+                  <div id={openShiftsPanelTargetId} className="min-h-[120px]" />
 
                   {!showInsightsPanel ? (
                     <div className="mt-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-2 text-[11px] text-slate-500">
@@ -1491,7 +1675,10 @@ export default function SchedulerWorkspaceView(props: {
                   <div className="text-sm font-semibold mb-2">Weekly Insights</div>
                   <SchedulerInspectorPanel
                     insights={state.insights}
-                    onRelaxRule={() => setPolicy({ ...policy, enforce_trained_outlet: false })}
+                    auditItems={auditItems}
+                    onRelaxRule={() =>
+                      setPolicy({ ...policy, enforce_trained_outlet: false })
+                    }
                     onRebalance={() =>
                       setPolicy({
                         ...policy,
@@ -1534,10 +1721,13 @@ export default function SchedulerWorkspaceView(props: {
             <div className="space-y-3">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-950/40 px-3 py-2">
                 <div className="text-xs text-slate-500">Selected slot</div>
-                <div className="text-sm font-semibold mt-0.5">{pickSlotLabel(slot)}</div>
+                <div className="text-sm font-semibold mt-0.5">
+                  {pickSlotLabel(slot)}
+                </div>
                 <div className="text-xs text-slate-500 mt-1">
-                  Tip: Assign a worker, then click <span className="font-semibold">Next</span> to
-                  continue bulk assignment.
+                  Tip: Assign a worker, then click{" "}
+                  <span className="font-semibold">Next</span> to continue bulk
+                  assignment.
                 </div>
               </div>
 
@@ -1560,7 +1750,9 @@ export default function SchedulerWorkspaceView(props: {
                     setPickerSlotId(next);
                     setFocusedSlotId(next);
                     const nextSlot = state.slots.find((s) => s.id === next) ?? null;
-                    setHighlightedDayKey(nextSlot ? getSlotDayKey(nextSlot) : null);
+                    setHighlightedDayKey(
+                      nextSlot ? getSlotDayKey(nextSlot) : null
+                    );
                   } else {
                     setPickerSlotId(null);
                     setFocusedSlotId(null);
@@ -1578,5 +1770,20 @@ export default function SchedulerWorkspaceView(props: {
         </Drawer>
       </div>
     </div>
+  );
+}
+
+export default function SchedulerWorkspaceView(props: {
+  outputJson: SchedulerDemoOutputJson;
+  tenantId?: string;
+  onRerun?: () => void;
+  startDate?: string;
+  endDate?: string;
+  onDateRangeChange?: (start: string, end: string) => void;
+}) {
+  return (
+    <SchedulerToastProvider>
+      <SchedulerWorkspaceViewContent {...props} />
+    </SchedulerToastProvider>
   );
 }
