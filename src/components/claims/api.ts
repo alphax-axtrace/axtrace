@@ -1,5 +1,17 @@
 // src/components/claims/api.ts
 
+/**
+ * CHANGELOG
+ * ----------------------------------------------------------------------
+ * 2026-03-14
+ * - Removed all explicit `any` usage to satisfy
+ *   @typescript-eslint/no-explicit-any
+ * - Changed parseJsonSafe() to return `unknown`
+ * - Added safe object guard for error extraction
+ * - Preserved existing API behavior and response shaping
+ * - Kept return contracts unchanged to avoid frontend breakage
+ */
+
 import type {
   ClaimDetail,
   ListClaimsInput,
@@ -13,30 +25,37 @@ import type {
 
 const BASE = "/api/claims";
 
-async function parseJsonSafe(res: Response): Promise<any> {
+type UnknownRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is UnknownRecord {
+  return typeof value === "object" && value !== null;
+}
+
+async function parseJsonSafe(res: Response): Promise<unknown> {
   const text = await res.text();
 
   if (!text) return null;
 
   try {
-    return JSON.parse(text);
+    return JSON.parse(text) as unknown;
   } catch {
     return null;
   }
 }
 
-function extractErrorMessage(
-  payload: any,
-  fallback: string
-): string {
-  if (!payload || typeof payload !== "object") return fallback;
+function extractErrorMessage(payload: unknown, fallback: string): string {
+  if (!isRecord(payload)) return fallback;
 
-  return (
-    (typeof payload.reason === "string" && payload.reason.trim()) ||
-    (typeof payload.message === "string" && payload.message.trim()) ||
-    (typeof payload.error === "string" && payload.error.trim()) ||
-    fallback
-  );
+  const reason = payload.reason;
+  if (typeof reason === "string" && reason.trim()) return reason;
+
+  const message = payload.message;
+  if (typeof message === "string" && message.trim()) return message;
+
+  const error = payload.error;
+  if (typeof error === "string" && error.trim()) return error;
+
+  return fallback;
 }
 
 export type EmployeeDirectoryItem = {
@@ -65,15 +84,16 @@ export async function listClaims(
   });
 
   const data = await parseJsonSafe(res);
+  const obj = isRecord(data) ? data : null;
 
   if (!res.ok) {
     throw new Error(extractErrorMessage(data, "Failed to list claims"));
   }
 
   return {
-    ok: Boolean(data?.ok),
-    items: Array.isArray(data?.items) ? data.items : [],
-    nextToken: typeof data?.nextToken === "string" ? data.nextToken : "",
+    ok: Boolean(obj?.ok),
+    items: Array.isArray(obj?.items) ? (obj.items as ListClaimsResult["items"]) : [],
+    nextToken: typeof obj?.nextToken === "string" ? obj.nextToken : "",
   };
 }
 
@@ -156,6 +176,7 @@ export async function listEmployeeDirectory(): Promise<EmployeeDirectoryItem[]> 
   });
 
   const data = await parseJsonSafe(res);
+  const obj = isRecord(data) ? data : null;
 
   if (!res.ok) {
     throw new Error(
@@ -163,7 +184,9 @@ export async function listEmployeeDirectory(): Promise<EmployeeDirectoryItem[]> 
     );
   }
 
-  return Array.isArray(data?.items) ? data.items : [];
+  return Array.isArray(obj?.items)
+    ? (obj.items as EmployeeDirectoryItem[])
+    : [];
 }
 
 export async function upsertEmployeeDirectory(input: {
@@ -181,6 +204,7 @@ export async function upsertEmployeeDirectory(input: {
   });
 
   const data = await parseJsonSafe(res);
+  const obj = isRecord(data) ? data : null;
 
   if (!res.ok) {
     throw new Error(
@@ -188,9 +212,9 @@ export async function upsertEmployeeDirectory(input: {
     );
   }
 
-  if (!data?.item) {
+  if (!obj?.item) {
     throw new Error("Employee directory response is empty");
   }
 
-  return data.item as EmployeeDirectoryItem;
+  return obj.item as EmployeeDirectoryItem;
 }

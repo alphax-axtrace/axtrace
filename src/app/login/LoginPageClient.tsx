@@ -1,7 +1,40 @@
 "use client";
 
+/* ======================================================================
+   src/app/login/LoginPageClient.tsx
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+
+   2026-03-09
+   - ✅ FIX: shared portal hosts (app / staging-app) now render AxTrace Login
+   - ✅ FIX: logout no longer bounces shared portal users back to home
+   - ✅ FIX: login policy now supports dev_host-based local simulation
+   - ✅ FIX: shared portal no longer treated like public demo host
+
+   2026-03-09
+   - ✅ FIX: derive tenant context from `next` when `tenant` query is missing
+   - ✅ FIX: logout flow now shows correct tenant on AxTrace Login screen
+   - Example:
+       /login?dev_host=staging-app.axtrace.ai&next=/?tenant=infinix&app=scheduler
+       -> Tenant now resolves to "infinix" instead of "shared"
+
+   2026-03-09
+   - ✅ FIX: prevent hydration mismatch for tenant label
+   - During SSR, tenant may not be fully available yet
+   - Tenant display is now gated by client mount to avoid:
+       server: shared
+       client: infinix
+
+   2026-03-09
+   - ✅ KEEP: demo host remains public and auto-redirects to home
+   - ✅ KEEP: private tenant hosts still require Microsoft login
+   - ✅ KEEP: successful login redirects to operational scheduler view
+
+   ====================================================================== */
+
 import { useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 type HostPolicy = {
   host: string;
@@ -12,8 +45,12 @@ type HostPolicy = {
   authProvider: "none" | "microsoft" | "cognito";
 };
 
+function normalizeHost(hostname: string): string {
+  return (hostname || "").toLowerCase().trim().split(":")[0];
+}
+
 function resolveClientHostPolicy(hostname: string): HostPolicy {
-  const host = hostname.toLowerCase().split(":")[0];
+  const host = normalizeHost(hostname);
 
   if (host === "alphaxtec.axtrace.ai") {
     return {
@@ -48,13 +85,24 @@ function resolveClientHostPolicy(hostname: string): HostPolicy {
     };
   }
 
+  if (host === "staging-demo.axtrace.ai") {
+    return {
+      host,
+      env: "staging",
+      tenantId: "demo",
+      sharedPortal: false,
+      requireLogin: false,
+      authProvider: "none",
+    };
+  }
+
   if (host === "staging-app.axtrace.ai") {
     return {
       host,
       env: "staging",
       sharedPortal: true,
       requireLogin: false,
-      authProvider: "none",
+      authProvider: "microsoft",
     };
   }
 
@@ -64,7 +112,7 @@ function resolveClientHostPolicy(hostname: string): HostPolicy {
       env: "prod",
       sharedPortal: true,
       requireLogin: false,
-      authProvider: "none",
+      authProvider: "microsoft",
     };
   }
 
@@ -73,11 +121,14 @@ function resolveClientHostPolicy(hostname: string): HostPolicy {
     env: host.startsWith("staging-") ? "staging" : "prod",
     sharedPortal: true,
     requireLogin: false,
-    authProvider: "none",
+    authProvider: "microsoft",
   };
 }
 
-function buildHomeHref(searchParams: URLSearchParams, policy: HostPolicy): string {
+function buildHomeHref(
+  searchParams: URLSearchParams,
+  policy: HostPolicy
+): string {
   const target = new URL("/", window.location.origin);
 
   const devHost = (searchParams.get("dev_host") || "").trim();
@@ -85,26 +136,52 @@ function buildHomeHref(searchParams: URLSearchParams, policy: HostPolicy): strin
     target.searchParams.set("dev_host", devHost);
   }
 
-  if (policy.tenantId) {
+  const tenant = (searchParams.get("tenant") || "").trim();
+  if (tenant) {
+    target.searchParams.set("tenant", tenant);
+  } else if (policy.tenantId) {
     target.searchParams.set("tenant", policy.tenantId);
   }
 
   return `${target.pathname}${target.search}`;
 }
 
+function deriveTenantFromNext(next: string): string {
+  try {
+    const nextUrl = new URL(next, window.location.origin);
+    return (nextUrl.searchParams.get("tenant") || "").trim().toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
 export default function LoginPageClient() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const [host, setHost] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
   const next = searchParams.get("next") || "/";
+  const tenantFromQuery = (searchParams.get("tenant") || "")
+    .trim()
+    .toLowerCase();
+
+  const tenantFromNext = useMemo(() => {
+    if (typeof window === "undefined") return "";
+    return deriveTenantFromNext(next);
+  }, [next]);
+
+  const effectiveTenant = tenantFromQuery || tenantFromNext || "";
 
   useEffect(() => {
-    const qpDevHost = searchParams.get("dev_host");
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const qpDevHost = (searchParams.get("dev_host") || "").trim();
     setHost(qpDevHost || window.location.host);
   }, [searchParams]);
 
@@ -112,7 +189,12 @@ export default function LoginPageClient() {
 
   useEffect(() => {
     if (!host) return;
+
+    // Only pure public demo hosts should auto-redirect away from login.
+    // Shared portal hosts must stay on login page.
+    if (policy.sharedPortal) return;
     if (policy.requireLogin) return;
+    if (policy.authProvider !== "none") return;
 
     const target = buildHomeHref(searchParams, policy);
     window.location.replace(target);
@@ -128,6 +210,13 @@ export default function LoginPageClient() {
       return;
     }
 
+    const effectiveTenantId = effectiveTenant || policy.tenantId || "";
+
+    if (!effectiveTenantId) {
+      setError("Missing tenant context.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -139,7 +228,7 @@ export default function LoginPageClient() {
         body: JSON.stringify({
           provider: "microsoft",
           email: normalizedEmail,
-          tenantId: policy.tenantId || "",
+          tenantId: effectiveTenantId,
         }),
         credentials: "include",
       });
@@ -155,15 +244,15 @@ export default function LoginPageClient() {
         return;
       }
 
-      const qpDevHost = searchParams.get("dev_host");
+      const qpDevHost = (searchParams.get("dev_host") || "").trim();
       const target = new URL(next || "/", window.location.origin);
 
       if (qpDevHost) {
         target.searchParams.set("dev_host", qpDevHost);
       }
 
-      if (policy.tenantId) {
-        target.searchParams.set("tenant", policy.tenantId);
+      if (effectiveTenantId) {
+        target.searchParams.set("tenant", effectiveTenantId);
       }
 
       target.searchParams.set("mode", "operational");
@@ -194,10 +283,12 @@ export default function LoginPageClient() {
             <span className="font-medium">Environment:</span> {policy.env}
           </div>
           <div>
-            <span className="font-medium">Tenant:</span> {policy.tenantId || "shared"}
+            <span className="font-medium">Tenant:</span>{" "}
+            {mounted ? (effectiveTenant || policy.tenantId || "shared") : "..."}
           </div>
           <div>
-            <span className="font-medium">Auth Provider:</span> {policy.authProvider}
+            <span className="font-medium">Auth Provider:</span>{" "}
+            {policy.authProvider}
           </div>
         </div>
 
@@ -209,7 +300,7 @@ export default function LoginPageClient() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@alphaxtec.com"
+                placeholder="you@company.com"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
               />
             </div>

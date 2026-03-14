@@ -1,5 +1,38 @@
 "use client";
 
+/* ======================================================================
+   src/components/portal/InspectorPanel.tsx
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Shared right-side portal inspector used across multiple AxTrace apps.
+
+   This component provides:
+   - common inspector shell for all apps
+   - HR-only audience mode toggle
+   - scheduler-only Activity / Audit Trail section
+   - shared chart rendering + JSON debug
+   - shared task log with insert-into-composer behavior
+   - appKey-based conditional rendering so different agents can reuse
+     the same InspectorPanel safely
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-05
+   - ✅ ADD: shared InspectorPanel shell
+   - ✅ ADD: HR audience mode support
+   - ✅ ADD: charts panel + chart JSON debug
+   - ✅ ADD: task log with insert prompt behavior
+   - ✅ KEEP: strict typing, no any
+
+   2026-03-13
+   - ✅ ADD: PURPOSE header
+   - ✅ ADD: scheduler-only Activity / Audit Trail block
+   - ✅ ADD: typed auditItems prop for scheduler inspector events
+   - ✅ UPDATE: keep InspectorPanel reusable across multiple appKey experiences
+   - ✅ UPDATE: render app-specific inspector content conditionally by appKey
+   ====================================================================== */
+
 import { useEffect, useMemo, useState } from "react";
 import ChartBlock, { type ChartSpec } from "./ChartBlock";
 import type { AppKey } from "./apps";
@@ -15,6 +48,13 @@ export type TaskLogItem = {
   conversationId: string;
 };
 
+export type InspectorAuditItem = {
+  id: string;
+  timeLabel: string;
+  title: string;
+  detail?: string;
+};
+
 type Props = {
   appKey: AppKey;
   appName: string;
@@ -23,8 +63,9 @@ type Props = {
   chartJsonRaw: string;
 
   taskLog?: TaskLogItem[];
+  auditItems?: InspectorAuditItem[];
 
-  // ✅ optional: override click behavior (we will ALSO dispatch global event)
+  // optional: override click behavior (we will ALSO dispatch global event)
   onInsertPrompt?: (text: string) => void;
 
   audience?: AudienceMode;
@@ -58,6 +99,7 @@ export default function InspectorPanel({
   charts,
   chartJsonRaw,
   taskLog = [],
+  auditItems = [],
   onInsertPrompt,
   audience,
   onAudienceChange,
@@ -67,6 +109,7 @@ export default function InspectorPanel({
 
   const hasCharts = useMemo(() => charts?.length > 0, [charts]);
   const isHrApp = appKey === "hr";
+  const isSchedulerApp = appKey === "scheduler";
 
   /* =========================================================
      Audience (HR only) — NO setState in effects
@@ -116,7 +159,7 @@ export default function InspectorPanel({
   }
 
   /* =========================================================
-     ✅ Task log paging — NO setState in effects
+     Task log paging — NO setState in effects
      - Keep state keyed by (appKey:conversationId)
      - Derive effective taskLimit based on current key
   ========================================================= */
@@ -209,9 +252,9 @@ export default function InspectorPanel({
         {/* Audience (HR only) */}
         {isHrApp ? (
           <div className="rounded border p-3">
-            <div className="flex items-center justify-between mb-2">
+            <div className="mb-2 flex items-center justify-between">
               <div className="text-xs font-semibold">Audience Mode</div>
-              <div className="text-[11px] text-muted-foreground flex items-center gap-2">
+              <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                 {isSummarizing ? (
                   <>
                     <span className="inline-block h-3 w-3 animate-spin rounded-full border border-muted-foreground border-t-transparent" />
@@ -267,10 +310,10 @@ export default function InspectorPanel({
           </div>
         ) : null}
 
-        {/* Usage stub */}
+        {/* Usage */}
         <div className="rounded border p-3">
-          <div className="text-xs font-semibold mb-2">Usage (stub)</div>
-          <div className="text-xs space-y-1">
+          <div className="mb-2 text-xs font-semibold">Usage (stub)</div>
+          <div className="space-y-1 text-xs">
             <div className="flex justify-between">
               <span className="text-muted-foreground">App</span>
               <span>{appKey}</span>
@@ -281,6 +324,49 @@ export default function InspectorPanel({
             </div>
           </div>
         </div>
+
+        {/* Activity / Audit Trail (Scheduler only) */}
+        {isSchedulerApp ? (
+          <div className="rounded border p-3">
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-semibold">Activity</div>
+              <div className="text-[11px] text-muted-foreground">
+                {auditItems.length ? `${auditItems.length} recent` : "No activity yet"}
+              </div>
+            </div>
+
+            {auditItems.length ? (
+              <div className="mt-3 space-y-2">
+                {auditItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-lg border px-3 py-2"
+                    style={{ borderColor: "var(--ax-border-active)" }}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold">{item.title}</div>
+                        {item.detail ? (
+                          <div className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                            {item.detail}
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <div className="shrink-0 text-[11px] text-muted-foreground">
+                        {item.timeLabel}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-2 text-xs text-muted-foreground">
+                Scheduler publish, auto assign, and notification actions will appear here.
+              </div>
+            )}
+          </div>
+        ) : null}
 
         {/* Charts */}
         <div className="rounded border p-3">
@@ -360,7 +446,7 @@ export default function InspectorPanel({
                     style={{ borderColor: "var(--ax-border-active)" }}
                   >
                     <div className="flex items-center justify-between gap-3">
-                      <div className="text-xs font-semibold truncate">
+                      <div className="truncate text-xs font-semibold">
                         {t.kind === "quick_prompt" ? "Quick Prompt" : "User Send"}
                       </div>
                       <div className="text-[11px]" style={{ color: "var(--ax-muted)" }}>

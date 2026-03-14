@@ -19,6 +19,12 @@
    - ✅ ADD: Logout button beside tenant pill in expanded sidebar footer
    - ✅ Red background logout button
    - ✅ Preserves next + dev_host for local simulation
+
+   2026-03-09
+   - ✅ ADD: tenant-based app visibility in sidebar
+   - ✅ Sidebar now resolves tenant from URL / dev_host / host
+   - ✅ Filters APPS by allowed app list from tenantApps config
+   - ✅ Keeps existing UX/layout/logout/settings behavior unchanged
    ====================================================================== */
 
 import Image from "next/image";
@@ -36,7 +42,10 @@ import {
 } from "lucide-react";
 
 import { APPS, type AppKey } from "./apps";
-import SettingsButton, { type SettingsButtonVariant } from "./settings/SettingsButton";
+import { getAllowedAppsForTenant } from "./tenantApps";
+import SettingsButton, {
+  type SettingsButtonVariant,
+} from "./settings/SettingsButton";
 import { getTenantBadgeLabelFromBrowser } from "./TenantBadge";
 
 type Props = {
@@ -96,8 +105,68 @@ function doLogout(): void {
   window.location.href = buildLogoutHref();
 }
 
-export default function Sidebar({ selectedKey, onSelect, collapsed, tenantLabel }: Props) {
-  const apps = useMemo(() => APPS, []);
+function getTenantFromBrowser(): string {
+  if (typeof window === "undefined") return "";
+
+  const currentUrl = new URL(window.location.href);
+
+  const qpTenant = (currentUrl.searchParams.get("tenant") || "")
+    .trim()
+    .toLowerCase();
+  if (qpTenant) return qpTenant;
+
+  const devHost = (currentUrl.searchParams.get("dev_host") || "")
+    .trim()
+    .toLowerCase();
+
+  if (devHost) {
+    if (devHost === "staging-demo.axtrace.ai") return "demo";
+    if (devHost === "demo.axtrace.ai") return "demo";
+
+    if (devHost === "staging-app.axtrace.ai" || devHost === "app.axtrace.ai") {
+      return "";
+    }
+
+    if (devHost.startsWith("staging-") && devHost.endsWith(".axtrace.ai")) {
+      const firstLabel = devHost.split(".")[0] || "";
+      return firstLabel.replace("staging-", "").trim();
+    }
+
+    if (devHost.endsWith(".axtrace.ai")) {
+      const firstLabel = devHost.split(".")[0] || "";
+      return firstLabel.trim();
+    }
+  }
+
+  const host = currentUrl.hostname.toLowerCase();
+
+  if (host === "staging-demo.axtrace.ai" || host === "demo.axtrace.ai") {
+    return "demo";
+  }
+
+  if (host === "staging-app.axtrace.ai" || host === "app.axtrace.ai") {
+    return "";
+  }
+
+  if (host.startsWith("staging-") && host.endsWith(".axtrace.ai")) {
+    const firstLabel = host.split(".")[0] || "";
+    return firstLabel.replace("staging-", "").trim();
+  }
+
+  if (host.endsWith(".axtrace.ai")) {
+    const firstLabel = host.split(".")[0] || "";
+    return firstLabel.trim();
+  }
+
+  return "";
+}
+
+export default function Sidebar({
+  selectedKey,
+  onSelect,
+  collapsed,
+  tenantLabel,
+}: Props) {
   const isCollapsed = Boolean(collapsed);
 
   const settingsVariant: SettingsButtonVariant = isCollapsed ? "icon" : "pill";
@@ -109,6 +178,19 @@ export default function Sidebar({ selectedKey, onSelect, collapsed, tenantLabel 
 
     return getTenantBadgeLabelFromBrowser();
   }, [tenantLabel]);
+
+  const tenant = useMemo(() => getTenantFromBrowser(), []);
+
+  const apps = useMemo(() => {
+    const allowedApps = getAllowedAppsForTenant(tenant);
+
+    // No tenant restriction configured => keep existing behavior for fallback safety.
+    if (!tenant || allowedApps.length === 0) {
+      return APPS;
+    }
+
+    return APPS.filter((app) => allowedApps.includes(app.key));
+  }, [tenant]);
 
   return (
     <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">

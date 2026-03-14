@@ -1,47 +1,188 @@
 /* ======================================================================
    src/components/agents/scheduler/ui/WorkerPicker.tsx
-   --------------------------------------------------------------
-   CHANGELOG (2026-03-05 +08:00)
 
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-05
    - ✅ Removed ALL `any`
    - ✅ Strict DayOfWeek typing for FT off-days check
    - ✅ Safe outlet lookup (no non-null assertion)
    - ✅ Deterministic eligible/blocked lists
+
+   2026-03-10
+   - ✅ UPDATE: align WorkerPicker eligibility rules with assignSchedulerV1
+   - ✅ UPDATE: support both demo uppercase and real lowercase worker types
+   - ✅ UPDATE: availability logic now matches scheduler engine behavior
+   - ✅ UPDATE: trained outlet rule only blocks when policy enforces it
+   - ✅ ADD: overlapping-slot conflict prevention in manual worker assignment
+   - ✅ KEEP: existing picker layout and eligible/blocked list UX
+
+   2026-03-12
+   - ✅ FIX: current assigned worker is excluded from Eligible list
+   - ✅ UPDATE: current assigned worker now appears in Blocked list with reason
+   - ✅ ADD: daily assigned hours calculation for WorkerPicker eligibility
+   - ✅ FIX: workers exceeding 8 daily hours are now blocked in WorkerPicker
    ====================================================================== */
 
 "use client";
 
 import React, { useMemo, useState } from "react";
-import type { JobSlot, Outlet, Worker, DayOfWeek } from "../types";
-import { overlaps } from "../engine/utils";
+import type {
+  JobSlot,
+  Outlet,
+  Worker,
+  DayOfWeek,
+  SchedulerPolicy,
+} from "../types";
+import { overlaps, durationHours } from "../engine/utils";
 
-function eligibleReason(
-  slot: JobSlot,
-  outlet: Outlet,
-  w: Worker
-): { ok: boolean; reasons: string[] } {
+function isFullTime(type: string): boolean {
+  const v = type.trim().toLowerCase();
+  return v === "full_time";
+}
+
+function hasOverlappingAssignedSlot(args: {
+  slots: JobSlot[];
+  candidateWorkerId: string;
+  targetSlot: JobSlot;
+}): boolean {
+  const { slots, candidateWorkerId, targetSlot } = args;
+
+  return slots.some((existing) => {
+    if (existing.id === targetSlot.id) return false;
+    if (existing.status !== "ASSIGNED") return false;
+    if (existing.assigned_worker_id !== candidateWorkerId) return false;
+    if (existing.date !== targetSlot.date) return false;
+
+    return overlaps(existing.start, existing.end, targetSlot.start, targetSlot.end);
+  });
+}
+
+function getAssignedHoursForWorkerOnDate(args: {
+  slots: JobSlot[];
+  workerId: string;
+  date: string;
+  excludeSlotId?: string;
+}): number {
+  const { slots, workerId, date, excludeSlotId } = args;
+
+  return slots.reduce((sum, existing) => {
+    if (existing.status !== "ASSIGNED") return sum;
+    if (existing.assigned_worker_id !== workerId) return sum;
+    if (existing.date !== date) return sum;
+    if (excludeSlotId && existing.id === excludeSlotId) return sum;
+
+    return sum + durationHours(existing.start, existing.end);
+  }, 0);
+}
+
+function isCurrentAssignedWorker(slot: JobSlot, worker: Worker): boolean {
+  return slot.assigned_worker_id === worker.id;
+}
+
+function eligibleReason(args: {
+  slot: JobSlot;
+  outlet: Outlet;
+  worker: Worker;
+  policy: SchedulerPolicy;
+  allSlots: JobSlot[];
+}): { ok: boolean; reasons: string[] } {
+
+
+  const { slot, outlet, worker, policy, allSlots } = args;
+
   const reasons: string[] = [];
 
   // availability
-  const a = w.availability.filter((x) => x.dow === slot.dow);
-  const canWork = a.some((x) => overlaps(x.start, x.end, slot.start, slot.end));
+  const availabilityForDay = worker.availability.filter((x) => x.dow === slot.dow);
+
+  const canWork =
+    availabilityForDay.length === 0
+      ? true
+      : availabilityForDay.some((x) =>
+        overlaps(x.start, x.end, slot.start, slot.end)
+      );
+
+  // current assigned worker should not appear in eligible replacement list
+  if (isCurrentAssignedWorker(slot, worker)) {
+    reasons.push("Current assigned worker");
+  }
+
   if (!canWork) reasons.push("Unavailable");
 
   // FT off day
-  if (w.type === "FULL_TIME") {
-    const offDays: DayOfWeek[] = w.ft_off_days ?? [];
+  if (isFullTime(worker.type)) {
+    const offDays: DayOfWeek[] = worker.ft_off_days ?? [];
     if (offDays.includes(slot.dow)) reasons.push("FT off day");
   }
 
   // banned outlet
-  if (w.banned_outlets.includes(slot.outlet_id)) reasons.push("Banned outlet");
+  if (
+    policy.enforce_banned_outlet &&
+    worker.banned_outlets.includes(slot.outlet_id)
+  ) {
+    reasons.push("Banned outlet");
+  }
 
   // trained outlet
-  if (!w.trained_outlets.includes(slot.outlet_id)) reasons.push("Not trained");
+  if (
+    policy.enforce_trained_outlet &&
+    !worker.trained_outlets.includes(slot.outlet_id)
+  ) {
+    reasons.push("Not trained");
+  }
 
-  // halal rule (demo)
-  if (outlet.halal_site && w.halal_only !== true) {
+  // halal rule
+  if (
+    policy.enforce_halal_rule &&
+    outlet.halal_site &&
+    worker.halal_only !== true
+  ) {
     reasons.push("Halal-sensitive outlet");
+  }
+
+  // daily hour cap
+  {
+    const assignedHoursForDay = getAssignedHoursForWorkerOnDate({
+      slots: allSlots,
+      workerId: worker.id,
+      date: slot.date,
+      excludeSlotId: slot.id,
+    });
+
+    const shiftHours = durationHours(slot.start, slot.end);
+
+    if (assignedHoursForDay + shiftHours > 8) {
+      reasons.push("Daily hours limit reached");
+    }
+  }
+
+  // weekly hour cap
+  {
+    const assignedHoursForWeek = allSlots.reduce((sum, existing) => {
+      if (existing.status !== "ASSIGNED") return sum;
+      if (existing.assigned_worker_id !== worker.id) return sum;
+      if (existing.id === slot.id) return sum;
+
+      return sum + durationHours(existing.start, existing.end);
+    }, 0);
+
+    const shiftHours = durationHours(slot.start, slot.end);
+
+    if (assignedHoursForWeek + shiftHours > worker.max_weekly_hours) {
+      reasons.push("Max weekly hours exceeded");
+    }
+  }
+
+  // overlapping assigned slot
+  if (
+    hasOverlappingAssignedSlot({
+      slots: allSlots,
+      candidateWorkerId: worker.id,
+      targetSlot: slot,
+    })
+  ) {
+    reasons.push("Already assigned to overlapping slot");
   }
 
   return { ok: reasons.length === 0, reasons };
@@ -51,11 +192,13 @@ export default function WorkerPicker(props: {
   slot: JobSlot;
   workers: Worker[];
   outlets: Outlet[];
+  policy: SchedulerPolicy;
+  slots: JobSlot[];
   onClose: () => void;
   onAssign: (workerId: string) => void;
   onUnassign: () => void;
 }) {
-  const { slot, workers, outlets, onClose, onAssign, onUnassign } = props;
+  const { slot, workers, outlets, policy, slots, onClose, onAssign, onUnassign } = props;
 
   const outlet = useMemo(() => {
     return outlets.find((o) => o.id === slot.outlet_id) ?? null;
@@ -72,14 +215,21 @@ export default function WorkerPicker(props: {
       needle.length === 0
         ? workers
         : workers.filter((w) =>
-            `${w.id} ${w.name}`.toLowerCase().includes(needle)
-          );
+          `${w.id} ${w.name}`.toLowerCase().includes(needle)
+        );
 
     return filtered.map((w) => {
-      const check = eligibleReason(slot, outlet, w);
+      const check = eligibleReason({
+        slot,
+        outlet,
+        worker: w,
+        policy,
+        allSlots: slots,
+      });
+
       return { w, ...check };
     });
-  }, [q, workers, slot, outlet]);
+  }, [q, workers, slot, outlet, policy, slots]);
 
   const eligible = useMemo(() => {
     return [...rows]
@@ -110,7 +260,7 @@ export default function WorkerPicker(props: {
         </div>
 
         <div className="mt-3 text-sm text-slate-500">
-          Please ensure outlet exists in demo dataset.
+          Please ensure outlet exists in current dataset.
         </div>
       </div>
     );

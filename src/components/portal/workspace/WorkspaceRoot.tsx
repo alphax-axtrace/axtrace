@@ -23,6 +23,12 @@
      • Backward compatible: store outputJson as prettified JSON string into lastAnswerByApp[appKey]
        so existing WorkspaceCanvas(lastAnswer) continues to work without signature changes
      • Keeps lastAnswerByApp updates for normal assistant answers (conversation mode etc.)
+
+   CHANGELOG (2026-03-11 +08:00)
+   - ✅ ADD: local feature flag to temporarily hide Scheduler workspace chatbot panel
+   - ✅ FIX: scheduler app no longer renders bottom ChatPanel while feature flag is disabled
+   - ✅ KEEP: ChatPanel component implementation intact for future re-enable
+   - ✅ KEEP: other workspace apps remain unchanged
    ====================================================================== */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -51,6 +57,12 @@ import WorkspaceCanvas from "./WorkspaceCanvas";
 import InteractionModeSwitch from "../InteractionModeSwitch";
 import { usePortalSession } from "@/components/portal/state/PortalSessionStore";
 import { useTenantLabel } from "@/components/portal/tenantLabel";
+
+/* =========================================================
+   Feature flags
+========================================================= */
+
+const ENABLE_SCHEDULER_CHAT = false;
 
 /* =========================================================
    Helpers (no any)
@@ -277,6 +289,8 @@ export default function WorkspaceRoot() {
   const lastAnswer = lastAnswerByApp[selectedApp.key] ?? "";
   const taskLog = taskLogByApp[selectedApp.key] ?? [];
   const statusLabel = statusByApp[selectedApp.key]?.label ?? "Ready";
+  const showChatPanel =
+    selectedApp.key !== "scheduler" || ENABLE_SCHEDULER_CHAT;
 
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex bg-[var(--ax-bg)] text-[color:var(--ax-text)]">
@@ -395,33 +409,35 @@ export default function WorkspaceRoot() {
         </div>
 
         {/* Composer */}
-        <div className="shrink-0 border-t" style={{ borderColor: "var(--ax-border-active)" }}>
-          <ChatPanel
-            ref={chatRef}
-            appKey={selectedApp.key}
-            appName={selectedApp.name}
-            conversationId={conversationId}
-            setConversationId={setConversationId}
-            setInspectorCharts={setInspectorCharts}
-            setInspectorChartJsonRaw={setInspectorChartJsonRaw}
-            audience={audience}
-            setReSummarizeFn={(fn) => {
-              reSummarizeRef.current = fn;
-            }}
-            uiVariant="workspace"
-            onAssistantAnswer={onAssistantAnswer}
-            onTask={onTask}
-            onWorkspaceStatus={(s) => onWorkspaceStatus(selectedApp.key, s)}
-            showTranscript={false}
-            // ✅ NEW: when operational returns output_json, store it into lastAnswer
-            // so WorkspaceCanvas can render without changing its props.
-            onOperationalOutputJson={(appKey, outputJson) => {
-              const json = safePrettyJson(outputJson);
-              if (!json) return;
-              setLastAnswerByApp((prev) => ({ ...prev, [appKey]: json }));
-            }}
-          />
-        </div>
+        {showChatPanel ? (
+          <div className="shrink-0 border-t" style={{ borderColor: "var(--ax-border-active)" }}>
+            <ChatPanel
+              ref={chatRef}
+              appKey={selectedApp.key}
+              appName={selectedApp.name}
+              conversationId={conversationId}
+              setConversationId={setConversationId}
+              setInspectorCharts={setInspectorCharts}
+              setInspectorChartJsonRaw={setInspectorChartJsonRaw}
+              audience={audience}
+              setReSummarizeFn={(fn) => {
+                reSummarizeRef.current = fn;
+              }}
+              uiVariant="workspace"
+              onAssistantAnswer={onAssistantAnswer}
+              onTask={onTask}
+              onWorkspaceStatus={(s) => onWorkspaceStatus(selectedApp.key, s)}
+              showTranscript={false}
+              // ✅ NEW: when operational returns output_json, store it into lastAnswer
+              // so WorkspaceCanvas can render without changing its props.
+              onOperationalOutputJson={(appKey, outputJson) => {
+                const json = safePrettyJson(outputJson);
+                if (!json) return;
+                setLastAnswerByApp((prev) => ({ ...prev, [appKey]: json }));
+              }}
+            />
+          </div>
+        ) : null}
       </div>
 
       {/* DESKTOP INSPECTOR */}
