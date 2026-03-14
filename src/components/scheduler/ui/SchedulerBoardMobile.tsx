@@ -1,24 +1,31 @@
 /* ======================================================================
-   src/components/agents/scheduler/ui/ScheduleBoardMobile.tsx
+   src/components/scheduler/ui/SchedulerBoardMobile.tsx
    --------------------------------------------------------------
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-05
-   - ✅ Removed ALL `any`
-   - ✅ Strict OutletId / DayOfWeek typing
-   - ✅ Safe select value parsing
-   - ✅ Mobile scheduler board UI
+   - Removed ALL `any`
+   - Strict OutletId / DayOfWeek typing
+   - Safe select value parsing
+   - Mobile scheduler board UI
 
    2026-03-10
-   - ✅ UPDATE: remove demo-locked outlet / shift / day assumptions
-   - ✅ ADD: derive outlet / shift / day filters dynamically from current SchedulerState
-   - ✅ UPDATE: board now supports real AxTrace scheduler slots and real shift labels
-   - ✅ KEEP: existing mobile board layout and manual assignment interaction
+   - UPDATE: remove demo-locked outlet / shift / day assumptions
+   - ADD: derive outlet / shift / day filters dynamically from current SchedulerState
+   - UPDATE: board now supports real AxTrace scheduler slots and real shift labels
+   - KEEP: existing mobile board layout and manual assignment interaction
+
+   2026-03-14
+   - FIX: aligned with strict numeric DayOfWeek domain type (0..6)
+   - FIX: removed legacy string weekday parsing helpers
+   - FIX: simplified day sorting and label rendering for numeric weekdays
+   - FIX: removed setState-inside-effect pattern that triggered cascading render warning
+   - KEEP: outlet / shift filters and mobile board interaction unchanged
    ====================================================================== */
 
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import type {
   SchedulerPolicy,
   SchedulerState,
@@ -34,86 +41,27 @@ import { dowLabel } from "../engine/utils";
 type Tab = "board" | "gaps" | "insights" | "config";
 
 function formatDowLabel(value: DayOfWeek): string {
-  if (typeof value === "number") {
-    return dowLabel(value);
-  }
-
-  const s = String(value).trim();
-  if (!s) return "—";
-
-  const normalized = s.toLowerCase();
-  const mapping: Record<string, string> = {
-    mon: "Mon",
-    monday: "Mon",
-    tue: "Tue",
-    tues: "Tue",
-    tuesday: "Tue",
-    wed: "Wed",
-    wednesday: "Wed",
-    thu: "Thu",
-    thur: "Thu",
-    thurs: "Thu",
-    thursday: "Thu",
-    fri: "Fri",
-    friday: "Fri",
-    sat: "Sat",
-    saturday: "Sat",
-    sun: "Sun",
-    sunday: "Sun",
-  };
-
-  return mapping[normalized] || s;
+  return dowLabel(value);
 }
 
 function daySortValue(value: DayOfWeek): number {
-  if (typeof value === "number") return value;
-
-  const s = String(value).trim().toLowerCase();
-  const mapping: Record<string, number> = {
-    "0": 0,
-    "1": 1,
-    "2": 2,
-    "3": 3,
-    "4": 4,
-    "5": 5,
-    "6": 6,
-    mon: 0,
-    monday: 0,
-    tue: 1,
-    tues: 1,
-    tuesday: 1,
-    wed: 2,
-    wednesday: 2,
-    thu: 3,
-    thur: 3,
-    thurs: 3,
-    thursday: 3,
-    fri: 4,
-    friday: 4,
-    sat: 5,
-    saturday: 5,
-    sun: 6,
-    sunday: 6,
-  };
-
-  return mapping[s] ?? 999;
+  return value;
 }
 
 function uniqueDaysForSelection(days: DayOfWeek[]): DayOfWeek[] {
-  const seen = new Set<string>();
+  const seen = new Set<number>();
   const result: DayOfWeek[] = [];
 
   for (const day of days) {
-    const key = String(day);
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (seen.has(day)) continue;
+    seen.add(day);
     result.push(day);
   }
 
   return result.sort((a, b) => daySortValue(a) - daySortValue(b));
 }
 
-export default function ScheduleBoardMobile(props: {
+export default function SchedulerBoardMobile(props: {
   state: SchedulerState;
   policy: SchedulerPolicy;
   setPolicy: (p: SchedulerPolicy) => void;
@@ -127,24 +75,30 @@ export default function ScheduleBoardMobile(props: {
 
   const [tab, setTab] = useState<Tab>("board");
 
+  /* =========================================================
+     RAW CHOICES
+  ========================================================= */
+
   const availableOutletIds = useMemo<OutletId[]>(() => {
     const fromSlots = state.slots.map((s) => s.outlet_id);
     const fallback = state.outlets.map((o) => o.id);
     const raw = fromSlots.length ? fromSlots : fallback;
 
-    return Array.from(new Set(raw.map((x) => String(x)))).map((x) => x as OutletId);
+    return Array.from(new Set(raw.map((x) => String(x)))).map(
+      (x) => x as OutletId
+    );
   }, [state.slots, state.outlets]);
 
-  const [outletId, setOutletId] = useState<OutletId>(
+  const [outletIdInput, setOutletIdInput] = useState<OutletId>(
     availableOutletIds[0] ?? state.outlets[0]?.id ?? ""
   );
 
-  useEffect(() => {
-    if (!availableOutletIds.length) return;
-    if (!availableOutletIds.includes(outletId)) {
-      setOutletId(availableOutletIds[0]);
-    }
-  }, [availableOutletIds, outletId]);
+  const outletId = useMemo<OutletId>(() => {
+    if (!availableOutletIds.length) return "" as OutletId;
+    return availableOutletIds.includes(outletIdInput)
+      ? outletIdInput
+      : availableOutletIds[0];
+  }, [availableOutletIds, outletIdInput]);
 
   const availableShifts = useMemo<ShiftValue[]>(() => {
     const raw = state.slots
@@ -154,17 +108,19 @@ export default function ScheduleBoardMobile(props: {
     const fallback = state.slots.map((s) => s.shift);
     const source = raw.length ? raw : fallback;
 
-    return Array.from(new Set(source.map((x) => String(x)))).map((x) => x as ShiftValue);
+    return Array.from(new Set(source.map((x) => String(x)))).map(
+      (x) => x as ShiftValue
+    );
   }, [state.slots, outletId]);
 
-  const [shift, setShift] = useState<ShiftValue>(availableShifts[0] ?? "");
+  const [shiftInput, setShiftInput] = useState<ShiftValue>(
+    availableShifts[0] ?? ""
+  );
 
-  useEffect(() => {
-    if (!availableShifts.length) return;
-    if (!availableShifts.includes(shift)) {
-      setShift(availableShifts[0]);
-    }
-  }, [availableShifts, shift]);
+  const shift = useMemo<ShiftValue>(() => {
+    if (!availableShifts.length) return "" as ShiftValue;
+    return availableShifts.includes(shiftInput) ? shiftInput : availableShifts[0];
+  }, [availableShifts, shiftInput]);
 
   const availableDays = useMemo<DayOfWeek[]>(() => {
     const raw = state.slots
@@ -180,24 +136,21 @@ export default function ScheduleBoardMobile(props: {
     return uniqueDaysForSelection(source);
   }, [state.slots, outletId, shift]);
 
-  const [dow, setDow] = useState<DayOfWeek>(availableDays[0] ?? 0);
+  const [dowInput, setDowInput] = useState<DayOfWeek>(availableDays[0] ?? 0);
 
-  useEffect(() => {
-    if (!availableDays.length) return;
+  const dow = useMemo<DayOfWeek>(() => {
+    if (!availableDays.length) return 0;
+    return availableDays.includes(dowInput) ? dowInput : availableDays[0];
+  }, [availableDays, dowInput]);
 
-    const exists = availableDays.some((d) => String(d) === String(dow));
-    if (!exists) {
-      setDow(availableDays[0]);
-    }
-  }, [availableDays, dow]);
+  /* =========================================================
+     FILTERED VIEW
+  ========================================================= */
 
   const slots = useMemo(() => {
     return state.slots
       .filter(
-        (s) =>
-          s.outlet_id === outletId &&
-          s.shift === shift &&
-          String(s.dow) === String(dow)
+        (s) => s.outlet_id === outletId && s.shift === shift && s.dow === dow
       )
       .slice(0, 20);
   }, [state.slots, outletId, shift, dow]);
@@ -224,11 +177,11 @@ export default function ScheduleBoardMobile(props: {
             <div className="flex gap-2">
               <select
                 className="flex-1 rounded-lg border px-2 py-2 text-sm bg-transparent"
-                value={outletId}
-                onChange={(e) => setOutletId(e.target.value)}
+                value={String(outletId)}
+                onChange={(e) => setOutletIdInput(e.target.value as OutletId)}
               >
                 {state.outlets.map((o) => (
-                  <option key={o.id} value={o.id}>
+                  <option key={String(o.id)} value={String(o.id)}>
                     {o.name}
                   </option>
                 ))}
@@ -236,8 +189,8 @@ export default function ScheduleBoardMobile(props: {
 
               <select
                 className="w-[160px] rounded-lg border px-2 py-2 text-sm bg-transparent"
-                value={shift}
-                onChange={(e) => setShift(e.target.value)}
+                value={String(shift)}
+                onChange={(e) => setShiftInput(e.target.value as ShiftValue)}
               >
                 {availableShifts.map((item) => (
                   <option key={String(item)} value={String(item)}>
@@ -253,11 +206,9 @@ export default function ScheduleBoardMobile(props: {
                   <button
                     key={String(d)}
                     className={`px-3 py-1 rounded-full text-sm border ${
-                      String(dow) === String(d)
-                        ? "bg-slate-900 text-white"
-                        : ""
+                      dow === d ? "bg-slate-900 text-white" : ""
                     }`}
-                    onClick={() => setDow(d)}
+                    onClick={() => setDowInput(d)}
                   >
                     {formatDowLabel(d)}
                   </button>
@@ -282,11 +233,7 @@ export default function ScheduleBoardMobile(props: {
                         : "bg-white dark:bg-slate-950"
                     }`}
                     onClick={() => {
-                      if (s.status === "UNASSIGNED") {
-                        props.onManualAssign(s.id, null);
-                      } else {
-                        props.onManualAssign(s.id, null);
-                      }
+                      props.onManualAssign(s.id, null);
                     }}
                   >
                     <div className="font-semibold">
@@ -314,7 +261,7 @@ export default function ScheduleBoardMobile(props: {
             {gaps.length ? (
               gaps.map((g, i) => (
                 <div
-                  key={`${g.outlet_id}-${String(g.dow)}-${i}`}
+                  key={`${String(g.outlet_id)}-${g.dow}-${i}`}
                   className="rounded-lg border p-3"
                 >
                   <div className="text-sm font-semibold">
@@ -346,10 +293,7 @@ export default function ScheduleBoardMobile(props: {
             onRebalance={() =>
               setPolicy({
                 ...policy,
-                fairness_weight: Math.min(
-                  0.9,
-                  policy.fairness_weight + 0.1
-                ),
+                fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
               })
             }
             onRerun={props.onAutoAssign}
@@ -373,9 +317,7 @@ export default function ScheduleBoardMobile(props: {
       <div className="border-t border-slate-200 dark:border-slate-800 p-2 grid grid-cols-4 gap-2">
         <button
           className={`rounded-lg py-2 text-sm ${
-            tab === "board"
-              ? "bg-slate-900 text-white"
-              : "border"
+            tab === "board" ? "bg-slate-900 text-white" : "border"
           }`}
           onClick={() => setTab("board")}
         >
@@ -384,9 +326,7 @@ export default function ScheduleBoardMobile(props: {
 
         <button
           className={`rounded-lg py-2 text-sm ${
-            tab === "gaps"
-              ? "bg-slate-900 text-white"
-              : "border"
+            tab === "gaps" ? "bg-slate-900 text-white" : "border"
           }`}
           onClick={() => setTab("gaps")}
         >
@@ -395,9 +335,7 @@ export default function ScheduleBoardMobile(props: {
 
         <button
           className={`rounded-lg py-2 text-sm ${
-            tab === "insights"
-              ? "bg-slate-900 text-white"
-              : "border"
+            tab === "insights" ? "bg-slate-900 text-white" : "border"
           }`}
           onClick={() => setTab("insights")}
         >
@@ -406,9 +344,7 @@ export default function ScheduleBoardMobile(props: {
 
         <button
           className={`rounded-lg py-2 text-sm ${
-            tab === "config"
-              ? "bg-slate-900 text-white"
-              : "border"
+            tab === "config" ? "bg-slate-900 text-white" : "border"
           }`}
           onClick={() => setTab("config")}
         >

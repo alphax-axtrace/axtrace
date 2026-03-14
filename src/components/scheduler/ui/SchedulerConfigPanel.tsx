@@ -18,32 +18,38 @@
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-11
-   - ✅ ADD: top-of-panel CHANGELOG block
-   - ✅ ADD: tenantId prop support
-   - ✅ ADD: tenantLocked prop support
-   - ✅ ADD: read-only Tenant display block for tenant-bound scheduler context
-   - ✅ KEEP: existing rules / weights / action buttons unchanged
-   - ✅ KEEP: additive-only change, no existing behavior removed
+   - ADD: top-of-panel CHANGELOG block
+   - ADD: tenantId prop support
+   - ADD: tenantLocked prop support
+   - ADD: read-only Tenant display block for tenant-bound scheduler context
+   - KEEP: existing rules / weights / action buttons unchanged
+   - KEEP: additive-only change, no existing behavior removed
 
    2026-03-11
-   - ✅ ADD: filter controls for Worker Type, Zone, Outlet, and Status
-   - ✅ ADD: filter option props from parent workspace state
-   - ✅ ADD: filter value + setter props for workspace-owned filter state
-   - ✅ KEEP: existing config panel layout and AxTrace theme
-   - ✅ KEEP: rules / weights / actions behavior unchanged
+   - ADD: filter controls for Worker Type, Zone, Outlet, and Status
+   - ADD: filter option props from parent workspace state
+   - ADD: filter value + setter props for workspace-owned filter state
+   - KEEP: existing config panel layout and AxTrace theme
+   - KEEP: rules / weights / actions behavior unchanged
 
    2026-03-11
-   - ✅ UPDATE: reorganize Schedule Config using clearer section-card layout
-   - ✅ ADD: Date Range display block under Context section
-   - ✅ UPDATE: improve visual grouping for Context, Rules, Weights, Filters, and Actions
-   - ✅ KEEP: existing props and behavior unchanged
-   - ✅ KEEP: Date Range is display-only in this step (no picker logic added)
+   - UPDATE: reorganize Schedule Config using clearer section-card layout
+   - ADD: Date Range display block under Context section
+   - UPDATE: improve visual grouping for Context, Rules, Weights, Filters, and Actions
+   - KEEP: existing props and behavior unchanged
+   - KEEP: Date Range is display-only in this step (no picker logic added)
 
    2026-03-11
-   - ✅ UPDATE: move Filters section directly below Context for scheduler-first workflow
-   - ✅ ADD: workspace Date Range picker support via parent-controlled start/end props
-   - ✅ REPLACE: display-only Date Range card with SchedulerDateRangePicker in workspace config
-   - ✅ KEEP: rules / weights / actions unchanged
+   - UPDATE: move Filters section directly below Context for scheduler-first workflow
+   - ADD: workspace Date Range picker support via parent-controlled start/end props
+   - REPLACE: display-only Date Range card with SchedulerDateRangePicker in workspace config
+   - KEEP: rules / weights / actions unchanged
+
+   2026-03-14
+   - FIX: made workspace-only props optional for backward compatibility
+   - FIX: added safe defaults for date range and filter props
+   - FIX: older callers can now render config panel without passing workspace filters
+   - KEEP: full workspace mode behavior unchanged when advanced props are provided
    ====================================================================== */
 
 import React from "react";
@@ -67,25 +73,25 @@ type Props = {
   tenantId?: string;
   tenantLocked?: boolean;
 
-  startDate: string;
-  endDate: string;
-  onDateRangeChange: (start: string, end: string) => void;
+  startDate?: string;
+  endDate?: string;
+  onDateRangeChange?: (start: string, end: string) => void;
 
-  workerTypeOptions: string[];
-  zoneOptions: string[];
-  outletOptions: string[];
+  workerTypeOptions?: string[];
+  zoneOptions?: string[];
+  outletOptions?: string[];
 
-  selectedWorkerType: string;
-  setSelectedWorkerType: (value: string) => void;
+  selectedWorkerType?: string;
+  setSelectedWorkerType?: (value: string) => void;
 
-  selectedZone: string;
-  setSelectedZone: (value: string) => void;
+  selectedZone?: string;
+  setSelectedZone?: (value: string) => void;
 
-  selectedOutlet: string;
-  setSelectedOutlet: (value: string) => void;
+  selectedOutlet?: string;
+  setSelectedOutlet?: (value: string) => void;
 
-  selectedStatus: FilterStatus;
-  setSelectedStatus: (value: FilterStatus) => void;
+  selectedStatus?: FilterStatus;
+  setSelectedStatus?: (value: FilterStatus) => void;
 };
 
 function Toggle({
@@ -225,19 +231,19 @@ export default function SchedulerConfigPanel(props: Props) {
     onRerun,
     tenantId,
     tenantLocked = false,
-    startDate,
-    endDate,
+    startDate = "",
+    endDate = "",
     onDateRangeChange,
-    workerTypeOptions,
-    zoneOptions,
-    outletOptions,
-    selectedWorkerType,
+    workerTypeOptions = [],
+    zoneOptions = [],
+    outletOptions = [],
+    selectedWorkerType = "all",
     setSelectedWorkerType,
-    selectedZone,
+    selectedZone = "all",
     setSelectedZone,
-    selectedOutlet,
+    selectedOutlet = "all",
     setSelectedOutlet,
-    selectedStatus,
+    selectedStatus = "all",
     setSelectedStatus,
   } = props;
 
@@ -250,12 +256,20 @@ export default function SchedulerConfigPanel(props: Props) {
     { value: "open", label: "Open" },
   ];
 
+  const showDateRange = typeof onDateRangeChange === "function";
+  const showFilters =
+    !!setSelectedWorkerType ||
+    !!setSelectedZone ||
+    !!setSelectedOutlet ||
+    !!setSelectedStatus ||
+    workerTypeOptions.length > 0 ||
+    zoneOptions.length > 0 ||
+    outletOptions.length > 0;
+
   return (
     <div className="space-y-4">
       <div className="px-1">
-        <div className="text-sm font-semibold">
-          Schedule Config
-        </div>
+        <div className="text-sm font-semibold">Schedule Config</div>
         <div className="mt-1 text-xs text-slate-500">
           Week: {weekLabel} • Cutoff: {cutoffLabel}
         </div>
@@ -263,66 +277,101 @@ export default function SchedulerConfigPanel(props: Props) {
 
       <SectionCard title="Context">
         <div className="space-y-3">
+          {hasTenant ? (
+            <InfoCard
+              label="Tenant"
+              value={tenantLabel}
+              helper={tenantLocked ? "Tenant is locked from workspace context." : "Tenant context is active."}
+              badge={
+                tenantLocked ? (
+                  <span className="rounded-full border border-slate-300 dark:border-slate-700 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Locked
+                  </span>
+                ) : undefined
+              }
+            />
+          ) : null}
+
           <div>
             <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               Date Range
             </div>
 
-            <SchedulerDateRangePicker
-              startDate={startDate}
-              endDate={endDate}
-              onChange={onDateRangeChange}
-              variant="default"
-              presetMode="weekly"
-            />
+            {showDateRange ? (
+              <>
+                <SchedulerDateRangePicker
+                  startDate={startDate}
+                  endDate={endDate}
+                  onChange={onDateRangeChange}
+                  variant="default"
+                  presetMode="weekly"
+                />
 
-            <div className="mt-2 text-xs text-slate-500">
-              Weekly selection (Mon–Sun). Updates the current scheduler week context.
-            </div>
+                <div className="mt-2 text-xs text-slate-500">
+                  Weekly selection (Mon–Sun). Updates the current scheduler week context.
+                </div>
+              </>
+            ) : (
+              <InfoCard
+                label="Range"
+                value={startDate && endDate ? `${startDate} → ${endDate}` : weekLabel}
+                helper="Display-only mode for compact or legacy callers."
+              />
+            )}
           </div>
         </div>
       </SectionCard>
 
-      <SectionCard title="Filters">
-        <div className="grid grid-cols-1 gap-3">
-          <FilterSelect
-            label="Worker Type"
-            value={selectedWorkerType}
-            onChange={setSelectedWorkerType}
-            options={[
-              { value: "all", label: "All" },
-              ...workerTypeOptions.map((value) => ({ value, label: value })),
-            ]}
-          />
+      {showFilters ? (
+        <SectionCard title="Filters">
+          <div className="grid grid-cols-1 gap-3">
+            {(workerTypeOptions.length > 0 || setSelectedWorkerType) && (
+              <FilterSelect
+                label="Worker Type"
+                value={selectedWorkerType}
+                onChange={(value) => setSelectedWorkerType?.(value)}
+                options={[
+                  { value: "all", label: "All" },
+                  ...workerTypeOptions.map((value) => ({ value, label: value })),
+                ]}
+              />
+            )}
 
-          <FilterSelect
-            label="Zone"
-            value={selectedZone}
-            onChange={setSelectedZone}
-            options={[
-              { value: "all", label: "All" },
-              ...zoneOptions.map((value) => ({ value, label: value })),
-            ]}
-          />
+            {(zoneOptions.length > 0 || setSelectedZone) && (
+              <FilterSelect
+                label="Zone"
+                value={selectedZone}
+                onChange={(value) => setSelectedZone?.(value)}
+                options={[
+                  { value: "all", label: "All" },
+                  ...zoneOptions.map((value) => ({ value, label: value })),
+                ]}
+              />
+            )}
 
-          <FilterSelect
-            label="Outlet"
-            value={selectedOutlet}
-            onChange={setSelectedOutlet}
-            options={[
-              { value: "all", label: "All" },
-              ...outletOptions.map((value) => ({ value, label: value })),
-            ]}
-          />
+            {(outletOptions.length > 0 || setSelectedOutlet) && (
+              <FilterSelect
+                label="Outlet"
+                value={selectedOutlet}
+                onChange={(value) => setSelectedOutlet?.(value)}
+                options={[
+                  { value: "all", label: "All" },
+                  ...outletOptions.map((value) => ({ value, label: value })),
+                ]}
+              />
+            )}
 
-          <FilterSelect
-            label="Status"
-            value={selectedStatus}
-            onChange={(value) => setSelectedStatus(value as FilterStatus)}
-            options={statusOptions}
-          />
-        </div>
-      </SectionCard>
+            {setSelectedStatus && (
+              <FilterSelect
+                label="Status"
+                value={selectedStatus}
+                onChange={(value) => setSelectedStatus(value as FilterStatus)}
+                options={statusOptions}
+              />
+            )}
+          </div>
+        </SectionCard>
+      ) : null}
 
       <SectionCard title="Rules">
         <div className="space-y-1">
