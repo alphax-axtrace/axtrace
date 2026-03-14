@@ -1,12 +1,18 @@
 /* ======================================================================
    src/components/agents/scheduler/demo/schedulerDemoData.ts
    --------------------------------------------------------------
-   CHANGELOG (2026-03-05 +08:00)
+   CHANGELOG
 
+   2026-03-05
    - strict typing (OutletId, Skill, DayOfWeek)
    - compatible with scheduler types.ts
    - deterministic demo dataset
    - ready for AxTrace Scheduler Agent MVP
+
+   2026-03-14
+   - FIX: TypeScript widening issue where `dow` became `string | number`
+   - Explicit numeric casting inside flatMap to satisfy strict TS
+   - Prevent Amplify build failure in Next.js production build
    ====================================================================== */
 
 import type {
@@ -88,68 +94,80 @@ function req(
 }
 
 export const contract_requirements: ContractRequirement[] = [
-  ...DAYS.flatMap((dow) => [
-    req(
-      "OUTLET_A",
-      dow,
-      "MORNING",
-      "11:00",
-      "15:00",
-      dow >= 5 ? 5 : 4,
-      ["Crew", "Kitchen"]
-    ),
-    req(
-      "OUTLET_A",
-      dow,
-      "NIGHT",
-      "17:00",
-      "22:00",
-      dow >= 5 ? 6 : 5,
-      ["Crew", "Cashier"]
-    ),
-  ]),
+  ...DAYS.flatMap((dowRaw) => {
+    const dow = Number(dowRaw) as DayOfWeek;
 
-  ...DAYS.flatMap((dow) => [
-    req(
-      "OUTLET_B",
-      dow,
-      "MORNING",
-      "11:00",
-      "15:00",
-      3,
-      ["Crew", "Kitchen"]
-    ),
-    req(
-      "OUTLET_B",
-      dow,
-      "NIGHT",
-      "17:00",
-      "22:00",
-      dow >= 5 ? 5 : 4,
-      ["Crew", "Supervisor"]
-    ),
-  ]),
+    return [
+      req(
+        "OUTLET_A",
+        dow,
+        "MORNING",
+        "11:00",
+        "15:00",
+        dow >= 5 ? 5 : 4,
+        ["Crew", "Kitchen"]
+      ),
+      req(
+        "OUTLET_A",
+        dow,
+        "NIGHT",
+        "17:00",
+        "22:00",
+        dow >= 5 ? 6 : 5,
+        ["Crew", "Cashier"]
+      ),
+    ];
+  }),
 
-  ...DAYS.flatMap((dow) => [
-    req(
-      "OUTLET_C",
-      dow,
-      "MORNING",
-      "11:30",
-      "15:30",
-      3,
-      ["Crew"]
-    ),
-    req(
-      "OUTLET_C",
-      dow,
-      "NIGHT",
-      "17:30",
-      "22:30",
-      dow >= 5 ? 4 : 3,
-      ["Crew", "Cashier"]
-    ),
-  ]),
+  ...DAYS.flatMap((dowRaw) => {
+    const dow = Number(dowRaw) as DayOfWeek;
+
+    return [
+      req(
+        "OUTLET_B",
+        dow,
+        "MORNING",
+        "11:00",
+        "15:00",
+        3,
+        ["Crew", "Kitchen"]
+      ),
+      req(
+        "OUTLET_B",
+        dow,
+        "NIGHT",
+        "17:00",
+        "22:00",
+        dow >= 5 ? 5 : 4,
+        ["Crew", "Supervisor"]
+      ),
+    ];
+  }),
+
+  ...DAYS.flatMap((dowRaw) => {
+    const dow = Number(dowRaw) as DayOfWeek;
+
+    return [
+      req(
+        "OUTLET_C",
+        dow,
+        "MORNING",
+        "11:30",
+        "15:30",
+        3,
+        ["Crew"]
+      ),
+      req(
+        "OUTLET_C",
+        dow,
+        "NIGHT",
+        "17:30",
+        "22:30",
+        dow >= 5 ? 4 : 3,
+        ["Crew", "Cashier"]
+      ),
+    ];
+  }),
 ];
 
 /* =========================================================

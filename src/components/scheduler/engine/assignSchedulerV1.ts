@@ -4,29 +4,35 @@
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-05
-   - ✅ strict typing (OutletId, DayOfWeek, Shift)
-   - ✅ removed all `any`
-   - ✅ deterministic assignment scoring
-   - ✅ safe parsing for gaps + conflicts
+   - strict typing (OutletId, DayOfWeek, Shift)
+   - removed all `any`
+   - deterministic assignment scoring
+   - safe parsing for gaps + conflicts
 
    2026-03-10
-   - ✅ UPDATE: relax demo-only assumptions to support real AxTrace scheduler data
-   - ✅ UPDATE: worker type checks now support both demo uppercase and real lowercase values
-   - ✅ UPDATE: shift handling is no longer restricted to MORNING / NIGHT only
-   - ✅ UPDATE: day-of-week sorting now supports numeric demo values and real string values
-   - ✅ UPDATE: zone distance scoring now supports free-form real location strings
-   - ✅ ADD: prevent same worker from being assigned to overlapping slots in the same time window
-   - ✅ KEEP: existing deterministic assignment flow and insights structure
+   - UPDATE: relax demo-only assumptions to support real AxTrace scheduler data
+   - UPDATE: worker type checks now support both demo uppercase and real lowercase values
+   - UPDATE: shift handling is no longer restricted to MORNING / NIGHT only
+   - UPDATE: day-of-week sorting now supports numeric demo values and real string values
+   - UPDATE: zone distance scoring now supports free-form real location strings
+   - ADD: prevent same worker from being assigned to overlapping slots in the same time window
+   - KEEP: existing deterministic assignment flow and insights structure
 
    2026-03-11
-   - ✅ FIX: preserve preassigned / manually assigned / published-restored slots during auto assign
-   - ✅ FIX: auto assign now fills UNASSIGNED slots only
-   - ✅ ADD: locked assigned slots now contribute to overlap checks and assignedHoursByWorker baseline
-   - ✅ KEEP: deterministic assignment ordering for open slots
-   
+   - FIX: preserve preassigned / manually assigned / published-restored slots during auto assign
+   - FIX: auto assign now fills UNASSIGNED slots only
+   - ADD: locked assigned slots now contribute to overlap checks and assignedHoursByWorker baseline
+   - KEEP: deterministic assignment ordering for open slots
+
    2026-03-12
-   - ✅ ADD: daily hours cap enforcement with MAX_HOURS_PER_DAY = 8
-   - ✅ FIX: auto assign now blocks workers whose same-day assigned hours would exceed daily limit
+   - ADD: daily hours cap enforcement with MAX_HOURS_PER_DAY = 8
+   - FIX: auto assign now blocks workers whose same-day assigned hours would exceed daily limit
+
+   2026-03-14
+   - FIX: aligned with strict numeric DayOfWeek domain type (0..6)
+   - FIX: removed legacy string weekday parsing from sort and gap mapping
+   - FIX: ensured gap dow always returns valid DayOfWeek
+   - KEEP: deterministic assignment, overlap checks, and insights output unchanged
    ====================================================================== */
 
 import type {
@@ -66,37 +72,7 @@ function isPartTime(type: string): boolean {
 }
 
 function dayOfWeekSortValue(value: DayOfWeek): number {
-  if (typeof value === "number") return value;
-
-  const s = String(value).trim().toLowerCase();
-  const mapping: Record<string, number> = {
-    "0": 0,
-    "1": 1,
-    "2": 2,
-    "3": 3,
-    "4": 4,
-    "5": 5,
-    "6": 6,
-    mon: 0,
-    monday: 0,
-    tue: 1,
-    tues: 1,
-    tuesday: 1,
-    wed: 2,
-    wednesday: 2,
-    thu: 3,
-    thur: 3,
-    thurs: 3,
-    thursday: 3,
-    fri: 4,
-    friday: 4,
-    sat: 5,
-    saturday: 5,
-    sun: 6,
-    sunday: 6,
-  };
-
-  return mapping[s] ?? 99;
+  return value;
 }
 
 function isLockedAssignedSlot(slot: JobSlot): boolean {
@@ -122,6 +98,7 @@ function hasOverlappingAssignedSlot(args: {
 function sortSlots(a: JobSlot, b: JobSlot): number {
   const aDate = String(a.date ?? "");
   const bDate = String(b.date ?? "");
+
   if (aDate !== bDate) {
     return aDate.localeCompare(bDate);
   }
@@ -141,7 +118,9 @@ function sortSlots(a: JobSlot, b: JobSlot): number {
   return a.id.localeCompare(b.id);
 }
 
-function calculateAssignedHoursForLockedSlots(slots: JobSlot[]): Record<string, number> {
+function calculateAssignedHoursForLockedSlots(
+  slots: JobSlot[]
+): Record<string, number> {
   const result: Record<string, number> = {};
 
   for (const slot of slots) {
@@ -149,7 +128,8 @@ function calculateAssignedHoursForLockedSlots(slots: JobSlot[]): Record<string, 
     if (!slot.assigned_worker_id) continue;
 
     const hours = durationHours(slot.start, slot.end);
-    result[slot.assigned_worker_id] = (result[slot.assigned_worker_id] ?? 0) + hours;
+    result[slot.assigned_worker_id] =
+      (result[slot.assigned_worker_id] ?? 0) + hours;
   }
 
   return result;
@@ -287,8 +267,10 @@ function isEligible(args: {
       reasons.push("Max weekly hours exceeded");
     }
   }
+
   return { ok: reasons.length === 0, reasons };
 }
+
 /* =========================================================
    MAIN SCHEDULER
 ========================================================= */
@@ -303,9 +285,7 @@ export function assignSchedulerV1(args: {
 }): AssignResult {
   const { weekLabel, outlets, workers, slots, policy } = args;
 
-  const outletMap = new Map<OutletId, Outlet>(
-    outlets.map((o) => [o.id, o])
-  );
+  const outletMap = new Map<OutletId, Outlet>(outlets.map((o) => [o.id, o]));
 
   const assignedHoursByWorker: Record<string, number> = {};
   for (const w of workers) {
@@ -322,9 +302,12 @@ export function assignSchedulerV1(args: {
     }))
     .sort(sortSlots);
 
-  const lockedAssignedHours = calculateAssignedHoursForLockedSlots(lockedAssignedSlots);
+  const lockedAssignedHours =
+    calculateAssignedHoursForLockedSlots(lockedAssignedSlots);
+
   for (const [workerId, hours] of Object.entries(lockedAssignedHours)) {
-    assignedHoursByWorker[workerId] = (assignedHoursByWorker[workerId] ?? 0) + hours;
+    assignedHoursByWorker[workerId] =
+      (assignedHoursByWorker[workerId] ?? 0) + hours;
   }
 
   /* ---------- open slot ordering ---------- */
@@ -459,7 +442,9 @@ export function assignSchedulerV1(args: {
      MERGED FINAL SLOTS
   ========================================================= */
 
-  const finalSlots: JobSlot[] = [...lockedAssignedSlots, ...updatedOpenSlots].sort(sortSlots);
+  const finalSlots: JobSlot[] = [...lockedAssignedSlots, ...updatedOpenSlots].sort(
+    sortSlots
+  );
 
   /* =========================================================
      GAP ANALYSIS
@@ -469,7 +454,7 @@ export function assignSchedulerV1(args: {
 
   for (const s of finalSlots) {
     if (s.status === "UNASSIGNED") {
-      const k = `${s.outlet_id}|${String(s.dow)}|${s.shift}|${s.start}-${s.end}`;
+      const k = `${s.outlet_id}|${s.dow}|${s.shift}|${s.start}-${s.end}`;
       gapsMap.set(k, (gapsMap.get(k) ?? 0) + 1);
     }
   }
@@ -480,10 +465,14 @@ export function assignSchedulerV1(args: {
     const outlet = outletMap.get(outlet_id as OutletId);
     const [start, end] = time.split("-");
 
+    const dowNum = Number(dowStr);
+    const safeDow: DayOfWeek =
+      dowNum >= 0 && dowNum <= 6 ? (dowNum as DayOfWeek) : 0;
+
     return {
       outlet_id: outlet_id as OutletId,
       outlet_name: outlet?.name ?? outlet_id,
-      dow: /^\d+$/.test(dowStr) ? (Number(dowStr) as DayOfWeek) : dowStr,
+      dow: safeDow,
       shift,
       start,
       end,
