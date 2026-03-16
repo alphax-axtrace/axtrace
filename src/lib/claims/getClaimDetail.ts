@@ -1,5 +1,18 @@
 // src/lib/claims/getClaimDetail.ts
 
+/**
+ * CHANGELOG
+ * ----------------------------------------------------------------------
+ * 2026-03-16
+ * - Refined claim detail loader for stricter TypeScript compatibility
+ * - Removed all explicit `any` usage
+ * - Added safe object guards for audit and claim mapping
+ * - Preserved existing return shape: { claim, receipt, audit }
+ * - Kept S3 signed URL generation for receipt preview
+ * - Kept employee directory enrichment by submittedBy / whatsappFrom
+ * - Improved null-safe handling for approvalSnapshot / approvalState
+ */
+
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
@@ -12,9 +25,10 @@ import { resolveEmployeeByPhone } from "@/lib/claims/employeeDirectory";
 
 const ddb = DynamoDBDocumentClient.from(
   new DynamoDBClient({
-    region: process.env.AX_AWS_REGION  || "ap-southeast-1",
+    region: process.env.AX_AWS_REGION || "ap-southeast-1",
   })
 );
+
 const s3 = new S3Client({});
 
 const CASES_TABLE = process.env.AX_CLAIMS_CASES_TABLE || "CLAIMS_CASES";
@@ -24,6 +38,67 @@ const SIGNED_URL_EXPIRES_SEC = parseInt(
   (process.env.SIGNED_URL_EXPIRES_SEC || "900").trim(),
   10
 );
+
+type UnknownRecord = Record<string, unknown>;
+
+type ClaimRecord = {
+  id?: unknown;
+  workspace?: unknown;
+  status?: unknown;
+  employeeId?: unknown;
+  employeeName?: unknown;
+  submittedBy?: unknown;
+  whatsappFrom?: unknown;
+  categoryId?: unknown;
+  categoryLabel?: unknown;
+  categoryRemark?: unknown;
+  remark?: unknown;
+  clientName?: unknown;
+  description?: unknown;
+  amount?: unknown;
+  currency?: unknown;
+  submittedAt?: unknown;
+  submittedAtLocalIso?: unknown;
+  submittedAtUtcIso?: unknown;
+  updatedAt?: unknown;
+  tz?: unknown;
+  receiptBucket?: unknown;
+  receiptS3Key?: unknown;
+  receiptContentType?: unknown;
+  approvalSnapshot?: unknown;
+  approvalState?: unknown;
+};
+
+type AuditRecord = {
+  at?: unknown;
+  ts?: unknown;
+  event_name?: unknown;
+  action?: unknown;
+  actor_name?: unknown;
+  from_user?: unknown;
+  by?: unknown;
+  message?: unknown;
+  remark?: unknown;
+  reason?: unknown;
+  data?: unknown;
+  meta?: unknown;
+};
+
+type ApprovalSnapshotRecord = {
+  ruleId?: unknown;
+  requiredStages?: unknown;
+  amountThresholdPath?: unknown;
+};
+
+type ApprovalStateRecord = {
+  currentStage?: unknown;
+  completedStages?: unknown;
+  rejectedAtStage?: unknown;
+};
+
+function isRecord(value: unknown): value is UnknownRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 function _s(v: unknown, d = ""): string {
   if (v === null || v === undefined) return d;
@@ -36,19 +111,21 @@ function _trim(v: unknown, d = ""): string {
 
 function _n(v: unknown): number | null {
   if (typeof v === "number" && Number.isFinite(v)) return v;
+
   if (typeof v === "string") {
     const s = v.trim();
     if (!s) return null;
     const n = Number(s);
     return Number.isFinite(n) ? n : null;
   }
+
   return null;
 }
 
 function _strArr(v: unknown): string[] | null {
   if (!Array.isArray(v)) return null;
   const arr = v.map((x) => _trim(x)).filter(Boolean);
-  return arr;
+  return arr.length ? arr : null;
 }
 
 /**
@@ -58,28 +135,26 @@ function _strArr(v: unknown): string[] | null {
  * 兼容新 schema:
  * - message / remark
  */
-function buildAuditMessage(a: any): string {
-  const direct = _trim(a?.message ?? a?.remark ?? "");
+function buildAuditMessage(audit: AuditRecord): string {
+  const direct = _trim(audit.message ?? audit.remark ?? "");
   if (direct) return direct;
 
-  const eventName = _trim(a?.event_name ?? a?.action).toUpperCase();
-  const data = a?.data ?? {};
+  const eventName = _trim(audit.event_name ?? audit.action).toUpperCase();
+  const data = isRecord(audit.data) ? audit.data : {};
 
-  // reject reason
   if (
     eventName === "REJECTED" ||
     eventName === "STATUS_REJECTED" ||
     eventName === "REJECT"
   ) {
-    const reason = _trim(data?.reason ?? a?.reason ?? "");
+    const reason = _trim(data.reason ?? audit.reason ?? "");
     if (reason) return `Reason: ${reason}`;
     return "";
   }
 
-  // old -> new
-  const oldVal = _trim(data?.old ?? "");
-  const newVal = _trim(data?.new ?? "");
-  const field = _trim(data?.field ?? "");
+  const oldVal = _trim(data.old ?? "");
+  const newVal = _trim(data.new ?? "");
+  const field = _trim(data.field ?? "");
 
   if (oldVal || newVal) {
     let label = "";
@@ -95,9 +170,8 @@ function buildAuditMessage(a: any): string {
     return label ? `${label}: ${change}` : change;
   }
 
-  // status from -> to
-  const fromStatus = _trim(data?.from_status ?? "");
-  const toStatus = _trim(data?.to_status ?? "");
+  const fromStatus = _trim(data.from_status ?? "");
+  const toStatus = _trim(data.to_status ?? "");
   if (fromStatus || toStatus) {
     return `Status: ${fromStatus || "-"} → ${toStatus || "-"}`;
   }
@@ -105,33 +179,30 @@ function buildAuditMessage(a: any): string {
   return "";
 }
 
-function mapAuditItem(a: any) {
+function mapAuditItem(audit: AuditRecord) {
   const by =
-    _trim(a?.actor_name) ||
-    _trim(a?.from_user) ||
-    _trim(a?.by) ||
+    _trim(audit.actor_name) ||
+    _trim(audit.from_user) ||
+    _trim(audit.by) ||
     "unknown";
+
+  const meta = isRecord(audit.meta)
+    ? audit.meta
+    : isRecord(audit.data)
+    ? audit.data
+    : null;
 
   return {
     ts:
-      a?.at != null
-        ? Number(a.at)
-        : a?.ts != null
-        ? Number(a.ts)
+      audit.at != null
+        ? Number(audit.at)
+        : audit.ts != null
+        ? Number(audit.ts)
         : null,
-
-    action: _s(a?.event_name) || _s(a?.action) || null,
-
+    action: _s(audit.event_name) || _s(audit.action) || null,
     by,
-
-    message: buildAuditMessage(a),
-
-    meta:
-      a?.meta && typeof a.meta === "object" && !Array.isArray(a.meta)
-        ? a.meta
-        : a?.data && typeof a.data === "object" && !Array.isArray(a.data)
-        ? a.data
-        : null,
+    message: buildAuditMessage(audit),
+    meta,
   };
 }
 
@@ -146,7 +217,6 @@ export async function getClaimDetail(id: string) {
   console.log("getClaimDetail: CASES_TABLE =", CASES_TABLE);
   console.log("getClaimDetail: AUDIT_TABLE =", AUDIT_TABLE);
 
-  // 1) Get claim
   const caseResp = await ddb.send(
     new GetCommand({
       TableName: CASES_TABLE,
@@ -154,14 +224,16 @@ export async function getClaimDetail(id: string) {
     })
   );
 
-  const item = caseResp.Item ?? null;
+  const rawItem = caseResp.Item;
+  const item: ClaimRecord | null = isRecord(rawItem)
+    ? (rawItem as ClaimRecord)
+    : null;
 
   if (!item) {
     console.log("getClaimDetail: claim not found");
     return { claim: null, receipt: null, audit: [] };
   }
 
-  // 2) Query audit logs
   const pk = `CLAIM#${cleanId}`;
 
   const auditResp = await ddb.send(
@@ -179,7 +251,9 @@ export async function getClaimDetail(id: string) {
     })
   );
 
-  const auditItems = Array.isArray(auditResp.Items) ? auditResp.Items : [];
+  const auditItems = Array.isArray(auditResp.Items)
+    ? auditResp.Items.filter(isRecord).map((x) => x as AuditRecord)
+    : [];
 
   console.log("getClaimDetail: audit pk =", pk);
   console.log("getClaimDetail: audit count =", auditItems.length);
@@ -188,10 +262,9 @@ export async function getClaimDetail(id: string) {
     JSON.stringify(auditItems.slice(0, 3), null, 2)
   );
 
-  // 3) Presign receipt URL
-  const receiptKey = _trim((item as any).receiptS3Key);
-  const receiptBucket = _trim((item as any).receiptBucket, DEFAULT_BUCKET);
-  const receiptContentType = _trim((item as any).receiptContentType);
+  const receiptKey = _trim(item.receiptS3Key);
+  const receiptBucket = _trim(item.receiptBucket, DEFAULT_BUCKET);
+  const receiptContentType = _trim(item.receiptContentType);
 
   let previewUrl = "";
   if (receiptBucket && receiptKey) {
@@ -205,82 +278,71 @@ export async function getClaimDetail(id: string) {
     );
   }
 
-  // 4) Map claim
   const submittedBy =
-    _trim((item as any).submittedBy) ||
-    _trim((item as any).whatsappFrom) ||
-    null;
+    _trim(item.submittedBy) || _trim(item.whatsappFrom) || null;
 
   const employee = resolveEmployeeByPhone(submittedBy);
 
-  const claim = {
-    id: _s((item as any).id),
-    workspace: _s((item as any).workspace) || null,
-    status: _s((item as any).status) || null,
+  const rawApprovalSnapshot = isRecord(item.approvalSnapshot)
+    ? (item.approvalSnapshot as ApprovalSnapshotRecord)
+    : null;
 
-    employeeId:
-      _trim((item as any).employeeId) ||
-      employee?.employeeId ||
-      null,
+  const rawApprovalState = isRecord(item.approvalState)
+    ? (item.approvalState as ApprovalStateRecord)
+    : null;
+
+  const claim = {
+    id: _s(item.id),
+    workspace: _s(item.workspace) || null,
+    status: _s(item.status) || null,
+
+    employeeId: _trim(item.employeeId) || employee?.employeeId || null,
 
     employeeName:
-      _trim((item as any).employeeName) ||
-      employee?.employeeName ||
-      null,
+      _trim(item.employeeName) || employee?.employeeName || null,
 
     submittedBy,
 
-    categoryId: _s((item as any).categoryId) || null,
-    categoryLabel: _s((item as any).categoryLabel) || null,
+    categoryId: _s(item.categoryId) || null,
+    categoryLabel: _s(item.categoryLabel) || null,
 
-    categoryRemark:
-      _s((item as any).categoryRemark) ||
-      _s((item as any).remark) ||
-      null,
+    categoryRemark: _s(item.categoryRemark) || _s(item.remark) || null,
 
-    clientName: _s((item as any).clientName) || null,
-    description: _s((item as any).description) || null,
+    clientName: _s(item.clientName) || null,
+    description: _s(item.description) || null,
 
-    amount: _n((item as any).amount),
-    currency: _s((item as any).currency) || null,
+    amount: _n(item.amount),
+    currency: _s(item.currency) || null,
 
-    submittedAt: _n((item as any).submittedAt),
-    submittedAtLocalIso: _s((item as any).submittedAtLocalIso) || null,
-    submittedAtUtcIso: _s((item as any).submittedAtUtcIso) || null,
+    submittedAt: _n(item.submittedAt),
+    submittedAtLocalIso: _s(item.submittedAtLocalIso) || null,
+    submittedAtUtcIso: _s(item.submittedAtUtcIso) || null,
 
-    updatedAt: _n((item as any).updatedAt),
+    updatedAt: _n(item.updatedAt),
 
-    tz: _s((item as any).tz) || null,
-    whatsappFrom: _s((item as any).whatsappFrom) || null,
+    tz: _s(item.tz) || null,
+    whatsappFrom: _s(item.whatsappFrom) || null,
 
     receiptBucket: receiptBucket || null,
     receiptS3Key: receiptKey || null,
     receiptContentType: receiptContentType || null,
 
-    approvalSnapshot:
-      (item as any).approvalSnapshot &&
-      typeof (item as any).approvalSnapshot === "object"
-        ? {
-            ruleId: _s((item as any).approvalSnapshot?.ruleId) || null,
-            requiredStages:
-              _strArr((item as any).approvalSnapshot?.requiredStages) || null,
-            amountThresholdPath:
-              _s((item as any).approvalSnapshot?.amountThresholdPath) || null,
-          }
-        : null,
+    approvalSnapshot: rawApprovalSnapshot
+      ? {
+          ruleId: _s(rawApprovalSnapshot.ruleId) || null,
+          requiredStages: _strArr(rawApprovalSnapshot.requiredStages) || null,
+          amountThresholdPath:
+            _s(rawApprovalSnapshot.amountThresholdPath) || null,
+        }
+      : null,
 
-    approvalState:
-      (item as any).approvalState &&
-      typeof (item as any).approvalState === "object"
-        ? {
-            currentStage:
-              _s((item as any).approvalState?.currentStage) || null,
-            completedStages:
-              _strArr((item as any).approvalState?.completedStages) || null,
-            rejectedAtStage:
-              _s((item as any).approvalState?.rejectedAtStage) || null,
-          }
-        : null,
+    approvalState: rawApprovalState
+      ? {
+          currentStage: _s(rawApprovalState.currentStage) || null,
+          completedStages: _strArr(rawApprovalState.completedStages) || null,
+          rejectedAtStage: _s(rawApprovalState.rejectedAtStage) || null,
+        }
+      : null,
   };
 
   const receipt =
@@ -293,7 +355,6 @@ export async function getClaimDetail(id: string) {
         }
       : null;
 
-  // 5) Map audit
   const audit = auditItems.map(mapAuditItem);
 
   return { claim, receipt, audit };
