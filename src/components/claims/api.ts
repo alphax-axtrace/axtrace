@@ -19,7 +19,11 @@
  * - Kept all exported function names and return contracts unchanged
  * - Mapped legacy UpdateClaimStatusInput.action values
  *   (APPROVE / REJECT / PAID) to gateway status payload
- *   (APPROVED / REJECTED / PAID) to preserve backward compatibility
+ *   (APPROVED / REJECTED / PAID)
+ *
+ * 2026-03-16
+ * - Added automatic API Gateway Lambda response body unwrap
+ * - Added gateway support for claim detail route
  */
 
 import type {
@@ -39,13 +43,33 @@ function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === "object" && value !== null;
 }
 
+/**
+ * Handles BOTH
+ * 1. normal JSON
+ * 2. API Gateway Lambda proxy { statusCode, headers, body }
+ */
 async function parseJsonSafe(res: Response): Promise<unknown> {
   const text = await res.text();
 
   if (!text) return null;
 
   try {
-    return JSON.parse(text) as unknown;
+    const parsed = JSON.parse(text);
+
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "body" in parsed &&
+      typeof parsed.body === "string"
+    ) {
+      try {
+        return JSON.parse(parsed.body);
+      } catch {
+        return parsed.body;
+      }
+    }
+
+    return parsed;
   } catch {
     return null;
   }
@@ -75,11 +99,14 @@ export type EmployeeDirectoryItem = {
 };
 
 const LEGACY_BASE = "/api/claims";
+
 const USE_CLAIMS_GATEWAY =
   process.env.NEXT_PUBLIC_USE_CLAIMS_GATEWAY === "true";
 
 const GATEWAY_BASE =
-  process.env.NEXT_PUBLIC_AXTRACE_API_BASE || process.env.AX_CACHE_API_BASE || "";
+  process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+  process.env.AX_CACHE_API_BASE ||
+  "";
 
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
@@ -105,6 +132,7 @@ export async function listClaims(
   input: ListClaimsInput = {}
 ): Promise<ListClaimsResult> {
   const mode = getMode();
+
   const params = new URLSearchParams();
 
   if (input.workspace) params.set("workspace", input.workspace);
@@ -115,10 +143,14 @@ export async function listClaims(
 
   if (mode === "gateway") {
     const qs = params.toString();
-    url = qs ? buildUrl("gateway", `/claims?${qs}`) : buildUrl("gateway", "/claims");
+    url = qs
+      ? buildUrl("gateway", `/claims?${qs}`)
+      : buildUrl("gateway", "/claims");
   } else {
     const qs = params.toString();
-    url = qs ? buildUrl("legacy", `/list?${qs}`) : buildUrl("legacy", "/list");
+    url = qs
+      ? buildUrl("legacy", `/list?${qs}`)
+      : buildUrl("legacy", "/list");
   }
 
   const res = await fetch(url, {
@@ -135,32 +167,31 @@ export async function listClaims(
 
   return {
     ok: Boolean(obj?.ok),
-    items: Array.isArray(obj?.items) ? (obj.items as ListClaimsResult["items"]) : [],
+    items: Array.isArray(obj?.items)
+      ? (obj.items as ListClaimsResult["items"])
+      : [],
     nextToken: typeof obj?.nextToken === "string" ? obj.nextToken : "",
   };
 }
 
 export async function getClaimDetail(id: string): Promise<ClaimDetail> {
   const cleanId = String(id ?? "").trim();
+
   if (!cleanId) {
     throw new Error("Claim id is required");
   }
 
   const mode = getMode();
 
-  if (mode === "gateway") {
-    throw new Error(
-      "Claim detail is not yet supported on the Claims Gateway route"
-    );
-  }
+  const url =
+    mode === "gateway"
+      ? buildUrl("gateway", `/claims/${encodeURIComponent(cleanId)}`)
+      : buildUrl("legacy", `/detail?id=${encodeURIComponent(cleanId)}`);
 
-  const res = await fetch(
-    buildUrl("legacy", `/detail?id=${encodeURIComponent(cleanId)}`),
-    {
-      method: "GET",
-      cache: "no-store",
-    }
-  );
+  const res = await fetch(url, {
+    method: "GET",
+    cache: "no-store",
+  });
 
   const data = (await parseJsonSafe(res)) as GetClaimDetailResult | null;
 
@@ -193,8 +224,8 @@ export async function updateClaimStatus(
       input.action === "APPROVE"
         ? "APPROVED"
         : input.action === "REJECT"
-          ? "REJECTED"
-          : "PAID";
+        ? "REJECTED"
+        : "PAID";
 
     res = await fetch(
       buildUrl("gateway", `/claims/${encodeURIComponent(cleanId)}/status`),
