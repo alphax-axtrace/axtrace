@@ -88,6 +88,13 @@
    - ✅ ADD: cell-level eligible open shift chooser for manual assignment
    - ✅ UPDATE: empty eligible cells now show one full yellow add box
    - ✅ KEEP: existing drag/drop, aggregation, and WorkerPicker flows unchanged
+   
+   2026-03-16
+   - ✅ ADD: local SchedulerSearchBar component for consistent planner search UI
+   - ✅ UPDATE: unify Add Shift and Open Shifts search layout
+   - ✅ FIX: remove incorrect absolute Reset positioning in Open Shifts search
+   - ✅ ADD: collapsible weekday sections in Open Shifts panel
+   - ✅ KEEP: existing search, assign, and drag-to-assign behavior unchanged
    ====================================================================== */
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -100,6 +107,7 @@ import {
   useDraggable,
   useDroppable,
 } from "@dnd-kit/core";
+import { Search, ChevronRight, ChevronDown } from "lucide-react";
 import type { DayOfWeek, JobSlot, SchedulerPolicy, SchedulerState } from "../types";
 import { dowLabel } from "../engine/utils";
 import WorkerPicker from "./WorkerPicker";
@@ -751,6 +759,90 @@ function formatFullDateUtc(date: Date): string {
   }).format(date);
 }
 
+function buildPaginationItems(
+  currentPage: number,
+  totalPages: number
+): Array<number | "..."> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+
+  if (currentPage <= 4) {
+    return [1, 2, 3, 4, "...", totalPages];
+  }
+
+  if (currentPage >= totalPages - 3) {
+    return [
+      1,
+      "...",
+      totalPages - 3,
+      totalPages - 2,
+      totalPages - 1,
+      totalPages,
+    ];
+  }
+
+  return [
+    1,
+    "...",
+    currentPage - 1,
+    currentPage,
+    currentPage + 1,
+    "...",
+    totalPages,
+  ];
+}
+
+function SchedulerSearchBar(props: {
+  value: string;
+  onChange: (value: string) => void;
+  onReset: () => void;
+  placeholder: string;
+  inputClassName?: string;
+  wrapperClassName?: string;
+}) {
+  const {
+    value,
+    onChange,
+    onReset,
+    placeholder,
+    inputClassName = "",
+    wrapperClassName = "",
+  } = props;
+
+  return (
+    <div className={["flex items-center gap-2", wrapperClassName].join(" ")}>
+      <div className="relative flex-1">
+        <Search
+          size={16}
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+        />
+
+        <input
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className={[
+            "w-full h-10 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 pl-9 pr-3 text-sm text-slate-700 dark:text-slate-200 outline-none placeholder:text-slate-400",
+            inputClassName,
+          ].join(" ")}
+        />
+      </div>
+
+      {value.trim() ? (
+        <button
+          type="button"
+          onClick={onReset}
+          className="shrink-0 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-medium text-red-500 hover:bg-red-100"
+        >
+          Reset
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function InlineAddSlotButton(props: {
   onClick: () => void;
   compact?: boolean;
@@ -927,11 +1019,53 @@ function CellEligibleShiftChooser(props: {
   onAssign: (slotId: string) => void;
 }) {
   const { worker, dayKey, dayLabel, items, onClose, onAssign } = props;
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [searchText, setSearchText] = useState("");
+
+  const filteredItems = useMemo(() => {
+    const keyword = searchText.trim().toLowerCase();
+    if (!keyword) return items;
+
+    return items.filter((item) => {
+      const haystack = [
+        item.outletLabel,
+        item.dayLabel,
+        item.timeLabel,
+        item.shiftLabel,
+        formatDurationHours(item.representativeOpenSlot),
+      ]
+        .join(" ")
+        .toLowerCase();
+
+      return haystack.includes(keyword);
+    });
+  }, [items, searchText]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+
+  const pagedItems = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    const end = start + pageSize;
+    return filteredItems.slice(start, end);
+  }, [filteredItems, safePage, pageSize]);
+
+  const paginationItems = useMemo(() => {
+    return buildPaginationItems(safePage, totalPages);
+  }, [safePage, totalPages]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [items, worker.id, dayKey, searchText]);
 
   return (
-    <div className="absolute inset-0 z-30 bg-black/30 flex items-center justify-center p-4">
-      <div className="w-full max-w-[560px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xl">
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-6 overflow-y-auto">
+      <div
+        className="w-full max-w-[720px] max-h-[80vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex items-start justify-between gap-3">
           <div>
             <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Add Shift
@@ -943,40 +1077,138 @@ function CellEligibleShiftChooser(props: {
 
           <button
             type="button"
-            className="text-xs text-slate-500 hover:text-slate-700"
+            className="rounded-lg px-2 py-1 text-sm border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40"
             onClick={onClose}
+            aria-label="Close"
+            title="Close"
           >
-            Close
+            ×
           </button>
         </div>
+        <div className="shrink-0 px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+          <SchedulerSearchBar
+            value={searchText}
+            onChange={setSearchText}
+            onReset={() => setSearchText("")}
+            placeholder="Search outlet, shift, time..."
+          />
+        </div>
+        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="flex-1 min-h-0 p-4 overflow-y-auto">
+            {!filteredItems.length ? (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
+                {items.length > 0
+                  ? "No shifts match your search."
+                  : "No eligible open shifts for this worker/day."}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {pagedItems.map((item) => (
+                  <button
+                    key={item.aggregateKey}
+                    type="button"
+                    className="w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left transition-all hover:bg-amber-100 hover:border-amber-300 hover:shadow-sm"
+                    onClick={() => onAssign(item.representativeOpenSlot.id)}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm text-amber-900">
+                          {item.outletLabel}
+                        </div>
+                        <div className="text-[11px] text-amber-700 mt-1">
+                          {dayLabel} • {item.timeLabel} • {formatDurationHours(item.representativeOpenSlot)}
+                        </div>
+                        <div className="mt-2.5 text-[11px] font-semibold text-amber-800">
+                          {item.assignedCount} / {item.requiredCount} assigned
+                        </div>
+                      </div>
 
-        <div className="p-4">
-          {!items.length ? (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
-              No eligible open shifts for this worker/day.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {items.map((item) => (
-                <button
-                  key={item.aggregateKey}
-                  type="button"
-                  className="w-full rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-left hover:bg-amber-100 transition-colors"
-                  onClick={() => onAssign(item.representativeOpenSlot.id)}
+                      <div className="shrink-0 rounded-lg border border-amber-300 bg-white/80 px-2 py-1 text-[10px] font-medium text-amber-800">
+                        Assign
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {filteredItems.length > 0 ? (
+            <div className="shrink-0 flex items-center justify-between border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">
+              <div className="flex items-center gap-3 text-xs text-slate-500">
+                <span>
+                  Showing{" "}
+                  {(safePage - 1) * pageSize + 1}
+                  –{Math.min(safePage * pageSize, filteredItems.length)} of {filteredItems.length}
+                </span>
+
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs text-slate-700 dark:text-slate-200 outline-none"
                 >
-                  <div className="font-semibold text-amber-900">
-                    {item.outletLabel}
-                  </div>
-                  <div className="text-[11px] text-amber-700 mt-0.5">
-                    {dayLabel} • {item.timeLabel} • {formatDurationHours(item.representativeOpenSlot)}
-                  </div>
-                  <div className="mt-2 text-[11px] font-semibold text-amber-800">
-                    {item.assignedCount} / {item.requiredCount} assigned
-                  </div>
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={15}>15</option>
+                  <option value={20}>20</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  ← Previous
                 </button>
-              ))}
+
+                {paginationItems.map((item, index) => {
+                  if (item === "...") {
+                    return (
+                      <div
+                        key={`ellipsis-${index}`}
+                        className="inline-flex h-8 min-w-[24px] items-center justify-center px-1 text-xs text-slate-400"
+                      >
+                        ...
+                      </div>
+                    );
+                  }
+
+                  const isActive = item === safePage;
+
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setPage(item)}
+                      className={[
+                        "inline-flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs",
+                        isActive
+                          ? "bg-blue-600 font-semibold text-white"
+                          : "border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900/30",
+                      ].join(" ")}
+                    >
+                      {item}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages}
+                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Next →
+                </button>
+              </div>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </div>
@@ -1018,13 +1250,14 @@ function DroppableBoardCell(props: {
     } satisfies DropCellData,
   });
 
+
   const hasChildren = React.Children.count(children) > 0;
 
   return (
     <div
       ref={setNodeRef}
       className={[
-        "border-b border-r border-slate-200 dark:border-slate-800 p-2 min-h-[96px] bg-white dark:bg-slate-950 transition-colors",
+        "border-b border-r border-slate-200 dark:border-slate-800 p-1.5 min-h-[72px] bg-white dark:bg-slate-950 transition-colors",
         isHighlightedDay ? "bg-amber-50/40 dark:bg-amber-950/10" : "",
         isDragActive && !canDrop
           ? "bg-slate-50/70 dark:bg-slate-900/30 opacity-55"
@@ -1094,26 +1327,42 @@ function DroppableBoardCell(props: {
   );
 }
 
+function getTodaySchedulerDayKey(): string {
+  const jsDay = new Date().getDay(); // Sun=0, Mon=1, Tue=2, Wed=3, Thu=4, Fri=5, Sat=6
+  const schedulerDay = (jsDay + 6) % 7; // Mon=0, Tue=1, Wed=2, Thu=3, Fri=4, Sat=5, Sun=6
+  return String(schedulerDay);
+}
+
 function OpenShiftsPanelContent(props: {
   showOpenShifts: boolean;
-  assignedSlots: JobSlot[];
-  unassignedSlots: JobSlot[];
-  dayLabelMap: Map<string, string>;
-  days: BoardDay[];
+  groups: OpenShiftGroup[];
   canUnassignDrop: boolean;
   showUnassignDropHint: boolean;
   onAssignClick: (slotId: string, dayKey: string) => void;
 }) {
   const {
     showOpenShifts,
-    assignedSlots,
-    unassignedSlots,
-    dayLabelMap,
-    days,
+    groups,
     canUnassignDrop,
     showUnassignDropHint,
     onAssignClick,
   } = props;
+
+  const [collapsedDayKeys, setCollapsedDayKeys] = useState<string[]>(() => {
+  const todayKey = getTodaySchedulerDayKey();
+  const allDayKeys = ["0", "1", "2", "3", "4", "5", "6"];
+  return allDayKeys.filter((key) => key !== todayKey);
+});
+
+  function toggleDayCollapsed(dayKey: string) {
+    setCollapsedDayKeys((current) =>
+      current.includes(dayKey)
+        ? current.filter((key) => key !== dayKey)
+        : [...current, dayKey]
+    );
+  }
+
+  const [searchText, setSearchText] = useState("");
 
   const { setNodeRef, isOver } = useDroppable({
     id: "open-shifts-dropzone",
@@ -1123,21 +1372,43 @@ function OpenShiftsPanelContent(props: {
     } satisfies OpenShiftDropData,
   });
 
-  const groups = useMemo(
-    () =>
-      buildAggregatedOpenShiftGroups({
-        visibleAssignedSlots: assignedSlots,
-        visibleUnassignedSlots: unassignedSlots,
-        days,
-        dayLabelMap,
-      }),
-    [assignedSlots, unassignedSlots, days, dayLabelMap]
-  );
+  const filteredGroups = useMemo(() => {
+    const keyword = searchText.trim().toLowerCase();
+    if (!keyword) return groups;
 
-  const aggregatedOpenShiftCount = groups.reduce(
-    (sum, group) => sum + group.items.length,
-    0
-  );
+    return groups
+      .map((group) => {
+        const filteredItems = group.items.filter((item) => {
+          const haystack = [
+            group.dayLabel,
+            item.outletLabel,
+            item.shiftLabel,
+            item.timeLabel,
+            formatDurationHours(item.representativeOpenSlot),
+            `${item.assignedCount} / ${item.requiredCount}`,
+          ]
+            .join(" ")
+            .toLowerCase();
+
+          return haystack.includes(keyword);
+        });
+
+        return {
+          ...group,
+          items: filteredItems,
+        };
+      })
+      .filter((group) => group.items.length > 0);
+  }, [groups, searchText]);
+
+  useEffect(() => {
+    const validDayKeys = new Set(groups.map((group) => group.dayKey));
+
+    setCollapsedDayKeys((current) =>
+      current.filter((dayKey) => validDayKeys.has(dayKey))
+    );
+  }, [groups]);
+
 
   return (
     <div ref={setNodeRef} className="space-y-3">
@@ -1160,10 +1431,6 @@ function OpenShiftsPanelContent(props: {
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
           Open shifts are hidden by the current status filter.
         </div>
-      ) : !aggregatedOpenShiftCount ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
-          No open shifts for the current filters.
-        </div>
       ) : (
         <>
           <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3">
@@ -1172,33 +1439,72 @@ function OpenShiftsPanelContent(props: {
             </div>
           </div>
 
-          <div className="flex flex-col gap-3">
-            {groups.map((group) => (
-              <section
-                key={group.dayKey}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/30"
-              >
-                <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                    {group.dayLabel}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {group.items.length} open shifts
-                  </div>
-                </div>
+          {/* <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2.5"> */}
+          <SchedulerSearchBar
+            value={searchText}
+            onChange={setSearchText}
+            onReset={() => setSearchText("")}
+            placeholder="Search outlet, shift, time..."
+          />
+          {/* </div> */}
 
-                <div className="p-2 flex flex-col gap-2">
-                  {group.items.map((item) => (
-                    <DraggableAggregatedOpenShiftCard
-                      key={item.aggregateKey}
-                      item={item}
-                      onAssignClick={onAssignClick}
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
+          {groups.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
+              No open shifts for the current filters.
+            </div>
+          ) : filteredGroups.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
+              No open shifts match your search.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {filteredGroups.map((group) => {
+                const isCollapsed = collapsedDayKeys.includes(group.dayKey);
+
+                return (
+                  <section
+                    key={group.dayKey}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/30"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleDayCollapsed(group.dayKey)}
+                      className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/30 transition-colors"                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                          {group.dayLabel}
+                        </div>
+
+                        <div className="text-xs text-slate-400">
+                          {group.items.length} open shifts
+                        </div>
+                      </div>
+
+                      <div className="text-slate-400">
+                        {isCollapsed ? (
+                          <ChevronRight size={14} />
+                        ) : (
+                          <ChevronDown size={14} />
+                        )}
+                      </div>
+                    </button>
+
+                    {!isCollapsed ? (
+                      <div className="border-t border-slate-200 dark:border-slate-800 p-2 flex flex-col gap-2">
+                        {group.items.map((item) => (
+                          <DraggableAggregatedOpenShiftCard
+                            key={item.aggregateKey}
+                            item={item}
+                            onAssignClick={onAssignClick}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                  </section>
+                );
+              })}
+            </div>
+          )}
         </>
       )}
     </div>
@@ -1244,9 +1550,12 @@ export default function SchedulerWeeklyBoard(props: {
   const [activeDragType, setActiveDragType] = useState<BoardDragData["type"] | null>(null);
   const [activeDragSlotId, setActiveDragSlotId] = useState<string | null>(null);
   const [openShiftsPortalNode, setOpenShiftsPortalNode] = useState<Element | null>(null);
+  const [workerPage, setWorkerPage] = useState(1);
+  const [workerPageSize, setWorkerPageSize] = useState(10);
 
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
 
   useEffect(() => {
     if (!openShiftsPortalTargetId) {
@@ -1296,6 +1605,18 @@ export default function SchedulerWeeklyBoard(props: {
       behavior: "smooth",
     });
   }, [highlightedDayKey]);
+
+  useEffect(() => {
+    setWorkerPage(1);
+  }, [
+    selectedWorkerType,
+    selectedZone,
+    selectedOutlet,
+    selectedStatus,
+    state.week,
+    state.workers,
+    state.slots,
+  ]);
 
   const days = useMemo<BoardDay[]>(() => {
     const fullWeek: DayOfWeek[] = [0, 1, 2, 3, 4, 5, 6];
@@ -1354,6 +1675,30 @@ export default function SchedulerWeeklyBoard(props: {
       return true;
     });
   }, [selectedWorkerType, state.workers]);
+
+  const totalWorkerPages = Math.max(
+    1,
+    Math.ceil(visibleWorkers.length / workerPageSize)
+  );
+
+  const safeWorkerPage = Math.min(workerPage, totalWorkerPages);
+
+  const pagedWorkers = useMemo(() => {
+    const start = (safeWorkerPage - 1) * workerPageSize;
+    const end = start + workerPageSize;
+    return visibleWorkers.slice(start, end);
+  }, [visibleWorkers, safeWorkerPage, workerPageSize]);
+
+  const workerPaginationItems = useMemo(() => {
+    return buildPaginationItems(safeWorkerPage, totalWorkerPages);
+  }, [safeWorkerPage, totalWorkerPages]);
+
+  useEffect(() => {
+    boardScrollRef.current?.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  }, [safeWorkerPage]);
 
   const assignedSlots = useMemo(() => {
     return baseAssignedSlots.filter((slot) => {
@@ -1415,6 +1760,7 @@ export default function SchedulerWeeklyBoard(props: {
     [aggregatedOpenShiftGroups]
   );
 
+
   const totalAssigned = assignedSlots.length;
 
   const workerHoursMap = useMemo(() => {
@@ -1447,11 +1793,6 @@ export default function SchedulerWeeklyBoard(props: {
     if (!pickerSlotId) return null;
     return state.slots.find((slot) => slot.id === pickerSlotId) ?? null;
   }, [pickerSlotId, state.slots]);
-
-  const focusedSlot = useMemo(() => {
-    if (!focusedSlotId) return null;
-    return state.slots.find((slot) => slot.id === focusedSlotId) ?? null;
-  }, [focusedSlotId, state.slots]);
 
   const cellAssignWorker = useMemo(() => {
     if (!cellAssignTarget) return null;
@@ -1493,10 +1834,7 @@ export default function SchedulerWeeklyBoard(props: {
   const openShiftsPanelContent = (
     <OpenShiftsPanelContent
       showOpenShifts={showOpenShifts}
-      assignedSlots={assignedSlots}
-      unassignedSlots={unassignedSlots}
-      dayLabelMap={dayLabelMap}
-      days={days}
+      groups={aggregatedOpenShiftGroups}
       canUnassignDrop={canUnassignDrop}
       showUnassignDropHint={showUnassignDropHint}
       onAssignClick={(slotId, dayKey) => {
@@ -1582,9 +1920,9 @@ export default function SchedulerWeeklyBoard(props: {
       onDragEnd={handleDragEnd}
     >
       <div className="space-y-3 relative">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/20 px-3 py-2 flex items-center justify-between gap-3">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/20 px-3 py-1.5 flex items-center justify-between gap-3">
           <div className="text-xs text-slate-500">
-            {visibleWorkers.length} workers • {days.length} days
+            {visibleWorkers.length} workers • {days.length} days • Page {safeWorkerPage} of {totalWorkerPages}
           </div>
 
           <div className="flex items-center gap-4 text-xs text-slate-500">
@@ -1599,10 +1937,6 @@ export default function SchedulerWeeklyBoard(props: {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/10 px-3 py-2 text-xs text-slate-500">
-          Drag and drop shifts within the same day.
-        </div>
-
         {!openShiftsPortalTargetId && (
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/30 p-3">
             <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
@@ -1613,154 +1947,239 @@ export default function SchedulerWeeklyBoard(props: {
         )}
 
         {showAssignedBoard ? (
-          <div
-            ref={boardScrollRef}
-            className="overflow-auto rounded-2xl border border-slate-200 dark:border-slate-800"
-          >
+          <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
             <div
-              className="min-w-[1180px] grid"
-              style={{
-                gridTemplateColumns: `240px repeat(${days.length}, minmax(140px, 1fr))`,
-              }}
+              ref={boardScrollRef}
+              className="overflow-auto"
             >
-              <div className="sticky left-0 z-20 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Worker
-              </div>
+              <div
+                className="min-w-[1180px] grid"
+                style={{
+                  gridTemplateColumns: `240px repeat(${days.length}, minmax(140px, 1fr))`,
+                }}
+              >
+                <div className="sticky left-0 z-20 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Worker
+                </div>
 
-              {days.map((day) => {
-                const isHighlightedDay = highlightedDayKey === day.key;
+                {days.map((day) => {
+                  const isHighlightedDay = highlightedDayKey === day.key;
 
-                return (
-                  <div
-                    key={day.key}
-                    ref={(node) => {
-                      dayHeaderRefs.current[day.key] = node;
-                    }}
-                    data-day-key={day.key}
-                    className={[
-                      "border-b border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center bg-white dark:bg-slate-950",
-                      isHighlightedDay
-                        ? "bg-amber-50 dark:bg-amber-950/10"
-                        : "",
-                    ].join(" ")}
-                  >
+                  return (
                     <div
+                      key={day.key}
+                      ref={(node) => {
+                        dayHeaderRefs.current[day.key] = node;
+                      }}
+                      data-day-key={day.key}
                       className={[
-                        "text-sm font-semibold",
-                        isHighlightedDay
-                          ? "text-amber-700 dark:text-amber-300"
-                          : "",
+                        "border-b border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center bg-white dark:bg-slate-950",
+                        isHighlightedDay ? "bg-amber-50 dark:bg-amber-950/10" : "",
                       ].join(" ")}
                     >
-                      {day.label}
+                      <div
+                        className={[
+                          "text-sm font-semibold",
+                          isHighlightedDay ? "text-amber-700 dark:text-amber-300" : "",
+                        ].join(" ")}
+                      >
+                        {day.label}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {day.dateLabel || "—"}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      {day.dateLabel || "—"}
+                  );
+                })}
+
+                {pagedWorkers.map((worker) => (
+                  <React.Fragment key={worker.id}>
+                    <div className="sticky left-0 z-10 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-3 py-2">
+                      <div className="text-[13px] font-semibold truncate">
+                        {getWorkerLabel(worker)}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        {worker.id} • {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)} assigned
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
 
-              {visibleWorkers.map((worker) => (
-                <React.Fragment key={worker.id}>
-                  <div className="sticky left-0 z-10 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3">
-                    <div className="text-sm font-semibold truncate">
-                      {getWorkerLabel(worker)}
-                    </div>
-                    <div className="text-xs text-slate-500 mt-1 truncate">
-                      {worker.id} • {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)} assigned
-                    </div>
-                  </div>
+                    {days.map((day) => {
+                      const cellSlots = getCellAssignments(assignedSlots, worker.id, day.key);
+                      const canDrop =
+                        activeDragDayKey === null ||
+                        activeDragDayKey === day.key;
 
-                  {days.map((day) => {
-                    const cellSlots = getCellAssignments(assignedSlots, worker.id, day.key);
-                    const canDrop =
-                      activeDragDayKey === null ||
-                      activeDragDayKey === day.key;
+                      const assignedHoursForCell = getAssignedHoursForWorkerDay(
+                        baseAssignedSlots,
+                        worker.id,
+                        day.key
+                      );
 
-                    const assignedHoursForCell = getAssignedHoursForWorkerDay(
-                      baseAssignedSlots,
-                      worker.id,
-                      day.key
-                    );
-
-                    const eligibleOpenSlotsForCell = getEligibleOpenSlotsForWorkerDay({
-                      worker,
-                      dayKey: day.key,
-                      unassignedSlots,
-                      assignedSlots: baseAssignedSlots,
-                      outlets: state.outlets,
-                      maxHoursPerDay: MAX_HOURS_PER_DAY,
-                    });
-
-                    const showInlineAdd =
-                      assignedHoursForCell < MAX_HOURS_PER_DAY &&
-                      eligibleOpenSlotsForCell.length > 0;
-
-                    const activeDraggedSlot =
-                      activeDragType === "unassigned-slot" && activeDragSlotId
-                        ? state.slots.find((slot) => slot.id === activeDragSlotId) ?? null
-                        : null;
-
-                    const draggedSlotCanAssignToCell =
-                      activeDraggedSlot !== null &&
-                      canAssignWorkerToSlot({
+                      const eligibleOpenSlotsForCell = getEligibleOpenSlotsForWorkerDay({
                         worker,
                         dayKey: day.key,
-                        candidateSlot: activeDraggedSlot,
+                        unassignedSlots,
                         assignedSlots: baseAssignedSlots,
                         outlets: state.outlets,
                         maxHoursPerDay: MAX_HOURS_PER_DAY,
                       });
 
-                    const disableInlineAdd =
-                      showInlineAdd &&
-                      activeDragType === "unassigned-slot" &&
-                      activeDragDayKey === day.key &&
-                      activeDraggedSlot !== null &&
-                      !draggedSlotCanAssignToCell;
+                      const showInlineAdd =
+                        assignedHoursForCell < MAX_HOURS_PER_DAY &&
+                        eligibleOpenSlotsForCell.length > 0;
 
+                      const activeDraggedSlot =
+                        activeDragType === "unassigned-slot" && activeDragSlotId
+                          ? state.slots.find((slot) => slot.id === activeDragSlotId) ?? null
+                          : null;
+
+                      const draggedSlotCanAssignToCell =
+                        activeDraggedSlot !== null &&
+                        canAssignWorkerToSlot({
+                          worker,
+                          dayKey: day.key,
+                          candidateSlot: activeDraggedSlot,
+                          assignedSlots: baseAssignedSlots,
+                          outlets: state.outlets,
+                          maxHoursPerDay: MAX_HOURS_PER_DAY,
+                        });
+
+                      const disableInlineAdd =
+                        showInlineAdd &&
+                        activeDragType === "unassigned-slot" &&
+                        activeDragDayKey === day.key &&
+                        activeDraggedSlot !== null &&
+                        !draggedSlotCanAssignToCell;
+
+                      return (
+                        <DroppableBoardCell
+                          key={`${worker.id}-${day.key}`}
+                          workerId={worker.id}
+                          dayKey={day.key}
+                          canDrop={canDrop}
+                          isDropHintVisible={activeDragDayKey === day.key}
+                          isHighlightedDay={highlightedDayKey === day.key}
+                          showInlineAdd={showInlineAdd}
+                          isDragActive={activeDragDayKey !== null}
+                          disableInlineAdd={disableInlineAdd}
+                          onInlineAdd={() => {
+                            setCellAssignTarget({
+                              workerId: worker.id,
+                              dayKey: day.key,
+                            });
+                          }}
+                        >
+                          {cellSlots.length ? (
+                            <>
+                              {cellSlots.map((slot) => (
+                                <DraggableAssignmentCard
+                                  key={slot.id}
+                                  slot={slot}
+                                  onEdit={(slotId) => setPickerSlotId(slotId)}
+                                />
+                              ))}
+                            </>
+                          ) : null}
+                        </DroppableBoardCell>
+                      );
+                    })}
+                  </React.Fragment>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">
+              <div className="flex items-center gap-3 text-xs text-slate-500">
+                <span>
+                  Showing{" "}
+                  {visibleWorkers.length === 0
+                    ? 0
+                    : (safeWorkerPage - 1) * workerPageSize + 1}
+                  –{Math.min(safeWorkerPage * workerPageSize, visibleWorkers.length)} of{" "}
+                  {visibleWorkers.length}
+                </span>
+
+                <select
+                  value={workerPageSize}
+                  onChange={(e) => {
+                    setWorkerPageSize(Number(e.target.value));
+                    setWorkerPage(1);
+                  }}
+                  className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs text-slate-700 dark:text-slate-200 outline-none"
+                >
+                  <option value={10}>10</option>
+                  <option value={15}>15</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setWorkerPage((p) => Math.max(1, p - 1))}
+                  disabled={safeWorkerPage <= 1}
+                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  ← Previous
+                </button>
+
+                {workerPaginationItems.map((item, index) => {
+                  if (item === "...") {
                     return (
-                      <DroppableBoardCell
-                        key={`${worker.id}-${day.key}`}
-                        workerId={worker.id}
-                        dayKey={day.key}
-                        canDrop={canDrop}
-                        isDropHintVisible={activeDragDayKey === day.key}
-                        isHighlightedDay={highlightedDayKey === day.key}
-                        showInlineAdd={showInlineAdd}
-                        isDragActive={activeDragDayKey !== null}
-                        disableInlineAdd={disableInlineAdd}
-                        onInlineAdd={() => {
-                          setCellAssignTarget({
-                            workerId: worker.id,
-                            dayKey: day.key,
-                          });
-                        }}
+                      <div
+                        key={`ellipsis-${index}`}
+                        className="inline-flex h-8 min-w-[24px] items-center justify-center px-1 text-xs text-slate-400"
                       >
-                        {cellSlots.length ? (
-                          <>
-                            {cellSlots.map((slot) => (
-                              <DraggableAssignmentCard
-                                key={slot.id}
-                                slot={slot}
-                                onEdit={(slotId) => setPickerSlotId(slotId)}
-                              />
-                            ))}
-                          </>
-                        ) : null}
-                      </DroppableBoardCell>
+                        ...
+                      </div>
                     );
-                  })}
-                </React.Fragment>
-              ))}
+                  }
+
+                  const isActive = item === safeWorkerPage;
+
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setWorkerPage(item)}
+                      className={[
+                        "inline-flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs",
+                        isActive
+                          ? "bg-blue-600 font-semibold text-white"
+                          : "border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900/30",
+                      ].join(" ")}
+                    >
+                      {item}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setWorkerPage((p) => Math.min(totalWorkerPages, p + 1))
+                  }
+                  disabled={safeWorkerPage >= totalWorkerPages}
+                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Next →
+                </button>
+              </div>
             </div>
           </div>
         ) : null}
 
         {pickerSlot ? (
-          <div className="absolute inset-0 z-30 bg-black/30 flex items-center justify-center p-4">
-            <div className="w-full max-w-[760px]">
+          <div
+            className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-6 overflow-y-auto"
+            onClick={() => setPickerSlotId(null)}
+          >
+            <div
+              className="w-full max-w-[720px] max-h-[80vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
               <WorkerPicker
                 slot={pickerSlot}
                 workers={state.workers}

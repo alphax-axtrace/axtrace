@@ -8,8 +8,11 @@
    This route is used by SchedulerAdminPage to generate schedules.
 
    Tenant-aware MVP behavior:
-   - demo tenant  → local demo scheduler output
-   - real tenant  → real master-data-driven scheduler output_json for workspace
+   - demo tenant    → local demo scheduler output
+   - infinix tenant → real master-data-driven scheduler output_json
+                      from AX_SCHEDULER_MASTER_STAGING
+   - other tenants  → real master-data-driven scheduler output_json
+                      from AX_SCHEDULER_MASTER
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -61,6 +64,21 @@
    - ✅ FIX: published assignment merge now matches by slot_id only
    - ✅ REMOVE: legacy signature fallback during run merge to prevent duplicate restored slots
    - ✅ FIX: publish + rerun no longer duplicates same worker/day/time cards on weekly board
+
+   2026-03-16
+   - ✅ UPDATE: keep demo tenant on local demo flow
+   - ✅ ADD: infinix tenant reads master data from AX_SCHEDULER_MASTER_STAGING
+   - ✅ KEEP: other real tenants default to AX_SCHEDULER_MASTER
+   - ✅ ADD: LOCATION entity support in normalizeMasterItems
+   - ✅ ADD: DynamoDB typed-attribute support for S / N / BOOL / L parsing
+   - ✅ FIX: real tenant master-data query now uses uppercase TENANT#<ID> pk
+   - ✅ ADD: richer debug logs for worker/location sample inspection
+   - ✅ ADD: FT / Full Time fallback availability generation when no AVAILABILITY rows exist in master data
+   - ✅ ADD: default shift requirement fallback generation when no SHIFT_REQUIREMENT rows exist
+   - ✅ ADD: fallback creates 3 standard daily shifts per outlet across selected week
+   - ✅ FIX: fallback shift requirement headcount updated from 1 to 2 workers per shift
+   - ✅ ADD: duplicate SHIFT_REQUIREMENT rows are now merged by outlet + date + shift + skill
+   - ✅ FIX: real tenant /run now restores FT fallback availability before hydration
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -126,15 +144,18 @@ type PersistedAssignmentItem = {
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
-const MASTER_TABLE =
-  process.env.MASTER_TABLE ||
-  process.env.AX_SCHEDULER_MASTER_TABLE ||
-  "AX_SCHEDULER_MASTER";
-
 const SCHEDULES_TABLE =
-  process.env.SCHEDULES_TABLE ||
-  process.env.AX_SCHEDULES_TABLE ||
-  "AX_SCHEDULES";
+  process.env.AX_SCHEDULES_TABLE || "AX_SCHEDULES";
+
+function getMasterTableByTenant(tenantId: string): string {
+  const normalizedTenantId = tenantId.trim().toLowerCase();
+
+  if (normalizedTenantId === "infinix") {
+    return "AX_SCHEDULER_MASTER_STAGING";
+  }
+
+  return process.env.AX_SCHEDULER_MASTER_TABLE || "AX_SCHEDULER_MASTER";
+}
 
 function useMockMode(): boolean {
   const v = (process.env.SCHEDULER_ADMIN_USE_LOCAL_DEMO || "false")
@@ -145,32 +166,79 @@ function useMockMode(): boolean {
 }
 
 function asString(v: unknown): string {
-  return typeof v === "string" ? v.trim() : "";
+  if (typeof v === "string") {
+    return v.trim();
+  }
+
+  if (v && typeof v === "object" && "S" in v) {
+    const value = (v as { S?: unknown }).S;
+    return typeof value === "string" ? value.trim() : "";
+  }
+
+  return "";
 }
 
 function asBoolean(v: unknown): boolean {
   if (typeof v === "boolean") return v;
+
+  if (v && typeof v === "object") {
+    if ("BOOL" in v) {
+      return Boolean((v as { BOOL?: unknown }).BOOL);
+    }
+
+    if ("S" in v) {
+      const s = String((v as { S?: unknown }).S || "").trim().toLowerCase();
+      return (
+        s === "true" ||
+        s === "1" ||
+        s === "yes" ||
+        s === "y" ||
+        s === "active"
+      );
+    }
+  }
+
   if (typeof v === "string") {
     const s = v.trim().toLowerCase();
-    return s === "true" || s === "1" || s === "yes" || s === "y";
+    return (
+      s === "true" ||
+      s === "1" ||
+      s === "yes" ||
+      s === "y" ||
+      s === "active"
+    );
   }
+
   return false;
 }
 
 function asNumber(v: unknown): number {
   if (typeof v === "number" && Number.isFinite(v)) return v;
+
+  if (v && typeof v === "object" && "N" in v) {
+    const raw = (v as { N?: unknown }).N;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : 0;
+  }
+
   if (typeof v === "string") {
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
   }
+
   return 0;
 }
 
 function asStringArray(v: unknown): string[] {
   if (Array.isArray(v)) {
-    return v
-      .map((x) => (typeof x === "string" ? x.trim() : ""))
-      .filter(Boolean);
+    return v.map((x) => asString(x)).filter(Boolean);
+  }
+
+  if (v && typeof v === "object" && "L" in v) {
+    const list = (v as { L?: unknown }).L;
+    if (Array.isArray(list)) {
+      return list.map((x) => asString(x)).filter(Boolean);
+    }
   }
 
   if (typeof v === "string") {
@@ -180,25 +248,7 @@ function asStringArray(v: unknown): string[] {
     try {
       const parsed = JSON.parse(s) as unknown;
       if (Array.isArray(parsed)) {
-        return parsed
-          .map((x) => (typeof x === "string" ? x.trim() : ""))
-          .filter(Boolean);
-      }
-    } catch {
-      // ignore
-    }
-
-    try {
-      const parsed = JSON.parse(s) as Array<Record<string, unknown>>;
-      if (Array.isArray(parsed)) {
-        return parsed
-          .map((x) => {
-            if (x && typeof x === "object" && typeof x.S === "string") {
-              return x.S.trim();
-            }
-            return "";
-          })
-          .filter(Boolean);
+        return parsed.map((x) => asString(x)).filter(Boolean);
       }
     } catch {
       // ignore
@@ -211,10 +261,6 @@ function asStringArray(v: unknown): string[] {
   }
 
   return [];
-}
-
-function encodeKeyPart(v: string): string {
-  return encodeURIComponent(v.trim());
 }
 
 function parseIsoDate(value: string): Date | null {
@@ -262,17 +308,130 @@ function getWeekDatesFromAnchor(anchorDate: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addDaysIso(monday, index));
 }
 
+function buildDefaultFTAvailability(
+  workers: SchedulerMasterWorker[],
+  scheduleDate: string
+): SchedulerMasterAvailability[] {
+  const weekDates = getWeekDatesFromAnchor(scheduleDate);
+  const result: SchedulerMasterAvailability[] = [];
+
+  for (const worker of workers) {
+    const workerId = asString(worker.worker_id);
+    const workerType = asString(worker.worker_type).toLowerCase();
+
+    if (!workerId) continue;
+
+    const isFT =
+      workerType === "ft" ||
+      workerType === "full_time" ||
+      workerType === "full-time" ||
+      workerType === "full time";
+
+    if (!isFT) continue;
+
+    for (const date of weekDates) {
+      result.push({
+        worker_id: workerId,
+        date,
+        available: true,
+        preferred_shift: "",
+      });
+    }
+  }
+
+  return result;
+}
+
+function buildDefaultShiftRequirements(args: {
+  restaurants: SchedulerMasterRestaurant[];
+  scheduleDate: string;
+}): SchedulerMasterShiftRequirement[] {
+  const { restaurants, scheduleDate } = args;
+  const weekDates = getWeekDatesFromAnchor(scheduleDate);
+
+  const defaultShifts = [
+    { shift: "10:00-14:00", required_workers: 2, required_skill: "" },
+    { shift: "14:00-18:00", required_workers: 2, required_skill: "" },
+    { shift: "18:00-22:00", required_workers: 2, required_skill: "" },
+  ];
+
+  const result: SchedulerMasterShiftRequirement[] = [];
+
+  for (const restaurant of restaurants) {
+    const restaurantId = asString(restaurant.restaurant_id);
+    if (!restaurantId) continue;
+
+    for (const date of weekDates) {
+      for (const shiftDef of defaultShifts) {
+        result.push({
+          restaurant_id: restaurantId,
+          date,
+          shift: shiftDef.shift,
+          required_workers: shiftDef.required_workers,
+          required_skill: shiftDef.required_skill,
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
+function mergeShiftRequirements(
+  requirements: SchedulerMasterShiftRequirement[]
+): SchedulerMasterShiftRequirement[] {
+  const mergedMap = new Map<string, SchedulerMasterShiftRequirement>();
+
+  for (const item of requirements) {
+    const restaurantId = asString(item.restaurant_id);
+    const date = asString(item.date);
+    const shift = asString(item.shift);
+    const requiredSkill = asString(item.required_skill);
+    const requiredWorkers = asNumber(item.required_workers);
+
+    if (!restaurantId || !date || !shift) {
+      continue;
+    }
+
+    const mergeKey = [
+      restaurantId,
+      date,
+      shift,
+      requiredSkill,
+    ].join("|");
+
+    const existing = mergedMap.get(mergeKey);
+
+    if (!existing) {
+      mergedMap.set(mergeKey, {
+        restaurant_id: restaurantId,
+        date,
+        shift,
+        required_workers: requiredWorkers,
+        required_skill: requiredSkill,
+      });
+      continue;
+    }
+
+    existing.required_workers =
+      asNumber(existing.required_workers) + requiredWorkers;
+  }
+
+  return Array.from(mergedMap.values());
+}
+
 async function loadAllTenantItems(
   tenantId: string
 ): Promise<Record<string, unknown>[]> {
-  const pk = `TENANT#${tenantId}`;
+  const pk = `TENANT#${tenantId.toUpperCase()}`;
+  const tableName = getMasterTableByTenant(tenantId);
   const items: Record<string, unknown>[] = [];
   let lastEvaluatedKey: Record<string, unknown> | undefined = undefined;
 
   do {
     const resp = await ddb.send(
       new QueryCommand({
-        TableName: MASTER_TABLE,
+        TableName: tableName,
         KeyConditionExpression: "pk = :pk",
         ExpressionAttributeValues: {
           ":pk": pk,
@@ -350,26 +509,65 @@ function normalizeMasterItems(
   for (const item of items) {
     const entityType = asString(item.entity_type);
 
-    if (entityType === "RESTAURANT") {
+    if (entityType === "RESTAURANT" || entityType === "LOCATION") {
       restaurants.push({
-        restaurant_id: asString(item.restaurant_id),
-        name: asString(item.name),
-        location: asString(item.location),
-        priority: asString(item.priority),
-        active: asBoolean(item.active),
+        restaurant_id:
+          asString(item.restaurant_id) ||
+          asString(item.location_id) ||
+          asString(item.location_code) ||
+          asString(item.id),
+
+        name:
+          asString(item.name) ||
+          asString(item.location_label) ||
+          asString(item.location_name_raw),
+
+        location:
+          asString(item.location) ||
+          asString(item.zone) ||
+          asString(item.address) ||
+          asString(item.postal_district_label) ||
+          asString(item.country_code),
+
+        priority:
+          asString(item.priority) ||
+          asString(item.record_status),
+
+        active:
+          item.active === undefined ? true : asBoolean(item.active),
       });
       continue;
     }
 
     if (entityType === "WORKER") {
+      const preferredLocations = asStringArray(item.preferred_locations);
+      const singlePreferredLocation = asString(item.preferred_location);
+
       workers.push({
-        worker_id: asString(item.worker_id),
-        name: asString(item.name),
-        worker_type: asString(item.worker_type),
+        worker_id:
+          asString(item.worker_id) ||
+          asString(item.user_id) ||
+          asString(item.id),
+        name:
+          asString(item.worker_person_name) ||
+          asString(item.name) ||
+          asString(item.worker_name_cleaned) ||
+          asString(item.worker_name_raw),
+        worker_type:
+          asString(item.worker_type) ||
+          asString(item.employment_type) ||
+          "part_time",
         skills: asStringArray(item.skills),
-        preferred_locations: asStringArray(item.preferred_locations),
+        preferred_locations:
+          preferredLocations.length > 0
+            ? preferredLocations
+            : singlePreferredLocation
+              ? [singlePreferredLocation]
+              : [],
         phone: asString(item.phone),
-        active: asBoolean(item.active),
+        active:
+          asBoolean(item.scheduler_eligible) ||
+          asBoolean(item.active),
       });
       continue;
     }
@@ -489,13 +687,20 @@ function buildInitialInsights(args: {
 }): SchedulerInsights {
   const { weekLabel, workers, unassignedSlots } = args;
 
-  const ftCount = workers.filter(
-    (w) => asString(w.worker_type).toLowerCase() === "full_time"
-  ).length;
+  const ftCount = workers.filter((w) => {
+    const type = asString(w.worker_type).toLowerCase();
+    return (
+      type === "ft" ||
+      type === "full_time" ||
+      type === "full-time" ||
+      type === "full time"
+    );
+  }).length;
 
-  const ptCount = workers.filter(
-    (w) => asString(w.worker_type).toLowerCase() === "part_time"
-  ).length;
+  const ptCount = workers.filter((w) => {
+    const type = asString(w.worker_type).toLowerCase();
+    return type === "pt" || type === "part_time" || type === "part-time";
+  }).length;
 
   const totalWorkers = workers.length;
 
@@ -608,9 +813,57 @@ function buildRealOutputJson(args: {
   master: SchedulerMasterPayload;
   assignments: PersistedAssignmentItem[];
 }): SchedulerDemoOutputJson {
-  const { scheduleDate, master, assignments } = args;
+  const { scheduleDate, assignments } = args;
 
   const weekStart = getWeekStartMonday(scheduleDate);
+
+  const master: SchedulerMasterPayload = {
+    restaurants: [...args.master.restaurants],
+    workers: [...args.master.workers],
+    availability: [...args.master.availability],
+    shift_requirements: [...args.master.shift_requirements],
+  };
+
+  if (!master.availability || master.availability.length === 0) {
+    console.log(
+      "[scheduler/run] No availability found. Generating FT fallback availability."
+    );
+
+    master.availability = buildDefaultFTAvailability(
+      master.workers,
+      scheduleDate
+    );
+
+    console.log(
+      "[scheduler/run] generated fallback availability =",
+      master.availability.length
+    );
+  }
+
+  if (!master.shift_requirements || master.shift_requirements.length === 0) {
+    console.log(
+      "[scheduler/run] No shift requirements found. Generating default requirements."
+    );
+
+    master.shift_requirements = buildDefaultShiftRequirements({
+      restaurants: master.restaurants,
+      scheduleDate,
+    });
+
+    console.log(
+      "[scheduler/run] generated fallback shift requirements =",
+      master.shift_requirements.length
+    );
+  }
+
+  master.shift_requirements = mergeShiftRequirements(
+    master.shift_requirements
+  );
+
+  console.log(
+    "[scheduler/run] merged shift requirements =",
+    master.shift_requirements.length
+  );
 
   const hydrated = hydrateSchedulerWeekFromMasterData(master, weekStart);
 
@@ -716,12 +969,42 @@ export async function POST(req: Request) {
     // =========================================================
     // REAL TENANT
     // =========================================================
+    const masterTable = getMasterTableByTenant(tenantId);
+
+    console.log("[scheduler/run] tenantId =", tenantId);
+    console.log("[scheduler/run] MASTER_TABLE =", masterTable);
+    console.log("[scheduler/run] SCHEDULES_TABLE =", SCHEDULES_TABLE);
+
     const [items, assignments] = await Promise.all([
       loadAllTenantItems(tenantId),
       loadPublishedAssignments(tenantId, scheduleDate),
     ]);
 
+    console.log("[scheduler/run] item count =", items.length);
+
+    const firstWorker = items.find((x) => asString(x.entity_type) === "WORKER");
+    const firstLocation = items.find((x) => asString(x.entity_type) === "LOCATION");
+
+    console.log("[scheduler/run] first WORKER =", firstWorker);
+    console.log("[scheduler/run] first LOCATION =", firstLocation);
+
+    console.log(
+      "[scheduler/run] entity types =",
+      Array.from(
+        new Set(items.map((x) => asString(x.entity_type)).filter(Boolean))
+      ).sort()
+    );
+
     const master = normalizeMasterItems(items);
+
+    console.log("[scheduler/run] restaurants =", master.restaurants.length);
+    console.log("[scheduler/run] workers =", master.workers.length);
+    console.log("[scheduler/run] availability =", master.availability.length);
+    console.log(
+      "[scheduler/run] shift_requirements =",
+      master.shift_requirements.length
+    );
+
     const outputJson = buildRealOutputJson({
       tenantId,
       scheduleDate,

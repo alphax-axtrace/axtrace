@@ -1120,7 +1120,7 @@ function SchedulerWorkspaceViewContent(props: {
   }
 
   const showDesktopConfigRail = !focusMode;
-  const showInsightsPanel = true;
+  const showInsightsPanel = false;
   const leftW = leftCollapsed ? "56px" : "320px";
   const rightW = focusMode ? "0px" : rightCollapsed ? "40px" : "360px";
   const openShiftsPanelTargetId = "scheduler-open-shifts-panel";
