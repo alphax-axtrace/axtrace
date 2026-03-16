@@ -1,3 +1,54 @@
+/* ======================================================================
+   src/lib/auth/resolveRequestContext.ts
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+
+   2026-03-16
+   FIX: await async host policy resolution correctly
+
+   Problem
+   -------
+   `resolveHostPolicy()` is async and returns `Promise<HostPolicy>`.
+   During staging gateway-auth migration, callers that accessed fields like
+   `useGatewayAuth` without awaiting the resolver caused TypeScript errors:
+
+       Property 'useGatewayAuth' does not exist on type 'Promise<HostPolicy>'
+
+   Solution
+   --------
+   This resolver now:
+   - awaits `resolveHostPolicy(host)`
+   - exposes additive gateway-auth fields in the resolved request context
+   - preserves the original return fields to avoid breaking existing callers
+
+   ----------------------------------------------------------------------
+
+   ADD: gateway-auth aware resolved request context
+
+   Added optional / additive fields:
+
+   - useGatewayAuth
+   - loginEnabled
+   - loginPath
+
+   These support staging login migration for:
+
+   - staging-app.axtrace.ai
+   - staging-alphaxtec.axtrace.ai
+
+   without changing existing consumers of the original context contract.
+
+   ----------------------------------------------------------------------
+
+   No behavioral change for:
+   - existing host resolution order
+   - existing tenant resolution precedence
+   - existing sessionUser resolution
+   - existing env / sharedPortal / requireLogin / authProvider fields
+
+   ====================================================================== */
+
 import { headers } from "next/headers";
 import { getSessionUser, type SessionUser } from "./getSessionUser";
 import { resolveHostPolicy, type AuthProvider } from "./resolveHostPolicy";
@@ -12,11 +63,22 @@ export type ResolvedRequestContext = {
   requireLogin: boolean;
   authProvider: AuthProvider;
   sessionUser: SessionUser | null;
+
+  /* additive / non-breaking */
+  useGatewayAuth: boolean;
+  loginEnabled: boolean;
+  loginPath: string;
 };
 
 function normalizeHost(host: string): string {
   const s = (host || "").toLowerCase().trim();
   return s.split(":")[0];
+}
+
+function normalizeLoginPath(path?: string): string {
+  const value = String(path || "").trim();
+  if (!value) return "/login";
+  return value.startsWith("/") ? value : `/${value}`;
 }
 
 export async function resolveRequestContext(
@@ -63,5 +125,13 @@ export async function resolveRequestContext(
     requireLogin: hostPolicy.requireLogin,
     authProvider: hostPolicy.authProvider,
     sessionUser,
+
+    /* additive / non-breaking */
+    useGatewayAuth: hostPolicy.useGatewayAuth === true,
+    loginEnabled:
+      typeof hostPolicy.loginEnabled === "boolean"
+        ? hostPolicy.loginEnabled
+        : hostPolicy.requireLogin,
+    loginPath: normalizeLoginPath(hostPolicy.loginPath),
   };
 }

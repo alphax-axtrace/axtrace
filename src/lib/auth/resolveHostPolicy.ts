@@ -49,10 +49,66 @@
 
    ----------------------------------------------------------------------
 
+   2026-03-16
+   ADD: gateway-auth aware staging fallback support
+
+   Problem
+   -------
+   During staging login migration, auth resolution may still pass through
+   resolveHostPolicy(). When running in staging without direct AWS runtime
+   credentials, DynamoDB lookup can fail before the app applies its safe
+   fallback host behavior.
+
+   Solution
+   --------
+   Added additive, non-breaking host policy fields:
+
+       useGatewayAuth?: boolean
+       loginEnabled?: boolean
+       loginPath?: string
+
+   Also added guarded fast-path fallback for known staging gateway hosts:
+
+       staging-app.axtrace.ai
+       staging-alphaxtec.axtrace.ai
+
+   Compatibility
+   -------------
+   - Existing fields remain unchanged
+   - Existing callers using the previous HostPolicy fields continue to work
+   - New fields are optional and additive only
+
+   ----------------------------------------------------------------------
+
+   2026-03-16
+   FIX: bypass DynamoDB host-policy lookup for staging login hosts even
+   before API Gateway / Lambda is ready
+
+   Problem
+   -------
+   Current staging login can already fail with credential-provider errors.
+   Waiting for gateway mode to be enabled is too late because the resolver
+   itself may already attempt a DynamoDB lookup during request bootstrap.
+
+   Solution
+   --------
+   Always bypass DynamoDB for these staging login hosts:
+
+       staging-app.axtrace.ai
+       staging-alphaxtec.axtrace.ai
+
+   and use safe fallback policy instead.
+
+   This gives an immediate non-breaking staging fix while preserving DynamoDB
+   host-policy lookup for other hosts.
+
+   ----------------------------------------------------------------------
+
    No behavioral change for:
-   - Alphaxtec tenant (Microsoft login)
-   - Shared portals
-   - Existing DynamoDB host policies
+   - Production demo fallback
+   - Production alphaxtec fallback
+   - Existing DynamoDB host policies for non-staging-login hosts
+   - Existing consumers of host/env/tenantId/sharedPortal/requireLogin/authProvider
 
    ====================================================================== */
 
@@ -68,6 +124,11 @@ export type HostPolicy = {
   sharedPortal: boolean;
   requireLogin: boolean;
   authProvider: AuthProvider;
+
+  /* additive / non-breaking */
+  useGatewayAuth?: boolean;
+  loginEnabled?: boolean;
+  loginPath?: string;
 };
 
 type HostPolicyItem = {
@@ -79,12 +140,19 @@ type HostPolicyItem = {
   sharedPortal?: boolean | string | number;
   requireLogin?: boolean | string | number;
   authProvider?: string;
+  useGatewayAuth?: boolean | string | number;
+  loginEnabled?: boolean | string | number;
+  loginPath?: string;
 };
 
 const REGION = process.env.AX_AWS_REGION || "ap-southeast-1";
 const TABLE_NAME = (
   process.env.AXTRACE_HOST_POLICIES_TABLE || "AXTRACE_HOST_POLICIES"
 ).trim();
+
+const AUTH_USE_GATEWAY = process.env.AUTH_USE_GATEWAY === "true";
+const NEXT_PUBLIC_USE_AUTH_GATEWAY =
+  process.env.NEXT_PUBLIC_USE_AUTH_GATEWAY === "true";
 
 const ddb = DynamoDBDocumentClient.from(
   new DynamoDBClient({ region: REGION })
@@ -111,6 +179,27 @@ function toAuthProvider(raw?: string): AuthProvider {
   if (v === "microsoft") return "microsoft";
   if (v === "cognito") return "cognito";
   return "none";
+}
+
+function isGatewayFlagEnabled(): boolean {
+  return AUTH_USE_GATEWAY || NEXT_PUBLIC_USE_AUTH_GATEWAY;
+}
+
+function isKnownStagingLoginHost(host: string): boolean {
+  return (
+    host === "staging-app.axtrace.ai" ||
+    host === "staging-alphaxtec.axtrace.ai"
+  );
+}
+
+function shouldPreferFallbackWithoutDdb(host: string): boolean {
+  return isKnownStagingLoginHost(host);
+}
+
+function normalizeLoginPath(raw?: string): string {
+  const value = String(raw || "").trim();
+  if (!value) return "/login";
+  return value.startsWith("/") ? value : `/${value}`;
 }
 
 /* =========================================================
@@ -145,14 +234,23 @@ function toBoolean(value: unknown, defaultValue = false): boolean {
 
 function normalizeDbPolicy(host: string, item: HostPolicyItem): HostPolicy {
   const tenantId = String(item.tenantId || "").trim().toLowerCase();
+  const requireLogin = toBoolean(item.requireLogin, false);
 
   return {
     host,
     env: toEnv(host, item.env),
     ...(tenantId ? { tenantId } : {}),
     sharedPortal: toBoolean(item.sharedPortal, false),
-    requireLogin: toBoolean(item.requireLogin, false),
+    requireLogin,
     authProvider: toAuthProvider(item.authProvider),
+
+    /* additive / non-breaking */
+    useGatewayAuth: toBoolean(
+      item.useGatewayAuth,
+      isGatewayFlagEnabled() && isKnownStagingLoginHost(host)
+    ),
+    loginEnabled: toBoolean(item.loginEnabled, requireLogin),
+    loginPath: normalizeLoginPath(item.loginPath),
   };
 }
 
@@ -162,6 +260,7 @@ function normalizeDbPolicy(host: string, item: HostPolicyItem): HostPolicy {
 
 function resolveHostPolicyFallback(hostname: string): HostPolicy {
   const host = normalizeHost(hostname);
+  const gatewayEnabled = isGatewayFlagEnabled();
 
   // ===== Production =====
 
@@ -173,6 +272,9 @@ function resolveHostPolicyFallback(hostname: string): HostPolicy {
       sharedPortal: false,
       requireLogin: true,
       authProvider: "microsoft",
+      useGatewayAuth: false,
+      loginEnabled: true,
+      loginPath: "/login",
     };
   }
 
@@ -184,6 +286,9 @@ function resolveHostPolicyFallback(hostname: string): HostPolicy {
       sharedPortal: false,
       requireLogin: false,
       authProvider: "none",
+      useGatewayAuth: false,
+      loginEnabled: false,
+      loginPath: "/login",
     };
   }
 
@@ -194,6 +299,9 @@ function resolveHostPolicyFallback(hostname: string): HostPolicy {
       sharedPortal: true,
       requireLogin: false,
       authProvider: "none",
+      useGatewayAuth: false,
+      loginEnabled: false,
+      loginPath: "/login",
     };
   }
 
@@ -207,6 +315,9 @@ function resolveHostPolicyFallback(hostname: string): HostPolicy {
       sharedPortal: false,
       requireLogin: true,
       authProvider: "microsoft",
+      useGatewayAuth: gatewayEnabled,
+      loginEnabled: true,
+      loginPath: "/login",
     };
   }
 
@@ -218,6 +329,9 @@ function resolveHostPolicyFallback(hostname: string): HostPolicy {
       sharedPortal: false,
       requireLogin: false,
       authProvider: "none",
+      useGatewayAuth: false,
+      loginEnabled: false,
+      loginPath: "/login",
     };
   }
 
@@ -226,8 +340,11 @@ function resolveHostPolicyFallback(hostname: string): HostPolicy {
       host,
       env: "staging",
       sharedPortal: true,
-      requireLogin: false,
-      authProvider: "none",
+      requireLogin: true,
+      authProvider: gatewayEnabled ? "cognito" : "none",
+      useGatewayAuth: gatewayEnabled,
+      loginEnabled: true,
+      loginPath: "/login",
     };
   }
 
@@ -239,6 +356,9 @@ function resolveHostPolicyFallback(hostname: string): HostPolicy {
     sharedPortal: true,
     requireLogin: false,
     authProvider: "none",
+    useGatewayAuth: false,
+    loginEnabled: false,
+    loginPath: "/login",
   };
 }
 
@@ -248,6 +368,17 @@ function resolveHostPolicyFallback(hostname: string): HostPolicy {
 
 export async function resolveHostPolicy(hostname: string): Promise<HostPolicy> {
   const host = normalizeHost(hostname);
+
+  /*
+    IMPORTANT:
+    Staging login hosts must not depend on local / SSR AWS credentials just
+    to resolve basic host policy. We therefore short-circuit to fallback
+    policy for those hosts before any DynamoDB lookup.
+  */
+  if (shouldPreferFallbackWithoutDdb(host)) {
+    return resolveHostPolicyFallback(host);
+  }
+
   const pk = `HOST#${host}`;
   const sk = "POLICY";
 
