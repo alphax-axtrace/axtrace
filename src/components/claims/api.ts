@@ -10,6 +10,16 @@
  * - Added safe object guard for error extraction
  * - Preserved existing API behavior and response shaping
  * - Kept return contracts unchanged to avoid frontend breakage
+ *
+ * 2026-03-16
+ * - Added feature-flagged API routing for Claims Gateway migration
+ * - Preserved legacy local direct route as fallback
+ * - Added backward-compatible URL builder so existing callers do not change
+ * - Reused shared AxTrace staging API base when gateway flag is enabled
+ * - Kept all exported function names and return contracts unchanged
+ * - Mapped legacy UpdateClaimStatusInput.action values
+ *   (APPROVE / REJECT / PAID) to gateway status payload
+ *   (APPROVED / REJECTED / PAID) to preserve backward compatibility
  */
 
 import type {
@@ -22,8 +32,6 @@ import type {
   UpdateClaimInfoInput,
   UpdateClaimInfoResult,
 } from "./types";
-
-const BASE = "/api/claims";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -66,17 +74,52 @@ export type EmployeeDirectoryItem = {
   updatedAt?: number | null;
 };
 
+const LEGACY_BASE = "/api/claims";
+const USE_CLAIMS_GATEWAY =
+  process.env.NEXT_PUBLIC_USE_CLAIMS_GATEWAY === "true";
+
+const GATEWAY_BASE =
+  process.env.NEXT_PUBLIC_AXTRACE_API_BASE || process.env.AX_CACHE_API_BASE || "";
+
+function trimTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, "");
+}
+
+function buildUrl(mode: "legacy" | "gateway", path: string): string {
+  if (mode === "gateway") {
+    return `${trimTrailingSlash(GATEWAY_BASE)}${path}`;
+  }
+
+  return `${LEGACY_BASE}${path}`;
+}
+
+function getMode(): "legacy" | "gateway" {
+  if (USE_CLAIMS_GATEWAY && GATEWAY_BASE.trim()) {
+    return "gateway";
+  }
+
+  return "legacy";
+}
+
 export async function listClaims(
   input: ListClaimsInput = {}
 ): Promise<ListClaimsResult> {
+  const mode = getMode();
   const params = new URLSearchParams();
 
   if (input.workspace) params.set("workspace", input.workspace);
   if (input.limit != null) params.set("limit", String(input.limit));
   if (input.nextToken) params.set("nextToken", input.nextToken);
 
-  const qs = params.toString();
-  const url = qs ? `${BASE}/list?${qs}` : `${BASE}/list`;
+  let url = "";
+
+  if (mode === "gateway") {
+    const qs = params.toString();
+    url = qs ? buildUrl("gateway", `/claims?${qs}`) : buildUrl("gateway", "/claims");
+  } else {
+    const qs = params.toString();
+    url = qs ? buildUrl("legacy", `/list?${qs}`) : buildUrl("legacy", "/list");
+  }
 
   const res = await fetch(url, {
     method: "GET",
@@ -103,10 +146,21 @@ export async function getClaimDetail(id: string): Promise<ClaimDetail> {
     throw new Error("Claim id is required");
   }
 
-  const res = await fetch(`${BASE}/detail?id=${encodeURIComponent(cleanId)}`, {
-    method: "GET",
-    cache: "no-store",
-  });
+  const mode = getMode();
+
+  if (mode === "gateway") {
+    throw new Error(
+      "Claim detail is not yet supported on the Claims Gateway route"
+    );
+  }
+
+  const res = await fetch(
+    buildUrl("legacy", `/detail?id=${encodeURIComponent(cleanId)}`),
+    {
+      method: "GET",
+      cache: "no-store",
+    }
+  );
 
   const data = (await parseJsonSafe(res)) as GetClaimDetailResult | null;
 
@@ -124,13 +178,46 @@ export async function getClaimDetail(id: string): Promise<ClaimDetail> {
 export async function updateClaimStatus(
   input: UpdateClaimStatusInput
 ): Promise<UpdateClaimStatusResult> {
-  const res = await fetch(`${BASE}/update-status`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(input),
-  });
+  const mode = getMode();
+
+  let res: Response;
+
+  if (mode === "gateway") {
+    const cleanId = String(input.id ?? "").trim();
+
+    if (!cleanId) {
+      throw new Error("Claim id is required");
+    }
+
+    const nextStatus =
+      input.action === "APPROVE"
+        ? "APPROVED"
+        : input.action === "REJECT"
+          ? "REJECTED"
+          : "PAID";
+
+    res = await fetch(
+      buildUrl("gateway", `/claims/${encodeURIComponent(cleanId)}/status`),
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          status: nextStatus,
+          reason: input.reason ?? undefined,
+        }),
+      }
+    );
+  } else {
+    res = await fetch(buildUrl("legacy", "/update-status"), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(input),
+    });
+  }
 
   const data = (await parseJsonSafe(res)) as UpdateClaimStatusResult | null;
 
@@ -149,7 +236,15 @@ export async function updateClaimStatus(
 export async function updateClaimInfo(
   input: UpdateClaimInfoInput
 ): Promise<UpdateClaimInfoResult> {
-  const res = await fetch(`${BASE}/update-info`, {
+  const mode = getMode();
+
+  if (mode === "gateway") {
+    throw new Error(
+      "Claim info update is not yet supported on the Claims Gateway route"
+    );
+  }
+
+  const res = await fetch(buildUrl("legacy", "/update-info"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -170,10 +265,17 @@ export async function updateClaimInfo(
 }
 
 export async function listEmployeeDirectory(): Promise<EmployeeDirectoryItem[]> {
-  const res = await fetch(`${BASE}/employee-directory`, {
-    method: "GET",
-    cache: "no-store",
-  });
+  const mode = getMode();
+
+  const res = await fetch(
+    mode === "gateway"
+      ? buildUrl("gateway", "/employees")
+      : buildUrl("legacy", "/employee-directory"),
+    {
+      method: "GET",
+      cache: "no-store",
+    }
+  );
 
   const data = await parseJsonSafe(res);
   const obj = isRecord(data) ? data : null;
@@ -195,13 +297,20 @@ export async function upsertEmployeeDirectory(input: {
   employeeName?: string | null;
   active?: boolean | null;
 }): Promise<EmployeeDirectoryItem> {
-  const res = await fetch(`${BASE}/employee-directory`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(input),
-  });
+  const mode = getMode();
+
+  const res = await fetch(
+    mode === "gateway"
+      ? buildUrl("gateway", "/employees")
+      : buildUrl("legacy", "/employee-directory"),
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(input),
+    }
+  );
 
   const data = await parseJsonSafe(res);
   const obj = isRecord(data) ? data : null;
