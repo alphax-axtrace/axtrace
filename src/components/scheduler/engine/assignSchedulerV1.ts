@@ -33,6 +33,15 @@
    - FIX: removed legacy string weekday parsing from sort and gap mapping
    - FIX: ensured gap dow always returns valid DayOfWeek
    - KEEP: deterministic assignment, overlap checks, and insights output unchanged
+
+   2026-03-16
+   - PERF: replaced repeated slot scans for daily-hours and overlap checks with worker/date indexes
+   - ADD: assignedHoursByWorkerByDate index for fast daily cap lookup
+   - ADD: assignedIntervalsByWorkerByDate index for fast worker/date overlap checks
+   - ADD: availabilityByWorkerAndDow index for faster slot eligibility checks
+   - FIX: locked assigned slots now seed runtime indexes before auto assign
+   - FIX: successful auto assignments now update runtime indexes incrementally
+   - KEEP: deterministic assignment outcome and existing business rules unchanged
    ====================================================================== */
 
 import type {
@@ -58,6 +67,40 @@ type AssignResult = {
 };
 
 /* =========================================================
+   PERFORMANCE INDEXES
+
+   These runtime indexes avoid repeated scanning of slots
+   and worker availability during auto assignment.
+
+   - assignedHoursByWorkerByDate → fast daily hours lookup
+   - assignedIntervalsByWorkerByDate → fast overlap check
+   - availabilityByWorkerAndDow → fast availability lookup
+========================================================= */
+
+type AssignedInterval = {
+  start: string;
+  end: string;
+  slotId: string;
+};
+
+type WorkerDateHoursMap = Record<string, Record<string, number>>;
+
+type WorkerDateIntervalsMap = Record<
+  string,
+  Record<string, AssignedInterval[]>
+>;
+
+type AvailabilityWindow = {
+  start: string;
+  end: string;
+};
+
+type WorkerAvailabilityByDowMap = Record<
+  string,
+  Partial<Record<DayOfWeek, AvailabilityWindow[]>>
+>;
+
+/* =========================================================
    SAFE HELPERS
 ========================================================= */
 
@@ -77,22 +120,6 @@ function dayOfWeekSortValue(value: DayOfWeek): number {
 
 function isLockedAssignedSlot(slot: JobSlot): boolean {
   return slot.status === "ASSIGNED" && !!slot.assigned_worker_id;
-}
-
-function hasOverlappingAssignedSlot(args: {
-  slots: JobSlot[];
-  candidateWorkerId: string;
-  targetSlot: JobSlot;
-}): boolean {
-  const { slots, candidateWorkerId, targetSlot } = args;
-
-  return slots.some((existing) => {
-    if (existing.status !== "ASSIGNED") return false;
-    if (existing.assigned_worker_id !== candidateWorkerId) return false;
-    if (existing.date !== targetSlot.date) return false;
-
-    return overlaps(existing.start, existing.end, targetSlot.start, targetSlot.end);
-  });
 }
 
 function sortSlots(a: JobSlot, b: JobSlot): number {
@@ -118,39 +145,172 @@ function sortSlots(a: JobSlot, b: JobSlot): number {
   return a.id.localeCompare(b.id);
 }
 
-function calculateAssignedHoursForLockedSlots(
-  slots: JobSlot[]
-): Record<string, number> {
-  const result: Record<string, number> = {};
+function createEmptyWorkerDateHoursMap(
+  workers: Worker[]
+): WorkerDateHoursMap {
+  const result: WorkerDateHoursMap = {};
 
-  for (const slot of slots) {
-    if (!isLockedAssignedSlot(slot)) continue;
-    if (!slot.assigned_worker_id) continue;
-
-    const hours = durationHours(slot.start, slot.end);
-    result[slot.assigned_worker_id] =
-      (result[slot.assigned_worker_id] ?? 0) + hours;
+  for (const worker of workers) {
+    result[worker.id] = {};
   }
 
   return result;
 }
 
-function getAssignedHoursForWorkerOnDate(args: {
-  slots: JobSlot[];
+function createEmptyWorkerDateIntervalsMap(
+  workers: Worker[]
+): WorkerDateIntervalsMap {
+  const result: WorkerDateIntervalsMap = {};
+
+  for (const worker of workers) {
+    result[worker.id] = {};
+  }
+
+  return result;
+}
+
+/* Availability index: workerId + dow → availability windows */
+function buildWorkerAvailabilityByDow(
+  workers: Worker[]
+): WorkerAvailabilityByDowMap {
+  const result: WorkerAvailabilityByDowMap = {};
+
+  for (const worker of workers) {
+    const byDow: Partial<Record<DayOfWeek, AvailabilityWindow[]>> = {};
+
+    for (const availability of worker.availability) {
+      if (!byDow[availability.dow]) {
+        byDow[availability.dow] = [];
+      }
+
+      byDow[availability.dow]!.push({
+        start: availability.start,
+        end: availability.end,
+      });
+    }
+
+    result[worker.id] = byDow;
+  }
+
+  return result;
+}
+
+function addAssignedHoursForWorkerDate(args: {
+  assignedHoursByWorkerByDate: WorkerDateHoursMap;
   workerId: string;
   date: string;
-  excludeSlotId?: string;
+  hours: number;
+}): void {
+  const { assignedHoursByWorkerByDate, workerId, date, hours } = args;
+
+  if (!assignedHoursByWorkerByDate[workerId]) {
+    assignedHoursByWorkerByDate[workerId] = {};
+  }
+
+  assignedHoursByWorkerByDate[workerId][date] =
+    (assignedHoursByWorkerByDate[workerId][date] ?? 0) + hours;
+}
+
+function addAssignedIntervalForWorkerDate(args: {
+  assignedIntervalsByWorkerByDate: WorkerDateIntervalsMap;
+  workerId: string;
+  date: string;
+  interval: AssignedInterval;
+}): void {
+  const {
+    assignedIntervalsByWorkerByDate,
+    workerId,
+    date,
+    interval,
+  } = args;
+
+  if (!assignedIntervalsByWorkerByDate[workerId]) {
+    assignedIntervalsByWorkerByDate[workerId] = {};
+  }
+
+  if (!assignedIntervalsByWorkerByDate[workerId][date]) {
+    assignedIntervalsByWorkerByDate[workerId][date] = [];
+  }
+
+  assignedIntervalsByWorkerByDate[workerId][date].push(interval);
+}
+
+/*
+  Seed runtime indexes using locked assignments so that
+  overlap and daily-hour checks include existing slots.
+*/
+function seedLockedAssignmentIndexes(args: {
+  slots: JobSlot[];
+  assignedHoursByWorker: Record<string, number>;
+  assignedHoursByWorkerByDate: WorkerDateHoursMap;
+  assignedIntervalsByWorkerByDate: WorkerDateIntervalsMap;
+}): void {
+  const {
+    slots,
+    assignedHoursByWorker,
+    assignedHoursByWorkerByDate,
+    assignedIntervalsByWorkerByDate,
+  } = args;
+
+  for (const slot of slots) {
+    if (!isLockedAssignedSlot(slot)) continue;
+    if (!slot.assigned_worker_id) continue;
+
+    const workerId = slot.assigned_worker_id;
+    const hours = durationHours(slot.start, slot.end);
+
+    assignedHoursByWorker[workerId] =
+      (assignedHoursByWorker[workerId] ?? 0) + hours;
+
+    addAssignedHoursForWorkerDate({
+      assignedHoursByWorkerByDate,
+      workerId,
+      date: slot.date,
+      hours,
+    });
+
+    addAssignedIntervalForWorkerDate({
+      assignedIntervalsByWorkerByDate,
+      workerId,
+      date: slot.date,
+      interval: {
+        start: slot.start,
+        end: slot.end,
+        slotId: slot.id,
+      },
+    });
+  }
+}
+
+/* O(1) lookup for worker's assigned hours on a date */
+function getAssignedHoursForWorkerOnDateFromIndex(args: {
+  assignedHoursByWorkerByDate: WorkerDateHoursMap;
+  workerId: string;
+  date: string;
 }): number {
-  const { slots, workerId, date, excludeSlotId } = args;
+  const { assignedHoursByWorkerByDate, workerId, date } = args;
 
-  return slots.reduce((sum, existing) => {
-    if (existing.status !== "ASSIGNED") return sum;
-    if (existing.assigned_worker_id !== workerId) return sum;
-    if (existing.date !== date) return sum;
-    if (excludeSlotId && existing.id === excludeSlotId) return sum;
+  return assignedHoursByWorkerByDate[workerId]?.[date] ?? 0;
+}
 
-    return sum + durationHours(existing.start, existing.end);
-  }, 0);
+/* Fast overlap detection using interval index */
+function hasOverlappingAssignedIntervalFromIndex(args: {
+  assignedIntervalsByWorkerByDate: WorkerDateIntervalsMap;
+  candidateWorkerId: string;
+  targetSlot: JobSlot;
+}): boolean {
+  const {
+    assignedIntervalsByWorkerByDate,
+    candidateWorkerId,
+    targetSlot,
+  } = args;
+
+  const existingIntervals =
+    assignedIntervalsByWorkerByDate[candidateWorkerId]?.[targetSlot.date] ?? [];
+
+  return existingIntervals.some((existing) =>
+    overlaps(existing.start, existing.end, targetSlot.start, targetSlot.end)
+  );
 }
 
 /* =========================================================
@@ -180,15 +340,23 @@ function isEligible(args: {
   worker: Worker;
   policy: SchedulerPolicy;
   assignedHours: number;
-  occupancySlots: JobSlot[];
+  assignedHoursByWorkerByDate: WorkerDateHoursMap;
+  availabilityByWorkerAndDow: WorkerAvailabilityByDowMap;
 }): { ok: boolean; reasons: string[] } {
-  const { slot, outlet, worker, policy, assignedHours, occupancySlots } = args;
+  const {
+    slot,
+    outlet,
+    worker,
+    policy,
+    assignedHours,
+    assignedHoursByWorkerByDate,
+    availabilityByWorkerAndDow,
+  } = args;
 
   const reasons: string[] = [];
 
-  /* ---------- availability ---------- */
-
-  const wAvail = worker.availability.filter((a) => a.dow === slot.dow);
+  /* availability lookup via index */
+  const wAvail = availabilityByWorkerAndDow[worker.id]?.[slot.dow] ?? [];
 
   const canWorkThisShift =
     wAvail.length === 0
@@ -234,11 +402,10 @@ function isEligible(args: {
   /* ---------- daily cap ---------- */
 
   {
-    const assignedHoursForDay = getAssignedHoursForWorkerOnDate({
-      slots: occupancySlots,
+    const assignedHoursForDay = getAssignedHoursForWorkerOnDateFromIndex({
+      assignedHoursByWorkerByDate,
       workerId: worker.id,
       date: slot.date,
-      excludeSlotId: slot.id,
     });
 
     const shiftHours = durationHours(slot.start, slot.end);
@@ -292,6 +459,15 @@ export function assignSchedulerV1(args: {
     assignedHoursByWorker[w.id] = 0;
   }
 
+  const assignedHoursByWorkerByDate =
+    createEmptyWorkerDateHoursMap(workers);
+
+  const assignedIntervalsByWorkerByDate =
+    createEmptyWorkerDateIntervalsMap(workers);
+
+  const availabilityByWorkerAndDow =
+    buildWorkerAvailabilityByDow(workers);
+
   /* ---------- preserve locked assigned slots ---------- */
 
   const lockedAssignedSlots: JobSlot[] = slots
@@ -302,13 +478,12 @@ export function assignSchedulerV1(args: {
     }))
     .sort(sortSlots);
 
-  const lockedAssignedHours =
-    calculateAssignedHoursForLockedSlots(lockedAssignedSlots);
-
-  for (const [workerId, hours] of Object.entries(lockedAssignedHours)) {
-    assignedHoursByWorker[workerId] =
-      (assignedHoursByWorker[workerId] ?? 0) + hours;
-  }
+  seedLockedAssignmentIndexes({
+    slots: lockedAssignedSlots,
+    assignedHoursByWorker,
+    assignedHoursByWorkerByDate,
+    assignedIntervalsByWorkerByDate,
+  });
 
   /* ---------- open slot ordering ---------- */
 
@@ -334,14 +509,14 @@ export function assignSchedulerV1(args: {
     (w) => w.availability.length > 0
   ).length;
 
-  /* =========================================================
-     SLOT ASSIGNMENT LOOP
-     - only UNASSIGNED slots enter loop
-     - locked assigned slots remain untouched
-  ========================================================= */
+  /*
+    Main auto-assignment loop.
 
-  const occupancySlots: JobSlot[] = [...lockedAssignedSlots, ...updatedOpenSlots];
-
+    Uses runtime indexes for:
+    - availability
+    - daily hours
+    - overlap checks
+  */
   for (const slot of updatedOpenSlots) {
     const outlet = outletMap.get(slot.outlet_id);
     if (!outlet) continue;
@@ -355,14 +530,16 @@ export function assignSchedulerV1(args: {
         worker: w,
         policy,
         assignedHours,
-        occupancySlots,
+        assignedHoursByWorkerByDate,
+        availabilityByWorkerAndDow,
       });
 
-      const alreadyBusyInOverlappingSlot = hasOverlappingAssignedSlot({
-        slots: occupancySlots,
-        candidateWorkerId: w.id,
-        targetSlot: slot,
-      });
+      const alreadyBusyInOverlappingSlot =
+        hasOverlappingAssignedIntervalFromIndex({
+          assignedIntervalsByWorkerByDate,
+          candidateWorkerId: w.id,
+          targetSlot: slot,
+        });
 
       if (alreadyBusyInOverlappingSlot) {
         elig.ok = false;
@@ -428,7 +605,29 @@ export function assignSchedulerV1(args: {
       : chosen.id;
     slot.status = "ASSIGNED";
 
+    /*
+      Update runtime indexes after assignment so
+      later slots see the latest schedule state.
+    */
     assignedHoursByWorker[chosen.id] += shiftHours;
+
+    addAssignedHoursForWorkerDate({
+      assignedHoursByWorkerByDate,
+      workerId: chosen.id,
+      date: slot.date,
+      hours: shiftHours,
+    });
+
+    addAssignedIntervalForWorkerDate({
+      assignedIntervalsByWorkerByDate,
+      workerId: chosen.id,
+      date: slot.date,
+      interval: {
+        start: slot.start,
+        end: slot.end,
+        slotId: slot.id,
+      },
+    });
 
     if (chosen.visa_type === "StudentPass") {
       slot.flags?.push({

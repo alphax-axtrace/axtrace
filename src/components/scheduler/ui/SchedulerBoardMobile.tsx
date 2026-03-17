@@ -21,6 +21,13 @@
    - FIX: simplified day sorting and label rendering for numeric weekdays
    - FIX: removed setState-inside-effect pattern that triggered cascading render warning
    - KEEP: outlet / shift filters and mobile board interaction unchanged
+
+   2026-03-17
+   - REMOVE: internal mobile tab navigation (now owned by SchedulerWorkspaceView)
+   - REMOVE: duplicate bottom Board / Gaps / Insights / Config tabs
+   - REMOVE: internal Gaps / Insights / Config rendering from board-only component
+   - UPDATE: keep SchedulerBoardMobile focused on board content only
+   - UPDATE: improve mobile spacing, selectors, day pills, and slot cards
    ====================================================================== */
 
 "use client";
@@ -33,12 +40,7 @@ import type {
   DayOfWeek,
   ShiftValue,
 } from "../types";
-
-import SchedulerConfigPanel from "./SchedulerConfigPanel";
-import SchedulerInspectorPanel from "./SchedulerInspectorPanel";
 import { dowLabel } from "../engine/utils";
-
-type Tab = "board" | "gaps" | "insights" | "config";
 
 function formatDowLabel(value: DayOfWeek): string {
   return dowLabel(value);
@@ -61,23 +63,22 @@ function uniqueDaysForSelection(days: DayOfWeek[]): DayOfWeek[] {
   return result.sort((a, b) => daySortValue(a) - daySortValue(b));
 }
 
+function buildSlotTimeLabel(start?: string, end?: string, shift?: string): string {
+  const time = [start, end].filter(Boolean).join("-");
+  if (time) return time;
+  return String(shift || "Shift");
+}
+
 export default function SchedulerBoardMobile(props: {
   state: SchedulerState;
   policy: SchedulerPolicy;
   setPolicy: (p: SchedulerPolicy) => void;
-
   onLoadDemo: () => void;
   onGenerateSlots: () => void;
   onAutoAssign: () => void;
   onManualAssign: (slotId: string, workerId: string | null) => void;
 }) {
-  const { state, policy, setPolicy } = props;
-
-  const [tab, setTab] = useState<Tab>("board");
-
-  /* =========================================================
-     RAW CHOICES
-  ========================================================= */
+  const { state } = props;
 
   const availableOutletIds = useMemo<OutletId[]>(() => {
     const fromSlots = state.slots.map((s) => s.outlet_id);
@@ -143,10 +144,6 @@ export default function SchedulerBoardMobile(props: {
     return availableDays.includes(dowInput) ? dowInput : availableDays[0];
   }, [availableDays, dowInput]);
 
-  /* =========================================================
-     FILTERED VIEW
-  ========================================================= */
-
   const slots = useMemo(() => {
     return state.slots
       .filter(
@@ -159,197 +156,151 @@ export default function SchedulerBoardMobile(props: {
     return state.outlets.find((o) => o.id === outletId)?.name ?? String(outletId);
   }, [state.outlets, outletId]);
 
-  const gaps = state.insights?.gaps ?? [];
-
   return (
-    <div className="h-full flex flex-col">
-      <div className="p-3 border-b border-slate-200 dark:border-slate-800">
-        <div className="text-base font-semibold">Scheduler Agent</div>
+    <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+      <div className="p-4 space-y-4">
+        <div className="grid grid-cols-2 gap-2">
+          <select
+            className="h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+            value={String(outletId)}
+            onChange={(e) => setOutletIdInput(e.target.value as OutletId)}
+          >
+            {state.outlets.map((o) => (
+              <option key={String(o.id)} value={String(o.id)}>
+                {o.name}
+              </option>
+            ))}
+          </select>
 
-        <div className="text-xs text-slate-500">
-          Week: {state.week.label} • Mode: operation
+          <select
+            className="h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+            value={String(shift)}
+            onChange={(e) => setShiftInput(e.target.value as ShiftValue)}
+          >
+            {availableShifts.map((item) => (
+              <option key={String(item)} value={String(item)}>
+                {String(item)}
+              </option>
+            ))}
+          </select>
         </div>
-      </div>
 
-      <div className="flex-1 overflow-auto p-3">
-        {tab === "board" && (
-          <div className="space-y-3">
-            <div className="flex gap-2">
-              <select
-                className="flex-1 rounded-lg border px-2 py-2 text-sm bg-transparent"
-                value={String(outletId)}
-                onChange={(e) => setOutletIdInput(e.target.value as OutletId)}
-              >
-                {state.outlets.map((o) => (
-                  <option key={String(o.id)} value={String(o.id)}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
+        <div className="-mx-1 overflow-x-auto">
+          <div className="inline-flex min-w-full gap-2 px-1">
+            {availableDays.length ? (
+              availableDays.map((d) => {
+                const active = dow === d;
 
-              <select
-                className="w-[160px] rounded-lg border px-2 py-2 text-sm bg-transparent"
-                value={String(shift)}
-                onChange={(e) => setShiftInput(e.target.value as ShiftValue)}
-              >
-                {availableShifts.map((item) => (
-                  <option key={String(item)} value={String(item)}>
-                    {String(item)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex gap-2 overflow-auto">
-              {availableDays.length ? (
-                availableDays.map((d) => (
+                return (
                   <button
                     key={String(d)}
-                    className={`px-3 py-1 rounded-full text-sm border ${
-                      dow === d ? "bg-slate-900 text-white" : ""
-                    }`}
+                    type="button"
+                    className={[
+                      "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition",
+                      active
+                        ? "border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40",
+                    ].join(" ")}
                     onClick={() => setDowInput(d)}
                   >
                     {formatDowLabel(d)}
                   </button>
-                ))
-              ) : (
-                <div className="text-sm text-slate-500">No days available.</div>
-              )}
-            </div>
-
-            <div className="text-sm font-semibold">
-              {selectedOutletName} • {formatDowLabel(dow)} • {String(shift || "—")}
-            </div>
-
-            <div className="space-y-2">
-              {slots.length ? (
-                slots.map((s) => (
-                  <button
-                    key={s.id}
-                    className={`w-full rounded-lg px-3 py-3 text-left text-sm border ${
-                      s.status === "UNASSIGNED"
-                        ? "bg-red-600 text-white border-red-700"
-                        : "bg-white dark:bg-slate-950"
-                    }`}
-                    onClick={() => {
-                      props.onManualAssign(s.id, null);
-                    }}
-                  >
-                    <div className="font-semibold">
-                      {s.assigned_worker_label ?? "UNASSIGNED"}
-                    </div>
-
-                    <div className="text-xs opacity-80">
-                      {[s.start, s.end].filter(Boolean).join("-") || String(s.shift)}
-                    </div>
-                  </button>
-                ))
-              ) : (
-                <div className="text-sm text-slate-500">
-                  No slots found for the selected outlet / day / shift.
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {tab === "gaps" && (
-          <div className="space-y-2">
-            <div className="text-base font-semibold">Gaps</div>
-
-            {gaps.length ? (
-              gaps.map((g, i) => (
-                <div
-                  key={`${String(g.outlet_id)}-${g.dow}-${i}`}
-                  className="rounded-lg border p-3"
-                >
-                  <div className="text-sm font-semibold">
-                    {formatDowLabel(g.dow)} {String(g.shift)} — {g.outlet_name}
-                  </div>
-
-                  <div className="text-xs text-slate-500">
-                    Missing: {g.missing}
-                  </div>
-                </div>
-              ))
+                );
+              })
             ) : (
-              <div className="text-sm text-slate-500">
-                No gaps yet. Run Auto Assign.
+              <div className="px-1 text-sm text-slate-500 dark:text-slate-400">
+                No days available.
               </div>
             )}
           </div>
-        )}
+        </div>
 
-        {tab === "insights" && (
-          <SchedulerInspectorPanel
-            insights={state.insights}
-            onRelaxRule={() =>
-              setPolicy({
-                ...policy,
-                enforce_trained_outlet: false,
-              })
-            }
-            onRebalance={() =>
-              setPolicy({
-                ...policy,
-                fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
-              })
-            }
-            onRerun={props.onAutoAssign}
-          />
-        )}
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 dark:border-slate-800 dark:bg-slate-900/40">
+          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            {selectedOutletName} • {formatDowLabel(dow)} • {String(shift || "—")}
+          </div>
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {slots.length} slot{slots.length === 1 ? "" : "s"} in current view
+          </div>
+        </div>
 
-        {tab === "config" && (
-          <SchedulerConfigPanel
-            weekLabel={state.week.label}
-            cutoffLabel="Wed 23:59"
-            policy={policy}
-            setPolicy={setPolicy}
-            onLoadDemo={props.onLoadDemo}
-            onGenerateSlots={props.onGenerateSlots}
-            onAutoAssign={props.onAutoAssign}
-            onRerun={props.onAutoAssign}
-          />
-        )}
-      </div>
+        <div className="space-y-3">
+          {slots.length ? (
+            slots.map((s) => {
+              const unassigned = s.status === "UNASSIGNED";
 
-      <div className="border-t border-slate-200 dark:border-slate-800 p-2 grid grid-cols-4 gap-2">
-        <button
-          className={`rounded-lg py-2 text-sm ${
-            tab === "board" ? "bg-slate-900 text-white" : "border"
-          }`}
-          onClick={() => setTab("board")}
-        >
-          Board
-        </button>
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={[
+                    "w-full rounded-2xl border px-3 py-3 text-left transition active:scale-[0.995]",
+                    unassigned
+                      ? "border-amber-200 bg-amber-50 hover:bg-amber-100/70 dark:border-amber-900/40 dark:bg-amber-950/30 dark:hover:bg-amber-950/40"
+                      : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40",
+                  ].join(" ")}
+                  onClick={() => {
+                    props.onManualAssign(s.id, null);
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div
+                        className={[
+                          "text-sm font-semibold leading-5",
+                          unassigned
+                            ? "text-amber-900 dark:text-amber-100"
+                            : "text-slate-900 dark:text-slate-100",
+                        ].join(" ")}
+                      >
+                        {s.assigned_worker_label ?? "Open Shift"}
+                      </div>
 
-        <button
-          className={`rounded-lg py-2 text-sm ${
-            tab === "gaps" ? "bg-slate-900 text-white" : "border"
-          }`}
-          onClick={() => setTab("gaps")}
-        >
-          Gaps
-        </button>
+                      <div
+                        className={[
+                          "mt-1 text-xs",
+                          unassigned
+                            ? "text-amber-700 dark:text-amber-300"
+                            : "text-slate-500 dark:text-slate-400",
+                        ].join(" ")}
+                      >
+                        {selectedOutletName} • {formatDowLabel(s.dow)} • {String(s.shift || "—")}
+                      </div>
 
-        <button
-          className={`rounded-lg py-2 text-sm ${
-            tab === "insights" ? "bg-slate-900 text-white" : "border"
-          }`}
-          onClick={() => setTab("insights")}
-        >
-          Insights
-        </button>
+                      <div
+                        className={[
+                          "mt-1 text-xs",
+                          unassigned
+                            ? "text-amber-700 dark:text-amber-300"
+                            : "text-slate-500 dark:text-slate-400",
+                        ].join(" ")}
+                      >
+                        {buildSlotTimeLabel(s.start, s.end, s.shift)}
+                      </div>
+                    </div>
 
-        <button
-          className={`rounded-lg py-2 text-sm ${
-            tab === "config" ? "bg-slate-900 text-white" : "border"
-          }`}
-          onClick={() => setTab("config")}
-        >
-          Config
-        </button>
+                    <div className="shrink-0">
+                      <span
+                        className={[
+                          "inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold",
+                          unassigned
+                            ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+                            : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-200",
+                        ].join(" ")}
+                      >
+                        {unassigned ? "OPEN" : "ASSIGNED"}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })
+          ) : (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/30 dark:text-slate-400">
+              No slots found for the selected outlet / day / shift.
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
