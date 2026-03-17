@@ -25,6 +25,13 @@
    - ✅ Sidebar now resolves tenant from URL / dev_host / host
    - ✅ Filters APPS by allowed app list from tenantApps config
    - ✅ Keeps existing UX/layout/logout/settings behavior unchanged
+
+   2026-03-17
+   - ✅ FIX: hide Logout button for demo portal only
+   - ✅ KEEP: shared portal may still show Logout
+   - ✅ Demo detection supports localhost + host + dev_host + tenant=demo
+   - ✅ Local default http://localhost:3000/ is treated as demo
+   - ✅ Backward compatible: logout flow itself unchanged
    ====================================================================== */
 
 import Image from "next/image";
@@ -105,6 +112,14 @@ function doLogout(): void {
   window.location.href = buildLogoutHref();
 }
 
+function isLocalhostHost(host: string): boolean {
+  return (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "0.0.0.0"
+  );
+}
+
 function getTenantFromBrowser(): string {
   if (typeof window === "undefined") return "";
 
@@ -140,6 +155,10 @@ function getTenantFromBrowser(): string {
 
   const host = currentUrl.hostname.toLowerCase();
 
+  if (isLocalhostHost(host)) {
+    return "demo";
+  }
+
   if (host === "staging-demo.axtrace.ai" || host === "demo.axtrace.ai") {
     return "demo";
   }
@@ -161,6 +180,29 @@ function getTenantFromBrowser(): string {
   return "";
 }
 
+function isDemoPortalFromBrowser(): boolean {
+  if (typeof window === "undefined") return false;
+
+  const currentUrl = new URL(window.location.href);
+
+  const qpTenant = (currentUrl.searchParams.get("tenant") || "")
+    .trim()
+    .toLowerCase();
+  if (qpTenant === "demo") return true;
+
+  const devHost = (currentUrl.searchParams.get("dev_host") || "")
+    .trim()
+    .toLowerCase();
+  if (devHost.includes("demo.axtrace.ai")) return true;
+
+  const host = currentUrl.hostname.toLowerCase();
+
+  if (isLocalhostHost(host)) return true;
+  if (host.includes("demo.axtrace.ai")) return true;
+
+  return false;
+}
+
 export default function Sidebar({
   selectedKey,
   onSelect,
@@ -171,7 +213,6 @@ export default function Sidebar({
 
   const settingsVariant: SettingsButtonVariant = isCollapsed ? "icon" : "pill";
 
-  // Prefer parent-provided label (backward compatible), otherwise compute from browser URL.
   const effectiveTenantLabel = useMemo(() => {
     const passed = (tenantLabel || "").trim();
     if (passed) return passed;
@@ -180,11 +221,11 @@ export default function Sidebar({
   }, [tenantLabel]);
 
   const tenant = useMemo(() => getTenantFromBrowser(), []);
+  const showLogout = useMemo(() => !isDemoPortalFromBrowser(), []);
 
   const apps = useMemo(() => {
     const allowedApps = getAllowedAppsForTenant(tenant);
 
-    // No tenant restriction configured => keep existing behavior for fallback safety.
     if (!tenant || allowedApps.length === 0) {
       return APPS;
     }
@@ -194,7 +235,6 @@ export default function Sidebar({
 
   return (
     <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">
-      {/* ===== Top brand ===== */}
       <div
         className={cx("shrink-0 border-b", isCollapsed ? "px-2 py-3" : "px-4 py-3")}
         style={{ borderColor: "var(--ax-border-active)" }}
@@ -226,7 +266,6 @@ export default function Sidebar({
         </div>
       </div>
 
-      {/* ===== Optional GPT-like actions (icon rail only) ===== */}
       {isCollapsed ? (
         <div className="shrink-0 px-2 pt-2 space-y-1">
           <button
@@ -251,7 +290,6 @@ export default function Sidebar({
         </div>
       ) : null}
 
-      {/* ===== Apps list ===== */}
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className={cx("py-2", isCollapsed ? "px-2" : "px-3")}>
           {apps.map((app) => {
@@ -311,7 +349,6 @@ export default function Sidebar({
         </div>
       </div>
 
-      {/* ===== Bottom pinned settings ===== */}
       <div
         className={cx("shrink-0 border-t", isCollapsed ? "p-2" : "p-3")}
         style={{ borderColor: "var(--ax-border-active)" }}
@@ -323,7 +360,7 @@ export default function Sidebar({
             tenantLabel={effectiveTenantLabel}
           />
 
-          {!isCollapsed && (
+          {!isCollapsed && showLogout && (
             <button
               type="button"
               onClick={doLogout}
