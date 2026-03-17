@@ -24,12 +24,55 @@ import { NextResponse } from "next/server";
 
    so the login page can render the correct tenant context.
 
+   2026-03-17
+   - ✅ FIX: preserve localhost origin during logout in local simulation
+   - ✅ FIX: prevent broken redirect / ERR_CONNECTION_REFUSED on localhost
+   - ✅ KEEP: local simulation stays on localhost login page
+   - ✅ KEEP: dev_host + tenant + next remain preserved
+   - ✅ ADD: safe next parsing with fallback when next is relative
+
+   Result
+   ------
+   Example:
+
+     http://localhost:3000/?dev_host=staging-alphaxtec.axtrace.ai&tenant=alphaxtec&mode=operational&app=scheduler
+
+   after logout redirects to:
+
+     http://localhost:3000/login?dev_host=staging-alphaxtec.axtrace.ai&tenant=alphaxtec&next=...
+
+   instead of redirecting to a broken/unreachable target.
+
    ====================================================================== */
 
 const SESSION_COOKIE_NAME = "ax_session";
 
+function isLocalhost(hostname: string): boolean {
+  const normalized = (hostname || "").trim().toLowerCase();
+
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "0.0.0.0" ||
+    normalized.startsWith("localhost:") ||
+    normalized.startsWith("127.0.0.1:") ||
+    normalized.startsWith("0.0.0.0:")
+  );
+}
+
+function resolveOrigin(url: URL): string {
+  const requestHost = (url.host || "").trim();
+
+  if (isLocalhost(requestHost)) {
+    return `http://${requestHost}`;
+  }
+
+  return url.origin;
+}
+
 function buildRedirectUrl(req: Request): URL {
   const url = new URL(req.url);
+  const origin = resolveOrigin(url);
 
   const next = (url.searchParams.get("next") || "/").trim();
   const devHost = (url.searchParams.get("dev_host") || "").trim();
@@ -39,14 +82,14 @@ function buildRedirectUrl(req: Request): URL {
   // If tenant is not explicitly passed to logout, derive it from next
   if (!tenant) {
     try {
-      const nextUrl = new URL(next, url.origin);
+      const nextUrl = new URL(next, origin);
       tenant = (nextUrl.searchParams.get("tenant") || "").trim();
     } catch {
       tenant = "";
     }
   }
 
-  const redirectUrl = new URL("/login", url.origin);
+  const redirectUrl = new URL("/login", origin);
   redirectUrl.searchParams.set("next", next);
 
   if (devHost) {
@@ -64,12 +107,14 @@ export async function GET(req: Request) {
   const redirectUrl = buildRedirectUrl(req);
   const res = NextResponse.redirect(redirectUrl);
 
+  const isSecure = redirectUrl.protocol === "https:";
+
   res.cookies.set({
     name: SESSION_COOKIE_NAME,
     value: "",
     httpOnly: true,
     sameSite: "lax",
-    secure: false,
+    secure: isSecure,
     path: "/",
     expires: new Date(0),
   });

@@ -31,6 +31,8 @@
    - ✅ KEEP: shared portal may still show Logout
    - ✅ Demo detection supports localhost + host + dev_host + tenant=demo
    - ✅ Local default http://localhost:3000/ is treated as demo
+   - ✅ FIX: localhost with explicit real tenant/dev_host simulation is NOT treated as demo
+   - ✅ FIX: localhost + staging/app tenant simulation now shows Logout correctly
    - ✅ Backward compatible: logout flow itself unchanged
    ====================================================================== */
 
@@ -188,17 +190,31 @@ function isDemoPortalFromBrowser(): boolean {
   const qpTenant = (currentUrl.searchParams.get("tenant") || "")
     .trim()
     .toLowerCase();
-  if (qpTenant === "demo") return true;
 
   const devHost = (currentUrl.searchParams.get("dev_host") || "")
     .trim()
     .toLowerCase();
-  if (devHost.includes("demo.axtrace.ai")) return true;
 
   const host = currentUrl.hostname.toLowerCase();
 
-  if (isLocalhostHost(host)) return true;
+  // Real hosted demo domains
   if (host.includes("demo.axtrace.ai")) return true;
+  if (devHost.includes("demo.axtrace.ai")) return true;
+  if (qpTenant === "demo") return true;
+
+  // localhost default shell = demo
+  // localhost + explicit real tenant/dev_host simulation = not demo
+  if (isLocalhostHost(host)) {
+    const hasExplicitRealTenant = qpTenant !== "" && qpTenant !== "demo";
+    const hasExplicitRealDevHost =
+      devHost !== "" && !devHost.includes("demo.axtrace.ai");
+
+    if (hasExplicitRealTenant || hasExplicitRealDevHost) {
+      return false;
+    }
+
+    return true;
+  }
 
   return false;
 }
