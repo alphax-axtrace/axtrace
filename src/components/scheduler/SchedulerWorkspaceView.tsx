@@ -150,6 +150,11 @@
        • blocks publish when critical issues exist (e.g. unassigned slots)
        • controlled by NEXT_PUBLIC_ENABLE_PRE_PUBLISH_BLOCK
        • keeps default behavior non-blocking for MVP safety
+   - ✅ ADD: publish gate UX (pre-check driven button state)
+       • pre-compute pre-publish issues on workspace state change
+       • disable Publish button when blocking issues exist (feature-flagged)
+       • show blocking reason via button tooltip
+       • improves UX by surfacing issues before user clicks Publish
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -917,6 +922,25 @@ function SchedulerWorkspaceViewContent(props: {
   const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("generate");
   const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
 
+  const prePublishIssues = useMemo(() => {
+    return runPrePublishCheck({
+      slots: state.slots,
+      workers: state.workers,
+    });
+  }, [state.slots, state.workers]);
+
+  const blockingIssues = prePublishIssues.filter(
+    (i) => i.severity === "blocking"
+  );
+
+  const hasBlocking = blockingIssues.length > 0;
+
+  const warningIssues = prePublishIssues.filter(
+    (i) => i.severity === "warning"
+  );
+
+  const hasWarning = warningIssues.length > 0;
+
   const tenantId = useMemo(() => {
     return (
       tenantIdProp?.trim().toLowerCase() || resolveTenantIdFromUrl() || ""
@@ -1548,6 +1572,24 @@ function SchedulerWorkspaceViewContent(props: {
                 Unsaved changes
               </span>
             ) : null}
+
+            {hasBlocking && (
+              <span
+                className="text-xs text-red-500 ml-2"
+                title={blockingIssues.map(i => i.message).join(" • ")}
+              >
+                ❌ {blockingIssues[0].count} unassigned
+              </span>
+            )}
+
+            {!hasBlocking && hasWarning && (
+              <span
+                className="text-xs text-amber-500 ml-2"
+                title={warningIssues.map(i => i.message).join(" • ")}
+              >
+                ⚠️ {warningIssues.length} issues
+              </span>
+            )}
           </div>
 
           <div
@@ -1659,8 +1701,12 @@ function SchedulerWorkspaceViewContent(props: {
             type="button"
             className={workspaceSuccessButtonClass}
             onClick={onPublish}
-            disabled={publishLoading}
-            title="Publish schedule"
+            disabled={publishLoading || (ENABLE_PRE_PUBLISH_BLOCK && hasBlocking)}
+            title={
+              hasBlocking
+                ? blockingIssues.map((i) => i.message).join(" • ")
+                : "Publish schedule"
+            }
           >
             <CheckCircle2 className="h-4 w-4" />
             <span>{publishLoading ? "Publishing..." : "Publish"}</span>
