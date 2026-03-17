@@ -12,35 +12,32 @@ import { NextResponse } from "next/server";
    - ✅ KEEP: preserve dev_host for local simulation
    - ✅ KEEP: clear ax_session cookie before redirect
 
-   Result
-   ------
-   Example:
-
-     /?dev_host=staging-app.axtrace.ai&tenant=infinix&app=scheduler
-
-   after logout redirects to:
-
-     /login?dev_host=staging-app.axtrace.ai&tenant=infinix&next=...
-
-   so the login page can render the correct tenant context.
-
    2026-03-17
-   - ✅ FIX: when dev_host is provided, logout redirects to the real target domain login page
-   - ✅ FIX: localhost tenant simulation can now logout to staging/app hosted login correctly
-   - ✅ KEEP: preserve dev_host + tenant + next across logout redirect
-   - ✅ KEEP: clear ax_session cookie before redirect
-   - ✅ ADD: safe next parsing with fallback when next is relative
-   - ✅ FALLBACK: localhost is only used when dev_host is absent
+   - ✅ FIX: hosted shared portal and tenant subdomain logout now return to same current domain login page
+   - ✅ FIX: localhost simulation only uses dev_host when request origin is localhost
+   - ✅ KEEP: preserve tenant + next across logout redirect
+   - ✅ KEEP: preserve dev_host when present
+   - ✅ ADD: same-origin rule for staging-app/app and tenant subdomains
+   - ✅ ADD: localhost fallback only for local development simulation
 
    Result
    ------
-   Example:
+   Examples:
 
-     http://localhost:3000/?dev_host=staging-alphaxtec.axtrace.ai&tenant=alphaxtec&mode=operational&app=scheduler
+     https://staging-app.axtrace.ai/... 
+       -> https://staging-app.axtrace.ai/login?...
 
-   after logout redirects to:
+     https://staging-alphaxtec.axtrace.ai/...
+       -> https://staging-alphaxtec.axtrace.ai/login?...
 
-     https://staging-alphaxtec.axtrace.ai/login?dev_host=staging-alphaxtec.axtrace.ai&tenant=alphaxtec&next=...
+     https://app.axtrace.ai/...
+       -> https://app.axtrace.ai/login?...
+
+     https://alphaxtec.axtrace.ai/...
+       -> https://alphaxtec.axtrace.ai/login?...
+
+     http://localhost:3000/?dev_host=staging-alphaxtec.axtrace.ai...
+       -> https://staging-alphaxtec.axtrace.ai/login?...
 
    ====================================================================== */
 
@@ -60,20 +57,21 @@ function isLocalhost(hostname: string): boolean {
 }
 
 function resolveRedirectBase(url: URL, devHost: string): string {
-  const normalizedDevHost = devHost.trim().toLowerCase();
+  const requestHost = (url.host || "").trim();
 
-  // Highest priority: explicit simulated target host
+  // Hosted domain: always stay on same current origin
+  if (!isLocalhost(requestHost)) {
+    return url.origin;
+  }
+
+  // Local simulation: jump to simulated hosted domain when provided
+  const normalizedDevHost = devHost.trim().toLowerCase();
   if (normalizedDevHost) {
     return `https://${normalizedDevHost}`;
   }
 
-  // Hosted environments keep same origin
-  if (!isLocalhost(url.host)) {
-    return url.origin;
-  }
-
-  // Local fallback only when no dev_host exists
-  return `http://${url.host}`;
+  // Pure localhost fallback
+  return `http://${requestHost}`;
 }
 
 function buildRedirectUrl(req: Request): URL {
@@ -86,7 +84,6 @@ function buildRedirectUrl(req: Request): URL {
 
   const redirectBase = resolveRedirectBase(url, devHost);
 
-  // If tenant is not explicitly passed to logout, derive it from next
   if (!tenant) {
     try {
       const nextUrl = new URL(next, redirectBase);
@@ -99,12 +96,12 @@ function buildRedirectUrl(req: Request): URL {
   const redirectUrl = new URL("/login", redirectBase);
   redirectUrl.searchParams.set("next", next);
 
-  if (devHost) {
-    redirectUrl.searchParams.set("dev_host", devHost);
-  }
-
   if (tenant) {
     redirectUrl.searchParams.set("tenant", tenant);
+  }
+
+  if (devHost) {
+    redirectUrl.searchParams.set("dev_host", devHost);
   }
 
   return redirectUrl;
