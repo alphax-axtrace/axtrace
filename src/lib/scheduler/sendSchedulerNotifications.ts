@@ -3,24 +3,39 @@
 
    PURPOSE
    ----------------------------------------------------------------------
-   Sends WhatsApp notifications to workers after schedule publish.
+   Scheduler notification delivery service for the Confirm step.
 
-   This module:
-   - groups slots by worker
-   - builds WhatsApp message content
-   - sends notifications through the Scheduler Notify API
+   This module is responsible for:
+   - grouping published schedule slots by worker
+   - building worker-friendly weekly WhatsApp message content
+   - resolving worker mobile mapping from candidate data / configured map
+   - dispatching notifications through mock or Twilio WhatsApp channel
+   - returning aggregated worker-level delivery results for MVP feedback
+
+   This service is tenant-aware and accepts tenant context so downstream
+   worker mobile resolution can remain tenant-scoped when needed.
 
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-11
-   - ADD: initial worker notification batching
-   - ADD: Twilio WhatsApp send integration
+   - ✅ ADD: initial worker notification batching
+   - ✅ ADD: Twilio WhatsApp send integration
 
    2026-03-12
-   - UPDATE: improved WhatsApp message format for readability
-   - UPDATE: remove internal worker id from worker display name
-   - ADD: display total number of shifts assigned per worker
-   - UPDATE: schedule lines formatted as "Day Date | Time | Outlet"
+   - ✅ UPDATE: improved WhatsApp message format for readability
+   - ✅ UPDATE: remove internal worker id from worker display name
+   - ✅ ADD: display total number of shifts assigned per worker
+   - ✅ UPDATE: schedule lines formatted as "Day Date | Time | Outlet"
+
+   2026-03-17
+   - ✅ ADD: support tenantId in notification send args
+       • Enables tenant-aware notification delivery flow
+       • Preserves backward compatibility for existing callers
+   - ✅ UPDATE: add notification send debug logging
+       • Logs tenantId, worker count, and missing mobile cases for MVP debugging
+   - ✅ KEEP: existing mobile resolution logic unchanged
+       • candidate.mobile still has highest priority
+       • env-based worker mobile map remains supported
    ====================================================================== */
 
 import type { SchedulerNotificationCandidate } from "@/lib/scheduler/publishSchedule";
@@ -236,16 +251,13 @@ function buildWorkerSummaryLines(slots: SchedulerSendNotificationItem[]): string
 }
 
 function buildWorkerMessage(batch: WorkerBatch): string {
+  const lines = buildWorkerSummaryLines(batch.slots);
+  const shiftCount = lines.length;
 
-  const lines = buildWorkerSummaryLines(batch.slots)
-
-  const shiftCount = lines.length
-
-  // remove worker id if label looks like "w001 — Ahmad"
-  let workerText = batch.workerLabel || batch.workerId || ""
+  let workerText = batch.workerLabel || batch.workerId || "";
 
   if (workerText.includes("—")) {
-    workerText = workerText.split("—").pop()?.trim() || workerText
+    workerText = workerText.split("—").pop()?.trim() || workerText;
   }
 
   return [
@@ -259,7 +271,7 @@ function buildWorkerMessage(batch: WorkerBatch): string {
     "",
     "Reply YES to confirm",
     "Reply NO if unavailable",
-  ].join("\n")
+  ].join("\n");
 }
 
 async function sendViaTwilio(input: {
@@ -329,8 +341,11 @@ async function sendViaTwilio(input: {
 }
 
 export async function sendSchedulerNotifications(input: {
+  tenantId?: string | null;
   notificationCandidates: SchedulerNotificationCandidate[];
 }): Promise<SchedulerSendNotificationsResult> {
+  const tenantId = asString(input.tenantId).toLowerCase() || null;
+
   const candidates = Array.isArray(input.notificationCandidates)
     ? input.notificationCandidates
     : [];
@@ -340,6 +355,13 @@ export async function sendSchedulerNotifications(input: {
 
   const batchMap = buildWorkerBatchMap(candidates, mobileMap);
   const workerIds = Object.keys(batchMap).sort();
+
+  console.log("[sendSchedulerNotifications] START", {
+    tenantId,
+    totalCandidates: candidates.length,
+    workerCount: workerIds.length,
+    realSend,
+  });
 
   const items: SchedulerSendNotificationResultItem[] = [];
 
@@ -353,6 +375,13 @@ export async function sendSchedulerNotifications(input: {
     });
 
     if (!batch.mobile) {
+      console.log("[sendSchedulerNotifications] SKIP_MISSING_MOBILE", {
+        tenantId,
+        workerId: batch.workerId,
+        workerLabel: batch.workerLabel,
+        slotCount: slotIds.length,
+      });
+
       items.push({
         slotId: slotIds[0] || "",
         workerId: batch.workerId,

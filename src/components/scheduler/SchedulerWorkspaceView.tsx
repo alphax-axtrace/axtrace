@@ -132,6 +132,20 @@
    - ✅ ADD: local workspace audit trail state for inspector activity feed
    - ✅ ADD: append audit entries for auto assign / publish / notifications
    - ✅ UPDATE: pass audit items into SchedulerInspectorPanel
+
+   2026-03-17
+   - ✅ ADD: explicit workflow-driven scheduling state in workspace
+       • Adds generate / fix / publish / confirm flow for clearer operator guidance
+   - ✅ ADD: automatic workflow transitions from rerun, auto assign, manual edits, publish, and notifications
+   - ✅ ADD: unsaved change tracking after schedule edits
+   - ✅ ADD: workflow badge in workspace header
+   - ✅ UPDATE: notification action is gated by publish step
+   - ✅ KEEP: backward compatibility preserved with no API contract changes
+   - ✅ UPDATE: send notifications now surfaces skipped workers in workspace feedback
+       • Shows toast when workers cannot be notified due to missing mobile mapping
+       • Adds audit trail entry for skipped notification cases
+   - ✅ FIX: pass tenantId in send notifications request
+       • Keeps tenant context consistent with publish flow
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -172,6 +186,45 @@ import SchedulerOpenShiftsContent, {
 
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
+type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
+
+function getWorkflowStepMeta(step: WorkflowStep): {
+  label: string;
+  className: string;
+} {
+  switch (step) {
+    case "generate":
+      return {
+        label: "Generate",
+        className:
+          "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-200",
+      };
+    case "fix":
+      return {
+        label: "Fix",
+        className:
+          "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-200",
+      };
+    case "publish":
+      return {
+        label: "Publish",
+        className:
+          "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200",
+      };
+    case "confirm":
+      return {
+        label: "Confirm",
+        className:
+          "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-200",
+      };
+    default:
+      return {
+        label: "Generate",
+        className:
+          "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-200",
+      };
+  }
+}
 
 type NotificationCandidate = {
   slotId: string;
@@ -815,6 +868,8 @@ function SchedulerWorkspaceViewContent(props: {
     setFocusedSlotId(null);
     setHighlightedDayKey(null);
     setAuditItems([]);
+    setWorkflowStep("generate");
+    setWorkflowDirty(false);
 
     const nextRange = resolveInitialDateRange({
       outputJson,
@@ -850,8 +905,10 @@ function SchedulerWorkspaceViewContent(props: {
   const [selectedWorkerType, setSelectedWorkerType] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<string>("all");
   const [selectedOutlet, setSelectedOutlet] = useState<string>("all");
-  const [selectedStatus, setSelectedStatus] =
-    useState<FilterStatus>("all");
+  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("all");
+
+  const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("generate");
+  const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
 
   const tenantId = useMemo(() => {
     return (
@@ -991,8 +1048,13 @@ function SchedulerWorkspaceViewContent(props: {
       ...prev,
       slots: buildAssignedSlots(prev, slotId, workerId),
     }));
-  }
 
+    markScheduleChanged(
+      workerId
+        ? `Manual assignment updated • Slot: ${slotId} • Worker: ${workerId}`
+        : `Manual unassignment updated • Slot: ${slotId}`
+    );
+  }
   function appendAuditItem(item: {
     title: string;
     detail?: string;
@@ -1008,6 +1070,18 @@ function SchedulerWorkspaceViewContent(props: {
       },
       ...prev,
     ]);
+  }
+
+  function markScheduleChanged(reason?: string) {
+    setWorkflowStep("fix");
+    setWorkflowDirty(true);
+
+    if (reason) {
+      appendAuditItem({
+        title: "Schedule Updated",
+        detail: reason,
+      });
+    }
   }
 
   function buildWorkerDisplayLabel(
@@ -1084,6 +1158,10 @@ function SchedulerWorkspaceViewContent(props: {
         slots: nextSlots,
       };
     });
+
+    markScheduleChanged(
+      `Board move/swap updated • Source slot: ${sourceSlotId} • Target worker: ${targetWorkerId} • Day: ${targetDayKey}`
+    );
   }
 
   function onAutoAssign() {
@@ -1121,6 +1199,8 @@ function SchedulerWorkspaceViewContent(props: {
       insights: res.insights,
       assignedHoursByWorker: res.assignedHoursByWorker,
     }));
+    setWorkflowStep("fix");
+    setWorkflowDirty(true);
 
     setLastAutoSummary(
       buildAutoAssignSummary({
@@ -1197,6 +1277,8 @@ function SchedulerWorkspaceViewContent(props: {
       );
       setSendMessage("");
       setSendError("");
+      setWorkflowStep("publish");
+      setWorkflowDirty(false);
 
       setPublishMessage(
         `Published successfully • Week: ${json.weekLabel || weekLabel
@@ -1246,6 +1328,7 @@ function SchedulerWorkspaceViewContent(props: {
         },
         body: JSON.stringify({
           appKey: "scheduler",
+          tenantId,
           weekLabel,
           notificationCandidates,
         }),
@@ -1291,7 +1374,6 @@ function SchedulerWorkspaceViewContent(props: {
           title: "Send Notifications",
           detail: `Week: ${json.weekLabel || weekLabel} • Workers: ${total} • Sent: ${sentCount} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""}`,
         });
-
       } else {
         setSendMessage(
           `Notifications queued • Week: ${json.weekLabel || weekLabel
@@ -1311,8 +1393,22 @@ function SchedulerWorkspaceViewContent(props: {
           title: "Notifications queued",
           detail: `Week: ${json.weekLabel || weekLabel} • Workers: ${total} • Queued: ${queuedCount || queued} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""}`,
         });
-
       }
+
+      if (skippedCount > 0) {
+        toast.info({
+          title: `${skippedCount} worker${skippedCount > 1 ? "s" : ""} not notified`,
+          description: "Missing mobile mapping.",
+        });
+
+        appendAuditItem({
+          title: "Notification skipped",
+          detail: `${skippedCount} worker${skippedCount > 1 ? "s are" : " is"} missing mobile mapping`,
+        });
+      }
+
+      setWorkflowStep("confirm");
+      setWorkflowDirty(false);
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "Failed to send notifications.";
@@ -1348,6 +1444,8 @@ function SchedulerWorkspaceViewContent(props: {
     scheduleEndDate,
     weekLabel
   );
+  const workflowMeta = getWorkflowStepMeta(workflowStep);
+  const canConfirm = notificationWorkerCount > 0 && workflowStep === "publish";
   const unassigned = countUnassignedSlots(state);
   const confidence =
     getNum(state.insights?.confidence) !== null
@@ -1395,8 +1493,25 @@ function SchedulerWorkspaceViewContent(props: {
     <div className="h-full flex flex-col">
       <div className="px-4 py-3 lg:border-b lg:border-slate-200 lg:dark:border-slate-800 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-sm lg:text-[15px] font-semibold text-slate-900 dark:text-slate-50 truncate">
-            Scheduler Agent
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="text-sm lg:text-[15px] font-semibold text-slate-900 dark:text-slate-50 truncate">
+              Scheduler Agent
+            </div>
+
+            <span
+              className={[
+                "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                workflowMeta.className,
+              ].join(" ")}
+            >
+              {workflowMeta.label}
+            </span>
+
+            {workflowDirty ? (
+              <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-200">
+                Unsaved changes
+              </span>
+            ) : null}
           </div>
 
           <div
@@ -1484,6 +1599,8 @@ function SchedulerWorkspaceViewContent(props: {
             className={workspaceSecondaryButtonClass}
             onClick={() => {
               setLastAutoSummary("");
+              setWorkflowStep("generate");
+              setWorkflowDirty(false);
               onRerun?.();
             }}
             title="Re-run scheduler"
@@ -1516,18 +1633,22 @@ function SchedulerWorkspaceViewContent(props: {
           <button
             type="button"
             className={
-              sendLoading || notificationWorkerCount === 0
+              sendLoading || !canConfirm
                 ? workspaceDisabledButtonClass
                 : workspaceSecondaryButtonClass
             }
             onClick={onSendNotifications}
-            disabled={sendLoading || notificationWorkerCount === 0}
-            title="Send notifications"
+            disabled={sendLoading || !canConfirm}
+            title={
+              workflowStep !== "publish"
+                ? "Publish schedule before confirm"
+                : "Confirm and notify workers"
+            }
           >
             <Send className="h-4 w-4" />
             {sendLoading
-              ? "Sending..."
-              : `Send Notifications${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
+              ? "Confirming..."
+              : `Confirm & Notify${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
           </button>
         </div>
       </div>
@@ -1864,6 +1985,16 @@ function SchedulerWorkspaceViewContent(props: {
                     ...prev,
                     slots: nextSlots,
                   }));
+
+                  setWorkflowStep("fix");
+                  setWorkflowDirty(true);
+
+                  appendAuditItem({
+                    title: workerId ? "Manual Assign" : "Manual Unassign",
+                    detail: workerId
+                      ? `Slot: ${slot.id} • Worker: ${workerId}`
+                      : `Slot: ${slot.id}`,
+                  });
 
                   setPickerSlotId(nextPickerSlotId);
                   setFocusedSlotId(nextPickerSlotId);

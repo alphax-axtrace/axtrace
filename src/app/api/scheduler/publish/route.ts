@@ -39,6 +39,12 @@
    - ✅ FIX: unassign + republish now removes stale worker assignment rows from AX_SCHEDULES
    - ✅ FIX: publish delete step now removes all rows for the same slot token, regardless of worker id
    - ✅ KEEP: assigned publish behavior unchanged
+
+   2026-03-17
+   - ✅ UPDATE: optimize publish persistence for MVP performance
+   - ✅ CHANGE: persist only assigned slots during publish
+   - ✅ REMOVE: full-slot stale cleanup from publish hot path
+   - ✅ KEEP: publish response contract unchanged
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -308,27 +314,28 @@ async function persistPublishedAssignments(args: {
 
   const workerLookup = buildWorkerLookup(outputJson);
 
-  for (const slot of rawSlots) {
+  const assignedSlots = rawSlots.filter((slot) => {
     const date = asString(slot.date);
     const outletId = asString(slot.outlet_id);
     const shift = asString(slot.shift);
     const start = asString(slot.start);
     const end = asString(slot.end);
     const workerId = asString(slot.assigned_worker_id);
-
-    if (!date || !outletId || !shift || !start || !end) {
-      continue;
-    }
-
-    await deleteExistingRowsForSlot({
-      tenantId,
-      slot,
-    });
-
     const status = normalizeSlotStatus(slot.status);
-    if (status !== "ASSIGNED" || !workerId) {
-      continue;
-    }
+
+    return (
+      Boolean(date) &&
+      Boolean(outletId) &&
+      Boolean(shift) &&
+      Boolean(start) &&
+      Boolean(end) &&
+      status === "ASSIGNED" &&
+      Boolean(workerId)
+    );
+  });
+
+  for (const slot of assignedSlots) {
+    const workerId = asString(slot.assigned_worker_id);
 
     await ddb.send(
       new PutCommand({
