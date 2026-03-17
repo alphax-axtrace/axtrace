@@ -25,11 +25,12 @@ import { NextResponse } from "next/server";
    so the login page can render the correct tenant context.
 
    2026-03-17
-   - ✅ FIX: preserve localhost origin during logout in local simulation
-   - ✅ FIX: prevent broken redirect / ERR_CONNECTION_REFUSED on localhost
-   - ✅ KEEP: local simulation stays on localhost login page
-   - ✅ KEEP: dev_host + tenant + next remain preserved
+   - ✅ FIX: when dev_host is provided, logout redirects to the real target domain login page
+   - ✅ FIX: localhost tenant simulation can now logout to staging/app hosted login correctly
+   - ✅ KEEP: preserve dev_host + tenant + next across logout redirect
+   - ✅ KEEP: clear ax_session cookie before redirect
    - ✅ ADD: safe next parsing with fallback when next is relative
+   - ✅ FALLBACK: localhost is only used when dev_host is absent
 
    Result
    ------
@@ -39,9 +40,7 @@ import { NextResponse } from "next/server";
 
    after logout redirects to:
 
-     http://localhost:3000/login?dev_host=staging-alphaxtec.axtrace.ai&tenant=alphaxtec&next=...
-
-   instead of redirecting to a broken/unreachable target.
+     https://staging-alphaxtec.axtrace.ai/login?dev_host=staging-alphaxtec.axtrace.ai&tenant=alphaxtec&next=...
 
    ====================================================================== */
 
@@ -60,36 +59,44 @@ function isLocalhost(hostname: string): boolean {
   );
 }
 
-function resolveOrigin(url: URL): string {
-  const requestHost = (url.host || "").trim();
+function resolveRedirectBase(url: URL, devHost: string): string {
+  const normalizedDevHost = devHost.trim().toLowerCase();
 
-  if (isLocalhost(requestHost)) {
-    return `http://${requestHost}`;
+  // Highest priority: explicit simulated target host
+  if (normalizedDevHost) {
+    return `https://${normalizedDevHost}`;
   }
 
-  return url.origin;
+  // Hosted environments keep same origin
+  if (!isLocalhost(url.host)) {
+    return url.origin;
+  }
+
+  // Local fallback only when no dev_host exists
+  return `http://${url.host}`;
 }
 
 function buildRedirectUrl(req: Request): URL {
   const url = new URL(req.url);
-  const origin = resolveOrigin(url);
 
   const next = (url.searchParams.get("next") || "/").trim();
   const devHost = (url.searchParams.get("dev_host") || "").trim();
 
   let tenant = (url.searchParams.get("tenant") || "").trim();
 
+  const redirectBase = resolveRedirectBase(url, devHost);
+
   // If tenant is not explicitly passed to logout, derive it from next
   if (!tenant) {
     try {
-      const nextUrl = new URL(next, origin);
+      const nextUrl = new URL(next, redirectBase);
       tenant = (nextUrl.searchParams.get("tenant") || "").trim();
     } catch {
       tenant = "";
     }
   }
 
-  const redirectUrl = new URL("/login", origin);
+  const redirectUrl = new URL("/login", redirectBase);
   redirectUrl.searchParams.set("next", next);
 
   if (devHost) {
@@ -107,14 +114,12 @@ export async function GET(req: Request) {
   const redirectUrl = buildRedirectUrl(req);
   const res = NextResponse.redirect(redirectUrl);
 
-  const isSecure = redirectUrl.protocol === "https:";
-
   res.cookies.set({
     name: SESSION_COOKIE_NAME,
     value: "",
     httpOnly: true,
     sameSite: "lax",
-    secure: isSecure,
+    secure: redirectUrl.protocol === "https:",
     path: "/",
     expires: new Date(0),
   });
