@@ -127,8 +127,11 @@ export async function authorizeRequest(
     };
   }
 
-  const profile = await getUserProfile(context.sessionUser.email);
-
+  const profile = await getUserProfile(
+    context.sessionUser.email,
+    context.host
+  );
+  
   if (!profile) {
     return {
       ok: false,
