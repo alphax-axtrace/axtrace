@@ -40,10 +40,39 @@
 
    ----------------------------------------------------------------------
 
-   No behavioral change for:
-   - `demo-microsoft-session` legacy support
-   - existing `ax_session` cookie name
-   - existing SessionUser return contract
+   2026-03-17
+   FIX: allow temporary blank tenantId during shared portal login
+
+   Problem
+   -------
+   Shared portal login (app.axtrace.ai / staging-app.axtrace.ai) may
+   authenticate a user before the tenant is resolved.
+
+   The session cookie may temporarily contain:
+
+       tenantId: ""
+
+   The previous validation rejected this session, causing the app to
+   redirect back to /login immediately.
+
+   Solution
+   --------
+   Session is now considered valid when:
+
+       - userId exists
+       - email exists
+
+   tenantId may temporarily be blank and will be resolved later by:
+
+       1) host tenant
+       2) auth bootstrap
+       3) query tenant fallback
+
+   Compatibility
+   -------------
+   - existing session cookie structure unchanged
+   - demo session behavior unchanged
+   - SessionUser return type unchanged
 
    ====================================================================== */
 
@@ -83,12 +112,12 @@ function tryParseJson<T>(raw: string): T | null {
  *   2) JSON payload string
  *
  * Current design intent:
- * - stays cookie-only
- * - does not call AWS SDK
- * - remains safe for staging login bootstrap before API Gateway migration
+ * - cookie-only session resolution
+ * - no AWS SDK usage
+ * - safe for staging login migration
  *
  * Later:
- * - Replace with Cognito / Entra verified session flow
+ * - Replace with Cognito / Entra verified session
  */
 export async function getSessionUser(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
@@ -121,7 +150,13 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const role = String(parsed.role || "").trim() || "viewer";
   const status = String(parsed.status || "").trim() || "active";
 
-  if (!userId || !email || !tenantId) {
+  /*
+    IMPORTANT:
+    tenantId may temporarily be blank for shared portal login.
+    We only require userId and email to consider the session valid.
+  */
+
+  if (!userId || !email) {
     return null;
   }
 

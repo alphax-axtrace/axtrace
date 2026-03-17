@@ -104,10 +104,53 @@
 
    ----------------------------------------------------------------------
 
+   2026-03-17
+   REFACTOR: simplify fallback policy construction and align shared portal
+   auth defaults with current AxTrace login architecture
+
+   Problem
+   -------
+   Legacy fallback logic treated some shared portal hosts as effectively
+   public / no-auth hosts, which no longer matches the current AxTrace
+   login design for:
+
+       app.axtrace.ai
+       staging-app.axtrace.ai
+
+   It also relied heavily on hardcoded host branches and did not derive
+   unknown tenant hosts cleanly.
+
+   Solution
+   --------
+   Refactored fallback logic into small helpers:
+
+       - buildPolicy()
+       - inferTenantFromHost()
+       - explicit shared portal rules
+       - explicit public demo rules
+       - generic tenant-host fallback
+
+   Behavioral updates
+   ------------------
+   - app.axtrace.ai now defaults to shared portal + Microsoft login
+   - staging-app.axtrace.ai now defaults to shared portal + Microsoft login
+   - unknown *.axtrace.ai tenant hosts derive tenantId from hostname
+   - unknown staging-*.axtrace.ai tenant hosts derive tenantId from hostname
+   - DynamoDB lookup behavior remains unchanged for non-bypassed hosts
+
+   Compatibility
+   -------------
+   - return type unchanged
+   - additive fields retained
+   - existing DynamoDB-backed policy records still take precedence
+   - demo hosts remain public by fallback
+   - known staging login hosts still bypass DDB safely
+
+   ----------------------------------------------------------------------
+
    No behavioral change for:
-   - Production demo fallback
-   - Production alphaxtec fallback
-   - Existing DynamoDB host policies for non-staging-login hosts
+   - Existing DynamoDB-backed host policies
+   - Production demo fallback remaining public
    - Existing consumers of host/env/tenantId/sharedPortal/requireLogin/authProvider
 
    ====================================================================== */
@@ -202,6 +245,57 @@ function normalizeLoginPath(raw?: string): string {
   return value.startsWith("/") ? value : `/${value}`;
 }
 
+function isDemoHost(host: string): boolean {
+  return host === "demo.axtrace.ai" || host === "staging-demo.axtrace.ai";
+}
+
+function isSharedPortalHost(host: string): boolean {
+  return host === "app.axtrace.ai" || host === "staging-app.axtrace.ai";
+}
+
+function inferTenantFromHost(host: string): string {
+  if (host === "alphaxtec.axtrace.ai") return "alphaxtec";
+  if (host === "staging-alphaxtec.axtrace.ai") return "alphaxtec";
+  if (host === "demo.axtrace.ai") return "demo";
+  if (host === "staging-demo.axtrace.ai") return "demo";
+
+  if (host.startsWith("staging-") && host.endsWith(".axtrace.ai")) {
+    return host.replace("staging-", "").replace(".axtrace.ai", "");
+  }
+
+  if (host.endsWith(".axtrace.ai")) {
+    return host.replace(".axtrace.ai", "");
+  }
+
+  return "";
+}
+
+function buildPolicy(args: {
+  host: string;
+  env: "staging" | "prod";
+  sharedPortal: boolean;
+  requireLogin: boolean;
+  authProvider: AuthProvider;
+  tenantId?: string;
+  useGatewayAuth?: boolean;
+  loginEnabled?: boolean;
+  loginPath?: string;
+}): HostPolicy {
+  const tenantId = String(args.tenantId || "").trim().toLowerCase();
+
+  return {
+    host: args.host,
+    env: args.env,
+    ...(tenantId ? { tenantId } : {}),
+    sharedPortal: args.sharedPortal,
+    requireLogin: args.requireLogin,
+    authProvider: args.authProvider,
+    useGatewayAuth: args.useGatewayAuth ?? false,
+    loginEnabled: args.loginEnabled ?? args.requireLogin,
+    loginPath: normalizeLoginPath(args.loginPath),
+  };
+}
+
 /* =========================================================
    Safe boolean parsing
 ========================================================= */
@@ -260,106 +354,85 @@ function normalizeDbPolicy(host: string, item: HostPolicyItem): HostPolicy {
 
 function resolveHostPolicyFallback(hostname: string): HostPolicy {
   const host = normalizeHost(hostname);
+  const env: "staging" | "prod" = host.startsWith("staging-")
+    ? "staging"
+    : "prod";
   const gatewayEnabled = isGatewayFlagEnabled();
 
-  // ===== Production =====
-
-  if (host === "alphaxtec.axtrace.ai") {
-    return {
+  // ===== Explicit public demo hosts =====
+  if (isDemoHost(host)) {
+    return buildPolicy({
       host,
-      env: "prod",
+      env,
+      tenantId: inferTenantFromHost(host),
+      sharedPortal: false,
+      requireLogin: false,
+      authProvider: "none",
+      useGatewayAuth: false,
+      loginEnabled: false,
+      loginPath: "/login",
+    });
+  }
+
+  // ===== Explicit shared portals =====
+  if (isSharedPortalHost(host)) {
+    return buildPolicy({
+      host,
+      env,
+      sharedPortal: true,
+      requireLogin: true,
+      authProvider: "microsoft",
+      useGatewayAuth: env === "staging" ? gatewayEnabled : false,
+      loginEnabled: true,
+      loginPath: "/login",
+    });
+  }
+
+  // ===== Explicit known tenant host =====
+  if (host === "alphaxtec.axtrace.ai" || host === "staging-alphaxtec.axtrace.ai") {
+    return buildPolicy({
+      host,
+      env,
       tenantId: "alphaxtec",
       sharedPortal: false,
       requireLogin: true,
       authProvider: "microsoft",
-      useGatewayAuth: false,
+      useGatewayAuth: env === "staging" ? gatewayEnabled : false,
       loginEnabled: true,
       loginPath: "/login",
-    };
+    });
   }
 
-  if (host === "demo.axtrace.ai") {
-    return {
-      host,
-      env: "prod",
-      tenantId: "demo",
-      sharedPortal: false,
-      requireLogin: false,
-      authProvider: "none",
-      useGatewayAuth: false,
-      loginEnabled: false,
-      loginPath: "/login",
-    };
+  // ===== Generic tenant-host fallback =====
+  if (host.endsWith(".axtrace.ai")) {
+    const inferredTenantId = inferTenantFromHost(host);
+
+    if (inferredTenantId && inferredTenantId !== "app" && inferredTenantId !== "demo") {
+      return buildPolicy({
+        host,
+        env,
+        tenantId: inferredTenantId,
+        sharedPortal: false,
+        requireLogin: true,
+        authProvider: "microsoft",
+        useGatewayAuth: false,
+        loginEnabled: true,
+        loginPath: "/login",
+      });
+    }
   }
 
-  if (host === "app.axtrace.ai") {
-    return {
-      host,
-      env: "prod",
-      sharedPortal: true,
-      requireLogin: false,
-      authProvider: "none",
-      useGatewayAuth: false,
-      loginEnabled: false,
-      loginPath: "/login",
-    };
-  }
-
-  // ===== Staging =====
-
-  if (host === "staging-alphaxtec.axtrace.ai") {
-    return {
-      host,
-      env: "staging",
-      tenantId: "alphaxtec",
-      sharedPortal: false,
-      requireLogin: true,
-      authProvider: "microsoft",
-      useGatewayAuth: gatewayEnabled,
-      loginEnabled: true,
-      loginPath: "/login",
-    };
-  }
-
-  if (host === "staging-demo.axtrace.ai") {
-    return {
-      host,
-      env: "staging",
-      tenantId: "demo",
-      sharedPortal: false,
-      requireLogin: false,
-      authProvider: "none",
-      useGatewayAuth: false,
-      loginEnabled: false,
-      loginPath: "/login",
-    };
-  }
-
-  if (host === "staging-app.axtrace.ai") {
-    return {
-      host,
-      env: "staging",
-      sharedPortal: true,
-      requireLogin: true,
-      authProvider: gatewayEnabled ? "cognito" : "none",
-      useGatewayAuth: gatewayEnabled,
-      loginEnabled: true,
-      loginPath: "/login",
-    };
-  }
-
-  // ===== Default / local / dev =====
-
-  return {
+  // ===== Default / local / non-axtrace fallback =====
+  return buildPolicy({
     host,
-    env: host.startsWith("staging-") ? "staging" : "prod",
+    env,
     sharedPortal: true,
     requireLogin: false,
     authProvider: "none",
     useGatewayAuth: false,
     loginEnabled: false,
     loginPath: "/login",
-  };
+  });
 }
 
 /* =========================================================
