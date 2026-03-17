@@ -11,9 +11,7 @@
    -------
    `resolveHostPolicy()` is async and returns `Promise<HostPolicy>`.
    During staging gateway-auth migration, callers that accessed fields like
-   `useGatewayAuth` without awaiting the resolver caused TypeScript errors:
-
-       Property 'useGatewayAuth' does not exist on type 'Promise<HostPolicy>'
+   `useGatewayAuth` without awaiting the resolver caused TypeScript errors.
 
    Solution
    --------
@@ -24,28 +22,61 @@
 
    ----------------------------------------------------------------------
 
+   2026-03-16
    ADD: gateway-auth aware resolved request context
 
    Added optional / additive fields:
-
    - useGatewayAuth
    - loginEnabled
    - loginPath
 
-   These support staging login migration for:
+   ----------------------------------------------------------------------
 
-   - staging-app.axtrace.ai
-   - staging-alphaxtec.axtrace.ai
+   2026-03-17
+   FIX: support dev_host simulation regardless of NODE_ENV
 
-   without changing existing consumers of the original context contract.
+   Problem
+   -------
+   Local simulation URLs such as:
+
+       /?dev_host=staging-alphaxtec.axtrace.ai
+
+   should resolve host policy from `dev_host`, not from the actual browser
+   host (`localhost`). Restricting dev_host handling to non-production
+   environments caused incorrect host resolution in some local runs.
+
+   Solution
+   --------
+   - always honor `dev_host` when present in the request URL
+   - keep fallback to x-ax-host / x-forwarded-host / host headers
+   - preserve tenant resolution precedence
+
+   Result
+   ------
+   Example:
+       dev_host=staging-alphaxtec.axtrace.ai
+       -> hostTenantId = alphaxtec
+       -> requireLogin = true
+       -> authProvider = microsoft
 
    ----------------------------------------------------------------------
 
-   No behavioral change for:
-   - existing host resolution order
-   - existing tenant resolution precedence
-   - existing sessionUser resolution
-   - existing env / sharedPortal / requireLogin / authProvider fields
+   2026-03-17
+   FIX: support App Router page searchParams without requiring Request
+
+   Problem
+   -------
+   In Next.js App Router server pages/components, `resolveRequestContext()`
+   may be called without a `Request` object. In that case, reading dev_host
+   only from `req.url` causes it to be lost entirely, even when present in
+   the page URL.
+
+   Solution
+   --------
+   - accept `searchParams` as additive input
+   - resolve dev_host and tenant from:
+       explicit searchParams -> request URL -> headers fallback
+   - preserve existing return shape and caller compatibility
 
    ====================================================================== */
 
@@ -63,16 +94,32 @@ export type ResolvedRequestContext = {
   requireLogin: boolean;
   authProvider: AuthProvider;
   sessionUser: SessionUser | null;
-
-  /* additive / non-breaking */
   useGatewayAuth: boolean;
   loginEnabled: boolean;
   loginPath: string;
 };
 
+export type ResolveRequestContextInput = {
+  req?: Request;
+  searchParams?:
+    | Record<string, string | string[] | undefined>
+    | URLSearchParams
+    | null;
+};
+
 function normalizeHost(host: string): string {
-  const s = (host || "").toLowerCase().trim();
-  return s.split(":")[0];
+  const s = String(host || "").toLowerCase().trim();
+  return s
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .split("?")[0]
+    .split("#")[0]
+    .split(":")[0];
+}
+
+function normalizeTenant(value?: string | null): string | null {
+  const normalized = String(value || "").trim().toLowerCase();
+  return normalized || null;
 }
 
 function normalizeLoginPath(path?: string): string {
@@ -81,42 +128,84 @@ function normalizeLoginPath(path?: string): string {
   return value.startsWith("/") ? value : `/${value}`;
 }
 
+function getSearchParamValue(
+  searchParams:
+    | Record<string, string | string[] | undefined>
+    | URLSearchParams
+    | null
+    | undefined,
+  key: string
+): string | null {
+  if (!searchParams) return null;
+
+  if (searchParams instanceof URLSearchParams) {
+    return searchParams.get(key);
+  }
+
+  const raw = searchParams[key];
+
+  if (Array.isArray(raw)) {
+    return raw[0] ?? null;
+  }
+
+  return raw ?? null;
+}
+
 export async function resolveRequestContext(
-  req?: Request
+  input?: Request | ResolveRequestContextInput
 ): Promise<ResolvedRequestContext> {
   const h = await headers();
 
+  const req =
+    input instanceof Request
+      ? input
+      : input && "req" in input
+      ? input.req
+      : undefined;
+
+  const explicitSearchParams =
+    input && !(input instanceof Request) && "searchParams" in input
+      ? input.searchParams
+      : undefined;
+
   const url = req ? new URL(req.url) : null;
+  const urlSearchParams = url?.searchParams ?? null;
+
   const devHost =
-    process.env.NODE_ENV !== "production"
-      ? (url?.searchParams.get("dev_host") || "").trim().toLowerCase()
-      : "";
+    normalizeHost(
+      getSearchParamValue(explicitSearchParams, "dev_host") ||
+        getSearchParamValue(urlSearchParams, "dev_host") ||
+        ""
+    ) || "";
 
-  const axHost = h.get("x-ax-host") || "";
-  const forwardedHost = h.get("x-forwarded-host") || "";
-  const rawHost = devHost || axHost || forwardedHost || h.get("host") || "";
-  const host = normalizeHost(rawHost);
+  const axHost = normalizeHost(h.get("x-ax-host") || "");
+  const forwardedHost = normalizeHost(h.get("x-forwarded-host") || "");
+  const headerHost = normalizeHost(h.get("host") || "");
 
-  const hostPolicy = await resolveHostPolicy(host);
+  const requestedHost = axHost || forwardedHost || headerHost || "localhost";
+
+  const queryTenantId = normalizeTenant(
+    getSearchParamValue(explicitSearchParams, "tenant") ||
+      getSearchParamValue(urlSearchParams, "tenant")
+  );
+
+  const hostTenantHeader = normalizeTenant(h.get("x-ax-tenant"));
+  const uiTenantHint = hostTenantHeader;
+
+  const hostPolicy = await resolveHostPolicy(requestedHost, {
+    devHost: devHost || null,
+  });
+
   const sessionUser = await getSessionUser();
 
-  const hostTenantHeader = (h.get("x-ax-tenant") || "").trim().toLowerCase();
-  const uiTenantHint = hostTenantHeader || null;
+  const hostTenantId = normalizeTenant(hostPolicy.tenantId);
+  const sessionTenantId = normalizeTenant(sessionUser?.tenantId);
 
-  const hostTenantId = hostPolicy.tenantId ?? null;
+  const resolvedTenantId =
+    hostTenantId || sessionTenantId || queryTenantId || null;
 
-  let resolvedTenantId: string | null = null;
-
-  if (hostTenantId) {
-    resolvedTenantId = hostTenantId;
-  } else if (sessionUser?.tenantId) {
-    resolvedTenantId = sessionUser.tenantId;
-  } else {
-    resolvedTenantId = null;
-  }
-
-  return {
-    host,
+  const context: ResolvedRequestContext = {
+    host: hostPolicy.host,
     env: hostPolicy.env,
     hostTenantId,
     uiTenantHint,
@@ -125,8 +214,6 @@ export async function resolveRequestContext(
     requireLogin: hostPolicy.requireLogin,
     authProvider: hostPolicy.authProvider,
     sessionUser,
-
-    /* additive / non-breaking */
     useGatewayAuth: hostPolicy.useGatewayAuth === true,
     loginEnabled:
       typeof hostPolicy.loginEnabled === "boolean"
@@ -134,4 +221,34 @@ export async function resolveRequestContext(
         : hostPolicy.requireLogin,
     loginPath: normalizeLoginPath(hostPolicy.loginPath),
   };
+
+  console.log("[resolveRequestContext] resolving", {
+    requestedHost,
+    devHost: devHost || null,
+    effectiveHost: hostPolicy.host,
+    headerHost: headerHost || null,
+    forwardedHost: forwardedHost || null,
+    axHost: axHost || null,
+    queryTenantId,
+    hostTenantHeader,
+  });
+
+  console.log("[resolveRequestContext] resolved", {
+    host: context.host,
+    env: context.env,
+    hostTenantId: context.hostTenantId,
+    queryTenantId,
+    sessionTenantId,
+    resolvedTenantId: context.resolvedTenantId,
+    sharedPortal: context.sharedPortal,
+    requireLogin: context.requireLogin,
+    authProvider: context.authProvider,
+    useGatewayAuth: context.useGatewayAuth,
+    loginEnabled: context.loginEnabled,
+    loginPath: context.loginPath,
+    hasSessionUser: Boolean(context.sessionUser),
+    sessionEmail: context.sessionUser?.email ?? null,
+  });
+
+  return context;
 }

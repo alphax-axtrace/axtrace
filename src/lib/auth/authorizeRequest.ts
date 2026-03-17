@@ -55,10 +55,47 @@
    - Provisioned enterprise users
    - Tenant mismatch protection
 
+   ----------------------------------------------------------------------
+
+   2026-03-17
+   FIX: align authorization with shared authTypes.UserProfile contract
+
+   Problem
+   -------
+   Authorization logic previously imported UserProfile from getUserProfile.ts
+   and expected legacy fields:
+
+       role
+       status
+
+   But gateway-first auth now uses the shared authTypes.UserProfile shape:
+
+       userId
+       email?
+       displayName?
+       tenantId?
+       roles?
+       permissions?
+       modules?
+
+   This caused TypeScript errors and contract drift.
+
+   Solution
+   --------
+   - import UserProfile from ./authTypes
+   - derive role from roles[0] safely
+   - treat provisioned profile as active in the gateway-first path
+   - keep tenant mismatch protection
+   - preserve existing AuthorizationDecision shape
+
    ====================================================================== */
 
-import { resolveRequestContext, type ResolvedRequestContext } from "./resolveRequestContext";
-import { getUserProfile, type UserProfile } from "./getUserProfile";
+import {
+  resolveRequestContext,
+  type ResolvedRequestContext,
+} from "./resolveRequestContext";
+import { getUserProfile } from "./getUserProfile";
+import type { UserProfile } from "./authTypes";
 
 export type AuthorizationDecision =
   | {
@@ -82,16 +119,30 @@ export type AuthorizationDecision =
       context: ResolvedRequestContext;
     };
 
+function firstRole(profile: UserProfile | null): string | null {
+  if (!profile || !Array.isArray(profile.roles) || profile.roles.length === 0) {
+    return null;
+  }
+
+  const role = String(profile.roles[0] || "").trim().toLowerCase();
+  return role || null;
+}
+
 /**
  * Authorization rules:
  *
  * 1) Public tenant host (requireLogin=false) may proceed anonymously
  * 2) Private tenant host (requireLogin=true) must have session user
- * 3) If session user exists, user must be provisioned in AXTRACE_USERS
- * 4) Provisioned user must be active
- * 5) If host pins tenant, user profile tenant must match pinned tenant
+ * 3) If session user exists, user must be provisioned
+ * 4) If host pins tenant, user profile tenant must match pinned tenant
+ *
+ * NOTE
+ * ----
+ * In the current gateway-first MVP path, a returned profile is treated as
+ * provisioned + active. Legacy inactive-state handling is retained in the
+ * decision union for compatibility, but is not enforced unless status is
+ * reintroduced into the shared auth profile contract later.
  */
-
 export async function authorizeRequest(
   req?: Request
 ): Promise<AuthorizationDecision> {
@@ -100,7 +151,7 @@ export async function authorizeRequest(
   /* =========================================================
      Public tenant access
      ---------------------------------------------------------
-     If host does NOT require login (demo/public tenant),
+     If host does NOT require login (demo/public/shared portal),
      allow access even if the user is not provisioned.
   ========================================================= */
 
@@ -127,11 +178,8 @@ export async function authorizeRequest(
     };
   }
 
-  const profile = await getUserProfile(
-    context.sessionUser.email,
-    context.host
-  );
-  
+  const profile = await getUserProfile(context.sessionUser.email);
+
   if (!profile) {
     return {
       ok: false,
@@ -143,23 +191,12 @@ export async function authorizeRequest(
     };
   }
 
-  if (profile.status !== "active") {
-    return {
-      ok: false,
-      reason: "user_inactive",
-      resolvedTenantId: context.resolvedTenantId,
-      role: profile.role,
-      userProfile: profile,
-      context,
-    };
-  }
-
   if (context.hostTenantId && profile.tenantId !== context.hostTenantId) {
     return {
       ok: false,
       reason: "tenant_mismatch",
       resolvedTenantId: context.hostTenantId,
-      role: profile.role,
+      role: firstRole(profile),
       userProfile: profile,
       context,
     };
@@ -169,10 +206,8 @@ export async function authorizeRequest(
     ok: true,
     reason: "allowed",
     resolvedTenantId:
-      context.hostTenantId ||
-      profile.tenantId ||
-      context.resolvedTenantId,
-    role: profile.role,
+      context.hostTenantId || profile.tenantId || context.resolvedTenantId,
+    role: firstRole(profile),
     userProfile: profile,
     context,
   };

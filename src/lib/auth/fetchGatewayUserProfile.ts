@@ -5,83 +5,88 @@
    ----------------------------------------------------------------------
 
    2026-03-17
-   REFACTOR: derive gateway user profile from bootstrap response
+   FIX: support email + host passthrough to gateway bootstrap
 
    Problem
    -------
-   Staging auth gateway currently exposes bootstrap and returns `userProfile`
-   via the bootstrap response. The local helper must normalize that payload
-   into the shared authTypes.UserProfile contract.
+   Gateway bootstrap now requires:
+     - email
+     - host
+
+   But this function only accepted:
+
+     fetchGatewayUserProfile(accessToken)
+
+   causing:
+     Expected 1 arguments, but got 2
 
    Solution
    --------
-   - reuse fetchGatewayBootstrap()
-   - safely normalize nullable fields
-   - align returned object to authTypes.UserProfile
-   - avoid unsupported fields such as role/status on the returned object
+   - extend function signature to accept options
+   - pass email + host into fetchGatewayBootstrap()
 
-   ----------------------------------------------------------------------
-
-   2026-03-17
-   FIX: align returned shape to authTypes.UserProfile
-
-   authTypes.UserProfile requires:
-   - userId
-   and optionally supports:
-   - email
-   - displayName
-   - tenantId
-   - roles
-   - permissions
-   - modules
+   Result
+   ------
+   Gateway now receives:
+     email + host → can query AXTRACE_USERS_TABLE correctly
 
    ====================================================================== */
 
 import { fetchGatewayBootstrap } from "./fetchGatewayBootstrap";
 import type { GatewayBootstrapResponse, UserProfile } from "./authTypes";
 
+export type FetchGatewayUserProfileOptions = {
+  email?: string | null;
+  host?: string | null;
+};
+
 function normalizeString(value: unknown): string {
   return String(value || "").trim();
 }
 
 export async function fetchGatewayUserProfile(
-  accessToken: string
+  accessToken: string,
+  options?: FetchGatewayUserProfileOptions
 ): Promise<UserProfile | null> {
   try {
-    const data = (await fetchGatewayBootstrap(
-      accessToken
-    )) as GatewayBootstrapResponse;
+    const data = (await fetchGatewayBootstrap(accessToken, {
+      email: options?.email ?? null,
+      host: options?.host ?? null,
+    })) as GatewayBootstrapResponse;
 
     const profile = data.userProfile;
+
     if (!profile) {
       console.warn("[fetchGatewayUserProfile] missing userProfile in response");
       return null;
     }
 
     const email = normalizeString(profile.email).toLowerCase() || null;
+
     const userId =
       normalizeString(profile.userId) ||
       normalizeString(profile.email).toLowerCase();
 
     const displayName = normalizeString(profile.displayName) || null;
+
     const tenantId = normalizeString(profile.tenantId).toLowerCase() || null;
 
     const roles = Array.isArray(profile.roles)
       ? profile.roles
           .map((value) => normalizeString(value).toLowerCase())
-          .filter((value) => Boolean(value))
+          .filter(Boolean)
       : [];
 
     const permissions = Array.isArray(profile.permissions)
       ? profile.permissions
           .map((value) => normalizeString(value))
-          .filter((value) => Boolean(value))
+          .filter(Boolean)
       : [];
 
     const modules = Array.isArray(profile.modules)
       ? profile.modules
           .map((value) => normalizeString(value))
-          .filter((value) => Boolean(value))
+          .filter(Boolean)
       : [];
 
     if (!userId) {
@@ -102,7 +107,7 @@ export async function fetchGatewayUserProfile(
       modules,
     };
   } catch (error: unknown) {
-    console.error("[fetchGatewayUserProfile] bootstrap fetch failed", {
+    console.log("[fetchGatewayUserProfile] bootstrap fetch failed", {
       error: error instanceof Error ? error.message : String(error),
     });
     return null;

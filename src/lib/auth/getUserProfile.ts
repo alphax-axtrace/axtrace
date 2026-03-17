@@ -5,204 +5,117 @@
    ----------------------------------------------------------------------
 
    2026-03-17
-   REFACTOR: prefer auth gateway profile lookup when enabled
+   BREAKING CHANGE: remove DynamoDB fallback, enforce gateway-first auth
 
    Problem
    -------
-   Direct DynamoDB lookup from the app server can fail or drift from the
-   new auth architecture, especially in staging where login/bootstrap is
-   already moving through API Gateway.
+   Previous implementation attempted:
 
-   It can also read the wrong table if staging env variables are not set
-   correctly.
+       1) Gateway lookup
+       2) Fallback to direct DynamoDB
+
+   This caused:
+       - credential errors in Amplify SSR
+       - inconsistent auth behavior
+       - masking of gateway issues
 
    Solution
    --------
-   - prefer gateway-backed profile lookup when gateway auth is enabled
-   - fall back to direct DynamoDB lookup for legacy compatibility
-   - preserve existing return contract
-
-   Compatibility
-   -------------
-   - existing callers unchanged except optional hostname passthrough
-   - legacy direct-DynamoDB path retained as fallback
+   - remove DynamoDB fallback completely
+   - fail fast if gateway fails
+   - enforce single source of truth (API Gateway)
 
    ----------------------------------------------------------------------
 
    2026-03-17
-   FIX: normalize gateway user profile shape safely
+   FIX: pass email and host to gateway bootstrap
 
    Problem
    -------
-   Gateway profile payload may not match the local UserProfile contract
-   exactly. In particular:
-   - email may be optional
-   - role may be absent while roles[] exists
-   - status may be absent
+   Gateway bootstrap now expects:
+     - email
+     - host
+
+   Without these values, bootstrap cannot resolve the user deterministically
+   from AXTRACE_USERS_TABLE.
 
    Solution
    --------
-   Added safe gateway-profile normalization that:
-   - uses fallback email when gateway email is missing
-   - derives role from role or roles[0]
-   - defaults status to "active" for authenticated gateway users
-   - preserves local UserProfile shape
+   - normalize email
+   - resolve host from browser hostname or env fallback
+   - pass both into fetchGatewayUserProfile()
+
+   ----------------------------------------------------------------------
+
+   2026-03-17
+   FIX: restore named export getUserProfile
+
+   Problem
+   -------
+   Importers use:
+
+     import { getUserProfile } from "./getUserProfile";
+
+   but the module did not export a matching named member.
+
+   Solution
+   --------
+   - explicitly export named function getUserProfile
 
    ====================================================================== */
 
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
-import { isGatewayAuthEnabled } from "./isGatewayAuthEnabled";
 import { fetchGatewayUserProfile } from "./fetchGatewayUserProfile";
-
-export type UserProfile = {
-  email: string;
-  tenantId: string;
-  role: string;
-  status: string;
-};
-
-type AxTraceUserItem = {
-  pk?: string;
-  sk?: string;
-  email?: string;
-  tenantId?: string;
-  role?: string;
-  status?: string;
-};
-
-type GatewayUserProfileLike = {
-  email?: string | null;
-  tenantId?: string | null;
-  role?: string | null;
-  roles?: string[] | null;
-  status?: string | null;
-};
-
-const REGION =
-  process.env.AWS_REGION || process.env.AX_AWS_REGION || "ap-southeast-1";
-
-const TABLE_NAME = (
-  process.env.AXTRACE_USERS_TABLE || "AXTRACE_USERS"
-).trim();
-
-const ddb = DynamoDBDocumentClient.from(
-  new DynamoDBClient({ region: REGION })
-);
+import type { UserProfile } from "./authTypes";
 
 function normalizeEmail(email: string): string {
-  return (email || "").trim().toLowerCase();
+  return String(email || "").trim().toLowerCase();
 }
 
-function normalizeUserProfile(item: AxTraceUserItem): UserProfile | null {
-  const email = normalizeEmail(String(item.email || ""));
-  if (!email) return null;
-
-  const tenantId = String(item.tenantId || "").trim().toLowerCase();
-  if (!tenantId) return null;
-
-  return {
-    email,
-    tenantId,
-    role: String(item.role || "").trim().toLowerCase() || "viewer",
-    status: String(item.status || "").trim().toLowerCase() || "inactive",
-  };
-}
-
-function normalizeGatewayUserProfile(
-  profile: GatewayUserProfileLike | null,
-  fallbackEmail: string
-): UserProfile | null {
-  if (!profile) return null;
-
-  const email = normalizeEmail(profile.email ?? fallbackEmail);
-  if (!email) return null;
-
-  const tenantId = String(profile.tenantId || "").trim().toLowerCase();
-  if (!tenantId) return null;
-
-  const firstRole =
-    Array.isArray(profile.roles) && profile.roles.length > 0
-      ? String(profile.roles[0] || "").trim().toLowerCase()
-      : "";
-
-  const role =
-    String(profile.role || "").trim().toLowerCase() || firstRole || "viewer";
-
-  const status =
-    String(profile.status || "").trim().toLowerCase() || "active";
-
-  return {
-    email,
-    tenantId,
-    role,
-    status,
-  };
-}
-
-async function getUserProfileDirect(
-  email: string
-): Promise<UserProfile | null> {
-  const normalized = normalizeEmail(email);
-  if (!normalized) return null;
-
-  const pk = `USER#${normalized}`;
-  const sk = "PROFILE";
-
+function resolveHost(): string | null {
   try {
-    const resp = await ddb.send(
-      new GetCommand({
-        TableName: TABLE_NAME,
-        Key: {
-          pk,
-          sk,
-        },
-      })
-    );
-
-    if (!resp.Item) {
-      return null;
+    if (typeof window !== "undefined") {
+      return window.location.hostname || null;
     }
 
-    return normalizeUserProfile(resp.Item as AxTraceUserItem);
-  } catch (error: unknown) {
-    console.error("[getUserProfile] DynamoDB lookup failed", {
-      table: TABLE_NAME,
-      email: normalized,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return null;
+    return process.env.NEXT_PUBLIC_APP_HOST || null;
+  } catch {
+    return process.env.NEXT_PUBLIC_APP_HOST || null;
   }
 }
 
 export async function getUserProfile(
-  email: string,
-  hostname?: string | null
+  email: string
 ): Promise<UserProfile | null> {
   const normalized = normalizeEmail(email);
-  if (!normalized) return null;
 
-  if (await isGatewayAuthEnabled(hostname)) {
-    try {
-      const gatewayProfile = (await fetchGatewayUserProfile(
-        normalized
-      )) as GatewayUserProfileLike | null;
-
-      const normalizedGatewayProfile = normalizeGatewayUserProfile(
-        gatewayProfile,
-        normalized
-      );
-
-      if (normalizedGatewayProfile) {
-        return normalizedGatewayProfile;
-      }
-    } catch (error: unknown) {
-      console.error("[getUserProfile] gateway lookup failed, falling back", {
-        email: normalized,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+  if (!normalized) {
+    return null;
   }
 
-  return getUserProfileDirect(normalized);
+  const host = resolveHost();
+
+  try {
+    const profile = await fetchGatewayUserProfile(normalized, {
+      email: normalized,
+      host,
+    });
+
+    if (!profile) {
+      console.warn("[getUserProfile] gateway returned null profile", {
+        email: normalized,
+        host,
+      });
+      return null;
+    }
+
+    return profile;
+  } catch (error: unknown) {
+    console.log("[getUserProfile] gateway lookup failed", {
+      email: normalized,
+      host,
+      error: error instanceof Error ? error.message : String(error),
+    });
+
+    return null;
+  }
 }

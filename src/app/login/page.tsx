@@ -1,8 +1,16 @@
 import { resolveRequestContext } from "@/lib/auth/resolveRequestContext";
 import LoginPageClient from "./LoginPageClient";
 
-export default async function Page() {
-  const context = await resolveRequestContext();
+type PageProps = {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export default async function Page({ searchParams }: PageProps) {
+  const resolvedSearchParams = (await searchParams) || {};
+
+  const context = await resolveRequestContext({
+    searchParams: resolvedSearchParams,
+  });
 
   return (
     <LoginPageClient
