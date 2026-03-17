@@ -134,18 +134,22 @@
    - ✅ UPDATE: pass audit items into SchedulerInspectorPanel
 
    2026-03-17
-   - ✅ ADD: explicit workflow-driven scheduling state in workspace
-       • Adds generate / fix / publish / confirm flow for clearer operator guidance
-   - ✅ ADD: automatic workflow transitions from rerun, auto assign, manual edits, publish, and notifications
-   - ✅ ADD: unsaved change tracking after schedule edits
-   - ✅ ADD: workflow badge in workspace header
-   - ✅ UPDATE: notification action is gated by publish step
-   - ✅ KEEP: backward compatibility preserved with no API contract changes
-   - ✅ UPDATE: send notifications now surfaces skipped workers in workspace feedback
-       • Shows toast when workers cannot be notified due to missing mobile mapping
-       • Adds audit trail entry for skipped notification cases
-   - ✅ FIX: pass tenantId in send notifications request
-       • Keeps tenant context consistent with publish flow
+   - ✅ ADD: pre-publish validation step before schedule publish (MVP safety layer)
+       • runs runPrePublishCheck() only when Publish is clicked
+       • detects unassigned slots, over-assigned workers, and missing mobile numbers
+       • shows warning toast and audit entry before publish
+       • keeps publish non-blocking for MVP (user can proceed)
+   - ✅ UPDATE: send notifications now includes tenantId for tenant-aware delivery
+       • ensures correct tenant context for notification API
+       • aligns confirm step with publish flow
+   - ✅ UPDATE: improve notification feedback in workspace
+       • surfaces skipped workers (missing mobile mapping) via toast
+       • adds audit trail entries for skipped notification cases
+   - ✅ KEEP: existing publish, auto assign, and board interactions unchanged
+   - ✅ ADD: feature-flagged pre-publish blocking mode
+       • blocks publish when critical issues exist (e.g. unassigned slots)
+       • controlled by NEXT_PUBLIC_ENABLE_PRE_PUBLISH_BLOCK
+       • keeps default behavior non-blocking for MVP safety
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -182,7 +186,7 @@ import SchedulerOpenShiftsContent, {
   type OpenShiftGroup,
   type AggregatedOpenShiftCard,
 } from "./ui/SchedulerOpenShiftsContent";
-
+import { runPrePublishCheck } from "@/lib/scheduler/prePublishCheck";
 
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
@@ -836,6 +840,9 @@ function SchedulerWorkspaceViewContent(props: {
 
   const toast = useSchedulerToast();
 
+  const ENABLE_PRE_PUBLISH_BLOCK =
+    process.env.NEXT_PUBLIC_ENABLE_PRE_PUBLISH_BLOCK === "true";
+
   const [tab, setTab] = useState<Tab>("gaps");
   const [state, setState] = useState<SchedulerState>(() =>
     buildInitialWorkspaceState(outputJson)
@@ -1228,6 +1235,38 @@ function SchedulerWorkspaceViewContent(props: {
       setPublishError("");
       setPublishMessage("");
 
+      const issues = runPrePublishCheck({
+        slots: state.slots,
+        workers: state.workers,
+      });
+
+      const blockingIssues = issues.filter((issue) => issue.severity === "blocking");
+
+      if (issues.length > 0) {
+        toast.info({
+          title: "Pre-publish check",
+          description: issues.map((i) => i.message).join(" • "),
+        });
+
+        appendAuditItem({
+          title: "Pre-publish Check",
+          detail: issues.map((i) => i.message).join(" • "),
+        });
+      }
+
+      if (ENABLE_PRE_PUBLISH_BLOCK && blockingIssues.length > 0) {
+        toast.error({
+          title: "Cannot publish schedule",
+          description: blockingIssues.map((i) => i.message).join(" • "),
+        });
+
+        appendAuditItem({
+          title: "Publish Blocked",
+          detail: blockingIssues.map((i) => i.message).join(" • "),
+        });
+
+        return;
+      }
       if (!tenantId) {
         throw new Error("Tenant ID is required for publish.");
       }
@@ -1281,20 +1320,17 @@ function SchedulerWorkspaceViewContent(props: {
       setWorkflowDirty(false);
 
       setPublishMessage(
-        `Published successfully • Week: ${json.weekLabel || weekLabel
-        } • Assigned: ${assigned}/${total} • Unassigned: ${unassignedSlots}`
+        `Published successfully • Week: ${json.weekLabel || weekLabel} • Assigned: ${assigned}/${total} • Unassigned: ${unassignedSlots}`
       );
 
       toast.success({
-        title: `Published successfully • Week: ${json.weekLabel || weekLabel
-          } • Assigned: ${assigned}/${total} • Unassigned: ${unassignedSlots}`,
+        title: `Published successfully • Week: ${json.weekLabel || weekLabel} • Assigned: ${assigned}/${total} • Unassigned: ${unassignedSlots}`,
       });
 
       appendAuditItem({
         title: "Publish Schedule",
         detail: `Week: ${json.weekLabel || weekLabel} • Assigned: ${assigned}/${total} • Unassigned: ${unassignedSlots}`,
       });
-
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "Failed to publish schedule.";
