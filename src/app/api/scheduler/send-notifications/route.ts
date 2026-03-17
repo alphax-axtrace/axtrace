@@ -1,4 +1,45 @@
-// src/app/api/scheduler/send-notifications/route.ts
+/* ======================================================================
+   src/app/api/scheduler/send-notifications/route.ts
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Scheduler notification dispatch endpoint (Confirm step).
+
+   This route is responsible for:
+   - validating request (appKey + payload shape)
+   - resolving tenant context (request → auth fallback)
+   - delegating notification sending to scheduler notification service
+   - returning aggregated notification delivery result
+
+   This endpoint represents the final step of scheduling workflow:
+   Generate → Fix → Publish → Confirm
+
+   NOTE
+   ----------------------------------------------------------------------
+   - This endpoint does NOT guarantee actual delivery
+   - Delivery depends on:
+       • worker mobile mapping availability
+       • notification channel (mock / twilio)
+   - Missing mobile mapping will result in "skipped" items (MVP-safe behavior)
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-17
+   - ✅ ADD: support tenantId in request payload
+       • Enables tenant-scoped worker mobile lookup
+       • Prevents notification skips caused by missing tenant context
+   - ✅ ADD: effectiveTenantId resolution
+       • Priority: request tenantId → auth resolvedTenantId
+       • Ensures consistent tenant context across environments (dev / shared portal)
+   - ✅ UPDATE: pass tenantId into sendSchedulerNotifications
+       • Allows downstream notification service to resolve worker contact data correctly
+   - ✅ UPDATE: enhanced request logging for debugging delivery issues
+       • Logs requestTenantId, resolvedTenantId, effectiveTenantId
+   - ✅ KEEP: backward compatibility
+       • tenantId is optional (fallback to auth context)
+       • no breaking change to existing API contract
+
+   ====================================================================== */
 
 import { NextResponse } from "next/server";
 import { authorizeRequest } from "@/lib/auth/authorizeRequest";
@@ -10,6 +51,7 @@ import {
 
 type SendNotificationsReq = {
   appKey?: string;
+  tenantId?: string;
   weekLabel?: string;
   notificationCandidates?: SchedulerNotificationCandidate[];
 };
@@ -67,12 +109,19 @@ export async function POST(req: Request) {
       );
     }
 
+    const requestTenantId = (body.tenantId || "").trim().toLowerCase();
+    const effectiveTenantId =
+      requestTenantId || (auth.resolvedTenantId || "").trim().toLowerCase() || null;
+
     const result = await sendSchedulerNotifications({
+      tenantId: effectiveTenantId,
       notificationCandidates: body.notificationCandidates,
     });
 
     console.log("[/api/scheduler/send-notifications] SEND_REQUEST", {
-      tenantId: auth.resolvedTenantId,
+      requestTenantId,
+      resolvedTenantId: auth.resolvedTenantId,
+      effectiveTenantId,
       weekLabel: body.weekLabel || "",
       total: result.total,
       queued: result.queued,
@@ -84,7 +133,7 @@ export async function POST(req: Request) {
       {
         ok: true,
         sent: true,
-        tenantId: auth.resolvedTenantId,
+        tenantId: effectiveTenantId,
         weekLabel: body.weekLabel || "",
         result,
       } satisfies SendNotificationsResponse,
