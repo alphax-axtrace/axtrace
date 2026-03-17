@@ -128,7 +128,7 @@
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, Plus, ArrowLeftRight, RefreshCw, Pencil, Trash2, Check, X } from "lucide-react";
+import { Search, Plus, ArrowLeftRight, RefreshCw, Pencil, Trash2, Check, X, ArrowLeft } from "lucide-react";
 import SchedulerWorkspaceView from "./SchedulerWorkspaceView";
 import SchedulerDateRangePicker from "./ui/SchedulerDateRangePicker";
 import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
@@ -1165,10 +1165,12 @@ export default function SchedulerAdminPage() {
           </div>
 
           <button
-            className="rounded-lg px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800"
+            type="button"
+            className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/30"
             onClick={() => setView("admin")}
           >
-            ← Back to Admin
+            <ArrowLeft className="h-4 w-4 shrink-0" />
+            <span className="whitespace-nowrap">Back to Admin</span>
           </button>
         </div>
 
@@ -1187,7 +1189,7 @@ export default function SchedulerAdminPage() {
 
   return (
     <div className="h-full flex flex-col">
-      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-sm font-semibold">Scheduler Admin</div>
           <div className="text-xs text-slate-500 mt-1">
@@ -1200,14 +1202,16 @@ export default function SchedulerAdminPage() {
             type="button"
             onClick={onToggleResults}
             disabled={resultsLoading}
-            className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/30"
+            className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-xs sm:text-sm font-semibold border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/30"
           >
-            <ArrowLeftRight className="h-4 w-4" />
-            {resultsLoading
-              ? "Loading..."
-              : rightPanelMode === "results"
-                ? "View Master Data"
-                : "View Schedules Table"}
+            <ArrowLeftRight className="h-4 w-4 shrink-0" />
+            <span className="whitespace-nowrap">
+              {resultsLoading
+                ? "Loading..."
+                : rightPanelMode === "results"
+                  ? "View Master Data"
+                  : "View Schedules Table"}
+            </span>
           </button>
         </div>
 

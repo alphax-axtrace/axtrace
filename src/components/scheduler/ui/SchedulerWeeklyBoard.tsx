@@ -111,6 +111,10 @@ import { Search, ChevronRight, ChevronDown } from "lucide-react";
 import type { DayOfWeek, JobSlot, SchedulerPolicy, SchedulerState } from "../types";
 import { dowLabel } from "../engine/utils";
 import WorkerPicker from "./WorkerPicker";
+import SchedulerOpenShiftsContent, {
+  type AggregatedOpenShiftCard,
+  type OpenShiftGroup,
+} from "./SchedulerOpenShiftsContent";
 
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -127,14 +131,14 @@ type DragCardData = {
   dayKey: string;
 };
 
+type OpenShiftDropData = {
+  type: "open-shifts-dropzone";
+};
+
 type DropCellData = {
   type: "board-cell";
   targetWorkerId: string;
   targetDayKey: string;
-};
-
-type OpenShiftDropData = {
-  type: "open-shifts-dropzone";
 };
 
 type BoardDragData = DragCardData | DragUnassignedCardData;
@@ -146,25 +150,6 @@ type BoardDay = {
   raw: DayOfWeek;
   sortValue: number;
   dateLabel: string;
-};
-
-type AggregatedOpenShiftCard = {
-  aggregateKey: string;
-  dayKey: string;
-  dayLabel: string;
-  outletLabel: string;
-  shiftLabel: string;
-  timeLabel: string;
-  requiredCount: number;
-  assignedCount: number;
-  openCount: number;
-  representativeOpenSlot: JobSlot;
-};
-
-type OpenShiftGroup = {
-  dayKey: string;
-  dayLabel: string;
-  items: AggregatedOpenShiftCard[];
 };
 
 const MAX_HOURS_PER_DAY = 8;
@@ -834,7 +819,7 @@ function SchedulerSearchBar(props: {
         <button
           type="button"
           onClick={onReset}
-          className="shrink-0 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-medium text-red-500 hover:bg-red-100"
+          className="shrink-0 rounded-md border border-red-200 dark:border-red-900/40 bg-red-50 dark:bg-red-950/20 px-2 py-1 text-[11px] font-medium text-red-600 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/30"
         >
           Reset
         </button>
@@ -857,8 +842,8 @@ function InlineAddSlotButton(props: {
       className={[
         "w-full rounded-lg border transition-colors",
         disabled
-          ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed"
-          : "border-dashed border-amber-300 bg-amber-50/90 text-amber-700 hover:bg-amber-100",
+          ? "border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-400 dark:text-slate-500 cursor-not-allowed"
+          : "border-dashed border-amber-300 dark:border-amber-900/40 bg-amber-50/90 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/30",
         compact
           ? "px-2.5 py-2 text-xs"
           : "px-2.5 py-2 text-xs min-h-[64px]",
@@ -939,71 +924,6 @@ function DraggableAssignmentCard(props: {
           title="Edit assignment"
         >
           Edit
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function DraggableAggregatedOpenShiftCard(props: {
-  item: AggregatedOpenShiftCard;
-  onAssignClick: (slotId: string, dayKey: string) => void;
-}) {
-  const { item, onAssignClick } = props;
-
-  const representativeSlot = item.representativeOpenSlot;
-  const dayKey = item.dayKey;
-
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: `unassigned:${representativeSlot.id}`,
-    data: {
-      type: "unassigned-slot",
-      slotId: representativeSlot.id,
-      dayKey,
-    } satisfies DragUnassignedCardData,
-  });
-
-  const style = transform
-    ? { transform: `translate3d(${transform.x}px, ${transform.y}px,0)` }
-    : undefined;
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={[
-        "rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs cursor-grab",
-        isDragging ? "opacity-60 shadow-lg" : "",
-      ].join(" ")}
-      {...attributes}
-      {...listeners}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="font-semibold text-amber-900 line-clamp-1">
-            {item.outletLabel}
-          </div>
-
-          <div className="text-[11px] text-amber-700 mt-0.5">
-            {item.dayLabel} • {item.timeLabel} • {formatDurationHours(item.representativeOpenSlot)}
-          </div>
-
-          <div className="mt-2 text-[11px] font-semibold text-amber-800">
-            {item.assignedCount} / {item.requiredCount} assigned
-          </div>
-        </div>
-
-        <button
-          type="button"
-          className="shrink-0 rounded-md border border-amber-300 px-2 py-1 text-[10px] font-medium text-amber-800 bg-white/90"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            onAssignClick(representativeSlot.id, dayKey);
-          }}
-          title="Assign this shift"
-        >
-          Assign
         </button>
       </div>
     </div>
@@ -1107,23 +1027,23 @@ function CellEligibleShiftChooser(props: {
                   <button
                     key={item.aggregateKey}
                     type="button"
-                    className="w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left transition-all hover:bg-amber-100 hover:border-amber-300 hover:shadow-sm"
+                    className="w-full rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-left transition-all hover:bg-amber-100 dark:hover:bg-amber-950/30 hover:border-amber-300 dark:hover:border-amber-800/50 hover:shadow-sm"
                     onClick={() => onAssign(item.representativeOpenSlot.id)}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="font-semibold text-sm text-amber-900">
+                        <div className="font-semibold text-sm text-amber-900 dark:text-amber-200">
                           {item.outletLabel}
                         </div>
-                        <div className="text-[11px] text-amber-700 mt-1">
+                        <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">
                           {dayLabel} • {item.timeLabel} • {formatDurationHours(item.representativeOpenSlot)}
                         </div>
-                        <div className="mt-2.5 text-[11px] font-semibold text-amber-800">
+                        <div className="mt-2.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                           {item.assignedCount} / {item.requiredCount} assigned
                         </div>
                       </div>
 
-                      <div className="shrink-0 rounded-lg border border-amber-300 bg-white/80 px-2 py-1 text-[10px] font-medium text-amber-800">
+                      <div className="shrink-0 rounded-lg border border-amber-300 dark:border-amber-800/50 bg-white/80 dark:bg-slate-950/50 px-2 py-1 text-[10px] font-medium text-amber-800 dark:text-amber-200">
                         Assign
                       </div>
                     </div>
@@ -1331,184 +1251,6 @@ function getTodaySchedulerDayKey(): string {
   const jsDay = new Date().getDay(); // Sun=0, Mon=1, Tue=2, Wed=3, Thu=4, Fri=5, Sat=6
   const schedulerDay = (jsDay + 6) % 7; // Mon=0, Tue=1, Wed=2, Thu=3, Fri=4, Sat=5, Sun=6
   return String(schedulerDay);
-}
-
-function OpenShiftsPanelContent(props: {
-  showOpenShifts: boolean;
-  groups: OpenShiftGroup[];
-  canUnassignDrop: boolean;
-  showUnassignDropHint: boolean;
-  onAssignClick: (slotId: string, dayKey: string) => void;
-}) {
-  const {
-    showOpenShifts,
-    groups,
-    canUnassignDrop,
-    showUnassignDropHint,
-    onAssignClick,
-  } = props;
-
-  const [collapsedDayKeys, setCollapsedDayKeys] = useState<string[]>(() => {
-  const todayKey = getTodaySchedulerDayKey();
-  const allDayKeys = ["0", "1", "2", "3", "4", "5", "6"];
-  return allDayKeys.filter((key) => key !== todayKey);
-});
-
-  function toggleDayCollapsed(dayKey: string) {
-    setCollapsedDayKeys((current) =>
-      current.includes(dayKey)
-        ? current.filter((key) => key !== dayKey)
-        : [...current, dayKey]
-    );
-  }
-
-  const [searchText, setSearchText] = useState("");
-
-  const { setNodeRef, isOver } = useDroppable({
-    id: "open-shifts-dropzone",
-    disabled: !canUnassignDrop,
-    data: {
-      type: "open-shifts-dropzone",
-    } satisfies OpenShiftDropData,
-  });
-
-  const filteredGroups = useMemo(() => {
-    const keyword = searchText.trim().toLowerCase();
-    if (!keyword) return groups;
-
-    return groups
-      .map((group) => {
-        const filteredItems = group.items.filter((item) => {
-          const haystack = [
-            group.dayLabel,
-            item.outletLabel,
-            item.shiftLabel,
-            item.timeLabel,
-            formatDurationHours(item.representativeOpenSlot),
-            `${item.assignedCount} / ${item.requiredCount}`,
-          ]
-            .join(" ")
-            .toLowerCase();
-
-          return haystack.includes(keyword);
-        });
-
-        return {
-          ...group,
-          items: filteredItems,
-        };
-      })
-      .filter((group) => group.items.length > 0);
-  }, [groups, searchText]);
-
-  useEffect(() => {
-    const validDayKeys = new Set(groups.map((group) => group.dayKey));
-
-    setCollapsedDayKeys((current) =>
-      current.filter((dayKey) => validDayKeys.has(dayKey))
-    );
-  }, [groups]);
-
-
-  return (
-    <div ref={setNodeRef} className="space-y-3">
-      {showUnassignDropHint ? (
-        <div
-          className={[
-            "rounded-xl border px-3 py-3 text-xs transition-colors",
-            isOver && canUnassignDrop
-              ? "border-red-300 bg-red-50 text-red-700"
-              : "border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 text-slate-500",
-          ].join(" ")}
-        >
-          {isOver && canUnassignDrop
-            ? "Release to move this assigned shift back into Open Shifts."
-            : "Drag an assigned shift here to unassign it."}
-        </div>
-      ) : null}
-
-      {!showOpenShifts ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
-          Open shifts are hidden by the current status filter.
-        </div>
-      ) : (
-        <>
-          <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3">
-            <div className="text-xs text-amber-700">
-              Drag an open shift onto a worker cell to assign it, or click Assign to open worker selection.
-            </div>
-          </div>
-
-          {/* <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2.5"> */}
-          <SchedulerSearchBar
-            value={searchText}
-            onChange={setSearchText}
-            onReset={() => setSearchText("")}
-            placeholder="Search outlet, shift, time..."
-          />
-          {/* </div> */}
-
-          {groups.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
-              No open shifts for the current filters.
-            </div>
-          ) : filteredGroups.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
-              No open shifts match your search.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {filteredGroups.map((group) => {
-                const isCollapsed = collapsedDayKeys.includes(group.dayKey);
-
-                return (
-                  <section
-                    key={group.dayKey}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/30"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleDayCollapsed(group.dayKey)}
-                      className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/30 transition-colors"                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                          {group.dayLabel}
-                        </div>
-
-                        <div className="text-xs text-slate-400">
-                          {group.items.length} open shifts
-                        </div>
-                      </div>
-
-                      <div className="text-slate-400">
-                        {isCollapsed ? (
-                          <ChevronRight size={14} />
-                        ) : (
-                          <ChevronDown size={14} />
-                        )}
-                      </div>
-                    </button>
-
-                    {!isCollapsed ? (
-                      <div className="border-t border-slate-200 dark:border-slate-800 p-2 flex flex-col gap-2">
-                        {group.items.map((item) => (
-                          <DraggableAggregatedOpenShiftCard
-                            key={item.aggregateKey}
-                            item={item}
-                            onAssignClick={onAssignClick}
-                          />
-                        ))}
-                      </div>
-                    ) : null}
-                  </section>
-                );
-              })}
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
 }
 
 export default function SchedulerWeeklyBoard(props: {
@@ -1832,7 +1574,7 @@ export default function SchedulerWeeklyBoard(props: {
   const canUnassignDrop = activeDragType === "slot-card";
 
   const openShiftsPanelContent = (
-    <OpenShiftsPanelContent
+    <SchedulerOpenShiftsContent
       showOpenShifts={showOpenShifts}
       groups={aggregatedOpenShiftGroups}
       canUnassignDrop={canUnassignDrop}
@@ -1844,6 +1586,9 @@ export default function SchedulerWeeklyBoard(props: {
         }
         setPickerSlotId(slotId);
       }}
+      enableDrag
+      showInstructionBanner
+      emptyMessage="No open shifts for the current filters."
     />
   );
 
@@ -1920,12 +1665,12 @@ export default function SchedulerWeeklyBoard(props: {
       onDragEnd={handleDragEnd}
     >
       <div className="space-y-3 relative">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/20 px-3 py-1.5 flex items-center justify-between gap-3">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/20 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs text-slate-500">
             {visibleWorkers.length} workers • {days.length} days • Page {safeWorkerPage} of {totalWorkerPages}
           </div>
 
-          <div className="flex items-center gap-4 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             {weekRangeLabel && (
               <span className="font-medium text-slate-600 dark:text-slate-300">
                 {weekRangeLabel}
@@ -2088,7 +1833,7 @@ export default function SchedulerWeeklyBoard(props: {
               </div>
             </div>
 
-            <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">
               <div className="flex items-center gap-3 text-xs text-slate-500">
                 <span>
                   Showing{" "}

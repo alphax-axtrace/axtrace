@@ -143,6 +143,10 @@ import {
   PanelRightClose,
   PanelRightOpen,
   ArrowDownCircle,
+  RefreshCw,
+  Sparkles,
+  CheckCircle2,
+  Send,
 } from "lucide-react";
 import type { SchedulerPolicy, SchedulerState, JobSlot } from "./types";
 import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
@@ -155,10 +159,16 @@ import SchedulerInspectorPanel, {
 import SchedulerConfigPanel from "./ui/SchedulerConfigPanel";
 import WorkerPicker from "./ui/WorkerPicker";
 import { assignSchedulerV1 } from "./engine/assignSchedulerV1";
+import { durationHours } from "./engine/utils";
 import {
   SchedulerToastProvider,
   useSchedulerToast,
 } from "./ui/SchedulerToastProvider";
+import SchedulerOpenShiftsContent, {
+  type OpenShiftGroup,
+  type AggregatedOpenShiftCard,
+} from "./ui/SchedulerOpenShiftsContent";
+
 
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
@@ -242,11 +252,17 @@ function getWorkerType(worker: SchedulerState["workers"][number]): string {
 
 function getWorkerZones(worker: SchedulerState["workers"][number]): string[] {
   const record = worker as unknown as Record<string, unknown>;
-  const preferredLocations =
-    getStringArray(record["preferred_locations"]) ||
-    getStringArray(record["zones"]) ||
-    getStringArray(record["zone"]);
-  return preferredLocations;
+
+  const preferredLocations = getStringArray(record["preferred_locations"]);
+  if (preferredLocations.length > 0) return preferredLocations;
+
+  const zones = getStringArray(record["zones"]);
+  if (zones.length > 0) return zones;
+
+  const zone = getStringArray(record["zone"]);
+  if (zone.length > 0) return zone;
+
+  return [];
 }
 
 function getOutletLabel(slot: JobSlot): string {
@@ -314,16 +330,62 @@ function getSlotDayKey(slot: JobSlot): string {
 
 function pickSlotLabel(slot: JobSlot): string {
   const r = slot as unknown as Record<string, unknown>;
-  const dow =
-    getString(r["dow"]) ?? getString(r["day"]) ?? getString(r["weekday"]) ?? "";
-  const shift = getString(r["shift"]) ?? "";
   const outlet = getString(r["outlet_name"]) ?? getString(r["outlet"]) ?? "";
   const start = getString(r["start"]) ?? getString(r["start_time"]) ?? "";
   const end = getString(r["end"]) ?? getString(r["end_time"]) ?? "";
-  const time = start && end ? `${start}–${end}` : start ? start : "";
-  const head = [dow, shift].filter(Boolean).join(" ");
-  const tail = [outlet, time].filter(Boolean).join(" • ");
-  return [head, tail].filter(Boolean).join(" • ") || "Assign Worker";
+
+  const hours = durationHours(
+    start || "00:00",
+    end || start || "00:00"
+  );
+
+  const hoursLabel =
+    hours > 0
+      ? `${Number.isInteger(hours) ? hours : hours.toFixed(1)}hrs`
+      : "";
+
+  const time = start && end ? `${start}-${end}` : start ? start : "";
+
+  return [outlet, time, hoursLabel].filter(Boolean).join(" • ") || "Assign Worker";
+}
+
+function buildMobileSlotHeader(slot: JobSlot): string {
+  const r = slot as unknown as Record<string, unknown>;
+
+  const dow =
+    getString(r["dow"]) ??
+    getString(r["day"]) ??
+    getString(r["weekday"]) ??
+    "";
+
+  const start =
+    getString(r["start"]) ??
+    getString(r["start_time"]) ??
+    "";
+
+  const end =
+    getString(r["end"]) ??
+    getString(r["end_time"]) ??
+    "";
+
+  let hoursLabel = "";
+
+  if (start && end) {
+    const startHour = Number(start.split(":")[0]);
+    const endHour = Number(end.split(":")[0]);
+
+    if (!Number.isNaN(startHour) && !Number.isNaN(endHour)) {
+      const diff = endHour - startHour;
+      if (diff > 0) {
+        hoursLabel = `${diff}h`;
+      }
+    }
+  }
+
+  const timeLabel =
+    start && end ? `${start}–${end}` : start ? start : "";
+
+  return [dow, timeLabel, hoursLabel].filter(Boolean).join(" • ");
 }
 
 function firstUnassignedSlotId(state: SchedulerState): string | null {
@@ -331,6 +393,90 @@ function firstUnassignedSlotId(state: SchedulerState): string | null {
     if (isSlotUnassigned(s)) return s.id;
   }
   return null;
+}
+
+function formatDayLabel(value: unknown): string {
+  if (typeof value === "number") {
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    return days[value] ?? "";
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.trim();
+    if (!normalized) return "";
+
+    const upper = normalized.toUpperCase();
+    const map: Record<string, string> = {
+      MON: "Mon",
+      MONDAY: "Mon",
+      TUE: "Tue",
+      TUESDAY: "Tue",
+      WED: "Wed",
+      WEDNESDAY: "Wed",
+      THU: "Thu",
+      THURSDAY: "Thu",
+      FRI: "Fri",
+      FRIDAY: "Fri",
+      SAT: "Sat",
+      SATURDAY: "Sat",
+      SUN: "Sun",
+      SUNDAY: "Sun",
+    };
+
+    return map[upper] ?? normalized;
+  }
+
+  return "";
+}
+
+function formatSlotTimeLabel(slot: JobSlot): string {
+  const r = slot as unknown as Record<string, unknown>;
+  const start = getString(r["start"]) ?? getString(r["start_time"]) ?? "";
+  const end = getString(r["end"]) ?? getString(r["end_time"]) ?? "";
+
+  if (start && end) return `${start} - ${end}`;
+  if (start) return start;
+
+  return getString(r["shift"]) ?? "Shift";
+}
+
+function parseHourMinutes(value: string): number | null {
+  const match = value.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+
+  const hh = Number(match[1]);
+  const mm = Number(match[2]);
+
+  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return null;
+  return hh * 60 + mm;
+}
+
+function getSlotDurationHours(slot: JobSlot): number {
+  const r = slot as unknown as Record<string, unknown>;
+  const start = getString(r["start"]) ?? getString(r["start_time"]) ?? "";
+  const end = getString(r["end"]) ?? getString(r["end_time"]) ?? "";
+
+  const startMin = parseHourMinutes(start);
+  const endMin = parseHourMinutes(end);
+
+  if (startMin === null || endMin === null) return 0;
+  if (endMin <= startMin) return 0;
+
+  return (endMin - startMin) / 60;
+}
+
+function buildOpenShiftAggregateKey(slot: JobSlot): string {
+  return [
+    String((slot as unknown as Record<string, unknown>)["dow"] ?? slot.dow),
+    getOutletLabel(slot),
+    getString((slot as unknown as Record<string, unknown>)["start"]) ??
+    getString((slot as unknown as Record<string, unknown>)["start_time"]) ??
+    "",
+    getString((slot as unknown as Record<string, unknown>)["end"]) ??
+    getString((slot as unknown as Record<string, unknown>)["end_time"]) ??
+    "",
+    getString((slot as unknown as Record<string, unknown>)["shift"]) ?? "",
+  ].join("||");
 }
 
 function nextUnassignedSlotId(
@@ -350,6 +496,51 @@ function nextUnassignedSlotId(
   }
 
   return null;
+}
+
+function nextUnassignedSlotIdFromSlots(
+  slots: JobSlot[],
+  afterId: string
+): string | null {
+  const idx = slots.findIndex((s) => s.id === afterId);
+  if (idx === -1) {
+    for (const s of slots) {
+      if (isSlotUnassigned(s)) return s.id;
+    }
+    return null;
+  }
+
+  for (let i = idx + 1; i < slots.length; i++) {
+    if (isSlotUnassigned(slots[i])) return slots[i].id;
+  }
+
+  for (let i = 0; i <= idx; i++) {
+    if (isSlotUnassigned(slots[i])) return slots[i].id;
+  }
+
+  return null;
+}
+
+function buildAssignedSlots(
+  prev: SchedulerState,
+  slotId: string,
+  workerId: string | null
+): JobSlot[] {
+  return prev.slots.map((s) => {
+    if (s.id !== slotId) return s;
+
+    const assignedWorker =
+      workerId !== null ? prev.workers.find((w) => w.id === workerId) ?? null : null;
+
+    return {
+      ...s,
+      status: workerId ? ("ASSIGNED" as const) : ("UNASSIGNED" as const),
+      assigned_worker_id: workerId ?? undefined,
+      assigned_worker_label: assignedWorker
+        ? `${assignedWorker.id} — ${assignedWorker.name}`
+        : undefined,
+    };
+  });
 }
 
 function buildAutoAssignSummary(args: {
@@ -484,6 +675,20 @@ function buildAuditId(prefix: string): string {
   return `${prefix}_${Date.now()}_${randomPart}`;
 }
 
+const workspaceIconButtonClass =
+  "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
+
+const workspacePrimaryButtonClass =
+  "inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 active:scale-[0.98]";
+
+const workspaceSecondaryButtonClass =
+  "inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/30 active:scale-[0.98]";
+
+const workspaceSuccessButtonClass =
+  "inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700 active:scale-[0.98]";
+
+const workspaceDisabledButtonClass =
+  "inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 px-3 text-sm font-semibold text-slate-400 dark:text-slate-500 cursor-not-allowed";
 /* =========================================================
    Drawer
 ========================================================= */
@@ -517,7 +722,7 @@ function Drawer(props: {
 
       <div
         className={[
-          "absolute right-0 top-0 h-full w-[440px] max-w-[92vw]",
+          "absolute right-0 top-0 h-full w-[520px] max-w-[96vw]",
           "transition-transform duration-200 ease-out",
           open ? "translate-x-0" : "translate-x-full",
           "bg-white dark:bg-slate-950",
@@ -529,17 +734,17 @@ function Drawer(props: {
         aria-modal="true"
         aria-label={title}
       >
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+        <div className="px-4 py-3 lg:border-b lg:border-slate-200 lg:dark:border-slate-800 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-sm font-semibold truncate">{title}</div>
             {subtitle ? (
-              <div className="text-xs text-slate-500 mt-0.5 truncate">
+              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                 {subtitle}
               </div>
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {actions}
             <button
               type="button"
@@ -578,7 +783,7 @@ function SchedulerWorkspaceViewContent(props: {
 
   const toast = useSchedulerToast();
 
-  const [tab, setTab] = useState<Tab>("board");
+  const [tab, setTab] = useState<Tab>("gaps");
   const [state, setState] = useState<SchedulerState>(() =>
     buildInitialWorkspaceState(outputJson)
   );
@@ -661,7 +866,76 @@ function SchedulerWorkspaceViewContent(props: {
     return state.slots.find((s) => s.id === pickerSlotId) ?? null;
   }, [pickerSlotId, state.slots]);
 
-  const gaps = state.insights?.gaps ?? [];
+  const openSlots = useMemo(() => {
+    return state.slots.filter((s) => isSlotUnassigned(s));
+  }, [state.slots]);
+
+  const mobileOpenShiftGroups = useMemo<OpenShiftGroup[]>(() => {
+    const groupsMap = new Map<
+      string,
+      Map<
+        string,
+        {
+          dayKey: string;
+          dayLabel: string;
+          outletLabel: string;
+          shiftLabel: string;
+          timeLabel: string;
+          slots: JobSlot[];
+        }
+      >
+    >();
+
+    for (const openSlot of openSlots) {
+      const record = openSlot as unknown as Record<string, unknown>;
+      const dayKey = String(record["dow"] ?? openSlot.dow ?? "");
+      const dayLabel = formatDayLabel(record["dow"] ?? record["day"] ?? record["weekday"] ?? openSlot.dow);
+      const aggregateKey = buildOpenShiftAggregateKey(openSlot);
+
+      const dayMap = groupsMap.get(dayKey) ?? new Map();
+      const existing = dayMap.get(aggregateKey) ?? {
+        dayKey,
+        dayLabel: dayLabel || dayKey,
+        outletLabel: getOutletLabel(openSlot),
+        shiftLabel: getString(record["shift"]) ?? "Shift",
+        timeLabel: formatSlotTimeLabel(openSlot),
+        slots: [],
+      };
+
+      existing.slots.push(openSlot);
+      dayMap.set(aggregateKey, existing);
+      groupsMap.set(dayKey, dayMap);
+    }
+
+    const dayEntries = Array.from(groupsMap.entries()).sort((a, b) => Number(a[0]) - Number(b[0]));
+
+    return dayEntries.map(([dayKey, itemMap]) => {
+      const items: AggregatedOpenShiftCard[] = Array.from(itemMap.entries())
+        .map(([aggregateKey, value]) => ({
+          aggregateKey,
+          dayKey: value.dayKey,
+          dayLabel: value.dayLabel,
+          outletLabel: value.outletLabel,
+          shiftLabel: value.shiftLabel,
+          timeLabel: value.timeLabel,
+          requiredCount: value.slots.length,
+          assignedCount: 0,
+          openCount: value.slots.length,
+          representativeOpenSlot: value.slots[0],
+        }))
+        .sort((a, b) => {
+          const timeCompare = a.timeLabel.localeCompare(b.timeLabel);
+          if (timeCompare !== 0) return timeCompare;
+          return a.outletLabel.localeCompare(b.outletLabel);
+        });
+
+      return {
+        dayKey,
+        dayLabel: items[0]?.dayLabel || dayKey,
+        items,
+      };
+    });
+  }, [openSlots]);
 
   const workerTypeOptions = useMemo(() => {
     const values = Array.from(
@@ -713,30 +987,10 @@ function SchedulerWorkspaceViewContent(props: {
   }, [notificationCandidates]);
 
   function onManualAssign(slotId: string, workerId: string | null) {
-    setState((prev) => {
-      const nextSlots: JobSlot[] = prev.slots.map((s) => {
-        if (s.id !== slotId) return s;
-
-        const assignedWorker =
-          workerId !== null
-            ? prev.workers.find((w) => w.id === workerId) ?? null
-            : null;
-
-        return {
-          ...s,
-          status: workerId ? ("ASSIGNED" as const) : ("UNASSIGNED" as const),
-          assigned_worker_id: workerId ?? undefined,
-          assigned_worker_label: assignedWorker
-            ? `${assignedWorker.id} — ${assignedWorker.name}`
-            : undefined,
-        };
-      });
-
-      return {
-        ...prev,
-        slots: nextSlots,
-      };
-    });
+    setState((prev) => ({
+      ...prev,
+      slots: buildAssignedSlots(prev, slotId, workerId),
+    }));
   }
 
   function appendAuditItem(item: {
@@ -1100,34 +1354,22 @@ function SchedulerWorkspaceViewContent(props: {
       ? Math.round((getNum(state.insights?.confidence) ?? 0) * 100)
       : getNum(outputJson.meta.confidencePct);
 
-  function tabBtn(active: boolean): string {
-    return [
-      "rounded-lg px-3 py-1.5 text-xs",
-      active
-        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-        : "border border-slate-200 dark:border-slate-800",
-    ].join(" ");
-  }
-
-  function iconBtn(active: boolean): string {
-    return [
-      "rounded-lg p-2 border text-xs",
-      "transition-colors",
-      active
-        ? "bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100"
-        : "border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-900/40",
-    ].join(" ");
-  }
+  const mobileTabs: Array<{ key: Tab; label: string }> = [
+    { key: "board", label: "Board" },
+    { key: "gaps", label: "Open Shifts" },
+    { key: "insights", label: "Insights" },
+    { key: "config", label: "Config" },
+  ];
 
   const showDesktopConfigRail = !focusMode;
   const showInsightsPanel = false;
   const leftW = leftCollapsed ? "56px" : "320px";
-  const rightW = focusMode ? "0px" : rightCollapsed ? "40px" : "360px";
+  const rightW = focusMode ? "0px" : rightCollapsed ? "40px" : "420px";
   const openShiftsPanelTargetId = "scheduler-open-shifts-panel";
 
   const drawerOpen = !!slot && !focusMode;
   const drawerTitle = slot ? "Assign Worker" : "Assign Worker";
-  const drawerSubtitle = slot ? pickSlotLabel(slot) : undefined;
+  const drawerSubtitle = undefined;
 
   function openNextUnassigned() {
     if (!pickerSlotId) {
@@ -1151,139 +1393,34 @@ function SchedulerWorkspaceViewContent(props: {
 
   return (
     <div className="h-full flex flex-col">
-      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+      <div className="px-4 py-3 lg:border-b lg:border-slate-200 lg:dark:border-slate-800 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-sm font-semibold truncate">
-            Scheduler Agent — Operational
+          <div className="text-sm lg:text-[15px] font-semibold text-slate-900 dark:text-slate-50 truncate">
+            Scheduler Agent
           </div>
 
-          <div className="text-xs text-slate-500 mt-0.5 truncate">
-            Week: {workspaceWeekRangeLabel}
-            {tenantId ? ` • Tenant: ${tenantId}` : ""}
-            {` • Unassigned: ${unassigned}`}
-            {typeof confidence === "number"
-              ? ` • Confidence: ${confidence}%`
-              : ""}
-          </div>
-
-          {/* {lastAutoSummary.trim() ? (
-            <div className="mt-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 px-3 py-2">
-              <div className="flex items-start justify-between gap-3">
-                <div className="whitespace-pre-wrap leading-relaxed">
-                  {lastAutoSummary}
-                </div>
-                <button
-                  type="button"
-                  className="shrink-0 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100"
-                  onClick={() => setLastAutoSummary("")}
-                  aria-label="Dismiss auto-assign summary"
-                  title="Dismiss"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {publishMessage ? (
-            <div className="mt-2 text-xs rounded-xl border border-emerald-200 bg-emerald-50/80 dark:border-emerald-900/40 dark:bg-emerald-950/20 px-3 py-2 text-emerald-700 dark:text-emerald-300">
-              <div className="flex items-start justify-between gap-3">
-                <div className="whitespace-pre-wrap leading-relaxed">
-                  {publishMessage}
-                </div>
-                <button
-                  type="button"
-                  className="shrink-0 opacity-70 hover:opacity-100"
-                  onClick={() => setPublishMessage("")}
-                  aria-label="Dismiss publish message"
-                  title="Dismiss"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {publishError ? (
-            <div className="mt-2 text-xs rounded-xl border border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20 px-3 py-2 text-red-700 dark:text-red-300">
-              <div className="flex items-start justify-between gap-3">
-                <div className="whitespace-pre-wrap leading-relaxed">
-                  {publishError}
-                </div>
-                <button
-                  type="button"
-                  className="shrink-0 opacity-70 hover:opacity-100"
-                  onClick={() => setPublishError("")}
-                  aria-label="Dismiss publish error"
-                  title="Dismiss"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {sendMessage ? (
-            <div className="mt-2 text-xs rounded-xl border border-blue-200 bg-blue-50/80 dark:border-blue-900/40 dark:bg-blue-950/20 px-3 py-2 text-blue-700 dark:text-blue-300">
-              <div className="flex items-start justify-between gap-3">
-                <div className="whitespace-pre-wrap leading-relaxed">
-                  {sendMessage}
-                </div>
-                <button
-                  type="button"
-                  className="shrink-0 opacity-70 hover:opacity-100"
-                  onClick={() => setSendMessage("")}
-                  aria-label="Dismiss send message"
-                  title="Dismiss"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {sendError ? (
-            <div className="mt-2 text-xs rounded-xl border border-amber-200 bg-amber-50/80 dark:border-amber-900/40 dark:bg-amber-950/20 px-3 py-2 text-amber-700 dark:text-amber-300">
-              <div className="flex items-start justify-between gap-3">
-                <div className="whitespace-pre-wrap leading-relaxed">
-                  {sendError}
-                </div>
-                <button
-                  type="button"
-                  className="shrink-0 opacity-70 hover:opacity-100"
-                  onClick={() => setSendError("")}
-                  aria-label="Dismiss send error"
-                  title="Dismiss"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-          ) : null} */}
-        </div>
-
-        <div className="flex gap-2 lg:hidden">
-          <button className={tabBtn(tab === "board")} onClick={() => setTab("board")}>
-            Board
-          </button>
-          <button className={tabBtn(tab === "gaps")} onClick={() => setTab("gaps")}>
-            Gaps
-          </button>
-          <button
-            className={tabBtn(tab === "insights")}
-            onClick={() => setTab("insights")}
+          <div
+            className="mt-1 text-[12px] text-slate-500 dark:text-slate-400 min-w-0 truncate"
+            title={[
+              workspaceWeekRangeLabel,
+              tenantId || "",
+              `${unassigned} open`,
+              typeof confidence === "number" ? `${confidence}% confidence` : "",
+            ]
+              .filter(Boolean)
+              .join(" • ")}
           >
-            Insights
-          </button>
-          <button className={tabBtn(tab === "config")} onClick={() => setTab("config")}>
-            Config
-          </button>
+            {workspaceWeekRangeLabel}
+            {tenantId ? ` • ${tenantId}` : ""}
+            {` • ${unassigned} open`}
+            {typeof confidence === "number" ? ` • ${confidence}% confidence` : ""}
+          </div>
         </div>
 
         <div className="hidden lg:flex gap-2 items-center">
           <button
             type="button"
-            className={iconBtn(focusMode)}
+            className={workspaceIconButtonClass}
             onClick={() => {
               setFocusMode((v) => !v);
               if (!focusMode) {
@@ -1302,7 +1439,7 @@ function SchedulerWorkspaceViewContent(props: {
             <>
               <button
                 type="button"
-                className={iconBtn(leftCollapsed)}
+                className={workspaceIconButtonClass}
                 onClick={() => setLeftCollapsed((v) => !v)}
                 title={leftCollapsed ? "Expand config panel" : "Collapse config panel"}
                 aria-label={
@@ -1318,7 +1455,7 @@ function SchedulerWorkspaceViewContent(props: {
 
               <button
                 type="button"
-                className={iconBtn(rightCollapsed)}
+                className={workspaceIconButtonClass}
                 onClick={() => setRightCollapsed((v) => !v)}
                 title={
                   rightCollapsed
@@ -1343,159 +1480,129 @@ function SchedulerWorkspaceViewContent(props: {
           <div className="w-px h-6 bg-slate-200 dark:bg-slate-800 mx-1" />
 
           <button
-            className="rounded-lg px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800"
+            type="button"
+            className={workspaceSecondaryButtonClass}
             onClick={() => {
               setLastAutoSummary("");
               onRerun?.();
             }}
             title="Re-run scheduler"
           >
+            <RefreshCw className="h-4 w-4" />
             Re-run
           </button>
 
           <button
-            className="rounded-lg px-3 py-1.5 text-xs bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+            type="button"
+            className={workspacePrimaryButtonClass}
             onClick={onAutoAssign}
             title="Auto-assign"
           >
+            <Sparkles className="h-4 w-4" />
             Auto Assign
           </button>
 
           <button
-            className="rounded-lg px-3 py-1.5 text-xs border border-emerald-300 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-500 dark:text-slate-950"
+            type="button"
+            className={workspaceSuccessButtonClass}
             onClick={onPublish}
             disabled={publishLoading}
             title="Publish schedule"
           >
-            {publishLoading ? "Publishing..." : "Publish"}
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{publishLoading ? "Publishing..." : "Publish"}</span>
           </button>
 
           <button
-            className="rounded-lg px-3 py-1.5 text-xs border border-blue-300 bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 dark:border-blue-800 dark:bg-blue-500 dark:text-slate-950"
+            type="button"
+            className={
+              sendLoading || notificationWorkerCount === 0
+                ? workspaceDisabledButtonClass
+                : workspaceSecondaryButtonClass
+            }
             onClick={onSendNotifications}
             disabled={sendLoading || notificationWorkerCount === 0}
             title="Send notifications"
           >
+            <Send className="h-4 w-4" />
             {sendLoading
               ? "Sending..."
-              : `Send Notifications${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""
-              }`}
+              : `Send Notifications${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
           </button>
         </div>
       </div>
-
       <div className="flex-1 min-h-0">
-        <div className="lg:hidden h-full min-h-0 overflow-auto p-4">
-          <div className="mb-4 flex gap-2 flex-wrap">
-            <button
-              className="rounded-lg px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-800"
-              onClick={() => {
-                setLastAutoSummary("");
-                onRerun?.();
-              }}
-            >
-              Re-run
-            </button>
+        {/* ================= MOBILE ================= */}
+        <div className="lg:hidden h-full min-h-0 overflow-auto">
 
-            <button
-              className="rounded-lg px-3 py-1.5 text-xs bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-              onClick={onAutoAssign}
-            >
-              Auto Assign
-            </button>
+          {/* Sticky Tabs */}
+          <div className="sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 px-4 pb-2 backdrop-blur">
+            <div className="inline-flex w-full rounded-full bg-slate-100 p-1 dark:bg-slate-900/70">
+              {mobileTabs.map((item) => {
+                const active = tab === item.key;
 
-            <button
-              className="rounded-lg px-3 py-1.5 text-xs border border-emerald-300 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-500 dark:text-slate-950"
-              onClick={onPublish}
-              disabled={publishLoading}
-            >
-              {publishLoading ? "Publishing..." : "Publish"}
-            </button>
-
-            <button
-              className="rounded-lg px-3 py-1.5 text-xs border border-blue-300 bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 dark:border-blue-800 dark:bg-blue-500 dark:text-slate-950"
-              onClick={onSendNotifications}
-              disabled={sendLoading || notificationWorkerCount === 0}
-            >
-              {sendLoading
-                ? "Sending..."
-                : `Send${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
-            </button>
+                return (
+                  <button
+                    key={item.key}
+                    onClick={() => setTab(item.key)}
+                    className={[
+                      "flex-1 rounded-full py-2 text-xs font-medium transition",
+                      active
+                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                        : "text-slate-500",
+                    ].join(" ")}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {tab === "board" && (
-            <div className="max-w-3xl">
-              <ScheduleBoardMobile
-                state={state}
-                policy={policy}
-                setPolicy={setPolicy}
-                onLoadDemo={() => { }}
-                onGenerateSlots={() => { }}
-                onAutoAssign={onAutoAssign}
-                onManualAssign={(slotId: string) => {
+          {/* 内容 */}
+          <div className="p-4 space-y-4">
+
+            {tab === "board" && (
+              <>
+                <button
+                  className="w-full h-11 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 active:scale-[0.99] transition"
+                  onClick={onAutoAssign}
+                >
+                  Auto Assign
+                </button>
+
+                <ScheduleBoardMobile
+                  state={state}
+                  policy={policy}
+                  setPolicy={setPolicy}
+                  onLoadDemo={() => { }}
+                  onGenerateSlots={() => { }}
+                  onAutoAssign={onAutoAssign}
+                  onManualAssign={(slotId: string) => {
+                    setPickerSlotId(slotId);
+                  }}
+                />
+              </>
+            )}
+
+            {tab === "gaps" && (
+              <SchedulerOpenShiftsContent
+                showOpenShifts
+                groups={mobileOpenShiftGroups}
+                canUnassignDrop={false}
+                showUnassignDropHint={false}
+                enableDrag={false}
+                showInstructionBanner={false}
+                emptyMessage="No open shifts"
+                onAssignClick={(slotId, dayKey) => {
+                  setTab("board");
                   setPickerSlotId(slotId);
-                  setFocusedSlotId(slotId);
+                  setHighlightedDayKey(dayKey);
                 }}
               />
+            )}
 
-              {slot && (
-                <div className="mt-4">
-                  <WorkerPicker
-                    slot={slot}
-                    workers={state.workers}
-                    outlets={state.outlets}
-                    policy={policy}
-                    slots={state.slots}
-                    onClose={() => {
-                      setPickerSlotId(null);
-                      setFocusedSlotId(null);
-                      setHighlightedDayKey(null);
-                    }}
-                    onAssign={(workerId) => {
-                      onManualAssign(slot.id, workerId);
-                      setPickerSlotId(null);
-                      setFocusedSlotId(null);
-                      setHighlightedDayKey(null);
-                    }}
-                    onUnassign={() => {
-                      onManualAssign(slot.id, null);
-                      setPickerSlotId(null);
-                      setFocusedSlotId(null);
-                      setHighlightedDayKey(null);
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {tab === "gaps" && (
-            <div className="max-w-3xl space-y-2">
-              <div className="text-base font-semibold">Gaps</div>
-
-              {gaps.length ? (
-                gaps.map((g, i) => (
-                  <div
-                    key={i}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 p-3"
-                  >
-                    <div className="text-sm font-semibold">
-                      {g.outlet_name} • {g.shift} • {g.dow}
-                    </div>
-
-                    <div className="text-xs text-slate-500 mt-1">
-                      Missing: {g.missing}
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="text-sm text-slate-500">No gaps.</div>
-              )}
-            </div>
-          )}
-
-          {tab === "insights" && (
-            <div className="max-w-3xl">
+            {tab === "insights" && (
               <SchedulerInspectorPanel
                 insights={state.insights}
                 auditItems={auditItems}
@@ -1510,11 +1617,9 @@ function SchedulerWorkspaceViewContent(props: {
                 }
                 onRerun={onAutoAssign}
               />
-            </div>
-          )}
+            )}
 
-          {tab === "config" && (
-            <div className="max-w-3xl">
+            {tab === "config" && (
               <SchedulerConfigPanel
                 weekLabel={weekLabel}
                 cutoffLabel="Wed 23:59"
@@ -1541,8 +1646,9 @@ function SchedulerWorkspaceViewContent(props: {
                 selectedStatus={selectedStatus}
                 setSelectedStatus={setSelectedStatus}
               />
-            </div>
-          )}
+            )}
+
+          </div>
         </div>
 
         <div className="hidden lg:flex h-full min-h-0 p-4 gap-4">
@@ -1648,14 +1754,17 @@ function SchedulerWorkspaceViewContent(props: {
               ].join(" ")}
               aria-hidden={rightCollapsed || focusMode}
             >
-              <div className="h-full min-h-0 overflow-auto">
+              <div className="scheduler-scrollbar h-full min-h-0 overflow-y-auto overflow-x-hidden">
                 <div className="p-3">
                   <div className="text-sm font-semibold mb-2">Open Shifts</div>
 
-                  <div id={openShiftsPanelTargetId} className="min-h-[120px]" />
+                  <div
+                    id={openShiftsPanelTargetId}
+                    className="min-h-[120px]"
+                  />
 
                   {!showInsightsPanel ? (
-                    <div className="mt-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-2 text-[11px] text-slate-500">
+                    <div className="mt-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
                       Weekly Insights is temporarily hidden in this step.
                     </div>
                   ) : null}
@@ -1720,11 +1829,11 @@ function SchedulerWorkspaceViewContent(props: {
           {slot ? (
             <div className="space-y-3">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-950/40 px-3 py-2">
-                <div className="text-xs text-slate-500">Selected slot</div>
-                <div className="text-sm font-semibold mt-0.5">
+                <div className="text-xs text-slate-500 dark:text-slate-400">Selected slot</div>
+                <div className="text-sm font-semibold mt-1 text-slate-900 dark:text-slate-100">
                   {pickSlotLabel(slot)}
                 </div>
-                <div className="text-xs text-slate-500 mt-1">
+                <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   Tip: Assign a worker, then click{" "}
                   <span className="font-semibold">Next</span> to continue bulk
                   assignment.
@@ -1743,21 +1852,22 @@ function SchedulerWorkspaceViewContent(props: {
                   setHighlightedDayKey(null);
                 }}
                 onAssign={(workerId) => {
-                  onManualAssign(slot.id, workerId);
+                  const nextSlots = buildAssignedSlots(state, slot.id, workerId);
+                  const nextPickerSlotId = nextUnassignedSlotIdFromSlots(nextSlots, slot.id);
+                  const nextSlot =
+                    nextPickerSlotId !== null
+                      ? nextSlots.find((s) => s.id === nextPickerSlotId) ?? null
+                      : null;
+                  const nextHighlightedDayKey = nextSlot ? getSlotDayKey(nextSlot) : null;
 
-                  const next = nextUnassignedSlotId(state, slot.id);
-                  if (next) {
-                    setPickerSlotId(next);
-                    setFocusedSlotId(next);
-                    const nextSlot = state.slots.find((s) => s.id === next) ?? null;
-                    setHighlightedDayKey(
-                      nextSlot ? getSlotDayKey(nextSlot) : null
-                    );
-                  } else {
-                    setPickerSlotId(null);
-                    setFocusedSlotId(null);
-                    setHighlightedDayKey(null);
-                  }
+                  setState((prev) => ({
+                    ...prev,
+                    slots: nextSlots,
+                  }));
+
+                  setPickerSlotId(nextPickerSlotId);
+                  setFocusedSlotId(nextPickerSlotId);
+                  setHighlightedDayKey(nextHighlightedDayKey);
                 }}
                 onUnassign={() => {
                   onManualAssign(slot.id, null);
