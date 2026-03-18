@@ -6,11 +6,9 @@
    Gateway-first Scheduler master endpoint proxy.
 
    This route NO LONGER reads DynamoDB directly.
-   It forwards the request to the shared AxTrace API Gateway:
+   It forwards the request to the shared AxTrace API Gateway.
 
-     GET {AXTRACE_API_BASE}/scheduler/master
-
-   It also maps the scheduler gateway response into the legacy UI contract:
+   It maps the scheduler gateway response into the legacy UI contract:
 
    {
      ok: true,
@@ -26,11 +24,11 @@
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-18
-   - ✅ BREAKING CHANGE: remove direct DynamoDB read from Next.js route
-   - ✅ ADD: gateway-first proxy to shared /scheduler/master API
-   - ✅ ADD: map gateway master response into legacy SchedulerAdminPage payload
-   - ✅ ADD: default empty availability / shift_requirements arrays
-   - ✅ ADD: fail-fast debug logs for upstream status / payload shape
+   - ✅ FIX: align upstream route to gateway-first /master endpoint
+   - ✅ FIX: support tenant_id first, with tenant fallback
+   - ✅ FIX: add compatibility fallback to /scheduler/master if needed
+   - ✅ KEEP: legacy UI payload mapping for SchedulerAdminPage
+   - ✅ KEEP: fail-fast debug logs for upstream status / payload shape
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -111,7 +109,9 @@ type GatewayMasterData = {
 type GatewayMasterResponse = {
   ok?: boolean;
   tenant?: string;
+  tenant_id?: string;
   data?: GatewayMasterData;
+  payload?: GatewayMasterData;
   reason?: string;
   message?: string;
   error?: string;
@@ -216,11 +216,121 @@ function mapGatewayToLegacyPayload(
   };
 }
 
+async function fetchGatewayMaster(
+  gatewayBase: string,
+  tenantId: string,
+  scheduleDate: string
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: GatewayMasterResponse | null;
+  upstreamUrl: string;
+}> {
+  const attempts: Array<{
+    path: string;
+    params: URLSearchParams;
+  }> = [];
+
+  const paramsPrimary = new URLSearchParams();
+  paramsPrimary.set("tenant_id", tenantId);
+  if (scheduleDate) paramsPrimary.set("schedule_date", scheduleDate);
+
+  attempts.push({
+    path: "/master",
+    params: paramsPrimary,
+  });
+
+  const paramsFallback1 = new URLSearchParams();
+  paramsFallback1.set("tenant", tenantId);
+  if (scheduleDate) paramsFallback1.set("schedule_date", scheduleDate);
+
+  attempts.push({
+    path: "/master",
+    params: paramsFallback1,
+  });
+
+  const paramsFallback2 = new URLSearchParams();
+  paramsFallback2.set("tenant_id", tenantId);
+  if (scheduleDate) paramsFallback2.set("schedule_date", scheduleDate);
+
+  attempts.push({
+    path: "/scheduler/master",
+    params: paramsFallback2,
+  });
+
+  const paramsFallback3 = new URLSearchParams();
+  paramsFallback3.set("tenant", tenantId);
+  if (scheduleDate) paramsFallback3.set("schedule_date", scheduleDate);
+
+  attempts.push({
+    path: "/scheduler/master",
+    params: paramsFallback3,
+  });
+
+  let lastStatus = 500;
+  let lastData: GatewayMasterResponse | null = null;
+  let lastUrl = "";
+
+  for (const attempt of attempts) {
+    const upstreamUrl = `${gatewayBase}${attempt.path}?${attempt.params.toString()}`;
+
+    console.log("[scheduler/master proxy] trying upstream =", upstreamUrl);
+
+    const res = await fetch(upstreamUrl, {
+      method: "GET",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+      },
+    });
+
+    const data = (await parseJsonSafe(res)) as GatewayMasterResponse | null;
+
+    console.log("[scheduler/master proxy] upstream status =", res.status);
+    console.log(
+      "[scheduler/master proxy] upstream data keys =",
+      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
+    );
+
+    lastStatus = res.status;
+    lastData = data;
+    lastUrl = upstreamUrl;
+
+    if (res.ok) {
+      return {
+        ok: true,
+        status: res.status,
+        data,
+        upstreamUrl,
+      };
+    }
+
+    if (res.status !== 404) {
+      return {
+        ok: false,
+        status: res.status,
+        data,
+        upstreamUrl,
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus,
+    data: lastData,
+    upstreamUrl: lastUrl,
+  };
+}
+
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
     const tenantId = (url.searchParams.get("tenant_id") || "").trim().toLowerCase();
-    const scheduleDate = (url.searchParams.get("schedule_date") || "").trim();
+    const scheduleDate =
+      (url.searchParams.get("schedule_date") ||
+        url.searchParams.get("start_date") ||
+        "").trim();
 
     if (!tenantId) {
       return NextResponse.json(
@@ -244,45 +354,32 @@ export async function GET(req: Request) {
       );
     }
 
-    const upstreamParams = new URLSearchParams();
-    upstreamParams.set("tenant", tenantId);
-
-    if (scheduleDate) {
-      upstreamParams.set("schedule_date", scheduleDate);
-    }
-
-    const upstreamUrl = `${gatewayBase}/scheduler/master?${upstreamParams.toString()}`;
-
     console.log("[scheduler/master proxy] tenantId =", tenantId);
-    console.log("[scheduler/master proxy] upstreamUrl =", upstreamUrl);
+    console.log("[scheduler/master proxy] gatewayBase =", gatewayBase);
 
-    const res = await fetch(upstreamUrl, {
-      method: "GET",
-      cache: "no-store",
-      headers: {
-        Accept: "application/json",
-      },
-    });
+    const upstream = await fetchGatewayMaster(gatewayBase, tenantId, scheduleDate);
 
-    const data = (await parseJsonSafe(res)) as GatewayMasterResponse | null;
+    console.log("[scheduler/master proxy] resolved upstream =", upstream.upstreamUrl);
 
-    console.log("[scheduler/master proxy] upstream status =", res.status);
-    console.log(
-      "[scheduler/master proxy] upstream data keys =",
-      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
-    );
-
-    if (!res.ok) {
+    if (!upstream.ok) {
       return NextResponse.json(
         {
           ok: false,
-          reason: extractErrorMessage(data, "Failed to load scheduler master data."),
+          reason: extractErrorMessage(
+            upstream.data,
+            "Failed to load scheduler master data."
+          ),
         } satisfies MasterApiResponse,
-        { status: res.status }
+        { status: upstream.status || 500 }
       );
     }
 
-    const payload = mapGatewayToLegacyPayload(data?.data);
+    const sourceData =
+      upstream.data?.data ||
+      upstream.data?.payload ||
+      undefined;
+
+    const payload = mapGatewayToLegacyPayload(sourceData);
 
     return NextResponse.json(
       {
