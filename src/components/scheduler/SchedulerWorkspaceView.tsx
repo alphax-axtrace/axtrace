@@ -882,6 +882,7 @@ function SchedulerWorkspaceViewContent(props: {
     setAuditItems([]);
     setWorkflowStep("generate");
     setWorkflowDirty(false);
+    setBoardWorkerSearch("");
 
     const nextRange = resolveInitialDateRange({
       outputJson,
@@ -914,10 +915,12 @@ function SchedulerWorkspaceViewContent(props: {
   const [sendError, setSendError] = useState<string>("");
   const [auditItems, setAuditItems] = useState<SchedulerAuditItem[]>([]);
 
+  const [boardWorkerSearch, setBoardWorkerSearch] = useState<string>("");
   const [selectedWorkerType, setSelectedWorkerType] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<string>("all");
   const [selectedOutlet, setSelectedOutlet] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("all");
+
 
   const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("generate");
   const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
@@ -1905,13 +1908,14 @@ function SchedulerWorkspaceViewContent(props: {
               <div className="flex items-center justify-between gap-3 mb-2">
                 <div className="text-sm font-semibold">Weekly Schedule</div>
               </div>
-
               <SchedulerWeeklyBoard
                 state={state}
                 policy={policy}
                 onManualAssign={onManualAssign}
                 onBoardMoveOrSwap={onBoardMoveOrSwap}
                 openShiftsPortalTargetId={openShiftsPanelTargetId}
+                boardWorkerSearch={boardWorkerSearch}
+                setBoardWorkerSearch={setBoardWorkerSearch}
                 selectedWorkerType={selectedWorkerType}
                 selectedZone={selectedZone}
                 selectedOutlet={selectedOutlet}
