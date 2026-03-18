@@ -6,12 +6,7 @@
    Gateway-first Scheduler results endpoint proxy.
 
    This route NO LONGER reads DynamoDB directly.
-   It forwards the request to the shared AxTrace API Gateway:
-
-     GET {AXTRACE_API_BASE}/scheduler/list
-
-   This keeps scheduler aligned with the claims gateway-first architecture
-   and removes direct DynamoDB dependency from Next.js server routes.
+   It forwards the request to the shared AxTrace API Gateway.
 
    Returned payload shape is preserved for backward compatibility:
    {
@@ -26,28 +21,12 @@
 
    CHANGELOG
    ----------------------------------------------------------------------
-   2026-03-09
-   - ✅ ADD: /api/scheduler/results endpoint
-   - ✅ ADD: direct DynamoDB read from AX_SCHEDULES for real tenants
-   - ✅ ADD: tenant=demo path using SchedulerDemoOutputJson
-   - ✅ UPDATE: results route is now tenant-aware for demo and real data
-   - ✅ KEEP: tenant_id + schedule_date driven filtering for MVP
-   - ✅ KEEP: flat schedule_rows response for Scheduler Admin results table
-
-   2026-03-11
-   - ✅ ADD: compatible support for date-range query using start_date + end_date
-   - ✅ KEEP: backward compatibility with schedule_date single-day query
-   - ✅ ADD: demo results path now supports inclusive date range filtering
-   - ✅ ADD: DynamoDB results path now supports inclusive date range filtering
-   - ✅ ADD: response now includes start_date + end_date when resolved
-
    2026-03-18
-   - ✅ BREAKING CHANGE: remove direct DynamoDB read from Next.js route
-   - ✅ BREAKING CHANGE: remove local demo/data branching from this route
-   - ✅ ADD: gateway-first proxy to shared /scheduler/list API
-   - ✅ ADD: preserve legacy SchedulerResultsApiResponse contract for UI compatibility
-   - ✅ ADD: map gateway items into flat schedule_rows payload
-   - ✅ ADD: fail-fast behavior if gateway base URL is missing
+   - ✅ FIX: align upstream route to gateway-first /list endpoint
+   - ✅ FIX: support tenant_id first, with tenant fallback
+   - ✅ FIX: add compatibility fallback to /scheduler/list if needed
+   - ✅ KEEP: preserve legacy SchedulerResultsApiResponse contract
+   - ✅ KEEP: map gateway items into flat schedule_rows payload
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -98,6 +77,8 @@ type GatewaySchedulerListResponse = {
   items?: GatewaySchedulerItem[];
   count?: number;
   workspace?: string;
+  tenant?: string;
+  tenant_id?: string;
   reason?: string;
   message?: string;
   error?: string;
@@ -109,8 +90,8 @@ function trimTrailingSlash(value: string): string {
 
 function getGatewayBase(): string {
   const base =
-    process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
     process.env.AXTRACE_API_BASE ||
+    process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
     "";
 
   return trimTrailingSlash(base);
@@ -236,6 +217,118 @@ function normalizeScheduleRow(
   };
 }
 
+async function fetchGatewayResults(
+  gatewayBase: string,
+  tenantId: string,
+  startDate: string,
+  endDate: string
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: GatewaySchedulerListResponse | null;
+  upstreamUrl: string;
+}> {
+  const attempts: Array<{
+    path: string;
+    params: URLSearchParams;
+  }> = [];
+
+  const paramsPrimary = new URLSearchParams();
+  paramsPrimary.set("tenant_id", tenantId);
+  paramsPrimary.set("start_date", startDate);
+  paramsPrimary.set("end_date", endDate);
+
+  attempts.push({
+    path: "/list",
+    params: paramsPrimary,
+  });
+
+  const paramsFallback1 = new URLSearchParams();
+  paramsFallback1.set("tenant", tenantId);
+  paramsFallback1.set("start_date", startDate);
+  paramsFallback1.set("end_date", endDate);
+
+  attempts.push({
+    path: "/list",
+    params: paramsFallback1,
+  });
+
+  const paramsFallback2 = new URLSearchParams();
+  paramsFallback2.set("tenant_id", tenantId);
+  paramsFallback2.set("start_date", startDate);
+  paramsFallback2.set("end_date", endDate);
+
+  attempts.push({
+    path: "/scheduler/list",
+    params: paramsFallback2,
+  });
+
+  const paramsFallback3 = new URLSearchParams();
+  paramsFallback3.set("tenant", tenantId);
+  paramsFallback3.set("start_date", startDate);
+  paramsFallback3.set("end_date", endDate);
+
+  attempts.push({
+    path: "/scheduler/list",
+    params: paramsFallback3,
+  });
+
+  let lastStatus = 500;
+  let lastData: GatewaySchedulerListResponse | null = null;
+  let lastUrl = "";
+
+  for (const attempt of attempts) {
+    const upstreamUrl = `${gatewayBase}${attempt.path}?${attempt.params.toString()}`;
+
+    console.log("[scheduler/results proxy] trying upstream =", upstreamUrl);
+
+    const res = await fetch(upstreamUrl, {
+      method: "GET",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+      },
+    });
+
+    const data = (await parseJsonSafe(res)) as GatewaySchedulerListResponse | null;
+
+    console.log("[scheduler/results proxy] upstream status =", res.status);
+    console.log(
+      "[scheduler/results proxy] upstream data keys =",
+      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
+    );
+
+    lastStatus = res.status;
+    lastData = data;
+    lastUrl = upstreamUrl;
+
+    if (res.ok) {
+      return {
+        ok: true,
+        status: res.status,
+        data,
+        upstreamUrl,
+      };
+    }
+
+    if (res.status !== 404) {
+      return {
+        ok: false,
+        status: res.status,
+        data,
+        upstreamUrl,
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus,
+    data: lastData,
+    upstreamUrl: lastUrl,
+  };
+}
+
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
@@ -281,44 +374,38 @@ export async function GET(req: Request) {
       return NextResponse.json(
         {
           ok: false,
-          reason: "AXTRACE API base is not configured",
+          reason: "AXTRACE_API_BASE is not configured",
         } satisfies SchedulerResultsApiResponse,
         { status: 500 }
       );
     }
 
-    const upstreamParams = new URLSearchParams();
-    upstreamParams.set("tenant", tenantId);
-
-    upstreamParams.set("start_date", resolvedRange.startDate);
-    upstreamParams.set("end_date", resolvedRange.endDate);
-
-    const upstreamUrl = `${gatewayBase}/scheduler/list?${upstreamParams.toString()}`;
-
     console.log("[scheduler/results proxy] tenantId =", tenantId);
-    console.log("[scheduler/results proxy] upstreamUrl =", upstreamUrl);
+    console.log("[scheduler/results proxy] gatewayBase =", gatewayBase);
 
-    const res = await fetch(upstreamUrl, {
-      method: "GET",
-      cache: "no-store",
-      headers: {
-        Accept: "application/json",
-      },
-    });
+    const upstream = await fetchGatewayResults(
+      gatewayBase,
+      tenantId,
+      resolvedRange.startDate,
+      resolvedRange.endDate
+    );
 
-    const data = (await parseJsonSafe(res)) as GatewaySchedulerListResponse | null;
+    console.log("[scheduler/results proxy] resolved upstream =", upstream.upstreamUrl);
 
-    if (!res.ok) {
+    if (!upstream.ok) {
       return NextResponse.json(
         {
           ok: false,
-          reason: extractErrorMessage(data, "Failed to load scheduler results."),
+          reason: extractErrorMessage(
+            upstream.data,
+            "Failed to load scheduler results."
+          ),
         } satisfies SchedulerResultsApiResponse,
-        { status: res.status }
+        { status: upstream.status || 500 }
       );
     }
 
-    const items = Array.isArray(data?.items) ? data.items : [];
+    const items = Array.isArray(upstream.data?.items) ? upstream.data.items : [];
 
     const scheduleRows = items
       .map((item) => normalizeScheduleRow(item, tenantId))
@@ -344,15 +431,18 @@ export async function GET(req: Request) {
         return a.worker_name.localeCompare(b.worker_name);
       });
 
-    return NextResponse.json({
-      ok: true,
-      source: "gateway_results",
-      tenant_id: tenantId,
-      schedule_date: resolvedRange.scheduleDate,
-      start_date: resolvedRange.startDate,
-      end_date: resolvedRange.endDate,
-      schedule_rows: scheduleRows,
-    } satisfies SchedulerResultsApiResponse);
+    return NextResponse.json(
+      {
+        ok: true,
+        source: "gateway_results",
+        tenant_id: tenantId,
+        schedule_date: resolvedRange.scheduleDate,
+        start_date: resolvedRange.startDate,
+        end_date: resolvedRange.endDate,
+        schedule_rows: scheduleRows,
+      } satisfies SchedulerResultsApiResponse,
+      { status: 200 }
+    );
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Failed to load scheduler results.";
