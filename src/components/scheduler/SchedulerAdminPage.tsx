@@ -127,7 +127,7 @@
    - ✅ FIX: master-data reload now follows tenant and selected week changes
    ====================================================================== */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Search, Plus, ArrowLeftRight, RefreshCw, Pencil, Trash2, Check, X, ArrowLeft } from "lucide-react";
 import SchedulerWorkspaceView from "./SchedulerWorkspaceView";
 import SchedulerDateRangePicker from "./ui/SchedulerDateRangePicker";
@@ -139,6 +139,44 @@ const TENANT_OPTIONS = [
   { value: "alphaxtec", label: "AlphaXtec" },
 ] as const;
 
+const WORKER_TYPE_OPTIONS = [
+  { value: "FT", label: "FT" },
+  { value: "PT", label: "PT" },
+] as const;
+
+const EMPLOYER_OPTIONS = [
+  { value: "SSTC", label: "SSTC" },
+  { value: "ACHIN", label: "ACHIN" },
+  { value: "DIRECT", label: "Direct" },
+  { value: "DA", label: "DA" },
+] as const;
+
+const PERMIT_TYPE_OPTIONS = [
+  { value: "WP", label: "Work Permit (WP)" },
+  { value: "TWP", label: "Temporary Work Permit (TWP)" },
+  { value: "SP", label: "S Pass (SP)" },
+  { value: "PRC", label: "PRC Worker" },
+  { value: "LTVP", label: "Long-Term Visit Pass (LTVP)" },
+  { value: "SG", label: "Singapore Citizen" },
+  { value: "PR", label: "Permanent Resident (PR)" },
+] as const;
+
+const PAYMENT_TYPE_OPTIONS = [
+  { value: "DAILY", label: "Daily" },
+  { value: "WEEKLY", label: "Weekly" },
+  { value: "MONTHLY", label: "Monthly" },
+] as const;
+
+const PREFERRED_LOCATION_OPTIONS = [
+  { value: "MATTAR RD", label: "MATTAR RD" },
+  { value: "HOUGANG", label: "HOUGANG" },
+  { value: "TAMPINES", label: "TAMPINES" },
+  { value: "BEDOK", label: "BEDOK" },
+  { value: "YISHUN", label: "YISHUN" },
+  { value: "BOON KENG", label: "BOON KENG" },
+
+] as const;
+
 const MASTER_TABS: Array<{
   key: MasterDetailView;
   label: string;
@@ -148,6 +186,7 @@ const MASTER_TABS: Array<{
     { key: "requirements", label: "Requirements" },
     { key: "availability", label: "Availability" },
   ];
+
 
 type MasterDetailView =
   | "workers"
@@ -204,6 +243,16 @@ type SchedulerMasterWorker = {
   preferred_locations: string[];
   phone: string;
   active: boolean;
+
+  // MVP additive fields
+  worker_code?: string;
+  employer?: string;
+  permit_type?: string;
+  payment_type?: string;
+  remark?: string;
+
+  // additive business display id
+  worker_display_label?: string;
 };
 
 type SchedulerMasterAvailability = {
@@ -230,6 +279,37 @@ type SchedulerMasterApiResponse = {
     availability: SchedulerMasterAvailability[];
     shift_requirements: SchedulerMasterShiftRequirement[];
   };
+  reason?: string;
+};
+
+type SchedulerWorkerUpsertRequest = {
+  tenant_id: string;
+  worker: {
+    worker_id: string;
+    worker_code?: string;
+    name: string;
+    worker_type: string;
+    phone?: string;
+    employer?: string;
+    permit_type?: string;
+    payment_type?: string;
+    preferred_locations?: string[];
+    remark?: string;
+    worker_display_label?: string;
+    active?: boolean;
+    skills?: string[];
+  };
+};
+
+type SchedulerWorkerDeleteRequest = {
+  tenant_id: string;
+  worker_id: string;
+};
+
+type SchedulerWorkerMutationApiResponse = {
+  ok: boolean;
+  tenant_id?: string;
+  worker_id?: string;
   reason?: string;
 };
 
@@ -443,7 +523,7 @@ function workerTypeBadge(type: string) {
     normalized === "full time"
   ) {
     return (
-      <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">
+      <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
         Full Time
       </span>
     );
@@ -467,6 +547,45 @@ function workerTypeBadge(type: string) {
       {type || "—"}
     </span>
   );
+}
+
+function generateNextWorkerCode(workers: SchedulerMasterWorker[]): string {
+  let maxNumber = 0;
+
+  for (const worker of workers) {
+    const raw = (worker.worker_code || "").trim();
+    if (!raw.startsWith("W")) continue;
+
+    const parsed = Number(raw.slice(1));
+    if (!Number.isNaN(parsed)) {
+      maxNumber = Math.max(maxNumber, parsed);
+    }
+  }
+
+  const nextNumber = maxNumber + 1;
+  return `W${String(nextNumber).padStart(6, "0")}`;
+}
+
+function buildWorkerDisplayLabel(input: {
+  worker_type?: string;
+  name?: string;
+  employer?: string;
+  permit_type?: string;
+  preferred_locations?: string[];
+  remark?: string;
+}): string {
+  const employer = (input.employer || "").trim().toUpperCase();
+
+  const parts = [
+    employer,
+    (input.worker_type || "").trim().toUpperCase(),
+    (input.name || "").trim().toUpperCase(),
+    (input.permit_type || "").trim().toUpperCase(),
+    (input.preferred_locations?.[0] || "").trim().toUpperCase(),
+    (input.remark || "").trim().toUpperCase(),
+  ].filter(Boolean);
+
+  return parts.join(" - ");
 }
 
 export default function SchedulerAdminPage() {
@@ -506,13 +625,447 @@ export default function SchedulerAdminPage() {
   const [masterCurrentPage, setMasterCurrentPage] = useState<number>(1);
   const [masterPageSize, setMasterPageSize] = useState<number>(15);
   const [selectedWorkerId, setSelectedWorkerId] = useState<string>("");
+  const [inlineEditMode, setInlineEditMode] = useState<"none" | "add" | "edit">("none");
+  const [inlineEditWorkerId, setInlineEditWorkerId] = useState<string>("");
+  const [workerFormLoading, setWorkerFormLoading] = useState<boolean>(false);
 
-  const [editingInlineWorkerId, setEditingInlineWorkerId] = useState<string>("");
-  const [inlineWorkerName, setInlineWorkerName] = useState<string>("");
-  const [inlineWorkerType, setInlineWorkerType] = useState<string>("FT");
-  const [inlineWorkerPhone, setInlineWorkerPhone] = useState<string>("");
-  const [inlineWorkerZones, setInlineWorkerZones] = useState<string>("");
+  const [workerFormState, setWorkerFormState] = useState<{
+    worker_id: string;
+    worker_code: string;
+    name: string;
+    worker_type: string;
+    phone: string;
+    employer: string;
+    permit_type: string;
+    payment_type: string;
+    preferred_locations: string;
+    remark: string;
+    active: boolean;
+  }>({
+    worker_id: "",
+    worker_code: "",
+    name: "",
+    worker_type: "FT",
+    phone: "",
+    employer: "",
+    permit_type: "",
+    payment_type: "",
+    preferred_locations: "",
+    remark: "",
+    active: true,
+  });
 
+  const isWorkerInlineEditing =
+    rightPanelMode === "master" &&
+    masterDetailView === "workers" &&
+    inlineEditMode !== "none";
+
+  function resetWorkerForm() {
+    setWorkerFormState({
+      worker_id: "",
+      worker_code: "",
+      name: "",
+      worker_type: "FT",
+      phone: "",
+      employer: "",
+      permit_type: "",
+      payment_type: "",
+      preferred_locations: "",
+      remark: "",
+      active: true,
+    });
+  }
+
+  function buildWorkerFromForm(existing?: SchedulerMasterWorker): SchedulerMasterWorker {
+    const preferredLocations = workerFormState.preferred_locations
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    const normalizedWorkerType = workerFormState.worker_type.trim() || "FT";
+    const normalizedName = workerFormState.name.trim();
+    const normalizedPermitType = workerFormState.permit_type.trim();
+    const normalizedRemark = workerFormState.remark.trim();
+    const normalizedWorkerCode =
+      workerFormState.worker_code.trim() ||
+      existing?.worker_code?.trim() ||
+      generateNextWorkerCode(masterWorkers);
+
+    return {
+      worker_id: workerFormState.worker_id,
+      worker_code: normalizedWorkerCode,
+      name: normalizedName,
+      worker_type: normalizedWorkerType,
+      phone: workerFormState.phone.trim(),
+      employer: workerFormState.employer.trim(),
+      permit_type: normalizedPermitType,
+      payment_type: workerFormState.payment_type.trim(),
+      preferred_locations: preferredLocations,
+      remark: normalizedRemark,
+      skills: existing?.skills || [],
+      active: workerFormState.active,
+      worker_display_label: buildWorkerDisplayLabel({
+        worker_type: normalizedWorkerType,
+        name: normalizedName,
+        employer: workerFormState.employer.trim(),
+        permit_type: normalizedPermitType,
+        preferred_locations: preferredLocations,
+        remark: normalizedRemark,
+      }),
+    };
+  }
+
+  function onCancelInlineEdit() {
+    setInlineEditMode("none");
+    setInlineEditWorkerId("");
+    resetWorkerForm();
+  }
+
+  function renderInlineWorkerCell(columnKey: string, rowWorkerId?: string): ReactNode {
+    const inputClassName =
+      "h-9 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-700 outline-none";
+
+    const textareaClassName =
+      "w-full min-w-0 resize-none rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 outline-none";
+
+    switch (columnKey) {
+      case "worker_display_label":
+        return (
+          <div className="min-h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+            {buildWorkerDisplayLabel({
+              worker_type: workerFormState.worker_type,
+              name: workerFormState.name,
+              employer: workerFormState.employer,
+              permit_type: workerFormState.permit_type,
+              preferred_locations: workerFormState.preferred_locations
+                .split(",")
+                .map((item) => item.trim())
+                .filter(Boolean),
+              remark: workerFormState.remark,
+            }) || "Auto-generated from Type / Name / Employer / Permit / Preferred Location / Remark"}
+          </div>
+        );
+      case "worker_code":
+        return (
+          <input
+            value={workerFormState.worker_code}
+            readOnly
+            onClick={(e) => e.stopPropagation()}
+            className="h-9 w-full rounded-lg border border-slate-200 bg-slate-100 px-3 text-sm text-slate-500 outline-none cursor-not-allowed"
+          />
+        );
+
+      case "name":
+        return (
+          <input
+            value={workerFormState.name}
+            onChange={(e) =>
+              setWorkerFormState((prev) => ({ ...prev, name: e.target.value }))
+            }
+            onClick={(e) => e.stopPropagation()}
+            className={inputClassName}
+          />
+        );
+
+      case "worker_type":
+        return (
+          <select
+            value={workerFormState.worker_type}
+            onChange={(e) =>
+              setWorkerFormState((prev) => ({ ...prev, worker_type: e.target.value }))
+            }
+            onClick={(e) => e.stopPropagation()}
+            className={inputClassName}
+          >
+            {WORKER_TYPE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        );
+
+      case "employer":
+        return (
+          <select
+            value={workerFormState.employer}
+            onChange={(e) =>
+              setWorkerFormState((prev) => ({ ...prev, employer: e.target.value }))
+            }
+            onClick={(e) => e.stopPropagation()}
+            className={inputClassName}
+          >
+            <option value="">Select employer</option>
+            {EMPLOYER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        );
+
+      case "permit_type":
+        return (
+          <select
+            value={workerFormState.permit_type}
+            onChange={(e) =>
+              setWorkerFormState((prev) => ({ ...prev, permit_type: e.target.value }))
+            }
+            onClick={(e) => e.stopPropagation()}
+            className={inputClassName}
+          >
+            <option value="">Select permit type</option>
+            {PERMIT_TYPE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        );
+
+      case "payment_type":
+        return (
+          <select
+            value={workerFormState.payment_type}
+            onChange={(e) =>
+              setWorkerFormState((prev) => ({ ...prev, payment_type: e.target.value }))
+            }
+            onClick={(e) => e.stopPropagation()}
+            className={inputClassName}
+          >
+            <option value="">Select payment type</option>
+            {PAYMENT_TYPE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        );
+
+      case "preferred_locations":
+        return (
+          <select
+            value={workerFormState.preferred_locations}
+            onChange={(e) =>
+              setWorkerFormState((prev) => ({
+                ...prev,
+                preferred_locations: e.target.value,
+              }))
+            }
+            onClick={(e) => e.stopPropagation()}
+            className={inputClassName}
+          >
+            <option value="">Select preferred location</option>
+            {PREFERRED_LOCATION_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        );
+
+      case "phone":
+        return (
+          <input
+            value={workerFormState.phone}
+            onChange={(e) =>
+              setWorkerFormState((prev) => ({ ...prev, phone: e.target.value }))
+            }
+            onClick={(e) => e.stopPropagation()}
+            className={inputClassName}
+          />
+        );
+
+      case "remark":
+        return (
+          <textarea
+            value={workerFormState.remark}
+            onChange={(e) =>
+              setWorkerFormState((prev) => ({ ...prev, remark: e.target.value }))
+            }
+            onClick={(e) => e.stopPropagation()}
+            rows={2}
+            className={textareaClassName}
+          />
+        );
+
+      case "active":
+        return (
+          <select
+            value={workerFormState.active ? "active" : "inactive"}
+            onChange={(e) =>
+              setWorkerFormState((prev) => ({
+                ...prev,
+                active: e.target.value === "active",
+              }))
+            }
+            onClick={(e) => e.stopPropagation()}
+            className={inputClassName}
+          >
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        );
+
+      case "__actions__": {
+        const isCurrentRowEditing =
+          inlineEditMode === "add"
+            ? rowWorkerId === workerFormState.worker_id
+            : inlineEditMode === "edit"
+              ? rowWorkerId === inlineEditWorkerId
+              : false;
+
+        const canSave =
+          isCurrentRowEditing &&
+          !workerFormLoading &&
+          workerFormState.name.trim() !== "";
+
+        const canCancel =
+          isCurrentRowEditing &&
+          !workerFormLoading;
+
+        return (
+          <div className="inline-flex items-center gap-2">
+            {/* SAVE */}
+            <button
+              type="button"
+              disabled={!canSave}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!canSave) return;
+                void onSaveInlineEdit();
+              }}
+              className={[
+                "inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium border",
+                canSave
+                  ? "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
+                  : "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed",
+              ].join(" ")}
+            >
+              <Check className="h-4 w-4 shrink-0" />
+              Save
+            </button>
+
+            {/* CANCEL */}
+            <button
+              type="button"
+              disabled={!canCancel}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!canCancel) return;
+                onCancelInlineEdit();
+              }}
+              className={[
+                "inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium border",
+                canCancel
+                  ? "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  : "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed",
+              ].join(" ")}
+            >
+              <X className="h-4 w-4 shrink-0" />
+              Cancel
+            </button>
+          </div>
+        );
+      }
+      default:
+        return "—";
+    }
+  }
+
+  async function onSaveInlineEdit() {
+    try {
+      setWorkerFormLoading(true);
+      setMasterError("");
+
+      const existingWorker =
+        inlineEditMode === "edit"
+          ? masterWorkers.find((worker) => worker.worker_id === inlineEditWorkerId)
+          : undefined;
+
+      const normalizedWorkerCode =
+        workerFormState.worker_code.trim() ||
+        existingWorker?.worker_code?.trim() ||
+        generateNextWorkerCode(masterWorkers);
+
+      const normalizedWorkerName = workerFormState.name.trim();
+
+      if (!normalizedWorkerName) {
+        setMasterError("Worker Name is required.");
+        return;
+      }
+
+      if (!workerFormState.worker_type.trim()) {
+        setMasterError("Worker Type is required.");
+        return;
+      }
+
+      const duplicateWorkerCode = masterWorkers.find((worker) => {
+        const sameCode =
+          (worker.worker_code || "").trim().toLowerCase() ===
+          normalizedWorkerCode.toLowerCase();
+
+        if (!sameCode) return false;
+
+        if (inlineEditMode === "edit") {
+          return worker.worker_id !== inlineEditWorkerId;
+        }
+
+        return true;
+      });
+
+      if (duplicateWorkerCode) {
+        setMasterError(`Worker No "${normalizedWorkerCode}" already exists.`);
+        return;
+      }
+
+      const workerToSave = buildWorkerFromForm(existingWorker);
+      const payload: SchedulerWorkerUpsertRequest = {
+        tenant_id: tenantId,
+        worker: {
+          worker_id: workerToSave.worker_id,
+          worker_code: workerToSave.worker_code,
+          name: workerToSave.name,
+          worker_type: workerToSave.worker_type,
+          phone: workerToSave.phone,
+          employer: workerToSave.employer,
+          permit_type: workerToSave.permit_type,
+          payment_type: workerToSave.payment_type,
+          preferred_locations: workerToSave.preferred_locations,
+          remark: workerToSave.remark,
+          worker_display_label: workerToSave.worker_display_label,
+          active: workerToSave.active,
+          skills: workerToSave.skills,
+        },
+      };
+
+      const resp = await fetch("/api/scheduler/master/worker/upsert", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const json = (await resp.json()) as SchedulerWorkerMutationApiResponse;
+
+      if (!resp.ok || !json.ok) {
+        throw new Error(json.reason || "Failed to save worker.");
+      }
+
+      await loadMasterData();
+
+      setSelectedWorkerId(workerToSave.worker_id);
+      setMasterCurrentPage(1);
+      onCancelInlineEdit();
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to save worker.";
+      setMasterError(message);
+    } finally {
+      setWorkerFormLoading(false);
+    }
+  }
 
   const weekSummary = useMemo(() => {
     const assigned = resultsRows.filter((r) => r.worker_id).length;
@@ -567,6 +1120,22 @@ export default function SchedulerAdminPage() {
   function handleResponseTabClick(tabKey: "all" | "pending" | "confirmed" | "declined") {
     setResponseFilter(tabKey);
     setCurrentPage(1);
+  }
+
+  function activeBadge(value: string) {
+    const isActive = value.toLowerCase() === "active";
+
+    return (
+      <span
+        className={
+          isActive
+            ? "inline-flex items-center rounded-full border border-green-200 bg-green-50 px-2.5 py-1 text-xs font-medium text-green-700"
+            : "inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600"
+        }
+      >
+        {isActive ? "Active" : "Inactive"}
+      </span>
+    );
   }
 
   const filteredResultsRows = useMemo(() => {
@@ -670,9 +1239,15 @@ export default function SchedulerAdminPage() {
     return masterWorkers.filter((worker) =>
       [
         worker.worker_id,
+        worker.worker_code || "",
+        worker.worker_display_label || "",
         worker.name,
         worker.worker_type,
         worker.phone,
+        worker.employer || "",
+        worker.permit_type || "",
+        worker.payment_type || "",
+        worker.remark || "",
         ...(worker.preferred_locations || []),
         ...(worker.skills || []),
       ]
@@ -741,20 +1316,43 @@ export default function SchedulerAdminPage() {
         title: "Workers",
         countLabel: `${filteredMasterWorkers.length} workers`,
         columns: [
-          { key: "worker_id", label: "Worker ID", width: "16%" },
-          { key: "name", label: "Worker Name", width: "22%" },
-          { key: "worker_type", label: "Type", width: "14%" },
-          { key: "preferred_locations", label: "Zone", width: "22%" },
-          { key: "phone", label: "Phone", width: "14%" },
-          { key: "__actions__", label: "Actions", width: "12%" },
+          { key: "worker_display_label", label: "Worker Label", width: "360px" },
+          { key: "worker_code", label: "Worker No", width: "80px" },
+          { key: "name", label: "Worker Name", width: "180px" },
+          { key: "worker_type", label: "Type", width: "110px" },
+          { key: "employer", label: "Employer", width: "130px" },
+          { key: "permit_type", label: "Permit Type", width: "160px" },
+          { key: "payment_type", label: "Payment Type", width: "140px" },
+          { key: "preferred_locations", label: "Preferred Location", width: "200px" },
+          { key: "phone", label: "Phone", width: "140px" },
+          { key: "remark", label: "Remark", width: "260px" },
+          { key: "active", label: "Status", width: "120px" },
+          { key: "__actions__", label: "Actions", width: "180px" },
         ],
         rows: filteredMasterWorkers.map((worker) => ({
           worker_id: worker.worker_id || "—",
+          worker_display_label:
+            worker.worker_display_label ||
+            buildWorkerDisplayLabel({
+              worker_type: worker.worker_type,
+              name: worker.name,
+              employer: worker.employer,
+              permit_type: worker.permit_type,
+              preferred_locations: worker.preferred_locations,
+              remark: worker.remark,
+            }) ||
+            "—",
+          worker_code: worker.worker_code || worker.worker_id || "—",
           name: worker.name || "—",
           worker_type: worker.worker_type || "",
+          employer: worker.employer || "—",
+          permit_type: worker.permit_type || "—",
+          payment_type: worker.payment_type || "—",
           preferred_locations:
             (worker.preferred_locations || []).join(", ") || "—",
           phone: worker.phone || "—",
+          remark: worker.remark || "—",
+          active: worker.active ? "Active" : "Inactive",
           __actions__: "",
         })),
       };
@@ -928,63 +1526,58 @@ export default function SchedulerAdminPage() {
     if (currentPage > totalPages) {
       setCurrentPage(totalPages);
     }
-  }, [currentPage, totalPages]);
+  }, [currentPage, totalPages])
 
   useEffect(() => {
-    let cancelled = false;
+    setInlineEditMode("none");
+    setInlineEditWorkerId("");
+    setSelectedWorkerId("");
+    resetWorkerForm();
+  }, [tenantId, normalizedDateRange.start, normalizedDateRange.end, masterDetailView]);
 
-    async function loadMasterData() {
-      try {
-        setMasterLoading(true);
-        setMasterError("");
+  async function loadMasterData() {
+    try {
+      setMasterLoading(true);
+      setMasterError("");
 
-        const query = new URLSearchParams({
-          tenant_id: tenantId,
-          schedule_date: normalizedDateRange.start,
-        });
+      const query = new URLSearchParams({
+        tenant_id: tenantId,
+        schedule_date: normalizedDateRange.start,
+      });
 
-        const resp = await fetch(`/api/scheduler/master?${query.toString()}`, {
-          method: "GET",
-          cache: "no-store",
-        });
+      const resp = await fetch(`/api/scheduler/master?${query.toString()}`, {
+        method: "GET",
+        cache: "no-store",
+      });
 
-        const json = (await resp.json()) as SchedulerMasterApiResponse;
+      const json = (await resp.json()) as SchedulerMasterApiResponse;
 
-        if (!resp.ok || !json.ok || !json.payload) {
-          throw new Error(json.reason || "Failed to load scheduler master data.");
-        }
-
-        if (cancelled) return;
-
-        setMasterRestaurants(json.payload.restaurants || []);
-        setMasterWorkers(json.payload.workers || []);
-        setMasterAvailability(json.payload.availability || []);
-        setMasterShiftRequirements(json.payload.shift_requirements || []);
-      } catch (err: unknown) {
-        if (cancelled) return;
-
-        const message =
-          err instanceof Error
-            ? err.message
-            : "Failed to load scheduler master data.";
-
-        setMasterError(message);
-        setMasterRestaurants([]);
-        setMasterWorkers([]);
-        setMasterAvailability([]);
-        setMasterShiftRequirements([]);
-      } finally {
-        if (!cancelled) {
-          setMasterLoading(false);
-        }
+      if (!resp.ok || !json.ok || !json.payload) {
+        throw new Error(json.reason || "Failed to load scheduler master data.");
       }
+
+      setMasterRestaurants(json.payload.restaurants || []);
+      setMasterWorkers(json.payload.workers || []);
+      setMasterAvailability(json.payload.availability || []);
+      setMasterShiftRequirements(json.payload.shift_requirements || []);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Failed to load scheduler master data.";
+
+      setMasterError(message);
+      setMasterRestaurants([]);
+      setMasterWorkers([]);
+      setMasterAvailability([]);
+      setMasterShiftRequirements([]);
+    } finally {
+      setMasterLoading(false);
     }
+  }
 
+  useEffect(() => {
     void loadMasterData();
-
-    return () => {
-      cancelled = true;
-    };
   }, [tenantId, normalizedDateRange.start]);
 
   useEffect(() => {
@@ -1094,7 +1687,27 @@ export default function SchedulerAdminPage() {
   }
 
   function onAddWorker() {
-    console.log("[scheduler/admin] Add Worker clicked");
+    setInlineEditMode("add");
+    setInlineEditWorkerId("");
+    setSelectedWorkerId("");
+    setMasterCurrentPage(1);
+
+    setWorkerFormState({
+      worker_id:
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `worker_${Date.now()}`,
+      worker_code: generateNextWorkerCode(masterWorkers),
+      name: "",
+      worker_type: "FT",
+      phone: "",
+      employer: "",
+      permit_type: "",
+      payment_type: "",
+      preferred_locations: "",
+      remark: "",
+      active: true,
+    });
   }
 
   function onEditSelectedWorker() {
@@ -1103,40 +1716,71 @@ export default function SchedulerAdminPage() {
     const worker = masterWorkers.find((item) => item.worker_id === selectedWorkerId);
     if (!worker) return;
 
-    setSelectedWorkerId(worker.worker_id || "");
-    setEditingInlineWorkerId(worker.worker_id || "");
-    setInlineWorkerName(worker.name || "");
-    setInlineWorkerType(worker.worker_type || "FT");
-    setInlineWorkerPhone(worker.phone || "");
-    setInlineWorkerZones((worker.preferred_locations || []).join(", "));
-  }
+    setInlineEditMode("edit");
+    setInlineEditWorkerId(worker.worker_id);
 
-  function onCancelInlineEdit() {
-    setEditingInlineWorkerId("");
-    setInlineWorkerName("");
-    setInlineWorkerType("FT");
-    setInlineWorkerPhone("");
-    setInlineWorkerZones("");
-  }
-
-  function onSaveInlineEdit() {
-    console.log("[scheduler/admin] Save inline worker", {
-      worker_id: editingInlineWorkerId,
-      name: inlineWorkerName,
-      worker_type: inlineWorkerType,
-      phone: inlineWorkerPhone,
-      preferred_locations: inlineWorkerZones
-        .split(",")
-        .map((x) => x.trim())
-        .filter(Boolean),
+    setWorkerFormState({
+      worker_id: worker.worker_id || "",
+      worker_code: worker.worker_code || generateNextWorkerCode(masterWorkers),
+      name: worker.name || "",
+      worker_type: worker.worker_type || "FT",
+      phone: worker.phone || "",
+      employer: worker.employer || "",
+      permit_type: worker.permit_type || "",
+      payment_type: worker.payment_type || "",
+      preferred_locations: (worker.preferred_locations || []).join(", "),
+      remark: worker.remark || "",
+      active: worker.active ?? true,
     });
-
-    onCancelInlineEdit();
   }
 
-  function onDeleteSelectedWorker() {
+  async function onDeleteSelectedWorker() {
     if (!selectedWorkerId) return;
-    console.log("[scheduler/admin] Delete Worker clicked =", selectedWorkerId);
+
+    const worker = masterWorkers.find((item) => item.worker_id === selectedWorkerId);
+    const confirmed = window.confirm(
+      `Delete worker ${worker?.name || selectedWorkerId}?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setWorkerFormLoading(true);
+      setMasterError("");
+
+      const payload: SchedulerWorkerDeleteRequest = {
+        tenant_id: tenantId,
+        worker_id: selectedWorkerId,
+      };
+
+      const resp = await fetch("/api/scheduler/master/worker/delete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const json = (await resp.json()) as SchedulerWorkerMutationApiResponse;
+
+      if (!resp.ok || !json.ok) {
+        throw new Error(json.reason || "Failed to delete worker.");
+      }
+
+      await loadMasterData();
+
+      setSelectedWorkerId("");
+      setInlineEditMode("none");
+      setInlineEditWorkerId("");
+      resetWorkerForm();
+      setMasterCurrentPage(1);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to delete worker.";
+      setMasterError(message);
+    } finally {
+      setWorkerFormLoading(false);
+    }
   }
 
   function handleSharedDateRangeChange(start: string, end: string) {
@@ -1201,8 +1845,8 @@ export default function SchedulerAdminPage() {
           <button
             type="button"
             onClick={onToggleResults}
-            disabled={resultsLoading}
-            className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-xs sm:text-sm font-semibold border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/30"
+            disabled={resultsLoading || (rightPanelMode === "master" && masterDetailView === "workers" && inlineEditMode !== "none")}
+            className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-xs sm:text-sm font-semibold border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ArrowLeftRight className="h-4 w-4 shrink-0" />
             <span className="whitespace-nowrap">
@@ -1248,6 +1892,7 @@ export default function SchedulerAdminPage() {
                     ) : (
                       <select
                         value={tenantId}
+                        disabled={rightPanelMode === "master" && masterDetailView === "workers" && inlineEditMode !== "none"}
                         onChange={(e) => {
                           const nextTenantId = e.target.value;
                           setTenantId(nextTenantId);
@@ -1255,7 +1900,7 @@ export default function SchedulerAdminPage() {
                           setMasterDetailView("workers");
                           setResultsRows([]);
                         }}
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {TENANT_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
@@ -1271,11 +1916,13 @@ export default function SchedulerAdminPage() {
                       Date Range
                     </label>
 
-                    <SchedulerDateRangePicker
-                      startDate={scheduleStartDate}
-                      endDate={scheduleEndDate}
-                      onChange={handleSharedDateRangeChange}
-                    />
+                    <div className={isWorkerInlineEditing ? "pointer-events-none opacity-60" : ""}>
+                      <SchedulerDateRangePicker
+                        startDate={scheduleStartDate}
+                        endDate={scheduleEndDate}
+                        onChange={handleSharedDateRangeChange}
+                      />
+                    </div>
 
                     <div className="mt-2 text-[11px] text-slate-500">
                       Default range uses the current week (Mon-Sun).
@@ -1351,8 +1998,9 @@ export default function SchedulerAdminPage() {
               <div className="p-4 space-y-2 text-sm">
                 <button
                   type="button"
+                  disabled={isWorkerInlineEditing}
                   onClick={() => openMasterDetail("workers")}
-                  className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30"
+                  className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span className="font-medium text-slate-700 dark:text-slate-200">Workers</span>
                   <span className="text-base font-semibold text-slate-700 dark:text-slate-200">
@@ -1362,8 +2010,9 @@ export default function SchedulerAdminPage() {
 
                 <button
                   type="button"
+                  disabled={isWorkerInlineEditing}
                   onClick={() => openMasterDetail("outlets")}
-                  className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30"
+                  className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span className="font-medium text-slate-700 dark:text-slate-200">Outlets</span>
                   <span className="text-base font-semibold text-slate-700 dark:text-slate-200">
@@ -1373,8 +2022,9 @@ export default function SchedulerAdminPage() {
 
                 <button
                   type="button"
+                  disabled={isWorkerInlineEditing}
                   onClick={() => openMasterDetail("requirements")}
-                  className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30"
+                  className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span className="font-medium text-slate-700 dark:text-slate-200">Requirements</span>
                   <span className="text-base font-semibold text-slate-700 dark:text-slate-200">
@@ -1384,8 +2034,9 @@ export default function SchedulerAdminPage() {
 
                 <button
                   type="button"
+                  disabled={isWorkerInlineEditing}
                   onClick={() => openMasterDetail("availability")}
-                  className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30"
+                  className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span className="font-medium text-slate-700 dark:text-slate-200">Availability</span>
                   <span className="text-base font-semibold text-slate-700 dark:text-slate-200">
@@ -1412,6 +2063,7 @@ export default function SchedulerAdminPage() {
                       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                       <input
                         value={resultsSearch}
+                        disabled={rightPanelMode === "master" && masterDetailView === "workers" && inlineEditMode !== "none"}
                         onChange={(e) => {
                           setResultsSearch(e.target.value);
                           setCurrentPage(1);
@@ -1422,7 +2074,7 @@ export default function SchedulerAdminPage() {
                             ? "Search master data"
                             : "Search workers / outlet"
                         }
-                        className="h-11 w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 pl-10 pr-3 text-sm text-slate-700 dark:text-slate-200 outline-none"
+                        className="h-11 w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 pl-10 pr-3 text-sm text-slate-700 dark:text-slate-200 outline-none disabled:cursor-not-allowed disabled:opacity-60"
                       />
                     </div>
 
@@ -1460,7 +2112,8 @@ export default function SchedulerAdminPage() {
                       <button
                         type="button"
                         onClick={onAddWorker}
-                        className="inline-flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700"
+                        disabled={inlineEditMode !== "none" || workerFormLoading}
+                        className="inline-flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Plus className="h-4 w-4" />
                         Add Worker
@@ -1469,7 +2122,7 @@ export default function SchedulerAdminPage() {
                       <button
                         type="button"
                         onClick={onEditSelectedWorker}
-                        disabled={!selectedWorkerId || !!editingInlineWorkerId}
+                        disabled={!selectedWorkerId || inlineEditMode !== "none" || workerFormLoading}
                         className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Pencil className="h-4 w-4" />
@@ -1478,8 +2131,10 @@ export default function SchedulerAdminPage() {
 
                       <button
                         type="button"
-                        onClick={onDeleteSelectedWorker}
-                        disabled={!selectedWorkerId || !!editingInlineWorkerId}
+                        onClick={() => {
+                          void onDeleteSelectedWorker();
+                        }}
+                        disabled={!selectedWorkerId || inlineEditMode !== "none" || workerFormLoading}
                         className="inline-flex h-9 items-center gap-2 rounded-lg border border-red-200 bg-white px-3 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -1507,12 +2162,13 @@ export default function SchedulerAdminPage() {
                           <button
                             key={tab.key}
                             type="button"
+                            disabled={masterDetailView === "workers" && inlineEditMode !== "none"}
                             onClick={() => {
                               setMasterDetailView(tab.key);
                               setMasterCurrentPage(1);
                             }}
                             className={[
-                              "relative inline-flex items-center gap-2 pb-1 text-sm whitespace-nowrap transition-colors",
+                              "relative inline-flex items-center gap-2 pb-1 text-sm whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                               isActive
                                 ? "font-semibold text-slate-900 dark:text-slate-100"
                                 : "font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
@@ -1576,23 +2232,51 @@ export default function SchedulerAdminPage() {
             <div className="p-4 flex-1 min-h-0">
               {rightPanelMode === "master" ? (
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-950/40 overflow-hidden h-full flex flex-col min-h-0">
-                  <div className="flex-1 min-h-0 overflow-auto">
-                    <table className="w-full text-sm border-collapse">
-                      <thead className="bg-slate-50 dark:bg-slate-900/40 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">
+                  <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
+                    <table className="min-w-[2300px] table-fixed text-sm border-collapse">
+                      <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900/40 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">
                         <tr className="border-b border-slate-200 dark:border-slate-800">
-                          {currentMasterTable.columns.map((column) => (
-                            <th
-                              key={column.key}
-                              className="px-4 py-3 text-left"
-                              style={{ width: column.width }}
-                            >
-                              {column.label}
-                            </th>
-                          ))}
+                          {currentMasterTable.columns.map((column) => {
+                            const isActionsColumn = column.key === "__actions__";
+
+                            return (
+                              <th
+                                key={column.key}
+                                style={{ width: column.width, minWidth: column.width }}
+                                className={[
+                                  "px-4 py-3 text-left",
+                                  isActionsColumn
+                                    ? "sticky right-0 z-30 bg-slate-50 dark:bg-slate-900/40 shadow-[-1px_0_0_0_rgba(226,232,240,1)]"
+                                    : "",
+                                ].join(" ")}
+                              >
+                                {column.label}
+                              </th>
+                            );
+                          })}
                         </tr>
                       </thead>
 
                       <tbody>
+                        {masterDetailView === "workers" && inlineEditMode === "add" ? (
+                          <tr className="border-b border-slate-200 bg-blue-50/60 align-top">
+                            {currentMasterTable.columns.map((column) => (
+                              <td
+                                key={`add-row-${column.key}`}
+                                style={{ width: column.width, minWidth: column.width }}
+                                className={[
+                                  "px-2 py-3 align-middle text-slate-700 dark:text-slate-200",
+                                  column.key === "__actions__"
+                                    ? "sticky right-0 z-20 bg-blue-50/60 shadow-[-1px_0_0_0_rgba(226,232,240,1)]"
+                                    : "",
+                                ].join(" ")}
+                              >
+                                {renderInlineWorkerCell(column.key, workerFormState.worker_id)}
+                              </td>
+                            ))}
+                          </tr>
+                        ) : null}
+
                         {masterPaginatedRows.length > 0 ? (
                           masterPaginatedRows.map((row, index) => {
                             const rowWorkerId = String(row.worker_id ?? "");
@@ -1601,162 +2285,80 @@ export default function SchedulerAdminPage() {
                               isSelectableWorkersTable &&
                               selectedWorkerId &&
                               selectedWorkerId === rowWorkerId;
-                            const isEditingInline =
+
+                            const isEditingRow =
                               masterDetailView === "workers" &&
-                              editingInlineWorkerId === rowWorkerId;
+                              inlineEditMode === "edit" &&
+                              inlineEditWorkerId === rowWorkerId;
 
                             return (
                               <tr
                                 key={`${masterDetailView}-${index}`}
                                 onClick={
-                                  isSelectableWorkersTable
+                                  isSelectableWorkersTable && inlineEditMode === "none"
                                     ? () => {
-                                      if (editingInlineWorkerId && editingInlineWorkerId !== rowWorkerId) return;
                                       setSelectedWorkerId(rowWorkerId);
                                     }
                                     : undefined
                                 }
                                 className={[
                                   "border-b border-slate-200 dark:border-slate-800",
-                                  isSelectableWorkersTable ? "transition-colors" : "",
-                                  editingInlineWorkerId && editingInlineWorkerId !== rowWorkerId
-                                    ? "cursor-not-allowed"
-                                    : isSelectableWorkersTable
-                                      ? "cursor-pointer"
-                                      : "",
-                                  isEditingInline
-                                    ? "bg-blue-50/80 ring-1 ring-inset ring-blue-200"
-                                    : isSelectableWorkersTable && isSelected
-                                      ? "bg-blue-50/80"
-                                      : isSelectableWorkersTable && !editingInlineWorkerId
-                                        ? "hover:bg-slate-50"
-                                        : "",
+                                  isSelectableWorkersTable && inlineEditMode === "none"
+                                    ? "transition-colors cursor-pointer"
+                                    : "",
+                                  isEditingRow ? "bg-blue-50/80 ring-1 ring-blue-200" : "",
+                                  isSelectableWorkersTable && isSelected && !isEditingRow ? "bg-blue-50/80" : "",
+                                  isSelectableWorkersTable && !isSelected && !isEditingRow && inlineEditMode === "none"
+                                    ? "hover:bg-slate-50"
+                                    : "",
                                 ].join(" ")}
                               >
                                 {currentMasterTable.columns.map((column) => {
-                                  const isEditingInline =
-                                    masterDetailView === "workers" &&
-                                    editingInlineWorkerId === rowWorkerId;
-
-                                  if (column.key === "__actions__" && masterDetailView === "workers") {
-                                    const disabled = !isEditingInline;
-
-                                    return (
-                                      <td
-                                        key={column.key}
-                                        className="px-4 py-3 align-middle text-slate-700 dark:text-slate-200"
-                                      >
-                                        <div className="inline-flex items-center gap-2">
-                                          <button
-                                            type="button"
-                                            disabled={disabled}
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              if (!disabled) onSaveInlineEdit();
-                                            }}
-                                            className={[
-                                              "inline-flex h-8 items-center gap-1.5 rounded-lg border bg-white px-3 text-sm font-medium transition-colors",
-                                              disabled
-                                                ? "border-slate-200 text-slate-300 cursor-not-allowed"
-                                                : "border-slate-200 text-blue-600 hover:bg-slate-50",
-                                            ].join(" ")}
-                                          >
-                                            <Check className="h-4 w-4 shrink-0" />
-                                            <span className="leading-none">Save</span>
-                                          </button>
-
-                                          <button
-                                            type="button"
-                                            disabled={disabled}
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              if (!disabled) onCancelInlineEdit();
-                                            }}
-                                            className={[
-                                              "inline-flex h-8 items-center gap-1.5 rounded-lg border bg-white px-3 text-sm font-medium transition-colors",
-                                              disabled
-                                                ? "border-slate-200 text-slate-300 cursor-not-allowed"
-                                                : "border-slate-200 text-slate-700 hover:bg-slate-50",
-                                            ].join(" ")}
-                                          >
-                                            <X className="h-4 w-4 shrink-0" />
-                                            <span className="leading-none">Cancel</span>
-                                          </button>
-                                        </div>
-                                      </td>
-                                    );
-                                  }
-
-                                  if (isEditingInline && column.key === "name") {
-                                    return (
-                                      <td key={column.key} className="px-4 py-2 align-middle">
-                                        <input
-                                          value={inlineWorkerName}
-                                          onChange={(e) => setInlineWorkerName(e.target.value)}
-                                          onClick={(e) => e.stopPropagation()}
-                                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none"
-                                        />
-                                      </td>
-                                    );
-                                  }
-
-                                  if (isEditingInline && column.key === "worker_type") {
-                                    return (
-                                      <td key={column.key} className="px-4 py-2 align-middle">
-                                        <select
-                                          value={inlineWorkerType}
-                                          onChange={(e) => setInlineWorkerType(e.target.value)}
-                                          onClick={(e) => e.stopPropagation()}
-                                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none"
-                                        >
-                                          <option value="FT">Full Time</option>
-                                          <option value="PT">Part Time</option>
-                                        </select>
-                                      </td>
-                                    );
-                                  }
-
-                                  if (isEditingInline && column.key === "preferred_locations") {
-                                    return (
-                                      <td key={column.key} className="px-4 py-2 align-middle">
-                                        <input
-                                          value={inlineWorkerZones}
-                                          onChange={(e) => setInlineWorkerZones(e.target.value)}
-                                          onClick={(e) => e.stopPropagation()}
-                                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none"
-                                        />
-                                      </td>
-                                    );
-                                  }
-
-                                  if (isEditingInline && column.key === "phone") {
-                                    return (
-                                      <td key={column.key} className="px-4 py-2 align-middle">
-                                        <input
-                                          value={inlineWorkerPhone}
-                                          onChange={(e) => setInlineWorkerPhone(e.target.value)}
-                                          onClick={(e) => e.stopPropagation()}
-                                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none"
-                                        />
-                                      </td>
-                                    );
-                                  }
+                                  const cellValue = String(row[column.key] ?? "—");
+                                  const isLongTextColumn =
+                                    column.key === "worker_display_label" ||
+                                    column.key === "name" ||
+                                    column.key === "preferred_locations" ||
+                                    column.key === "remark";
 
                                   return (
                                     <td
                                       key={column.key}
-                                      className="px-4 py-3 align-middle text-slate-700 dark:text-slate-200"
+                                      style={{ width: column.width, minWidth: column.width }}
+                                      className={[
+                                        "px-4 py-3 align-middle whitespace-nowrap text-slate-700 dark:text-slate-200",
+                                        column.key === "__actions__"
+                                          ? isEditingRow
+                                            ? "sticky right-0 z-20 bg-blue-50/60 shadow-[-1px_0_0_0_rgba(226,232,240,1)]"
+                                            : isSelected
+                                              ? "sticky right-0 z-20 bg-blue-50/80 shadow-[-1px_0_0_0_rgba(226,232,240,1)]"
+                                              : "sticky right-0 z-20 bg-white dark:bg-slate-950/40 shadow-[-1px_0_0_0_rgba(226,232,240,1)]"
+                                          : "",
+                                      ].join(" ")}
+                                      title={!isEditingRow ? cellValue : undefined}
                                     >
-                                      {column.key === "worker_type"
-                                        ? workerTypeBadge(String(row[column.key]))
-                                        : String(row[column.key] ?? "—")}
+                                      {column.key === "__actions__" ? (
+                                        renderInlineWorkerCell("__actions__", rowWorkerId)
+                                      ) : isEditingRow ? (
+                                        renderInlineWorkerCell(column.key, rowWorkerId)
+                                      ) : column.key === "worker_type" ? (
+                                        workerTypeBadge(cellValue)
+                                      ) : column.key === "active" ? (
+                                        activeBadge(cellValue)
+                                      ) : isLongTextColumn ? (
+                                        <div className="truncate" title={cellValue}>
+                                          {cellValue}
+                                        </div>
+                                      ) : (
+                                        cellValue
+                                      )}
                                     </td>
                                   );
                                 })}
                               </tr>
                             );
                           })
-                        ) : (
+                        ) : inlineEditMode === "add" && masterDetailView === "workers" ? null : (
                           <tr>
                             <td
                               colSpan={currentMasterTable.columns.length}
@@ -1778,8 +2380,9 @@ export default function SchedulerAdminPage() {
 
                       <select
                         value={masterPageSize}
+                        disabled={masterDetailView === "workers" && inlineEditMode !== "none"}
                         onChange={(e) => setMasterPageSize(Number(e.target.value))}
-                        className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2 text-sm text-slate-700 dark:text-slate-200 outline-none"
+                        className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2 text-sm text-slate-700 dark:text-slate-200 outline-none disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <option value={10}>10</option>
                         <option value={15}>15</option>
@@ -1791,7 +2394,7 @@ export default function SchedulerAdminPage() {
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        disabled={masterCurrentPage === 1}
+                        disabled={masterCurrentPage === 1 || (masterDetailView === "workers" && inlineEditMode !== "none")}
                         onClick={() => setMasterCurrentPage((prev) => Math.max(1, prev - 1))}
                         className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                       >
@@ -1814,11 +2417,12 @@ export default function SchedulerAdminPage() {
                           <button
                             key={item}
                             type="button"
+                            disabled={masterDetailView === "workers" && inlineEditMode !== "none"}
                             onClick={() => setMasterCurrentPage(item)}
                             className={
                               item === masterCurrentPage
                                 ? "inline-flex h-8 min-w-8 items-center justify-center rounded-lg bg-blue-600 px-2 text-sm font-medium text-white"
-                                : "inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30"
+                                : "inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                             }
                           >
                             {item}
@@ -1828,7 +2432,7 @@ export default function SchedulerAdminPage() {
 
                       <button
                         type="button"
-                        disabled={masterCurrentPage === masterTotalPages}
+                        disabled={masterCurrentPage === masterTotalPages || (masterDetailView === "workers" && inlineEditMode !== "none")}
                         onClick={() =>
                           setMasterCurrentPage((prev) => Math.min(masterTotalPages, prev + 1))
                         }
@@ -1841,9 +2445,9 @@ export default function SchedulerAdminPage() {
                 </div>
               ) : (
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-950/40 overflow-hidden h-full flex flex-col min-h-0">
-                  <div className="flex-1 min-h-0 overflow-auto">
+                  <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
                     <table className="w-full table-fixed text-sm border-collapse">
-                      <thead className="bg-slate-50 dark:bg-slate-900/40 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">
+                      <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900/40 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">
                         <tr className="border-b border-slate-200 dark:border-slate-800">
                           <th className="px-4 py-3.5 text-left whitespace-nowrap">Restaurant</th>
                           <th className="px-4 py-3.5 text-left whitespace-nowrap">Date</th>
