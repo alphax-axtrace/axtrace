@@ -33,6 +33,8 @@
    - ✅ Local default http://localhost:3000/ is treated as demo
    - ✅ FIX: localhost with explicit real tenant/dev_host simulation is NOT treated as demo
    - ✅ FIX: localhost + staging/app tenant simulation now shows Logout correctly
+   - ✅ FIX: hosted staging/shared/tenant domains logout on same hosted origin
+   - ✅ FIX: localhost logout stays on localhost and preserves dev_host simulation
    - ✅ Backward compatible: logout flow itself unchanged
    ====================================================================== */
 
@@ -61,8 +63,6 @@ type Props = {
   selectedKey: AppKey;
   onSelect: (nextKey: AppKey) => void;
   collapsed?: boolean;
-
-  /** optional label like "infinix • stg" (kept for backward compatibility) */
   tenantLabel?: string;
 };
 
@@ -89,22 +89,51 @@ function iconFor(key: AppKey) {
   }
 }
 
+function isLocalhostHost(host: string): boolean {
+  const normalized = (host || "").trim().toLowerCase();
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "0.0.0.0"
+  );
+}
+
 function buildLogoutHref(): string {
   if (typeof window === "undefined") {
     return "/api/auth/logout?next=/";
   }
 
   const currentUrl = new URL(window.location.href);
-  const logoutUrl = new URL("/api/auth/logout", window.location.origin);
 
-  logoutUrl.searchParams.set(
-    "next",
-    `${currentUrl.pathname}${currentUrl.search}`
-  );
+  // Always call logout API on the CURRENT browser origin.
+  // Hosted domains stay hosted; localhost stays localhost.
+  const logoutUrl = new URL("/api/auth/logout", currentUrl.origin);
 
-  const devHost = (currentUrl.searchParams.get("dev_host") || "").trim();
+  const currentParams = new URLSearchParams(currentUrl.search);
+  const devHost = (currentParams.get("dev_host") || "").trim();
+  const tenant = (currentParams.get("tenant") || "").trim();
+
+  if (devHost) {
+    currentParams.set("dev_host", devHost);
+  }
+
+  if (tenant) {
+    currentParams.set("tenant", tenant);
+  }
+
+  const next =
+    currentParams.toString().length > 0
+      ? `${currentUrl.pathname}?${currentParams.toString()}`
+      : currentUrl.pathname || "/";
+
+  logoutUrl.searchParams.set("next", next);
+
   if (devHost) {
     logoutUrl.searchParams.set("dev_host", devHost);
+  }
+
+  if (tenant) {
+    logoutUrl.searchParams.set("tenant", tenant);
   }
 
   return `${logoutUrl.pathname}${logoutUrl.search}`;
@@ -112,14 +141,6 @@ function buildLogoutHref(): string {
 
 function doLogout(): void {
   window.location.href = buildLogoutHref();
-}
-
-function isLocalhostHost(host: string): boolean {
-  return (
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host === "0.0.0.0"
-  );
 }
 
 function getTenantFromBrowser(): string {
@@ -197,13 +218,10 @@ function isDemoPortalFromBrowser(): boolean {
 
   const host = currentUrl.hostname.toLowerCase();
 
-  // Real hosted demo domains
   if (host.includes("demo.axtrace.ai")) return true;
   if (devHost.includes("demo.axtrace.ai")) return true;
   if (qpTenant === "demo") return true;
 
-  // localhost default shell = demo
-  // localhost + explicit real tenant/dev_host simulation = not demo
   if (isLocalhostHost(host)) {
     const hasExplicitRealTenant = qpTenant !== "" && qpTenant !== "demo";
     const hasExplicitRealDevHost =
@@ -226,13 +244,11 @@ export default function Sidebar({
   tenantLabel,
 }: Props) {
   const isCollapsed = Boolean(collapsed);
-
   const settingsVariant: SettingsButtonVariant = isCollapsed ? "icon" : "pill";
 
   const effectiveTenantLabel = useMemo(() => {
     const passed = (tenantLabel || "").trim();
     if (passed) return passed;
-
     return getTenantBadgeLabelFromBrowser();
   }, [tenantLabel]);
 

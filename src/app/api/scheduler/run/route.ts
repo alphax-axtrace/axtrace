@@ -79,6 +79,20 @@
    - ✅ FIX: fallback shift requirement headcount updated from 1 to 2 workers per shift
    - ✅ ADD: duplicate SHIFT_REQUIREMENT rows are now merged by outlet + date + shift + skill
    - ✅ FIX: real tenant /run now restores FT fallback availability before hydration
+
+   2026-03-18
+   - ✅ ADD: optional AUTO mode using assignSchedulerV1 deterministic engine
+   - ✅ ADD: query param `mode=auto` to trigger backend auto assignment
+   - ✅ KEEP: default INIT mode returns open shifts only (no assignment)
+   - ✅ ADD: transform layer mapping master data → assignSchedulerV1 input
+   - ✅ ADD: AUTO mode returns fully assigned slots + computed insights
+   - ✅ KEEP: existing output_json contract unchanged for frontend
+   - ✅ KEEP: assignment merge + DynamoDB hydration unchanged
+
+   2026-03-18
+   - ✅ FIX: import assignSchedulerV1 from correct scheduler engine path
+   - ✅ FIX: rename useMockMode helper to shouldUseMockMode to avoid react-hooks lint false positive
+   - ✅ KEEP: route behavior unchanged except explicit auto mode support
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -101,13 +115,18 @@ import {
   type SchedulerMasterShiftRequirement,
 } from "@/components/scheduler/demo/hydrdateSchedulerWeek";
 import { generateJobSlots } from "@/components/scheduler/engine/generateJobSlots";
+import { assignSchedulerV1 } from "../../../../components/scheduler/engine/assignSchedulerV1";
 import type {
   ContractRequirement,
   JobSlot,
   Skill,
   SchedulerInsights,
+  outlets,
+  Worker,
+  SchedulerPolicy,
+  OutletId,
+  DayOfWeek,
 } from "@/components/scheduler/types";
-
 type SchedulerRunRequest = {
   tenant_id?: string;
   schedule_date?: string;
@@ -157,7 +176,7 @@ function getMasterTableByTenant(tenantId: string): string {
   return process.env.AX_SCHEDULER_MASTER_TABLE || "AX_SCHEDULER_MASTER";
 }
 
-function useMockMode(): boolean {
+function shouldUseMockMode(): boolean {
   const v = (process.env.SCHEDULER_ADMIN_USE_LOCAL_DEMO || "false")
     .trim()
     .toLowerCase();
@@ -807,13 +826,86 @@ function mergeAssignmentsIntoSlots(args: {
   };
 }
 
+function mapToAssignEngineInput(args: {
+  master: SchedulerMasterPayload;
+  slots: JobSlot[];
+}) {
+  const { master, slots } = args;
+
+  const workerAvailabilityById = new Map<
+    string,
+    Array<{ dow: number; start: string; end: string }>
+  >();
+
+  for (const a of master.availability) {
+    const workerId = asString(a.worker_id);
+    const date = asString(a.date);
+
+    if (!workerId || !date || !asBoolean(a.available)) continue;
+
+    const dow = deriveDayOfWeekFromDate(date);
+    const preferredShift = asString(a.preferred_shift);
+    const { start, end } = splitShiftRange(preferredShift);
+
+    const availabilityRow = {
+      dow,
+      start: start || "00:00",
+      end: end || "23:59",
+    };
+
+    const existing = workerAvailabilityById.get(workerId) ?? [];
+    existing.push(availabilityRow);
+    workerAvailabilityById.set(workerId, existing);
+  }
+
+  const outlets = master.restaurants.map((r) => ({
+    id: asString(r.restaurant_id),
+    name: asString(r.name),
+    zone: asString(r.location),
+    halal_site: false,
+  }));
+
+  const workers = master.workers.map((w) => ({
+    id: asString(w.worker_id),
+    name: asString(w.name),
+    type: asString(w.worker_type) || "part_time",
+    home_zone: (w.preferred_locations?.[0] || "").toLowerCase(),
+    availability: workerAvailabilityById.get(asString(w.worker_id)) ?? [],
+    trained_outlets: [],
+    banned_outlets: [],
+    floating: true,
+    primary_outlet_id: "",
+    discipline_score: 0.8,
+    max_weekly_hours: 44,
+    visa_type: "None",
+    halal_only: false,
+    ft_off_days: [],
+  }));
+
+  return {
+    outlets,
+    workers,
+    slots,
+    policy: {
+      fairness_weight: 0.4,
+      distance_weight: 0.3,
+      discipline_weight: 0.3,
+      enforce_banned_outlet: true,
+      enforce_trained_outlet: false,
+      enforce_halal_rule: false,
+      enforce_student_cap: true,
+    },
+  };
+}
+
 function buildRealOutputJson(args: {
   tenantId: string;
   scheduleDate: string;
   master: SchedulerMasterPayload;
   assignments: PersistedAssignmentItem[];
+  mode: "init" | "auto";
 }): SchedulerDemoOutputJson {
-  const { scheduleDate, assignments } = args;
+  const { scheduleDate, assignments, mode } = args;
 
   const weekStart = getWeekStartMonday(scheduleDate);
 
@@ -877,38 +969,69 @@ function buildRealOutputJson(args: {
 
   const openShiftSlots = buildOpenShiftSlots(generatedSlots);
 
-  const merged = mergeAssignmentsIntoSlots({
-    slots: openShiftSlots,
-    assignments,
-  });
+  let finalSlots = openShiftSlots;
+  let assignedHoursByWorker = buildInitialAssignedHoursByWorker(master.workers);
+  let finalInsights: SchedulerInsights | undefined;
 
-  const unassignedSlots = merged.slots.reduce(
+  if (mode === "auto") {
+    console.log("[scheduler/run] AUTO mode → assignSchedulerV1");
+
+    const mapped = mapToAssignEngineInput({
+      master,
+      slots: openShiftSlots,
+    });
+
+    const autoResult = assignSchedulerV1({
+      weekLabel: hydrated.week.label,
+      weekStart,
+      outlets: mapped.outlets,
+      workers: mapped.workers,
+      slots: mapped.slots,
+      policy: mapped.policy,
+    });
+
+    finalSlots = autoResult.slots;
+    assignedHoursByWorker = autoResult.assignedHoursByWorker;
+    finalInsights = autoResult.insights;
+  } else {
+    const merged = mergeAssignmentsIntoSlots({
+      slots: openShiftSlots,
+      assignments,
+    });
+
+    finalSlots = merged.slots;
+    assignedHoursByWorker = {
+      ...assignedHoursByWorker,
+      ...merged.assignedHoursByWorker,
+    };
+  }
+
+  const unassignedSlots = finalSlots.reduce(
     (acc, slot) => acc + (slot.status === "UNASSIGNED" ? 1 : 0),
     0
   );
 
-  const initialInsights = buildInitialInsights({
-    weekLabel: hydrated.week.label,
-    workers: master.workers,
-    unassignedSlots,
-  });
+  const initialInsights =
+    finalInsights ??
+    buildInitialInsights({
+      weekLabel: hydrated.week.label,
+      workers: master.workers,
+      unassignedSlots,
+    });
 
   return {
     kind: "scheduler_demo_v1",
     state: {
       ...hydrated,
-      slots: merged.slots,
+      slots: finalSlots,
       insights: initialInsights,
-      assignedHoursByWorker: {
-        ...buildInitialAssignedHoursByWorker(master.workers),
-        ...merged.assignedHoursByWorker,
-      },
+      assignedHoursByWorker,
     },
     policy: hydrated.policy,
     insights: initialInsights,
     meta: {
       weekLabel: hydrated.week.label,
-      confidencePct: 0,
+      confidencePct: Math.round((initialInsights.confidence ?? 0) * 100),
       unassignedSlots,
     },
   };
@@ -917,6 +1040,8 @@ function buildRealOutputJson(args: {
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as SchedulerRunRequest;
+    const url = new URL(req.url);
+    const mode = (url.searchParams.get("mode") || "init").toLowerCase();
 
     const tenantId =
       typeof body.tenant_id === "string" && body.tenant_id.trim()
@@ -938,6 +1063,16 @@ export async function POST(req: Request) {
       );
     }
 
+    if (mode !== "init" && mode !== "auto") {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "mode must be init or auto",
+        } satisfies SchedulerRunApiResponse,
+        { status: 400 }
+      );
+    }
+
     // =========================================================
     // DEMO TENANT
     // =========================================================
@@ -954,7 +1089,7 @@ export async function POST(req: Request) {
     }
 
     // Optional local override for non-demo tenant during explicit development
-    if (useMockMode()) {
+    if (shouldUseMockMode()) {
       const demo = runSchedulerDemo("init");
 
       return NextResponse.json({
@@ -972,6 +1107,7 @@ export async function POST(req: Request) {
     const masterTable = getMasterTableByTenant(tenantId);
 
     console.log("[scheduler/run] tenantId =", tenantId);
+    console.log("[scheduler/run] mode =", mode);
     console.log("[scheduler/run] MASTER_TABLE =", masterTable);
     console.log("[scheduler/run] SCHEDULES_TABLE =", SCHEDULES_TABLE);
 
@@ -1010,11 +1146,12 @@ export async function POST(req: Request) {
       scheduleDate,
       master,
       assignments,
+      mode: mode as "init" | "auto",
     });
 
     return NextResponse.json({
       ok: true,
-      source: "real_master_run",
+      source: mode === "auto" ? "real_master_auto_run" : "real_master_run",
       tenant_id: tenantId,
       schedule_date: scheduleDate,
       output_json: outputJson,

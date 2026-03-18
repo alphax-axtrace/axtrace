@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 /* ======================================================================
    src/app/api/auth/logout/route.ts
@@ -13,32 +13,10 @@ import { NextResponse } from "next/server";
    - ✅ KEEP: clear ax_session cookie before redirect
 
    2026-03-17
-   - ✅ FIX: hosted shared portal and tenant subdomain logout now return to same current domain login page
-   - ✅ FIX: localhost simulation only uses dev_host when request origin is localhost
-   - ✅ KEEP: preserve tenant + next across logout redirect
-   - ✅ KEEP: preserve dev_host when present
-   - ✅ ADD: same-origin rule for staging-app/app and tenant subdomains
-   - ✅ ADD: localhost fallback only for local development simulation
-
-   Result
-   ------
-   Examples:
-
-     https://staging-app.axtrace.ai/... 
-       -> https://staging-app.axtrace.ai/login?...
-
-     https://staging-alphaxtec.axtrace.ai/...
-       -> https://staging-alphaxtec.axtrace.ai/login?...
-
-     https://app.axtrace.ai/...
-       -> https://app.axtrace.ai/login?...
-
-     https://alphaxtec.axtrace.ai/...
-       -> https://alphaxtec.axtrace.ai/login?...
-
-     http://localhost:3000/?dev_host=staging-alphaxtec.axtrace.ai...
-       -> https://staging-alphaxtec.axtrace.ai/login?...
-
+   - ✅ FIX: hosted shared portal and tenant subdomain logout return to same current domain login page
+   - ✅ FIX: localhost logout now stays on localhost login page for dev_host simulation
+   - ✅ KEEP: dev_host + tenant + next remain preserved
+   - ✅ FIX: localhost no longer auto-jumps to hosted dev_host on logout
    ====================================================================== */
 
 const SESSION_COOKIE_NAME = "ax_session";
@@ -56,33 +34,42 @@ function isLocalhost(hostname: string): boolean {
   );
 }
 
-function resolveRedirectBase(url: URL, devHost: string): string {
-  const requestHost = (url.host || "").trim();
+function getRequestHost(req: NextRequest): string {
+  return (
+    req.headers.get("x-forwarded-host") ||
+    req.headers.get("host") ||
+    new URL(req.url).host ||
+    ""
+  ).trim();
+}
 
-  // Hosted domain: always stay on same current origin
+function getRequestProto(req: NextRequest): string {
+  const forwardedProto = (req.headers.get("x-forwarded-proto") || "").trim();
+  if (forwardedProto) return forwardedProto;
+  return new URL(req.url).protocol.replace(":", "") || "https";
+}
+
+function resolveRedirectBase(req: NextRequest): string {
+  const requestHost = getRequestHost(req);
+  const requestProto = getRequestProto(req);
+
+  // Hosted portals stay on same hosted origin
   if (!isLocalhost(requestHost)) {
-    return url.origin;
+    return `${requestProto}://${requestHost}`;
   }
 
-  // Local simulation: jump to simulated hosted domain when provided
-  const normalizedDevHost = devHost.trim().toLowerCase();
-  if (normalizedDevHost) {
-    return `https://${normalizedDevHost}`;
-  }
-
-  // Pure localhost fallback
+  // Localhost stays localhost
   return `http://${requestHost}`;
 }
 
-function buildRedirectUrl(req: Request): URL {
+function buildRedirectUrl(req: NextRequest): URL {
   const url = new URL(req.url);
 
   const next = (url.searchParams.get("next") || "/").trim();
   const devHost = (url.searchParams.get("dev_host") || "").trim();
-
   let tenant = (url.searchParams.get("tenant") || "").trim();
 
-  const redirectBase = resolveRedirectBase(url, devHost);
+  const redirectBase = resolveRedirectBase(req);
 
   if (!tenant) {
     try {
@@ -107,7 +94,7 @@ function buildRedirectUrl(req: Request): URL {
   return redirectUrl;
 }
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   const redirectUrl = buildRedirectUrl(req);
   const res = NextResponse.redirect(redirectUrl);
 
@@ -124,6 +111,6 @@ export async function GET(req: Request) {
   return res;
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   return GET(req);
 }

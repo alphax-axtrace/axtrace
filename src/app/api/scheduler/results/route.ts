@@ -3,16 +3,20 @@
 
    PURPOSE
    ----------------------------------------------------------------------
-   Scheduler results endpoint for Scheduler Admin.
+   Gateway-first Scheduler results endpoint proxy.
 
-   This route supports:
-   - demo tenant → demo scheduler results derived from SchedulerDemoOutputJson
-   - real tenant → real scheduler results read directly from AX_SCHEDULES
+   This route NO LONGER reads DynamoDB directly.
+   It forwards the request to the shared AxTrace API Gateway:
 
-   MVP response shape:
+     GET {AXTRACE_API_BASE}/scheduler/list
+
+   This keeps scheduler aligned with the claims gateway-first architecture
+   and removes direct DynamoDB dependency from Next.js server routes.
+
+   Returned payload shape is preserved for backward compatibility:
    {
      ok: true,
-     source: "demo_results" | "dynamodb_results",
+     source: "gateway_results",
      tenant_id: "demo" | "infinix",
      schedule_date: "2026-03-10",
      start_date: "2026-03-10",
@@ -36,18 +40,17 @@
    - ✅ ADD: demo results path now supports inclusive date range filtering
    - ✅ ADD: DynamoDB results path now supports inclusive date range filtering
    - ✅ ADD: response now includes start_date + end_date when resolved
+
+   2026-03-18
+   - ✅ BREAKING CHANGE: remove direct DynamoDB read from Next.js route
+   - ✅ BREAKING CHANGE: remove local demo/data branching from this route
+   - ✅ ADD: gateway-first proxy to shared /scheduler/list API
+   - ✅ ADD: preserve legacy SchedulerResultsApiResponse contract for UI compatibility
+   - ✅ ADD: map gateway items into flat schedule_rows payload
+   - ✅ ADD: fail-fast behavior if gateway base URL is missing
    ====================================================================== */
 
 import { NextResponse } from "next/server";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import {
-  DynamoDBDocumentClient,
-  ScanCommand,
-} from "@aws-sdk/lib-dynamodb";
-import {
-  runSchedulerDemo,
-  type SchedulerDemoOutputJson,
-} from "@/components/scheduler/demo/runSchedulerDemo";
 
 type SchedulerResultsRow = {
   tenant_id: string;
@@ -72,38 +75,49 @@ type SchedulerResultsApiResponse = {
   reason?: string;
 };
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+type GatewaySchedulerItem = {
+  id?: string;
+  workerId?: string;
+  workerName?: string;
+  location?: string;
+  locationId?: string;
+  locationName?: string;
+  restaurant_id?: string;
+  restaurant_name?: string;
+  date?: string;
+  shift?: string;
+  status?: string;
+  workerPhone?: string;
+  worker_phone?: string;
+  tenant_id?: string;
+  workspace?: string;
+};
 
-const SCHEDULES_TABLE =
-  process.env.SCHEDULES_TABLE ||
-  process.env.AX_SCHEDULES_TABLE ||
-  "AX_SCHEDULES";
+type GatewaySchedulerListResponse = {
+  ok?: boolean;
+  items?: GatewaySchedulerItem[];
+  count?: number;
+  workspace?: string;
+  reason?: string;
+  message?: string;
+  error?: string;
+};
+
+function trimTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, "");
+}
+
+function getGatewayBase(): string {
+  const base =
+    process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+    process.env.AXTRACE_API_BASE ||
+    "";
+
+  return trimTrailingSlash(base);
+}
 
 function asString(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
-}
-
-function normalizeScheduleRow(item: Record<string, unknown>): SchedulerResultsRow {
-  return {
-    tenant_id: asString(item.tenant_id),
-    restaurant_id: asString(item.restaurant_id),
-    restaurant_name: asString(item.restaurant_name),
-    date: asString(item.date),
-    shift: asString(item.shift),
-    worker_id: asString(item.worker_id),
-    worker_name: asString(item.worker_name),
-    worker_phone: asString(item.worker_phone),
-    status: asString(item.status) || "assigned",
-  };
-}
-
-function normalizeDemoShift(shift: string): string {
-  const s = shift.trim().toUpperCase();
-
-  if (s === "MORNING") return "MORNING";
-  if (s === "NIGHT") return "NIGHT";
-
-  return shift.trim();
 }
 
 function isIsoDateString(value: string): boolean {
@@ -121,6 +135,7 @@ function normalizeDateRange(args: {
 
   if (scheduleDate) {
     if (!isIsoDateString(scheduleDate)) return null;
+
     return {
       startDate: scheduleDate,
       endDate: scheduleDate,
@@ -146,6 +161,45 @@ function normalizeDateRange(args: {
   };
 }
 
+async function parseJsonSafe(res: Response): Promise<unknown> {
+  const text = await res.text();
+
+  if (!text) return null;
+
+  try {
+    const parsed = JSON.parse(text);
+
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "body" in parsed &&
+      typeof (parsed as { body?: unknown }).body === "string"
+    ) {
+      try {
+        return JSON.parse((parsed as { body: string }).body);
+      } catch {
+        return parsed;
+      }
+    }
+
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function extractErrorMessage(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== "object") return fallback;
+
+  const obj = payload as Record<string, unknown>;
+
+  if (typeof obj.reason === "string" && obj.reason.trim()) return obj.reason;
+  if (typeof obj.message === "string" && obj.message.trim()) return obj.message;
+  if (typeof obj.error === "string" && obj.error.trim()) return obj.error;
+
+  return fallback;
+}
+
 function isDateWithinInclusiveRange(
   value: string,
   startDate: string,
@@ -155,129 +209,31 @@ function isDateWithinInclusiveRange(
   return value >= startDate && value <= endDate;
 }
 
-function buildDemoScheduleRows(
-  tenantId: string,
-  startDate: string,
-  endDate: string
-): SchedulerResultsRow[] {
-  const demoOutput: SchedulerDemoOutputJson =
-    runSchedulerDemo("init").outputs.output_json;
+function normalizeScheduleRow(
+  item: GatewaySchedulerItem,
+  fallbackTenantId: string
+): SchedulerResultsRow {
+  const restaurantId =
+    asString(item.restaurant_id) ||
+    asString(item.locationId) ||
+    asString(item.location);
 
-  const state = demoOutput.state;
-  const slots = Array.isArray(state?.slots) ? state.slots : [];
-  const workers = Array.isArray(state?.workers) ? state.workers : [];
-  const outlets = Array.isArray(state?.outlets) ? state.outlets : [];
+  const restaurantName =
+    asString(item.restaurant_name) ||
+    asString(item.locationName) ||
+    asString(item.location);
 
-  const workerNameById = new Map<string, string>();
-  for (const worker of workers as Array<Record<string, unknown>>) {
-    const workerId = asString(worker.id);
-    const workerName = asString(worker.name);
-    if (workerId) {
-      workerNameById.set(workerId, workerName);
-    }
-  }
-
-  const outletNameById = new Map<string, string>();
-  for (const outlet of outlets as Array<Record<string, unknown>>) {
-    const outletId = asString(outlet.id);
-    const outletName = asString(outlet.name);
-    if (outletId) {
-      outletNameById.set(outletId, outletName);
-    }
-  }
-
-  const rows: SchedulerResultsRow[] = [];
-
-  for (const slot of slots as Array<Record<string, unknown>>) {
-    const slotDate = asString(slot.date);
-    if (!isDateWithinInclusiveRange(slotDate, startDate, endDate)) continue;
-
-    const restaurantId = asString(slot.outlet_id);
-    const workerId = asString(slot.assigned_worker_id);
-    const slotStatus = asString(slot.status).toUpperCase();
-
-    rows.push({
-      tenant_id: tenantId,
-      restaurant_id: restaurantId,
-      restaurant_name: outletNameById.get(restaurantId) || restaurantId,
-      date: slotDate,
-      shift: normalizeDemoShift(asString(slot.shift)),
-      worker_id: workerId,
-      worker_name: workerNameById.get(workerId) || asString(slot.assigned_worker_label),
-      worker_phone: "",
-      status: slotStatus ? slotStatus.toLowerCase() : "unassigned",
-    });
-  }
-
-  rows.sort((a, b) => {
-    const dateCompare = a.date.localeCompare(b.date);
-    if (dateCompare !== 0) return dateCompare;
-
-    const restaurantCompare = a.restaurant_name.localeCompare(b.restaurant_name);
-    if (restaurantCompare !== 0) return restaurantCompare;
-
-    const shiftCompare = a.shift.localeCompare(b.shift);
-    if (shiftCompare !== 0) return shiftCompare;
-
-    return a.worker_name.localeCompare(b.worker_name);
-  });
-
-  return rows;
-}
-
-async function loadScheduleRows(
-  tenantId: string,
-  startDate: string,
-  endDate: string
-): Promise<SchedulerResultsRow[]> {
-  const rows: SchedulerResultsRow[] = [];
-  let lastEvaluatedKey: Record<string, unknown> | undefined = undefined;
-
-  do {
-    const resp = await ddb.send(
-      new ScanCommand({
-        TableName: SCHEDULES_TABLE,
-        FilterExpression:
-          "tenant_id = :tenant_id AND #date BETWEEN :start_date AND :end_date",
-        ExpressionAttributeNames: {
-          "#date": "date",
-        },
-        ExpressionAttributeValues: {
-          ":tenant_id": tenantId,
-          ":start_date": startDate,
-          ":end_date": endDate,
-        },
-        ExclusiveStartKey: lastEvaluatedKey,
-      })
-    );
-
-    const items = Array.isArray(resp.Items)
-      ? (resp.Items as Record<string, unknown>[])
-      : [];
-
-    for (const item of items) {
-      rows.push(normalizeScheduleRow(item));
-    }
-
-    lastEvaluatedKey = resp.LastEvaluatedKey as
-      | Record<string, unknown>
-      | undefined;
-  } while (lastEvaluatedKey);
-
-  rows.sort((a, b) => {
-    const dateCompare = a.date.localeCompare(b.date);
-    if (dateCompare !== 0) return dateCompare;
-
-    const restaurantCompare = a.restaurant_name.localeCompare(b.restaurant_name);
-    if (restaurantCompare !== 0) return restaurantCompare;
-
-    const shiftCompare = a.shift.localeCompare(b.shift);
-    if (shiftCompare !== 0) return shiftCompare;
-
-    return a.worker_name.localeCompare(b.worker_name);
-  });
-
-  return rows;
+  return {
+    tenant_id: asString(item.tenant_id) || fallbackTenantId,
+    restaurant_id: restaurantId,
+    restaurant_name: restaurantName,
+    date: asString(item.date),
+    shift: asString(item.shift),
+    worker_id: asString(item.workerId),
+    worker_name: asString(item.workerName),
+    worker_phone: asString(item.workerPhone) || asString(item.worker_phone),
+    status: asString(item.status) || "assigned",
+  };
 }
 
 export async function GET(req: Request) {
@@ -319,31 +275,78 @@ export async function GET(req: Request) {
       );
     }
 
-    if (tenantId === "demo") {
-      return NextResponse.json({
-        ok: true,
-        source: "demo_results",
-        tenant_id: tenantId,
-        schedule_date: resolvedRange.scheduleDate,
-        start_date: resolvedRange.startDate,
-        end_date: resolvedRange.endDate,
-        schedule_rows: buildDemoScheduleRows(
-          tenantId,
-          resolvedRange.startDate,
-          resolvedRange.endDate
-        ),
-      } satisfies SchedulerResultsApiResponse);
+    const gatewayBase = getGatewayBase();
+
+    if (!gatewayBase) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "AXTRACE API base is not configured",
+        } satisfies SchedulerResultsApiResponse,
+        { status: 500 }
+      );
     }
 
-    const scheduleRows = await loadScheduleRows(
-      tenantId,
-      resolvedRange.startDate,
-      resolvedRange.endDate
-    );
+    const upstreamParams = new URLSearchParams();
+    upstreamParams.set("tenant", tenantId);
+
+    upstreamParams.set("start_date", resolvedRange.startDate);
+    upstreamParams.set("end_date", resolvedRange.endDate);
+
+    const upstreamUrl = `${gatewayBase}/scheduler/list?${upstreamParams.toString()}`;
+
+    console.log("[scheduler/results proxy] tenantId =", tenantId);
+    console.log("[scheduler/results proxy] upstreamUrl =", upstreamUrl);
+
+    const res = await fetch(upstreamUrl, {
+      method: "GET",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+      },
+    });
+
+    const data = (await parseJsonSafe(res)) as GatewaySchedulerListResponse | null;
+
+    if (!res.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: extractErrorMessage(data, "Failed to load scheduler results."),
+        } satisfies SchedulerResultsApiResponse,
+        { status: res.status }
+      );
+    }
+
+    const items = Array.isArray(data?.items) ? data.items : [];
+
+    const scheduleRows = items
+      .map((item) => normalizeScheduleRow(item, tenantId))
+      .filter((row) =>
+        isDateWithinInclusiveRange(
+          row.date,
+          resolvedRange.startDate,
+          resolvedRange.endDate
+        )
+      )
+      .sort((a, b) => {
+        const dateCompare = a.date.localeCompare(b.date);
+        if (dateCompare !== 0) return dateCompare;
+
+        const restaurantCompare = a.restaurant_name.localeCompare(
+          b.restaurant_name
+        );
+        if (restaurantCompare !== 0) return restaurantCompare;
+
+        const shiftCompare = a.shift.localeCompare(b.shift);
+        if (shiftCompare !== 0) return shiftCompare;
+
+        return a.worker_name.localeCompare(b.worker_name);
+      });
 
     return NextResponse.json({
       ok: true,
-      source: "dynamodb_results",
+      source: "gateway_results",
       tenant_id: tenantId,
       schedule_date: resolvedRange.scheduleDate,
       start_date: resolvedRange.startDate,

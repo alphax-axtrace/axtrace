@@ -1,7 +1,21 @@
+/* ======================================================================
+   infra/lambda/claims/handler.ts
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-18
+   - ✅ FIX: support both stripped and non-stripped /claims base path routing
+   - ✅ FIX: support GET /, GET /claims
+   - ✅ FIX: support GET /employees and GET /claims/employees
+   - ✅ FIX: support POST /employees and POST /claims/employees
+   - ✅ FIX: support PATCH /{claimId}/status and /claims/{claimId}/status
+   - ✅ ADD: debug logging for path troubleshooting
+   ====================================================================== */
+
 import {
   ScanCommand,
   PutCommand,
-  UpdateCommand
+  UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 
 import { db } from "../common/db";
@@ -20,6 +34,7 @@ type LambdaEvent = {
   requestContext?: {
     http?: {
       method?: string;
+      path?: string;
     };
   };
 };
@@ -54,7 +69,7 @@ function json(statusCode: number, body: unknown): LambdaResponse {
     headers: {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Headers": "Content-Type,authorization,x-requested-with",
       "Access-Control-Allow-Methods": "GET,POST,PATCH,OPTIONS",
     },
     body: JSON.stringify(body),
@@ -67,16 +82,52 @@ function parseBody<T>(event: LambdaEvent): T {
 }
 
 function getPath(event: LambdaEvent): string {
-  return event.rawPath || event.path || "";
+  return event.rawPath || event.requestContext?.http?.path || event.path || "";
 }
 
 function getMethod(event: LambdaEvent): string {
   return event.requestContext?.http?.method || event.httpMethod || "GET";
 }
 
+function normalizePath(input: string): string {
+  const p = (input || "").trim();
+  if (!p) return "/";
+  const withLeading = p.startsWith("/") ? p : `/${p}`;
+  const collapsed = withLeading.replace(/\/{2,}/g, "/");
+  if (collapsed.length > 1 && collapsed.endsWith("/")) {
+    return collapsed.slice(0, -1);
+  }
+  return collapsed;
+}
+
+function stripClaimsPrefix(path: string): string {
+  const normalized = normalizePath(path);
+  if (normalized === "/claims") return "/";
+  if (normalized.startsWith("/claims/")) {
+    return normalized.slice("/claims".length) || "/";
+  }
+  return normalized;
+}
+
+function isRootClaimsList(path: string): boolean {
+  const normalized = normalizePath(path);
+  return normalized === "/" || normalized === "/claims";
+}
+
+function isEmployeesPath(path: string): boolean {
+  const normalized = normalizePath(path);
+  return normalized === "/employees" || normalized === "/claims/employees";
+}
+
 function extractClaimId(path: string): string {
-  const match = path.match(/^\/claims\/([^/]+)\/status$/);
-  return match ? match[1] : "";
+  const normalized = stripClaimsPrefix(path);
+  const match = normalized.match(/^\/([^/]+)\/status$/);
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+function isClaimStatusPath(path: string): boolean {
+  const normalized = stripClaimsPrefix(path);
+  return /^\/[^/]+\/status$/.test(normalized);
 }
 
 function buildSummary(items: ClaimItem[]) {
@@ -90,7 +141,6 @@ function buildSummary(items: ClaimItem[]) {
 
   for (const item of items) {
     const status = (item.status || "").toUpperCase();
-
     if (status === "SUBMITTED") summary.submitted++;
     if (status === "APPROVED") summary.approved++;
     if (status === "PAID") summary.paid++;
@@ -103,6 +153,10 @@ function buildSummary(items: ClaimItem[]) {
 async function listClaims(): Promise<LambdaResponse> {
   const table = process.env.CLAIMS_TABLE;
 
+  if (!table) {
+    return json(500, { ok: false, reason: "CLAIMS_TABLE is not configured" });
+  }
+
   const result = await db.send(
     new ScanCommand({
       TableName: table,
@@ -114,12 +168,12 @@ async function listClaims(): Promise<LambdaResponse> {
   const formatted = items.map((i) => ({
     claimId: i.id,
     employee: "",
-    status: i.status,
-    submitted: i.submittedAtLocalIso,
-    category: i.categoryLabel,
+    status: i.status || "",
+    submitted: i.submittedAtLocalIso || "",
+    category: i.categoryLabel || "",
     description: "",
     amount: "",
-    client: i.clientName,
+    client: i.clientName || "",
   }));
 
   return json(200, {
@@ -131,6 +185,10 @@ async function listClaims(): Promise<LambdaResponse> {
 
 async function listEmployees(): Promise<LambdaResponse> {
   const table = process.env.EMPLOYEE_TABLE;
+
+  if (!table) {
+    return json(500, { ok: false, reason: "EMPLOYEE_TABLE is not configured" });
+  }
 
   const result = await db.send(
     new ScanCommand({
@@ -149,12 +207,20 @@ async function listEmployees(): Promise<LambdaResponse> {
 async function saveEmployee(event: LambdaEvent): Promise<LambdaResponse> {
   const table = process.env.EMPLOYEE_TABLE;
 
+  if (!table) {
+    return json(500, { ok: false, reason: "EMPLOYEE_TABLE is not configured" });
+  }
+
   const body = parseBody<EmployeeItem>(event);
 
+  if (!body.phone || !body.phone.trim()) {
+    return json(400, { ok: false, reason: "phone is required" });
+  }
+
   const item: EmployeeItem = {
-    phone: body.phone,
-    employeeId: body.employeeId,
-    employeeName: body.employeeName,
+    phone: body.phone.trim(),
+    employeeId: body.employeeId?.trim(),
+    employeeName: body.employeeName?.trim(),
     active: body.active ?? true,
   };
 
@@ -165,18 +231,31 @@ async function saveEmployee(event: LambdaEvent): Promise<LambdaResponse> {
     })
   );
 
-  return json(200, { ok: true, item });
+  return json(200, {
+    ok: true,
+    item,
+  });
 }
 
 async function updateClaimStatus(event: LambdaEvent): Promise<LambdaResponse> {
   const table = process.env.CLAIMS_TABLE;
 
-  const path = getPath(event);
-  const claimId = extractClaimId(path);
+  if (!table) {
+    return json(500, { ok: false, reason: "CLAIMS_TABLE is not configured" });
+  }
 
-  const body = parseBody<{ status: string }>(event);
+  const claimId = extractClaimId(getPath(event));
 
-  const status = body.status;
+  if (!claimId) {
+    return json(400, { ok: false, reason: "Missing or invalid claimId" });
+  }
+
+  const body = parseBody<{ status?: string }>(event);
+  const status = body.status?.trim();
+
+  if (!status) {
+    return json(400, { ok: false, reason: "Missing status" });
+  }
 
   await db.send(
     new UpdateCommand({
@@ -204,31 +283,51 @@ export const handler = async (
 ): Promise<LambdaResponse> => {
   try {
     const method = getMethod(event);
-    const path = getPath(event);
+    const originalPath = getPath(event);
+    const normalizedPath = normalizePath(originalPath);
+    const strippedPath = stripClaimsPrefix(normalizedPath);
+
+    console.log(
+      "claims event",
+      JSON.stringify({
+        method,
+        originalPath,
+        normalizedPath,
+        strippedPath,
+        rawPath: event.rawPath,
+        path: event.path,
+        requestPath: event.requestContext?.http?.path,
+        resource: event.resource,
+      })
+    );
 
     if (method === "OPTIONS") {
       return json(200, { ok: true });
     }
 
-    if (method === "GET" && path === "/claims") {
+    if (method === "GET" && isRootClaimsList(normalizedPath)) {
       return listClaims();
     }
 
-    if (method === "GET" && path === "/employees") {
+    if (method === "GET" && isEmployeesPath(normalizedPath)) {
       return listEmployees();
     }
 
-    if (method === "POST" && path === "/employees") {
+    if (method === "POST" && isEmployeesPath(normalizedPath)) {
       return saveEmployee(event);
     }
 
-    if (method === "PATCH" && path.startsWith("/claims/")) {
+    if (method === "PATCH" && isClaimStatusPath(normalizedPath)) {
       return updateClaimStatus(event);
     }
 
     return json(404, {
       ok: false,
       reason: "Route not found",
+      method,
+      originalPath,
+      normalizedPath,
+      strippedPath,
     });
   } catch (error) {
     console.error("Claims Lambda error", error);

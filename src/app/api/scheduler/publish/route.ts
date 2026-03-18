@@ -3,14 +3,25 @@
 
    PURPOSE
    ----------------------------------------------------------------------
-   Scheduler publish endpoint.
+   Gateway-first Scheduler publish endpoint proxy.
 
-   This route:
-   - validates scheduler publish request
-   - computes publish summary / notification candidates
-   - persists published assignments into DynamoDB for later reload
-   - removes stale assignment rows when a slot is unassigned and republished
-   - keeps AX_SCHEDULES aligned with the latest workspace publish state
+   This route NO LONGER reads or writes DynamoDB directly.
+   It forwards the request to the shared AxTrace API Gateway:
+
+     POST {AXTRACE_API_BASE}/scheduler/publish
+
+   This keeps scheduler aligned with the claims gateway-first architecture
+   and removes direct DynamoDB dependency from Next.js server routes.
+
+   Returned payload shape is preserved for backward compatibility:
+   {
+     ok: true,
+     published: true,
+     tenantId: "infinix",
+     weekLabel: "...",
+     summary: {...},
+     notificationCandidates: [...]
+   }
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -45,23 +56,18 @@
    - ✅ CHANGE: persist only assigned slots during publish
    - ✅ REMOVE: full-slot stale cleanup from publish hot path
    - ✅ KEEP: publish response contract unchanged
+
+   2026-03-18
+   - ✅ BREAKING CHANGE: remove direct DynamoDB read/write from Next.js route
+   - ✅ BREAKING CHANGE: remove local publish persistence logic from this route
+   - ✅ ADD: gateway-first proxy to shared /scheduler/publish API
+   - ✅ KEEP: local auth gate in Next.js for backward compatibility
+   - ✅ ADD: preserve legacy PublishResponse contract for UI compatibility
+   - ✅ ADD: fail-fast behavior if gateway base URL is missing
    ====================================================================== */
 
 import { NextResponse } from "next/server";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import {
-  DynamoDBDocumentClient,
-  DeleteCommand,
-  PutCommand,
-  QueryCommand,
-} from "@aws-sdk/lib-dynamodb";
 import { authorizeRequest } from "@/lib/auth/authorizeRequest";
-import {
-  publishSchedule,
-  type SchedulerPublishInput,
-  type SchedulerPublishSummary,
-  type SchedulerNotificationCandidate,
-} from "@/lib/scheduler/publishSchedule";
 
 /* =========================================================
    Types
@@ -70,7 +76,20 @@ import {
 type PublishReq = {
   appKey?: string;
   tenantId?: string;
-  outputJson?: SchedulerPublishInput["outputJson"];
+  outputJson?: unknown;
+};
+
+type PublishSummary = {
+  totalSlots?: number;
+  assignedSlots?: number;
+  unassignedSlots?: number;
+};
+
+type NotificationCandidate = {
+  workerId?: string;
+  workerName?: string;
+  phone?: string;
+  shifts?: number;
 };
 
 type PublishResponse = {
@@ -78,277 +97,65 @@ type PublishResponse = {
   published: boolean;
   tenantId?: string | null;
   weekLabel?: string;
-  summary?: SchedulerPublishSummary;
-  notificationCandidates?: SchedulerNotificationCandidate[];
+  summary?: PublishSummary;
+  notificationCandidates?: NotificationCandidate[];
   reason?: string;
 };
-
-type PublishableSlot = {
-  id?: string;
-  date?: string;
-  outlet_id?: string;
-  outlet_name?: string;
-  shift?: string;
-  start?: string;
-  end?: string;
-  status?: string;
-  assigned_worker_id?: string;
-  assigned_worker_label?: string;
-};
-
-type PublishableWorker = {
-  id?: string;
-  name?: string;
-  phone?: string;
-};
-
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-
-const SCHEDULES_TABLE =
-  process.env.SCHEDULES_TABLE ||
-  process.env.AX_SCHEDULES_TABLE ||
-  "AX_SCHEDULES";
-
-/* =========================================================
-   Safe helpers
-========================================================= */
 
 function asString(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
 }
 
-function normalizeSlotStatus(v: unknown): string {
-  return asString(v).toUpperCase();
+function trimTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, "");
 }
 
-function encodeKeyPart(v: string): string {
-  return encodeURIComponent(v.trim());
+function getGatewayBase(): string {
+  const base =
+    process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+    process.env.AXTRACE_API_BASE ||
+    "";
+
+  return trimTrailingSlash(base);
 }
 
-function buildLegacyAssignmentSk(slot: PublishableSlot): string {
-  const date = asString(slot.date);
-  const outletId = asString(slot.outlet_id);
-  const shift = asString(slot.shift);
-  const start = asString(slot.start);
-  const end = asString(slot.end);
+async function parseJsonSafe(res: Response): Promise<unknown> {
+  const text = await res.text();
 
-  return [
-    "ASSIGNMENT",
-    encodeKeyPart(date),
-    encodeKeyPart(outletId),
-    encodeKeyPart(shift),
-    encodeKeyPart(start),
-    encodeKeyPart(end),
-  ].join("#");
-}
+  if (!text) return null;
 
-function buildAssignmentSk(slot: PublishableSlot): string {
-  const legacy = buildLegacyAssignmentSk(slot);
-  const slotId = asString(slot.id);
+  try {
+    const parsed = JSON.parse(text);
 
-  if (!slotId) {
-    return legacy;
-  }
-
-  return `${legacy}#${encodeKeyPart(slotId)}`;
-}
-
-function buildWorkerLookup(
-  outputJson: SchedulerPublishInput["outputJson"]
-): Map<string, PublishableWorker> {
-  const workers = Array.isArray(outputJson?.state?.workers)
-    ? (outputJson.state.workers as PublishableWorker[])
-    : [];
-
-  const map = new Map<string, PublishableWorker>();
-  for (const worker of workers) {
-    const workerId = asString(worker.id);
-    if (workerId) {
-      map.set(workerId, worker);
-    }
-  }
-  return map;
-}
-
-function buildAssignmentItem(args: {
-  tenantId: string;
-  weekLabel: string;
-  slot: PublishableSlot;
-  worker?: PublishableWorker | null;
-}): Record<string, unknown> {
-  const { tenantId, weekLabel, slot, worker } = args;
-
-  const date = asString(slot.date);
-  const outletId = asString(slot.outlet_id);
-  const outletName = asString(slot.outlet_name);
-  const shift = asString(slot.shift);
-  const start = asString(slot.start);
-  const end = asString(slot.end);
-  const workerId = asString(slot.assigned_worker_id);
-  const workerLabel = asString(slot.assigned_worker_label);
-
-  const workerName =
-    asString(worker?.name) ||
-    workerLabel.replace(/^[^-]+—\s*/, "").trim() ||
-    workerLabel ||
-    workerId;
-
-  const workerPhone = asString(worker?.phone);
-
-  return {
-    pk: `TENANT#${tenantId}#DATE#${date}`,
-    sk: [
-      "RESTAURANT",
-      encodeKeyPart(outletId),
-      "SHIFT",
-      encodeKeyPart(shift),
-      "WORKER",
-      encodeKeyPart(workerId),
-      "SLOT",
-      encodeKeyPart(asString(slot.id) || buildAssignmentSk(slot)),
-    ].join("#"),
-
-    tenant_id: tenantId,
-    entity_type: "ASSIGNMENT",
-
-    week_label: weekLabel,
-    date,
-    slot_id: asString(slot.id),
-
-    outlet_id: outletId,
-    outlet_name: outletName,
-    restaurant_id: outletId,
-    restaurant_name: outletName,
-
-    shift,
-    start,
-    end,
-
-    worker_id: workerId,
-    worker_label: workerLabel,
-    worker_name: workerName,
-    worker_phone: workerPhone,
-
-    status: "assigned",
-    published_at: new Date().toISOString(),
-
-    assignment_sk_legacy: buildLegacyAssignmentSk(slot),
-    assignment_sk_v2: buildAssignmentSk(slot),
-  };
-}
-
-async function deleteExistingRowsForSlot(args: {
-  tenantId: string;
-  slot: PublishableSlot;
-}): Promise<void> {
-  const { tenantId, slot } = args;
-
-  const date = asString(slot.date);
-  const outletId = asString(slot.outlet_id);
-  const shift = asString(slot.shift);
-  const start = asString(slot.start);
-  const end = asString(slot.end);
-
-  if (!date || !outletId || !shift || !start || !end) {
-    return;
-  }
-
-  const pk = `TENANT#${tenantId}#DATE#${date}`;
-  const slotToken = encodeKeyPart(asString(slot.id) || buildAssignmentSk(slot));
-  const prefix = [
-    "RESTAURANT",
-    encodeKeyPart(outletId),
-    "SHIFT",
-    encodeKeyPart(shift),
-  ].join("#");
-
-  let lastEvaluatedKey: Record<string, unknown> | undefined = undefined;
-
-  do {
-    const resp = await ddb.send(
-      new QueryCommand({
-        TableName: SCHEDULES_TABLE,
-        KeyConditionExpression: "pk = :pk AND begins_with(sk, :prefix)",
-        ExpressionAttributeValues: {
-          ":pk": pk,
-          ":prefix": prefix,
-        },
-        ExclusiveStartKey: lastEvaluatedKey,
-      })
-    );
-
-    const items = Array.isArray(resp.Items)
-      ? (resp.Items as Array<Record<string, unknown>>)
-      : [];
-
-    for (const item of items) {
-      const sk = asString(item.sk);
-      if (!sk || !sk.includes(`#SLOT#${slotToken}`)) {
-        continue;
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "body" in parsed &&
+      typeof (parsed as { body?: unknown }).body === "string"
+    ) {
+      try {
+        return JSON.parse((parsed as { body: string }).body);
+      } catch {
+        return parsed;
       }
-
-      await ddb.send(
-        new DeleteCommand({
-          TableName: SCHEDULES_TABLE,
-          Key: { pk, sk },
-        })
-      );
     }
 
-    lastEvaluatedKey = resp.LastEvaluatedKey as
-      | Record<string, unknown>
-      | undefined;
-  } while (lastEvaluatedKey);
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
-async function persistPublishedAssignments(args: {
-  tenantId: string;
-  weekLabel: string;
-  outputJson: SchedulerPublishInput["outputJson"];
-}): Promise<void> {
-  const { tenantId, weekLabel, outputJson } = args;
+function extractErrorMessage(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== "object") return fallback;
 
-  const rawSlots = Array.isArray(outputJson?.state?.slots)
-    ? (outputJson.state.slots as PublishableSlot[])
-    : [];
+  const obj = payload as Record<string, unknown>;
 
-  const workerLookup = buildWorkerLookup(outputJson);
+  if (typeof obj.reason === "string" && obj.reason.trim()) return obj.reason;
+  if (typeof obj.message === "string" && obj.message.trim()) return obj.message;
+  if (typeof obj.error === "string" && obj.error.trim()) return obj.error;
 
-  const assignedSlots = rawSlots.filter((slot) => {
-    const date = asString(slot.date);
-    const outletId = asString(slot.outlet_id);
-    const shift = asString(slot.shift);
-    const start = asString(slot.start);
-    const end = asString(slot.end);
-    const workerId = asString(slot.assigned_worker_id);
-    const status = normalizeSlotStatus(slot.status);
-
-    return (
-      Boolean(date) &&
-      Boolean(outletId) &&
-      Boolean(shift) &&
-      Boolean(start) &&
-      Boolean(end) &&
-      status === "ASSIGNED" &&
-      Boolean(workerId)
-    );
-  });
-
-  for (const slot of assignedSlots) {
-    const workerId = asString(slot.assigned_worker_id);
-
-    await ddb.send(
-      new PutCommand({
-        TableName: SCHEDULES_TABLE,
-        Item: buildAssignmentItem({
-          tenantId,
-          weekLabel,
-          slot,
-          worker: workerLookup.get(workerId) ?? null,
-        }),
-      })
-    );
-  }
+  return fallback;
 }
 
 /* =========================================================
@@ -415,37 +222,59 @@ export async function POST(req: Request) {
       );
     }
 
-    const result = publishSchedule({
-      outputJson: body.outputJson,
-    });
+    const gatewayBase = getGatewayBase();
 
-    await persistPublishedAssignments({
-      tenantId,
-      weekLabel: result.weekLabel,
-      outputJson: body.outputJson,
-    });
+    if (!gatewayBase) {
+      return NextResponse.json(
+        {
+          ok: false,
+          published: false,
+          tenantId,
+          reason: "AXTRACE API base is not configured",
+        } satisfies PublishResponse,
+        { status: 500 }
+      );
+    }
 
-    console.log("[/api/scheduler/publish] PUBLISH_REQUEST", {
+    const upstreamUrl = `${gatewayBase}/scheduler/publish`;
+
+    const upstreamBody = {
+      ...body,
       tenantId,
-      weekLabel: result.weekLabel,
-      totalSlots: result.summary.totalSlots,
-      assignedSlots: result.summary.assignedSlots,
-      unassignedSlots: result.summary.unassignedSlots,
-      notificationCount: result.notificationCandidates.length,
+      tenant_id: tenantId,
+    };
+
+    console.log("[/api/scheduler/publish proxy] REQUEST", {
+      tenantId,
+      upstreamUrl,
       user: auth.context.sessionUser?.email || "(anonymous)",
     });
 
-    return NextResponse.json(
-      {
-        ok: true,
-        published: true,
-        tenantId,
-        weekLabel: result.weekLabel,
-        summary: result.summary,
-        notificationCandidates: result.notificationCandidates,
-      } satisfies PublishResponse,
-      { status: 200 }
-    );
+    const res = await fetch(upstreamUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(upstreamBody),
+      cache: "no-store",
+    });
+
+    const data = await parseJsonSafe(res);
+
+    if (!res.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          published: false,
+          tenantId,
+          reason: extractErrorMessage(data, "Scheduler publish failed"),
+        } satisfies PublishResponse,
+        { status: res.status }
+      );
+    }
+
+    return NextResponse.json(data as PublishResponse, { status: 200 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
 
