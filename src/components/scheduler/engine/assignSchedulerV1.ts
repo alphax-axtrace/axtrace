@@ -42,6 +42,22 @@
    - FIX: locked assigned slots now seed runtime indexes before auto assign
    - FIX: successful auto assignments now update runtime indexes incrementally
    - KEEP: deterministic assignment outcome and existing business rules unchanged
+
+  2026-03-18
+   - UPDATE: replace hardcoded daily hours cap (8h) with configurable maxDailyHours
+   - ADD: support runtime constraints via SchedulerRuntimeConstraints (maxDailyHours)
+   - ADD: feature flag NEXT_PUBLIC_ENABLE_EXTENDED_DAILY_HOURS to toggle 8h / 12h mode
+   - UPDATE: isEligible now enforces daily cap using dynamic maxDailyHours instead of fixed value
+   - KEEP: existing assignment logic, scoring, and API contract unchanged (backward compatible)
+   - SAFE: default behavior remains 8h when flag is disabled or constraint not provided
+   - ADD: continuity scoring bonus to prefer workers who worked on the previous day
+   - ADD: same-outlet continuity bonus to reduce unnecessary outlet switching across consecutive days
+   - KEEP: existing eligibility checks, slot ordering, and deterministic assignment flow unchanged
+   - SAFE: continuity preference affects scoring only and does not override hard constraints
+   - ADD: same-day assignment bonus to prefer assigning multiple slots on the same day to the same worker
+   - UPDATE: scoring model now includes continuity + same-day bundling preference
+   - KEEP: eligibility, overlap checks, and deterministic assignment unchanged
+   - SAFE: preferences affect scoring only, do not override constraints
    ====================================================================== */
 
 import type {
@@ -65,6 +81,19 @@ type AssignResult = {
   insights: SchedulerInsights;
   assignedHoursByWorker: Record<string, number>;
 };
+
+type SchedulerRuntimeConstraints = {
+  maxDailyHours?: number;
+};
+
+type WorkerLastAssignmentMap = Record<
+  string,
+  | {
+    date: string;
+    outlet_id: OutletId;
+  }
+  | undefined
+>;
 
 /* =========================================================
    PERFORMANCE INDEXES
@@ -313,6 +342,33 @@ function hasOverlappingAssignedIntervalFromIndex(args: {
   );
 }
 
+function getPreviousDate(dateStr: string): string {
+  const d = new Date(`${dateStr}T00:00:00`);
+  d.setDate(d.getDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function buildWorkerLastAssignmentMap(
+  slots: JobSlot[]
+): WorkerLastAssignmentMap {
+  const result: WorkerLastAssignmentMap = {};
+
+  const assigned = slots
+    .filter((slot) => isLockedAssignedSlot(slot))
+    .sort(sortSlots);
+
+  for (const slot of assigned) {
+    if (!slot.assigned_worker_id) continue;
+
+    result[slot.assigned_worker_id] = {
+      date: slot.date,
+      outlet_id: slot.outlet_id,
+    };
+  }
+
+  return result;
+}
+
 /* =========================================================
    DISTANCE HEURISTIC
 ========================================================= */
@@ -342,6 +398,7 @@ function isEligible(args: {
   assignedHours: number;
   assignedHoursByWorkerByDate: WorkerDateHoursMap;
   availabilityByWorkerAndDow: WorkerAvailabilityByDowMap;
+  maxDailyHours: number;
 }): { ok: boolean; reasons: string[] } {
   const {
     slot,
@@ -351,6 +408,7 @@ function isEligible(args: {
     assignedHours,
     assignedHoursByWorkerByDate,
     availabilityByWorkerAndDow,
+    maxDailyHours,
   } = args;
 
   const reasons: string[] = [];
@@ -410,8 +468,10 @@ function isEligible(args: {
 
     const shiftHours = durationHours(slot.start, slot.end);
 
-    if (assignedHoursForDay + shiftHours > 8) {
-      reasons.push("Daily hours limit reached");
+    if (assignedHoursForDay + shiftHours > maxDailyHours) {
+      reasons.push(
+        `Daily hours limit reached (${maxDailyHours}h cap)`
+      );
     }
   }
 
@@ -449,8 +509,9 @@ export function assignSchedulerV1(args: {
   workers: Worker[];
   slots: JobSlot[];
   policy: SchedulerPolicy;
+  constraints?: SchedulerRuntimeConstraints;
 }): AssignResult {
-  const { weekLabel, outlets, workers, slots, policy } = args;
+  const { weekLabel, outlets, workers, slots, policy, constraints } = args;
 
   const outletMap = new Map<OutletId, Outlet>(outlets.map((o) => [o.id, o]));
 
@@ -467,6 +528,13 @@ export function assignSchedulerV1(args: {
 
   const availabilityByWorkerAndDow =
     buildWorkerAvailabilityByDow(workers);
+
+  const ENABLE_EXTENDED_DAILY_HOURS =
+    process.env.NEXT_PUBLIC_ENABLE_EXTENDED_DAILY_HOURS === "true";
+
+  const maxDailyHours =
+    constraints?.maxDailyHours ??
+    (ENABLE_EXTENDED_DAILY_HOURS ? 12 : 8);
 
   /* ---------- preserve locked assigned slots ---------- */
 
@@ -485,6 +553,8 @@ export function assignSchedulerV1(args: {
     assignedIntervalsByWorkerByDate,
   });
 
+  const workerLastAssignmentMap =
+    buildWorkerLastAssignmentMap(lockedAssignedSlots);
   /* ---------- open slot ordering ---------- */
 
   const openSlots = slots
@@ -532,6 +602,7 @@ export function assignSchedulerV1(args: {
         assignedHours,
         assignedHoursByWorkerByDate,
         availabilityByWorkerAndDow,
+        maxDailyHours,
       });
 
       const alreadyBusyInOverlappingSlot =
@@ -545,6 +616,8 @@ export function assignSchedulerV1(args: {
         elig.ok = false;
         elig.reasons.push("Worker already assigned to overlapping slot");
       }
+
+      /* ---------- scoring ---------- */
 
       /* ---------- scoring ---------- */
 
@@ -567,8 +640,36 @@ export function assignSchedulerV1(args: {
         priorityBoost = 0.05;
       }
 
+      /* ---------- continuity boost ---------- */
+
+      let continuityBoost = 0;
+
+      const lastAssignment = workerLastAssignmentMap[w.id];
+      const previousDate = getPreviousDate(slot.date);
+
+      if (lastAssignment?.date === previousDate) {
+        continuityBoost += 0.12;
+
+        if (lastAssignment.outlet_id === slot.outlet_id) {
+          continuityBoost += 0.18;
+        }
+      }
+
+      /* ---------- same-day boost ---------- */
+
+      let sameDayBoost = 0;
+
+      const assignedHoursToday =
+        assignedHoursByWorkerByDate[w.id]?.[slot.date] ?? 0;
+
+      if (assignedHoursToday > 0) {
+        sameDayBoost += 0.15;
+      }
+
       const score =
         priorityBoost +
+        continuityBoost +
+        sameDayBoost +
         policy.fairness_weight * fairness +
         policy.distance_weight * distance +
         policy.discipline_weight * discipline;
@@ -628,6 +729,11 @@ export function assignSchedulerV1(args: {
         slotId: slot.id,
       },
     });
+
+    workerLastAssignmentMap[chosen.id] = {
+      date: slot.date,
+      outlet_id: slot.outlet_id,
+    };
 
     if (chosen.visa_type === "StudentPass") {
       slot.flags?.push({

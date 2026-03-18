@@ -73,6 +73,13 @@ type MasterWorker = {
     preferred_locations: string[];
     phone: string;
     active: boolean;
+
+    worker_code?: string;
+    employer?: string;
+    permit_type?: string;
+    payment_type?: string;
+    remark?: string;
+    worker_display_label?: string;
 };
 
 type MasterAvailability = {
@@ -377,17 +384,33 @@ function buildDemoMasterPayload(): MasterPayload {
         active: true,
     }));
 
-    const workers: MasterWorker[] = demoWorkers.map((item) => ({
-        worker_id: asString((item as { id?: string }).id),
-        name: asString((item as { name?: string }).name),
-        worker_type: asString((item as { type?: string }).type),
-        skills: [],
-        preferred_locations: splitCsvLocations(
+    const workers: MasterWorker[] = demoWorkers.map((item, index) => {
+        const workerType = asString((item as { type?: string }).type);
+        const name = asString((item as { name?: string }).name);
+        const preferredLocations = splitCsvLocations(
             asString((item as { home_zone?: string }).home_zone)
-        ),
-        phone: "",
-        active: true,
-    }));
+        );
+
+        return {
+            worker_id: asString((item as { id?: string }).id),
+            worker_code: `W${String(index + 1).padStart(6, "0")}`,
+            name,
+            worker_type: workerType,
+            skills: [],
+            preferred_locations: preferredLocations,
+            phone: "",
+            active: true,
+            employer: "",
+            permit_type: "",
+            payment_type: "",
+            remark: "",
+            worker_display_label: [
+                workerType.trim().toUpperCase(),
+                name.trim().toUpperCase(),
+                (preferredLocations[0] || "").trim().toUpperCase(),
+            ].filter(Boolean).join(" - "),
+        };
+    });
 
     const availability: MasterAvailability[] = [];
 
@@ -494,31 +517,68 @@ function normalizeMasterItems(items: Record<string, unknown>[]): MasterPayload {
             const preferredLocations = asStringArray(item.preferred_locations);
             const singlePreferredLocation = asString(item.preferred_location);
 
+            const resolvedPreferredLocations =
+                preferredLocations.length > 0
+                    ? preferredLocations
+                    : singlePreferredLocation
+                        ? [singlePreferredLocation]
+                        : [];
+
+            const resolvedWorkerType =
+                asString(item.worker_type) ||
+                asString(item.employment_type) ||
+                "part_time";
+
+            const resolvedName =
+                asString(item.worker_person_name) ||
+                asString(item.name) ||
+                asString(item.worker_name_cleaned) ||
+                asString(item.worker_name_raw);
+
+            const resolvedEmployer = asString(item.employer);
+            const resolvedPermitType = asString(item.permit_type);
+            const resolvedPaymentType = asString(item.payment_type);
+            const resolvedRemark = asString(item.remark);
+            const resolvedWorkerCode =
+                asString(item.worker_code) ||
+                asString(item.worker_no) ||
+                asString(item.worker_number);
+
+            const resolvedWorkerDisplayLabel =
+                asString(item.worker_display_label) ||
+                [
+                    resolvedWorkerType.trim().toUpperCase(),
+                    resolvedName.trim().toUpperCase(),
+                    resolvedEmployer.trim().toUpperCase(),
+                    resolvedPermitType.trim().toUpperCase(),
+                    (resolvedPreferredLocations[0] || "").trim().toUpperCase(),
+                    resolvedRemark.trim().toUpperCase(),
+                ].filter(Boolean).join(" - ");
+
             workers.push({
                 worker_id:
                     asString(item.worker_id) ||
                     asString(item.user_id) ||
                     asString(item.id),
-                name:
-                    asString(item.worker_person_name) ||
-                    asString(item.name) ||
-                    asString(item.worker_name_cleaned) ||
-                    asString(item.worker_name_raw),
-                worker_type:
-                    asString(item.worker_type) ||
-                    asString(item.employment_type) ||
-                    "part_time",
+
+                name: resolvedName,
+                worker_type: resolvedWorkerType,
                 skills: asStringArray(item.skills),
-                preferred_locations:
-                    preferredLocations.length > 0
-                        ? preferredLocations
-                        : singlePreferredLocation
-                            ? [singlePreferredLocation]
-                            : [],
+                preferred_locations: resolvedPreferredLocations,
                 phone: asString(item.phone),
                 active:
-                    asBoolean(item.scheduler_eligible) ||
-                    asBoolean(item.active),
+                    item.scheduler_eligible !== undefined
+                        ? asBoolean(item.scheduler_eligible)
+                        : item.active !== undefined
+                            ? asBoolean(item.active)
+                            : true,
+
+                worker_code: resolvedWorkerCode,
+                employer: resolvedEmployer,
+                permit_type: resolvedPermitType,
+                payment_type: resolvedPaymentType,
+                remark: resolvedRemark,
+                worker_display_label: resolvedWorkerDisplayLabel,
             });
             continue;
         }

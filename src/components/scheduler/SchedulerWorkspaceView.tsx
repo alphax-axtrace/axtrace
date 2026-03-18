@@ -155,6 +155,20 @@
        • disable Publish button when blocking issues exist (feature-flagged)
        • show blocking reason via button tooltip
        • improves UX by surfacing issues before user clicks Publish
+       
+   2026-03-18
+   - ✅ UPDATE: Auto Assign now calls backend API /api/scheduler/auto-assign
+       • replaces direct frontend execution of assignSchedulerV1
+       • enables backend-controlled scheduling flow (tenant-aware)
+       • prepares integration point for AI (Dify) fallback
+   - ✅ REMOVE: direct import and usage of assignSchedulerV1 in workspace
+       • avoids duplicate execution logic between frontend and backend
+   - ✅ KEEP: existing UI behavior, toast feedback, and audit trail unchanged
+       • no regression in workspace UX
+       • preserves assignment summary and workflow state updates
+   - ✅ SAFE: response contract matches previous local execution
+       • slots / insights / assignedHoursByWorker merged back into state
+       • no breaking changes to SchedulerState
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -181,7 +195,6 @@ import SchedulerInspectorPanel, {
 } from "./ui/SchedulerInspectorPanel";
 import SchedulerConfigPanel from "./ui/SchedulerConfigPanel";
 import WorkerPicker from "./ui/WorkerPicker";
-import { assignSchedulerV1 } from "./engine/assignSchedulerV1";
 import { durationHours } from "./engine/utils";
 import {
   SchedulerToastProvider,
@@ -882,6 +895,7 @@ function SchedulerWorkspaceViewContent(props: {
     setAuditItems([]);
     setWorkflowStep("generate");
     setWorkflowDirty(false);
+    setBoardWorkerSearch("");
 
     const nextRange = resolveInitialDateRange({
       outputJson,
@@ -914,10 +928,12 @@ function SchedulerWorkspaceViewContent(props: {
   const [sendError, setSendError] = useState<string>("");
   const [auditItems, setAuditItems] = useState<SchedulerAuditItem[]>([]);
 
+  const [boardWorkerSearch, setBoardWorkerSearch] = useState<string>("");
   const [selectedWorkerType, setSelectedWorkerType] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<string>("all");
   const [selectedOutlet, setSelectedOutlet] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("all");
+
 
   const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("generate");
   const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
@@ -1195,62 +1211,82 @@ function SchedulerWorkspaceViewContent(props: {
     );
   }
 
-  function onAutoAssign() {
-    const assignedBefore = state.slots.reduce(
-      (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
-      0
-    );
+  async function onAutoAssign() {
+    try {
+      const assignedBefore = state.slots.reduce(
+        (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
+        0
+      );
 
-    const inputSlots: JobSlot[] = state.slots.map((slotItem) => ({
-      ...slotItem,
-      flags: Array.isArray(slotItem.flags) ? slotItem.flags : [],
-    }));
+      const resp = await fetch("/api/scheduler/auto-assign", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          tenant_id: tenantId,
+          state,
+          policy,
+        }),
+      });
 
-    const res = assignSchedulerV1({
-      weekLabel: state.week.label,
-      weekStart: state.week.week_start,
-      outlets: state.outlets,
-      workers: state.workers,
-      slots: inputSlots,
-      policy,
-    });
+      const json = (await resp.json()) as {
+        ok: boolean;
+        slots?: JobSlot[];
+        insights?: SchedulerState["insights"];
+        assignedHoursByWorker?: Record<string, number>;
+        reason?: string;
+      };
 
-    const assignedAfter = res.slots.reduce(
-      (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
-      0
-    );
+      if (!resp.ok || !json.ok || !json.slots || !json.insights || !json.assignedHoursByWorker) {
+        throw new Error(json.reason || "Auto assign failed");
+      }
 
-    const totalSlots = res.slots.length;
-    const remainingUnassigned = totalSlots - assignedAfter;
+      const assignedAfter = json.slots.reduce(
+        (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
+        0
+      );
 
-    setState((prev) => ({
-      ...prev,
-      policy,
-      slots: res.slots,
-      insights: res.insights,
-      assignedHoursByWorker: res.assignedHoursByWorker,
-    }));
-    setWorkflowStep("fix");
-    setWorkflowDirty(true);
+      const totalSlots = json.slots.length;
+      const remainingUnassigned = totalSlots - assignedAfter;
 
-    setLastAutoSummary(
-      buildAutoAssignSummary({
-        assignedBefore,
-        assignedAfter,
-        remainingUnassigned,
-      })
-    );
+      setState((prev) => ({
+        ...prev,
+        slots: json.slots!,
+        insights: json.insights!,
+        assignedHoursByWorker: json.assignedHoursByWorker!,
+      }));
 
-    toast.success({
-      title: `Auto Assign completed • Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
-    });
+      setWorkflowStep("fix");
+      setWorkflowDirty(true);
 
-    appendAuditItem({
-      title: "Auto Assign",
-      detail: `Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
-    });
+      setLastAutoSummary(
+        buildAutoAssignSummary({
+          assignedBefore,
+          assignedAfter,
+          remainingUnassigned,
+        })
+      );
 
-    onRerun?.();
+      toast.success({
+        title: `Auto Assign completed • Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
+      });
+
+      appendAuditItem({
+        title: "Auto Assign",
+        detail: `Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
+      });
+
+      onRerun?.();
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Auto assign failed";
+
+      toast.error({
+        title: "Auto Assign failed",
+        description: message,
+      });
+    }
   }
 
   async function onPublish() {
@@ -1905,13 +1941,14 @@ function SchedulerWorkspaceViewContent(props: {
               <div className="flex items-center justify-between gap-3 mb-2">
                 <div className="text-sm font-semibold">Weekly Schedule</div>
               </div>
-
               <SchedulerWeeklyBoard
                 state={state}
                 policy={policy}
                 onManualAssign={onManualAssign}
                 onBoardMoveOrSwap={onBoardMoveOrSwap}
                 openShiftsPortalTargetId={openShiftsPanelTargetId}
+                boardWorkerSearch={boardWorkerSearch}
+                setBoardWorkerSearch={setBoardWorkerSearch}
                 selectedWorkerType={selectedWorkerType}
                 selectedZone={selectedZone}
                 selectedOutlet={selectedOutlet}
