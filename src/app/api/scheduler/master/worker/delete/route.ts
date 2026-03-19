@@ -1,5 +1,5 @@
 /* ======================================================================
-   src/app/api/scheduler/master/workers/delete/route.ts
+   src/app/api/scheduler/master/worker/delete/route.ts
 
    PURPOSE
    ----------------------------------------------------------------------
@@ -135,8 +135,11 @@ export async function POST(req: Request) {
 
     if (!tenantId) {
       return NextResponse.json(
+        
         { ok: false, reason: "tenant_id is required" },
+       
         { status: 400 }
+      
       );
     }
 
@@ -145,6 +148,15 @@ export async function POST(req: Request) {
         { ok: false, reason: "worker_id is required" },
         { status: 400 }
       );
+    }
+
+    if (tenantId === "demo") {
+      return NextResponse.json({
+        ok: true,
+        tenant_id: tenantId,
+        worker_id: workerId,
+        mocked: true,
+      });
     }
 
     const gatewayBase = getGatewayBase();
