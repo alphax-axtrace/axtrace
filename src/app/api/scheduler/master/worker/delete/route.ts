@@ -1,5 +1,5 @@
 /* ======================================================================
-   src/app/api/scheduler/master/workers/delete/route.ts
+   src/app/api/scheduler/master/worker/delete/route.ts
 
    PURPOSE
    ----------------------------------------------------------------------
@@ -39,7 +39,9 @@ import { NextResponse } from "next/server";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, DeleteCommand } from "@aws-sdk/lib-dynamodb";
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+function getDdbClient() {
+  return DynamoDBDocumentClient.from(new DynamoDBClient({}));
+}
 
 type DeleteWorkerRequest = {
   tenant_id: string;
@@ -64,13 +66,29 @@ export async function POST(req: Request) {
     const workerId = (body.worker_id || "").trim();
 
     if (!tenantId) {
-      return NextResponse.json({ ok: false, reason: "tenant_id is required" }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, reason: "tenant_id is required" },
+        { status: 400 }
+      );
     }
 
     if (!workerId) {
-      return NextResponse.json({ ok: false, reason: "worker_id is required" }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, reason: "worker_id is required" },
+        { status: 400 }
+      );
     }
 
+    if (tenantId === "demo") {
+      return NextResponse.json({
+        ok: true,
+        tenant_id: tenantId,
+        worker_id: workerId,
+        mocked: true,
+      });
+    }
+
+    const ddb = getDdbClient();
     const tableName = getMasterTableByTenant(tenantId);
 
     await ddb.send(
@@ -89,7 +107,8 @@ export async function POST(req: Request) {
       worker_id: workerId,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to delete worker.";
+    const message =
+      err instanceof Error ? err.message : "Failed to delete worker.";
     return NextResponse.json({ ok: false, reason: message }, { status: 500 });
   }
 }

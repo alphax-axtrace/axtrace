@@ -49,6 +49,7 @@ import {
   type SchedulerDemoOutputJson,
 } from "@/components/scheduler/demo/runSchedulerDemo";
 
+
 type SchedulerResultsRow = {
   tenant_id: string;
   restaurant_id: string;
@@ -72,12 +73,15 @@ type SchedulerResultsApiResponse = {
   reason?: string;
 };
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 const SCHEDULES_TABLE =
   process.env.SCHEDULES_TABLE ||
   process.env.AX_SCHEDULES_TABLE ||
   "AX_SCHEDULES";
+
+function getDdbClient() {
+  return DynamoDBDocumentClient.from(new DynamoDBClient({}));
+}
 
 function asString(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
@@ -157,11 +161,12 @@ function isDateWithinInclusiveRange(
 
 function buildDemoScheduleRows(
   tenantId: string,
+  scheduleDate: string,
   startDate: string,
   endDate: string
 ): SchedulerResultsRow[] {
   const demoOutput: SchedulerDemoOutputJson =
-    runSchedulerDemo("init").outputs.output_json;
+    runSchedulerDemo("init", scheduleDate).outputs.output_json;
 
   const state = demoOutput.state;
   const slots = Array.isArray(state?.slots) ? state.slots : [];
@@ -203,7 +208,8 @@ function buildDemoScheduleRows(
       date: slotDate,
       shift: normalizeDemoShift(asString(slot.shift)),
       worker_id: workerId,
-      worker_name: workerNameById.get(workerId) || asString(slot.assigned_worker_label),
+      worker_name:
+        workerNameById.get(workerId) || asString(slot.assigned_worker_label),
       worker_phone: "",
       status: slotStatus ? slotStatus.toLowerCase() : "unassigned",
     });
@@ -230,6 +236,7 @@ async function loadScheduleRows(
   startDate: string,
   endDate: string
 ): Promise<SchedulerResultsRow[]> {
+  const ddb = getDdbClient();
   const rows: SchedulerResultsRow[] = [];
   let lastEvaluatedKey: Record<string, unknown> | undefined = undefined;
 
@@ -329,6 +336,7 @@ export async function GET(req: Request) {
         end_date: resolvedRange.endDate,
         schedule_rows: buildDemoScheduleRows(
           tenantId,
+          resolvedRange.scheduleDate,
           resolvedRange.startDate,
           resolvedRange.endDate
         ),
