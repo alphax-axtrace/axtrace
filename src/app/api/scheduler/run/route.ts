@@ -113,12 +113,22 @@
    - ✅ FIX: bare localhost is blocked by default unless dev_host simulates a non-demo staging host
 
    2026-03-19
-   - ✅ FIX: remove stray merge artifacts from run route after demo addition
-   - ✅ FIX: keep route fully gateway-first for real tenants
-   - ✅ FIX: preserve tenant_id=demo local response without touching gateway
-   - ✅ REFACTOR: isolate demo builder, gateway body builder, and response mapper
-   - ✅ CLEANUP: remove dead fallback logic from prior merge branches
-   - ✅ KEEP: backward compatible response contract for Scheduler Admin UI
+   - ✅ FIX: remove stray merge artifact in deriveWeekLabel causing compile failure
+   - ✅ FIX: restore self-contained demo helpers so tenant_id=demo still works
+   - ✅ FIX: remove dead direct-DynamoDB leftovers from gateway-first route
+   - ✅ FIX: preserve gateway-first behavior for real tenants while keeping demo branch
+   - ✅ FIX: remove undefined references such as useMockMode and getMasterTableByTenant
+
+   2026-03-19
+   - ✅ REFACTOR: isolate demo-response builder and gateway payload builder for safer merge recovery
+   - ✅ REFACTOR: keep host-blocking logic, demo logic, and gateway proxy logic clearly separated
+   - ✅ FIX: preserve legacy response contract while reducing duplicate response assembly
+   - ✅ KEEP: tenant_id=demo always uses local demo generation and never calls gateway
+
+   2026-03-19
+   - ✅ FIX: align staging custom-domain path to /scheduler/run
+   - ✅ ADD: fallback compatibility to /run for non-prefixed gateway deployments
+   - ✅ KEEP: real tenant upstream remains gateway-first under scheduler base path
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -598,6 +608,78 @@ function buildDemoBlockedRunResponse(
   };
 }
 
+async function fetchGatewayRun(
+  gatewayBase: string,
+  upstreamBody: SchedulerRunRequest
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: GatewayRunResponse | null;
+  upstreamUrl: string;
+}> {
+  const attempts: Array<{ path: string }> = [
+    { path: "/scheduler/run" },
+    { path: "/run" },
+  ];
+
+  let lastStatus = 500;
+  let lastData: GatewayRunResponse | null = null;
+  let lastUrl = "";
+
+  for (const attempt of attempts) {
+    const upstreamUrl = `${gatewayBase}${attempt.path}`;
+
+    console.log("[scheduler/run proxy] trying upstream =", upstreamUrl);
+
+    const res = await fetch(upstreamUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(upstreamBody),
+      cache: "no-store",
+    });
+
+    const data = (await parseJsonSafe(res)) as GatewayRunResponse | null;
+
+    console.log("[scheduler/run proxy] upstream status =", res.status);
+    console.log(
+      "[scheduler/run proxy] upstream keys =",
+      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
+    );
+
+    lastStatus = res.status;
+    lastData = data;
+    lastUrl = upstreamUrl;
+
+    if (res.ok) {
+      return {
+        ok: true,
+        status: res.status,
+        data,
+        upstreamUrl,
+      };
+    }
+
+    if (res.status !== 404) {
+      return {
+        ok: false,
+        status: res.status,
+        data,
+        upstreamUrl,
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus,
+    data: lastData,
+    upstreamUrl: lastUrl,
+  };
+}
+
 export async function POST(req: Request) {
   try {
     const rawBody = (await req.json()) as unknown;
@@ -659,7 +741,6 @@ export async function POST(req: Request) {
       );
     }
 
-    const upstreamUrl = `${gatewayBase}/scheduler/run`;
     const upstreamBody = buildGatewayRequestBody(
       body,
       tenantId,
@@ -673,43 +754,45 @@ export async function POST(req: Request) {
     console.log("[scheduler/run proxy] tenantId =", tenantId);
     console.log("[scheduler/run proxy] scheduleDate =", scheduleDate);
     console.log("[scheduler/run proxy] weekLabel =", weekLabel);
-    console.log("[scheduler/run proxy] upstreamUrl =", upstreamUrl);
     console.log(
       "[scheduler/run proxy] upstreamBody =",
       JSON.stringify(upstreamBody)
     );
 
-    const res = await fetch(upstreamUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(upstreamBody),
-      cache: "no-store",
-    });
+    const upstream = await fetchGatewayRun(gatewayBase, upstreamBody);
 
-    const parsed = await parseJsonSafe(res);
-    const data = parsed as GatewayRunResponse | null;
-
-    console.log("[scheduler/run proxy] upstream status =", res.status);
     console.log(
-      "[scheduler/run proxy] upstream keys =",
-      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
+      "[scheduler/run proxy] final upstream url =",
+      upstream.upstreamUrl
+    );
+    console.log(
+      "[scheduler/run proxy] final upstream status =",
+      upstream.status
+    );
+    console.log(
+      "[scheduler/run proxy] final upstream keys =",
+      upstream.data && typeof upstream.data === "object"
+        ? Object.keys(upstream.data)
+        : "(non-object)"
     );
 
-    if (!res.ok) {
+    if (!upstream.ok) {
       return NextResponse.json(
         {
           ok: false,
-          reason: extractErrorMessage(data, "Scheduler run failed"),
+          reason: extractErrorMessage(upstream.data, "Scheduler run failed"),
         } satisfies SchedulerRunApiResponse,
-        { status: res.status }
+        { status: upstream.status || 500 }
       );
     }
 
     return NextResponse.json(
-      mapGatewayRunResponse(data, tenantId, scheduleDate, weekLabel),
+      mapGatewayRunResponse(
+        upstream.data,
+        tenantId,
+        scheduleDate,
+        weekLabel
+      ),
       { status: 200 }
     );
   } catch (err: unknown) {

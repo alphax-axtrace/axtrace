@@ -63,6 +63,15 @@
    - ✅ FIX: remove missing symbol errors for SchedulerDemoOutputJson / runSchedulerDemo / normalizeDemoShift
    - ✅ FIX: correct date-range filter call signature in gateway results normalization
    - ✅ KEEP: demo tenant still returns local mock results without calling gateway
+
+   2026-03-19
+   - ✅ FIX: resolve staging merge regression from gateway-first branch
+   - ✅ FIX: remove broken undefined `res` reference after fetchGatewayResults refactor
+   - ✅ KEEP: gateway-first upstream retry logic for /list and /scheduler/list
+
+   2026-03-19
+   - ✅ FIX: prioritize custom-domain mapped /scheduler/list path for staging-api.axtrace.ai
+   - ✅ FIX: keep /list only as fallback compatibility path
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -624,7 +633,7 @@ async function fetchGatewayResults(
   paramsPrimary.set("end_date", endDate);
 
   attempts.push({
-    path: "/list",
+    path: "/scheduler/list",
     params: paramsPrimary,
   });
 
@@ -634,7 +643,7 @@ async function fetchGatewayResults(
   paramsFallback1.set("end_date", endDate);
 
   attempts.push({
-    path: "/list",
+    path: "/scheduler/list",
     params: paramsFallback1,
   });
 
@@ -644,7 +653,7 @@ async function fetchGatewayResults(
   paramsFallback2.set("end_date", endDate);
 
   attempts.push({
-    path: "/scheduler/list",
+    path: "/list",
     params: paramsFallback2,
   });
 
@@ -654,7 +663,7 @@ async function fetchGatewayResults(
   paramsFallback3.set("end_date", endDate);
 
   attempts.push({
-    path: "/scheduler/list",
+    path: "/list",
     params: paramsFallback3,
   });
 
@@ -675,7 +684,8 @@ async function fetchGatewayResults(
       },
     });
 
-    const data = (await parseJsonSafe(res)) as GatewaySchedulerListResponse | null;
+    const data =
+      (await parseJsonSafe(res)) as GatewaySchedulerListResponse | null;
 
     console.log("[scheduler/results proxy] upstream status =", res.status);
     console.log(
@@ -813,13 +823,6 @@ export async function GET(req: Request) {
       );
     }
 
-    const upstreamParams = new URLSearchParams();
-    upstreamParams.set("tenant", tenantId);
-    upstreamParams.set("start_date", resolvedRange.startDate);
-    upstreamParams.set("end_date", resolvedRange.endDate);
-
-    const upstreamUrl = `${gatewayBase}/scheduler/list?${upstreamParams.toString()}`;
-
     console.log("[scheduler/results proxy] raw request host =", requestHost);
     console.log("[scheduler/results proxy] dev_host =", devHost);
     console.log("[scheduler/results proxy] effective host =", effectiveHost);
@@ -833,13 +836,19 @@ export async function GET(req: Request) {
       resolvedRange.endDate
     );
 
-    const data =
-      (await parseJsonSafe(res)) as GatewaySchedulerListResponse | null;
-
-    console.log("[scheduler/results proxy] upstream status =", res.status);
     console.log(
-      "[scheduler/results proxy] upstream keys =",
-      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
+      "[scheduler/results proxy] final upstream url =",
+      upstream.upstreamUrl
+    );
+    console.log(
+      "[scheduler/results proxy] final upstream status =",
+      upstream.status
+    );
+    console.log(
+      "[scheduler/results proxy] final upstream keys =",
+      upstream.data && typeof upstream.data === "object"
+        ? Object.keys(upstream.data)
+        : "(non-object)"
     );
 
     if (!upstream.ok) {

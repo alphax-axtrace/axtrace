@@ -45,6 +45,11 @@
    - ✅ REFACTOR: convert route to gateway-first proxy
    - ✅ FIX: standardize worker deactivation path to PATCH /scheduler/workers/{workerId}
    - ✅ KEEP: backward compatibility with legacy Scheduler Admin request shape
+
+   2026-03-19
+   - ✅ FIX: clean route formatting after merge edits
+   - ✅ ADD: safer gateway JSON parsing with lambda body unwrapping
+   - ✅ KEEP: demo tenant returns mocked success without calling gateway
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -135,11 +140,8 @@ export async function POST(req: Request) {
 
     if (!tenantId) {
       return NextResponse.json(
-        
         { ok: false, reason: "tenant_id is required" },
-       
         { status: 400 }
-      
       );
     }
 
@@ -151,12 +153,15 @@ export async function POST(req: Request) {
     }
 
     if (tenantId === "demo") {
-      return NextResponse.json({
-        ok: true,
-        tenant_id: tenantId,
-        worker_id: workerId,
-        mocked: true,
-      });
+      return NextResponse.json(
+        {
+          ok: true,
+          tenant_id: tenantId,
+          worker_id: workerId,
+          mocked: true,
+        },
+        { status: 200 }
+      );
     }
 
     const gatewayBase = getGatewayBase();
@@ -171,15 +176,21 @@ export async function POST(req: Request) {
     const upstreamUrl = `${gatewayBase}/scheduler/workers/${encodeURIComponent(
       workerId
     )}`;
-
     const upstreamBody = mapLegacyToGatewayBody(body);
 
-    console.log("[scheduler worker soft delete proxy] upstreamUrl =", upstreamUrl);
+    console.log(
+      "[scheduler worker soft delete proxy] upstreamUrl =",
+      upstreamUrl
+    );
     console.log(
       "[scheduler worker soft delete proxy] tenantId =",
       tenantId,
       "workerId =",
       workerId
+    );
+    console.log(
+      "[scheduler worker soft delete proxy] upstreamBody =",
+      JSON.stringify(upstreamBody)
     );
 
     const upstream = await fetch(upstreamUrl, {
@@ -199,6 +210,7 @@ export async function POST(req: Request) {
         {
           ok: false,
           reason: extractErrorMessage(payload, "Failed to deactivate worker."),
+          upstream_payload: payload,
         },
         { status: upstream.status }
       );
@@ -209,6 +221,7 @@ export async function POST(req: Request) {
         ok: true,
         tenant_id: tenantId,
         worker_id: workerId,
+        upstream_payload: payload,
       },
       { status: 200 }
     );

@@ -76,6 +76,10 @@
    - ✅ FIX: remove broken references causing TS2552 compile errors
    - ✅ FIX: validate legacy request body safely before proxying
    - ✅ KEEP: demo tenant short-circuit for local admin testing
+
+   2026-03-19
+   - ✅ FIX: clean proxy response handling for copy-paste-safe build
+   - ✅ KEEP: gateway path aligned to /scheduler/workers
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -288,17 +292,20 @@ export async function POST(req: Request) {
     }
 
     if (tenantId === "demo") {
-      return NextResponse.json({
-        ok: true,
-        tenant_id: tenantId,
-        worker_id: workerId,
-        item: {
+      return NextResponse.json(
+        {
+          ok: true,
+          tenant_id: tenantId,
           worker_id: workerId,
-          name: workerName,
-          ...(worker ? worker : {}),
+          item: {
+            worker_id: workerId,
+            name: workerName,
+            ...(worker ? worker : {}),
+          },
+          mocked: true,
         },
-        mocked: true,
-      });
+        { status: 200 }
+      );
     }
 
     const gatewayBase = getGatewayBase();

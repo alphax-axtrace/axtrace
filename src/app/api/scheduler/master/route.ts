@@ -56,6 +56,16 @@
    - ✅ FIX: keep demo-host blocking while preserving live gateway access for real staging tenants
    - ✅ REFACTOR: isolate gateway-to-legacy mapping helpers for safer maintenance
    - ✅ KEEP: legacy Scheduler Admin payload contract unchanged
+
+   2026-03-19
+   - ✅ FIX: resolve staging merge regression from gateway-first fallback refactor
+   - ✅ FIX: remove broken undefined `upstream` reference in GET handler
+   - ✅ FIX: switch GET handler to use fetchGatewayMaster(...) consistently
+   - ✅ ADD: support gateway response from either `data` or `payload`
+
+   2026-03-19
+   - ✅ FIX: prioritize custom-domain mapped /scheduler/master path for staging-api.axtrace.ai
+   - ✅ FIX: keep /master only as fallback compatibility path
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -561,7 +571,7 @@ async function fetchGatewayMaster(
   if (scheduleDate) paramsPrimary.set("schedule_date", scheduleDate);
 
   attempts.push({
-    path: "/master",
+    path: "/scheduler/master",
     params: paramsPrimary,
   });
 
@@ -570,7 +580,7 @@ async function fetchGatewayMaster(
   if (scheduleDate) paramsFallback1.set("schedule_date", scheduleDate);
 
   attempts.push({
-    path: "/master",
+    path: "/scheduler/master",
     params: paramsFallback1,
   });
 
@@ -579,7 +589,7 @@ async function fetchGatewayMaster(
   if (scheduleDate) paramsFallback2.set("schedule_date", scheduleDate);
 
   attempts.push({
-    path: "/scheduler/master",
+    path: "/master",
     params: paramsFallback2,
   });
 
@@ -588,7 +598,7 @@ async function fetchGatewayMaster(
   if (scheduleDate) paramsFallback3.set("schedule_date", scheduleDate);
 
   attempts.push({
-    path: "/scheduler/master",
+    path: "/master",
     params: paramsFallback3,
   });
 
@@ -706,47 +716,33 @@ export async function GET(req: Request) {
       );
     }
 
-    const upstreamParams = new URLSearchParams();
-    upstreamParams.set("tenant", tenantId);
-
-    if (scheduleDate) {
-      upstreamParams.set("schedule_date", scheduleDate);
-    }
-
-    if (weekLabel) {
-      upstreamParams.set("week_label", weekLabel);
-    }
-
-    const upstreamUrl = `${gatewayBase}/scheduler/master?${upstreamParams.toString()}`;
-
     console.log("[scheduler/master proxy] raw request host =", requestHost);
     console.log("[scheduler/master proxy] dev_host =", devHost);
     console.log("[scheduler/master proxy] effective host =", effectiveHost);
     console.log("[scheduler/master proxy] tenantId =", tenantId);
     console.log("[scheduler/master proxy] scheduleDate =", scheduleDate);
     console.log("[scheduler/master proxy] weekLabel =", weekLabel);
-    console.log("[scheduler/master proxy] upstreamUrl =", upstreamUrl);
+    console.log("[scheduler/master proxy] gatewayBase =", gatewayBase);
 
-    const res = await fetch(upstreamUrl, {
-      method: "GET",
-      cache: "no-store",
-      headers: {
-        Accept: "application/json",
-      },
-    });
+    const upstream = await fetchGatewayMaster(
+      gatewayBase,
+      tenantId,
+      scheduleDate
+    );
 
-    const data = (await parseJsonSafe(res)) as GatewayMasterResponse | null;
-
-    console.log("[scheduler/master proxy] upstream status =", res.status);
     console.log(
-      "[scheduler/master proxy] upstream keys =",
-      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
+      "[scheduler/master proxy] final upstream url =",
+      upstream.upstreamUrl
     );
     console.log(
-      "[scheduler/master proxy] upstream data keys =",
-      data?.data && typeof data.data === "object"
-        ? Object.keys(data.data)
-        : "(no data)"
+      "[scheduler/master proxy] final upstream status =",
+      upstream.status
+    );
+    console.log(
+      "[scheduler/master proxy] final upstream keys =",
+      upstream.data && typeof upstream.data === "object"
+        ? Object.keys(upstream.data)
+        : "(non-object)"
     );
 
     if (!upstream.ok) {
@@ -754,7 +750,7 @@ export async function GET(req: Request) {
         {
           ok: false,
           reason: extractErrorMessage(
-            data,
+            upstream.data,
             "Failed to load scheduler master data."
           ),
         } satisfies MasterApiResponse,
@@ -763,10 +759,7 @@ export async function GET(req: Request) {
     }
 
     const sourceData =
-      upstream.data?.data ||
-      upstream.data?.payload ||
-      undefined;
-
+      upstream.data?.data || upstream.data?.payload || undefined;
     const payload = mapGatewayToLegacyPayload(sourceData);
 
     return NextResponse.json(
