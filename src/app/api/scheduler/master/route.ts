@@ -111,8 +111,6 @@ type MasterApiResponse = {
     reason?: string;
 };
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-
 function getMasterTableByTenant(tenantId: string): string {
     const normalizedTenantId = tenantId.trim().toLowerCase();
 
@@ -440,9 +438,15 @@ function buildDemoMasterPayload(): MasterPayload {
     };
 }
 
+function getDdbClient() {
+    return DynamoDBDocumentClient.from(new DynamoDBClient({}));
+}
+
 async function loadAllTenantItems(
     tenantId: string
 ): Promise<Record<string, unknown>[]> {
+    const ddb = getDdbClient();
+
     const pk = `TENANT#${tenantId.toUpperCase()}`;
     const tableName = getMasterTableByTenant(tenantId);
     const items: Record<string, unknown>[] = [];

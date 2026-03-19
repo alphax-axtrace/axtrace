@@ -102,12 +102,15 @@ type PublishableWorker = {
   phone?: string;
 };
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 const SCHEDULES_TABLE =
   process.env.SCHEDULES_TABLE ||
   process.env.AX_SCHEDULES_TABLE ||
   "AX_SCHEDULES";
+
+function getDdbClient() {
+  return DynamoDBDocumentClient.from(new DynamoDBClient({}));
+}
 
 /* =========================================================
    Safe helpers
@@ -241,6 +244,7 @@ async function deleteExistingRowsForSlot(args: {
   tenantId: string;
   slot: PublishableSlot;
 }): Promise<void> {
+  const ddb = getDdbClient();
   const { tenantId, slot } = args;
 
   const date = asString(slot.date);
@@ -306,6 +310,7 @@ async function persistPublishedAssignments(args: {
   weekLabel: string;
   outputJson: SchedulerPublishInput["outputJson"];
 }): Promise<void> {
+  const ddb = getDdbClient();
   const { tenantId, weekLabel, outputJson } = args;
 
   const rawSlots = Array.isArray(outputJson?.state?.slots)
@@ -418,6 +423,20 @@ export async function POST(req: Request) {
     const result = publishSchedule({
       outputJson: body.outputJson,
     });
+
+    if (tenantId === "demo") {
+      return NextResponse.json(
+        {
+          ok: true,
+          published: true,
+          tenantId,
+          weekLabel: result.weekLabel,
+          summary: result.summary,
+          notificationCandidates: result.notificationCandidates,
+        } satisfies PublishResponse,
+        { status: 200 }
+      );
+    }
 
     await persistPublishedAssignments({
       tenantId,

@@ -142,10 +142,12 @@ type PersistedAssignmentItem = {
   status?: string;
 };
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-
 const SCHEDULES_TABLE =
   process.env.AX_SCHEDULES_TABLE || "AX_SCHEDULES";
+
+function getDdbClient() {
+  return DynamoDBDocumentClient.from(new DynamoDBClient({}));
+}
 
 function getMasterTableByTenant(tenantId: string): string {
   const normalizedTenantId = tenantId.trim().toLowerCase();
@@ -423,6 +425,8 @@ function mergeShiftRequirements(
 async function loadAllTenantItems(
   tenantId: string
 ): Promise<Record<string, unknown>[]> {
+  const ddb = getDdbClient();
+
   const pk = `TENANT#${tenantId.toUpperCase()}`;
   const tableName = getMasterTableByTenant(tenantId);
   const items: Record<string, unknown>[] = [];
@@ -457,6 +461,7 @@ async function loadPublishedAssignments(
   tenantId: string,
   scheduleDate: string
 ): Promise<PersistedAssignmentItem[]> {
+  const ddb = getDdbClient();
   const weekDates = getWeekDatesFromAnchor(scheduleDate);
 
   const results = await Promise.all(
@@ -942,7 +947,7 @@ export async function POST(req: Request) {
     // DEMO TENANT
     // =========================================================
     if (tenantId === "demo") {
-      const demo = runSchedulerDemo("init");
+      const demo = runSchedulerDemo("init", scheduleDate);
 
       return NextResponse.json({
         ok: true,
@@ -955,7 +960,7 @@ export async function POST(req: Request) {
 
     // Optional local override for non-demo tenant during explicit development
     if (useMockMode()) {
-      const demo = runSchedulerDemo("init");
+      const demo = runSchedulerDemo("init", scheduleDate);
 
       return NextResponse.json({
         ok: true,

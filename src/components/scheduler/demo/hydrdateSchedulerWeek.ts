@@ -32,6 +32,10 @@
    - FIX: removed invalid string return "unknown" from day-of-week helper
    - FIX: invalid date now safely defaults to 0 (Monday) to avoid build failure
    - KEEP: all exported functions and hydration flow unchanged
+
+   2026-03-19
+   - ADD: demo hydration now supports dynamic scheduleDate week generation
+   - KEEP: real tenant hydration behavior unchanged
    ====================================================================== */
 
 import type {
@@ -43,7 +47,13 @@ import type {
   Outlet,
   Worker,
 } from "../types";
-import { outlets, workers, policy, DEMO_WEEK } from "./schedulerDemoData";
+import {
+  outlets,
+  workers,
+  policy,
+  DEMO_WEEK,
+  getDemoWeekFromAnchor,
+} from "./schedulerDemoData";
 
 export type SchedulerMasterRestaurant = {
   restaurant_id: string;
@@ -88,12 +98,10 @@ export type SchedulerMasterPayload = {
 function toMondayIndexedDayOfWeek(dateText: string): DayOfWeek {
   const d = new Date(`${dateText}T00:00:00`);
 
-  // Keep scheduler domain strict: DayOfWeek must always be numeric 0..6
-  // Safe fallback for invalid date input
   if (Number.isNaN(d.getTime())) return 0;
 
-  const jsDay = d.getDay(); // 0=Sun, 1=Mon, ... 6=Sat
-  const mondayIndexed = (jsDay + 6) % 7; // 0=Mon ... 6=Sun
+  const jsDay = d.getDay();
+  const mondayIndexed = (jsDay + 6) % 7;
   return mondayIndexed as DayOfWeek;
 }
 
@@ -142,7 +150,6 @@ function mapWorkersToSchedulerWorkers(
     id: item.worker_id,
     type: toWorkerType(item.worker_type),
 
-    // keep additive compatibility with existing UI usage
     worker_type: toWorkerType(item.worker_type),
 
     name: item.name,
@@ -177,9 +184,14 @@ function mapWorkersToSchedulerWorkers(
   })) as Worker[];
 }
 
-export function hydrateSchedulerWeek(): SchedulerState {
+export function hydrateSchedulerWeek(scheduleDate?: string): SchedulerState {
+  const resolvedWeek =
+    typeof scheduleDate === "string" && scheduleDate.trim()
+      ? getDemoWeekFromAnchor(scheduleDate.trim())
+      : DEMO_WEEK;
+
   return {
-    week: DEMO_WEEK,
+    week: resolvedWeek,
     outlets,
     workers,
     policy,

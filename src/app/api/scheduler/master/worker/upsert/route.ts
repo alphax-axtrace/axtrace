@@ -1,5 +1,5 @@
 /* ======================================================================
-   src/app/api/scheduler/master/workers/upsert/route.ts
+   src/app/api/scheduler/master/worker/upsert/route.ts
 
    PURPOSE
    ----------------------------------------------------------------------
@@ -53,12 +53,14 @@
    - ✅ ADD: worker_display_label support for UI rendering
    - ✅ KEEP: backward compatibility with existing scheduler worker_id usage
    ====================================================================== */
-   
+
 import { NextResponse } from "next/server";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+function getDdbClient() {
+  return DynamoDBDocumentClient.from(new DynamoDBClient({}));
+}
 
 type UpsertWorkerRequest = {
   tenant_id: string;
@@ -97,17 +99,36 @@ export async function POST(req: Request) {
     const worker = body.worker;
 
     if (!tenantId) {
-      return NextResponse.json({ ok: false, reason: "tenant_id is required" }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, reason: "tenant_id is required" },
+        { status: 400 }
+      );
     }
 
     if (!worker?.worker_id?.trim()) {
-      return NextResponse.json({ ok: false, reason: "worker.worker_id is required" }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, reason: "worker.worker_id is required" },
+        { status: 400 }
+      );
     }
 
     if (!worker?.name?.trim()) {
-      return NextResponse.json({ ok: false, reason: "worker.name is required" }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, reason: "worker.name is required" },
+        { status: 400 }
+      );
     }
 
+    if (tenantId === "demo") {
+      return NextResponse.json({
+        ok: true,
+        tenant_id: tenantId,
+        worker_id: worker.worker_id,
+        mocked: true,
+      });
+    }
+
+    const ddb = getDdbClient();
     const tableName = getMasterTableByTenant(tenantId);
     const pk = `TENANT#${tenantId.toUpperCase()}`;
     const sk = `WORKER#${worker.worker_id}`;
@@ -134,7 +155,8 @@ export async function POST(req: Request) {
             ? worker.preferred_locations.map((x) => x.trim()).filter(Boolean)
             : [],
           preferred_location:
-            Array.isArray(worker.preferred_locations) && worker.preferred_locations.length > 0
+            Array.isArray(worker.preferred_locations) &&
+            worker.preferred_locations.length > 0
               ? worker.preferred_locations[0].trim()
               : "",
           remark: (worker.remark || "").trim(),
@@ -154,7 +176,8 @@ export async function POST(req: Request) {
       worker_id: worker.worker_id,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to upsert worker.";
+    const message =
+      err instanceof Error ? err.message : "Failed to upsert worker.";
     return NextResponse.json({ ok: false, reason: message }, { status: 500 });
   }
 }
