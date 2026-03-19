@@ -5,8 +5,8 @@
    ----------------------------------------------------------------------
    Worker Master Data UPSERT endpoint for Scheduler Admin.
 
-   This route is now PROXY-ONLY.
-   It no longer writes DynamoDB directly from the Next.js app layer.
+   This route is proxy-only.
+   It does not write DynamoDB directly from the Next.js app layer.
 
    It preserves the legacy UI request contract:
 
@@ -21,8 +21,10 @@
        employer?: string,
        permit_type?: string,
        payment_type?: string,
+       preferred_location?: string,
        preferred_locations?: string[],
        remark?: string,
+       school?: string,
        worker_display_label?: string,
        active?: boolean,
        skills?: string[]
@@ -43,8 +45,10 @@
      employer?: string,
      permitType?: string,
      paymentType?: string,
+     preferredLocation?: string,
      preferredLocations?: string[],
      remark?: string,
+     school?: string,
      label?: string,
      active?: boolean,
      skills?: string[]
@@ -65,27 +69,37 @@
    - ✅ REFACTOR: convert route to gateway-first proxy
    - ✅ FIX: standardize worker save path to POST /scheduler/workers
    - ✅ KEEP: backward compatibility with legacy Scheduler Admin request shape
+
+   2026-03-19
+   - ✅ FIX: forward employer, permit_type, payment_type, phone, remark, and school to gateway
+   - ✅ FIX: support preferred_location + preferred_locations normalization
+   - ✅ FIX: return upstream item payload so Scheduler Admin UI can re-render saved row correctly
+   - ✅ ADD: richer proxy logging for payload diagnostics
    ====================================================================== */
 
 import { NextResponse } from "next/server";
 
+type LegacyWorker = {
+  worker_id: string;
+  worker_code?: string;
+  name: string;
+  worker_type: string;
+  phone?: string;
+  employer?: string;
+  permit_type?: string;
+  payment_type?: string;
+  preferred_location?: string;
+  preferred_locations?: string[];
+  remark?: string;
+  school?: string;
+  worker_display_label?: string;
+  active?: boolean;
+  skills?: string[];
+};
+
 type LegacyUpsertWorkerRequest = {
   tenant_id: string;
-  worker: {
-    worker_id: string;
-    worker_code?: string;
-    name: string;
-    worker_type: string;
-    phone?: string;
-    employer?: string;
-    permit_type?: string;
-    payment_type?: string;
-    preferred_locations?: string[];
-    remark?: string;
-    worker_display_label?: string;
-    active?: boolean;
-    skills?: string[];
-  };
+  worker: LegacyWorker;
 };
 
 type GatewayUpsertWorkerRequest = {
@@ -98,8 +112,10 @@ type GatewayUpsertWorkerRequest = {
   employer?: string;
   permitType?: string;
   paymentType?: string;
+  preferredLocation?: string;
   preferredLocations?: string[];
   remark?: string;
+  school?: string;
   label?: string;
   active?: boolean;
   skills?: string[];
@@ -124,9 +140,33 @@ function asString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function asOptionalString(value: unknown): string | undefined {
+  const text = asString(value);
+  return text || undefined;
+}
+
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.map((item) => asString(item)).filter(Boolean);
+}
+
+function normalizePreferredLocations(
+  preferredLocation: unknown,
+  preferredLocations: unknown
+): { preferredLocation?: string; preferredLocations?: string[] } {
+  const single = asString(preferredLocation);
+  const list = asStringArray(preferredLocations);
+
+  const merged = [...list];
+
+  if (single && !merged.includes(single)) {
+    merged.unshift(single);
+  }
+
+  return {
+    preferredLocation: single || undefined,
+    preferredLocations: merged.length > 0 ? merged : undefined,
+  };
 }
 
 function extractErrorMessage(payload: unknown, fallback: string): string {
@@ -178,22 +218,42 @@ function mapLegacyToGatewayBody(
     worker_type: "",
   };
 
+  const normalizedPreferred = normalizePreferredLocations(
+    worker.preferred_location,
+    worker.preferred_locations
+  );
+
   return {
     tenant,
     workerId: asString(worker.worker_id),
-    workerCode: asString(worker.worker_code) || undefined,
+    workerCode: asOptionalString(worker.worker_code),
     name: asString(worker.name),
-    employmentType: asString(worker.worker_type) || undefined,
-    phone: asString(worker.phone) || undefined,
-    employer: asString(worker.employer) || undefined,
-    permitType: asString(worker.permit_type) || undefined,
-    paymentType: asString(worker.payment_type) || undefined,
-    preferredLocations: asStringArray(worker.preferred_locations),
-    remark: asString(worker.remark) || undefined,
-    label: asString(worker.worker_display_label) || undefined,
+    employmentType: asOptionalString(worker.worker_type),
+    phone: asOptionalString(worker.phone),
+    employer: asOptionalString(worker.employer),
+    permitType: asOptionalString(worker.permit_type),
+    paymentType: asOptionalString(worker.payment_type),
+    preferredLocation: normalizedPreferred.preferredLocation,
+    preferredLocations: normalizedPreferred.preferredLocations,
+    remark: asOptionalString(worker.remark),
+    school: asOptionalString(worker.school),
+    label: asOptionalString(worker.worker_display_label),
     active: typeof worker.active === "boolean" ? worker.active : undefined,
     skills: asStringArray(worker.skills),
   };
+}
+
+function extractUpstreamItem(payload: unknown): UnknownRecord | null {
+  if (!payload || typeof payload !== "object") return null;
+
+  const obj = payload as UnknownRecord;
+  const item = obj.item;
+
+  if (item && typeof item === "object") {
+    return item as UnknownRecord;
+  }
+
+  return null;
 }
 
 export async function POST(req: Request) {
@@ -244,6 +304,10 @@ export async function POST(req: Request) {
       "workerId =",
       workerId
     );
+    console.log(
+      "[scheduler worker upsert proxy] upstreamBody =",
+      JSON.stringify(upstreamBody)
+    );
 
     const upstream = await fetch(upstreamUrl, {
       method: "POST",
@@ -262,16 +326,21 @@ export async function POST(req: Request) {
         {
           ok: false,
           reason: extractErrorMessage(payload, "Failed to upsert worker."),
+          upstream_payload: payload,
         },
         { status: upstream.status }
       );
     }
+
+    const upstreamItem = extractUpstreamItem(payload);
 
     return NextResponse.json(
       {
         ok: true,
         tenant_id: tenantId,
         worker_id: workerId,
+        item: upstreamItem,
+        upstream_payload: payload,
       },
       { status: 200 }
     );
