@@ -24,6 +24,21 @@
  * 2026-03-16
  * - Added automatic API Gateway Lambda response body unwrap
  * - Added gateway support for claim detail route
+ *
+ * 2026-03-18
+ * - ✅ FIX: route gateway employee directory calls to /claims/employees
+ *   instead of /employees so they work behind custom domain API mapping
+ * - ✅ FIX: centralised gateway claims base as {AXTRACE_API_BASE}/claims
+ * - ✅ FIX: trim trailing slash from shared API base to avoid //claims URLs
+ * - ✅ FIX: preserve legacy local /api/claims fallback when gateway flag is off
+ * - ✅ FIX: keep claim detail + status update on /claims namespace
+ * - ✅ KEEP: existing export names and return contracts unchanged
+ *
+ * 2026-03-18
+ * - ✅ FIX: route gateway claims listing to /claims/list instead of /claims
+ *   to avoid custom-domain root-path ambiguity causing 404/CORS symptoms
+ * - ✅ KEEP: legacy mode still uses /api/claims/list
+ * - ✅ KEEP: employee directory gateway routes unchanged at /claims/employees
  */
 
 import type {
@@ -103,7 +118,7 @@ const LEGACY_BASE = "/api/claims";
 const USE_CLAIMS_GATEWAY =
   process.env.NEXT_PUBLIC_USE_CLAIMS_GATEWAY === "true";
 
-const GATEWAY_BASE =
+const SHARED_API_BASE =
   process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
   process.env.AX_CACHE_API_BASE ||
   "";
@@ -112,16 +127,24 @@ function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
 }
 
+function getGatewayApiBase(): string {
+  return trimTrailingSlash(SHARED_API_BASE);
+}
+
+function getGatewayClaimsBase(): string {
+  return `${getGatewayApiBase()}/claims`;
+}
+
 function buildUrl(mode: "legacy" | "gateway", path: string): string {
   if (mode === "gateway") {
-    return `${trimTrailingSlash(GATEWAY_BASE)}${path}`;
+    return `${getGatewayClaimsBase()}${path}`;
   }
 
   return `${LEGACY_BASE}${path}`;
 }
 
 function getMode(): "legacy" | "gateway" {
-  if (USE_CLAIMS_GATEWAY && GATEWAY_BASE.trim()) {
+  if (USE_CLAIMS_GATEWAY && getGatewayApiBase().trim()) {
     return "gateway";
   }
 
@@ -139,19 +162,16 @@ export async function listClaims(
   if (input.limit != null) params.set("limit", String(input.limit));
   if (input.nextToken) params.set("nextToken", input.nextToken);
 
-  let url = "";
+  const qs = params.toString();
 
-  if (mode === "gateway") {
-    const qs = params.toString();
-    url = qs
-      ? buildUrl("gateway", `/claims?${qs}`)
-      : buildUrl("gateway", "/claims");
-  } else {
-    const qs = params.toString();
-    url = qs
-      ? buildUrl("legacy", `/list?${qs}`)
-      : buildUrl("legacy", "/list");
-  }
+  const url =
+    mode === "gateway"
+      ? qs
+        ? buildUrl("gateway", `/list?${qs}`)
+        : buildUrl("gateway", "/list")
+      : qs
+        ? buildUrl("legacy", `/list?${qs}`)
+        : buildUrl("legacy", "/list");
 
   const res = await fetch(url, {
     method: "GET",
@@ -185,7 +205,7 @@ export async function getClaimDetail(id: string): Promise<ClaimDetail> {
 
   const url =
     mode === "gateway"
-      ? buildUrl("gateway", `/claims/${encodeURIComponent(cleanId)}`)
+      ? buildUrl("gateway", `/${encodeURIComponent(cleanId)}`)
       : buildUrl("legacy", `/detail?id=${encodeURIComponent(cleanId)}`);
 
   const res = await fetch(url, {
@@ -224,11 +244,11 @@ export async function updateClaimStatus(
       input.action === "APPROVE"
         ? "APPROVED"
         : input.action === "REJECT"
-        ? "REJECTED"
-        : "PAID";
+          ? "REJECTED"
+          : "PAID";
 
     res = await fetch(
-      buildUrl("gateway", `/claims/${encodeURIComponent(cleanId)}/status`),
+      buildUrl("gateway", `/${encodeURIComponent(cleanId)}/status`),
       {
         method: "PATCH",
         headers: {
