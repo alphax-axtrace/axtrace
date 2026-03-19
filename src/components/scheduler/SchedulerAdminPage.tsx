@@ -149,6 +149,7 @@ const EMPLOYER_OPTIONS = [
   { value: "ACHIN", label: "ACHIN" },
   { value: "DIRECT", label: "Direct" },
   { value: "DA", label: "DA" },
+  { value: "IFM", label: "IFM" },
 ] as const;
 
 const PERMIT_TYPE_OPTIONS = [
@@ -174,7 +175,7 @@ const PREFERRED_LOCATION_OPTIONS = [
   { value: "BEDOK", label: "BEDOK" },
   { value: "YISHUN", label: "YISHUN" },
   { value: "BOON KENG", label: "BOON KENG" },
-
+  { value: "BISHAN", label: "BISHAN" },
 ] as const;
 
 const MASTER_TABS: Array<{
@@ -536,7 +537,7 @@ function workerTypeBadge(type: string) {
     normalized === "part time"
   ) {
     return (
-      <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+      <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
         Part Time
       </span>
     );
