@@ -39,13 +39,21 @@
  *   to avoid custom-domain root-path ambiguity causing 404/CORS symptoms
  * - ✅ KEEP: legacy mode still uses /api/claims/list
  * - ✅ KEEP: employee directory gateway routes unchanged at /claims/employees
+ *
+ * 2026-03-19
+ * - ✅ FIX: normalize claim detail response for both wrapped gateway shape
+ *   ({ ok, data: { claim, audit, receipt } }) and legacy flat shape
+ *   ({ claim, audit, receipt })
+ * - ✅ FIX: prevent empty audit panel when frontend calls staging gateway
+ *   directly and receives wrapped detail payload
+ * - ✅ KEEP: getClaimDetail() return contract unchanged for UI consumers
+ * - ✅ ADD: safe normalization helpers for claim detail payload parsing
  */
 
 import type {
   ClaimDetail,
   ListClaimsInput,
   ListClaimsResult,
-  GetClaimDetailResult,
   UpdateClaimStatusInput,
   UpdateClaimStatusResult,
   UpdateClaimInfoInput,
@@ -151,6 +159,36 @@ function getMode(): "legacy" | "gateway" {
   return "legacy";
 }
 
+function isClaimDetail(value: unknown): value is ClaimDetail {
+  if (!isRecord(value)) return false;
+
+  const claim = value.claim;
+  const audit = value.audit;
+  const receipt = value.receipt;
+
+  const hasClaim = claim === null || claim === undefined || isRecord(claim);
+  const hasAudit = audit === null || audit === undefined || Array.isArray(audit);
+  const hasReceipt =
+    receipt === null || receipt === undefined || isRecord(receipt);
+
+  return hasClaim && hasAudit && hasReceipt;
+}
+
+function normalizeClaimDetailPayload(payload: unknown): ClaimDetail | null {
+  if (!isRecord(payload)) return null;
+
+  const wrappedData = payload.data;
+  if (isClaimDetail(wrappedData)) {
+    return wrappedData;
+  }
+
+  if (isClaimDetail(payload)) {
+    return payload;
+  }
+
+  return null;
+}
+
 export async function listClaims(
   input: ListClaimsInput = {}
 ): Promise<ListClaimsResult> {
@@ -213,17 +251,19 @@ export async function getClaimDetail(id: string): Promise<ClaimDetail> {
     cache: "no-store",
   });
 
-  const data = (await parseJsonSafe(res)) as GetClaimDetailResult | null;
+  const payload = await parseJsonSafe(res);
 
   if (!res.ok) {
-    throw new Error(extractErrorMessage(data, "Failed to get claim detail"));
+    throw new Error(extractErrorMessage(payload, "Failed to get claim detail"));
   }
 
-  if (!data?.data) {
+  const normalized = normalizeClaimDetailPayload(payload);
+
+  if (!normalized) {
     throw new Error("Claim detail response is empty");
   }
 
-  return data.data;
+  return normalized;
 }
 
 export async function updateClaimStatus(

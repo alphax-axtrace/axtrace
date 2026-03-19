@@ -5,7 +5,7 @@
    ----------------------------------------------------------------------
    Gateway-first Scheduler results endpoint proxy.
 
-   This route NO LONGER reads DynamoDB directly.
+   This route does NOT read DynamoDB directly.
    It forwards the request to the shared AxTrace API Gateway:
 
      GET {AXTRACE_API_BASE}/scheduler/list
@@ -48,6 +48,17 @@
    - ✅ ADD: preserve legacy SchedulerResultsApiResponse contract for UI compatibility
    - ✅ ADD: map gateway items into flat schedule_rows payload
    - ✅ ADD: fail-fast behavior if gateway base URL is missing
+
+   2026-03-19
+   - ✅ ADD: block live scheduler results on demo hosts
+   - ✅ ADD: demo-safe empty results response for localhost demo host simulation and demo domains
+   - ✅ ADD: safer gateway JSON parsing with lambda body unwrapping
+   - ✅ ADD: richer upstream debug logging
+   - ✅ FIX: localhost dev_host simulation now respects effective host resolution
+   - ✅ FIX: allow staging-<tenant>.axtrace.ai simulation without false demo blocking
+   - ✅ FIX: dev_host is now resolved from both request query and referer fallback
+   - ✅ KEEP: only demo.axtrace.ai and staging-demo.axtrace.ai are blocked from live scheduler data
+   - ✅ FIX: bare localhost is blocked by default unless dev_host simulates a non-demo staging host
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -103,6 +114,10 @@ type GatewaySchedulerListResponse = {
   error?: string;
 };
 
+type JsonPrimitive = string | number | boolean | null;
+type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
+type JsonObject = { [key: string]: JsonValue };
+
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
 }
@@ -116,8 +131,8 @@ function getGatewayBase(): string {
   return trimTrailingSlash(base);
 }
 
-function asString(v: unknown): string {
-  return typeof v === "string" ? v.trim() : "";
+function asString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
 }
 
 function isIsoDateString(value: string): boolean {
@@ -161,31 +176,37 @@ function normalizeDateRange(args: {
   };
 }
 
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseJsonString(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 async function parseJsonSafe(res: Response): Promise<unknown> {
   const text = await res.text();
 
   if (!text) return null;
 
-  try {
-    const parsed = JSON.parse(text);
+  const parsed = parseJsonString(text);
 
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      "body" in parsed &&
-      typeof (parsed as { body?: unknown }).body === "string"
-    ) {
-      try {
-        return JSON.parse((parsed as { body: string }).body);
-      } catch {
-        return parsed;
-      }
-    }
-
+  if (!isJsonObject(parsed)) {
     return parsed;
-  } catch {
-    return null;
   }
+
+  const bodyValue = parsed.body;
+
+  if (typeof bodyValue === "string") {
+    const parsedBody = parseJsonString(bodyValue);
+    return parsedBody ?? parsed;
+  }
+
+  return parsed;
 }
 
 function extractErrorMessage(payload: unknown, fallback: string): string {
@@ -207,6 +228,88 @@ function isDateWithinInclusiveRange(
 ): boolean {
   if (!value) return false;
   return value >= startDate && value <= endDate;
+}
+
+function normalizeHost(host: string): string {
+  return host.trim().toLowerCase();
+}
+
+function getRequestHost(req: Request): string {
+  const forwardedHost = asString(req.headers.get("x-forwarded-host"));
+  const host = asString(req.headers.get("host"));
+  return normalizeHost(forwardedHost || host);
+}
+
+function isLocalHost(host: string): boolean {
+  const normalized = normalizeHost(host);
+  return normalized === "localhost:3000" || normalized === "127.0.0.1:3000";
+}
+
+function isTenantStagingHost(host: string): boolean {
+  return /^staging-[a-z0-9-]+\.axtrace\.ai$/.test(normalizeHost(host));
+}
+
+function getDevHostFromRequest(req: Request): string {
+  const requestUrl = new URL(req.url);
+  const directDevHost = normalizeHost(
+    asString(requestUrl.searchParams.get("dev_host"))
+  );
+
+  if (directDevHost) {
+    return directDevHost;
+  }
+
+  const referer = asString(req.headers.get("referer"));
+  if (!referer) {
+    return "";
+  }
+
+  try {
+    const refererUrl = new URL(referer);
+    return normalizeHost(asString(refererUrl.searchParams.get("dev_host")));
+  } catch {
+    return "";
+  }
+}
+
+function getEffectiveHost(req: Request): string {
+  const requestHost = getRequestHost(req);
+  const devHost = getDevHostFromRequest(req);
+
+  if (isLocalHost(requestHost) && devHost) {
+    return devHost;
+  }
+
+  return requestHost;
+}
+
+function isDemoHost(host: string): boolean {
+  const normalized = normalizeHost(host);
+
+  return (
+    normalized === "staging-demo.axtrace.ai" ||
+    normalized === "demo.axtrace.ai"
+  );
+}
+
+function shouldBlockDemoLiveData(req: Request): boolean {
+  const requestHost = getRequestHost(req);
+  const devHost = getDevHostFromRequest(req);
+  const effectiveHost = getEffectiveHost(req);
+
+  if (isDemoHost(effectiveHost)) {
+    return true;
+  }
+
+  if (isLocalHost(requestHost) && !devHost) {
+    return true;
+  }
+
+  if (isTenantStagingHost(effectiveHost)) {
+    return false;
+  }
+
+  return false;
 }
 
 function normalizeScheduleRow(
@@ -240,13 +343,13 @@ export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
 
-    const tenantId = (url.searchParams.get("tenant_id") || "")
-      .trim()
-      .toLowerCase();
-
-    const scheduleDate = (url.searchParams.get("schedule_date") || "").trim();
-    const startDate = (url.searchParams.get("start_date") || "").trim();
-    const endDate = (url.searchParams.get("end_date") || "").trim();
+    const tenantId = asString(url.searchParams.get("tenant_id")).toLowerCase();
+    const scheduleDate = asString(url.searchParams.get("schedule_date"));
+    const startDate = asString(url.searchParams.get("start_date"));
+    const endDate = asString(url.searchParams.get("end_date"));
+    const requestHost = getRequestHost(req);
+    const devHost = getDevHostFromRequest(req);
+    const effectiveHost = getEffectiveHost(req);
 
     if (!tenantId) {
       return NextResponse.json(
@@ -275,6 +378,32 @@ export async function GET(req: Request) {
       );
     }
 
+    if (shouldBlockDemoLiveData(req)) {
+      console.log("[scheduler/results proxy] demo host blocked =", effectiveHost);
+      console.log("[scheduler/results proxy] raw request host =", requestHost);
+      console.log("[scheduler/results proxy] dev_host =", devHost);
+      console.log("[scheduler/results proxy] tenantId =", tenantId);
+      console.log(
+        "[scheduler/results proxy] startDate =",
+        resolvedRange.startDate
+      );
+      console.log("[scheduler/results proxy] endDate =", resolvedRange.endDate);
+
+      return NextResponse.json(
+        {
+          ok: true,
+          source: "demo_blocked",
+          tenant_id: tenantId,
+          schedule_date: resolvedRange.scheduleDate,
+          start_date: resolvedRange.startDate,
+          end_date: resolvedRange.endDate,
+          schedule_rows: [],
+          reason: "Demo host blocked from live scheduler results data.",
+        } satisfies SchedulerResultsApiResponse,
+        { status: 200 }
+      );
+    }
+
     const gatewayBase = getGatewayBase();
 
     if (!gatewayBase) {
@@ -289,12 +418,14 @@ export async function GET(req: Request) {
 
     const upstreamParams = new URLSearchParams();
     upstreamParams.set("tenant", tenantId);
-
     upstreamParams.set("start_date", resolvedRange.startDate);
     upstreamParams.set("end_date", resolvedRange.endDate);
 
     const upstreamUrl = `${gatewayBase}/scheduler/list?${upstreamParams.toString()}`;
 
+    console.log("[scheduler/results proxy] raw request host =", requestHost);
+    console.log("[scheduler/results proxy] dev_host =", devHost);
+    console.log("[scheduler/results proxy] effective host =", effectiveHost);
     console.log("[scheduler/results proxy] tenantId =", tenantId);
     console.log("[scheduler/results proxy] upstreamUrl =", upstreamUrl);
 
@@ -308,6 +439,12 @@ export async function GET(req: Request) {
 
     const data = (await parseJsonSafe(res)) as GatewaySchedulerListResponse | null;
 
+    console.log("[scheduler/results proxy] upstream status =", res.status);
+    console.log(
+      "[scheduler/results proxy] upstream keys =",
+      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
+    );
+
     if (!res.ok) {
       return NextResponse.json(
         {
@@ -320,39 +457,48 @@ export async function GET(req: Request) {
 
     const items = Array.isArray(data?.items) ? data.items : [];
 
-    const scheduleRows = items
-      .map((item) => normalizeScheduleRow(item, tenantId))
-      .filter((row) =>
+    const normalizedRows: SchedulerResultsRow[] = [];
+    for (const item of items) {
+      const row = normalizeScheduleRow(item, tenantId);
+
+      if (
         isDateWithinInclusiveRange(
           row.date,
           resolvedRange.startDate,
           resolvedRange.endDate
         )
-      )
-      .sort((a, b) => {
-        const dateCompare = a.date.localeCompare(b.date);
-        if (dateCompare !== 0) return dateCompare;
+      ) {
+        normalizedRows.push(row);
+      }
+    }
 
-        const restaurantCompare = a.restaurant_name.localeCompare(
-          b.restaurant_name
-        );
-        if (restaurantCompare !== 0) return restaurantCompare;
+    normalizedRows.sort((a, b) => {
+      const dateCompare = a.date.localeCompare(b.date);
+      if (dateCompare !== 0) return dateCompare;
 
-        const shiftCompare = a.shift.localeCompare(b.shift);
-        if (shiftCompare !== 0) return shiftCompare;
+      const restaurantCompare = a.restaurant_name.localeCompare(
+        b.restaurant_name
+      );
+      if (restaurantCompare !== 0) return restaurantCompare;
 
-        return a.worker_name.localeCompare(b.worker_name);
-      });
+      const shiftCompare = a.shift.localeCompare(b.shift);
+      if (shiftCompare !== 0) return shiftCompare;
 
-    return NextResponse.json({
-      ok: true,
-      source: "gateway_results",
-      tenant_id: tenantId,
-      schedule_date: resolvedRange.scheduleDate,
-      start_date: resolvedRange.startDate,
-      end_date: resolvedRange.endDate,
-      schedule_rows: scheduleRows,
-    } satisfies SchedulerResultsApiResponse);
+      return a.worker_name.localeCompare(b.worker_name);
+    });
+
+    return NextResponse.json(
+      {
+        ok: true,
+        source: "gateway_results",
+        tenant_id: tenantId,
+        schedule_date: resolvedRange.scheduleDate,
+        start_date: resolvedRange.startDate,
+        end_date: resolvedRange.endDate,
+        schedule_rows: normalizedRows,
+      } satisfies SchedulerResultsApiResponse,
+      { status: 200 }
+    );
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Failed to load scheduler results.";

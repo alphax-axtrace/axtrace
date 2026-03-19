@@ -5,7 +5,7 @@
    ----------------------------------------------------------------------
    Gateway-first Scheduler run endpoint proxy.
 
-   This route NO LONGER reads DynamoDB directly.
+   This route does NOT read DynamoDB directly.
    It forwards the request to the shared AxTrace API Gateway:
 
      POST {AXTRACE_API_BASE}/scheduler/run
@@ -19,6 +19,7 @@
      source: "gateway_run",
      tenant_id: "demo" | "infinix",
      schedule_date: "2026-03-16",
+     week_label: "Schedule 2026-03-16",
      output_json: {...}
    }
 
@@ -95,13 +96,31 @@
    - ✅ ADD: preserve legacy SchedulerRunApiResponse contract for UI compatibility
    - ✅ ADD: fail-fast behavior if gateway base URL is missing
    - ✅ FIX: remove fake hook naming pattern by eliminating local useMockMode helper
+
+   2026-03-19
+   - ✅ FIX: derive week_label from schedule_date when frontend does not send it
+   - ✅ ADD: safer request-body validation without assuming req.json() shape
+   - ✅ ADD: normalize gateway response into stable legacy output_json contract
+   - ✅ ADD: preserve source="gateway_run" for UI compatibility
+   - ✅ ADD: richer debug logs for upstream status and response keys
+   - ✅ ADD: block live scheduler run on demo hosts
+   - ✅ ADD: demo-safe empty run response for localhost demo host simulation and demo domains
+   - ✅ KEEP: no live scheduler generation on demo hosts
+   - ✅ FIX: localhost dev_host simulation now respects effective host resolution
+   - ✅ FIX: allow staging-<tenant>.axtrace.ai simulation without false demo blocking
+   - ✅ FIX: dev_host is now resolved from both request query and referer fallback
+   - ✅ KEEP: only demo.axtrace.ai and staging-demo.axtrace.ai are blocked from live scheduler data
+   - ✅ FIX: bare localhost is blocked by default unless dev_host simulates a non-demo staging host
    ====================================================================== */
 
 import { NextResponse } from "next/server";
 
 type SchedulerRunRequest = {
   tenant_id?: string;
+  tenant?: string;
   schedule_date?: string;
+  date?: string;
+  week_label?: string;
   workspace?: string;
   start_date?: string;
   end_date?: string;
@@ -112,9 +131,27 @@ type SchedulerRunApiResponse = {
   source?: string;
   tenant_id?: string;
   schedule_date?: string;
+  week_label?: string;
   output_json?: unknown;
   reason?: string;
 };
+
+type GatewayRunResponse = {
+  ok?: boolean;
+  tenant?: string;
+  tenant_id?: string;
+  schedule_date?: string;
+  week_label?: string;
+  payload?: unknown;
+  output_json?: unknown;
+  reason?: string;
+  message?: string;
+  error?: string;
+};
+
+type JsonPrimitive = string | number | boolean | null;
+type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
+type JsonObject = { [key: string]: JsonValue };
 
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
@@ -129,31 +166,41 @@ function getGatewayBase(): string {
   return trimTrailingSlash(base);
 }
 
+function asString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseJsonString(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 async function parseJsonSafe(res: Response): Promise<unknown> {
   const text = await res.text();
 
   if (!text) return null;
 
-  try {
-    const parsed = JSON.parse(text);
+  const parsed = parseJsonString(text);
 
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      "body" in parsed &&
-      typeof (parsed as { body?: unknown }).body === "string"
-    ) {
-      try {
-        return JSON.parse((parsed as { body: string }).body);
-      } catch {
-        return parsed;
-      }
-    }
-
+  if (!isJsonObject(parsed)) {
     return parsed;
-  } catch {
-    return null;
   }
+
+  const bodyValue = parsed.body;
+
+  if (typeof bodyValue === "string") {
+    const parsedBody = parseJsonString(bodyValue);
+    return parsedBody ?? parsed;
+  }
+
+  return parsed;
 }
 
 function extractErrorMessage(payload: unknown, fallback: string): string {
@@ -168,17 +215,176 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function deriveWeekLabel(dateStr: string): string {
+  if (!isIsoDate(dateStr)) return "";
+
+  const [year, month, day] = dateStr.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  const utcDay = date.getUTCDay();
+  const daysFromMonday = utcDay === 0 ? 6 : utcDay - 1;
+
+  date.setUTCDate(date.getUTCDate() - daysFromMonday);
+
+  const mondayIso = date.toISOString().slice(0, 10);
+  return `Schedule ${mondayIso}`;
+}
+
+function normalizeRequestBody(value: unknown): SchedulerRunRequest {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+
+  const obj = value as Record<string, unknown>;
+
+  return {
+    tenant_id: asString(obj.tenant_id),
+    tenant: asString(obj.tenant),
+    schedule_date: asString(obj.schedule_date),
+    date: asString(obj.date),
+    week_label: asString(obj.week_label),
+    workspace: asString(obj.workspace),
+    start_date: asString(obj.start_date),
+    end_date: asString(obj.end_date),
+  };
+}
+
+function normalizeHost(host: string): string {
+  return host.trim().toLowerCase();
+}
+
+function getRequestHost(req: Request): string {
+  const forwardedHost = asString(req.headers.get("x-forwarded-host"));
+  const host = asString(req.headers.get("host"));
+  return normalizeHost(forwardedHost || host);
+}
+
+function isLocalHost(host: string): boolean {
+  const normalized = normalizeHost(host);
+  return normalized === "localhost:3000" || normalized === "127.0.0.1:3000";
+}
+
+function isTenantStagingHost(host: string): boolean {
+  return /^staging-[a-z0-9-]+\.axtrace\.ai$/.test(normalizeHost(host));
+}
+
+function getDevHostFromRequest(req: Request): string {
+  const requestUrl = new URL(req.url);
+  const directDevHost = normalizeHost(
+    asString(requestUrl.searchParams.get("dev_host"))
+  );
+
+  if (directDevHost) {
+    return directDevHost;
+  }
+
+  const referer = asString(req.headers.get("referer"));
+  if (!referer) {
+    return "";
+  }
+
+  try {
+    const refererUrl = new URL(referer);
+    return normalizeHost(asString(refererUrl.searchParams.get("dev_host")));
+  } catch {
+    return "";
+  }
+}
+
+function getEffectiveHost(req: Request): string {
+  const requestHost = getRequestHost(req);
+  const devHost = getDevHostFromRequest(req);
+
+  if (isLocalHost(requestHost) && devHost) {
+    return devHost;
+  }
+
+  return requestHost;
+}
+
+function isDemoHost(host: string): boolean {
+  const normalized = normalizeHost(host);
+
+  return (
+    normalized === "staging-demo.axtrace.ai" ||
+    normalized === "demo.axtrace.ai"
+  );
+}
+
+function shouldBlockDemoLiveData(req: Request): boolean {
+  const requestHost = getRequestHost(req);
+  const devHost = getDevHostFromRequest(req);
+  const effectiveHost = getEffectiveHost(req);
+
+  if (isDemoHost(effectiveHost)) {
+    return true;
+  }
+
+  if (isLocalHost(requestHost) && !devHost) {
+    return true;
+  }
+
+  if (isTenantStagingHost(effectiveHost)) {
+    return false;
+  }
+
+  return false;
+}
+
+function mapGatewayRunResponse(
+  data: GatewayRunResponse | null,
+  tenantId: string,
+  scheduleDate: string,
+  weekLabel: string
+): SchedulerRunApiResponse {
+  const resolvedOutputJson =
+    typeof data?.output_json !== "undefined" ? data.output_json : data?.payload;
+
+  return {
+    ok: true,
+    source: "gateway_run",
+    tenant_id: asString(data?.tenant_id) || asString(data?.tenant) || tenantId,
+    schedule_date: asString(data?.schedule_date) || scheduleDate,
+    week_label: asString(data?.week_label) || weekLabel,
+    output_json: resolvedOutputJson,
+  };
+}
+
+function buildDemoBlockedRunResponse(
+  tenantId: string,
+  scheduleDate: string,
+  weekLabel: string
+): SchedulerRunApiResponse {
+  return {
+    ok: true,
+    source: "demo_blocked",
+    tenant_id: tenantId,
+    schedule_date: scheduleDate,
+    week_label: weekLabel,
+    output_json: {
+      schedule: [],
+    },
+    reason: "Demo host blocked from live scheduler run data.",
+  };
+}
+
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as SchedulerRunRequest;
+    const rawBody = (await req.json()) as unknown;
+    const body = normalizeRequestBody(rawBody);
 
     const tenantId =
-      typeof body.tenant_id === "string" && body.tenant_id.trim()
-        ? body.tenant_id.trim().toLowerCase()
-        : "infinix";
+      asString(body.tenant_id || body.tenant).toLowerCase() || "infinix";
 
-    const scheduleDate =
-      typeof body.schedule_date === "string" ? body.schedule_date.trim() : "";
+    const scheduleDate = asString(body.schedule_date || body.date);
+    let weekLabel = asString(body.week_label);
+    const requestHost = getRequestHost(req);
+    const devHost = getDevHostFromRequest(req);
+    const effectiveHost = getEffectiveHost(req);
 
     if (!scheduleDate) {
       return NextResponse.json(
@@ -187,6 +393,24 @@ export async function POST(req: Request) {
           reason: "schedule_date is required",
         } satisfies SchedulerRunApiResponse,
         { status: 400 }
+      );
+    }
+
+    if (!weekLabel && scheduleDate) {
+      weekLabel = deriveWeekLabel(scheduleDate);
+    }
+
+    if (shouldBlockDemoLiveData(req)) {
+      console.log("[scheduler/run proxy] demo host blocked =", effectiveHost);
+      console.log("[scheduler/run proxy] raw request host =", requestHost);
+      console.log("[scheduler/run proxy] dev_host =", devHost);
+      console.log("[scheduler/run proxy] tenantId =", tenantId);
+      console.log("[scheduler/run proxy] scheduleDate =", scheduleDate);
+      console.log("[scheduler/run proxy] weekLabel =", weekLabel);
+
+      return NextResponse.json(
+        buildDemoBlockedRunResponse(tenantId, scheduleDate, weekLabel),
+        { status: 200 }
       );
     }
 
@@ -204,15 +428,21 @@ export async function POST(req: Request) {
 
     const upstreamUrl = `${gatewayBase}/scheduler/run`;
 
-    const upstreamBody = {
+    const upstreamBody: SchedulerRunRequest = {
       ...body,
       tenant_id: tenantId,
-      schedule_date: scheduleDate,
       tenant: tenantId,
+      schedule_date: scheduleDate,
       date: scheduleDate,
+      week_label: weekLabel,
     };
 
+    console.log("[scheduler/run proxy] raw request host =", requestHost);
+    console.log("[scheduler/run proxy] dev_host =", devHost);
+    console.log("[scheduler/run proxy] effective host =", effectiveHost);
     console.log("[scheduler/run proxy] tenantId =", tenantId);
+    console.log("[scheduler/run proxy] scheduleDate =", scheduleDate);
+    console.log("[scheduler/run proxy] weekLabel =", weekLabel);
     console.log("[scheduler/run proxy] upstreamUrl =", upstreamUrl);
 
     const res = await fetch(upstreamUrl, {
@@ -225,7 +455,14 @@ export async function POST(req: Request) {
       cache: "no-store",
     });
 
-    const data = await parseJsonSafe(res);
+    const parsed = await parseJsonSafe(res);
+    const data = parsed as GatewayRunResponse | null;
+
+    console.log("[scheduler/run proxy] upstream status =", res.status);
+    console.log(
+      "[scheduler/run proxy] upstream keys =",
+      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
+    );
 
     if (!res.ok) {
       return NextResponse.json(
@@ -237,9 +474,10 @@ export async function POST(req: Request) {
       );
     }
 
-    return NextResponse.json(data as SchedulerRunApiResponse, {
-      status: 200,
-    });
+    return NextResponse.json(
+      mapGatewayRunResponse(data, tenantId, scheduleDate, weekLabel),
+      { status: 200 }
+    );
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Scheduler run failed";

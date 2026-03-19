@@ -5,18 +5,11 @@
    ----------------------------------------------------------------------
    Worker Master Data UPSERT endpoint for Scheduler Admin.
 
-   This route supports:
-   - create new worker
-   - update existing worker
-   - additive-safe extension of worker master data
+   This route is now PROXY-ONLY.
+   It no longer writes DynamoDB directly from the Next.js app layer.
 
-   Key design rules:
-   - DO NOT modify existing worker_id usage (scheduler dependency)
-   - ALWAYS tenant-scoped (TENANT#<tenant>)
-   - ALWAYS entity_type = WORKER
-   - SAFE for MVP (no schema-breaking changes)
+   It preserves the legacy UI request contract:
 
-   Request:
    {
      tenant_id: string,
      worker: {
@@ -36,12 +29,26 @@
      }
    }
 
-   Behavior:
-   - If worker exists → overwrite (PutItem)
-   - If not → create new worker
-   - Always preserve PK/SK pattern:
-       pk = TENANT#<TENANT_ID>
-       sk = WORKER#<WORKER_ID>
+   And maps it to the scheduler gateway UPSERT contract:
+
+   POST {AXTRACE_API_BASE}/scheduler/workers
+
+   {
+     tenant: string,
+     workerId: string,
+     workerCode?: string,
+     name: string,
+     employmentType?: string,
+     phone?: string,
+     employer?: string,
+     permitType?: string,
+     paymentType?: string,
+     preferredLocations?: string[],
+     remark?: string,
+     label?: string,
+     active?: boolean,
+     skills?: string[]
+   }
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -52,15 +59,17 @@
    - ✅ ADD: safe defaults for optional fields (empty string / empty array)
    - ✅ ADD: worker_display_label support for UI rendering
    - ✅ KEEP: backward compatibility with existing scheduler worker_id usage
+
+   2026-03-19
+   - ✅ REFACTOR: remove direct DynamoDB write from Next.js route
+   - ✅ REFACTOR: convert route to gateway-first proxy
+   - ✅ FIX: standardize worker save path to POST /scheduler/workers
+   - ✅ KEEP: backward compatibility with legacy Scheduler Admin request shape
    ====================================================================== */
-   
+
 import { NextResponse } from "next/server";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-
-type UpsertWorkerRequest = {
+type LegacyUpsertWorkerRequest = {
   tenant_id: string;
   worker: {
     worker_id: string;
@@ -79,82 +88,200 @@ type UpsertWorkerRequest = {
   };
 };
 
-function getMasterTableByTenant(tenantId: string): string {
-  const normalizedTenantId = tenantId.trim().toLowerCase();
+type GatewayUpsertWorkerRequest = {
+  tenant: string;
+  workerId: string;
+  workerCode?: string;
+  name: string;
+  employmentType?: string;
+  phone?: string;
+  employer?: string;
+  permitType?: string;
+  paymentType?: string;
+  preferredLocations?: string[];
+  remark?: string;
+  label?: string;
+  active?: boolean;
+  skills?: string[];
+};
 
-  if (normalizedTenantId === "infinix") {
-    return "AX_SCHEDULER_MASTER_STAGING";
+type UnknownRecord = Record<string, unknown>;
+
+function trimTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, "");
+}
+
+function getGatewayBase(): string {
+  const base =
+    process.env.AXTRACE_API_BASE ||
+    process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+    "";
+
+  return trimTrailingSlash(base);
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => asString(item)).filter(Boolean);
+}
+
+function extractErrorMessage(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== "object") return fallback;
+
+  const obj = payload as UnknownRecord;
+
+  if (typeof obj.reason === "string" && obj.reason.trim()) return obj.reason;
+  if (typeof obj.message === "string" && obj.message.trim()) return obj.message;
+  if (typeof obj.error === "string" && obj.error.trim()) return obj.error;
+
+  return fallback;
+}
+
+async function parseJsonSafe(res: Response): Promise<unknown> {
+  const text = await res.text();
+
+  if (!text) return null;
+
+  try {
+    const parsed = JSON.parse(text);
+
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "body" in parsed &&
+      typeof (parsed as { body?: unknown }).body === "string"
+    ) {
+      try {
+        return JSON.parse((parsed as { body: string }).body);
+      } catch {
+        return parsed;
+      }
+    }
+
+    return parsed;
+  } catch {
+    return null;
   }
+}
 
-  return process.env.AX_SCHEDULER_MASTER_TABLE || "AX_SCHEDULER_MASTER";
+function mapLegacyToGatewayBody(
+  input: LegacyUpsertWorkerRequest
+): GatewayUpsertWorkerRequest {
+  const tenant = asString(input.tenant_id);
+  const worker = input.worker ?? {
+    worker_id: "",
+    name: "",
+    worker_type: "",
+  };
+
+  return {
+    tenant,
+    workerId: asString(worker.worker_id),
+    workerCode: asString(worker.worker_code) || undefined,
+    name: asString(worker.name),
+    employmentType: asString(worker.worker_type) || undefined,
+    phone: asString(worker.phone) || undefined,
+    employer: asString(worker.employer) || undefined,
+    permitType: asString(worker.permit_type) || undefined,
+    paymentType: asString(worker.payment_type) || undefined,
+    preferredLocations: asStringArray(worker.preferred_locations),
+    remark: asString(worker.remark) || undefined,
+    label: asString(worker.worker_display_label) || undefined,
+    active: typeof worker.active === "boolean" ? worker.active : undefined,
+    skills: asStringArray(worker.skills),
+  };
 }
 
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as UpsertWorkerRequest;
+    const body = (await req.json()) as LegacyUpsertWorkerRequest;
 
-    const tenantId = (body.tenant_id || "").trim().toLowerCase();
-    const worker = body.worker;
+    const tenantId = asString(body?.tenant_id).toLowerCase();
+    const workerId = asString(body?.worker?.worker_id);
+    const workerName = asString(body?.worker?.name);
 
     if (!tenantId) {
-      return NextResponse.json({ ok: false, reason: "tenant_id is required" }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, reason: "tenant_id is required" },
+        { status: 400 }
+      );
     }
 
-    if (!worker?.worker_id?.trim()) {
-      return NextResponse.json({ ok: false, reason: "worker.worker_id is required" }, { status: 400 });
+    if (!workerId) {
+      return NextResponse.json(
+        { ok: false, reason: "worker.worker_id is required" },
+        { status: 400 }
+      );
     }
 
-    if (!worker?.name?.trim()) {
-      return NextResponse.json({ ok: false, reason: "worker.name is required" }, { status: 400 });
+    if (!workerName) {
+      return NextResponse.json(
+        { ok: false, reason: "worker.name is required" },
+        { status: 400 }
+      );
     }
 
-    const tableName = getMasterTableByTenant(tenantId);
-    const pk = `TENANT#${tenantId.toUpperCase()}`;
-    const sk = `WORKER#${worker.worker_id}`;
+    const gatewayBase = getGatewayBase();
 
-    await ddb.send(
-      new PutCommand({
-        TableName: tableName,
-        Item: {
-          pk,
-          sk,
-          entity_type: "WORKER",
+    if (!gatewayBase) {
+      return NextResponse.json(
+        { ok: false, reason: "AXTRACE_API_BASE is not configured" },
+        { status: 500 }
+      );
+    }
 
-          worker_id: worker.worker_id.trim(),
-          worker_code: (worker.worker_code || "").trim(),
-          name: worker.name.trim(),
-          worker_person_name: worker.name.trim(),
-          worker_type: (worker.worker_type || "").trim(),
-          phone: (worker.phone || "").trim(),
+    const upstreamUrl = `${gatewayBase}/scheduler/workers`;
+    const upstreamBody = mapLegacyToGatewayBody(body);
 
-          employer: (worker.employer || "").trim(),
-          permit_type: (worker.permit_type || "").trim(),
-          payment_type: (worker.payment_type || "").trim(),
-          preferred_locations: Array.isArray(worker.preferred_locations)
-            ? worker.preferred_locations.map((x) => x.trim()).filter(Boolean)
-            : [],
-          preferred_location:
-            Array.isArray(worker.preferred_locations) && worker.preferred_locations.length > 0
-              ? worker.preferred_locations[0].trim()
-              : "",
-          remark: (worker.remark || "").trim(),
-          worker_display_label: (worker.worker_display_label || "").trim(),
-
-          active: worker.active ?? true,
-          scheduler_eligible: worker.active ?? true,
-          skills: Array.isArray(worker.skills) ? worker.skills : [],
-          updated_at: new Date().toISOString(),
-        },
-      })
+    console.log("[scheduler worker upsert proxy] upstreamUrl =", upstreamUrl);
+    console.log(
+      "[scheduler worker upsert proxy] tenantId =",
+      tenantId,
+      "workerId =",
+      workerId
     );
 
-    return NextResponse.json({
-      ok: true,
-      tenant_id: tenantId,
-      worker_id: worker.worker_id,
+    const upstream = await fetch(upstreamUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      cache: "no-store",
+      body: JSON.stringify(upstreamBody),
     });
+
+    const payload = await parseJsonSafe(upstream);
+
+    if (!upstream.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: extractErrorMessage(payload, "Failed to upsert worker."),
+        },
+        { status: upstream.status }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        ok: true,
+        tenant_id: tenantId,
+        worker_id: workerId,
+      },
+      { status: 200 }
+    );
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to upsert worker.";
-    return NextResponse.json({ ok: false, reason: message }, { status: 500 });
+    const message =
+      err instanceof Error ? err.message : "Failed to upsert worker.";
+
+    return NextResponse.json(
+      { ok: false, reason: message },
+      { status: 500 }
+    );
   }
 }
