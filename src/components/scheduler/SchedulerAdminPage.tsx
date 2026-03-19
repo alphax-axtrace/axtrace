@@ -125,6 +125,12 @@
    2026-03-16
    - ✅ FIX: master-data request now passes schedule_date for weekly availability fallback
    - ✅ FIX: master-data reload now follows tenant and selected week changes
+
+   2026-03-19
+   - ✅ FIX: force tenant = demo for staging-demo.axtrace.ai and demo.axtrace.ai
+   - ✅ FIX: force tenant = demo for localhost when dev_host is absent
+   - ✅ FIX: force tenant = demo for localhost when dev_host is staging-demo / staging-demo.axtrace.ai / demo.axtrace.ai
+   - ✅ UPDATE: tenant selector now locks correctly for demo-bound host context   
    ====================================================================== */
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -376,13 +382,60 @@ function normalizeDateRange(start: string, end: string): { start: string; end: s
   return start <= end ? { start, end } : { start: end, end: start };
 }
 
-function resolveTenantIdFromUrl(): string {
+function resolveTenantContextFromUrl(): {
+  tenantId: string;
+  tenantLocked: boolean;
+} {
   if (typeof window === "undefined") {
-    return "";
+    return {
+      tenantId: "",
+      tenantLocked: false,
+    };
   }
 
+  const host = window.location.host.trim().toLowerCase();
   const params = new URLSearchParams(window.location.search);
-  return (params.get("tenant") || "").trim().toLowerCase();
+
+  const rawTenant = (params.get("tenant") || "").trim().toLowerCase();
+  const rawDevHost = (params.get("dev_host") || "").trim().toLowerCase();
+
+  const isLocalhost =
+    host === "localhost:3000" ||
+    host === "localhost" ||
+    host.startsWith("localhost:");
+
+  const isDemoHost =
+    host === "staging-demo.axtrace.ai" ||
+    host === "demo.axtrace.ai";
+
+  const isDemoDevHost =
+    rawDevHost === "staging-demo.axtrace.ai" ||
+    rawDevHost === "demo.axtrace.ai" ||
+    rawDevHost === "staging-demo";
+
+  const shouldForceDemo =
+    isDemoHost ||
+    isDemoDevHost ||
+    (isLocalhost && !rawDevHost);
+
+  if (shouldForceDemo) {
+    return {
+      tenantId: "demo",
+      tenantLocked: true,
+    };
+  }
+
+  if (rawTenant) {
+    return {
+      tenantId: rawTenant,
+      tenantLocked: true,
+    };
+  }
+
+  return {
+    tenantId: "",
+    tenantLocked: false,
+  };
 }
 
 function getTenantLabel(value: string): string {
@@ -590,8 +643,9 @@ function buildWorkerDisplayLabel(input: {
 }
 
 export default function SchedulerAdminPage() {
-  const urlTenantId = useMemo(() => resolveTenantIdFromUrl(), []);
-  const tenantLocked = Boolean(urlTenantId);
+  const tenantContext = useMemo(() => resolveTenantContextFromUrl(), []);
+  const urlTenantId = tenantContext.tenantId;
+  const tenantLocked = tenantContext.tenantLocked;
 
   const initialWeekStart = useMemo(() => getStartOfWeekIsoDate(), []);
   const initialWeekEnd = useMemo(() => getEndOfWeekIsoDate(), []);
