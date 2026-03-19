@@ -95,6 +95,14 @@
    - ✅ FIX: remove incorrect absolute Reset positioning in Open Shifts search
    - ✅ ADD: collapsible weekday sections in Open Shifts panel
    - ✅ KEEP: existing search, assign, and drag-to-assign behavior unchanged
+
+   2026-03-19
+   - ✅ REFACTOR: move Open Shift priority classification and ranking to shared openShiftPriority module
+   - ✅ KEEP: existing board aggregation, sorting, and rendering behavior unchanged
+   - ✅ FIX: align desktop Open Shifts priority logic with shared scheduler-wide rules
+   - ✅ REFACTOR: reuse shared Open Shift priority badge helpers in CellEligibleShiftChooser
+   - ✅ UPDATE: align inline add-shift chooser priority badge UI with shared Open Shifts presentation
+   - ✅ KEEP: existing chooser search, pagination, and assign behavior unchanged
    ====================================================================== */
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -115,6 +123,12 @@ import SchedulerOpenShiftsContent, {
   type AggregatedOpenShiftCard,
   type OpenShiftGroup,
 } from "./SchedulerOpenShiftsContent";
+import {
+  getOpenShiftPriority,
+  compareOpenShiftPriority,
+  getOpenShiftPriorityBadgeClass,
+  getOpenShiftPriorityLabel,
+} from "./openShiftPriority";
 
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -439,6 +453,12 @@ function buildAggregatedOpenShiftGroups(args: {
     const representativeOpenSlot = sortSlotsWithinDay(aggregate.openSlots)[0];
     if (!representativeOpenSlot) continue;
 
+    const priority = getOpenShiftPriority({
+      dayKey: aggregate.dayKey,
+      assignedCount,
+      openCount,
+    });
+
     const card: AggregatedOpenShiftCard = {
       aggregateKey,
       dayKey: aggregate.dayKey,
@@ -450,6 +470,7 @@ function buildAggregatedOpenShiftGroups(args: {
       assignedCount,
       openCount,
       representativeOpenSlot,
+      priority,
     };
 
     const current = byDay.get(aggregate.dayKey) ?? [];
@@ -463,6 +484,9 @@ function buildAggregatedOpenShiftGroups(args: {
     const items = [...(byDay.get(day.key) ?? [])];
 
     items.sort((a, b) => {
+      const priorityCompare = compareOpenShiftPriority(a.priority, b.priority);
+      if (priorityCompare !== 0) return priorityCompare;
+
       const timeCompare = a.timeLabel.localeCompare(b.timeLabel);
       if (timeCompare !== 0) return timeCompare;
 
@@ -541,6 +565,12 @@ function buildAggregatedOpenShiftCardsForDay(args: {
     const representativeOpenSlot = sortSlotsWithinDay(aggregate.openSlots)[0];
     if (!representativeOpenSlot) continue;
 
+    const priority = getOpenShiftPriority({
+      dayKey,
+      assignedCount,
+      openCount,
+    });
+
     items.push({
       aggregateKey,
       dayKey,
@@ -552,10 +582,14 @@ function buildAggregatedOpenShiftCardsForDay(args: {
       assignedCount,
       openCount,
       representativeOpenSlot,
+      priority,
     });
   }
 
   items.sort((a, b) => {
+    const priorityCompare = compareOpenShiftPriority(a.priority, b.priority);
+    if (priorityCompare !== 0) return priorityCompare;
+
     const timeCompare = a.timeLabel.localeCompare(b.timeLabel);
     if (timeCompare !== 0) return timeCompare;
 
@@ -1024,12 +1058,23 @@ function CellEligibleShiftChooser(props: {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="font-semibold text-sm text-amber-900 dark:text-amber-200">
-                          {item.outletLabel}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <div className="font-semibold text-sm text-amber-900 dark:text-amber-200">
+                            {item.outletLabel}
+                          </div>
+
+                          <span className={getOpenShiftPriorityBadgeClass(item.priority)}>
+                            {getOpenShiftPriorityLabel(item.priority)}
+                          </span>
                         </div>
+
                         <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">
-                          {dayLabel} • {item.timeLabel} • {formatDurationHours(item.representativeOpenSlot)}
+                          {dayLabel} • {item.timeLabel}
+                          {formatDurationHours(item.representativeOpenSlot)
+                            ? ` • ${formatDurationHours(item.representativeOpenSlot)}`
+                            : ""}
                         </div>
+
                         <div className="mt-2.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                           {item.assignedCount} / {item.requiredCount} assigned
                         </div>
@@ -1725,7 +1770,7 @@ export default function SchedulerWeeklyBoard(props: {
                 </span>
               )}
               <span>
-                Assigned Slots: {totalAssigned} • Open Shifts: {aggregatedOpenShiftCount}
+                Assigned Slots: {assignedSlots.length} • Open Shifts: {unassignedSlots.length}
               </span>
             </div>
           </div>

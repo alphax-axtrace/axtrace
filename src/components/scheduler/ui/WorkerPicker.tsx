@@ -1,5 +1,5 @@
 /* ======================================================================
-   src/components/agents/scheduler/ui/WorkerPicker.tsx
+   src/components/scheduler/ui/WorkerPicker.tsx
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -38,6 +38,18 @@
    2026-03-18
    - ✅ ADD: optional showBulkTip prop to control bulk assignment hint visibility
    - ✅ KEEP: default behavior unchanged (no breaking change)
+
+   2026-03-19
+   - ✅ ADD: "Why recommended" explanation tags for eligible workers
+   - ✅ ADD: rule-based recommendation reasons using existing worker / slot / outlet data
+       • Has required skill
+       • Trained for outlet
+       • Near outlet (same zone)
+       • Low assigned hours
+       • Strong discipline score
+       • Available for this shift (fallback)
+   - ✅ KEEP: existing eligibility / blocked reason logic unchanged
+   - ✅ KEEP: no API / prop contract changes (MVP-safe additive enhancement)
    ====================================================================== */
 
 "use client";
@@ -193,6 +205,76 @@ function eligibleReason(args: {
   return { ok: reasons.length === 0, reasons };
 }
 
+function getAssignedHoursForWorkerThisWeek(args: {
+  slots: JobSlot[];
+  workerId: string;
+  excludeSlotId?: string;
+}): number {
+  const { slots, workerId, excludeSlotId } = args;
+
+  return slots.reduce((sum, existing) => {
+    if (existing.status !== "ASSIGNED") return sum;
+    if (existing.assigned_worker_id !== workerId) return sum;
+    if (excludeSlotId && existing.id === excludeSlotId) return sum;
+
+    return sum + durationHours(existing.start, existing.end);
+  }, 0);
+}
+
+function getWhyRecommended(args: {
+  worker: Worker;
+  slot: JobSlot;
+  outlet: Outlet;
+  allSlots: JobSlot[];
+}): string[] {
+  const { worker, slot, outlet, allSlots } = args;
+  const reasons: string[] = [];
+
+  // 1) required skill match
+  if (Array.isArray(slot.required_skills) && slot.required_skills.length > 0) {
+    const hasRequiredSkill = slot.required_skills.some((skill) =>
+      worker.skills.includes(skill)
+    );
+
+    if (hasRequiredSkill) {
+      reasons.push("Has required skill");
+    }
+  }
+
+  // 2) trained outlet
+  if (worker.trained_outlets.includes(slot.outlet_id)) {
+    reasons.push("Trained for outlet");
+  }
+
+  // 3) same zone / near outlet
+  if (worker.home_zone && outlet.zone && worker.home_zone === outlet.zone) {
+    reasons.push("Near outlet (same zone)");
+  }
+
+  // 4) relatively low weekly assigned hours
+  const weeklyAssignedHours = getAssignedHoursForWorkerThisWeek({
+    slots: allSlots,
+    workerId: worker.id,
+    excludeSlotId: slot.id,
+  });
+
+  if (weeklyAssignedHours <= worker.max_weekly_hours * 0.4) {
+    reasons.push("Low assigned hours");
+  }
+
+  // 5) strong discipline score
+  if (worker.discipline_score >= 80) {
+    reasons.push("Strong discipline score");
+  }
+
+  // 6) safe fallback so every eligible worker has explanation
+  if (reasons.length === 0) {
+    reasons.push("Available for this shift");
+  }
+
+  return reasons.slice(0, 3);
+}
+
 function buildSlotMeta(slot: JobSlot): string {
   const hours = durationHours(slot.start, slot.end);
   const hoursLabel =
@@ -247,7 +329,20 @@ export default function WorkerPicker(props: {
         allSlots: slots,
       });
 
-      return { w, ...check };
+      const recommendedReasons = check.ok
+        ? getWhyRecommended({
+          worker: w,
+          slot,
+          outlet,
+          allSlots: slots,
+        })
+        : [];
+
+      return {
+        w,
+        ...check,
+        recommendedReasons,
+      };
     });
   }, [q, workers, slot, outlet, policy, slots]);
 
@@ -353,7 +448,7 @@ export default function WorkerPicker(props: {
           </div>
 
           <div className="mt-3 space-y-2">
-            {eligible.slice(0, visibleEligibleCount).map(({ w }) => (
+            {eligible.slice(0, visibleEligibleCount).map(({ w, recommendedReasons }) => (
               <button
                 key={w.id}
                 type="button"
@@ -365,9 +460,29 @@ export default function WorkerPicker(props: {
                     <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                       {w.name}
                     </div>
+
                     <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
                       {w.id}
                     </div>
+
+                    {recommendedReasons.length > 0 ? (
+                      <div className="mt-2">
+                        <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          ✨ Why recommended
+                        </div>
+
+                        <div className="mt-1 flex flex-wrap gap-1.5">
+                          {recommendedReasons.map((reason) => (
+                            <span
+                              key={`${w.id}-${reason}`}
+                              className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                            >
+                              {reason}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">

@@ -46,17 +46,31 @@
    - ✅ KEEP: mobile uses same content renderer but disables drag
    - ✅ FIX: remove duplicated Open Shifts UI logic between web and mobile
    - ✅ FIX: align Open Shifts grouping / search / card display across platforms
-
-   2026-03-17
    - ✅ UPDATE: refresh Open Shifts visual hierarchy for product-grade mobile/desktop UX
    - ✅ UPDATE: improve search bar, section headers, banners, empty states, and shift cards
    - ✅ KEEP: grouping, search matching, assign click, and drag/drop behavior unchanged
+
+   2026-03-19
+   - ✅ REFACTOR: consume shared OpenShiftPriority type from openShiftPriority module
+   - ✅ KEEP: SchedulerOpenShiftsContent remains render-focused for badge / list / search / drag UI
+   - ✅ KEEP: priority calculation stays outside this component for reuse across workspace and board
+   - ✅ REFACTOR: consume shared OpenShiftPriority type from openShiftPriority module
+   - ✅ REFACTOR: reuse shared Open Shift priority badge label/class helpers from openShiftPriority module
+   - ✅ UPDATE: cap expanded day section height with internal scroll for better multi-day urgent visibility
+   - ✅ FIX: prevent a single large urgent day group from pushing other urgent day groups out of view
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Search, ChevronRight, ChevronDown } from "lucide-react";
 import type { JobSlot } from "../types";
+
+import {
+    type OpenShiftPriority,
+    getTodaySchedulerDayKey,
+    getOpenShiftPriorityBadgeClass,
+    getOpenShiftPriorityLabel,
+} from "./openShiftPriority";
 
 export type AggregatedOpenShiftCard = {
     aggregateKey: string;
@@ -69,6 +83,7 @@ export type AggregatedOpenShiftCard = {
     assignedCount: number;
     openCount: number;
     representativeOpenSlot: JobSlot;
+    priority: OpenShiftPriority;
 };
 
 export type OpenShiftGroup = {
@@ -115,12 +130,6 @@ function formatDurationHours(slot: JobSlot): string {
 
     const rounded = Math.round(hours * 10) / 10;
     return Number.isInteger(rounded) ? `${rounded} hrs` : `${rounded.toFixed(1)} hrs`;
-}
-
-function getTodaySchedulerDayKey(): string {
-    const jsDay = new Date().getDay();
-    const schedulerDay = (jsDay + 6) % 7;
-    return String(schedulerDay);
 }
 
 function formatOpenShiftCountLabel(count: number): string {
@@ -218,8 +227,14 @@ function DraggableAggregatedOpenShiftCard(props: {
         >
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <div className="text-sm font-semibold text-amber-900 dark:text-amber-100 line-clamp-2">
-                        {item.outletLabel}
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <div className="text-sm font-semibold text-amber-900 dark:text-amber-100 line-clamp-2">
+                            {item.outletLabel}
+                        </div>
+
+                        <span className={getOpenShiftPriorityBadgeClass(item.priority)}>
+                            {getOpenShiftPriorityLabel(item.priority)}
+                        </span>
                     </div>
 
                     <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
@@ -276,11 +291,7 @@ export default function SchedulerOpenShiftsContent(props: {
         emptyMessage = "No open shifts for the current filters.",
     } = props;
 
-    const [collapsedDayKeys, setCollapsedDayKeys] = useState<string[]>(() => {
-        const todayKey = getTodaySchedulerDayKey();
-        const allDayKeys = ["0", "1", "2", "3", "4", "5", "6"];
-        return allDayKeys.filter((key) => key !== todayKey);
-    });
+    const [collapsedDayKeys, setCollapsedDayKeys] = useState<string[]>([]);
     const [searchText, setSearchText] = useState("");
 
     const { setNodeRef, isOver } = useDroppable({
@@ -328,10 +339,43 @@ export default function SchedulerOpenShiftsContent(props: {
             .filter((group) => group.items.length > 0);
     }, [groups, searchText]);
 
+    const sortedGroups = useMemo(() => {
+        return [...filteredGroups].sort((a, b) => {
+            const aHasUrgent = a.items.some(i => i.priority === "urgent");
+            const bHasUrgent = b.items.some(i => i.priority === "urgent");
+
+            if (aHasUrgent && !bHasUrgent) return -1;
+            if (!aHasUrgent && bHasUrgent) return 1;
+
+            // fallback: original weekday order
+            return Number(a.dayKey) - Number(b.dayKey);
+        });
+    }, [filteredGroups]);
+
     useEffect(() => {
-        const validDayKeys = new Set(groups.map((group) => group.dayKey));
-        setCollapsedDayKeys((current) =>
-            current.filter((dayKey) => validDayKeys.has(dayKey))
+        if (!groups.length) return;
+
+        const urgentDayKeys = groups
+            .filter((group) =>
+                group.items.some((item) => item.priority === "urgent")
+            )
+            .map((group) => group.dayKey);
+
+        if (urgentDayKeys.length > 0) {
+            setCollapsedDayKeys(
+                groups
+                    .map((group) => group.dayKey)
+                    .filter((dayKey) => !urgentDayKeys.includes(dayKey))
+            );
+            return;
+        }
+
+        const todayKey = getTodaySchedulerDayKey();
+
+        setCollapsedDayKeys(
+            groups
+                .map((group) => group.dayKey)
+                .filter((dayKey) => dayKey !== todayKey)
         );
     }, [groups]);
 
@@ -383,30 +427,56 @@ export default function SchedulerOpenShiftsContent(props: {
                         </div>
                     ) : (
                         <div className="flex flex-col gap-3">
-                            {filteredGroups.map((group) => {
+                            {sortedGroups.map((group) => {
                                 const isCollapsed = collapsedDayKeys.includes(group.dayKey);
                                 const totalOpenCount = group.items.reduce(
                                     (sum, item) => sum + item.openCount,
                                     0
                                 );
+                                const hasUrgent = group.items.some(
+                                    (item) => item.priority === "urgent"
+                                );
 
                                 return (
                                     <section
                                         key={group.dayKey}
-                                        className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950"
+                                        className={[
+                                            "overflow-hidden rounded-2xl border shadow-sm",
+                                            hasUrgent
+                                                ? "border-red-300 bg-red-50/40 dark:border-red-900/50 dark:bg-red-950/20"
+                                                : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950",
+                                        ].join(" ")}
                                     >
                                         <button
                                             type="button"
                                             onClick={() => toggleDayCollapsed(group.dayKey)}
-                                            className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-900/40"                                        >
-                                            <div className="min-w-0 flex items-center gap-2">
-                                                <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                                    {group.dayLabel}
+                                            className={[
+                                                "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors",
+                                                "hover:bg-slate-50 dark:hover:bg-slate-900/40",
+                                            ].join(" ")}
+                                        >
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2">
+                                                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                                        {group.dayLabel}
+                                                    </div>
+
+                                                    {hasUrgent ? (
+                                                        <span className="text-[11px] font-semibold text-red-600">
+                                                            🚨 Urgent
+                                                        </span>
+                                                    ) : null}
+
+                                                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                        {formatOpenShiftCountLabel(totalOpenCount)}
+                                                    </div>
                                                 </div>
 
-                                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                    {formatOpenShiftCountLabel(totalOpenCount)}
-                                                </div>
+                                                {hasUrgent ? (
+                                                    <div className="mt-0.5 text-[10px] text-red-500 dark:text-red-300">
+                                                        Needs immediate attention
+                                                    </div>
+                                                ) : null}
                                             </div>
 
                                             <div className="shrink-0 text-slate-400">
@@ -420,15 +490,17 @@ export default function SchedulerOpenShiftsContent(props: {
 
                                         {!isCollapsed ? (
                                             <div className="border-t border-slate-200 p-3 dark:border-slate-800">
-                                                <div className="flex flex-col gap-3">
-                                                    {group.items.map((item) => (
-                                                        <DraggableAggregatedOpenShiftCard
-                                                            key={item.aggregateKey}
-                                                            item={item}
-                                                            onAssignClick={onAssignClick}
-                                                            enableDrag={enableDrag}
-                                                        />
-                                                    ))}
+                                                <div className="max-h-[320px] overflow-y-auto pr-1">
+                                                    <div className="flex flex-col gap-3">
+                                                        {group.items.map((item) => (
+                                                            <DraggableAggregatedOpenShiftCard
+                                                                key={item.aggregateKey}
+                                                                item={item}
+                                                                onAssignClick={onAssignClick}
+                                                                enableDrag={enableDrag}
+                                                            />
+                                                        ))}
+                                                    </div>
                                                 </div>
                                             </div>
                                         ) : null}
