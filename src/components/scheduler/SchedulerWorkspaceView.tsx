@@ -155,7 +155,7 @@
        • disable Publish button when blocking issues exist (feature-flagged)
        • show blocking reason via button tooltip
        • improves UX by surfacing issues before user clicks Publish
-       
+
    2026-03-18
    - ✅ UPDATE: Auto Assign now calls backend API /api/scheduler/auto-assign
        • replaces direct frontend execution of assignSchedulerV1
@@ -2068,19 +2068,8 @@ function SchedulerWorkspaceViewContent(props: {
         >
           {slot ? (
             <div className="space-y-3">
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-950/40 px-3 py-2">
-                <div className="text-xs text-slate-500 dark:text-slate-400">Selected slot</div>
-                <div className="text-sm font-semibold mt-1 text-slate-900 dark:text-slate-100">
-                  {pickSlotLabel(slot)}
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Tip: Assign a worker, then click{" "}
-                  <span className="font-semibold">Next</span> to continue bulk
-                  assignment.
-                </div>
-              </div>
-
               <WorkerPicker
+                showBulkTip={true}
                 slot={slot}
                 workers={state.workers}
                 outlets={state.outlets}

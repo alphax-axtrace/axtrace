@@ -34,6 +34,10 @@
    - ✅ UPDATE: make Blocked list collapsible and secondary to Eligible list
    - ✅ UPDATE: move worker name above ID and reduce nested scroll areas
    - ✅ KEEP: existing eligibility, assignment, and outlet resolution logic unchanged
+
+   2026-03-18
+   - ✅ ADD: optional showBulkTip prop to control bulk assignment hint visibility
+   - ✅ KEEP: default behavior unchanged (no breaking change)
    ====================================================================== */
 
 "use client";
@@ -210,8 +214,9 @@ export default function WorkerPicker(props: {
   onClose: () => void;
   onAssign: (workerId: string) => void;
   onUnassign: () => void;
+  showBulkTip?: boolean;
 }) {
-  const { slot, workers, outlets, policy, slots, onClose, onAssign, onUnassign } = props;
+  const { slot, workers, outlets, policy, slots, onClose, onAssign, onUnassign, showBulkTip = false, } = props;
 
   const outlet = useMemo(() => {
     return outlets.find((o) => o.id === slot.outlet_id) ?? null;
@@ -291,23 +296,43 @@ export default function WorkerPicker(props: {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-        <div className="flex-1">
-          <input
-            className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:border-blue-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:placeholder:text-slate-500"
-            placeholder="Search worker by ID or name..."
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
+      <div className="space-y-3">
+        <div className="rounded-xl border border-slate-200 bg-white/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/40">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
+            Selected slot
+          </div>
+
+          <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            {outlet.name} • {buildSlotMeta(slot)}
+          </div>
+
+          {showBulkTip ? (
+            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Tip: Assign a worker, then click{" "}
+              <span className="font-semibold">Next</span> to continue bulk
+              assignment.
+            </div>
+          ) : null}
         </div>
 
-        <button
-          type="button"
-          className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-700 hover:bg-red-100 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-950/40"
-          onClick={onUnassign}
-        >
-          Unassign
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex-1">
+            <input
+              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:border-blue-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:placeholder:text-slate-500"
+              placeholder="Search worker by ID or name..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+
+          <button
+            type="button"
+            className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-700 hover:bg-red-100 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-950/40"
+            onClick={onUnassign}
+          >
+            Unassign
+          </button>
+        </div>
       </div>
 
       <div className="mt-4 space-y-3">

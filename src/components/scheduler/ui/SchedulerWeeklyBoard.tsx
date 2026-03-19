@@ -1987,6 +1987,7 @@ export default function SchedulerWeeklyBoard(props: {
               onClick={(e) => e.stopPropagation()}
             >
               <WorkerPicker
+                showBulkTip={false}
                 slot={pickerSlot}
                 workers={state.workers}
                 outlets={state.outlets}
