@@ -155,6 +155,25 @@
        • disable Publish button when blocking issues exist (feature-flagged)
        • show blocking reason via button tooltip
        • improves UX by surfacing issues before user clicks Publish
+
+   2026-03-18
+   - ✅ UPDATE: Auto Assign now calls backend API /api/scheduler/auto-assign
+       • replaces direct frontend execution of assignSchedulerV1
+       • enables backend-controlled scheduling flow (tenant-aware)
+       • prepares integration point for AI (Dify) fallback
+   - ✅ REMOVE: direct import and usage of assignSchedulerV1 in workspace
+       • avoids duplicate execution logic between frontend and backend
+   - ✅ KEEP: existing UI behavior, toast feedback, and audit trail unchanged
+       • no regression in workspace UX
+       • preserves assignment summary and workflow state updates
+   - ✅ SAFE: response contract matches previous local execution
+       • slots / insights / assignedHoursByWorker merged back into state
+       • no breaking changes to SchedulerState
+
+   2026-03-19
+   - ✅ REFACTOR: use shared openShiftPriority module for mobile Open Shifts priority tagging
+   - ✅ REMOVE: local duplicated priority classification helpers from workspace view
+   - ✅ FIX: align mobile Open Shifts urgency logic with shared scheduler-wide rules
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -181,7 +200,6 @@ import SchedulerInspectorPanel, {
 } from "./ui/SchedulerInspectorPanel";
 import SchedulerConfigPanel from "./ui/SchedulerConfigPanel";
 import WorkerPicker from "./ui/WorkerPicker";
-import { assignSchedulerV1 } from "./engine/assignSchedulerV1";
 import { durationHours } from "./engine/utils";
 import {
   SchedulerToastProvider,
@@ -192,6 +210,7 @@ import SchedulerOpenShiftsContent, {
   type AggregatedOpenShiftCard,
 } from "./ui/SchedulerOpenShiftsContent";
 import { runPrePublishCheck } from "@/lib/scheduler/prePublishCheck";
+import { getOpenShiftPriority } from "./ui/openShiftPriority";
 
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
@@ -737,6 +756,85 @@ function buildAuditId(prefix: string): string {
   return `${prefix}_${Date.now()}_${randomPart}`;
 }
 
+function countAssignedSlots(state: SchedulerState): number {
+  let count = 0;
+
+  for (const slot of state.slots) {
+    const status = String(
+      (slot as unknown as Record<string, unknown>)["status"] ?? ""
+    ).toUpperCase();
+
+    if (status === "ASSIGNED") {
+      count += 1;
+    }
+  }
+
+  return count;
+}
+
+function getCoveragePct(assigned: number, total: number): number {
+  if (total <= 0) return 0;
+  return Math.round((assigned / total) * 100);
+}
+
+function getMetricTone(
+  value: number,
+  thresholds: { good: number; warn: number },
+  inverse = false
+): string {
+  /**
+   * normal mode:
+   * - >= good => green
+   * - >= warn => amber
+   * - else    => red
+   *
+   * inverse mode:
+   * - <= good => green
+   * - <= warn => amber
+   * - else    => red
+   */
+  if (!inverse) {
+    if (value >= thresholds.good) return "green";
+    if (value >= thresholds.warn) return "amber";
+    return "red";
+  }
+
+  if (value <= thresholds.good) return "green";
+  if (value <= thresholds.warn) return "amber";
+  return "red";
+}
+
+function riskCardClass(tone: string): string {
+  const base =
+    "rounded-2xl border px-4 py-3 bg-white/80 dark:bg-slate-950/40";
+
+  switch (tone) {
+    case "green":
+      return `${base} border-green-200 dark:border-green-900/40`;
+    case "amber":
+      return `${base} border-amber-200 dark:border-amber-900/40`;
+    case "red":
+      return `${base} border-red-200 dark:border-red-900/40`;
+    case "blue":
+    default:
+      return `${base} border-slate-200 dark:border-slate-800`;
+  }
+}
+
+function riskValueClass(tone: string): string {
+  switch (tone) {
+    case "green":
+      return "text-green-700 dark:text-green-300";
+    case "amber":
+      return "text-amber-700 dark:text-amber-300";
+    case "red":
+      return "text-red-700 dark:text-red-300";
+    case "blue":
+    default:
+      return "text-slate-900 dark:text-slate-100";
+  }
+}
+
 const workspaceIconButtonClass =
   "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
 
@@ -882,6 +980,7 @@ function SchedulerWorkspaceViewContent(props: {
     setAuditItems([]);
     setWorkflowStep("generate");
     setWorkflowDirty(false);
+    setBoardWorkerSearch("");
 
     const nextRange = resolveInitialDateRange({
       outputJson,
@@ -914,10 +1013,12 @@ function SchedulerWorkspaceViewContent(props: {
   const [sendError, setSendError] = useState<string>("");
   const [auditItems, setAuditItems] = useState<SchedulerAuditItem[]>([]);
 
+  const [boardWorkerSearch, setBoardWorkerSearch] = useState<string>("");
   const [selectedWorkerType, setSelectedWorkerType] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<string>("all");
   const [selectedOutlet, setSelectedOutlet] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("all");
+
 
   const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("generate");
   const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
@@ -999,18 +1100,28 @@ function SchedulerWorkspaceViewContent(props: {
 
     return dayEntries.map(([dayKey, itemMap]) => {
       const items: AggregatedOpenShiftCard[] = Array.from(itemMap.entries())
-        .map(([aggregateKey, value]) => ({
-          aggregateKey,
-          dayKey: value.dayKey,
-          dayLabel: value.dayLabel,
-          outletLabel: value.outletLabel,
-          shiftLabel: value.shiftLabel,
-          timeLabel: value.timeLabel,
-          requiredCount: value.slots.length,
-          assignedCount: 0,
-          openCount: value.slots.length,
-          representativeOpenSlot: value.slots[0],
-        }))
+        .map(([aggregateKey, value]) => {
+          const assignedCount = 0;
+          const openCount = value.slots.length;
+
+          return {
+            aggregateKey,
+            dayKey: value.dayKey,
+            dayLabel: value.dayLabel,
+            outletLabel: value.outletLabel,
+            shiftLabel: value.shiftLabel,
+            timeLabel: value.timeLabel,
+            requiredCount: value.slots.length,
+            assignedCount,
+            openCount,
+            representativeOpenSlot: value.slots[0],
+            priority: getOpenShiftPriority({
+              dayKey: value.dayKey,
+              assignedCount,
+              openCount,
+            }),
+          };
+        })
         .sort((a, b) => {
           const timeCompare = a.timeLabel.localeCompare(b.timeLabel);
           if (timeCompare !== 0) return timeCompare;
@@ -1195,62 +1306,82 @@ function SchedulerWorkspaceViewContent(props: {
     );
   }
 
-  function onAutoAssign() {
-    const assignedBefore = state.slots.reduce(
-      (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
-      0
-    );
+  async function onAutoAssign() {
+    try {
+      const assignedBefore = state.slots.reduce(
+        (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
+        0
+      );
 
-    const inputSlots: JobSlot[] = state.slots.map((slotItem) => ({
-      ...slotItem,
-      flags: Array.isArray(slotItem.flags) ? slotItem.flags : [],
-    }));
+      const resp = await fetch("/api/scheduler/auto-assign", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          tenant_id: tenantId,
+          state,
+          policy,
+        }),
+      });
 
-    const res = assignSchedulerV1({
-      weekLabel: state.week.label,
-      weekStart: state.week.week_start,
-      outlets: state.outlets,
-      workers: state.workers,
-      slots: inputSlots,
-      policy,
-    });
+      const json = (await resp.json()) as {
+        ok: boolean;
+        slots?: JobSlot[];
+        insights?: SchedulerState["insights"];
+        assignedHoursByWorker?: Record<string, number>;
+        reason?: string;
+      };
 
-    const assignedAfter = res.slots.reduce(
-      (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
-      0
-    );
+      if (!resp.ok || !json.ok || !json.slots || !json.insights || !json.assignedHoursByWorker) {
+        throw new Error(json.reason || "Auto assign failed");
+      }
 
-    const totalSlots = res.slots.length;
-    const remainingUnassigned = totalSlots - assignedAfter;
+      const assignedAfter = json.slots.reduce(
+        (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
+        0
+      );
 
-    setState((prev) => ({
-      ...prev,
-      policy,
-      slots: res.slots,
-      insights: res.insights,
-      assignedHoursByWorker: res.assignedHoursByWorker,
-    }));
-    setWorkflowStep("fix");
-    setWorkflowDirty(true);
+      const totalSlots = json.slots.length;
+      const remainingUnassigned = totalSlots - assignedAfter;
 
-    setLastAutoSummary(
-      buildAutoAssignSummary({
-        assignedBefore,
-        assignedAfter,
-        remainingUnassigned,
-      })
-    );
+      setState((prev) => ({
+        ...prev,
+        slots: json.slots!,
+        insights: json.insights!,
+        assignedHoursByWorker: json.assignedHoursByWorker!,
+      }));
 
-    toast.success({
-      title: `Auto Assign completed • Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
-    });
+      setWorkflowStep("fix");
+      setWorkflowDirty(true);
 
-    appendAuditItem({
-      title: "Auto Assign",
-      detail: `Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
-    });
+      setLastAutoSummary(
+        buildAutoAssignSummary({
+          assignedBefore,
+          assignedAfter,
+          remainingUnassigned,
+        })
+      );
 
-    onRerun?.();
+      toast.success({
+        title: `Auto Assign completed • Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
+      });
+
+      appendAuditItem({
+        title: "Auto Assign",
+        detail: `Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
+      });
+
+      onRerun?.();
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Auto assign failed";
+
+      toast.error({
+        title: "Auto Assign failed",
+        description: message,
+      });
+    }
   }
 
   async function onPublish() {
@@ -1512,6 +1643,37 @@ function SchedulerWorkspaceViewContent(props: {
       ? Math.round((getNum(state.insights?.confidence) ?? 0) * 100)
       : getNum(outputJson.meta.confidencePct);
 
+  const totalSlots = state.slots.length;
+  const assignedCount = countAssignedSlots(state);
+  const coveragePct = getCoveragePct(assignedCount, totalSlots);
+
+  const criticalShiftCount = blockingIssues.length;
+
+  const coverageTone = getMetricTone(
+    coveragePct,
+    { good: 90, warn: 70 },
+    false
+  );
+
+  const openShiftTone = getMetricTone(
+    unassigned,
+    { good: 0, warn: 3 },
+    true
+  );
+
+  const criticalTone = getMetricTone(
+    criticalShiftCount,
+    { good: 0, warn: 2 },
+    true
+  );
+
+  const confidenceTone =
+    typeof confidence === "number"
+      ? confidence === 0
+        ? "blue"
+        : getMetricTone(confidence, { good: 80, warn: 60 }, false)
+      : "blue";
+
   const mobileTabs: Array<{ key: Tab; label: string }> = [
     { key: "board", label: "Board" },
     { key: "gaps", label: "Open Shifts" },
@@ -1558,6 +1720,9 @@ function SchedulerWorkspaceViewContent(props: {
               Scheduler Agent
             </div>
 
+          </div>
+
+          <div>
             <span
               className={[
                 "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
@@ -1590,23 +1755,6 @@ function SchedulerWorkspaceViewContent(props: {
                 ⚠️ {warningIssues.length} issues
               </span>
             )}
-          </div>
-
-          <div
-            className="mt-1 text-[12px] text-slate-500 dark:text-slate-400 min-w-0 truncate"
-            title={[
-              workspaceWeekRangeLabel,
-              tenantId || "",
-              `${unassigned} open`,
-              typeof confidence === "number" ? `${confidence}% confidence` : "",
-            ]
-              .filter(Boolean)
-              .join(" • ")}
-          >
-            {workspaceWeekRangeLabel}
-            {tenantId ? ` • ${tenantId}` : ""}
-            {` • ${unassigned} open`}
-            {typeof confidence === "number" ? ` • ${confidence}% confidence` : ""}
           </div>
         </div>
 
@@ -1732,6 +1880,57 @@ function SchedulerWorkspaceViewContent(props: {
               ? "Confirming..."
               : `Confirm & Notify${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
           </button>
+        </div>
+      </div>
+      <div className="px-4 pt-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className={riskCardClass(coverageTone)}>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+              Coverage
+            </div>
+            <div className={`mt-2 text-2xl font-semibold ${riskValueClass(coverageTone)}`}>
+              {coveragePct}%
+            </div>
+            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {assignedCount} assigned / {totalSlots} open
+            </div>
+          </div>
+
+          <div className={riskCardClass(openShiftTone)}>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+              Open Shifts
+            </div>
+            <div className={`mt-2 text-2xl font-semibold ${riskValueClass(openShiftTone)}`}>
+              {unassigned}
+            </div>
+            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {unassigned === 0 ? "All covered" : "Need attention"}
+            </div>
+          </div>
+
+          <div className={riskCardClass(criticalTone)}>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+              Critical Issues
+            </div>
+            <div className={`mt-2 text-2xl font-semibold ${riskValueClass(criticalTone)}`}>
+              {criticalShiftCount}
+            </div>
+            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {criticalShiftCount === 0 ? "No blocking issues" : "Blocking rules triggered"}
+            </div>
+          </div>
+
+          <div className={riskCardClass(confidenceTone)}>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+              AI Confidence
+            </div>
+            <div className={`mt-2 text-2xl font-semibold ${riskValueClass(confidenceTone)}`}>
+              {typeof confidence === "number" ? `${confidence}%` : "—"}
+            </div>
+            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Model estimate
+            </div>
+          </div>
         </div>
       </div>
       <div className="flex-1 min-h-0">
@@ -1905,13 +2104,14 @@ function SchedulerWorkspaceViewContent(props: {
               <div className="flex items-center justify-between gap-3 mb-2">
                 <div className="text-sm font-semibold">Weekly Schedule</div>
               </div>
-
               <SchedulerWeeklyBoard
                 state={state}
                 policy={policy}
                 onManualAssign={onManualAssign}
                 onBoardMoveOrSwap={onBoardMoveOrSwap}
                 openShiftsPortalTargetId={openShiftsPanelTargetId}
+                boardWorkerSearch={boardWorkerSearch}
+                setBoardWorkerSearch={setBoardWorkerSearch}
                 selectedWorkerType={selectedWorkerType}
                 selectedZone={selectedZone}
                 selectedOutlet={selectedOutlet}
@@ -2031,19 +2231,8 @@ function SchedulerWorkspaceViewContent(props: {
         >
           {slot ? (
             <div className="space-y-3">
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-950/40 px-3 py-2">
-                <div className="text-xs text-slate-500 dark:text-slate-400">Selected slot</div>
-                <div className="text-sm font-semibold mt-1 text-slate-900 dark:text-slate-100">
-                  {pickSlotLabel(slot)}
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Tip: Assign a worker, then click{" "}
-                  <span className="font-semibold">Next</span> to continue bulk
-                  assignment.
-                </div>
-              </div>
-
               <WorkerPicker
+                showBulkTip={true}
                 slot={slot}
                 workers={state.workers}
                 outlets={state.outlets}

@@ -145,6 +145,7 @@ export default function ScheduleBoardDesktop(props: Props) {
         <div className="absolute inset-0 bg-black/30 flex items-center justify-center p-3">
           <div className="w-full max-w-[760px]">
             <WorkerPicker
+              showBulkTip={true}
               slot={slots.find((s) => s.id === picker.slotId)!}
               workers={workers}
               outlets={outlets}

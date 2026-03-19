@@ -50,6 +50,7 @@ import {
   BriefcaseConveyorBelt,
   CalendarClock,
   LogOut,
+  BadgeDollarSignIcon
 } from "lucide-react";
 
 import { APPS, type AppKey } from "./apps";
@@ -84,6 +85,8 @@ function iconFor(key: AppKey) {
       return Sparkles;
     case "scheduler":
       return CalendarClock;
+    case "claims":
+      return BadgeDollarSignIcon;
     default:
       return Bot;
   }
