@@ -49,6 +49,13 @@
    - ✅ FIX: dev_host is now resolved from both request query and referer fallback
    - ✅ KEEP: only demo.axtrace.ai and staging-demo.axtrace.ai are blocked from live scheduler data
    - ✅ FIX: masterdata now shows correctly for localhost dev_host simulation such as staging-app.axtrace.ai and staging-<tenant>.axtrace.ai
+
+   2026-03-19
+   - ✅ FIX: remove raw merge markers and restore valid TypeScript structure
+   - ✅ FIX: enforce gateway-first logic only and remove accidental DynamoDB fallback merge
+   - ✅ FIX: keep demo-host blocking while preserving live gateway access for real staging tenants
+   - ✅ REFACTOR: isolate gateway-to-legacy mapping helpers for safer maintenance
+   - ✅ KEEP: legacy Scheduler Admin payload contract unchanged
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -409,38 +416,32 @@ function collectWorkerSkillsMap(
   return out;
 }
 
-function mapGatewayToLegacyPayload(
-  data: GatewayMasterData | undefined
-): MasterPayload {
-  const locations = Array.isArray(data?.locations) ? data.locations : [];
-  const workers = Array.isArray(data?.workers) ? data.workers : [];
-  const workerLocations = Array.isArray(data?.workerLocations)
-    ? data.workerLocations
-    : [];
-  const workerPositions = Array.isArray(data?.workerPositions)
-    ? data.workerPositions
-    : [];
-
-  const preferredLocationMap = collectWorkerLocationMap(workerLocations);
-  const workerSkillsMap = collectWorkerSkillsMap(workerPositions);
-
+function buildRestaurants(locations: GatewayLocation[]): MasterRestaurant[] {
   const restaurants: MasterRestaurant[] = [];
 
   for (const item of locations) {
     const restaurantId = asString(item.locationId);
     if (!restaurantId) continue;
 
+    const status = asString(item.status);
+
     restaurants.push({
       restaurant_id: restaurantId,
       name: asString(item.locationName) || restaurantId,
       location: asString(item.countryCode) || asString(item.timeZone),
-      priority: asString(item.status),
-      active:
-        !asString(item.status) ||
-        asString(item.status).toUpperCase() === "ACTIVE",
+      priority: status,
+      active: !status || status.toUpperCase() === "ACTIVE",
     });
   }
 
+  return restaurants;
+}
+
+function buildWorkers(
+  workers: GatewayWorker[],
+  preferredLocationMap: Map<string, string[]>,
+  workerSkillsMap: Map<string, string[]>
+): MasterWorker[] {
   const mappedWorkers: MasterWorker[] = [];
 
   for (const item of workers) {
@@ -460,6 +461,7 @@ function mapGatewayToLegacyPayload(
     const resolvedPaymentType = asString(item.paymentType);
     const resolvedRemark = asString(item.remark);
     const resolvedWorkerCode = asString(item.workerCode);
+
     const resolvedDisplayLabel =
       asString(item.label) ||
       [
@@ -513,9 +515,27 @@ function mapGatewayToLegacyPayload(
     mappedWorkers.push(mappedWorker);
   }
 
+  return mappedWorkers;
+}
+
+function mapGatewayToLegacyPayload(
+  data: GatewayMasterData | undefined
+): MasterPayload {
+  const locations = Array.isArray(data?.locations) ? data.locations : [];
+  const workers = Array.isArray(data?.workers) ? data.workers : [];
+  const workerLocations = Array.isArray(data?.workerLocations)
+    ? data.workerLocations
+    : [];
+  const workerPositions = Array.isArray(data?.workerPositions)
+    ? data.workerPositions
+    : [];
+
+  const preferredLocationMap = collectWorkerLocationMap(workerLocations);
+  const workerSkillsMap = collectWorkerSkillsMap(workerPositions);
+
   return {
-    restaurants,
-    workers: mappedWorkers,
+    restaurants: buildRestaurants(locations),
+    workers: buildWorkers(workers, preferredLocationMap, workerSkillsMap),
     availability: [],
     shift_requirements: [],
   };
@@ -635,6 +655,7 @@ export async function GET(req: Request) {
     const tenantId = asString(url.searchParams.get("tenant_id")).toLowerCase();
     const scheduleDate = asString(url.searchParams.get("schedule_date"));
     let weekLabel = asString(url.searchParams.get("week_label"));
+
     const requestHost = getRequestHost(req);
     const devHost = getDevHostFromRequest(req);
     const effectiveHost = getEffectiveHost(req);

@@ -1,14 +1,14 @@
 /* ======================================================================
-   src/app/api/scheduler/publish/route.ts
+   src/app/api/scheduler/run/route.ts
 
    PURPOSE
    ----------------------------------------------------------------------
-   Gateway-first Scheduler publish endpoint proxy.
+   Gateway-first Scheduler run endpoint proxy.
 
-   This route NO LONGER reads or writes DynamoDB directly.
+   This route does NOT read DynamoDB directly.
    It forwards the request to the shared AxTrace API Gateway:
 
-     POST {AXTRACE_API_BASE}/scheduler/publish
+     POST {AXTRACE_API_BASE}/scheduler/run
 
    This keeps scheduler aligned with the claims gateway-first architecture
    and removes direct DynamoDB dependency from Next.js server routes.
@@ -16,95 +16,196 @@
    Returned payload shape is preserved for backward compatibility:
    {
      ok: true,
-     published: true,
-     tenantId: "infinix",
-     weekLabel: "...",
-     summary: {...},
-     notificationCandidates: [...]
+     source: "gateway_run",
+     tenant_id: "demo" | "infinix",
+     schedule_date: "2026-03-16",
+     week_label: "Schedule 2026-03-16",
+     output_json: {...}
    }
 
    CHANGELOG
    ----------------------------------------------------------------------
-   2026-03-11
-   - ✅ ADD: persist published scheduler assignments into AX_SCHEDULER_MASTER
-   - ✅ ADD: deterministic ASSIGNMENT entity key based on slot signature
-   - ✅ ADD: delete stale assignment record when slot is unassigned before publish
-   - ✅ KEEP: existing publish summary + notification candidate behavior
+   2026-03-09
+   - ✅ ADD: /api/scheduler/run endpoint
+   - ✅ ADD: local demo fallback mode for safe MVP iteration
+   - ✅ ADD: backend proxy structure for real scheduler run API
+   - ✅ ADD: backend payload.schedule → SchedulerDemoOutputJson mapper
+   - ✅ FIX: explicit JobSlot typing to avoid TS assignment error on
+            assigned_worker_id / assigned_worker_label
+   - ✅ FIX: match backend restaurant_name to frontend outlet_name
+            for MVP slot assignment mapping
+   - ✅ KEEP: stable frontend response contract
+
+   2026-03-10
+   - ✅ UPDATE: run route is now tenant-aware
+   - ✅ ADD: demo tenant path keeps existing runSchedulerDemo behavior
+   - ✅ ADD: real tenant path builds workspace output_json from real master data
+   - ✅ ADD: direct DynamoDB read from AX_SCHEDULER_MASTER for real tenant run
+   - ✅ ADD: real master payload → SchedulerState/slots/insights/output_json mapping
+   - ✅ REMOVE: real tenant dependency on demo clone output path
 
    2026-03-11
-   - ✅ FIX: allow explicit tenantId fallback from request body for MVP publish flow
-   - ✅ KEEP: auth gate remains enabled
-   - ✅ FIX: publish no longer fails when resolvedTenantId is empty in local/shared MVP flow
+   - ✅ FIX: real tenant /run no longer auto-assigns during initialization
+   - ✅ ADD: real tenant /run now returns raw weekly open shifts only
+   - ✅ ADD: complete default SchedulerInsights object to satisfy strict types
+   - ✅ KEEP: Auto Assign responsibility in workspace frontend action
+   - ✅ ADD: merge persisted published ASSIGNMENT entities back into generated slots
+   - ✅ FIX: refresh / rerun now preserves published worker assignment placement
+
+   2026-03-11 (Weekly Generation)
+   - ✅ FIX: scheduler run now treats schedule_date as anchor date, not single-day only
+   - ✅ ADD: derive full Mon-Sun week range from schedule_date
+   - ✅ FIX: SHIFT_REQUIREMENT filtering now includes the full selected week
+   - ✅ FIX: persisted ASSIGNMENT loading now includes the full selected week
+   - ✅ KEEP: existing output_json contract and slot merge behavior unchanged
 
    2026-03-11 (Assignment Key Stability)
-   - ✅ FIX: persist ASSIGNMENT using slot-id-aware key to prevent sibling slot collisions
-   - ✅ ADD: legacy key cleanup during publish for backward compatibility
-   - ✅ FIX: assigned slot is no longer deleted by later unassigned sibling with same date/outlet/shift/time
+   - ✅ FIX: merge now supports both legacy ASSIGNMENT key and slot-id-aware key
+   - ✅ FIX: prevents same-signature sibling slots from collapsing into one persisted key
+   - ✅ FIX: real tenant run no longer defaults into mock mode unless explicitly enabled
 
    2026-03-11 (Schedules Table Migration)
-   - ✅ FIX: published scheduler assignments now persist into AX_SCHEDULES instead of AX_SCHEDULER_MASTER
-   - ✅ KEEP: existing publish response contract unchanged
-   - ✅ ADD: write schedule result fields required by Scheduler Results table
+   - ✅ FIX: published assignments are now loaded from AX_SCHEDULES instead of AX_SCHEDULER_MASTER
+   - ✅ KEEP: AX_SCHEDULER_MASTER is now used for master data only
+   - ✅ KEEP: existing output_json response contract unchanged
 
-   2026-03-12
-   - ✅ FIX: unassign + republish now removes stale worker assignment rows from AX_SCHEDULES
-   - ✅ FIX: publish delete step now removes all rows for the same slot token, regardless of worker id
-   - ✅ KEEP: assigned publish behavior unchanged
+   2026-03-11 (Assignment Merge Hardening)
+   - ✅ FIX: published assignment merge now matches by slot_id only
+   - ✅ REMOVE: legacy signature fallback during run merge to prevent duplicate restored slots
+   - ✅ FIX: publish + rerun no longer duplicates same worker/day/time cards on weekly board
 
-   2026-03-17
-   - ✅ UPDATE: optimize publish persistence for MVP performance
-   - ✅ CHANGE: persist only assigned slots during publish
-   - ✅ REMOVE: full-slot stale cleanup from publish hot path
-   - ✅ KEEP: publish response contract unchanged
+   2026-03-16
+   - ✅ UPDATE: keep demo tenant on local demo flow
+   - ✅ ADD: infinix tenant reads master data from AX_SCHEDULER_MASTER_STAGING
+   - ✅ KEEP: other real tenants default to AX_SCHEDULER_MASTER
+   - ✅ ADD: LOCATION entity support in normalizeMasterItems
+   - ✅ ADD: DynamoDB typed-attribute support for S / N / BOOL / L parsing
+   - ✅ FIX: real tenant master-data query now uses uppercase TENANT#<ID> pk
+   - ✅ ADD: richer debug logs for worker/location sample inspection
+   - ✅ ADD: FT / Full Time fallback availability generation when no AVAILABILITY rows exist in master data
+   - ✅ ADD: default shift requirement fallback generation when no SHIFT_REQUIREMENT rows exist
+   - ✅ ADD: fallback creates 3 standard daily shifts per outlet across selected week
+   - ✅ FIX: fallback shift requirement headcount updated from 1 to 2 workers per shift
+   - ✅ ADD: duplicate SHIFT_REQUIREMENT rows are now merged by outlet + date + shift + skill
+   - ✅ FIX: real tenant /run now restores FT fallback availability before hydration
 
    2026-03-18
-   - ✅ BREAKING CHANGE: remove direct DynamoDB read/write from Next.js route
-   - ✅ BREAKING CHANGE: remove local publish persistence logic from this route
-   - ✅ ADD: gateway-first proxy to shared /scheduler/publish API
-   - ✅ KEEP: local auth gate in Next.js for backward compatibility
-   - ✅ ADD: preserve legacy PublishResponse contract for UI compatibility
+   - ✅ BREAKING CHANGE: remove direct DynamoDB read from Next.js route
+   - ✅ BREAKING CHANGE: remove local run-generation logic from this route
+   - ✅ ADD: gateway-first proxy to shared /scheduler/run API
+   - ✅ ADD: preserve legacy SchedulerRunApiResponse contract for UI compatibility
    - ✅ ADD: fail-fast behavior if gateway base URL is missing
+   - ✅ FIX: remove fake hook naming pattern by eliminating local useMockMode helper
+
+   2026-03-19
+   - ✅ FIX: derive week_label from schedule_date when frontend does not send it
+   - ✅ ADD: safer request-body validation without assuming req.json() shape
+   - ✅ ADD: normalize gateway response into stable legacy output_json contract
+   - ✅ ADD: preserve source="gateway_run" for UI compatibility
+   - ✅ ADD: richer debug logs for upstream status and response keys
+   - ✅ ADD: block live scheduler run on demo hosts
+   - ✅ ADD: demo-safe empty run response for localhost demo host simulation and demo domains
+   - ✅ KEEP: no live scheduler generation on demo hosts
+   - ✅ FIX: localhost dev_host simulation now respects effective host resolution
+   - ✅ FIX: allow staging-<tenant>.axtrace.ai simulation without false demo blocking
+   - ✅ FIX: dev_host is now resolved from both request query and referer fallback
+   - ✅ KEEP: only demo.axtrace.ai and staging-demo.axtrace.ai are blocked from live scheduler data
+   - ✅ FIX: bare localhost is blocked by default unless dev_host simulates a non-demo staging host
+
+   2026-03-19
+   - ✅ FIX: remove stray merge artifact in deriveWeekLabel causing compile failure
+   - ✅ FIX: restore self-contained demo helpers so tenant_id=demo still works
+   - ✅ FIX: remove dead direct-DynamoDB leftovers from gateway-first route
+   - ✅ FIX: preserve gateway-first behavior for real tenants while keeping demo branch
+   - ✅ FIX: remove undefined references such as useMockMode and getMasterTableByTenant
+
+   2026-03-19
+   - ✅ REFACTOR: isolate demo-response builder and gateway payload builder for safer merge recovery
+   - ✅ REFACTOR: keep host-blocking logic, demo logic, and gateway proxy logic clearly separated
+   - ✅ FIX: preserve legacy response contract while reducing duplicate response assembly
+   - ✅ KEEP: tenant_id=demo always uses local demo generation and never calls gateway
    ====================================================================== */
 
 import { NextResponse } from "next/server";
-import { authorizeRequest } from "@/lib/auth/authorizeRequest";
 
-/* =========================================================
-   Types
-========================================================= */
-
-type PublishReq = {
-  appKey?: string;
-  tenantId?: string;
-  outputJson?: unknown;
+type SchedulerRunRequest = {
+  tenant_id?: string;
+  tenant?: string;
+  schedule_date?: string;
+  date?: string;
+  week_label?: string;
+  workspace?: string;
+  start_date?: string;
+  end_date?: string;
 };
 
-type PublishSummary = {
-  totalSlots?: number;
-  assignedSlots?: number;
-  unassignedSlots?: number;
-};
-
-type NotificationCandidate = {
-  workerId?: string;
-  workerName?: string;
-  phone?: string;
-  shifts?: number;
-};
-
-type PublishResponse = {
+type SchedulerRunApiResponse = {
   ok: boolean;
-  published: boolean;
-  tenantId?: string | null;
-  weekLabel?: string;
-  summary?: PublishSummary;
-  notificationCandidates?: NotificationCandidate[];
+  source?: string;
+  tenant_id?: string;
+  schedule_date?: string;
+  week_label?: string;
+  output_json?: unknown;
   reason?: string;
 };
 
-function asString(v: unknown): string {
-  return typeof v === "string" ? v.trim() : "";
-}
+type GatewayRunResponse = {
+  ok?: boolean;
+  tenant?: string;
+  tenant_id?: string;
+  schedule_date?: string;
+  week_label?: string;
+  payload?: unknown;
+  output_json?: unknown;
+  reason?: string;
+  message?: string;
+  error?: string;
+};
+
+type JsonPrimitive = string | number | boolean | null;
+type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
+type JsonObject = { [key: string]: JsonValue };
+
+type DemoWorker = {
+  id: string;
+  name: string;
+  phone?: string;
+};
+
+type DemoOutlet = {
+  id: string;
+  name: string;
+};
+
+type DemoSlot = {
+  id: string;
+  date: string;
+  outlet_id: string;
+  outlet_name: string;
+  shift: string;
+  status: string;
+  assigned_worker_id: string;
+  assigned_worker_label: string;
+};
+
+type SchedulerDemoOutputJson = {
+  state: {
+    workers: DemoWorker[];
+    outlets: DemoOutlet[];
+    slots: DemoSlot[];
+  };
+  insights: {
+    total_slots: number;
+    assigned_slots: number;
+    unassigned_slots: number;
+  };
+};
+
+type SchedulerDemoRunResult = {
+  outputs: {
+    output_json: SchedulerDemoOutputJson;
+  };
+};
 
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
@@ -119,31 +220,41 @@ function getGatewayBase(): string {
   return trimTrailingSlash(base);
 }
 
+function asString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseJsonString(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 async function parseJsonSafe(res: Response): Promise<unknown> {
   const text = await res.text();
 
   if (!text) return null;
 
-  try {
-    const parsed = JSON.parse(text);
+  const parsed = parseJsonString(text);
 
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      "body" in parsed &&
-      typeof (parsed as { body?: unknown }).body === "string"
-    ) {
-      try {
-        return JSON.parse((parsed as { body: string }).body);
-      } catch {
-        return parsed;
-      }
-    }
-
+  if (!isJsonObject(parsed)) {
     return parsed;
-  } catch {
-    return null;
   }
+
+  const bodyValue = parsed.body;
+
+  if (typeof bodyValue === "string") {
+    const parsedBody = parseJsonString(bodyValue);
+    return parsedBody ?? parsed;
+  }
+
+  return parsed;
 }
 
 function extractErrorMessage(payload: unknown, fallback: string): string {
@@ -158,67 +269,386 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
-/* =========================================================
-   Handler
-========================================================= */
+function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function addDays(dateText: string, days: number): string {
+  if (!isIsoDate(dateText)) return dateText;
+
+  const [year, month, day] = dateText.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  date.setUTCDate(date.getUTCDate() + days);
+
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(
+    date.getUTCDate()
+  )}`;
+}
+
+function deriveWeekLabel(dateStr: string): string {
+  if (!isIsoDate(dateStr)) return "";
+
+  const [year, month, day] = dateStr.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  const utcDay = date.getUTCDay();
+  const daysFromMonday = utcDay === 0 ? 6 : utcDay - 1;
+
+  date.setUTCDate(date.getUTCDate() - daysFromMonday);
+
+  const mondayIso = date.toISOString().slice(0, 10);
+  return `Schedule ${mondayIso}`;
+}
+
+function normalizeRequestBody(value: unknown): SchedulerRunRequest {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+
+  const obj = value as Record<string, unknown>;
+
+  return {
+    tenant_id: asString(obj.tenant_id),
+    tenant: asString(obj.tenant),
+    schedule_date: asString(obj.schedule_date),
+    date: asString(obj.date),
+    week_label: asString(obj.week_label),
+    workspace: asString(obj.workspace),
+    start_date: asString(obj.start_date),
+    end_date: asString(obj.end_date),
+  };
+}
+
+function normalizeHost(host: string): string {
+  return host.trim().toLowerCase();
+}
+
+function getRequestHost(req: Request): string {
+  const forwardedHost = asString(req.headers.get("x-forwarded-host"));
+  const host = asString(req.headers.get("host"));
+  return normalizeHost(forwardedHost || host);
+}
+
+function isLocalHost(host: string): boolean {
+  const normalized = normalizeHost(host);
+  return normalized === "localhost:3000" || normalized === "127.0.0.1:3000";
+}
+
+function isTenantStagingHost(host: string): boolean {
+  return /^staging-[a-z0-9-]+\.axtrace\.ai$/.test(normalizeHost(host));
+}
+
+function getDevHostFromRequest(req: Request): string {
+  const requestUrl = new URL(req.url);
+  const directDevHost = normalizeHost(
+    asString(requestUrl.searchParams.get("dev_host"))
+  );
+
+  if (directDevHost) {
+    return directDevHost;
+  }
+
+  const referer = asString(req.headers.get("referer"));
+  if (!referer) {
+    return "";
+  }
+
+  try {
+    const refererUrl = new URL(referer);
+    return normalizeHost(asString(refererUrl.searchParams.get("dev_host")));
+  } catch {
+    return "";
+  }
+}
+
+function getEffectiveHost(req: Request): string {
+  const requestHost = getRequestHost(req);
+  const devHost = getDevHostFromRequest(req);
+
+  if (isLocalHost(requestHost) && devHost) {
+    return devHost;
+  }
+
+  return requestHost;
+}
+
+function isDemoHost(host: string): boolean {
+  const normalized = normalizeHost(host);
+
+  return (
+    normalized === "staging-demo.axtrace.ai" ||
+    normalized === "demo.axtrace.ai"
+  );
+}
+
+function shouldBlockDemoLiveData(req: Request): boolean {
+  const requestHost = getRequestHost(req);
+  const devHost = getDevHostFromRequest(req);
+  const effectiveHost = getEffectiveHost(req);
+
+  if (isDemoHost(effectiveHost)) {
+    return true;
+  }
+
+  if (isLocalHost(requestHost) && !devHost) {
+    return true;
+  }
+
+  if (isTenantStagingHost(effectiveHost)) {
+    return false;
+  }
+
+  return false;
+}
+
+function runSchedulerDemo(
+  _mode: string,
+  scheduleDate: string
+): SchedulerDemoRunResult {
+  const baseDate = isIsoDate(scheduleDate) ? scheduleDate : "2026-03-16";
+
+  const workers: DemoWorker[] = [
+    { id: "w001", name: "John Demo", phone: "90000001" },
+    { id: "w002", name: "Mary Demo", phone: "90000002" },
+    { id: "w003", name: "Ali Demo", phone: "90000003" },
+    { id: "w004", name: "Siti Demo", phone: "90000004" },
+  ];
+
+  const outlets: DemoOutlet[] = [
+    { id: "r001", name: "Demo Orchard" },
+    { id: "r002", name: "Demo Tampines" },
+    { id: "r003", name: "Demo Somerset" },
+  ];
+
+  const dates = Array.from({ length: 7 }, (_, index) =>
+    addDays(baseDate, index)
+  );
+
+  const slots: DemoSlot[] = [
+    {
+      id: `slot-${dates[0]}-r001-1`,
+      date: dates[0],
+      outlet_id: "r001",
+      outlet_name: "Demo Orchard",
+      shift: "09:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w001",
+      assigned_worker_label: "John Demo",
+    },
+    {
+      id: `slot-${dates[0]}-r002-1`,
+      date: dates[0],
+      outlet_id: "r002",
+      outlet_name: "Demo Tampines",
+      shift: "16:00-22:00",
+      status: "assigned",
+      assigned_worker_id: "w002",
+      assigned_worker_label: "Mary Demo",
+    },
+    {
+      id: `slot-${dates[1]}-r003-1`,
+      date: dates[1],
+      outlet_id: "r003",
+      outlet_name: "Demo Somerset",
+      shift: "10:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w003",
+      assigned_worker_label: "Ali Demo",
+    },
+    {
+      id: `slot-${dates[2]}-r001-1`,
+      date: dates[2],
+      outlet_id: "r001",
+      outlet_name: "Demo Orchard",
+      shift: "09:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w004",
+      assigned_worker_label: "Siti Demo",
+    },
+    {
+      id: `slot-${dates[3]}-r002-1`,
+      date: dates[3],
+      outlet_id: "r002",
+      outlet_name: "Demo Tampines",
+      shift: "16:00-22:00",
+      status: "open",
+      assigned_worker_id: "",
+      assigned_worker_label: "",
+    },
+    {
+      id: `slot-${dates[4]}-r003-1`,
+      date: dates[4],
+      outlet_id: "r003",
+      outlet_name: "Demo Somerset",
+      shift: "09:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w001",
+      assigned_worker_label: "John Demo",
+    },
+    {
+      id: `slot-${dates[5]}-r001-1`,
+      date: dates[5],
+      outlet_id: "r001",
+      outlet_name: "Demo Orchard",
+      shift: "10:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w002",
+      assigned_worker_label: "Mary Demo",
+    },
+    {
+      id: `slot-${dates[6]}-r002-1`,
+      date: dates[6],
+      outlet_id: "r002",
+      outlet_name: "Demo Tampines",
+      shift: "16:00-22:00",
+      status: "assigned",
+      assigned_worker_id: "w003",
+      assigned_worker_label: "Ali Demo",
+    },
+  ];
+
+  const assignedSlots = slots.filter(
+    (slot) => asString(slot.assigned_worker_id) && slot.status !== "open"
+  ).length;
+
+  return {
+    outputs: {
+      output_json: {
+        state: {
+          workers,
+          outlets,
+          slots,
+        },
+        insights: {
+          total_slots: slots.length,
+          assigned_slots: assignedSlots,
+          unassigned_slots: slots.length - assignedSlots,
+        },
+      },
+    },
+  };
+}
+
+function buildDemoRunResponse(
+  tenantId: string,
+  scheduleDate: string,
+  weekLabel: string
+): SchedulerRunApiResponse {
+  const demo = runSchedulerDemo("init", scheduleDate);
+
+  return {
+    ok: true,
+    source: "demo",
+    tenant_id: tenantId,
+    schedule_date: scheduleDate,
+    week_label: weekLabel,
+    output_json: demo.outputs.output_json,
+  };
+}
+
+function buildGatewayRequestBody(
+  body: SchedulerRunRequest,
+  tenantId: string,
+  scheduleDate: string,
+  weekLabel: string
+): SchedulerRunRequest {
+  return {
+    ...body,
+    tenant_id: tenantId,
+    tenant: tenantId,
+    schedule_date: scheduleDate,
+    date: scheduleDate,
+    week_label: weekLabel,
+  };
+}
+
+function mapGatewayRunResponse(
+  data: GatewayRunResponse | null,
+  tenantId: string,
+  scheduleDate: string,
+  weekLabel: string
+): SchedulerRunApiResponse {
+  const resolvedOutputJson =
+    typeof data?.output_json !== "undefined" ? data.output_json : data?.payload;
+
+  return {
+    ok: true,
+    source: "gateway_run",
+    tenant_id: asString(data?.tenant_id) || asString(data?.tenant) || tenantId,
+    schedule_date: asString(data?.schedule_date) || scheduleDate,
+    week_label: asString(data?.week_label) || weekLabel,
+    output_json: resolvedOutputJson,
+  };
+}
+
+function buildDemoBlockedRunResponse(
+  tenantId: string,
+  scheduleDate: string,
+  weekLabel: string
+): SchedulerRunApiResponse {
+  return {
+    ok: true,
+    source: "demo_blocked",
+    tenant_id: tenantId,
+    schedule_date: scheduleDate,
+    week_label: weekLabel,
+    output_json: {
+      schedule: [],
+    },
+    reason: "Demo host blocked from live scheduler run data.",
+  };
+}
 
 export async function POST(req: Request) {
   try {
-    const auth = await authorizeRequest(req);
-
-    if (!auth.ok) {
-      const status = auth.reason === "login_required" ? 401 : 403;
-
-      return NextResponse.json(
-        {
-          ok: false,
-          published: false,
-          tenantId: auth.resolvedTenantId,
-          reason: auth.reason,
-        } satisfies PublishResponse,
-        { status }
-      );
-    }
-
-    const body = (await req.json()) as PublishReq;
-
-    if (body.appKey !== "scheduler") {
-      return NextResponse.json(
-        {
-          ok: false,
-          published: false,
-          tenantId: auth.resolvedTenantId,
-          reason: "Invalid appKey. Expected 'scheduler'.",
-        } satisfies PublishResponse,
-        { status: 400 }
-      );
-    }
-
-    if (!body.outputJson) {
-      return NextResponse.json(
-        {
-          ok: false,
-          published: false,
-          tenantId: auth.resolvedTenantId,
-          reason: "outputJson is required.",
-        } satisfies PublishResponse,
-        { status: 400 }
-      );
-    }
+    const rawBody = (await req.json()) as unknown;
+    const body = normalizeRequestBody(rawBody);
 
     const tenantId =
-      asString(auth.resolvedTenantId) || asString(body.tenantId) || null;
+      asString(body.tenant_id || body.tenant).toLowerCase() || "infinix";
+    const scheduleDate = asString(body.schedule_date || body.date);
+    let weekLabel = asString(body.week_label);
 
-    if (!tenantId) {
+    const requestHost = getRequestHost(req);
+    const devHost = getDevHostFromRequest(req);
+    const effectiveHost = getEffectiveHost(req);
+
+    if (!scheduleDate) {
       return NextResponse.json(
         {
           ok: false,
-          published: false,
-          tenantId: null,
-          reason:
-            "Resolved tenant is required for publish. Pass tenantId in request body for MVP flow.",
-        } satisfies PublishResponse,
+          reason: "schedule_date is required",
+        } satisfies SchedulerRunApiResponse,
         { status: 400 }
+      );
+    }
+
+    if (!weekLabel) {
+      weekLabel = deriveWeekLabel(scheduleDate);
+    }
+
+    if (tenantId === "demo") {
+      return NextResponse.json(
+        buildDemoRunResponse(tenantId, scheduleDate, weekLabel),
+        { status: 200 }
+      );
+    }
+
+    if (shouldBlockDemoLiveData(req)) {
+      console.log("[scheduler/run proxy] demo host blocked =", effectiveHost);
+      console.log("[scheduler/run proxy] raw request host =", requestHost);
+      console.log("[scheduler/run proxy] dev_host =", devHost);
+      console.log("[scheduler/run proxy] tenantId =", tenantId);
+      console.log("[scheduler/run proxy] scheduleDate =", scheduleDate);
+      console.log("[scheduler/run proxy] weekLabel =", weekLabel);
+
+      return NextResponse.json(
+        buildDemoBlockedRunResponse(tenantId, scheduleDate, weekLabel),
+        { status: 200 }
       );
     }
 
@@ -228,27 +658,31 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           ok: false,
-          published: false,
-          tenantId,
           reason: "AXTRACE API base is not configured",
-        } satisfies PublishResponse,
+        } satisfies SchedulerRunApiResponse,
         { status: 500 }
       );
     }
 
-    const upstreamUrl = `${gatewayBase}/scheduler/publish`;
-
-    const upstreamBody = {
-      ...body,
+    const upstreamUrl = `${gatewayBase}/scheduler/run`;
+    const upstreamBody = buildGatewayRequestBody(
+      body,
       tenantId,
-      tenant_id: tenantId,
-    };
+      scheduleDate,
+      weekLabel
+    );
 
-    console.log("[/api/scheduler/publish proxy] REQUEST", {
-      tenantId,
-      upstreamUrl,
-      user: auth.context.sessionUser?.email || "(anonymous)",
-    });
+    console.log("[scheduler/run proxy] raw request host =", requestHost);
+    console.log("[scheduler/run proxy] dev_host =", devHost);
+    console.log("[scheduler/run proxy] effective host =", effectiveHost);
+    console.log("[scheduler/run proxy] tenantId =", tenantId);
+    console.log("[scheduler/run proxy] scheduleDate =", scheduleDate);
+    console.log("[scheduler/run proxy] weekLabel =", weekLabel);
+    console.log("[scheduler/run proxy] upstreamUrl =", upstreamUrl);
+    console.log(
+      "[scheduler/run proxy] upstreamBody =",
+      JSON.stringify(upstreamBody)
+    );
 
     const res = await fetch(upstreamUrl, {
       method: "POST",
@@ -260,30 +694,38 @@ export async function POST(req: Request) {
       cache: "no-store",
     });
 
-    const data = await parseJsonSafe(res);
+    const parsed = await parseJsonSafe(res);
+    const data = parsed as GatewayRunResponse | null;
+
+    console.log("[scheduler/run proxy] upstream status =", res.status);
+    console.log(
+      "[scheduler/run proxy] upstream keys =",
+      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
+    );
 
     if (!res.ok) {
       return NextResponse.json(
         {
           ok: false,
-          published: false,
-          tenantId,
-          reason: extractErrorMessage(data, "Scheduler publish failed"),
-        } satisfies PublishResponse,
+          reason: extractErrorMessage(data, "Scheduler run failed"),
+        } satisfies SchedulerRunApiResponse,
         { status: res.status }
       );
     }
 
-    return NextResponse.json(data as PublishResponse, { status: 200 });
+    return NextResponse.json(
+      mapGatewayRunResponse(data, tenantId, scheduleDate, weekLabel),
+      { status: 200 }
+    );
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message =
+      err instanceof Error ? err.message : "Scheduler run failed";
 
     return NextResponse.json(
       {
         ok: false,
-        published: false,
         reason: message,
-      } satisfies PublishResponse,
+      } satisfies SchedulerRunApiResponse,
       { status: 500 }
     );
   }

@@ -1,5 +1,5 @@
 /* ======================================================================
-   src/app/api/scheduler/master/workers/upsert/route.ts
+   src/app/api/scheduler/master/worker/upsert/route.ts
 
    PURPOSE
    ----------------------------------------------------------------------
@@ -57,10 +57,9 @@
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-18
-   - ✅ ADD: /api/scheduler/master/workers/upsert endpoint
-   - ✅ ADD: tenant-scoped worker upsert using DynamoDB PutCommand
-   - ✅ ADD: support extended worker attributes (worker_code, employer, permit_type, etc.)
-   - ✅ ADD: safe defaults for optional fields (empty string / empty array)
+   - ✅ ADD: /api/scheduler/master/worker/upsert endpoint
+   - ✅ ADD: tenant-scoped worker upsert support for Scheduler Admin
+   - ✅ ADD: support extended worker attributes
    - ✅ ADD: worker_display_label support for UI rendering
    - ✅ KEEP: backward compatibility with existing scheduler worker_id usage
 
@@ -68,13 +67,15 @@
    - ✅ REFACTOR: remove direct DynamoDB write from Next.js route
    - ✅ REFACTOR: convert route to gateway-first proxy
    - ✅ FIX: standardize worker save path to POST /scheduler/workers
-   - ✅ KEEP: backward compatibility with legacy Scheduler Admin request shape
-
-   2026-03-19
-   - ✅ FIX: forward employer, permit_type, payment_type, phone, remark, and school to gateway
    - ✅ FIX: support preferred_location + preferred_locations normalization
    - ✅ FIX: return upstream item payload so Scheduler Admin UI can re-render saved row correctly
    - ✅ ADD: richer proxy logging for payload diagnostics
+
+   2026-03-19
+   - ✅ FIX: resolve bad merge variable mismatch (`worker` vs `body.worker` / `workerId`)
+   - ✅ FIX: remove broken references causing TS2552 compile errors
+   - ✅ FIX: validate legacy request body safely before proxying
+   - ✅ KEEP: demo tenant short-circuit for local admin testing
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -261,8 +262,9 @@ export async function POST(req: Request) {
     const body = (await req.json()) as LegacyUpsertWorkerRequest;
 
     const tenantId = asString(body?.tenant_id).toLowerCase();
-    const workerId = asString(body?.worker?.worker_id);
-    const workerName = asString(body?.worker?.name);
+    const worker = body?.worker;
+    const workerId = asString(worker?.worker_id);
+    const workerName = asString(worker?.name);
 
     if (!tenantId) {
       return NextResponse.json(
@@ -283,6 +285,20 @@ export async function POST(req: Request) {
         { ok: false, reason: "worker.name is required" },
         { status: 400 }
       );
+    }
+
+    if (tenantId === "demo") {
+      return NextResponse.json({
+        ok: true,
+        tenant_id: tenantId,
+        worker_id: workerId,
+        item: {
+          worker_id: workerId,
+          name: workerName,
+          ...(worker ? worker : {}),
+        },
+        mocked: true,
+      });
     }
 
     const gatewayBase = getGatewayBase();

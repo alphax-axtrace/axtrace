@@ -26,9 +26,21 @@
 
    CHANGELOG
    ----------------------------------------------------------------------
+   2026-03-09
+   - ✅ ADD: /api/scheduler/results endpoint
+   - ✅ ADD: direct DynamoDB read from AX_SCHEDULES for real tenants
+   - ✅ ADD: tenant=demo path using local scheduler demo data
+   - ✅ KEEP: tenant_id + schedule_date driven filtering for MVP
+   - ✅ KEEP: flat schedule_rows response for Scheduler Admin results table
+
+   2026-03-11
+   - ✅ ADD: compatible support for date-range query using start_date + end_date
+   - ✅ KEEP: backward compatibility with schedule_date single-day query
+   - ✅ ADD: demo results path now supports inclusive date range filtering
+   - ✅ ADD: response now includes start_date + end_date when resolved
+
    2026-03-18
    - ✅ BREAKING CHANGE: remove direct DynamoDB read from Next.js route
-   - ✅ BREAKING CHANGE: remove local demo/data branching from this route
    - ✅ ADD: gateway-first proxy to shared /scheduler/list API
    - ✅ ADD: preserve legacy SchedulerResultsApiResponse contract for UI compatibility
    - ✅ ADD: map gateway items into flat schedule_rows payload
@@ -44,6 +56,13 @@
    - ✅ FIX: dev_host is now resolved from both request query and referer fallback
    - ✅ KEEP: only demo.axtrace.ai and staging-demo.axtrace.ai are blocked from live scheduler data
    - ✅ FIX: bare localhost is blocked by default unless dev_host simulates a non-demo staging host
+
+   2026-03-19
+   - ✅ FIX: restore self-contained demo helpers after bad merge
+   - ✅ FIX: close broken function block that caused parser failures
+   - ✅ FIX: remove missing symbol errors for SchedulerDemoOutputJson / runSchedulerDemo / normalizeDemoShift
+   - ✅ FIX: correct date-range filter call signature in gateway results normalization
+   - ✅ KEEP: demo tenant still returns local mock results without calling gateway
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -104,6 +123,40 @@ type GatewaySchedulerListResponse = {
 type JsonPrimitive = string | number | boolean | null;
 type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
 type JsonObject = { [key: string]: JsonValue };
+
+type DemoWorker = {
+  id: string;
+  name: string;
+  phone?: string;
+};
+
+type DemoOutlet = {
+  id: string;
+  name: string;
+};
+
+type DemoSlot = {
+  date: string;
+  outlet_id: string;
+  shift: string;
+  status: string;
+  assigned_worker_id: string;
+  assigned_worker_label?: string;
+};
+
+type SchedulerDemoOutputJson = {
+  state: {
+    workers: DemoWorker[];
+    outlets: DemoOutlet[];
+    slots: DemoSlot[];
+  };
+};
+
+type SchedulerDemoRunResult = {
+  outputs: {
+    output_json: SchedulerDemoOutputJson;
+  };
+};
 
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
@@ -215,6 +268,229 @@ function isDateWithinInclusiveRange(
 ): boolean {
   if (!value) return false;
   return value >= startDate && value <= endDate;
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function addDays(dateText: string, days: number): string {
+  const [y, m, d] = dateText.split("-").map(Number);
+  const utc = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  utc.setUTCDate(utc.getUTCDate() + days);
+
+  return `${utc.getUTCFullYear()}-${pad2(utc.getUTCMonth() + 1)}-${pad2(
+    utc.getUTCDate()
+  )}`;
+}
+
+function normalizeDemoShift(value: string): string {
+  const text = value.trim();
+  if (!text) return "";
+
+  if (text.includes("-")) {
+    return text;
+  }
+
+  switch (text.toLowerCase()) {
+    case "morning":
+      return "09:00-13:00";
+    case "afternoon":
+      return "13:00-17:00";
+    case "evening":
+      return "17:00-22:00";
+    case "full":
+    case "full_day":
+    case "fullday":
+      return "09:00-18:00";
+    default:
+      return text;
+  }
+}
+
+function runSchedulerDemo(
+  _mode: string,
+  scheduleDate: string
+): SchedulerDemoRunResult {
+  const baseDate = isIsoDateString(scheduleDate) ? scheduleDate : "2026-03-16";
+
+  const workers: DemoWorker[] = [
+    { id: "w001", name: "John Demo", phone: "90000001" },
+    { id: "w002", name: "Mary Demo", phone: "90000002" },
+    { id: "w003", name: "Ali Demo", phone: "90000003" },
+    { id: "w004", name: "Siti Demo", phone: "90000004" },
+  ];
+
+  const outlets: DemoOutlet[] = [
+    { id: "r001", name: "Demo Orchard" },
+    { id: "r002", name: "Demo Tampines" },
+    { id: "r003", name: "Demo Somerset" },
+  ];
+
+  const day0 = baseDate;
+  const day1 = addDays(baseDate, 1);
+  const day2 = addDays(baseDate, 2);
+  const day3 = addDays(baseDate, 3);
+  const day4 = addDays(baseDate, 4);
+  const day5 = addDays(baseDate, 5);
+  const day6 = addDays(baseDate, 6);
+
+  const slots: DemoSlot[] = [
+    {
+      date: day0,
+      outlet_id: "r001",
+      shift: "09:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w001",
+      assigned_worker_label: "John Demo",
+    },
+    {
+      date: day0,
+      outlet_id: "r002",
+      shift: "16:00-22:00",
+      status: "assigned",
+      assigned_worker_id: "w002",
+      assigned_worker_label: "Mary Demo",
+    },
+    {
+      date: day1,
+      outlet_id: "r003",
+      shift: "10:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w003",
+      assigned_worker_label: "Ali Demo",
+    },
+    {
+      date: day2,
+      outlet_id: "r001",
+      shift: "09:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w004",
+      assigned_worker_label: "Siti Demo",
+    },
+    {
+      date: day3,
+      outlet_id: "r002",
+      shift: "16:00-22:00",
+      status: "unassigned",
+      assigned_worker_id: "",
+      assigned_worker_label: "",
+    },
+    {
+      date: day4,
+      outlet_id: "r003",
+      shift: "09:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w001",
+      assigned_worker_label: "John Demo",
+    },
+    {
+      date: day5,
+      outlet_id: "r001",
+      shift: "10:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w002",
+      assigned_worker_label: "Mary Demo",
+    },
+    {
+      date: day6,
+      outlet_id: "r002",
+      shift: "16:00-22:00",
+      status: "assigned",
+      assigned_worker_id: "w003",
+      assigned_worker_label: "Ali Demo",
+    },
+  ];
+
+  return {
+    outputs: {
+      output_json: {
+        state: {
+          workers,
+          outlets,
+          slots,
+        },
+      },
+    },
+  };
+}
+
+function buildDemoScheduleRows(
+  tenantId: string,
+  scheduleDate: string,
+  startDate: string,
+  endDate: string
+): SchedulerResultsRow[] {
+  const demoOutput: SchedulerDemoOutputJson =
+    runSchedulerDemo("init", scheduleDate).outputs.output_json;
+
+  const state = demoOutput.state;
+  const slots = Array.isArray(state?.slots) ? state.slots : [];
+  const workers = Array.isArray(state?.workers) ? state.workers : [];
+  const outlets = Array.isArray(state?.outlets) ? state.outlets : [];
+
+  const workerNameById = new Map<string, string>();
+  const workerPhoneById = new Map<string, string>();
+
+  for (const worker of workers) {
+    const workerId = asString(worker.id);
+    const workerName = asString(worker.name);
+    const workerPhone = asString(worker.phone);
+
+    if (workerId) {
+      workerNameById.set(workerId, workerName);
+      workerPhoneById.set(workerId, workerPhone);
+    }
+  }
+
+  const outletNameById = new Map<string, string>();
+  for (const outlet of outlets) {
+    const outletId = asString(outlet.id);
+    const outletName = asString(outlet.name);
+
+    if (outletId) {
+      outletNameById.set(outletId, outletName);
+    }
+  }
+
+  const rows: SchedulerResultsRow[] = [];
+
+  for (const slot of slots) {
+    const slotDate = asString(slot.date);
+    if (!isDateWithinInclusiveRange(slotDate, startDate, endDate)) continue;
+
+    const restaurantId = asString(slot.outlet_id);
+    const workerId = asString(slot.assigned_worker_id);
+    const slotStatus = asString(slot.status).toLowerCase();
+
+    rows.push({
+      tenant_id: tenantId,
+      restaurant_id: restaurantId,
+      restaurant_name: outletNameById.get(restaurantId) || restaurantId,
+      date: slotDate,
+      shift: normalizeDemoShift(asString(slot.shift)),
+      worker_id: workerId,
+      worker_name:
+        workerNameById.get(workerId) || asString(slot.assigned_worker_label),
+      worker_phone: workerPhoneById.get(workerId) || "",
+      status: slotStatus || "unassigned",
+    });
+  }
+
+  rows.sort((a, b) => {
+    const dateCompare = a.date.localeCompare(b.date);
+    if (dateCompare !== 0) return dateCompare;
+
+    const restaurantCompare = a.restaurant_name.localeCompare(b.restaurant_name);
+    if (restaurantCompare !== 0) return restaurantCompare;
+
+    const shiftCompare = a.shift.localeCompare(b.shift);
+    if (shiftCompare !== 0) return shiftCompare;
+
+    return a.worker_name.localeCompare(b.worker_name);
+  });
+
+  return rows;
 }
 
 function normalizeHost(host: string): string {
@@ -477,6 +753,28 @@ export async function GET(req: Request) {
       );
     }
 
+    if (tenantId === "demo") {
+      const demoRows = buildDemoScheduleRows(
+        tenantId,
+        resolvedRange.scheduleDate,
+        resolvedRange.startDate,
+        resolvedRange.endDate
+      );
+
+      return NextResponse.json(
+        {
+          ok: true,
+          source: "demo_results",
+          tenant_id: tenantId,
+          schedule_date: resolvedRange.scheduleDate,
+          start_date: resolvedRange.startDate,
+          end_date: resolvedRange.endDate,
+          schedule_rows: demoRows,
+        } satisfies SchedulerResultsApiResponse,
+        { status: 200 }
+      );
+    }
+
     if (shouldBlockDemoLiveData(req)) {
       console.log("[scheduler/results proxy] demo host blocked =", effectiveHost);
       console.log("[scheduler/results proxy] raw request host =", requestHost);
@@ -535,7 +833,8 @@ export async function GET(req: Request) {
       resolvedRange.endDate
     );
 
-    const data = (await parseJsonSafe(res)) as GatewaySchedulerListResponse | null;
+    const data =
+      (await parseJsonSafe(res)) as GatewaySchedulerListResponse | null;
 
     console.log("[scheduler/results proxy] upstream status =", res.status);
     console.log(

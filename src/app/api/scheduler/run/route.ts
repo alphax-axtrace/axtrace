@@ -111,6 +111,14 @@
    - ✅ FIX: dev_host is now resolved from both request query and referer fallback
    - ✅ KEEP: only demo.axtrace.ai and staging-demo.axtrace.ai are blocked from live scheduler data
    - ✅ FIX: bare localhost is blocked by default unless dev_host simulates a non-demo staging host
+
+   2026-03-19
+   - ✅ FIX: remove stray merge artifacts from run route after demo addition
+   - ✅ FIX: keep route fully gateway-first for real tenants
+   - ✅ FIX: preserve tenant_id=demo local response without touching gateway
+   - ✅ REFACTOR: isolate demo builder, gateway body builder, and response mapper
+   - ✅ CLEANUP: remove dead fallback logic from prior merge branches
+   - ✅ KEEP: backward compatible response contract for Scheduler Admin UI
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -152,6 +160,47 @@ type GatewayRunResponse = {
 type JsonPrimitive = string | number | boolean | null;
 type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
 type JsonObject = { [key: string]: JsonValue };
+
+type DemoWorker = {
+  id: string;
+  name: string;
+  phone?: string;
+};
+
+type DemoOutlet = {
+  id: string;
+  name: string;
+};
+
+type DemoSlot = {
+  id: string;
+  date: string;
+  outlet_id: string;
+  outlet_name: string;
+  shift: string;
+  status: string;
+  assigned_worker_id: string;
+  assigned_worker_label: string;
+};
+
+type SchedulerDemoOutputJson = {
+  state: {
+    workers: DemoWorker[];
+    outlets: DemoOutlet[];
+    slots: DemoSlot[];
+  };
+  insights: {
+    total_slots: number;
+    assigned_slots: number;
+    unassigned_slots: number;
+  };
+};
+
+type SchedulerDemoRunResult = {
+  outputs: {
+    output_json: SchedulerDemoOutputJson;
+  };
+};
 
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
@@ -217,6 +266,22 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
 
 function isIsoDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function addDays(dateText: string, days: number): string {
+  if (!isIsoDate(dateText)) return dateText;
+
+  const [year, month, day] = dateText.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  date.setUTCDate(date.getUTCDate() + days);
+
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(
+    date.getUTCDate()
+  )}`;
 }
 
 function deriveWeekLabel(dateStr: string): string {
@@ -335,6 +400,167 @@ function shouldBlockDemoLiveData(req: Request): boolean {
   return false;
 }
 
+function runSchedulerDemo(
+  _mode: string,
+  scheduleDate: string
+): SchedulerDemoRunResult {
+  const baseDate = isIsoDate(scheduleDate) ? scheduleDate : "2026-03-16";
+
+  const workers: DemoWorker[] = [
+    { id: "w001", name: "John Demo", phone: "90000001" },
+    { id: "w002", name: "Mary Demo", phone: "90000002" },
+    { id: "w003", name: "Ali Demo", phone: "90000003" },
+    { id: "w004", name: "Siti Demo", phone: "90000004" },
+  ];
+
+  const outlets: DemoOutlet[] = [
+    { id: "r001", name: "Demo Orchard" },
+    { id: "r002", name: "Demo Tampines" },
+    { id: "r003", name: "Demo Somerset" },
+  ];
+
+  const dates = Array.from({ length: 7 }, (_, index) =>
+    addDays(baseDate, index)
+  );
+
+  const slots: DemoSlot[] = [
+    {
+      id: `slot-${dates[0]}-r001-1`,
+      date: dates[0],
+      outlet_id: "r001",
+      outlet_name: "Demo Orchard",
+      shift: "09:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w001",
+      assigned_worker_label: "John Demo",
+    },
+    {
+      id: `slot-${dates[0]}-r002-1`,
+      date: dates[0],
+      outlet_id: "r002",
+      outlet_name: "Demo Tampines",
+      shift: "16:00-22:00",
+      status: "assigned",
+      assigned_worker_id: "w002",
+      assigned_worker_label: "Mary Demo",
+    },
+    {
+      id: `slot-${dates[1]}-r003-1`,
+      date: dates[1],
+      outlet_id: "r003",
+      outlet_name: "Demo Somerset",
+      shift: "10:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w003",
+      assigned_worker_label: "Ali Demo",
+    },
+    {
+      id: `slot-${dates[2]}-r001-1`,
+      date: dates[2],
+      outlet_id: "r001",
+      outlet_name: "Demo Orchard",
+      shift: "09:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w004",
+      assigned_worker_label: "Siti Demo",
+    },
+    {
+      id: `slot-${dates[3]}-r002-1`,
+      date: dates[3],
+      outlet_id: "r002",
+      outlet_name: "Demo Tampines",
+      shift: "16:00-22:00",
+      status: "open",
+      assigned_worker_id: "",
+      assigned_worker_label: "",
+    },
+    {
+      id: `slot-${dates[4]}-r003-1`,
+      date: dates[4],
+      outlet_id: "r003",
+      outlet_name: "Demo Somerset",
+      shift: "09:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w001",
+      assigned_worker_label: "John Demo",
+    },
+    {
+      id: `slot-${dates[5]}-r001-1`,
+      date: dates[5],
+      outlet_id: "r001",
+      outlet_name: "Demo Orchard",
+      shift: "10:00-18:00",
+      status: "assigned",
+      assigned_worker_id: "w002",
+      assigned_worker_label: "Mary Demo",
+    },
+    {
+      id: `slot-${dates[6]}-r002-1`,
+      date: dates[6],
+      outlet_id: "r002",
+      outlet_name: "Demo Tampines",
+      shift: "16:00-22:00",
+      status: "assigned",
+      assigned_worker_id: "w003",
+      assigned_worker_label: "Ali Demo",
+    },
+  ];
+
+  const assignedSlots = slots.filter(
+    (slot) => asString(slot.assigned_worker_id) && slot.status !== "open"
+  ).length;
+
+  return {
+    outputs: {
+      output_json: {
+        state: {
+          workers,
+          outlets,
+          slots,
+        },
+        insights: {
+          total_slots: slots.length,
+          assigned_slots: assignedSlots,
+          unassigned_slots: slots.length - assignedSlots,
+        },
+      },
+    },
+  };
+}
+
+function buildDemoRunResponse(
+  tenantId: string,
+  scheduleDate: string,
+  weekLabel: string
+): SchedulerRunApiResponse {
+  const demo = runSchedulerDemo("init", scheduleDate);
+
+  return {
+    ok: true,
+    source: "demo",
+    tenant_id: tenantId,
+    schedule_date: scheduleDate,
+    week_label: weekLabel,
+    output_json: demo.outputs.output_json,
+  };
+}
+
+function buildGatewayRequestBody(
+  body: SchedulerRunRequest,
+  tenantId: string,
+  scheduleDate: string,
+  weekLabel: string
+): SchedulerRunRequest {
+  return {
+    ...body,
+    tenant_id: tenantId,
+    tenant: tenantId,
+    schedule_date: scheduleDate,
+    date: scheduleDate,
+    week_label: weekLabel,
+  };
+}
+
 function mapGatewayRunResponse(
   data: GatewayRunResponse | null,
   tenantId: string,
@@ -379,9 +605,9 @@ export async function POST(req: Request) {
 
     const tenantId =
       asString(body.tenant_id || body.tenant).toLowerCase() || "infinix";
-
     const scheduleDate = asString(body.schedule_date || body.date);
     let weekLabel = asString(body.week_label);
+
     const requestHost = getRequestHost(req);
     const devHost = getDevHostFromRequest(req);
     const effectiveHost = getEffectiveHost(req);
@@ -396,8 +622,15 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!weekLabel && scheduleDate) {
+    if (!weekLabel) {
       weekLabel = deriveWeekLabel(scheduleDate);
+    }
+
+    if (tenantId === "demo") {
+      return NextResponse.json(
+        buildDemoRunResponse(tenantId, scheduleDate, weekLabel),
+        { status: 200 }
+      );
     }
 
     if (shouldBlockDemoLiveData(req)) {
@@ -427,15 +660,12 @@ export async function POST(req: Request) {
     }
 
     const upstreamUrl = `${gatewayBase}/scheduler/run`;
-
-    const upstreamBody: SchedulerRunRequest = {
-      ...body,
-      tenant_id: tenantId,
-      tenant: tenantId,
-      schedule_date: scheduleDate,
-      date: scheduleDate,
-      week_label: weekLabel,
-    };
+    const upstreamBody = buildGatewayRequestBody(
+      body,
+      tenantId,
+      scheduleDate,
+      weekLabel
+    );
 
     console.log("[scheduler/run proxy] raw request host =", requestHost);
     console.log("[scheduler/run proxy] dev_host =", devHost);
@@ -444,6 +674,10 @@ export async function POST(req: Request) {
     console.log("[scheduler/run proxy] scheduleDate =", scheduleDate);
     console.log("[scheduler/run proxy] weekLabel =", weekLabel);
     console.log("[scheduler/run proxy] upstreamUrl =", upstreamUrl);
+    console.log(
+      "[scheduler/run proxy] upstreamBody =",
+      JSON.stringify(upstreamBody)
+    );
 
     const res = await fetch(upstreamUrl, {
       method: "POST",
