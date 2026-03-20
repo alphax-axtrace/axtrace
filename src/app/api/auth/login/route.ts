@@ -20,6 +20,13 @@
      - reads role/status from userProfile
    - ✅ SECURITY: secure cookie in production
 
+   2026-03-20
+   - ✅ ADD: support provider="local" for password fallback login
+   - ✅ KEEP: gateway-first login architecture
+   - ✅ REMOVE: direct DynamoDB access from Next.js app layer
+   - ✅ REMOVE: local bcrypt verification from portal route
+   - ✅ KEEP: session cookie contract remains ax_session
+   - ✅ SAFETY: local and microsoft login both delegate authorization to auth gateway
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -29,7 +36,10 @@ const SESSION_COOKIE_NAME = "ax_session";
 type LoginRequestBody = {
   provider?: unknown;
   email?: unknown;
+  password?: unknown;
   tenantId?: unknown;
+  host?: unknown;
+  env?: unknown;
 };
 
 type SessionPayload = {
@@ -77,6 +87,11 @@ function normalizeText(value: unknown): string {
   return String(value || "").trim().toLowerCase();
 }
 
+function normalizeOptionalText(value: unknown): string | null {
+  const v = String(value || "").trim().toLowerCase();
+  return v.length > 0 ? v : null;
+}
+
 function normalizeHostValue(host: string): string {
   return (host || "").toLowerCase().trim().split(":")[0];
 }
@@ -104,13 +119,28 @@ function isTrueLocalRequest(req: Request): boolean {
   return requestHost === "localhost" || requestHost === "127.0.0.1";
 }
 
-function shouldAllowSimulatedLogin(req: Request): boolean {
+function shouldAllowSimulatedMicrosoftLogin(req: Request): boolean {
   const explicitFlag = normalizeText(process.env.ALLOW_SIMULATED_LOGIN);
 
   if (explicitFlag === "true") return true;
   if (explicitFlag === "false") return false;
 
   return process.env.NODE_ENV !== "production" && isTrueLocalRequest(req);
+}
+
+function shouldAllowLocalPasswordLogin(portalHost: string): boolean {
+  const explicitFlag = normalizeText(process.env.ALLOW_LOCAL_PASSWORD_LOGIN);
+
+  if (explicitFlag === "true") return true;
+  if (explicitFlag === "false") return false;
+
+  return (
+    portalHost === "localhost" ||
+    portalHost === "127.0.0.1" ||
+    portalHost === "staging-app.axtrace.ai" ||
+    portalHost === "app.axtrace.ai" ||
+    portalHost.startsWith("staging-")
+  );
 }
 
 const allowedTenants: readonly string[] = (
@@ -155,6 +185,7 @@ async function callGatewayBootstrap(args: {
   provider: string;
   email: string;
   tenantId: string;
+  password?: string;
 }): Promise<
   | { ok: true; data: GatewayBootstrapResponse }
   | { ok: false; status: number; reason: string; detail?: unknown }
@@ -174,6 +205,7 @@ async function callGatewayBootstrap(args: {
     body: JSON.stringify({
       provider: args.provider,
       email: args.email,
+      password: args.password || "",
       tenantId: args.tenantId,
       portalHost: args.portalHost,
     }),
@@ -202,15 +234,44 @@ async function callGatewayBootstrap(args: {
   };
 }
 
+function buildSessionResponse(sessionPayload: SessionPayload, portalHost: string) {
+  const res = NextResponse.json({
+    ok: true,
+    portalHost,
+    tenantId: sessionPayload.tenantId,
+    user: {
+      userId: sessionPayload.userId,
+      email: sessionPayload.email,
+      tenantId: sessionPayload.tenantId,
+      role: sessionPayload.role.toUpperCase(),
+      status: sessionPayload.status,
+    },
+  });
+
+  res.cookies.set({
+    name: SESSION_COOKIE_NAME,
+    value: JSON.stringify(sessionPayload),
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 8,
+  });
+
+  return res;
+}
+
 export async function POST(req: Request) {
   const body = (await req.json()) as LoginRequestBody;
 
   const provider = normalizeText(body?.provider);
   const email = normalizeText(body?.email);
+  const password = String(body?.password || "");
   const requestedTenantId = normalizeText(body?.tenantId);
 
   const portalHost = resolveEffectiveHost(req);
-  const allowSimulatedLogin = shouldAllowSimulatedLogin(req);
+  const allowSimulatedMicrosoftLogin = shouldAllowSimulatedMicrosoftLogin(req);
+  const allowLocalPasswordLogin = shouldAllowLocalPasswordLogin(portalHost);
   const gatewayBase = resolveGatewayBase(portalHost);
   const bootstrapPath = resolveGatewayBootstrapPath();
 
@@ -219,7 +280,8 @@ export async function POST(req: Request) {
     provider,
     email,
     requestedTenantId,
-    allowSimulatedLogin,
+    allowSimulatedMicrosoftLogin,
+    allowLocalPasswordLogin,
     gatewayBase,
     bootstrapPath,
     isLocalRequest: isTrueLocalRequest(req),
@@ -239,29 +301,9 @@ export async function POST(req: Request) {
     );
   }
 
-  if (provider !== "microsoft") {
-    return NextResponse.json(
-      { ok: false, reason: "Unsupported provider" },
-      { status: 400 }
-    );
-  }
-
-  if (!allowSimulatedLogin) {
-    return NextResponse.json(
-      {
-        ok: false,
-        reason: "Simulated microsoft login is disabled for this host",
-      },
-      { status: 403 }
-    );
-  }
-
   if (!requestedTenantId) {
     return NextResponse.json(
-      {
-        ok: false,
-        reason: "Missing tenantId",
-      },
+      { ok: false, reason: "Missing tenantId" },
       { status: 400 }
     );
   }
@@ -277,17 +319,56 @@ export async function POST(req: Request) {
     );
   }
 
+  if (provider === "microsoft") {
+    if (!allowSimulatedMicrosoftLogin) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "Simulated microsoft login is disabled for this host",
+        },
+        { status: 403 }
+      );
+    }
+  } else if (provider === "local") {
+    if (!allowLocalPasswordLogin) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "Local password login is disabled for this host",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (!password.trim()) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "Missing password",
+        },
+        { status: 400 }
+      );
+    }
+  } else {
+    return NextResponse.json(
+      { ok: false, reason: "Unsupported provider" },
+      { status: 400 }
+    );
+  }
+
   const upstream = await callGatewayBootstrap({
     gatewayBase,
     bootstrapPath,
     portalHost,
     provider,
     email,
+    password: provider === "local" ? password : undefined,
     tenantId: requestedTenantId,
   });
 
   if (!upstream.ok) {
     console.error("[auth/login] gateway bootstrap failed", {
+      provider,
       email,
       requestedTenantId,
       status: upstream.status,
@@ -317,7 +398,7 @@ export async function POST(req: Request) {
       email
   );
 
-  const provisionedTenantId = normalizeText(
+  const provisionedTenantId = normalizeOptionalText(
     userProfile.tenantId ||
       sessionUser.tenantId ||
       genericUser.tenantId ||
@@ -333,6 +414,7 @@ export async function POST(req: Request) {
   );
 
   console.log("[auth/login] authz-check", {
+    provider,
     email,
     requestedTenantId,
     provisionedEmail,
@@ -382,26 +464,5 @@ export async function POST(req: Request) {
     status: provisionedStatus,
   };
 
-  const res = NextResponse.json({
-    ok: true,
-    portalHost,
-    tenantId: provisionedTenantId,
-    user: {
-      userId: sessionPayload.userId,
-      tenantId: provisionedTenantId,
-      role: provisionedRole.toUpperCase(),
-    },
-  });
-
-  res.cookies.set({
-    name: SESSION_COOKIE_NAME,
-    value: JSON.stringify(sessionPayload),
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 8,
-  });
-
-  return res;
+  return buildSessionResponse(sessionPayload, portalHost);
 }
