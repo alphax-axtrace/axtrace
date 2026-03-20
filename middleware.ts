@@ -40,7 +40,32 @@
    - ✅ KEEP: demo / staging-demo do not stay on /login
      - public demo host still redirects /login back to home
      - preserves anonymous demo entry behavior
+
+   2026-03-20
+   - ✅ FIX: shared portal hosts now require login
+     - app.axtrace.ai and staging-app.axtrace.ai are authenticated entry portals
+     - prevents anonymous access from being treated as valid production app usage
+
+   2026-03-20
+   - ✅ FIX: resolve tenant from query param first, then session cookie, then default tenant
+     - supports shared portal URL pattern like ?tenant=infinix
+     - avoids relying only on host for shared portal tenant selection
+
+   2026-03-20
+   - ✅ FIX: safely parse ax_session cookie JSON
+     - supports URL-encoded cookie values
+     - ignores malformed cookie payloads without crashing middleware
+
+   2026-03-20
+   - ✅ FIX: normalize blank tenant values from session cookie
+     - tenantId: "" is treated as null
+     - prevents empty tenant from masquerading as a valid tenant context
+
+   2026-03-20
+   - ✅ FIX: session presence check now uses parsed session validity
+     - avoids Boolean(rawCookie) false positives
 ========================================================= */
+
 import { NextRequest, NextResponse } from "next/server";
 
 type AxEnv = "prod" | "staging";
@@ -59,9 +84,23 @@ type TenantContext = {
   env: AxEnv;
 };
 
+type AxSession = {
+  userId?: string;
+  email?: string;
+  tenantId?: string | null;
+  role?: string;
+  status?: string;
+};
+
 /* =========================================================
    Helpers
 ========================================================= */
+
+function normalizeText(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const v = value.trim().toLowerCase();
+  return v.length > 0 ? v : null;
+}
 
 function normalizeHostValue(host: string): string {
   return (host || "").toLowerCase().trim().split(":")[0];
@@ -115,13 +154,13 @@ function tenantFromHost(hostname: string): string | null {
 
   if (hostname.startsWith("staging-") && hostname.endsWith(".axtrace.ai")) {
     const firstLabel = hostname.split(".")[0] || "";
-    const slug = firstLabel.replace("staging-", "").trim();
+    const slug = firstLabel.replace("staging-", "").trim().toLowerCase();
     return slug || null;
   }
 
   if (hostname.endsWith(".axtrace.ai")) {
     const firstLabel = hostname.split(".")[0] || "";
-    return firstLabel.trim() || null;
+    return firstLabel.trim().toLowerCase() || null;
   }
 
   return null;
@@ -144,6 +183,46 @@ function isPublicPath(pathname: string): boolean {
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon.ico")
   );
+}
+
+function parseAxSessionCookie(raw: string | undefined): AxSession | null {
+  if (!raw) return null;
+
+  const candidates = [raw];
+
+  try {
+    const decoded = decodeURIComponent(raw);
+    if (decoded !== raw) {
+      candidates.push(decoded);
+    }
+  } catch {
+    // ignore decode failure
+  }
+
+  for (const value of candidates) {
+    try {
+      const parsed = JSON.parse(value) as AxSession;
+      if (!parsed || typeof parsed !== "object") continue;
+
+      return {
+        userId:
+          typeof parsed.userId === "string" ? parsed.userId.trim() : undefined,
+        email:
+          typeof parsed.email === "string" ? parsed.email.trim() : undefined,
+        tenantId:
+          typeof parsed.tenantId === "string"
+            ? parsed.tenantId.trim().toLowerCase()
+            : parsed.tenantId ?? null,
+        role: typeof parsed.role === "string" ? parsed.role.trim() : undefined,
+        status:
+          typeof parsed.status === "string" ? parsed.status.trim() : undefined,
+      };
+    } catch {
+      // try next candidate
+    }
+  }
+
+  return null;
 }
 
 /* =========================================================
@@ -225,15 +304,15 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
     };
   }
 
-  // shared portals
+  // shared authenticated portals
   if (host === "app.axtrace.ai") {
     return {
       host,
       env: "prod",
       tenantId: null,
       sharedPortal: true,
-      requireLogin: false,
-      authProvider: "none",
+      requireLogin: true,
+      authProvider: "microsoft",
     };
   }
 
@@ -243,8 +322,8 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
       env: "staging",
       tenantId: null,
       sharedPortal: true,
-      requireLogin: false,
-      authProvider: "none",
+      requireLogin: true,
+      authProvider: "microsoft",
     };
   }
 
@@ -255,7 +334,7 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
       env: "prod",
       tenantId: null,
       sharedPortal: true,
-      requireLogin: false,
+      requireLogin: true,
       authProvider: "none",
     };
   }
@@ -288,19 +367,20 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
    Resolver
 ========================================================= */
 
-function resolveContext(req: NextRequest): TenantContext {
+function resolveContext(req: NextRequest, session: AxSession | null): TenantContext {
   const hostname = normalizeHost(req);
   const env: AxEnv = inferEnvFromHost(hostname);
 
   if (isEntryPortalHost(hostname)) {
-    const qp = (req.nextUrl.searchParams.get("tenant") || "")
-      .trim()
-      .toLowerCase();
+    const queryTenant = normalizeText(req.nextUrl.searchParams.get("tenant"));
+    const sessionTenant = normalizeText(session?.tenantId ?? null);
 
-    if (qp) return { tenant: qp, env };
-    if (DEFAULT_TENANT) return { tenant: DEFAULT_TENANT, env };
+    // For shared portal mode, explicit query tenant should win.
+    // This supports URLs like:
+    // /?tenant=infinix&mode=operational&app=scheduler
+    const resolvedTenant = queryTenant || sessionTenant || DEFAULT_TENANT || null;
 
-    return { tenant: null, env };
+    return { tenant: resolvedTenant, env };
   }
 
   const hostTenant = tenantFromHost(hostname);
@@ -356,10 +436,15 @@ export function middleware(req: NextRequest): NextResponse {
     return NextResponse.next();
   }
 
-  const ctx = resolveContext(req);
+  const rawSession = req.cookies.get("ax_session")?.value;
+  const session = parseAxSessionCookie(rawSession);
+  const hasSession =
+    Boolean(session?.email || session?.userId) &&
+    normalizeText(session?.status ?? "active") !== "disabled";
+
+  const ctx = resolveContext(req, session);
   const hostPolicy = resolveLightweightHostPolicy(hostname);
   const pathname = req.nextUrl.pathname;
-  const session = req.cookies.get("ax_session")?.value;
 
   console.log("[middleware/light]", {
     host: hostname,
@@ -367,7 +452,8 @@ export function middleware(req: NextRequest): NextResponse {
     tenant: ctx.tenant,
     requireLogin: hostPolicy.requireLogin,
     sharedPortal: hostPolicy.sharedPortal,
-    hasSession: Boolean(session),
+    hasSession,
+    sessionTenantId: normalizeText(session?.tenantId ?? null),
   });
 
   // lightweight tenant guard
@@ -410,8 +496,8 @@ export function middleware(req: NextRequest): NextResponse {
     return applyAxHeaders(req, ctx, hostname);
   }
 
-  // private tenant host requires session
-  if (hostPolicy.requireLogin && !session) {
+  // private or shared authenticated host requires session
+  if (hostPolicy.requireLogin && !hasSession) {
     const loginUrl = withDevHost(req, new URL("/login", req.url));
     loginUrl.searchParams.set("next", pathname + req.nextUrl.search);
     return NextResponse.redirect(loginUrl);
