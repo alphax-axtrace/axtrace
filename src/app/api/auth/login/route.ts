@@ -5,6 +5,35 @@
    ----------------------------------------------------------------------
 
    2026-03-20
+   CHANGE: allow local password login on all private hosts by default
+
+   Problem
+   -------
+   Microsoft Entra is not enabled yet, but local password login was only
+   allowed on shared portal and staging hosts by default.
+
+   This caused:
+   - prod tenant hosts to reject local password login
+   - inconsistent login behavior across hosts
+   - mismatch with the current rollout goal of local-password-first auth
+
+   Solution
+   --------
+   - keep env flag override support:
+       ALLOW_LOCAL_PASSWORD_LOGIN=true  -> always allow
+       ALLOW_LOCAL_PASSWORD_LOGIN=false -> always deny
+   - otherwise default local password login to allowed on all hosts
+
+   Result
+   ------
+   - app.axtrace.ai -> local login allowed
+   - alphaxtec.axtrace.ai -> local login allowed
+   - staging-app.axtrace.ai -> local login allowed
+   - staging-alphaxtec.axtrace.ai -> local login allowed
+
+   ----------------------------------------------------------------------
+
+   2026-03-20
    FIX: allow shared portal local login without requested tenantId
 
    Problem
@@ -180,19 +209,13 @@ function shouldAllowSimulatedMicrosoftLogin(req: Request): boolean {
   return process.env.NODE_ENV !== "production" && isTrueLocalRequest(req);
 }
 
-function shouldAllowLocalPasswordLogin(portalHost: string): boolean {
+function shouldAllowLocalPasswordLogin(): boolean {
   const explicitFlag = normalizeText(process.env.ALLOW_LOCAL_PASSWORD_LOGIN);
 
   if (explicitFlag === "true") return true;
   if (explicitFlag === "false") return false;
 
-  return (
-    portalHost === "localhost" ||
-    portalHost === "127.0.0.1" ||
-    portalHost === "staging-app.axtrace.ai" ||
-    portalHost === "app.axtrace.ai" ||
-    portalHost.startsWith("staging-")
-  );
+  return true;
 }
 
 const allowedTenants: readonly string[] = (
@@ -360,7 +383,7 @@ export async function POST(req: Request) {
 
   const portalHost = resolveEffectiveHost(req);
   const allowSimulatedMicrosoftLogin = shouldAllowSimulatedMicrosoftLogin(req);
-  const allowLocalPasswordLogin = shouldAllowLocalPasswordLogin(portalHost);
+  const allowLocalPasswordLogin = shouldAllowLocalPasswordLogin();
   const gatewayBase = resolveGatewayBase(portalHost);
   const bootstrapPath = resolveGatewayBootstrapPath();
 
@@ -447,8 +470,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // Optional hardening:
-    // if caller explicitly supplied a real tenant, validate it early.
     if (requestedTenantId && !isAllowedTenant(requestedTenantId)) {
       return NextResponse.json(
         {
@@ -556,7 +577,6 @@ export async function POST(req: Request) {
     );
   }
 
-  // Only enforce mismatch if caller explicitly supplied a real tenant.
   if (requestedTenantId && requestedTenantId !== provisionedTenantId) {
     return NextResponse.json(
       {
