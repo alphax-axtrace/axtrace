@@ -4,27 +4,30 @@
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-05
-   - ✅ Introduced DayOfWeek type (0..6)
-   - ✅ Removed duplicate weekday unions
-   - ✅ Strict types for scheduler engine
-   - ✅ Compatible with demoData.ts dataset
-   - ✅ No `any`
+   - Introduced DayOfWeek type (0..6)
+   - Removed duplicate weekday unions
+   - Strict types for scheduler engine
+   - Compatible with demoData.ts dataset
+   - No `any`
 
    2026-03-10
-   - ✅ UPDATE: preserve demo enum types while supporting real AxTrace scheduler values
-   - ✅ ADD: DemoOutletId / DemoZone / DemoShift / DemoSkill explicit demo types
-   - ✅ UPDATE: OutletId / Zone / Skill / shift-compatible fields now accept demo values and real string values
-   - ✅ UPDATE: WorkerType supports both demo uppercase and real lowercase values
-   - ✅ UPDATE: DayOfWeek supports numeric demo value and real string value
-   - ✅ KEEP: existing SchedulerState / JobSlot structure for MVP-safe additive migration
+   - UPDATE: preserve demo enum types while supporting real AxTrace scheduler values
+   - ADD: DemoOutletId / DemoZone / DemoShift / DemoSkill explicit demo types
+   - UPDATE: OutletId / Zone / Skill / shift-compatible fields now accept demo values and real string values
+   - UPDATE: WorkerType supports both demo uppercase and real lowercase values
+   - KEEP: existing SchedulerState / JobSlot structure for MVP-safe additive migration
+
+   2026-03-14
+   - FIX: DayOfWeek reverted to strict numeric union (0..6)
+   - FIX: prevents TypeScript comparison errors such as `dow >= 5`
+   - NOTE: if real backend weekday strings are needed later, map them before entering scheduler domain types
    ====================================================================== */
 
 /* =========================================================
    CORE ENUM TYPES
 ========================================================= */
 
-export type DemoDayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-export type DayOfWeek = DemoDayOfWeek | string;
+export type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type DemoWorkerType = "FULL_TIME" | "PART_TIME";
 export type WorkerType =
@@ -58,7 +61,7 @@ export type ShiftValue = DemoShift | string;
 ========================================================= */
 
 export type AvailabilityWindow = {
-  dow: DayOfWeek; // demo: 0=Mon ... 6=Sun, real: may also be string
+  dow: DayOfWeek; // 0=Mon ... 6=Sun
   start: string; // "HH:MM"
   end: string;   // "HH:MM"
 };
@@ -76,18 +79,12 @@ export type Worker = {
   home_postal: string;
   home_zone: Zone;
 
-  /* ---------- FULL TIME ---------- */
-
   monthly_salary?: number;
   primary_outlet_id?: OutletId;
   floating?: boolean;
 
-  /* ---------- PART TIME ---------- */
-
   hourly_rate?: number;
   visa_type?: "StudentPass" | "LTVP" | "WorkPermit" | "None" | string;
-
-  /* ---------- COMMON ---------- */
 
   max_weekly_hours: number;
 
@@ -99,8 +96,6 @@ export type Worker = {
   halal_only?: boolean;
 
   discipline_score: number;
-
-  /* Natural language constraints for future AI reasoning */
 
   constraints_nlp: string[];
 
@@ -171,7 +166,7 @@ export type SchedulerPolicy = {
 export type DemoWeek = {
   label: string;
 
-  week_start: string; // YYYY-MM-DD (Mon)
+  week_start: string;
   week_end: string;
 };
 
@@ -187,7 +182,7 @@ export type JobSlot = {
 
   dow: DayOfWeek;
 
-  date: string; // YYYY-MM-DD
+  date: string;
 
   shift: ShiftValue;
 
@@ -243,7 +238,7 @@ export type SchedulerInsights = {
 
   rules_label: string;
 
-  confidence: number; // 0..1
+  confidence: number;
 
   gaps: Gap[];
 
@@ -288,8 +283,6 @@ export type SchedulerState = {
   slots: JobSlot[];
 
   insights: SchedulerInsights | null;
-
-  /* Computed */
 
   assignedHoursByWorker: Record<string, number>;
 };

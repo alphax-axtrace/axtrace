@@ -25,6 +25,17 @@
    - ✅ Sidebar now resolves tenant from URL / dev_host / host
    - ✅ Filters APPS by allowed app list from tenantApps config
    - ✅ Keeps existing UX/layout/logout/settings behavior unchanged
+
+   2026-03-17
+   - ✅ FIX: hide Logout button for demo portal only
+   - ✅ KEEP: shared portal may still show Logout
+   - ✅ Demo detection supports localhost + host + dev_host + tenant=demo
+   - ✅ Local default http://localhost:3000/ is treated as demo
+   - ✅ FIX: localhost with explicit real tenant/dev_host simulation is NOT treated as demo
+   - ✅ FIX: localhost + staging/app tenant simulation now shows Logout correctly
+   - ✅ FIX: hosted staging/shared/tenant domains logout on same hosted origin
+   - ✅ FIX: localhost logout stays on localhost and preserves dev_host simulation
+   - ✅ Backward compatible: logout flow itself unchanged
    ====================================================================== */
 
 import Image from "next/image";
@@ -39,6 +50,7 @@ import {
   BriefcaseConveyorBelt,
   CalendarClock,
   LogOut,
+  BadgeDollarSignIcon
 } from "lucide-react";
 
 import { APPS, type AppKey } from "./apps";
@@ -52,8 +64,6 @@ type Props = {
   selectedKey: AppKey;
   onSelect: (nextKey: AppKey) => void;
   collapsed?: boolean;
-
-  /** optional label like "infinix • stg" (kept for backward compatibility) */
   tenantLabel?: string;
 };
 
@@ -75,9 +85,20 @@ function iconFor(key: AppKey) {
       return Sparkles;
     case "scheduler":
       return CalendarClock;
+    case "claims":
+      return BadgeDollarSignIcon;
     default:
       return Bot;
   }
+}
+
+function isLocalhostHost(host: string): boolean {
+  const normalized = (host || "").trim().toLowerCase();
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "0.0.0.0"
+  );
 }
 
 function buildLogoutHref(): string {
@@ -86,16 +107,36 @@ function buildLogoutHref(): string {
   }
 
   const currentUrl = new URL(window.location.href);
-  const logoutUrl = new URL("/api/auth/logout", window.location.origin);
 
-  logoutUrl.searchParams.set(
-    "next",
-    `${currentUrl.pathname}${currentUrl.search}`
-  );
+  // Always call logout API on the CURRENT browser origin.
+  // Hosted domains stay hosted; localhost stays localhost.
+  const logoutUrl = new URL("/api/auth/logout", currentUrl.origin);
 
-  const devHost = (currentUrl.searchParams.get("dev_host") || "").trim();
+  const currentParams = new URLSearchParams(currentUrl.search);
+  const devHost = (currentParams.get("dev_host") || "").trim();
+  const tenant = (currentParams.get("tenant") || "").trim();
+
+  if (devHost) {
+    currentParams.set("dev_host", devHost);
+  }
+
+  if (tenant) {
+    currentParams.set("tenant", tenant);
+  }
+
+  const next =
+    currentParams.toString().length > 0
+      ? `${currentUrl.pathname}?${currentParams.toString()}`
+      : currentUrl.pathname || "/";
+
+  logoutUrl.searchParams.set("next", next);
+
   if (devHost) {
     logoutUrl.searchParams.set("dev_host", devHost);
+  }
+
+  if (tenant) {
+    logoutUrl.searchParams.set("tenant", tenant);
   }
 
   return `${logoutUrl.pathname}${logoutUrl.search}`;
@@ -140,6 +181,10 @@ function getTenantFromBrowser(): string {
 
   const host = currentUrl.hostname.toLowerCase();
 
+  if (isLocalhostHost(host)) {
+    return "demo";
+  }
+
   if (host === "staging-demo.axtrace.ai" || host === "demo.axtrace.ai") {
     return "demo";
   }
@@ -161,6 +206,40 @@ function getTenantFromBrowser(): string {
   return "";
 }
 
+function isDemoPortalFromBrowser(): boolean {
+  if (typeof window === "undefined") return false;
+
+  const currentUrl = new URL(window.location.href);
+
+  const qpTenant = (currentUrl.searchParams.get("tenant") || "")
+    .trim()
+    .toLowerCase();
+
+  const devHost = (currentUrl.searchParams.get("dev_host") || "")
+    .trim()
+    .toLowerCase();
+
+  const host = currentUrl.hostname.toLowerCase();
+
+  if (host.includes("demo.axtrace.ai")) return true;
+  if (devHost.includes("demo.axtrace.ai")) return true;
+  if (qpTenant === "demo") return true;
+
+  if (isLocalhostHost(host)) {
+    const hasExplicitRealTenant = qpTenant !== "" && qpTenant !== "demo";
+    const hasExplicitRealDevHost =
+      devHost !== "" && !devHost.includes("demo.axtrace.ai");
+
+    if (hasExplicitRealTenant || hasExplicitRealDevHost) {
+      return false;
+    }
+
+    return true;
+  }
+
+  return false;
+}
+
 export default function Sidebar({
   selectedKey,
   onSelect,
@@ -168,23 +247,20 @@ export default function Sidebar({
   tenantLabel,
 }: Props) {
   const isCollapsed = Boolean(collapsed);
-
   const settingsVariant: SettingsButtonVariant = isCollapsed ? "icon" : "pill";
 
-  // Prefer parent-provided label (backward compatible), otherwise compute from browser URL.
   const effectiveTenantLabel = useMemo(() => {
     const passed = (tenantLabel || "").trim();
     if (passed) return passed;
-
     return getTenantBadgeLabelFromBrowser();
   }, [tenantLabel]);
 
   const tenant = useMemo(() => getTenantFromBrowser(), []);
+  const showLogout = useMemo(() => !isDemoPortalFromBrowser(), []);
 
   const apps = useMemo(() => {
     const allowedApps = getAllowedAppsForTenant(tenant);
 
-    // No tenant restriction configured => keep existing behavior for fallback safety.
     if (!tenant || allowedApps.length === 0) {
       return APPS;
     }
@@ -194,7 +270,6 @@ export default function Sidebar({
 
   return (
     <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">
-      {/* ===== Top brand ===== */}
       <div
         className={cx("shrink-0 border-b", isCollapsed ? "px-2 py-3" : "px-4 py-3")}
         style={{ borderColor: "var(--ax-border-active)" }}
@@ -226,7 +301,6 @@ export default function Sidebar({
         </div>
       </div>
 
-      {/* ===== Optional GPT-like actions (icon rail only) ===== */}
       {isCollapsed ? (
         <div className="shrink-0 px-2 pt-2 space-y-1">
           <button
@@ -251,7 +325,6 @@ export default function Sidebar({
         </div>
       ) : null}
 
-      {/* ===== Apps list ===== */}
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className={cx("py-2", isCollapsed ? "px-2" : "px-3")}>
           {apps.map((app) => {
@@ -311,7 +384,6 @@ export default function Sidebar({
         </div>
       </div>
 
-      {/* ===== Bottom pinned settings ===== */}
       <div
         className={cx("shrink-0 border-t", isCollapsed ? "p-2" : "p-3")}
         style={{ borderColor: "var(--ax-border-active)" }}
@@ -323,7 +395,7 @@ export default function Sidebar({
             tenantLabel={effectiveTenantLabel}
           />
 
-          {!isCollapsed && (
+          {!isCollapsed && showLogout && (
             <button
               type="button"
               onClick={doLogout}

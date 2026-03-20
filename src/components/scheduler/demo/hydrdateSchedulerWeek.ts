@@ -15,17 +15,27 @@
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-10
-   - ✅ ADD: file header and explicit CHANGELOG
-   - ✅ KEEP: existing hydrateSchedulerWeek() demo behavior
-   - ✅ ADD: hydrateSchedulerWeekFromMasterData() for real tenant workspace preparation
-   - ✅ ADD: real master data → SchedulerState mapping helpers
-   - ✅ KEEP: additive MVP-safe structure, no demo behavior removed
+   - ADD: file header and explicit CHANGELOG
+   - KEEP: existing hydrateSchedulerWeek() demo behavior
+   - ADD: hydrateSchedulerWeekFromMasterData() for real tenant workspace preparation
+   - ADD: real master data → SchedulerState mapping helpers
+   - KEEP: additive MVP-safe structure, no demo behavior removed
 
    2026-03-12
-   - ✅ FIX: preserve worker phone from master data into scheduler state workers
-   - ✅ FIX: preserve worker_type on scheduler state workers for workspace filters
-   - ✅ FIX: preserve preferred_locations on scheduler state workers for outlet/location matching
-   - ✅ KEEP: existing demo hydration behavior unchanged
+   - FIX: preserve worker phone from master data into scheduler state workers
+   - FIX: preserve worker_type on scheduler state workers for workspace filters
+   - FIX: preserve preferred_locations on scheduler state workers for outlet/location matching
+   - KEEP: existing demo hydration behavior unchanged
+
+   2026-03-14
+   - FIX: align with strict numeric DayOfWeek type (0..6)
+   - FIX: removed invalid string return "unknown" from day-of-week helper
+   - FIX: invalid date now safely defaults to 0 (Monday) to avoid build failure
+   - KEEP: all exported functions and hydration flow unchanged
+
+   2026-03-19
+   - ADD: demo hydration now supports dynamic scheduleDate week generation
+   - KEEP: real tenant hydration behavior unchanged
    ====================================================================== */
 
 import type {
@@ -37,7 +47,13 @@ import type {
   Outlet,
   Worker,
 } from "../types";
-import { outlets, workers, policy, DEMO_WEEK } from "./schedulerDemoData";
+import {
+  outlets,
+  workers,
+  policy,
+  DEMO_WEEK,
+  getDemoWeekFromAnchor,
+} from "./schedulerDemoData";
 
 export type SchedulerMasterRestaurant = {
   restaurant_id: string;
@@ -81,10 +97,11 @@ export type SchedulerMasterPayload = {
 
 function toMondayIndexedDayOfWeek(dateText: string): DayOfWeek {
   const d = new Date(`${dateText}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return "unknown";
 
-  const jsDay = d.getDay(); // 0=Sun, 1=Mon, ... 6=Sat
-  const mondayIndexed = (jsDay + 6) % 7; // 0=Mon ... 6=Sun
+  if (Number.isNaN(d.getTime())) return 0;
+
+  const jsDay = d.getDay();
+  const mondayIndexed = (jsDay + 6) % 7;
   return mondayIndexed as DayOfWeek;
 }
 
@@ -132,19 +149,25 @@ function mapWorkersToSchedulerWorkers(
   return masterWorkers.map((item) => ({
     id: item.worker_id,
     type: toWorkerType(item.worker_type),
+
     worker_type: toWorkerType(item.worker_type),
+
     name: item.name,
     phone: item.phone,
     preferred_locations: Array.isArray(item.preferred_locations)
       ? item.preferred_locations
       : [],
+
     home_postal: "",
     home_zone:
-      Array.isArray(item.preferred_locations) && item.preferred_locations.length > 0
+      Array.isArray(item.preferred_locations) &&
+      item.preferred_locations.length > 0
         ? item.preferred_locations[0]
         : "",
+
     max_weekly_hours:
       item.worker_type.trim().toLowerCase() === "part_time" ? 44 : 72,
+
     skills: (Array.isArray(item.skills) ? item.skills : []) as Skill[],
     trained_outlets: [],
     banned_outlets: [],
@@ -158,12 +181,17 @@ function mapWorkersToSchedulerWorkers(
     visa_type: "None",
     ft_off_days: [],
     monthly_salary: undefined,
-  }));
+  })) as Worker[];
 }
 
-export function hydrateSchedulerWeek(): SchedulerState {
+export function hydrateSchedulerWeek(scheduleDate?: string): SchedulerState {
+  const resolvedWeek =
+    typeof scheduleDate === "string" && scheduleDate.trim()
+      ? getDemoWeekFromAnchor(scheduleDate.trim())
+      : DEMO_WEEK;
+
   return {
-    week: DEMO_WEEK,
+    week: resolvedWeek,
     outlets,
     workers,
     policy,
@@ -177,7 +205,9 @@ export function hydrateSchedulerWeekFromMasterData(
   master: SchedulerMasterPayload,
   scheduleDate: string
 ): SchedulerState {
-  const safeRestaurants = Array.isArray(master.restaurants) ? master.restaurants : [];
+  const safeRestaurants = Array.isArray(master.restaurants)
+    ? master.restaurants
+    : [];
   const safeWorkers = Array.isArray(master.workers) ? master.workers : [];
 
   return {

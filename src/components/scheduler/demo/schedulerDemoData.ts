@@ -1,12 +1,22 @@
 /* ======================================================================
    src/components/agents/scheduler/demo/schedulerDemoData.ts
    --------------------------------------------------------------
-   CHANGELOG (2026-03-05 +08:00)
+   CHANGELOG
 
+   2026-03-05
    - strict typing (OutletId, Skill, DayOfWeek)
    - compatible with scheduler types.ts
    - deterministic demo dataset
    - ready for AxTrace Scheduler Agent MVP
+
+   2026-03-14
+   - FIX: TypeScript widening issue where `dow` became `string | number`
+   - Explicit numeric casting inside flatMap to satisfy strict TS
+   - Prevent Amplify build failure in Next.js production build
+
+   2026-03-19
+   - ADD: dynamic demo week helpers for current week and next week
+   - KEEP: existing outlets / workers / contract requirements unchanged
    ====================================================================== */
 
 import type {
@@ -21,14 +31,63 @@ import type {
 } from "../types";
 
 /* =========================================================
+   DEMO WEEK HELPERS
+========================================================= */
+
+function parseIsoDate(value: string): Date {
+  return new Date(`${value}T00:00:00Z`);
+}
+
+function formatIsoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function addDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
+}
+
+function getMonday(date: Date): Date {
+  const day = date.getUTCDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  return addDays(date, diffToMonday);
+}
+
+function getIsoWeekLabel(date: Date): string {
+  const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const dayNr = (target.getUTCDay() + 6) % 7;
+  target.setUTCDate(target.getUTCDate() - dayNr + 3);
+
+  const firstThursday = new Date(Date.UTC(target.getUTCFullYear(), 0, 4));
+  const firstDayNr = (firstThursday.getUTCDay() + 6) % 7;
+  firstThursday.setUTCDate(firstThursday.getUTCDate() - firstDayNr + 3);
+
+  const weekNo =
+    1 + Math.round((target.getTime() - firstThursday.getTime()) / 604800000);
+
+  return `${target.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
+}
+
+export function getDemoWeekFromAnchor(anchorDate: string): DemoWeek {
+  const base = parseIsoDate(anchorDate);
+  const monday = getMonday(base);
+  const sunday = addDays(monday, 6);
+
+  return {
+    label: getIsoWeekLabel(monday),
+    week_start: formatIsoDate(monday),
+    week_end: formatIsoDate(sunday),
+  };
+}
+
+/* =========================================================
    DEMO WEEK
 ========================================================= */
 
-export const DEMO_WEEK: DemoWeek = {
-  label: "2026-W11",
-  week_start: "2026-03-09",
-  week_end: "2026-03-15",
-};
+export const DEMO_WEEK: DemoWeek = getDemoWeekFromAnchor("2026-03-19");
+export const DEMO_WEEK_THIS_WEEK: DemoWeek = getDemoWeekFromAnchor("2026-03-19");
+export const DEMO_WEEK_NEXT_WEEK: DemoWeek = getDemoWeekFromAnchor("2026-03-26");
 
 /* =========================================================
    OUTLETS
@@ -88,68 +147,80 @@ function req(
 }
 
 export const contract_requirements: ContractRequirement[] = [
-  ...DAYS.flatMap((dow) => [
-    req(
-      "OUTLET_A",
-      dow,
-      "MORNING",
-      "11:00",
-      "15:00",
-      dow >= 5 ? 5 : 4,
-      ["Crew", "Kitchen"]
-    ),
-    req(
-      "OUTLET_A",
-      dow,
-      "NIGHT",
-      "17:00",
-      "22:00",
-      dow >= 5 ? 6 : 5,
-      ["Crew", "Cashier"]
-    ),
-  ]),
+  ...DAYS.flatMap((dowRaw) => {
+    const dow = Number(dowRaw) as DayOfWeek;
 
-  ...DAYS.flatMap((dow) => [
-    req(
-      "OUTLET_B",
-      dow,
-      "MORNING",
-      "11:00",
-      "15:00",
-      3,
-      ["Crew", "Kitchen"]
-    ),
-    req(
-      "OUTLET_B",
-      dow,
-      "NIGHT",
-      "17:00",
-      "22:00",
-      dow >= 5 ? 5 : 4,
-      ["Crew", "Supervisor"]
-    ),
-  ]),
+    return [
+      req(
+        "OUTLET_A",
+        dow,
+        "MORNING",
+        "11:00",
+        "15:00",
+        dow >= 5 ? 5 : 4,
+        ["Crew", "Kitchen"]
+      ),
+      req(
+        "OUTLET_A",
+        dow,
+        "NIGHT",
+        "17:00",
+        "22:00",
+        dow >= 5 ? 6 : 5,
+        ["Crew", "Cashier"]
+      ),
+    ];
+  }),
 
-  ...DAYS.flatMap((dow) => [
-    req(
-      "OUTLET_C",
-      dow,
-      "MORNING",
-      "11:30",
-      "15:30",
-      3,
-      ["Crew"]
-    ),
-    req(
-      "OUTLET_C",
-      dow,
-      "NIGHT",
-      "17:30",
-      "22:30",
-      dow >= 5 ? 4 : 3,
-      ["Crew", "Cashier"]
-    ),
-  ]),
+  ...DAYS.flatMap((dowRaw) => {
+    const dow = Number(dowRaw) as DayOfWeek;
+
+    return [
+      req(
+        "OUTLET_B",
+        dow,
+        "MORNING",
+        "11:00",
+        "15:00",
+        3,
+        ["Crew", "Kitchen"]
+      ),
+      req(
+        "OUTLET_B",
+        dow,
+        "NIGHT",
+        "17:00",
+        "22:00",
+        dow >= 5 ? 5 : 4,
+        ["Crew", "Supervisor"]
+      ),
+    ];
+  }),
+
+  ...DAYS.flatMap((dowRaw) => {
+    const dow = Number(dowRaw) as DayOfWeek;
+
+    return [
+      req(
+        "OUTLET_C",
+        dow,
+        "MORNING",
+        "11:30",
+        "15:30",
+        3,
+        ["Crew"]
+      ),
+      req(
+        "OUTLET_C",
+        dow,
+        "NIGHT",
+        "17:30",
+        "22:30",
+        dow >= 5 ? 4 : 3,
+        ["Crew", "Cashier"]
+      ),
+    ];
+  }),
 ];
 
 /* =========================================================

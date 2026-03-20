@@ -21,20 +21,104 @@
 
    2026-03-09
    - ✅ FIX: prevent hydration mismatch for tenant label
-   - During SSR, tenant may not be fully available yet
-   - Tenant display is now gated by client mount to avoid:
-       server: shared
-       client: infinix
+   - Tenant label previously depended on client-only resolution.
+   - Hydration-safe rendering is now used.
 
    2026-03-09
    - ✅ KEEP: demo host remains public and auto-redirects to home
    - ✅ KEEP: private tenant hosts still require Microsoft login
    - ✅ KEEP: successful login redirects to operational scheduler view
 
+   ----------------------------------------------------------------------
+
+   2026-03-17
+   REFACTOR: Extract login orchestration to auth service layer
+
+   Introduced:
+
+       src/lib/auth/startLogin.ts
+       src/lib/auth/completeLogin.ts
+
+   Responsibilities now split:
+
+       LoginPageClient.tsx
+           - UI rendering
+           - email input
+           - loading/error state
+           - host/tenant display
+           - calling startLogin()
+
+       startLogin.ts
+           - provider login orchestration
+           - POST /api/auth/login
+           - payload normalization
+
+       completeLogin.ts
+           - tenant resolution
+           - redirect target construction
+
+   Tenant Resolution Order
+   -----------------------
+       1) host tenant
+       2) query / next tenant
+       3) bootstrap/login tenant
+
+   ----------------------------------------------------------------------
+
+   2026-03-17
+   FIX: Remove synchronous setState in effect
+
+   React warning:
+
+       Calling setState synchronously within an effect can trigger
+       cascading renders.
+
+   Previous approach used:
+
+       setMounted(true)
+
+   This has been removed and replaced with:
+
+       suppressHydrationWarning
+
+   to prevent hydration mismatch without triggering an extra render.
+
+   ----------------------------------------------------------------------
+
+   2026-03-17
+   FIX: Prefer derived host policy over page props for env and auth provider
+
+   Problem
+   -------
+   page.tsx may pass a stale or generic auth context during local simulation,
+   causing staging hosts such as:
+
+       staging-app.axtrace.ai
+
+   to render incorrectly as:
+
+       env: prod
+       authProvider: none
+
+   Solution
+   --------
+   Resolve env / authProvider / sharedPortal primarily from the derived host,
+   while only preserving server-provided tenant binding via hostTenantId.
+
+   Result
+   ------
+   staging-app.axtrace.ai now correctly resolves to:
+
+       env: staging
+       authProvider: microsoft
+       sharedPortal: true
+
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { startLogin } from "@/lib/auth/startLogin";
+import { completeLogin } from "@/lib/auth/completeLogin";
 
 type HostPolicy = {
   host: string;
@@ -43,6 +127,14 @@ type HostPolicy = {
   sharedPortal: boolean;
   requireLogin: boolean;
   authProvider: "none" | "microsoft" | "cognito";
+};
+
+type LoginPageClientProps = {
+  host: string;
+  env: "staging" | "prod";
+  authProvider: "none" | "microsoft" | "cognito";
+  hostTenantId: string | null;
+  sharedPortal: boolean;
 };
 
 function normalizeHost(hostname: string): string {
@@ -155,16 +247,18 @@ function deriveTenantFromNext(next: string): string {
   }
 }
 
-export default function LoginPageClient() {
+export default function LoginPageClient({
+  host: initialHost,
+  hostTenantId: initialHostTenantId,
+}: LoginPageClientProps) {
   const searchParams = useSearchParams();
 
-  const [host, setHost] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [mounted, setMounted] = useState(false);
 
   const next = searchParams.get("next") || "/";
+
   const tenantFromQuery = (searchParams.get("tenant") || "")
     .trim()
     .toLowerCase();
@@ -176,89 +270,65 @@ export default function LoginPageClient() {
 
   const effectiveTenant = tenantFromQuery || tenantFromNext || "";
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
+  const derivedHost = useMemo(() => {
     const qpDevHost = (searchParams.get("dev_host") || "").trim();
-    setHost(qpDevHost || window.location.host);
-  }, [searchParams]);
 
-  const policy = useMemo(() => resolveClientHostPolicy(host), [host]);
+    if (qpDevHost) return qpDevHost;
+    if (initialHost) return initialHost;
+    if (typeof window !== "undefined") return window.location.host;
+
+    return "";
+  }, [searchParams, initialHost]);
+
+  const policy = useMemo(() => {
+    const resolved = resolveClientHostPolicy(derivedHost);
+
+    return {
+      ...resolved,
+      host: derivedHost || resolved.host,
+      tenantId: initialHostTenantId || resolved.tenantId,
+    };
+  }, [derivedHost, initialHostTenantId]);
 
   useEffect(() => {
-    if (!host) return;
+    if (!derivedHost) return;
 
-    // Only pure public demo hosts should auto-redirect away from login.
-    // Shared portal hosts must stay on login page.
     if (policy.sharedPortal) return;
     if (policy.requireLogin) return;
     if (policy.authProvider !== "none") return;
 
     const target = buildHomeHref(searchParams, policy);
     window.location.replace(target);
-  }, [host, policy, searchParams]);
+  }, [derivedHost, policy, searchParams]);
 
   async function onDemoMicrosoftLogin() {
     setError("");
-
-    const normalizedEmail = email.trim().toLowerCase();
-
-    if (!normalizedEmail) {
-      setError("Please enter your email.");
-      return;
-    }
-
-    const effectiveTenantId = effectiveTenant || policy.tenantId || "";
-
-    if (!effectiveTenantId) {
-      setError("Missing tenant context.");
-      return;
-    }
-
     setLoading(true);
 
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          provider: "microsoft",
-          email: normalizedEmail,
-          tenantId: effectiveTenantId,
-        }),
-        credentials: "include",
+      const tentativeTenantId = effectiveTenant || policy.tenantId || "";
+
+      const loginResult = await startLogin({
+        provider: policy.authProvider,
+        email,
+        tenantId: tentativeTenantId || null,
       });
 
-      const json = (await res.json()) as {
-        ok?: boolean;
-        reason?: string;
-      };
-
-      if (!res.ok || !json.ok) {
-        setError(json.reason || "Login failed");
+      if (!loginResult.ok) {
+        setError(loginResult.reason || "Login failed");
         setLoading(false);
         return;
       }
 
-      const qpDevHost = (searchParams.get("dev_host") || "").trim();
-      const target = new URL(next || "/", window.location.origin);
+      const target = completeLogin({
+        next,
+        devHost: (searchParams.get("dev_host") || "").trim(),
+        hostTenantId: policy.tenantId || null,
+        queryTenantId: effectiveTenant || null,
+        bootstrapTenantId: loginResult.tenantId || null,
+      });
 
-      if (qpDevHost) {
-        target.searchParams.set("dev_host", qpDevHost);
-      }
-
-      if (effectiveTenantId) {
-        target.searchParams.set("tenant", effectiveTenantId);
-      }
-
-      target.searchParams.set("mode", "operational");
-      target.searchParams.set("app", "scheduler");
-
-      window.location.href = target.toString();
+      window.location.href = target;
     } catch {
       setError("Unable to sign in");
       setLoading(false);
@@ -279,13 +349,18 @@ export default function LoginPageClient() {
           <div>
             <span className="font-medium">Host:</span> {policy.host || "..."}
           </div>
+
           <div>
             <span className="font-medium">Environment:</span> {policy.env}
           </div>
+
           <div>
             <span className="font-medium">Tenant:</span>{" "}
-            {mounted ? (effectiveTenant || policy.tenantId || "shared") : "..."}
+            <span suppressHydrationWarning>
+              {effectiveTenant || policy.tenantId || "shared"}
+            </span>
           </div>
+
           <div>
             <span className="font-medium">Auth Provider:</span>{" "}
             {policy.authProvider}

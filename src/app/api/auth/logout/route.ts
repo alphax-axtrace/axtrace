@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 /* ======================================================================
    src/app/api/auth/logout/route.ts
@@ -12,55 +12,89 @@ import { NextResponse } from "next/server";
    - ✅ KEEP: preserve dev_host for local simulation
    - ✅ KEEP: clear ax_session cookie before redirect
 
-   Result
-   ------
-   Example:
-
-     /?dev_host=staging-app.axtrace.ai&tenant=infinix&app=scheduler
-
-   after logout redirects to:
-
-     /login?dev_host=staging-app.axtrace.ai&tenant=infinix&next=...
-
-   so the login page can render the correct tenant context.
-
+   2026-03-17
+   - ✅ FIX: hosted shared portal and tenant subdomain logout return to same current domain login page
+   - ✅ FIX: localhost logout now stays on localhost login page for dev_host simulation
+   - ✅ KEEP: dev_host + tenant + next remain preserved
+   - ✅ FIX: localhost no longer auto-jumps to hosted dev_host on logout
    ====================================================================== */
 
 const SESSION_COOKIE_NAME = "ax_session";
 
-function buildRedirectUrl(req: Request): URL {
+function isLocalhost(hostname: string): boolean {
+  const normalized = (hostname || "").trim().toLowerCase();
+
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "0.0.0.0" ||
+    normalized.startsWith("localhost:") ||
+    normalized.startsWith("127.0.0.1:") ||
+    normalized.startsWith("0.0.0.0:")
+  );
+}
+
+function getRequestHost(req: NextRequest): string {
+  return (
+    req.headers.get("x-forwarded-host") ||
+    req.headers.get("host") ||
+    new URL(req.url).host ||
+    ""
+  ).trim();
+}
+
+function getRequestProto(req: NextRequest): string {
+  const forwardedProto = (req.headers.get("x-forwarded-proto") || "").trim();
+  if (forwardedProto) return forwardedProto;
+  return new URL(req.url).protocol.replace(":", "") || "https";
+}
+
+function resolveRedirectBase(req: NextRequest): string {
+  const requestHost = getRequestHost(req);
+  const requestProto = getRequestProto(req);
+
+  // Hosted portals stay on same hosted origin
+  if (!isLocalhost(requestHost)) {
+    return `${requestProto}://${requestHost}`;
+  }
+
+  // Localhost stays localhost
+  return `http://${requestHost}`;
+}
+
+function buildRedirectUrl(req: NextRequest): URL {
   const url = new URL(req.url);
 
   const next = (url.searchParams.get("next") || "/").trim();
   const devHost = (url.searchParams.get("dev_host") || "").trim();
-
   let tenant = (url.searchParams.get("tenant") || "").trim();
 
-  // If tenant is not explicitly passed to logout, derive it from next
+  const redirectBase = resolveRedirectBase(req);
+
   if (!tenant) {
     try {
-      const nextUrl = new URL(next, url.origin);
+      const nextUrl = new URL(next, redirectBase);
       tenant = (nextUrl.searchParams.get("tenant") || "").trim();
     } catch {
       tenant = "";
     }
   }
 
-  const redirectUrl = new URL("/login", url.origin);
+  const redirectUrl = new URL("/login", redirectBase);
   redirectUrl.searchParams.set("next", next);
-
-  if (devHost) {
-    redirectUrl.searchParams.set("dev_host", devHost);
-  }
 
   if (tenant) {
     redirectUrl.searchParams.set("tenant", tenant);
   }
 
+  if (devHost) {
+    redirectUrl.searchParams.set("dev_host", devHost);
+  }
+
   return redirectUrl;
 }
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   const redirectUrl = buildRedirectUrl(req);
   const res = NextResponse.redirect(redirectUrl);
 
@@ -69,7 +103,7 @@ export async function GET(req: Request) {
     value: "",
     httpOnly: true,
     sameSite: "lax",
-    secure: false,
+    secure: redirectUrl.protocol === "https:",
     path: "/",
     expires: new Date(0),
   });
@@ -77,6 +111,6 @@ export async function GET(req: Request) {
   return res;
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   return GET(req);
 }

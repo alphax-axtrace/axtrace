@@ -49,15 +49,131 @@
 
    ----------------------------------------------------------------------
 
-   No behavioral change for:
-   - Alphaxtec tenant (Microsoft login)
-   - Shared portals
-   - Existing DynamoDB host policies
+   2026-03-16
+   ADD: gateway-auth aware staging fallback support
+
+   Problem
+   -------
+   During staging login migration, auth resolution may still pass through
+   resolveHostPolicy(). When running in staging without direct AWS runtime
+   credentials, DynamoDB lookup can fail before the app applies its safe
+   fallback host behavior.
+
+   Solution
+   --------
+   Added additive, non-breaking host policy fields:
+
+       useGatewayAuth?: boolean
+       loginEnabled?: boolean
+       loginPath?: string
+
+   Also added guarded fast-path fallback for known staging gateway hosts:
+
+       staging-app.axtrace.ai
+       staging-alphaxtec.axtrace.ai
+
+   Compatibility
+   -------------
+   - Existing fields remain unchanged
+   - Existing callers using the previous HostPolicy fields continue to work
+   - New fields are optional and additive only
+
+   ----------------------------------------------------------------------
+
+   2026-03-17
+   REFACTOR: remove direct DynamoDB lookup and make host policy deterministic
+
+   Problem
+   -------
+   Server-side host policy resolution should not depend on direct DynamoDB
+   access in Amplify SSR. It causes:
+   - credential provider failures
+   - inconsistent fallback behavior
+   - unnecessary runtime coupling
+
+   There is also no dedicated API Gateway host-policy endpoint yet, so a
+   gateway-backed host policy cannot be fetched today.
+
+   Solution
+   --------
+   - remove direct DynamoDB lookup entirely
+   - resolve host policy deterministically from hostname
+   - keep useGatewayAuth driven by environment flags
+   - preserve HostPolicy return shape
+   - add structured debug logging for staging verification
+
+   Compatibility
+   -------------
+   - HostPolicy type unchanged
+   - Existing callers unchanged
+   - Shared portal / tenant host behavior aligned to current AxTrace login MVP
+   - Demo hosts remain public
+   - Shared portals remain login-enabled
+   - Tenant hosts remain Microsoft-login by default
+
+   ----------------------------------------------------------------------
+
+   2026-03-17
+   DEBUG: add structured console logging
+
+   Added:
+   - input hostname logging
+   - resolved policy logging
+   - gateway flag visibility
+
+   ----------------------------------------------------------------------
+
+   2026-03-17
+   FIX: local dev_host override support
+
+   Problem
+   -------
+   In local development, UI may be opened like:
+
+       localhost:3000/login?dev_host=staging-alphaxtec.axtrace.ai
+
+   but server host resolution still sees only:
+
+       localhost
+
+   causing split-brain behavior:
+   - UI shows staging / microsoft
+   - server resolves localhost / prod / none
+
+   Solution
+   --------
+   Added additive options support:
+
+       resolveHostPolicy(hostname, { devHost })
+
+   When the incoming host is localhost/127.0.0.1 and a devHost override is
+   provided, the resolver uses devHost as the effective host for deterministic
+   policy resolution.
+
+   Compatibility
+   -------------
+   - Existing callers using resolveHostPolicy(hostname) still work
+   - New callers may pass { devHost } for local staging simulation
+   - No breaking return shape changes
+
+   ----------------------------------------------------------------------
+
+   2026-03-17
+   FIX: avoid Next.js dev red error overlay for debug logging
+
+   Problem
+   -------
+   Using console.error() for normal debug output in Next.js server rendering
+   surfaces the red error overlay in development even when there is no real
+   runtime failure.
+
+   Solution
+   --------
+   - replace console.error with debugLog()
+   - debugLog uses console.log only when AUTH_DEBUG=true
+   - no fake error overlay for normal resolver tracing
 
    ====================================================================== */
-
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
 
 export type AuthProvider = "none" | "microsoft" | "cognito";
 
@@ -68,223 +184,257 @@ export type HostPolicy = {
   sharedPortal: boolean;
   requireLogin: boolean;
   authProvider: AuthProvider;
+  useGatewayAuth?: boolean;
+  loginEnabled?: boolean;
+  loginPath?: string;
 };
 
-type HostPolicyItem = {
-  pk?: string;
-  sk?: string;
-  host?: string;
-  env?: string;
-  tenantId?: string;
-  sharedPortal?: boolean | string | number;
-  requireLogin?: boolean | string | number;
-  authProvider?: string;
+export type ResolveHostPolicyOptions = {
+  devHost?: string | null;
 };
 
-const REGION = process.env.AX_AWS_REGION || "ap-southeast-1";
-const TABLE_NAME = (
-  process.env.AXTRACE_HOST_POLICIES_TABLE || "AXTRACE_HOST_POLICIES"
-).trim();
-
-const ddb = DynamoDBDocumentClient.from(
-  new DynamoDBClient({ region: REGION })
-);
+const AUTH_USE_GATEWAY = process.env.AUTH_USE_GATEWAY === "true";
+const NEXT_PUBLIC_USE_AUTH_GATEWAY =
+  process.env.NEXT_PUBLIC_USE_AUTH_GATEWAY === "true";
+const AUTH_DEBUG = process.env.AUTH_DEBUG === "true";
 
 /* =========================================================
    Helpers
 ========================================================= */
 
-function normalizeHost(hostname: string): string {
-  const s = (hostname || "").toLowerCase().trim();
-  return s.split(":")[0];
+function debugLog(message: string, payload: Record<string, unknown>): void {
+  if (!AUTH_DEBUG) return;
+  console.log(message, payload);
 }
 
-function toEnv(host: string, raw?: string): "staging" | "prod" {
-  const v = String(raw || "").trim().toLowerCase();
-  if (v === "staging") return "staging";
-  if (v === "prod" || v === "production") return "prod";
+function normalizeHost(hostname: string): string {
+  const s = String(hostname || "").toLowerCase().trim();
+  return s
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .split("?")[0]
+    .split("#")[0]
+    .split(":")[0];
+}
+
+function isGatewayFlagEnabled(): boolean {
+  return AUTH_USE_GATEWAY || NEXT_PUBLIC_USE_AUTH_GATEWAY;
+}
+
+function normalizeLoginPath(raw?: string): string {
+  const value = String(raw || "").trim();
+  if (!value) return "/login";
+  return value.startsWith("/") ? value : `/${value}`;
+}
+
+function inferEnv(host: string): "staging" | "prod" {
   return host.startsWith("staging-") ? "staging" : "prod";
 }
 
-function toAuthProvider(raw?: string): AuthProvider {
-  const v = String(raw || "").trim().toLowerCase();
-  if (v === "microsoft") return "microsoft";
-  if (v === "cognito") return "cognito";
-  return "none";
+function isDemoHost(host: string): boolean {
+  return host === "demo.axtrace.ai" || host === "staging-demo.axtrace.ai";
 }
 
-/* =========================================================
-   Safe boolean parsing
-========================================================= */
-
-function toBoolean(value: unknown, defaultValue = false): boolean {
-  if (typeof value === "boolean") return value;
-
-  if (typeof value === "number") {
-    return value !== 0;
-  }
-
-  if (typeof value === "string") {
-    const v = value.trim().toLowerCase();
-
-    if (v === "true" || v === "1" || v === "yes" || v === "y") {
-      return true;
-    }
-
-    if (v === "false" || v === "0" || v === "no" || v === "n" || v === "") {
-      return false;
-    }
-  }
-
-  return defaultValue;
+function isSharedPortalHost(host: string): boolean {
+  return host === "app.axtrace.ai" || host === "staging-app.axtrace.ai";
 }
 
-/* =========================================================
-   Normalize DynamoDB item
-========================================================= */
+function isLocalHost(host: string): boolean {
+  return host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0";
+}
 
-function normalizeDbPolicy(host: string, item: HostPolicyItem): HostPolicy {
-  const tenantId = String(item.tenantId || "").trim().toLowerCase();
+function shouldUseDevHostOverride(args: {
+  requestedHost: string;
+  devHost?: string | null;
+}): boolean {
+  const requestedHost = normalizeHost(args.requestedHost);
+  const devHost = normalizeHost(args.devHost || "");
+
+  if (!devHost) return false;
+
+  return isLocalHost(requestedHost);
+}
+
+function resolveEffectiveHost(args: {
+  requestedHost: string;
+  devHost?: string | null;
+}): string {
+  const requestedHost = normalizeHost(args.requestedHost);
+  const devHost = normalizeHost(args.devHost || "");
+
+  if (shouldUseDevHostOverride({ requestedHost, devHost })) {
+    return devHost;
+  }
+
+  return requestedHost;
+}
+
+function inferTenantFromHost(host: string): string {
+  if (host === "alphaxtec.axtrace.ai") return "alphaxtec";
+  if (host === "staging-alphaxtec.axtrace.ai") return "alphaxtec";
+  if (host === "demo.axtrace.ai") return "demo";
+  if (host === "staging-demo.axtrace.ai") return "demo";
+
+  if (host.startsWith("staging-") && host.endsWith(".axtrace.ai")) {
+    return host.replace("staging-", "").replace(".axtrace.ai", "");
+  }
+
+  if (host.endsWith(".axtrace.ai")) {
+    return host.replace(".axtrace.ai", "");
+  }
+
+  return "";
+}
+
+function buildPolicy(args: {
+  host: string;
+  env: "staging" | "prod";
+  sharedPortal: boolean;
+  requireLogin: boolean;
+  authProvider: AuthProvider;
+  tenantId?: string;
+  useGatewayAuth?: boolean;
+  loginEnabled?: boolean;
+  loginPath?: string;
+}): HostPolicy {
+  const tenantId = String(args.tenantId || "").trim().toLowerCase();
 
   return {
-    host,
-    env: toEnv(host, item.env),
+    host: args.host,
+    env: args.env,
     ...(tenantId ? { tenantId } : {}),
-    sharedPortal: toBoolean(item.sharedPortal, false),
-    requireLogin: toBoolean(item.requireLogin, false),
-    authProvider: toAuthProvider(item.authProvider),
+    sharedPortal: args.sharedPortal,
+    requireLogin: args.requireLogin,
+    authProvider: args.authProvider,
+    useGatewayAuth: args.useGatewayAuth ?? false,
+    loginEnabled: args.loginEnabled ?? args.requireLogin,
+    loginPath: normalizeLoginPath(args.loginPath),
   };
 }
 
-/* =========================================================
-   Fallback policy (safety net)
-========================================================= */
-
-function resolveHostPolicyFallback(hostname: string): HostPolicy {
+function resolveHostPolicyDeterministic(hostname: string): HostPolicy {
   const host = normalizeHost(hostname);
+  const env = inferEnv(host);
+  const gatewayEnabled = isGatewayFlagEnabled();
 
-  // ===== Production =====
-
-  if (host === "alphaxtec.axtrace.ai") {
-    return {
+  if (isDemoHost(host)) {
+    return buildPolicy({
       host,
-      env: "prod",
+      env,
+      tenantId: inferTenantFromHost(host),
+      sharedPortal: false,
+      requireLogin: false,
+      authProvider: "none",
+      useGatewayAuth: false,
+      loginEnabled: false,
+      loginPath: "/login",
+    });
+  }
+
+  if (isSharedPortalHost(host)) {
+    return buildPolicy({
+      host,
+      env,
+      sharedPortal: true,
+      requireLogin: true,
+      authProvider: "microsoft",
+      useGatewayAuth: env === "staging" ? gatewayEnabled : false,
+      loginEnabled: true,
+      loginPath: "/login",
+    });
+  }
+
+  if (
+    host === "alphaxtec.axtrace.ai" ||
+    host === "staging-alphaxtec.axtrace.ai"
+  ) {
+    return buildPolicy({
+      host,
+      env,
       tenantId: "alphaxtec",
       sharedPortal: false,
       requireLogin: true,
       authProvider: "microsoft",
-    };
+      useGatewayAuth: env === "staging" ? gatewayEnabled : false,
+      loginEnabled: true,
+      loginPath: "/login",
+    });
   }
 
-  if (host === "demo.axtrace.ai") {
-    return {
-      host,
-      env: "prod",
-      tenantId: "demo",
-      sharedPortal: false,
-      requireLogin: false,
-      authProvider: "none",
-    };
+  if (host.endsWith(".axtrace.ai")) {
+    const inferredTenantId = inferTenantFromHost(host);
+
+    if (
+      inferredTenantId &&
+      inferredTenantId !== "app" &&
+      inferredTenantId !== "demo"
+    ) {
+      return buildPolicy({
+        host,
+        env,
+        tenantId: inferredTenantId,
+        sharedPortal: false,
+        requireLogin: true,
+        authProvider: "microsoft",
+        useGatewayAuth: env === "staging" ? gatewayEnabled : false,
+        loginEnabled: true,
+        loginPath: "/login",
+      });
+    }
   }
 
-  if (host === "app.axtrace.ai") {
-    return {
-      host,
-      env: "prod",
-      sharedPortal: true,
-      requireLogin: false,
-      authProvider: "none",
-    };
-  }
-
-  // ===== Staging =====
-
-  if (host === "staging-alphaxtec.axtrace.ai") {
-    return {
-      host,
-      env: "staging",
-      tenantId: "alphaxtec",
-      sharedPortal: false,
-      requireLogin: true,
-      authProvider: "microsoft",
-    };
-  }
-
-  if (host === "staging-demo.axtrace.ai") {
-    return {
-      host,
-      env: "staging",
-      tenantId: "demo",
-      sharedPortal: false,
-      requireLogin: false,
-      authProvider: "none",
-    };
-  }
-
-  if (host === "staging-app.axtrace.ai") {
-    return {
-      host,
-      env: "staging",
-      sharedPortal: true,
-      requireLogin: false,
-      authProvider: "none",
-    };
-  }
-
-  // ===== Default / local / dev =====
-
-  return {
+  return buildPolicy({
     host,
-    env: host.startsWith("staging-") ? "staging" : "prod",
+    env,
     sharedPortal: true,
     requireLogin: false,
     authProvider: "none",
-  };
+    useGatewayAuth: false,
+    loginEnabled: false,
+    loginPath: "/login",
+  });
 }
 
 /* =========================================================
    Resolver
 ========================================================= */
 
-export async function resolveHostPolicy(hostname: string): Promise<HostPolicy> {
-  const host = normalizeHost(hostname);
-  const pk = `HOST#${host}`;
-  const sk = "POLICY";
+export async function resolveHostPolicy(
+  hostname: string,
+  options?: ResolveHostPolicyOptions
+): Promise<HostPolicy> {
+  const requestedHost = normalizeHost(hostname);
+  const devHost = normalizeHost(options?.devHost || "");
+  const effectiveHost = resolveEffectiveHost({
+    requestedHost,
+    devHost,
+  });
 
-  try {
-    const resp = await ddb.send(
-      new GetCommand({
-        TableName: TABLE_NAME,
-        Key: {
-          pk,
-          sk,
-        },
-      })
-    );
+  debugLog("[resolveHostPolicy] resolving", {
+    hostname,
+    requestedHost,
+    devHost: devHost || null,
+    effectiveHost,
+    usingDevHostOverride:
+      effectiveHost !== requestedHost && Boolean(devHost),
+    authUseGateway: AUTH_USE_GATEWAY,
+    publicUseGateway: NEXT_PUBLIC_USE_AUTH_GATEWAY,
+    nodeEnv: process.env.NODE_ENV || "unknown",
+  });
 
-    if (resp.Item) {
-      return normalizeDbPolicy(host, resp.Item as HostPolicyItem);
-    }
+  const policy = resolveHostPolicyDeterministic(effectiveHost);
 
-    console.warn(
-      "[resolveHostPolicy] policy not found in DynamoDB, using fallback",
-      {
-        table: TABLE_NAME,
-        host,
-      }
-    );
+  debugLog("[resolveHostPolicy] resolved", {
+    host: policy.host,
+    env: policy.env,
+    tenantId: policy.tenantId ?? null,
+    sharedPortal: policy.sharedPortal,
+    requireLogin: policy.requireLogin,
+    authProvider: policy.authProvider,
+    useGatewayAuth: policy.useGatewayAuth ?? false,
+    loginEnabled: policy.loginEnabled ?? false,
+    loginPath: policy.loginPath ?? "/login",
+  });
 
-    return resolveHostPolicyFallback(host);
-  } catch (error: unknown) {
-    console.error(
-      "[resolveHostPolicy] DynamoDB lookup failed, using fallback",
-      {
-        table: TABLE_NAME,
-        host,
-        error: error instanceof Error ? error.message : String(error),
-      }
-    );
-
-    return resolveHostPolicyFallback(host);
-  }
+  return policy;
 }

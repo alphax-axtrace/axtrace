@@ -3,6 +3,12 @@
    - Deterministic local demo runner for Scheduler Agent
    - Exposes SchedulerDemoOutputJson for Workspace renderer imports
    - No any
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-19
+   - ADD: support dynamic scheduleDate for demo week (this week / next week)
+   - KEEP: existing demo scheduler logic unchanged
    ====================================================================== */
 
 import { hydrateSchedulerWeek } from "./hydrdateSchedulerWeek";
@@ -12,10 +18,6 @@ import { assignSchedulerV1 } from "../engine/assignSchedulerV1";
 
 import type { SchedulerPolicy, SchedulerState } from "../types";
 
-/**
- * ✅ Exported on purpose so Workspace renderer can import it:
- *   import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSchedulerDemo";
- */
 export type SchedulerDemoOutputJson = {
   kind: "scheduler_demo_v1";
   state: SchedulerState;
@@ -48,10 +50,18 @@ function clampPct(n: number): number {
   return x;
 }
 
-export function runSchedulerDemo(message: string): SchedulerDemoRunResult {
+/**
+ * ✅ UPDATED:
+ * now supports scheduleDate → dynamic week generation
+ */
+export function runSchedulerDemo(
+  message: string,
+  scheduleDate?: string
+): SchedulerDemoRunResult {
   const query = String(message ?? "").trim();
 
-  const hydrated = hydrateSchedulerWeek();
+  // 🔥 核心修改
+  const hydrated = hydrateSchedulerWeek(scheduleDate);
 
   const slots = generateJobSlots({
     weekStart: hydrated.week.week_start,
@@ -68,10 +78,14 @@ export function runSchedulerDemo(message: string): SchedulerDemoRunResult {
     policy: hydrated.policy,
   });
 
-  const unassignedSlots = res.slots.reduce((acc, s) => acc + (s.status === "UNASSIGNED" ? 1 : 0), 0);
+  const unassignedSlots = res.slots.reduce(
+    (acc, s) => acc + (s.status === "UNASSIGNED" ? 1 : 0),
+    0
+  );
 
-  // very simple confidence heuristic for demo
-  const confidencePct = clampPct(unassignedSlots === 0 ? 92 : Math.max(35, 85 - unassignedSlots));
+  const confidencePct = clampPct(
+    unassignedSlots === 0 ? 92 : Math.max(35, 85 - unassignedSlots)
+  );
 
   const outputJson: SchedulerDemoOutputJson = {
     kind: "scheduler_demo_v1",
@@ -91,7 +105,8 @@ export function runSchedulerDemo(message: string): SchedulerDemoRunResult {
   };
 
   const answer =
-    query.toLowerCase().includes("why") || query.toLowerCase().includes("unassigned")
+    query.toLowerCase().includes("why") ||
+    query.toLowerCase().includes("unassigned")
       ? `Scheduler demo ready. ${unassignedSlots} slots are unassigned. Open Board to inspect and assign.`
       : `Scheduler demo ready for ${hydrated.week.label}. Open Board / Gaps / Insights / Config.`;
 

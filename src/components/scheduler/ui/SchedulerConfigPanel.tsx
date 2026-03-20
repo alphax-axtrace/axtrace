@@ -18,32 +18,43 @@
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-11
-   - ✅ ADD: top-of-panel CHANGELOG block
-   - ✅ ADD: tenantId prop support
-   - ✅ ADD: tenantLocked prop support
-   - ✅ ADD: read-only Tenant display block for tenant-bound scheduler context
-   - ✅ KEEP: existing rules / weights / action buttons unchanged
-   - ✅ KEEP: additive-only change, no existing behavior removed
+   - ADD: top-of-panel CHANGELOG block
+   - ADD: tenantId prop support
+   - ADD: tenantLocked prop support
+   - ADD: read-only Tenant display block for tenant-bound scheduler context
+   - KEEP: existing rules / weights / action buttons unchanged
+   - KEEP: additive-only change, no existing behavior removed
 
    2026-03-11
-   - ✅ ADD: filter controls for Worker Type, Zone, Outlet, and Status
-   - ✅ ADD: filter option props from parent workspace state
-   - ✅ ADD: filter value + setter props for workspace-owned filter state
-   - ✅ KEEP: existing config panel layout and AxTrace theme
-   - ✅ KEEP: rules / weights / actions behavior unchanged
+   - ADD: filter controls for Worker Type, Zone, Outlet, and Status
+   - ADD: filter option props from parent workspace state
+   - ADD: filter value + setter props for workspace-owned filter state
+   - KEEP: existing config panel layout and AxTrace theme
+   - KEEP: rules / weights / actions behavior unchanged
 
    2026-03-11
-   - ✅ UPDATE: reorganize Schedule Config using clearer section-card layout
-   - ✅ ADD: Date Range display block under Context section
-   - ✅ UPDATE: improve visual grouping for Context, Rules, Weights, Filters, and Actions
-   - ✅ KEEP: existing props and behavior unchanged
-   - ✅ KEEP: Date Range is display-only in this step (no picker logic added)
+   - UPDATE: reorganize Schedule Config using clearer section-card layout
+   - ADD: Date Range display block under Context section
+   - UPDATE: improve visual grouping for Context, Rules, Weights, Filters, and Actions
+   - KEEP: existing props and behavior unchanged
+   - KEEP: Date Range is display-only in this step (no picker logic added)
 
    2026-03-11
-   - ✅ UPDATE: move Filters section directly below Context for scheduler-first workflow
-   - ✅ ADD: workspace Date Range picker support via parent-controlled start/end props
-   - ✅ REPLACE: display-only Date Range card with SchedulerDateRangePicker in workspace config
-   - ✅ KEEP: rules / weights / actions unchanged
+   - UPDATE: move Filters section directly below Context for scheduler-first workflow
+   - ADD: workspace Date Range picker support via parent-controlled start/end props
+   - REPLACE: display-only Date Range card with SchedulerDateRangePicker in workspace config
+   - KEEP: rules / weights / actions unchanged
+
+   2026-03-14
+   - FIX: made workspace-only props optional for backward compatibility
+   - FIX: added safe defaults for date range and filter props
+   - FIX: older callers can now render config panel without passing workspace filters
+   - KEEP: full workspace mode behavior unchanged when advanced props are provided
+
+   2026-03-17
+   - UPDATE: refresh Config Panel visual hierarchy for product-grade mobile/desktop UX
+   - UPDATE: improve section cards, info cards, toggles, sliders, selects, and actions
+   - KEEP: props, state ownership, and scheduling behavior unchanged
    ====================================================================== */
 
 import React from "react";
@@ -67,71 +78,26 @@ type Props = {
   tenantId?: string;
   tenantLocked?: boolean;
 
-  startDate: string;
-  endDate: string;
-  onDateRangeChange: (start: string, end: string) => void;
+  startDate?: string;
+  endDate?: string;
+  onDateRangeChange?: (start: string, end: string) => void;
 
-  workerTypeOptions: string[];
-  zoneOptions: string[];
-  outletOptions: string[];
+  workerTypeOptions?: string[];
+  zoneOptions?: string[];
+  outletOptions?: string[];
 
-  selectedWorkerType: string;
-  setSelectedWorkerType: (value: string) => void;
+  selectedWorkerType?: string;
+  setSelectedWorkerType?: (value: string) => void;
 
-  selectedZone: string;
-  setSelectedZone: (value: string) => void;
+  selectedZone?: string;
+  setSelectedZone?: (value: string) => void;
 
-  selectedOutlet: string;
-  setSelectedOutlet: (value: string) => void;
+  selectedOutlet?: string;
+  setSelectedOutlet?: (value: string) => void;
 
-  selectedStatus: FilterStatus;
-  setSelectedStatus: (value: FilterStatus) => void;
+  selectedStatus?: FilterStatus;
+  setSelectedStatus?: (value: FilterStatus) => void;
 };
-
-function Toggle({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <label className="flex items-center justify-between gap-3 py-1.5">
-      <span className="text-sm text-slate-700 dark:text-slate-200">{label}</span>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-    </label>
-  );
-}
-
-function Slider({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <div className="py-2">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sm text-slate-700 dark:text-slate-200">{label}</span>
-        <span className="text-xs text-slate-500">{Math.round(value * 100)}%</span>
-      </div>
-      <input
-        className="mt-1.5 w-full"
-        type="range"
-        min={0}
-        max={1}
-        step={0.05}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-    </div>
-  );
-}
 
 function formatTenantLabel(tenantId?: string): string {
   const raw = (tenantId || "").trim();
@@ -146,15 +112,24 @@ function formatTenantLabel(tenantId?: string): string {
 
 function SectionCard(props: {
   title: string;
+  description?: string;
   children: React.ReactNode;
 }) {
-  const { title, children } = props;
+  const { title, description, children } = props;
 
   return (
-    <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-hidden">
-      <div className="border-b border-slate-200 dark:border-slate-800 px-4 py-3">
-        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</div>
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950">
+      <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+          {title}
+        </div>
+        {description ? (
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {description}
+          </div>
+        ) : null}
       </div>
+
       <div className="p-4">{children}</div>
     </section>
   );
@@ -169,16 +144,22 @@ function InfoCard(props: {
   const { label, value, helper, badge } = props;
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/30 px-3 py-3">
+    <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/30">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
             {label}
           </div>
-          <div className="mt-2 text-sm font-medium text-slate-900 dark:text-slate-100 break-words">
+
+          <div className="mt-2 text-sm font-semibold text-slate-900 break-words dark:text-slate-100">
             {value}
           </div>
-          {helper ? <div className="mt-1.5 text-xs text-slate-500">{helper}</div> : null}
+
+          {helper ? (
+            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              {helper}
+            </div>
+          ) : null}
         </div>
 
         {badge ? <div className="shrink-0">{badge}</div> : null}
@@ -197,11 +178,14 @@ function FilterSelect(props: {
 
   return (
     <div>
-      <label className="block text-[11px] font-medium text-slate-500 mb-1.5">{label}</label>
+      <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        {label}
+      </label>
+
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+        className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition focus:border-blue-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
       >
         {options.map((option) => (
           <option key={`${label}-${option.value}`} value={option.value}>
@@ -209,6 +193,90 @@ function FilterSelect(props: {
           </option>
         ))}
       </select>
+    </div>
+  );
+}
+
+function Toggle(props: {
+  label: string;
+  checked: boolean;
+  helper?: string;
+  onChange: (v: boolean) => void;
+}) {
+  const { label, checked, helper, onChange } = props;
+
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40">
+      <div className="min-w-0">
+        <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+          {label}
+        </div>
+        {helper ? (
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {helper}
+          </div>
+        ) : null}
+      </div>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={[
+          "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition",
+          checked
+            ? "bg-blue-600"
+            : "bg-slate-300 dark:bg-slate-700",
+        ].join(" ")}
+      >
+        <span
+          className={[
+            "inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition",
+            checked ? "translate-x-5" : "translate-x-0.5",
+          ].join(" ")}
+        />
+      </button>
+    </label>
+  );
+}
+
+function Slider(props: {
+  label: string;
+  value: number;
+  helper?: string;
+  onChange: (v: number) => void;
+}) {
+  const { label, value, helper, onChange } = props;
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 dark:border-slate-800 dark:bg-slate-950">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+            {label}
+          </div>
+          {helper ? (
+            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {helper}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+          {Math.round(value * 100)}%
+        </div>
+      </div>
+
+      <input
+        className="mt-3 w-full accent-blue-600"
+        type="range"
+        min={0}
+        max={1}
+        step={0.05}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
     </div>
   );
 }
@@ -225,19 +293,19 @@ export default function SchedulerConfigPanel(props: Props) {
     onRerun,
     tenantId,
     tenantLocked = false,
-    startDate,
-    endDate,
+    startDate = "",
+    endDate = "",
     onDateRangeChange,
-    workerTypeOptions,
-    zoneOptions,
-    outletOptions,
-    selectedWorkerType,
+    workerTypeOptions = [],
+    zoneOptions = [],
+    outletOptions = [],
+    selectedWorkerType = "all",
     setSelectedWorkerType,
-    selectedZone,
+    selectedZone = "all",
     setSelectedZone,
-    selectedOutlet,
+    selectedOutlet = "all",
     setSelectedOutlet,
-    selectedStatus,
+    selectedStatus = "all",
     setSelectedStatus,
   } = props;
 
@@ -250,143 +318,208 @@ export default function SchedulerConfigPanel(props: Props) {
     { value: "open", label: "Open" },
   ];
 
+  const showDateRange = typeof onDateRangeChange === "function";
+  const showFilters =
+    !!setSelectedWorkerType ||
+    !!setSelectedZone ||
+    !!setSelectedOutlet ||
+    !!setSelectedStatus ||
+    workerTypeOptions.length > 0 ||
+    zoneOptions.length > 0 ||
+    outletOptions.length > 0;
+
   return (
     <div className="space-y-4">
       <div className="px-1">
-        <div className="text-sm font-semibold">
+        <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
           Schedule Config
         </div>
-        <div className="mt-1 text-xs text-slate-500">
+        <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           Week: {weekLabel} • Cutoff: {cutoffLabel}
         </div>
       </div>
 
-      <SectionCard title="Context">
+      <SectionCard
+        title="Date Range"
+      >
         <div className="space-y-3">
           <div>
-            <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Date Range
-            </div>
+            {showDateRange ? (
+              <>
+                <SchedulerDateRangePicker
+                  startDate={startDate}
+                  endDate={endDate}
+                  onChange={onDateRangeChange}
+                  variant="default"
+                  presetMode="weekly"
+                />
 
-            <SchedulerDateRangePicker
-              startDate={startDate}
-              endDate={endDate}
-              onChange={onDateRangeChange}
-              variant="default"
-              presetMode="weekly"
-            />
-
-            <div className="mt-2 text-xs text-slate-500">
-              Weekly selection (Mon–Sun). Updates the current scheduler week context.
-            </div>
+                <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                  Weekly selection (Mon–Sun). Updates the current scheduler week context.
+                </div>
+              </>
+            ) : (
+              <InfoCard
+                label="Range"
+                value={startDate && endDate ? `${startDate} → ${endDate}` : weekLabel}
+                helper="Display-only mode for compact or legacy callers."
+              />
+            )}
           </div>
         </div>
       </SectionCard>
 
-      <SectionCard title="Filters">
-        <div className="grid grid-cols-1 gap-3">
-          <FilterSelect
-            label="Worker Type"
-            value={selectedWorkerType}
-            onChange={setSelectedWorkerType}
-            options={[
-              { value: "all", label: "All" },
-              ...workerTypeOptions.map((value) => ({ value, label: value })),
-            ]}
-          />
+      {showFilters ? (
+        <SectionCard
+          title="Filters"
+          description="Narrow the board and open shifts view."
+        >
+          <div className="grid grid-cols-1 gap-3">
+            {(workerTypeOptions.length > 0 || setSelectedWorkerType) && (
+              <FilterSelect
+                label="Worker Type"
+                value={selectedWorkerType}
+                onChange={(value) => setSelectedWorkerType?.(value)}
+                options={[
+                  { value: "all", label: "All" },
+                  ...workerTypeOptions.map((value) => ({ value, label: value })),
+                ]}
+              />
+            )}
 
-          <FilterSelect
-            label="Zone"
-            value={selectedZone}
-            onChange={setSelectedZone}
-            options={[
-              { value: "all", label: "All" },
-              ...zoneOptions.map((value) => ({ value, label: value })),
-            ]}
-          />
+            {(zoneOptions.length > 0 || setSelectedZone) && (
+              <FilterSelect
+                label="Zone"
+                value={selectedZone}
+                onChange={(value) => setSelectedZone?.(value)}
+                options={[
+                  { value: "all", label: "All" },
+                  ...zoneOptions.map((value) => ({ value, label: value })),
+                ]}
+              />
+            )}
 
-          <FilterSelect
-            label="Outlet"
-            value={selectedOutlet}
-            onChange={setSelectedOutlet}
-            options={[
-              { value: "all", label: "All" },
-              ...outletOptions.map((value) => ({ value, label: value })),
-            ]}
-          />
+            {(outletOptions.length > 0 || setSelectedOutlet) && (
+              <FilterSelect
+                label="Outlet"
+                value={selectedOutlet}
+                onChange={(value) => setSelectedOutlet?.(value)}
+                options={[
+                  { value: "all", label: "All" },
+                  ...outletOptions.map((value) => ({ value, label: value })),
+                ]}
+              />
+            )}
 
-          <FilterSelect
-            label="Status"
-            value={selectedStatus}
-            onChange={(value) => setSelectedStatus(value as FilterStatus)}
-            options={statusOptions}
-          />
-        </div>
-      </SectionCard>
+            {setSelectedStatus && (
+              <FilterSelect
+                label="Status"
+                value={selectedStatus}
+                onChange={(value) => setSelectedStatus(value as FilterStatus)}
+                options={statusOptions}
+              />
+            )}
+          </div>
+        </SectionCard>
+      ) : null}
 
-      <SectionCard title="Rules">
-        <div className="space-y-1">
+      <SectionCard
+        title="Rules"
+        description="Scheduling constraints applied during assignment."
+      >
+        <div className="space-y-3">
           <Toggle
             label="Enforce Trained Outlet"
+            helper="Block workers who are not trained for the selected outlet."
             checked={policy.enforce_trained_outlet}
             onChange={(v) => setPolicy({ ...policy, enforce_trained_outlet: v })}
           />
+
           <Toggle
             label="Enforce Banned Outlet"
+            helper="Prevent assignments to worker-banned outlets."
             checked={policy.enforce_banned_outlet}
             onChange={(v) => setPolicy({ ...policy, enforce_banned_outlet: v })}
           />
+
           <Toggle
             label="Enforce Halal Rule"
+            helper="Respect halal-sensitive outlet rules."
             checked={policy.enforce_halal_rule}
             onChange={(v) => setPolicy({ ...policy, enforce_halal_rule: v })}
           />
+
           <Toggle
             label="Enforce Student Cap"
+            helper="Apply student-cap policy during assignment."
             checked={policy.enforce_student_cap}
             onChange={(v) => setPolicy({ ...policy, enforce_student_cap: v })}
           />
         </div>
       </SectionCard>
 
-      <SectionCard title="Weights">
-        <div className="space-y-1">
+      <SectionCard
+        title="Weights"
+        description="Tune scoring priorities for assignment decisions."
+      >
+        <div className="space-y-3">
           <Slider
             label="Fairness"
+            helper="Balance workload distribution across workers."
             value={policy.fairness_weight}
             onChange={(v) => setPolicy({ ...policy, fairness_weight: v })}
           />
+
           <Slider
             label="Distance"
+            helper="Prioritize travel suitability across outlets or zones."
             value={policy.distance_weight}
             onChange={(v) => setPolicy({ ...policy, distance_weight: v })}
           />
+
           <Slider
             label="Discipline"
+            helper="Increase preference for stronger discipline score."
             value={policy.discipline_weight}
             onChange={(v) => setPolicy({ ...policy, discipline_weight: v })}
           />
         </div>
       </SectionCard>
 
-      <SectionCard title="Actions">
+      <SectionCard
+        title="Actions"
+        description="Run scheduler actions or refresh current results."
+      >
         <div className="flex flex-col gap-2">
-          <button className="rounded-lg border px-3 py-2 text-sm" onClick={onLoadDemo}>
+          <button
+            type="button"
+            className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40"
+            onClick={onLoadDemo}
+          >
             Load Demo Data
           </button>
+
           <button
-            className="rounded-lg bg-slate-900 text-white px-3 py-2 text-sm"
+            type="button"
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
             onClick={onGenerateSlots}
           >
             Generate Slots
           </button>
+
           <button
-            className="rounded-lg bg-emerald-600 text-white px-3 py-2 text-sm"
+            type="button"
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700"
             onClick={onAutoAssign}
           >
             Auto Assign
           </button>
-          <button className="rounded-lg border px-3 py-2 text-sm" onClick={onRerun}>
+
+          <button
+            type="button"
+            className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40"
+            onClick={onRerun}
+          >
             Re-run Scheduler
           </button>
         </div>

@@ -18,7 +18,9 @@
    - staging-demo.axtrace.ai             => "demo · stg"
    - demo.axtrace.ai?tenant=xxx          => "xxx · prod" (or "demo · prod" if missing)
    - staging-demo.axtrace.ai?tenant=xxx  => "xxx · stg"  (or "demo · stg" if missing)
-   - localhost / 127.0.0.1 (any port)    => "<tenant|multi> · local"
+   - localhost / 127.0.0.1 (any port)    => "<tenant|demo> · local"
+   - localhost with ?dev_host=...        => resolve label as if browsing that host,
+                                            but keep env as "local"
 
    STRICT TYPES
    - no any
@@ -38,6 +40,20 @@
    - FIX: normalizeHost now also handles comma-separated values and
      accidental protocol/path fragments defensively.
    - Keeps SSR snapshot stable (no hydration mismatch), no any.
+
+   2026-03-17
+   - FIX: localhost should default to "demo · local" instead of
+     "multi · local" when no ?tenant= is provided.
+   - ADD: dev_host-aware label parsing for local simulation.
+     Example:
+       http://localhost:3000/?dev_host=staging-alphaxtec.axtrace.ai&tenant=alphaxtec
+       => alphaxtec · local
+     Example:
+       http://localhost:3000/?dev_host=staging-app.axtrace.ai&tenant=infinix
+       => infinix · local
+   - KEEP: local simulation uses local environment label even when dev_host
+     points to staging/prod hostnames.
+
    ====================================================================== */
 
 import { useSyncExternalStore } from "react";
@@ -47,7 +63,7 @@ export type TenantEnv = "prod" | "staging" | "local";
 export type TenantInfo = {
   tenant: string; // "multi" allowed
   env: TenantEnv;
-  host: string; // normalized host (no port)
+  host: string; // normalized effective host (no port)
 };
 
 /* ----------------------------------------------------------------------
@@ -60,7 +76,6 @@ function firstValue(v: string): string {
 }
 
 function normalizeHost(hostLike: string): string {
-  // hostLike might be: "staging-demo.axtrace.ai:443", or even "https://x/y"
   let h = firstValue(hostLike).toLowerCase().trim();
 
   if (h.startsWith("http://")) h = h.slice("http://".length);
@@ -86,60 +101,100 @@ function envShort(env: TenantEnv): "prod" | "stg" | "local" {
 }
 
 /* ----------------------------------------------------------------------
-   Browser parser
+   Shared parser helpers
 ------------------------------------------------------------------------ */
 
-export function parseTenantInfoFromBrowser(): TenantInfo {
-  const host = normalizeHost(window.location.host);
-
-  // Avoid throwing on weird URLs; URL() can still fail in some edge cases.
-  let qpTenant = "";
-  try {
-    const url = new URL(window.location.href);
-    qpTenant = (url.searchParams.get("tenant") || "").trim().toLowerCase();
-  } catch {
-    qpTenant = "";
-  }
-
-  // Local dev (port allowed)
-  if (isLocalHost(host)) {
-    return { tenant: qpTenant || "multi", env: "local", host };
-  }
-
+function getTenantFromHost(host: string, qpTenant: string): string {
   // Demo environments (SPECIAL DEFAULT = "demo")
-  // IMPORTANT: demo host should not show "multi" by default.
-  if (host === "demo.axtrace.ai") {
-    return { tenant: qpTenant || "demo", env: "prod", host };
-  }
-
-  if (host === "staging-demo.axtrace.ai") {
-    return { tenant: qpTenant || "demo", env: "staging", host };
+  if (host === "demo.axtrace.ai" || host === "staging-demo.axtrace.ai") {
+    return qpTenant || "demo";
   }
 
   // Entry portals: tenant via ?tenant= (default multi)
-  if (host === "app.axtrace.ai") {
-    return { tenant: qpTenant || "multi", env: "prod", host };
-  }
-
-  if (host === "staging-app.axtrace.ai") {
-    return { tenant: qpTenant || "multi", env: "staging", host };
+  if (host === "app.axtrace.ai" || host === "staging-app.axtrace.ai") {
+    return qpTenant || "multi";
   }
 
   // staging-<tenant>.axtrace.ai
   if (host.startsWith("staging-") && host.endsWith(".axtrace.ai")) {
-    const first = host.split(".")[0] || ""; // e.g. "staging-alphaxtec"
-    const tenant = first.replace("staging-", "").trim() || "multi";
-    return { tenant, env: "staging", host };
+    const first = host.split(".")[0] || "";
+    return first.replace("staging-", "").trim() || "multi";
   }
 
   // <tenant>.axtrace.ai
   if (host.endsWith(".axtrace.ai")) {
-    const tenant = (host.split(".")[0] || "").trim() || "multi";
-    return { tenant, env: "prod", host };
+    return (host.split(".")[0] || "").trim() || "multi";
   }
 
-  // Fallback
-  return { tenant: qpTenant || "multi", env: "prod", host };
+  return qpTenant || "multi";
+}
+
+/* ----------------------------------------------------------------------
+   Browser parser
+------------------------------------------------------------------------ */
+
+export function parseTenantInfoFromBrowser(): TenantInfo {
+  const actualHost = normalizeHost(window.location.host);
+
+  let qpTenant = "";
+  let qpDevHost = "";
+
+  try {
+    const url = new URL(window.location.href);
+    qpTenant = (url.searchParams.get("tenant") || "").trim().toLowerCase();
+    qpDevHost = normalizeHost(url.searchParams.get("dev_host") || "");
+  } catch {
+    qpTenant = "";
+    qpDevHost = "";
+  }
+
+  const local = isLocalHost(actualHost);
+
+  // For localhost testing, allow dev_host to drive tenant inference,
+  // but keep env = local for UI clarity.
+  const effectiveHost = local && qpDevHost ? qpDevHost : actualHost;
+
+  if (local) {
+    const tenant =
+      qpTenant ||
+      (qpDevHost ? getTenantFromHost(qpDevHost, "") : "") ||
+      "demo";
+
+    return {
+      tenant,
+      env: "local",
+      host: effectiveHost || actualHost,
+    };
+  }
+
+  if (effectiveHost === "demo.axtrace.ai") {
+    return { tenant: qpTenant || "demo", env: "prod", host: effectiveHost };
+  }
+
+  if (effectiveHost === "staging-demo.axtrace.ai") {
+    return { tenant: qpTenant || "demo", env: "staging", host: effectiveHost };
+  }
+
+  if (effectiveHost === "app.axtrace.ai") {
+    return { tenant: qpTenant || "multi", env: "prod", host: effectiveHost };
+  }
+
+  if (effectiveHost === "staging-app.axtrace.ai") {
+    return { tenant: qpTenant || "multi", env: "staging", host: effectiveHost };
+  }
+
+  if (effectiveHost.startsWith("staging-") && effectiveHost.endsWith(".axtrace.ai")) {
+    const first = effectiveHost.split(".")[0] || "";
+    const tenant = first.replace("staging-", "").trim() || "multi";
+    return { tenant, env: "staging", host: effectiveHost };
+  }
+
+  if (effectiveHost.endsWith(".axtrace.ai")) {
+    const tenant = (effectiveHost.split(".")[0] || "").trim() || "multi";
+    return { tenant, env: "prod", host: effectiveHost };
+  }
+
+  return { tenant: qpTenant || "multi", env: "prod", host: effectiveHost };
 }
 
 export function tenantLabelFromInfo(info: TenantInfo): string {
@@ -154,7 +209,6 @@ export function tenantLabelFromInfo(info: TenantInfo): string {
 export function useTenantLabel(): string {
   return useSyncExternalStore(
     () => {
-      // no external subscription needed; we just need a stable SSR/client snapshot
       return () => {};
     },
     () => {
