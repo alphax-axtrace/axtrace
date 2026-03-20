@@ -7,97 +7,18 @@
    2026-03-09
    FIX: remove hardcoded tenantId default ("alphaxtec")
 
-   Problem
-   -------
-   Previous implementation defaulted tenantId to "alphaxtec".
-
-   This caused incorrect session context when logging in via:
-
-       staging-app.axtrace.ai?tenant=infinix
-
-   The session would incorrectly bind to alphaxtec.
-
-   Solution
-   --------
-   tenantId must now be explicitly provided by the client.
-   If missing, request will be rejected.
-
-   ----------------------------------------------------------------------
-
-   IMPROVEMENT: stricter input validation
-   - provider must exist
-   - email must exist
-   - tenantId must exist
-
-   ----------------------------------------------------------------------
-
-   Behavior
-   --------
-   On successful login:
-
-       - Sets httpOnly cookie: ax_session
-       - Returns user payload
-       - No redirect (frontend handles navigation)
-
-   ----------------------------------------------------------------------
-
    2026-03-17
    FIX: allow shared portal login without tenantId
 
-   Problem
-   -------
-   Shared portal hosts such as:
-
-       app.axtrace.ai
-       staging-app.axtrace.ai
-
-   do not always know the tenant before login.
-
-   Requiring tenantId at login time caused valid shared-host users to fail with:
-
-       "Missing tenantId"
-
-   even though tenant can be resolved later by auth bootstrap from the user profile.
-
-   Solution
-   --------
-   - tenantId is now optional at login time
-   - session cookie may carry an empty tenantId temporarily
-   - frontend / bootstrap flow will resolve tenant after authentication
-   - tenant-bound hosts remain backward compatible because they still send tenantId
-
-   Compatibility
-   -------------
-   - existing microsoft provider simulation remains unchanged
-   - existing cookie name remains unchanged
-   - existing frontend redirect handling remains unchanged
-   - existing tenant-bound login continues to work
-
-   ----------------------------------------------------------------------
-
    2026-03-20
-   - ✅ SECURITY: disallow empty tenantId for simulated login
-     - prevents shared portal session from being created with blank tenant scope
-     - avoids ambiguous post-login authorization context
-
-   2026-03-20
-   - ✅ SECURITY: validate tenantId against lightweight allowlist
-     - rejects unknown / blocked tenants before session issuance
-     - aligns login route with middleware tenant guard
-
-   2026-03-20
-   - ✅ SECURITY: resolve effective host for logging and enforcement
-     - supports local dev_host simulation in non-production
-     - records the actual portal host used during login
-
-   2026-03-20
-   - ✅ SECURITY: require explicit env flag for simulated microsoft login
-     - prevents accidental use of mock login in production
-     - simulated login is now opt-in via ALLOW_SIMULATED_LOGIN=true
-
-   2026-03-20
-   - ✅ SECURITY: set secure cookie in production
-     - prevents insecure session cookie behavior on HTTPS hosts
+   - ✅ SECURITY: resolve effective host for logging and environment selection
+   - ✅ SECURITY: simulated phase-1 login is localhost-only by default
+   - ✅ SECURITY: login authorization is delegated to auth gateway bootstrap
+   - ✅ SECURITY: session tenantId is always sourced from gateway response
+   - ✅ FIX: support actual gateway bootstrap response shape
+     - reads tenantId from sessionUser or userProfile
+     - reads role/status from userProfile
+   - ✅ SECURITY: secure cookie in production
 
    ====================================================================== */
 
@@ -111,8 +32,6 @@ type LoginRequestBody = {
   tenantId?: unknown;
 };
 
-type AxEnv = "prod" | "staging";
-
 type SessionPayload = {
   userId: string;
   email: string;
@@ -121,16 +40,45 @@ type SessionPayload = {
   status: string;
 };
 
+type GatewaySessionUser = {
+  userId?: string;
+  email?: string;
+  tenantId?: string | null;
+};
+
+type GatewayUserProfile = {
+  userId?: string;
+  displayName?: string;
+  email?: string;
+  tenantId?: string | null;
+  role?: string;
+  status?: string;
+};
+
+type GatewayBootstrapResponse = {
+  ok?: boolean;
+  reason?: string;
+  message?: string;
+  tenantId?: string | null;
+  role?: string;
+  status?: string;
+  user?: {
+    userId?: string;
+    email?: string;
+    tenantId?: string | null;
+    role?: string;
+    status?: string;
+  };
+  sessionUser?: GatewaySessionUser;
+  userProfile?: GatewayUserProfile;
+};
+
 function normalizeText(value: unknown): string {
   return String(value || "").trim().toLowerCase();
 }
 
 function normalizeHostValue(host: string): string {
   return (host || "").toLowerCase().trim().split(":")[0];
-}
-
-function inferEnvFromHost(hostname: string): AxEnv {
-  return hostname.startsWith("staging-") ? "staging" : "prod";
 }
 
 function resolveEffectiveHost(req: Request): string {
@@ -142,17 +90,27 @@ function resolveEffectiveHost(req: Request): string {
   }
 
   const forwardedHost = req.headers.get("x-forwarded-host") || "";
-  const host = forwardedHost || req.headers.get("host") || "";
+  const host = forwardedHost || req.headers.get("host") || url.host || "";
   return normalizeHostValue(host);
 }
 
-function isSharedPortalHost(host: string): boolean {
-  return (
-    host === "app.axtrace.ai" ||
-    host === "staging-app.axtrace.ai" ||
-    host === "localhost" ||
-    host === "127.0.0.1"
-  );
+function inferEnvFromHost(hostname: string): "prod" | "staging" {
+  return hostname.startsWith("staging-") ? "staging" : "prod";
+}
+
+function isTrueLocalRequest(req: Request): boolean {
+  const url = new URL(req.url);
+  const requestHost = normalizeHostValue(url.host);
+  return requestHost === "localhost" || requestHost === "127.0.0.1";
+}
+
+function shouldAllowSimulatedLogin(req: Request): boolean {
+  const explicitFlag = normalizeText(process.env.ALLOW_SIMULATED_LOGIN);
+
+  if (explicitFlag === "true") return true;
+  if (explicitFlag === "false") return false;
+
+  return process.env.NODE_ENV !== "production" && isTrueLocalRequest(req);
 }
 
 const allowedTenants: readonly string[] = (
@@ -166,16 +124,82 @@ function isAllowedTenant(slug: string): boolean {
   return allowedTenants.includes(slug.toLowerCase());
 }
 
-function shouldAllowSimulatedLogin(env: AxEnv): boolean {
-  const explicitFlag = normalizeText(process.env.ALLOW_SIMULATED_LOGIN);
+function resolveGatewayBase(portalHost: string): string {
+  const env = inferEnvFromHost(portalHost);
 
-  if (explicitFlag === "true") return true;
-  if (explicitFlag === "false") return false;
+  if (env === "staging") {
+    return (
+      process.env.AUTH_GATEWAY_BASE_URL ||
+      process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL ||
+      "https://staging-api.axtrace.ai"
+    ).replace(/\/+$/, "");
+  }
 
-  // Safe default:
-  // allow in non-production local/dev usage only if NODE_ENV !== production.
-  // block by default for deployed environments unless explicitly enabled.
-  return process.env.NODE_ENV !== "production" && env !== "prod";
+  return (
+    process.env.AUTH_GATEWAY_BASE_URL ||
+    process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL ||
+    "https://api.axtrace.ai"
+  ).replace(/\/+$/, "");
+}
+
+function resolveGatewayBootstrapPath(): string {
+  return (
+    process.env.AUTH_GATEWAY_BOOTSTRAP_PATH || "/auth/login/bootstrap"
+  ).trim();
+}
+
+async function callGatewayBootstrap(args: {
+  gatewayBase: string;
+  bootstrapPath: string;
+  portalHost: string;
+  provider: string;
+  email: string;
+  tenantId: string;
+}): Promise<
+  | { ok: true; data: GatewayBootstrapResponse }
+  | { ok: false; status: number; reason: string; detail?: unknown }
+> {
+  const url = new URL(args.bootstrapPath, `${args.gatewayBase}/`);
+
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-portal-host": args.portalHost,
+      "x-ax-portal-host": args.portalHost,
+      "x-user-email": args.email,
+      "x-ax-login-email": args.email,
+      "x-ax-login-tenant": args.tenantId,
+    },
+    body: JSON.stringify({
+      provider: args.provider,
+      email: args.email,
+      tenantId: args.tenantId,
+      portalHost: args.portalHost,
+    }),
+    cache: "no-store",
+  });
+
+  let data: unknown = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      reason: "Gateway bootstrap failed",
+      detail: data,
+    };
+  }
+
+  return {
+    ok: true,
+    data: (data || {}) as GatewayBootstrapResponse,
+  };
 }
 
 export async function POST(req: Request) {
@@ -183,26 +207,23 @@ export async function POST(req: Request) {
 
   const provider = normalizeText(body?.provider);
   const email = normalizeText(body?.email);
-  const tenantId = normalizeText(body?.tenantId);
+  const requestedTenantId = normalizeText(body?.tenantId);
 
   const portalHost = resolveEffectiveHost(req);
-  const env = inferEnvFromHost(portalHost || "app.axtrace.ai");
-  const sharedPortal = isSharedPortalHost(portalHost);
-  const allowSimulatedLogin = shouldAllowSimulatedLogin(env);
+  const allowSimulatedLogin = shouldAllowSimulatedLogin(req);
+  const gatewayBase = resolveGatewayBase(portalHost);
+  const bootstrapPath = resolveGatewayBootstrapPath();
 
   console.log("[auth/login] request", {
-    env,
     portalHost,
-    sharedPortal,
     provider,
     email,
-    tenantId,
+    requestedTenantId,
     allowSimulatedLogin,
+    gatewayBase,
+    bootstrapPath,
+    isLocalRequest: isTrueLocalRequest(req),
   });
-
-  /* =========================================================
-     Validation
-  ========================================================= */
 
   if (!provider) {
     return NextResponse.json(
@@ -218,91 +239,169 @@ export async function POST(req: Request) {
     );
   }
 
-  /* =========================================================
-     Microsoft login simulation
-     ---------------------------------------------------------
-     IMPORTANT:
-     This route is only for simulated / lightweight login flow.
-     Real Microsoft / Entra bootstrap must perform authoritative
-     authz checks against user provisioning and portal scope.
-  ========================================================= */
-
-  if (provider === "microsoft") {
-    if (!allowSimulatedLogin) {
-      return NextResponse.json(
-        {
-          ok: false,
-          reason:
-            "Simulated microsoft login is disabled for this environment",
-        },
-        { status: 403 }
-      );
-    }
-
-    /*
-      SECURITY:
-      Simulated login must never mint an empty-tenant session.
-      Shared portal frontend should pass tenantId explicitly when using this route.
-      If tenant is not yet known, use the real bootstrap flow instead of mock login.
-    */
-    if (!tenantId) {
-      return NextResponse.json(
-        {
-          ok: false,
-          reason: "Missing tenantId",
-          detail:
-            "Simulated login requires explicit tenantId. Use bootstrap flow if tenant must be resolved after auth.",
-        },
-        { status: 400 }
-      );
-    }
-
-    if (!isAllowedTenant(tenantId)) {
-      return NextResponse.json(
-        {
-          ok: false,
-          reason: "Tenant not allowed",
-          tenantId,
-        },
-        { status: 403 }
-      );
-    }
-
-    const sessionPayload: SessionPayload = {
-      userId: email,
-      email,
-      tenantId,
-      role: "admin",
-      status: "active",
-    };
-
-    const res = NextResponse.json({
-      ok: true,
-      env,
-      portalHost,
-      tenantId,
-      user: {
-        userId: email,
-        tenantId,
-        role: "TENANT_ADMIN",
-      },
-    });
-
-    res.cookies.set({
-      name: SESSION_COOKIE_NAME,
-      value: JSON.stringify(sessionPayload),
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 8, // 8 hours
-    });
-
-    return res;
+  if (provider !== "microsoft") {
+    return NextResponse.json(
+      { ok: false, reason: "Unsupported provider" },
+      { status: 400 }
+    );
   }
 
-  return NextResponse.json(
-    { ok: false, reason: "Unsupported provider" },
-    { status: 400 }
+  if (!allowSimulatedLogin) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "Simulated microsoft login is disabled for this host",
+      },
+      { status: 403 }
+    );
+  }
+
+  if (!requestedTenantId) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "Missing tenantId",
+      },
+      { status: 400 }
+    );
+  }
+
+  if (!isAllowedTenant(requestedTenantId)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "Tenant not allowed",
+        tenantId: requestedTenantId,
+      },
+      { status: 403 }
+    );
+  }
+
+  const upstream = await callGatewayBootstrap({
+    gatewayBase,
+    bootstrapPath,
+    portalHost,
+    provider,
+    email,
+    tenantId: requestedTenantId,
+  });
+
+  if (!upstream.ok) {
+    console.error("[auth/login] gateway bootstrap failed", {
+      email,
+      requestedTenantId,
+      status: upstream.status,
+      detail: upstream.detail,
+    });
+
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: upstream.reason,
+        detail: upstream.detail,
+      },
+      { status: upstream.status }
+    );
+  }
+
+  const data = upstream.data;
+  const sessionUser = data.sessionUser || {};
+  const userProfile = data.userProfile || {};
+  const genericUser = data.user || {};
+
+  const provisionedEmail = normalizeText(
+    userProfile.email ||
+      sessionUser.email ||
+      genericUser.email ||
+      genericUser.userId ||
+      email
   );
+
+  const provisionedTenantId = normalizeText(
+    userProfile.tenantId ||
+      sessionUser.tenantId ||
+      genericUser.tenantId ||
+      data.tenantId
+  );
+
+  const provisionedRole = normalizeText(
+    userProfile.role || genericUser.role || data.role || "user"
+  );
+
+  const provisionedStatus = normalizeText(
+    userProfile.status || genericUser.status || data.status || "inactive"
+  );
+
+  console.log("[auth/login] authz-check", {
+    email,
+    requestedTenantId,
+    provisionedEmail,
+    provisionedTenantId,
+    provisionedRole,
+    provisionedStatus,
+    upstreamKeys: Object.keys(data || {}),
+  });
+
+  if (!provisionedTenantId) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "Provisioned tenant is missing for user",
+      },
+      { status: 403 }
+    );
+  }
+
+  if (provisionedStatus !== "active") {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "User is not active",
+      },
+      { status: 403 }
+    );
+  }
+
+  if (requestedTenantId !== provisionedTenantId) {
+    return NextResponse.json(
+      {
+        ok: false,
+        reason: "Tenant mismatch",
+        requestedTenantId,
+        provisionedTenantId,
+      },
+      { status: 403 }
+    );
+  }
+
+  const sessionPayload: SessionPayload = {
+    userId: provisionedEmail || email,
+    email: provisionedEmail || email,
+    tenantId: provisionedTenantId,
+    role: provisionedRole || "user",
+    status: provisionedStatus,
+  };
+
+  const res = NextResponse.json({
+    ok: true,
+    portalHost,
+    tenantId: provisionedTenantId,
+    user: {
+      userId: sessionPayload.userId,
+      tenantId: provisionedTenantId,
+      role: provisionedRole.toUpperCase(),
+    },
+  });
+
+  res.cookies.set({
+    name: SESSION_COOKIE_NAME,
+    value: JSON.stringify(sessionPayload),
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 8,
+  });
+
+  return res;
 }
