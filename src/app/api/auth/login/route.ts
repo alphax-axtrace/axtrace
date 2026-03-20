@@ -73,6 +73,32 @@
    - existing frontend redirect handling remains unchanged
    - existing tenant-bound login continues to work
 
+   ----------------------------------------------------------------------
+
+   2026-03-20
+   - ✅ SECURITY: disallow empty tenantId for simulated login
+     - prevents shared portal session from being created with blank tenant scope
+     - avoids ambiguous post-login authorization context
+
+   2026-03-20
+   - ✅ SECURITY: validate tenantId against lightweight allowlist
+     - rejects unknown / blocked tenants before session issuance
+     - aligns login route with middleware tenant guard
+
+   2026-03-20
+   - ✅ SECURITY: resolve effective host for logging and enforcement
+     - supports local dev_host simulation in non-production
+     - records the actual portal host used during login
+
+   2026-03-20
+   - ✅ SECURITY: require explicit env flag for simulated microsoft login
+     - prevents accidental use of mock login in production
+     - simulated login is now opt-in via ALLOW_SIMULATED_LOGIN=true
+
+   2026-03-20
+   - ✅ SECURITY: set secure cookie in production
+     - prevents insecure session cookie behavior on HTTPS hosts
+
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -85,12 +111,94 @@ type LoginRequestBody = {
   tenantId?: unknown;
 };
 
+type AxEnv = "prod" | "staging";
+
+type SessionPayload = {
+  userId: string;
+  email: string;
+  tenantId: string;
+  role: string;
+  status: string;
+};
+
+function normalizeText(value: unknown): string {
+  return String(value || "").trim().toLowerCase();
+}
+
+function normalizeHostValue(host: string): string {
+  return (host || "").toLowerCase().trim().split(":")[0];
+}
+
+function inferEnvFromHost(hostname: string): AxEnv {
+  return hostname.startsWith("staging-") ? "staging" : "prod";
+}
+
+function resolveEffectiveHost(req: Request): string {
+  const url = new URL(req.url);
+  const devHost = normalizeText(url.searchParams.get("dev_host"));
+
+  if (process.env.NODE_ENV !== "production" && devHost) {
+    return normalizeHostValue(devHost);
+  }
+
+  const forwardedHost = req.headers.get("x-forwarded-host") || "";
+  const host = forwardedHost || req.headers.get("host") || "";
+  return normalizeHostValue(host);
+}
+
+function isSharedPortalHost(host: string): boolean {
+  return (
+    host === "app.axtrace.ai" ||
+    host === "staging-app.axtrace.ai" ||
+    host === "localhost" ||
+    host === "127.0.0.1"
+  );
+}
+
+const allowedTenants: readonly string[] = (
+  process.env.ALLOWED_TENANTS || "demo,alphaxtec,infinix"
+)
+  .split(",")
+  .map((t) => t.trim().toLowerCase())
+  .filter((t) => t.length > 0);
+
+function isAllowedTenant(slug: string): boolean {
+  return allowedTenants.includes(slug.toLowerCase());
+}
+
+function shouldAllowSimulatedLogin(env: AxEnv): boolean {
+  const explicitFlag = normalizeText(process.env.ALLOW_SIMULATED_LOGIN);
+
+  if (explicitFlag === "true") return true;
+  if (explicitFlag === "false") return false;
+
+  // Safe default:
+  // allow in non-production local/dev usage only if NODE_ENV !== production.
+  // block by default for deployed environments unless explicitly enabled.
+  return process.env.NODE_ENV !== "production" && env !== "prod";
+}
+
 export async function POST(req: Request) {
   const body = (await req.json()) as LoginRequestBody;
 
-  const provider = String(body?.provider || "").trim();
-  const email = String(body?.email || "").trim().toLowerCase();
-  const tenantId = String(body?.tenantId || "").trim().toLowerCase();
+  const provider = normalizeText(body?.provider);
+  const email = normalizeText(body?.email);
+  const tenantId = normalizeText(body?.tenantId);
+
+  const portalHost = resolveEffectiveHost(req);
+  const env = inferEnvFromHost(portalHost || "app.axtrace.ai");
+  const sharedPortal = isSharedPortalHost(portalHost);
+  const allowSimulatedLogin = shouldAllowSimulatedLogin(env);
+
+  console.log("[auth/login] request", {
+    env,
+    portalHost,
+    sharedPortal,
+    provider,
+    email,
+    tenantId,
+    allowSimulatedLogin,
+  });
 
   /* =========================================================
      Validation
@@ -110,22 +218,57 @@ export async function POST(req: Request) {
     );
   }
 
-  /*
-    IMPORTANT:
-    tenantId is now optional for shared portal login.
-
-    Tenant may be resolved later by:
-    1) host tenant
-    2) auth bootstrap response
-    3) query tenant fallback
-  */
-
   /* =========================================================
      Microsoft login simulation
+     ---------------------------------------------------------
+     IMPORTANT:
+     This route is only for simulated / lightweight login flow.
+     Real Microsoft / Entra bootstrap must perform authoritative
+     authz checks against user provisioning and portal scope.
   ========================================================= */
 
   if (provider === "microsoft") {
-    const sessionPayload = {
+    if (!allowSimulatedLogin) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason:
+            "Simulated microsoft login is disabled for this environment",
+        },
+        { status: 403 }
+      );
+    }
+
+    /*
+      SECURITY:
+      Simulated login must never mint an empty-tenant session.
+      Shared portal frontend should pass tenantId explicitly when using this route.
+      If tenant is not yet known, use the real bootstrap flow instead of mock login.
+    */
+    if (!tenantId) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "Missing tenantId",
+          detail:
+            "Simulated login requires explicit tenantId. Use bootstrap flow if tenant must be resolved after auth.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!isAllowedTenant(tenantId)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "Tenant not allowed",
+          tenantId,
+        },
+        { status: 403 }
+      );
+    }
+
+    const sessionPayload: SessionPayload = {
       userId: email,
       email,
       tenantId,
@@ -135,6 +278,8 @@ export async function POST(req: Request) {
 
     const res = NextResponse.json({
       ok: true,
+      env,
+      portalHost,
       tenantId,
       user: {
         userId: email,
@@ -148,7 +293,7 @@ export async function POST(req: Request) {
       value: JSON.stringify(sessionPayload),
       httpOnly: true,
       sameSite: "lax",
-      secure: false,
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 60 * 60 * 8, // 8 hours
     });
