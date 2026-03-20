@@ -64,6 +64,16 @@
    2026-03-20
    - ✅ FIX: session presence check now uses parsed session validity
      - avoids Boolean(rawCookie) false positives
+
+   2026-03-20
+   - ✅ SECURITY: clear ax_session and redirect to /login when tenant is invalid or not allowed
+     - prevents stale authenticated session from continuing after tenant denial
+     - replaces plain-text tenant denial with fail-closed redirect
+
+   2026-03-20
+   - ✅ SECURITY: block shared portal root when tenant context is missing
+     - app.axtrace.ai/ and staging-app.axtrace.ai/ now require resolvable tenant context
+     - prevents ambiguous authenticated access on shared portal without tenant
 ========================================================= */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -225,6 +235,23 @@ function parseAxSessionCookie(raw: string | undefined): AxSession | null {
   return null;
 }
 
+function clearSessionAndRedirect(
+  req: NextRequest,
+  target: URL
+): NextResponse {
+  const res = NextResponse.redirect(target);
+
+  res.cookies.set("ax_session", "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    expires: new Date(0),
+  });
+
+  return res;
+}
+
 /* =========================================================
    Allowlist (lightweight guard only)
 ========================================================= */
@@ -367,7 +394,10 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
    Resolver
 ========================================================= */
 
-function resolveContext(req: NextRequest, session: AxSession | null): TenantContext {
+function resolveContext(
+  req: NextRequest,
+  session: AxSession | null
+): TenantContext {
   const hostname = normalizeHost(req);
   const env: AxEnv = inferEnvFromHost(hostname);
 
@@ -378,7 +408,8 @@ function resolveContext(req: NextRequest, session: AxSession | null): TenantCont
     // For shared portal mode, explicit query tenant should win.
     // This supports URLs like:
     // /?tenant=infinix&mode=operational&app=scheduler
-    const resolvedTenant = queryTenant || sessionTenant || DEFAULT_TENANT || null;
+    const resolvedTenant =
+      queryTenant || sessionTenant || DEFAULT_TENANT || null;
 
     return { tenant: resolvedTenant, env };
   }
@@ -458,11 +489,17 @@ export function middleware(req: NextRequest): NextResponse {
 
   // lightweight tenant guard
   if (ctx.tenant && isReservedSlug(ctx.tenant)) {
-    return new NextResponse("Tenant not found", { status: 404 });
+    const loginUrl = withDevHost(req, new URL("/login", req.url));
+    loginUrl.searchParams.set("error", "invalid_tenant");
+    loginUrl.searchParams.set("next", "/");
+    return clearSessionAndRedirect(req, loginUrl);
   }
 
   if (ctx.tenant && !isAllowedTenant(ctx.tenant)) {
-    return new NextResponse("Tenant not found", { status: 404 });
+    const loginUrl = withDevHost(req, new URL("/login", req.url));
+    loginUrl.searchParams.set("error", "tenant_not_allowed");
+    loginUrl.searchParams.set("next", "/");
+    return clearSessionAndRedirect(req, loginUrl);
   }
 
   // public paths
@@ -501,6 +538,14 @@ export function middleware(req: NextRequest): NextResponse {
     const loginUrl = withDevHost(req, new URL("/login", req.url));
     loginUrl.searchParams.set("next", pathname + req.nextUrl.search);
     return NextResponse.redirect(loginUrl);
+  }
+
+  // shared portal must not continue without tenant context
+  if (hostPolicy.sharedPortal && pathname === "/" && !ctx.tenant) {
+    const loginUrl = withDevHost(req, new URL("/login", req.url));
+    loginUrl.searchParams.set("error", "tenant_required");
+    loginUrl.searchParams.set("next", "/");
+    return clearSessionAndRedirect(req, loginUrl);
   }
 
   return applyAxHeaders(req, ctx, hostname);
