@@ -4,6 +4,42 @@
    CHANGELOG
    ----------------------------------------------------------------------
 
+   2026-03-20
+   FIX: ignore generic shared-portal tenant values during redirect completion
+
+   Problem
+   -------
+   Shared portal login may initially carry generic tenant-like values such as:
+   - shared
+   - public
+   - common
+   - default
+   - root
+
+   These are UI/context placeholders, not real provisioned tenant IDs.
+
+   If redirect completion uses one of these values, the app may:
+   - redirect with ?tenant=shared
+   - render incorrect tenant chrome
+   - confuse downstream page state after a successful local login
+
+   Solution
+   --------
+   - add generic tenant sanitizer
+   - ignore placeholder tenant values in all fallback inputs
+   - preserve real tenant resolution priority:
+       1) hostTenantId
+       2) bootstrapTenantId
+       3) queryTenantId
+       4) tenant inside `next`
+
+   Result
+   ------
+   Shared-host local login now prefers the real tenant returned by bootstrap
+   and avoids polluting the redirect URL with generic placeholders.
+
+   ----------------------------------------------------------------------
+
    2026-03-17
    ADD: initial login completion helper
 
@@ -66,10 +102,27 @@ function normalizeTenant(value?: string | null): string {
   return String(value || "").trim().toLowerCase();
 }
 
+function isGenericTenantValue(value?: string | null): boolean {
+  const normalized = normalizeTenant(value);
+  return (
+    normalized === "" ||
+    normalized === "shared" ||
+    normalized === "public" ||
+    normalized === "common" ||
+    normalized === "default" ||
+    normalized === "root"
+  );
+}
+
+function sanitizeTenant(value?: string | null): string {
+  const normalized = normalizeTenant(value);
+  return isGenericTenantValue(normalized) ? "" : normalized;
+}
+
 function deriveTenantFromNext(next: string): string {
   try {
     const nextUrl = new URL(next || "/", window.location.origin);
-    return normalizeTenant(nextUrl.searchParams.get("tenant"));
+    return sanitizeTenant(nextUrl.searchParams.get("tenant"));
   } catch {
     return "";
   }
@@ -79,9 +132,9 @@ export function completeLogin(input: CompleteLoginInput): string {
   const target = new URL(input.next || "/", window.location.origin);
 
   const finalTenantId =
-    normalizeTenant(input.hostTenantId) ||
-    normalizeTenant(input.bootstrapTenantId) ||
-    normalizeTenant(input.queryTenantId) ||
+    sanitizeTenant(input.hostTenantId) ||
+    sanitizeTenant(input.bootstrapTenantId) ||
+    sanitizeTenant(input.queryTenantId) ||
     deriveTenantFromNext(input.next) ||
     "";
 
