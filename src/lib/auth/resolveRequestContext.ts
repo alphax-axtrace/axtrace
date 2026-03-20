@@ -4,6 +4,44 @@
    CHANGELOG
    ----------------------------------------------------------------------
 
+   2026-03-20
+   FIX: shared portal host should not force microsoft login when no tenant
+   context exists
+
+   Problem
+   -------
+   For generic hosts like:
+     - staging-app.axtrace.ai
+     - app.axtrace.ai
+
+   host policy may resolve:
+     - sharedPortal = true
+     - authProvider = "microsoft"
+
+   But local password login does not need a tenant up front because tenantId
+   is retrieved from the user profile in DynamoDB after email lookup.
+
+   When downstream login code reused this resolved authProvider directly,
+   generic shared hosts incorrectly behaved as Microsoft-only / tenant-bound
+   login contexts and blocked local login.
+
+   Solution
+   --------
+   This resolver now adds additive fields:
+   - effectiveAuthProvider
+   - allowLocalPasswordLogin
+   - loginTenantRequired
+
+   And for shared portals with no tenant context:
+   - effectiveAuthProvider becomes "local"
+   - allowLocalPasswordLogin = true
+   - loginTenantRequired = false
+
+   Existing authProvider field is preserved for backward compatibility, but
+   callers handling login should prefer effectiveAuthProvider.
+
+   ----------------------------------------------------------------------
+
    2026-03-16
    FIX: await async host policy resolution correctly
 
@@ -97,6 +135,11 @@ export type ResolvedRequestContext = {
   useGatewayAuth: boolean;
   loginEnabled: boolean;
   loginPath: string;
+
+  // 2026-03-20 additive fields for safer login routing
+  effectiveAuthProvider: AuthProvider;
+  allowLocalPasswordLogin: boolean;
+  loginTenantRequired: boolean;
 };
 
 export type ResolveRequestContextInput = {
@@ -186,7 +229,9 @@ export async function resolveRequestContext(
 
   const queryTenantId = normalizeTenant(
     getSearchParamValue(explicitSearchParams, "tenant") ||
-      getSearchParamValue(urlSearchParams, "tenant")
+      getSearchParamValue(explicitSearchParams, "tenantId") ||
+      getSearchParamValue(urlSearchParams, "tenant") ||
+      getSearchParamValue(urlSearchParams, "tenantId")
   );
 
   const hostTenantHeader = normalizeTenant(h.get("x-ax-tenant"));
@@ -204,6 +249,20 @@ export async function resolveRequestContext(
   const resolvedTenantId =
     hostTenantId || sessionTenantId || queryTenantId || null;
 
+  const isGenericSharedPortalWithoutTenant =
+    hostPolicy.sharedPortal === true &&
+    !hostTenantId &&
+    !sessionTenantId &&
+    !queryTenantId;
+
+  const effectiveAuthProvider: AuthProvider =
+    isGenericSharedPortalWithoutTenant ? "local" : hostPolicy.authProvider;
+
+  const allowLocalPasswordLogin =
+    isGenericSharedPortalWithoutTenant || effectiveAuthProvider === "local";
+
+  const loginTenantRequired = !allowLocalPasswordLogin;
+
   const context: ResolvedRequestContext = {
     host: hostPolicy.host,
     env: hostPolicy.env,
@@ -220,6 +279,10 @@ export async function resolveRequestContext(
         ? hostPolicy.loginEnabled
         : hostPolicy.requireLogin,
     loginPath: normalizeLoginPath(hostPolicy.loginPath),
+
+    effectiveAuthProvider,
+    allowLocalPasswordLogin,
+    loginTenantRequired,
   };
 
   console.log("[resolveRequestContext] resolving", {
@@ -243,11 +306,15 @@ export async function resolveRequestContext(
     sharedPortal: context.sharedPortal,
     requireLogin: context.requireLogin,
     authProvider: context.authProvider,
+    effectiveAuthProvider: context.effectiveAuthProvider,
+    allowLocalPasswordLogin: context.allowLocalPasswordLogin,
+    loginTenantRequired: context.loginTenantRequired,
     useGatewayAuth: context.useGatewayAuth,
     loginEnabled: context.loginEnabled,
     loginPath: context.loginPath,
     hasSessionUser: Boolean(context.sessionUser),
     sessionEmail: context.sessionUser?.email ?? null,
+    isGenericSharedPortalWithoutTenant,
   });
 
   return context;

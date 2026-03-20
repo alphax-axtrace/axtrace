@@ -4,6 +4,36 @@
    CHANGELOG
    ----------------------------------------------------------------------
 
+   2026-03-20
+   FIX: allow shared portal local login without requested tenantId
+
+   Problem
+   -------
+   On shared hosts such as:
+   - staging-app.axtrace.ai
+   - app.axtrace.ai
+
+   local password login should resolve tenantId from the gateway/bootstrap
+   user profile, not require tenantId from the incoming request.
+
+   Previous logic incorrectly:
+   - rejected missing tenantId before gateway bootstrap
+   - always sent x-ax-login-tenant even when empty/generic
+   - always enforced requestedTenantId === provisionedTenantId
+
+   This blocked shared-host local login despite tenant being available in
+   DynamoDB and returned from the gateway bootstrap response.
+
+   Solution
+   --------
+   - allow provider="local" without requested tenantId
+   - sanitize generic tenant values like "shared"
+   - only send tenant headers/body when explicit real tenant is present
+   - still enforce tenant mismatch when caller explicitly asserted tenant
+   - keep microsoft flow behavior unchanged for tenant-aware requests
+
+   ----------------------------------------------------------------------
+
    2026-03-09
    FIX: remove hardcoded tenantId default ("alphaxtec")
 
@@ -38,6 +68,7 @@ type LoginRequestBody = {
   email?: unknown;
   password?: unknown;
   tenantId?: unknown;
+  tenant?: unknown;
   host?: unknown;
   env?: unknown;
 };
@@ -96,6 +127,18 @@ function normalizeHostValue(host: string): string {
   return (host || "").toLowerCase().trim().split(":")[0];
 }
 
+function isGenericTenantValue(value: string | null | undefined): boolean {
+  const normalized = normalizeText(value || "");
+  return (
+    normalized === "" ||
+    normalized === "shared" ||
+    normalized === "public" ||
+    normalized === "common" ||
+    normalized === "default" ||
+    normalized === "root"
+  );
+}
+
 function resolveEffectiveHost(req: Request): string {
   const url = new URL(req.url);
   const devHost = normalizeText(url.searchParams.get("dev_host"));
@@ -117,6 +160,15 @@ function isTrueLocalRequest(req: Request): boolean {
   const url = new URL(req.url);
   const requestHost = normalizeHostValue(url.host);
   return requestHost === "localhost" || requestHost === "127.0.0.1";
+}
+
+function isSharedPortalHost(portalHost: string): boolean {
+  return (
+    portalHost === "localhost" ||
+    portalHost === "127.0.0.1" ||
+    portalHost === "app.axtrace.ai" ||
+    portalHost === "staging-app.axtrace.ai"
+  );
 }
 
 function shouldAllowSimulatedMicrosoftLogin(req: Request): boolean {
@@ -154,6 +206,30 @@ function isAllowedTenant(slug: string): boolean {
   return allowedTenants.includes(slug.toLowerCase());
 }
 
+function sanitizeRequestedTenantId(args: {
+  requestedTenantId: string | null;
+  provider: string;
+  portalHost: string;
+}): string | null {
+  const requestedTenantId = normalizeOptionalText(args.requestedTenantId);
+  const provider = normalizeText(args.provider);
+  const portalHost = normalizeHostValue(args.portalHost);
+
+  if (!requestedTenantId) return null;
+
+  if (isSharedPortalHost(portalHost) && provider === "local") {
+    if (isGenericTenantValue(requestedTenantId)) {
+      return null;
+    }
+  }
+
+  if (isGenericTenantValue(requestedTenantId)) {
+    return null;
+  }
+
+  return requestedTenantId;
+}
+
 function resolveGatewayBase(portalHost: string): string {
   const env = inferEnvFromHost(portalHost);
 
@@ -184,7 +260,7 @@ async function callGatewayBootstrap(args: {
   portalHost: string;
   provider: string;
   email: string;
-  tenantId: string;
+  tenantId?: string | null;
   password?: string;
 }): Promise<
   | { ok: true; data: GatewayBootstrapResponse }
@@ -192,23 +268,33 @@ async function callGatewayBootstrap(args: {
 > {
   const url = new URL(args.bootstrapPath, `${args.gatewayBase}/`);
 
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    "x-portal-host": args.portalHost,
+    "x-ax-portal-host": args.portalHost,
+    "x-user-email": args.email,
+    "x-ax-login-email": args.email,
+  };
+
+  if (args.tenantId) {
+    headers["x-ax-login-tenant"] = args.tenantId;
+  }
+
+  const payload: Record<string, unknown> = {
+    provider: args.provider,
+    email: args.email,
+    password: args.password || "",
+    portalHost: args.portalHost,
+  };
+
+  if (args.tenantId) {
+    payload.tenantId = args.tenantId;
+  }
+
   const res = await fetch(url.toString(), {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-portal-host": args.portalHost,
-      "x-ax-portal-host": args.portalHost,
-      "x-user-email": args.email,
-      "x-ax-login-email": args.email,
-      "x-ax-login-tenant": args.tenantId,
-    },
-    body: JSON.stringify({
-      provider: args.provider,
-      email: args.email,
-      password: args.password || "",
-      tenantId: args.tenantId,
-      portalHost: args.portalHost,
-    }),
+    headers,
+    body: JSON.stringify(payload),
     cache: "no-store",
   });
 
@@ -267,7 +353,10 @@ export async function POST(req: Request) {
   const provider = normalizeText(body?.provider);
   const email = normalizeText(body?.email);
   const password = String(body?.password || "");
-  const requestedTenantId = normalizeText(body?.tenantId);
+
+  const rawRequestedTenantId = normalizeOptionalText(
+    body?.tenantId ?? body?.tenant
+  );
 
   const portalHost = resolveEffectiveHost(req);
   const allowSimulatedMicrosoftLogin = shouldAllowSimulatedMicrosoftLogin(req);
@@ -275,16 +364,24 @@ export async function POST(req: Request) {
   const gatewayBase = resolveGatewayBase(portalHost);
   const bootstrapPath = resolveGatewayBootstrapPath();
 
+  const requestedTenantId = sanitizeRequestedTenantId({
+    requestedTenantId: rawRequestedTenantId,
+    provider,
+    portalHost,
+  });
+
   console.log("[auth/login] request", {
     portalHost,
     provider,
     email,
+    rawRequestedTenantId,
     requestedTenantId,
     allowSimulatedMicrosoftLogin,
     allowLocalPasswordLogin,
     gatewayBase,
     bootstrapPath,
     isLocalRequest: isTrueLocalRequest(req),
+    isSharedPortalHost: isSharedPortalHost(portalHost),
   });
 
   if (!provider) {
@@ -301,30 +398,30 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!requestedTenantId) {
-    return NextResponse.json(
-      { ok: false, reason: "Missing tenantId" },
-      { status: 400 }
-    );
-  }
-
-  if (!isAllowedTenant(requestedTenantId)) {
-    return NextResponse.json(
-      {
-        ok: false,
-        reason: "Tenant not allowed",
-        tenantId: requestedTenantId,
-      },
-      { status: 403 }
-    );
-  }
-
   if (provider === "microsoft") {
     if (!allowSimulatedMicrosoftLogin) {
       return NextResponse.json(
         {
           ok: false,
           reason: "Simulated microsoft login is disabled for this host",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (!requestedTenantId) {
+      return NextResponse.json(
+        { ok: false, reason: "Missing tenantId" },
+        { status: 400 }
+      );
+    }
+
+    if (!isAllowedTenant(requestedTenantId)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "Tenant not allowed",
+          tenantId: requestedTenantId,
         },
         { status: 403 }
       );
@@ -349,6 +446,19 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+
+    // Optional hardening:
+    // if caller explicitly supplied a real tenant, validate it early.
+    if (requestedTenantId && !isAllowedTenant(requestedTenantId)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          reason: "Tenant not allowed",
+          tenantId: requestedTenantId,
+        },
+        { status: 403 }
+      );
+    }
   } else {
     return NextResponse.json(
       { ok: false, reason: "Unsupported provider" },
@@ -370,6 +480,7 @@ export async function POST(req: Request) {
     console.error("[auth/login] gateway bootstrap failed", {
       provider,
       email,
+      rawRequestedTenantId,
       requestedTenantId,
       status: upstream.status,
       detail: upstream.detail,
@@ -416,6 +527,7 @@ export async function POST(req: Request) {
   console.log("[auth/login] authz-check", {
     provider,
     email,
+    rawRequestedTenantId,
     requestedTenantId,
     provisionedEmail,
     provisionedTenantId,
@@ -444,7 +556,8 @@ export async function POST(req: Request) {
     );
   }
 
-  if (requestedTenantId !== provisionedTenantId) {
+  // Only enforce mismatch if caller explicitly supplied a real tenant.
+  if (requestedTenantId && requestedTenantId !== provisionedTenantId) {
     return NextResponse.json(
       {
         ok: false,

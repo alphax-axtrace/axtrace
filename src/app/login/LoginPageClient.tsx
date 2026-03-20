@@ -6,28 +6,54 @@
    CHANGELOG
    ----------------------------------------------------------------------
 
-   2026-03-09
-   - ✅ FIX: shared portal hosts (app / staging-app) now render AxTrace Login
-   - ✅ FIX: logout no longer bounces shared portal users back to home
-   - ✅ FIX: login policy now supports dev_host-based local simulation
-   - ✅ FIX: shared portal no longer treated like public demo host
+   2026-03-20
+   FIX: allow shared portal local password login without tenant context
 
-   2026-03-09
-   - ✅ FIX: derive tenant context from `next` when `tenant` query is missing
-   - ✅ FIX: logout flow now shows correct tenant on AxTrace Login screen
-   - Example:
-       /login?dev_host=staging-app.axtrace.ai&next=/?tenant=infinix&app=scheduler
-       -> Tenant now resolves to "infinix" instead of "shared"
+   Problem
+   -------
+   For generic shared hosts such as:
+   - staging-app.axtrace.ai
+   - app.axtrace.ai
 
-   2026-03-09
-   - ✅ FIX: prevent hydration mismatch for tenant label
-   - Tenant label previously depended on client-only resolution.
-   - Hydration-safe rendering is now used.
+   local password login should not require tenant context up front because
+   tenantId is resolved from the user profile returned by the auth gateway
+   bootstrap flow.
 
-   2026-03-09
-   - ✅ KEEP: demo host remains public and auto-redirects to home
-   - ✅ KEEP: private tenant hosts still require Microsoft login
-   - ✅ KEEP: successful login redirects to operational scheduler view
+   Previous client logic incorrectly:
+   - blocked local login when tenant was empty
+   - always sent tenantId in the POST body
+   - used bootstrapTenantId fallback from tentative tenant even when no real
+     tenant was known yet
+
+   Solution
+   --------
+   - local login no longer requires tenant on shared/staging hosts
+   - tenantId is sent only when an explicit real tenant is present
+   - completeLogin() now prefers tenant from server response
+   - UI helper text updated to reflect DB-driven tenant resolution
+
+   ----------------------------------------------------------------------
+
+   2026-03-20
+   ADD: local password login fallback for shared portal / staging hosts
+   - ✅ ADD: password input field and local sign-in button
+   - ✅ ADD: dual-mode login UX (Microsoft + Local Password)
+   - ✅ ADD: local auth POST to /api/auth/login with provider="local"
+   - ✅ KEEP: Microsoft login path continues using startLogin()
+   - ✅ KEEP: completeLogin() still resolves final redirect target
+   - ✅ SAFETY: local password fallback enabled only for shared portal or staging
+
+   2026-03-20
+   - ✅ HARDEN: trim email before Microsoft login submission
+   - ✅ HARDEN: add Enter-key submit for email and password fields
+   - ✅ HARDEN: prevent duplicate submit while loading
+   - ✅ HARDEN: ensure loading state is always reset on failed auth paths
+   - ✅ UX: disable Microsoft sign-in when email is blank
+   - ✅ UX: clearer fallback helper text for local password login
+
+   2026-03-20
+   - ✅ CONFIRM: local login request explicitly sends password in POST body
+   - ✅ KEEP: gateway-first login flow unchanged
 
    ----------------------------------------------------------------------
 
@@ -115,27 +141,28 @@
 
    ----------------------------------------------------------------------
 
-   2026-03-20
-   - ✅ ADD: local password login fallback for shared portal / staging hosts
-   - ✅ ADD: password input field and local sign-in button
-   - ✅ ADD: dual-mode login UX (Microsoft + Local Password)
-   - ✅ ADD: local auth POST to /api/auth/login with provider="local"
-   - ✅ KEEP: Microsoft login path continues using startLogin()
-   - ✅ KEEP: completeLogin() still resolves final redirect target
-   - ✅ SAFETY: local password fallback enabled only for shared portal or staging
+   2026-03-09
+   - ✅ FIX: shared portal hosts (app / staging-app) now render AxTrace Login
+   - ✅ FIX: logout no longer bounces shared portal users back to home
+   - ✅ FIX: login policy now supports dev_host-based local simulation
+   - ✅ FIX: shared portal no longer treated like public demo host
 
-   2026-03-20
-   - ✅ HARDEN: trim email before Microsoft login submission
-   - ✅ HARDEN: add Enter-key submit for email and password fields
-   - ✅ HARDEN: prevent duplicate submit while loading
-   - ✅ HARDEN: ensure loading state is always reset on failed auth paths
-   - ✅ UX: disable Microsoft sign-in when email is blank
-   - ✅ UX: clearer fallback helper text for local password login
+   2026-03-09
+   - ✅ FIX: derive tenant context from `next` when `tenant` query is missing
+   - ✅ FIX: logout flow now shows correct tenant on AxTrace Login screen
+   - Example:
+       /login?dev_host=staging-app.axtrace.ai&next=/?tenant=infinix&app=scheduler
+       -> Tenant now resolves to "infinix" instead of "shared"
 
-   2026-03-20
-   - ✅ CONFIRM: local login request explicitly sends password in POST body
-   - ✅ HARDEN: show clear error when tenant context is missing for local login
-   - ✅ KEEP: gateway-first login flow unchanged
+   2026-03-09
+   - ✅ FIX: prevent hydration mismatch for tenant label
+   - Tenant label previously depended on client-only resolution.
+   - Hydration-safe rendering is now used.
+
+   2026-03-09
+   - ✅ KEEP: demo host remains public and auto-redirects to home
+   - ✅ KEEP: private tenant hosts still require Microsoft login
+   - ✅ KEEP: successful login redirects to operational scheduler view
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
@@ -143,19 +170,21 @@ import { useSearchParams } from "next/navigation";
 import { startLogin } from "@/lib/auth/startLogin";
 import { completeLogin } from "@/lib/auth/completeLogin";
 
+type AuthProvider = "none" | "microsoft" | "cognito" | "local";
+
 type HostPolicy = {
   host: string;
   env: "staging" | "prod";
   tenantId?: string;
   sharedPortal: boolean;
   requireLogin: boolean;
-  authProvider: "none" | "microsoft" | "cognito";
+  authProvider: AuthProvider;
 };
 
 type LoginPageClientProps = {
   host: string;
   env: "staging" | "prod";
-  authProvider: "none" | "microsoft" | "cognito";
+  authProvider: AuthProvider;
   hostTenantId: string | null;
   sharedPortal: boolean;
 };
@@ -170,6 +199,22 @@ type LocalLoginResponse = {
 
 function normalizeHost(hostname: string): string {
   return (hostname || "").toLowerCase().trim().split(":")[0];
+}
+
+function normalizeTenant(value: string | null | undefined): string {
+  return String(value || "").trim().toLowerCase();
+}
+
+function isGenericTenantValue(value: string | null | undefined): boolean {
+  const normalized = normalizeTenant(value);
+  return (
+    normalized === "" ||
+    normalized === "shared" ||
+    normalized === "public" ||
+    normalized === "common" ||
+    normalized === "default" ||
+    normalized === "root"
+  );
 }
 
 function resolveClientHostPolicy(hostname: string): HostPolicy {
@@ -292,9 +337,7 @@ export default function LoginPageClient({
 
   const next = searchParams.get("next") || "/";
 
-  const tenantFromQuery = (searchParams.get("tenant") || "")
-    .trim()
-    .toLowerCase();
+  const tenantFromQuery = normalizeTenant(searchParams.get("tenant") || "");
 
   const tenantFromNext = useMemo(() => {
     if (typeof window === "undefined") return "";
@@ -322,6 +365,11 @@ export default function LoginPageClient({
       tenantId: initialHostTenantId || resolved.tenantId,
     };
   }, [derivedHost, initialHostTenantId]);
+
+  const explicitTenantForLogin = useMemo(() => {
+    const candidate = effectiveTenant || policy.tenantId || "";
+    return isGenericTenantValue(candidate) ? "" : candidate;
+  }, [effectiveTenant, policy.tenantId]);
 
   const canUseLocalPassword = useMemo(() => {
     return policy.sharedPortal || policy.env === "staging";
@@ -352,12 +400,10 @@ export default function LoginPageClient({
     setLoadingMicrosoft(true);
 
     try {
-      const tentativeTenantId = effectiveTenant || policy.tenantId || "";
-
       const loginResult = await startLogin({
         provider: policy.authProvider,
         email: trimmedEmail,
-        tenantId: tentativeTenantId || null,
+        tenantId: explicitTenantForLogin || null,
       });
 
       if (!loginResult.ok) {
@@ -369,7 +415,7 @@ export default function LoginPageClient({
         next,
         devHost: (searchParams.get("dev_host") || "").trim(),
         hostTenantId: policy.tenantId || null,
-        queryTenantId: effectiveTenant || null,
+        queryTenantId: explicitTenantForLogin || null,
         bootstrapTenantId: loginResult.tenantId || null,
       });
 
@@ -388,7 +434,6 @@ export default function LoginPageClient({
 
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedPassword = password;
-    const tentativeTenantId = effectiveTenant || policy.tenantId || "";
 
     if (!trimmedEmail) {
       setError("Email is required");
@@ -400,27 +445,27 @@ export default function LoginPageClient({
       return;
     }
 
-    if (!tentativeTenantId) {
-      setError("Tenant is required");
-      return;
-    }
-
     setLoadingLocal(true);
 
     try {
+      const payload: Record<string, unknown> = {
+        provider: "local",
+        email: trimmedEmail,
+        password: trimmedPassword,
+        host: policy.host || null,
+        env: policy.env,
+      };
+
+      if (explicitTenantForLogin) {
+        payload.tenantId = explicitTenantForLogin;
+      }
+
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          provider: "local",
-          email: trimmedEmail,
-          password: trimmedPassword,
-          tenantId: tentativeTenantId,
-          host: policy.host || null,
-          env: policy.env,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = (await res.json().catch(() => ({}))) as LocalLoginResponse;
@@ -442,8 +487,8 @@ export default function LoginPageClient({
         next,
         devHost: (searchParams.get("dev_host") || "").trim(),
         hostTenantId: policy.tenantId || null,
-        queryTenantId: effectiveTenant || null,
-        bootstrapTenantId: data.tenantId || tentativeTenantId || null,
+        queryTenantId: explicitTenantForLogin || null,
+        bootstrapTenantId: data.tenantId || null,
       });
 
       window.location.href = target;
@@ -560,7 +605,8 @@ export default function LoginPageClient({
             {canUseLocalPassword ? (
               <div className="text-xs text-slate-500">
                 Local password fallback is enabled for shared portal and staging
-                access when Microsoft simulation is unavailable.
+                access. Tenant will be resolved from the provisioned user
+                profile when not explicitly provided.
               </div>
             ) : null}
           </div>

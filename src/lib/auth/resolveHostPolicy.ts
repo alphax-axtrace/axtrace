@@ -4,6 +4,27 @@
    CHANGELOG
    ----------------------------------------------------------------------
 
+   2026-03-20
+   FIX: add local auth provider support
+
+   Problem
+   -------
+   The gateway / login flow now supports local password login backed by
+   DynamoDB user profiles, but AuthProvider type did not include "local".
+
+   This caused:
+   - Type '"local"' is not assignable to type 'AuthProvider'
+   - comparisons against "local" to fail in resolveRequestContext
+
+   Solution
+   --------
+   - extend AuthProvider union to include "local"
+   - keep existing deterministic host policy behavior unchanged
+   - preserve shared portal default as microsoft for backward compatibility
+   - allow downstream login flows to override effective provider safely
+
+   ----------------------------------------------------------------------
+
    2026-03-09
    FIX: DynamoDB boolean parsing bug
 
@@ -175,7 +196,7 @@
 
    ====================================================================== */
 
-export type AuthProvider = "none" | "microsoft" | "cognito";
+export type AuthProvider = "none" | "microsoft" | "cognito" | "local";
 
 export type HostPolicy = {
   host: string;
