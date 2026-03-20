@@ -1,5 +1,27 @@
 /* ======================================================================
-   src/components/agents/scheduler/engine/assignSchedulerV1.ts
+   src/components/scheduler/engine/assignSchedulerV1.ts
+
+   /* ----------------------------------------------------------------------
+   LAYER ROLE
+   ----------------------------------------------------------------------
+   Core deterministic scheduling engine for auto assignment.
+
+   Responsibilities:
+   - evaluate hard eligibility constraints
+   - apply deterministic scoring for eligible workers
+   - assign workers to open slots
+   - produce schedule insights from engine output
+
+   Source of truth:
+   - auto-assignment eligibility rules live here
+   - scoring logic lives here
+   - UI must not redefine these rules
+
+   PHASE NOTE
+   - this file is the current engine authority for scheduler assignment
+   - manual-assignment candidate evaluation is not yet unified with this file
+   - future phases should extract shared rule evaluation for both auto and manual flows
+
    --------------------------------------------------------------
    CHANGELOG
    ----------------------------------------------------------------------
@@ -390,6 +412,13 @@ function zoneDistanceScore(a: Outlet["zone"], b: Outlet["zone"]): number {
    ELIGIBILITY CHECK
 ========================================================= */
 
+/* ----------------------------------------------------------------------
+   SOURCE OF TRUTH NOTE
+   ----------------------------------------------------------------------
+   Auto-scheduling eligibility rules are defined here.
+   Any UI-side candidate filtering that mirrors these rules is temporary
+   MVP duplication and must not become a separate long-term rule source.
+   ---------------------------------------------------------------------- */
 function isEligible(args: {
   slot: JobSlot;
   outlet: Outlet;
@@ -529,6 +558,12 @@ export function assignSchedulerV1(args: {
   const availabilityByWorkerAndDow =
     buildWorkerAvailabilityByDow(workers);
 
+  /* ----------------------------------------------------------------------
+ MVP NOTE
+ ----------------------------------------------------------------------
+ Runtime constraint fallback currently reads env flag inside engine for
+ MVP simplicity. Future phases should prefer fully injected constraints.
+ ---------------------------------------------------------------------- */
   const ENABLE_EXTENDED_DAILY_HOURS =
     process.env.NEXT_PUBLIC_ENABLE_EXTENDED_DAILY_HOURS === "true";
 
@@ -849,7 +884,13 @@ export function assignSchedulerV1(args: {
   /* =========================================================
      INSIGHTS
   ========================================================= */
-
+  /* ----------------------------------------------------------------------
+     PHASE NOTE
+     ----------------------------------------------------------------------
+     Insights are currently produced in-engine for MVP delivery speed.
+     This is acceptable for now, but insight presentation/content may be
+     separated later once service/application boundaries mature.
+     ---------------------------------------------------------------------- */
   const insights: SchedulerInsights = {
     week_label: weekLabel,
 

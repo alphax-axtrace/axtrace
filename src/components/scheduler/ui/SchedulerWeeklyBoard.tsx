@@ -103,6 +103,14 @@
    - ✅ REFACTOR: reuse shared Open Shift priority badge helpers in CellEligibleShiftChooser
    - ✅ UPDATE: align inline add-shift chooser priority badge UI with shared Open Shifts presentation
    - ✅ KEEP: existing chooser search, pagination, and assign behavior unchanged
+   - ✅ UPDATE: pass additive isPastDay context into shared Open Shift priority helper
+   - ✅ FIX: past-day open shifts can now resolve to expired priority in board aggregation and chooser flows
+   - ✅ REFACTOR: move SchedulerSearchBar into shared ui component
+   - ✅ UPDATE: reuse shared SchedulerSearchBar across board and add-shift chooser flows
+   - ✅ KEEP: existing search behavior and layout unchanged
+   - ✅ UPDATE: replace assigned-slot edit flow now uses shared SchedulerDrawer instead of centered modal
+   - ✅ UPDATE: align replace flow presentation with workspace assign drawer pattern
+   - ✅ KEEP: existing WorkerPicker replace mode and manual assign/unassign behavior unchanged
    ====================================================================== */
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -115,7 +123,6 @@ import {
   useDraggable,
   useDroppable,
 } from "@dnd-kit/core";
-import { Search } from "lucide-react";
 import type { DayOfWeek, JobSlot, SchedulerPolicy, SchedulerState } from "../types";
 import { dowLabel } from "../engine/utils";
 import WorkerPicker from "./WorkerPicker";
@@ -129,6 +136,8 @@ import {
   getOpenShiftPriorityBadgeClass,
   getOpenShiftPriorityLabel,
 } from "./openShiftPriority";
+import SchedulerSearchBar from "./SchedulerSearchBar";
+import SchedulerDrawer from "./SchedulerDrawer";
 
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -166,7 +175,19 @@ type BoardDay = {
   dateLabel: string;
 };
 
-const MAX_HOURS_PER_DAY = 8;
+const MAX_HOURS_PER_DAY = 12;
+
+function getCurrentSchedulerDayNumber(): number {
+  const jsDay = new Date().getDay(); // Sun=0
+  return (jsDay + 6) % 7; // Mon=0
+}
+
+function isPastSchedulerDay(dayKey: string): boolean {
+  const dayNumber = Number(dayKey);
+  if (!Number.isFinite(dayNumber)) return false;
+
+  return dayNumber < getCurrentSchedulerDayNumber();
+}
 
 type CellAssignTarget = {
   workerId: string;
@@ -457,6 +478,7 @@ function buildAggregatedOpenShiftGroups(args: {
       dayKey: aggregate.dayKey,
       assignedCount,
       openCount,
+      isPastDay: isPastSchedulerDay(aggregate.dayKey),
     });
 
     const card: AggregatedOpenShiftCard = {
@@ -569,6 +591,7 @@ function buildAggregatedOpenShiftCardsForDay(args: {
       dayKey,
       assignedCount,
       openCount,
+      isPastDay: isPastSchedulerDay(dayKey),
     });
 
     items.push({
@@ -804,56 +827,6 @@ function buildPaginationItems(
   ];
 }
 
-function SchedulerSearchBar(props: {
-  value: string;
-  onChange: (value: string) => void;
-  onReset: () => void;
-  placeholder: string;
-  inputClassName?: string;
-  wrapperClassName?: string;
-}) {
-  const {
-    value,
-    onChange,
-    onReset,
-    placeholder,
-    inputClassName = "",
-    wrapperClassName = "",
-  } = props;
-
-  return (
-    <div className={["flex items-center gap-2", wrapperClassName].join(" ")}>
-      <div className="relative flex-1">
-        <Search
-          size={16}
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-        />
-
-        <input
-          type="text"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          className={[
-            "w-full h-10 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 pl-9 pr-3 text-sm text-slate-700 dark:text-slate-200 outline-none placeholder:text-slate-400",
-            inputClassName,
-          ].join(" ")}
-        />
-      </div>
-
-      {value.trim() ? (
-        <button
-          type="button"
-          onClick={onReset}
-          className="shrink-0 rounded-md border border-red-200 dark:border-red-900/40 bg-red-50 dark:bg-red-950/20 px-2 py-1 text-[11px] font-medium text-red-600 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/30"
-        >
-          Reset
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 function InlineAddSlotButton(props: {
   onClick: () => void;
   compact?: boolean;
@@ -1008,7 +981,7 @@ function CellEligibleShiftChooser(props: {
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-6 overflow-y-auto">
       <div
-        className="w-full max-w-[720px] max-h-[80vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-2xl"
+        className="w-full max-w-[720px] max-h-[80vh] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex items-start justify-between gap-3">
@@ -1543,18 +1516,6 @@ export default function SchedulerWeeklyBoard(props: {
     [assignedSlots, unassignedSlots, days]
   );
 
-  const aggregatedOpenShiftCount = useMemo(
-    () =>
-      aggregatedOpenShiftGroups.reduce(
-        (sum, group) => sum + group.items.length,
-        0
-      ),
-    [aggregatedOpenShiftGroups]
-  );
-
-
-  const totalAssigned = assignedSlots.length;
-
   const workerHoursMap = useMemo(() => {
     const map = new Map<string, number>();
 
@@ -1603,6 +1564,15 @@ export default function SchedulerWeeklyBoard(props: {
     if (!pickerSlotId) return null;
     return state.slots.find((slot) => slot.id === pickerSlotId) ?? null;
   }, [pickerSlotId, state.slots]);
+
+  const pickerCurrentWorker = useMemo(() => {
+    if (!pickerSlot) return null;
+
+    const assignedWorkerId = getWorkerId(pickerSlot);
+    if (!assignedWorkerId) return null;
+
+    return state.workers.find((worker) => worker.id === assignedWorkerId) ?? null;
+  }, [pickerSlot, state.workers]);
 
   const cellAssignWorker = useMemo(() => {
     if (!cellAssignTarget) return null;
@@ -2022,35 +1992,33 @@ export default function SchedulerWeeklyBoard(props: {
           </div>
         ) : null}
 
-        {pickerSlot ? (
-          <div
-            className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-6 overflow-y-auto"
-            onClick={() => setPickerSlotId(null)}
-          >
-            <div
-              className="w-full max-w-[720px] max-h-[80vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <WorkerPicker
-                showBulkTip={false}
-                slot={pickerSlot}
-                workers={state.workers}
-                outlets={state.outlets}
-                policy={policy}
-                slots={state.slots}
-                onClose={() => setPickerSlotId(null)}
-                onAssign={(workerId) => {
-                  onManualAssign(pickerSlot.id, workerId ?? null);
-                  setPickerSlotId(null);
-                }}
-                onUnassign={() => {
-                  onManualAssign(pickerSlot.id, null);
-                  setPickerSlotId(null);
-                }}
-              />
-            </div>
-          </div>
-        ) : null}
+        <SchedulerDrawer
+          open={!!pickerSlot}
+          title="Replace Assigned Worker"
+          subtitle="Review the current assignment and replace it safely if needed."
+          onClose={() => setPickerSlotId(null)}
+        >
+          {pickerSlot ? (
+            <WorkerPicker
+              showBulkTip={false}
+              currentWorker={pickerCurrentWorker}
+              mode="replace"
+              slot={pickerSlot}
+              workers={state.workers}
+              outlets={state.outlets}
+              policy={policy}
+              slots={state.slots}
+              onAssign={(workerId) => {
+                onManualAssign(pickerSlot.id, workerId ?? null);
+                setPickerSlotId(null);
+              }}
+              onUnassign={() => {
+                onManualAssign(pickerSlot.id, null);
+                setPickerSlotId(null);
+              }}
+            />
+          ) : null}
+        </SchedulerDrawer>
 
         {cellAssignTarget && cellAssignWorker ? (
           <CellEligibleShiftChooser

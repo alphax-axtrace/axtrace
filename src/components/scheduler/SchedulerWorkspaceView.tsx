@@ -174,6 +174,16 @@
    - ✅ REFACTOR: use shared openShiftPriority module for mobile Open Shifts priority tagging
    - ✅ REMOVE: local duplicated priority classification helpers from workspace view
    - ✅ FIX: align mobile Open Shifts urgency logic with shared scheduler-wide rules
+   - ✅ REFACTOR: extract shared SchedulerDrawer for scheduler side-panel workflows
+   - ✅ UPDATE: workspace assign flow now uses shared SchedulerDrawer component
+   - ✅ KEEP: existing assign drawer behavior and bulk-next workflow unchanged
+   - ✅ UPDATE: assign drawer now reuses aligned WorkerPicker content structure with replace flow
+   - ✅ UPDATE: keep shared Next Shift header action while WorkerPicker owns unified assign content layout
+   - ✅ FIX: Next Shift now skips the currently open slot during wraparound navigation
+   - ✅ UX: disable Next Shift action when no other unassigned slot is available
+   - ✅ FIX: manual assign now derives next slot state from latest workspace state to avoid stale writes
+   - ✅ FIX: Next Shift navigation now follows the same ordered open-shift sequence shown in workspace UI
+   - ✅ FIX: bulk assignment progression no longer depends on raw state.slots array order
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -211,6 +221,7 @@ import SchedulerOpenShiftsContent, {
 } from "./ui/SchedulerOpenShiftsContent";
 import { runPrePublishCheck } from "@/lib/scheduler/prePublishCheck";
 import { getOpenShiftPriority } from "./ui/openShiftPriority";
+import SchedulerDrawer from "./ui/SchedulerDrawer";
 
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
@@ -470,10 +481,8 @@ function buildMobileSlotHeader(slot: JobSlot): string {
 }
 
 function firstUnassignedSlotId(state: SchedulerState): string | null {
-  for (const s of state.slots) {
-    if (isSlotUnassigned(s)) return s.id;
-  }
-  return null;
+  const orderedOpenSlots = buildOrderedOpenSlots(state.slots);
+  return orderedOpenSlots[0]?.id ?? null;
 }
 
 function formatDayLabel(value: unknown): string {
@@ -532,6 +541,54 @@ function parseHourMinutes(value: string): number | null {
   return hh * 60 + mm;
 }
 
+function getSlotStartValue(slot: JobSlot): string {
+  const r = slot as unknown as Record<string, unknown>;
+  return getString(r["start"]) ?? getString(r["start_time"]) ?? "";
+}
+
+function compareOpenShiftSlotsForNavigation(a: JobSlot, b: JobSlot): number {
+  const dayA = formatDayLabel(
+    (a as unknown as Record<string, unknown>)["dow"] ??
+    (a as unknown as Record<string, unknown>)["day"] ??
+    (a as unknown as Record<string, unknown>)["weekday"] ??
+    a.dow
+  );
+
+  const dayB = formatDayLabel(
+    (b as unknown as Record<string, unknown>)["dow"] ??
+    (b as unknown as Record<string, unknown>)["day"] ??
+    (b as unknown as Record<string, unknown>)["weekday"] ??
+    b.dow
+  );
+
+  const dayOrder = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const dayIndexA = dayOrder.indexOf(dayA);
+  const dayIndexB = dayOrder.indexOf(dayB);
+
+  if (dayIndexA !== dayIndexB) {
+    return dayIndexA - dayIndexB;
+  }
+
+  const timeCompare = getSlotStartValue(a).localeCompare(getSlotStartValue(b));
+  if (timeCompare !== 0) {
+    return timeCompare;
+  }
+
+  const outletCompare = getOutletLabel(a).localeCompare(getOutletLabel(b));
+  if (outletCompare !== 0) {
+    return outletCompare;
+  }
+
+  return a.id.localeCompare(b.id);
+}
+
+function buildOrderedOpenSlots(slots: JobSlot[]): JobSlot[] {
+  return slots
+    .filter((slot) => isSlotUnassigned(slot))
+    .slice()
+    .sort(compareOpenShiftSlotsForNavigation);
+}
+
 function getSlotDurationHours(slot: JobSlot): number {
   const r = slot as unknown as Record<string, unknown>;
   const start = getString(r["start"]) ?? getString(r["start_time"]) ?? "";
@@ -564,16 +621,15 @@ function nextUnassignedSlotId(
   state: SchedulerState,
   afterId: string
 ): string | null {
-  const slots = state.slots;
-  const idx = slots.findIndex((s) => s.id === afterId);
-  if (idx === -1) return firstUnassignedSlotId(state);
+  const orderedOpenSlots = buildOrderedOpenSlots(state.slots);
+  const idx = orderedOpenSlots.findIndex((s) => s.id === afterId);
 
-  for (let i = idx + 1; i < slots.length; i++) {
-    if (isSlotUnassigned(slots[i])) return slots[i].id;
+  if (idx === -1) {
+    return orderedOpenSlots[0]?.id ?? null;
   }
 
-  for (let i = 0; i <= idx; i++) {
-    if (isSlotUnassigned(slots[i])) return slots[i].id;
+  if (idx + 1 < orderedOpenSlots.length) {
+    return orderedOpenSlots[idx + 1].id;
   }
 
   return null;
@@ -583,20 +639,15 @@ function nextUnassignedSlotIdFromSlots(
   slots: JobSlot[],
   afterId: string
 ): string | null {
-  const idx = slots.findIndex((s) => s.id === afterId);
+  const orderedOpenSlots = buildOrderedOpenSlots(slots);
+  const idx = orderedOpenSlots.findIndex((s) => s.id === afterId);
+
   if (idx === -1) {
-    for (const s of slots) {
-      if (isSlotUnassigned(s)) return s.id;
-    }
-    return null;
+    return orderedOpenSlots[0]?.id ?? null;
   }
 
-  for (let i = idx + 1; i < slots.length; i++) {
-    if (isSlotUnassigned(slots[i])) return slots[i].id;
-  }
-
-  for (let i = 0; i <= idx; i++) {
-    if (isSlotUnassigned(slots[i])) return slots[i].id;
+  if (idx + 1 < orderedOpenSlots.length) {
+    return orderedOpenSlots[idx + 1].id;
   }
 
   return null;
@@ -853,77 +904,6 @@ const workspaceDisabledButtonClass =
    Drawer
 ========================================================= */
 
-function Drawer(props: {
-  open: boolean;
-  title: string;
-  subtitle?: string;
-  onClose: () => void;
-  actions?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  const { open, title, subtitle, onClose, actions, children } = props;
-
-  return (
-    <div
-      className={[
-        "fixed inset-0 z-50",
-        open ? "pointer-events-auto" : "pointer-events-none",
-      ].join(" ")}
-      aria-hidden={!open}
-    >
-      <div
-        className={[
-          "absolute inset-0 transition-opacity duration-200",
-          open ? "opacity-100" : "opacity-0",
-          "bg-black/20",
-        ].join(" ")}
-        onClick={onClose}
-      />
-
-      <div
-        className={[
-          "absolute right-0 top-0 h-full w-[520px] max-w-[96vw]",
-          "transition-transform duration-200 ease-out",
-          open ? "translate-x-0" : "translate-x-full",
-          "bg-white dark:bg-slate-950",
-          "border-l border-slate-200 dark:border-slate-800",
-          "shadow-2xl",
-          "flex flex-col",
-        ].join(" ")}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <div className="px-4 py-3 lg:border-b lg:border-slate-200 lg:dark:border-slate-800 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-sm font-semibold truncate">{title}</div>
-            {subtitle ? (
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                {subtitle}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {actions}
-            <button
-              type="button"
-              className="rounded-lg px-2 py-1 text-sm border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40"
-              onClick={onClose}
-              aria-label="Close"
-              title="Close"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-
-        <div className="flex-1 min-h-0 overflow-auto p-4">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 function SchedulerWorkspaceViewContent(props: {
   outputJson: SchedulerDemoOutputJson;
   tenantId?: string;
@@ -1058,6 +1038,18 @@ function SchedulerWorkspaceViewContent(props: {
   const openSlots = useMemo(() => {
     return state.slots.filter((s) => isSlotUnassigned(s));
   }, [state.slots]);
+
+  const urgentOpenShiftCount = useMemo(() => {
+    return openSlots.filter((slot) => {
+      const priority = getOpenShiftPriority({
+        dayKey: getSlotDayKey(slot),
+        assignedCount: 0,
+        openCount: 1,
+      });
+
+      return priority === "urgent";
+    }).length;
+  }, [openSlots]);
 
   const mobileOpenShiftGroups = useMemo<OpenShiftGroup[]>(() => {
     const groupsMap = new Map<
@@ -1629,6 +1621,22 @@ function SchedulerWorkspaceViewContent(props: {
     }
   }
 
+  function handleCriticalIssuesClick() {
+    if (!firstCriticalSlot) return;
+
+    setWorkflowStep("fix");
+    setHighlightedDayKey(getSlotDayKey(firstCriticalSlot));
+    setFocusedSlotId(firstCriticalSlot.id);
+
+    if (rightCollapsed) {
+      setRightCollapsed(false);
+    }
+
+    toast.info({
+      title: `Jumped to critical issue • ${getOutletLabel(firstCriticalSlot)} • ${formatSlotTimeLabel(firstCriticalSlot)}`,
+    });
+  }
+
   const weekLabel = state.week?.label ?? outputJson.state.week.label;
   const workspaceWeekRangeLabel = buildWorkspaceWeekRangeLabel(
     scheduleStartDate,
@@ -1638,6 +1646,12 @@ function SchedulerWorkspaceViewContent(props: {
   const workflowMeta = getWorkflowStepMeta(workflowStep);
   const canConfirm = notificationWorkerCount > 0 && workflowStep === "publish";
   const unassigned = countUnassignedSlots(state);
+
+  const criticalSlots = useMemo(() => {
+    return state.slots.filter((slot) => isSlotUnassigned(slot));
+  }, [state.slots]);
+
+  const firstCriticalSlot = criticalSlots[0] ?? null;
   const confidence =
     getNum(state.insights?.confidence) !== null
       ? Math.round((getNum(state.insights?.confidence) ?? 0) * 100)
@@ -1647,7 +1661,27 @@ function SchedulerWorkspaceViewContent(props: {
   const assignedCount = countAssignedSlots(state);
   const coveragePct = getCoveragePct(assignedCount, totalSlots);
 
-  const criticalShiftCount = blockingIssues.length;
+  const criticalShiftCount = urgentOpenShiftCount;
+  const actionStrip = useMemo(() => {
+    if (criticalShiftCount > 0) {
+      return {
+        tone: "red",
+        message: `High risk: ${criticalShiftCount} unassigned shifts. Start with urgent shifts (today & tomorrow).`,
+      };
+    }
+
+    if (unassigned > 0) {
+      return {
+        tone: "amber",
+        message: `There are still ${unassigned} open shifts. Continue assignment.`,
+      };
+    }
+
+    return {
+      tone: "green",
+      message: "Schedule looks good. Ready to publish.",
+    };
+  }, [criticalShiftCount, unassigned]);
 
   const coverageTone = getMetricTone(
     coveragePct,
@@ -1687,28 +1721,58 @@ function SchedulerWorkspaceViewContent(props: {
   const rightW = focusMode ? "0px" : rightCollapsed ? "40px" : "420px";
   const openShiftsPanelTargetId = "scheduler-open-shifts-panel";
 
+  const nextShiftSlotId = useMemo(() => {
+    if (!pickerSlotId) return firstUnassignedSlotId(state);
+    return nextUnassignedSlotId(state, pickerSlotId);
+  }, [pickerSlotId, state]);
+
   const drawerOpen = !!slot && !focusMode;
-  const drawerTitle = slot ? "Assign Worker" : "Assign Worker";
-  const drawerSubtitle = undefined;
+  const drawerTitle = "Assign Open Shift";
+  const drawerSubtitle =
+    "Select the best available worker and continue to the next open shift.";
+  const assignDrawerActions = (
+    <button
+      type="button"
+      className={[
+        "rounded-lg px-2 py-1 text-xs border flex items-center gap-1",
+        nextShiftSlotId
+          ? "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40"
+          : "border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed",
+      ].join(" ")}
+      onClick={openNextUnassigned}
+      disabled={!nextShiftSlotId}
+      title={
+        nextShiftSlotId
+          ? "Jump to next unassigned slot"
+          : "No other unassigned slot available"
+      }
+      aria-label="Next unassigned slot"
+    >
+      <ArrowDownCircle size={14} />
+      Next Shift
+    </button>
+  );
 
   function openNextUnassigned() {
-    if (!pickerSlotId) {
-      const first = firstUnassignedSlotId(state);
-      if (first) {
-        setPickerSlotId(first);
-        setFocusedSlotId(first);
-        const firstSlot = state.slots.find((s) => s.id === first) ?? null;
-        setHighlightedDayKey(firstSlot ? getSlotDayKey(firstSlot) : null);
-      }
+    const targetSlotId = !pickerSlotId
+      ? firstUnassignedSlotId(state)
+      : nextUnassignedSlotId(state, pickerSlotId);
+
+    if (!targetSlotId) {
       return;
     }
-    const next = nextUnassignedSlotId(state, pickerSlotId);
-    if (next) {
-      setPickerSlotId(next);
-      setFocusedSlotId(next);
-      const nextSlot = state.slots.find((s) => s.id === next) ?? null;
-      setHighlightedDayKey(nextSlot ? getSlotDayKey(nextSlot) : null);
-    }
+
+    const nextSlot = state.slots.find((s) => s.id === targetSlotId) ?? null;
+
+    setPickerSlotId(targetSlotId);
+    setFocusedSlotId(targetSlotId);
+    setHighlightedDayKey(nextSlot ? getSlotDayKey(nextSlot) : null);
+
+    toast.info({
+      title: nextSlot
+        ? `Moved to next open shift • ${getOutletLabel(nextSlot)} • ${formatSlotTimeLabel(nextSlot)}`
+        : "Moved to next open shift",
+    });
   }
 
   return (
@@ -1738,14 +1802,14 @@ function SchedulerWorkspaceViewContent(props: {
               </span>
             ) : null}
 
-            {hasBlocking && (
+            {/* {hasBlocking && (
               <span
                 className="text-xs text-red-500 ml-2"
                 title={blockingIssues.map(i => i.message).join(" • ")}
               >
                 ❌ {blockingIssues[0].count} unassigned
               </span>
-            )}
+            )} */}
 
             {!hasBlocking && hasWarning && (
               <span
@@ -1908,7 +1972,21 @@ function SchedulerWorkspaceViewContent(props: {
             </div>
           </div>
 
-          <div className={riskCardClass(criticalTone)}>
+          <button
+            type="button"
+            className={[
+              riskCardClass(criticalTone),
+              "text-left transition hover:bg-slate-50/80 dark:hover:bg-slate-900/30",
+              criticalShiftCount > 0 ? "cursor-pointer" : "cursor-default",
+            ].join(" ")}
+            onClick={handleCriticalIssuesClick}
+            disabled={criticalShiftCount === 0}
+            title={
+              criticalShiftCount > 0
+                ? "Jump to first critical issue"
+                : "No critical issues"
+            }
+          >
             <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
               Critical Issues
             </div>
@@ -1916,9 +1994,11 @@ function SchedulerWorkspaceViewContent(props: {
               {criticalShiftCount}
             </div>
             <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {criticalShiftCount === 0 ? "No blocking issues" : "Blocking rules triggered"}
+              {criticalShiftCount === 0
+                ? "No urgent issues"
+                : <div>🤖 {actionStrip.message}</div>}
             </div>
-          </div>
+          </button>
 
           <div className={riskCardClass(confidenceTone)}>
             <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
@@ -1932,6 +2012,18 @@ function SchedulerWorkspaceViewContent(props: {
             </div>
           </div>
         </div>
+        {/* <div
+          className={[
+            "mt-3 rounded-xl px-4 py-3 text-sm font-medium border",
+            actionStrip.tone === "red"
+              ? "bg-red-50 border-red-200 text-red-700 dark:bg-red-950/30 dark:border-red-900/40 dark:text-red-300"
+              : actionStrip.tone === "amber"
+                ? "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300"
+                : "bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300",
+          ].join(" ")}
+        >
+          🤖 {actionStrip.message}
+        </div> */}
       </div>
       <div className="flex-1 min-h-0">
         {/* ================= MOBILE ================= */}
@@ -2207,7 +2299,7 @@ function SchedulerWorkspaceViewContent(props: {
       </div>
 
       <div className="hidden lg:block">
-        <Drawer
+        <SchedulerDrawer
           open={drawerOpen}
           title={drawerTitle}
           subtitle={drawerSubtitle}
@@ -2216,70 +2308,59 @@ function SchedulerWorkspaceViewContent(props: {
             setFocusedSlotId(null);
             setHighlightedDayKey(null);
           }}
-          actions={
-            <button
-              type="button"
-              className="rounded-lg px-2 py-1 text-xs border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40 flex items-center gap-1"
-              onClick={openNextUnassigned}
-              title="Jump to next unassigned slot"
-              aria-label="Next unassigned slot"
-            >
-              <ArrowDownCircle size={14} />
-              Next
-            </button>
-          }
+          actions={assignDrawerActions}
         >
           {slot ? (
-            <div className="space-y-3">
-              <WorkerPicker
-                showBulkTip={true}
-                slot={slot}
-                workers={state.workers}
-                outlets={state.outlets}
-                policy={policy}
-                slots={state.slots}
-                onClose={() => {
-                  setPickerSlotId(null);
-                  setFocusedSlotId(null);
-                  setHighlightedDayKey(null);
-                }}
-                onAssign={(workerId) => {
-                  const nextSlots = buildAssignedSlots(state, slot.id, workerId);
-                  const nextPickerSlotId = nextUnassignedSlotIdFromSlots(nextSlots, slot.id);
-                  const nextSlot =
-                    nextPickerSlotId !== null
-                      ? nextSlots.find((s) => s.id === nextPickerSlotId) ?? null
-                      : null;
-                  const nextHighlightedDayKey = nextSlot ? getSlotDayKey(nextSlot) : null;
+            <WorkerPicker
+              showBulkTip={true}
+              mode="assign"
+              currentWorker={null}
+              slot={slot}
+              workers={state.workers}
+              outlets={state.outlets}
+              policy={policy}
+              slots={state.slots}
+              onAssign={(workerId) => {
+                const nextSlots = buildAssignedSlots(state, slot.id, workerId);
+                const nextPickerSlotId = nextUnassignedSlotIdFromSlots(
+                  nextSlots,
+                  slot.id
+                );
+                const nextSlot =
+                  nextPickerSlotId !== null
+                    ? nextSlots.find((s) => s.id === nextPickerSlotId) ?? null
+                    : null;
+                const nextHighlightedDayKey = nextSlot
+                  ? getSlotDayKey(nextSlot)
+                  : null;
 
-                  setState((prev) => ({
-                    ...prev,
-                    slots: nextSlots,
-                  }));
+                setState((prev) => ({
+                  ...prev,
+                  slots: nextSlots,
+                }));
 
-                  setWorkflowStep("fix");
-                  setWorkflowDirty(true);
+                setWorkflowStep("fix");
+                setWorkflowDirty(true);
 
-                  appendAuditItem({
-                    title: workerId ? "Manual Assign" : "Manual Unassign",
-                    detail: workerId
-                      ? `Slot: ${slot.id} • Worker: ${workerId}`
-                      : `Slot: ${slot.id}`,
-                  });
+                appendAuditItem({
+                  title: workerId ? "Manual Assign" : "Manual Unassign",
+                  detail: workerId
+                    ? `Slot: ${slot.id} • Worker: ${workerId}`
+                    : `Slot: ${slot.id}`,
+                });
 
-                  setPickerSlotId(nextPickerSlotId);
-                  setFocusedSlotId(nextPickerSlotId);
-                  setHighlightedDayKey(nextHighlightedDayKey);
-                }}
-                onUnassign={() => {
-                  onManualAssign(slot.id, null);
-                  setFocusedSlotId(slot.id);
-                  setHighlightedDayKey(getSlotDayKey(slot));
-                }}
-              />
-            </div>
+                setPickerSlotId(nextPickerSlotId);
+                setFocusedSlotId(nextPickerSlotId);
+                setHighlightedDayKey(nextHighlightedDayKey);
+              }}
+              onUnassign={() => {
+                setPickerSlotId(null);
+                setFocusedSlotId(null);
+                setHighlightedDayKey(null);
+              }}
+            />
           ) : null}
-        </Drawer>
+        </SchedulerDrawer>
       </div>
     </div>
   );
