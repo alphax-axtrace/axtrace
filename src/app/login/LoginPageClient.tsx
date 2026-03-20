@@ -7,6 +7,39 @@
    ----------------------------------------------------------------------
 
    2026-03-20
+   CHANGE: make local password the primary login method on all private hosts
+
+   Problem
+   -------
+   Microsoft Entra is not enabled yet, but private tenant hosts still rendered
+   as Microsoft-first or Microsoft-only based on host policy.
+
+   This caused:
+   - prod tenant hosts like alphaxtec.axtrace.ai to show Microsoft-only login
+   - inconsistent login UX between shared and tenant-bound hosts
+   - confusion during rollout before Entra is ready
+
+   Solution
+   --------
+   - local password is now shown on every host that requires login
+   - login form rendering is now driven by `requireLogin`, not only by
+     `authProvider === "microsoft"`
+   - Microsoft button is hidden for now
+   - helper text updated to reflect local-password-first rollout
+   - tenant is still optional for shared portal local login and resolved from
+     the provisioned user profile when omitted
+
+   Result
+   ------
+   - app.axtrace.ai -> local password first
+   - alphaxtec.axtrace.ai -> local password first
+   - staging-app.axtrace.ai -> local password first
+   - staging-alphaxtec.axtrace.ai -> local password first
+   - demo hosts remain public
+
+   ----------------------------------------------------------------------
+
+   2026-03-20
    FIX: allow shared portal local password login without tenant context
 
    Problem
@@ -227,7 +260,7 @@ function resolveClientHostPolicy(hostname: string): HostPolicy {
       tenantId: "alphaxtec",
       sharedPortal: false,
       requireLogin: true,
-      authProvider: "microsoft",
+      authProvider: "local",
     };
   }
 
@@ -238,7 +271,7 @@ function resolveClientHostPolicy(hostname: string): HostPolicy {
       tenantId: "alphaxtec",
       sharedPortal: false,
       requireLogin: true,
-      authProvider: "microsoft",
+      authProvider: "local",
     };
   }
 
@@ -269,8 +302,8 @@ function resolveClientHostPolicy(hostname: string): HostPolicy {
       host,
       env: "staging",
       sharedPortal: true,
-      requireLogin: false,
-      authProvider: "microsoft",
+      requireLogin: true,
+      authProvider: "local",
     };
   }
 
@@ -279,8 +312,8 @@ function resolveClientHostPolicy(hostname: string): HostPolicy {
       host,
       env: "prod",
       sharedPortal: true,
-      requireLogin: false,
-      authProvider: "microsoft",
+      requireLogin: true,
+      authProvider: "local",
     };
   }
 
@@ -288,8 +321,8 @@ function resolveClientHostPolicy(hostname: string): HostPolicy {
     host,
     env: host.startsWith("staging-") ? "staging" : "prod",
     sharedPortal: true,
-    requireLogin: false,
-    authProvider: "microsoft",
+    requireLogin: true,
+    authProvider: "local",
   };
 }
 
@@ -372,8 +405,8 @@ export default function LoginPageClient({
   }, [effectiveTenant, policy.tenantId]);
 
   const canUseLocalPassword = useMemo(() => {
-    return policy.sharedPortal || policy.env === "staging";
-  }, [policy.sharedPortal, policy.env]);
+    return policy.requireLogin;
+  }, [policy.requireLogin]);
 
   useEffect(() => {
     if (!derivedHost) return;
@@ -401,7 +434,7 @@ export default function LoginPageClient({
 
     try {
       const loginResult = await startLogin({
-        provider: policy.authProvider,
+        provider: "microsoft",
         email: trimmedEmail,
         tenantId: explicitTenantForLogin || null,
       });
@@ -500,7 +533,6 @@ export default function LoginPageClient({
   }
 
   const anyLoading = loadingMicrosoft || loadingLocal;
-  const trimmedEmail = email.trim();
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
@@ -534,7 +566,7 @@ export default function LoginPageClient({
           </div>
         </div>
 
-        {policy.authProvider === "microsoft" ? (
+        {policy.requireLogin ? (
           <div className="space-y-3">
             <div>
               <label className="block text-sm font-medium mb-1">Email</label>
@@ -547,10 +579,8 @@ export default function LoginPageClient({
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !anyLoading) {
-                    if (canUseLocalPassword && password.trim()) {
+                    if (password.trim()) {
                       void onLocalPasswordLogin();
-                    } else {
-                      void onDemoMicrosoftLogin();
                     }
                   }
                 }}
@@ -589,26 +619,29 @@ export default function LoginPageClient({
               </button>
             ) : null}
 
-            {canUseLocalPassword ? (
-              <div className="text-center text-xs text-slate-400 py-1">OR</div>
+            {false ? (
+              <>
+                <div className="text-center text-xs text-slate-400 py-1">
+                  OR
+                </div>
+                <button
+                  type="button"
+                  onClick={onDemoMicrosoftLogin}
+                  disabled={anyLoading}
+                  className="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-60"
+                >
+                  {loadingMicrosoft
+                    ? "Signing in..."
+                    : "Sign in with Microsoft"}
+                </button>
+              </>
             ) : null}
 
-            <button
-              type="button"
-              onClick={onDemoMicrosoftLogin}
-              disabled={anyLoading || !trimmedEmail}
-              className="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-60"
-            >
-              {loadingMicrosoft ? "Signing in..." : "Sign in with Microsoft"}
-            </button>
-
-            {canUseLocalPassword ? (
-              <div className="text-xs text-slate-500">
-                Local password fallback is enabled for shared portal and staging
-                access. Tenant will be resolved from the provisioned user
-                profile when not explicitly provided.
-              </div>
-            ) : null}
+            <div className="text-xs text-slate-500">
+              Local password login is currently the primary sign-in method.
+              Tenant will be resolved from the provisioned user profile when
+              not explicitly provided.
+            </div>
           </div>
         ) : (
           <div className="text-sm text-slate-500">

@@ -5,6 +5,32 @@
    ----------------------------------------------------------------------
 
    2026-03-20
+   CHANGE: make local password the default auth provider on all private hosts
+
+   Problem
+   -------
+   Microsoft Entra is not enabled yet, but private hosts still resolved to
+   authProvider = "microsoft", which made the UI and login routing behave as
+   if SSO were the primary auth method.
+
+   Solution
+   --------
+   - keep demo hosts public with authProvider = "none"
+   - change shared portal hosts to authProvider = "local"
+   - change tenant-bound hosts to authProvider = "local"
+   - preserve deterministic host resolution and existing return shape
+
+   Result
+   ------
+   - app.axtrace.ai -> local
+   - staging-app.axtrace.ai -> local
+   - alphaxtec.axtrace.ai -> local
+   - staging-alphaxtec.axtrace.ai -> local
+   - demo hosts remain public
+
+   ----------------------------------------------------------------------
+
+   2026-03-20
    FIX: add local auth provider support
 
    Problem
@@ -20,7 +46,6 @@
    --------
    - extend AuthProvider union to include "local"
    - keep existing deterministic host policy behavior unchanged
-   - preserve shared portal default as microsoft for backward compatibility
    - allow downstream login flows to override effective provider safely
 
    ----------------------------------------------------------------------
@@ -127,10 +152,8 @@
    -------------
    - HostPolicy type unchanged
    - Existing callers unchanged
-   - Shared portal / tenant host behavior aligned to current AxTrace login MVP
    - Demo hosts remain public
-   - Shared portals remain login-enabled
-   - Tenant hosts remain Microsoft-login by default
+   - Private hosts remain login-enabled
 
    ----------------------------------------------------------------------
 
@@ -157,9 +180,7 @@
 
        localhost
 
-   causing split-brain behavior:
-   - UI shows staging / microsoft
-   - server resolves localhost / prod / none
+   causing split-brain behavior.
 
    Solution
    --------
@@ -170,12 +191,6 @@
    When the incoming host is localhost/127.0.0.1 and a devHost override is
    provided, the resolver uses devHost as the effective host for deterministic
    policy resolution.
-
-   Compatibility
-   -------------
-   - Existing callers using resolveHostPolicy(hostname) still work
-   - New callers may pass { devHost } for local staging simulation
-   - No breaking return shape changes
 
    ----------------------------------------------------------------------
 
@@ -358,7 +373,7 @@ function resolveHostPolicyDeterministic(hostname: string): HostPolicy {
       env,
       sharedPortal: true,
       requireLogin: true,
-      authProvider: "microsoft",
+      authProvider: "local",
       useGatewayAuth: env === "staging" ? gatewayEnabled : false,
       loginEnabled: true,
       loginPath: "/login",
@@ -375,7 +390,7 @@ function resolveHostPolicyDeterministic(hostname: string): HostPolicy {
       tenantId: "alphaxtec",
       sharedPortal: false,
       requireLogin: true,
-      authProvider: "microsoft",
+      authProvider: "local",
       useGatewayAuth: env === "staging" ? gatewayEnabled : false,
       loginEnabled: true,
       loginPath: "/login",
@@ -396,7 +411,7 @@ function resolveHostPolicyDeterministic(hostname: string): HostPolicy {
         tenantId: inferredTenantId,
         sharedPortal: false,
         requireLogin: true,
-        authProvider: "microsoft",
+        authProvider: "local",
         useGatewayAuth: env === "staging" ? gatewayEnabled : false,
         loginEnabled: true,
         loginPath: "/login",
