@@ -132,8 +132,7 @@
    - ✅ shared portal login fix (effectiveAuthProvider)
    - ✅ additive-only (no breaking change)
    ====================================================================== */
-"use client";
-
+import "server-only";
 import { headers } from "next/headers";
 import { getSessionUser, type SessionUser } from "./getSessionUser";
 import { resolveHostPolicy, type AuthProvider } from "./resolveHostPolicy";
@@ -161,9 +160,9 @@ export type ResolvedRequestContext = {
 export type ResolveRequestContextInput = {
   req?: Request;
   searchParams?:
-    | Record<string, string | string[] | undefined>
-    | URLSearchParams
-    | null;
+  | Record<string, string | string[] | undefined>
+  | URLSearchParams
+  | null;
 };
 
 const AUTH_BYPASS_ENABLED =
@@ -240,8 +239,8 @@ export async function resolveRequestContext(
     input instanceof Request
       ? input
       : input && "req" in input
-      ? input.req
-      : undefined;
+        ? input.req
+        : undefined;
 
   const explicitSearchParams =
     input && !(input instanceof Request) && "searchParams" in input
@@ -254,8 +253,8 @@ export async function resolveRequestContext(
   const devHost =
     normalizeHost(
       getSearchParamValue(explicitSearchParams, "dev_host") ||
-        getSearchParamValue(urlSearchParams, "dev_host") ||
-        ""
+      getSearchParamValue(urlSearchParams, "dev_host") ||
+      ""
     ) || "";
 
   const axHost = normalizeHost(h.get("x-ax-host") || "");
@@ -266,9 +265,9 @@ export async function resolveRequestContext(
 
   const queryTenantId = normalizeTenant(
     getSearchParamValue(explicitSearchParams, "tenant") ||
-      getSearchParamValue(explicitSearchParams, "tenantId") ||
-      getSearchParamValue(urlSearchParams, "tenant") ||
-      getSearchParamValue(urlSearchParams, "tenantId")
+    getSearchParamValue(explicitSearchParams, "tenantId") ||
+    getSearchParamValue(urlSearchParams, "tenant") ||
+    getSearchParamValue(urlSearchParams, "tenantId")
   );
 
   const hostTenantHeader = normalizeTenant(h.get("x-ax-tenant"));
@@ -301,8 +300,8 @@ export async function resolveRequestContext(
   const effectiveAuthProvider: AuthProvider = AUTH_BYPASS_ENABLED
     ? "none"
     : isGenericSharedPortalWithoutTenant
-    ? "local"
-    : hostPolicy.authProvider;
+      ? "local"
+      : hostPolicy.authProvider;
 
   const allowLocalPasswordLogin =
     AUTH_BYPASS_ENABLED ||
@@ -328,8 +327,8 @@ export async function resolveRequestContext(
     loginEnabled: AUTH_BYPASS_ENABLED
       ? false
       : typeof hostPolicy.loginEnabled === "boolean"
-      ? hostPolicy.loginEnabled
-      : hostPolicy.requireLogin,
+        ? hostPolicy.loginEnabled
+        : hostPolicy.requireLogin,
     loginPath: normalizeLoginPath(hostPolicy.loginPath),
 
     effectiveAuthProvider,
