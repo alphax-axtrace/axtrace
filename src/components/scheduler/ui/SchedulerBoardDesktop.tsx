@@ -151,7 +151,6 @@ export default function ScheduleBoardDesktop(props: Props) {
               outlets={outlets}
               policy={policy}
               slots={slots}
-              onClose={() => setPicker(null)}
               onAssign={(workerId) => {
                 onManualAssign(picker.slotId, workerId);
                 setPicker(null);
