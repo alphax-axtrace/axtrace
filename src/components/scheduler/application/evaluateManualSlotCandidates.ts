@@ -10,44 +10,45 @@
    do not directly own the primary evaluation flow.
 
    Responsibilities:
-   - build runtime slot indexes for manual candidate evaluation
-   - evaluate worker eligibility for a selected slot
-   - derive recommendation reasons
+   - accept lightweight WorkerPicker inputs
+   - build UI-facing slot indexes for WorkerPicker display
+   - adapt UI inputs into engine-compatible shapes
+   - orchestrate shared engine-based candidate evaluation
    - return best match / eligible / blocked candidate groups
 
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-20
    - ADD: application-level manual slot candidate evaluation entry
-   - ADD: shared WorkerSlotIndex builder for manual candidate checks
-   - ADD: manual eligibility evaluation helper
-   - ADD: best match / eligible / blocked result shaping
-   - KEEP: existing WorkerPicker behavior and props contract unchanged
-   - NO BREAKING CHANGE: additive orchestration extraction only
-
-   2026-03-20
-   - FIX: relax manual candidate outlet input type to lightweight UI-safe shape
-   - FIX: remove unnecessary dependency on full Outlet domain model for manual picker flow
-   - KEEP: existing evaluation behavior unchanged
+   - ADD: UI-facing slot index builder for WorkerPicker display metadata
+   - MOVE: manual candidate evaluation to shared engine helper bridge
+   - UPDATE: manual best-match / eligible / blocked now use engine scoring
+   - FIX: accept lightweight outlet input from WorkerPicker instead of full Outlet
+   - NO BREAKING CHANGE: application bridge only
    ====================================================================== */
 
 import type {
-    DayOfWeek,
     JobSlot,
+    Outlet,
+    SchedulerPolicy,
     Worker,
 } from "../types";
 
-import { durationHours, overlaps } from "../engine/utils";
+import { durationHours } from "../engine/utils";
+import {
+    buildWorkerAvailabilityByDow,
+    buildWorkerLastAssignmentMap,
+    evaluateCandidateForSlot,
+    resolveSchedulerMaxDailyHours,
+    type WorkerDateHoursMap,
+    type WorkerDateIntervalsMap,
+} from "../engine/assignSchedulerV1";
 
-/* ----------------------------------------------------------------------
-   UI-SAFE INPUT TYPE
-   ----------------------------------------------------------------------
-   Manual candidate evaluation only needs a lightweight subset of outlet
-   fields used by WorkerPicker and eligibility checks.
+/* =========================================================
+   REGION 1 — UI INPUT TYPES
+   These are the lightweight shapes passed in from WorkerPicker.
+========================================================= */
 
-   This avoids forcing UI components to construct full domain Outlet
-   objects when address/postal and other fields are not required here.
-   ---------------------------------------------------------------------- */
 export type ManualCandidateOutlet = {
     id: string;
     name: string;
@@ -55,11 +56,25 @@ export type ManualCandidateOutlet = {
     halal_site?: boolean;
 };
 
-export type ManualCandidatePolicy = {
-    enforce_banned_outlet: boolean;
-    enforce_trained_outlet: boolean;
-    enforce_halal_rule: boolean;
+export type ManualCandidatePolicy = Pick<
+    SchedulerPolicy,
+    | "enforce_banned_outlet"
+    | "enforce_trained_outlet"
+    | "enforce_halal_rule"
+    | "enforce_student_cap"
+    | "fairness_weight"
+    | "distance_weight"
+    | "discipline_weight"
+    | "min_rest_hours_between_shifts"
+    | "max_consecutive_days"
+> & {
+    max_daily_hours?: number;
 };
+
+/* =========================================================
+   REGION 2 — UI-FACING RESULT TYPES
+   These are for WorkerPicker rendering only.
+========================================================= */
 
 export type WorkerSlotIndex = {
     assignedHoursByWorkerDate: Map<string, number>;
@@ -72,6 +87,8 @@ export type ManualCandidateRow = {
     ok: boolean;
     reasons: string[];
     recommendedReasons: string[];
+    score: number;
+    assignedHours: number;
 };
 
 export type ManualCandidateEvaluationResult = {
@@ -91,17 +108,11 @@ export type ManualCandidateEvaluationResult = {
     }>;
 };
 
-function isFullTime(type: string): boolean {
-    const v = type.trim().toLowerCase();
-    return v === "full_time";
-}
+/* =========================================================
+   REGION 3 — UI DISPLAY INDEX HELPERS
+   Used by WorkerPicker display metadata only.
+========================================================= */
 
-/* ----------------------------------------------------------------------
-   PHASE NOTE
-   ----------------------------------------------------------------------
-   This index is currently used for manual candidate evaluation flow.
-   Future phases may unify manual and auto-assignment runtime indexes.
-   ---------------------------------------------------------------------- */
 export function buildWorkerSlotIndex(slots: JobSlot[]): WorkerSlotIndex {
     const assignedHoursByWorkerDate = new Map<string, number>();
     const assignedHoursByWorkerWeek = new Map<string, number>();
@@ -137,126 +148,105 @@ export function buildWorkerSlotIndex(slots: JobSlot[]): WorkerSlotIndex {
     };
 }
 
-function hasOverlappingAssignedSlotFromIndex(args: {
-    index: WorkerSlotIndex;
-    candidateWorkerId: string;
-    targetSlot: JobSlot;
-}): boolean {
-    const { index, candidateWorkerId, targetSlot } = args;
+function buildWorkerDateHoursMap(
+    workers: Worker[],
+    slots: JobSlot[]
+): WorkerDateHoursMap {
+    const result: WorkerDateHoursMap = {};
 
-    const dateKey = `${candidateWorkerId}__${targetSlot.date}`;
-    const sameDayAssignedSlots = index.assignedSlotsByWorkerDate.get(dateKey) ?? [];
-
-    return sameDayAssignedSlots.some((existing) => {
-        if (existing.id === targetSlot.id) return false;
-
-        return overlaps(
-            existing.start,
-            existing.end,
-            targetSlot.start,
-            targetSlot.end
-        );
-    });
-}
-
-function isCurrentAssignedWorker(slot: JobSlot, worker: Worker): boolean {
-    return slot.assigned_worker_id === worker.id;
-}
-
-/* ----------------------------------------------------------------------
-   SOURCE OF TRUTH NOTE
-   ----------------------------------------------------------------------
-   This manual-flow eligibility logic is temporarily centralized at the
-   application layer for MVP orchestration. It mirrors existing behavior
-   previously owned by WorkerPicker.
-
-   Future phases should unify manual and auto-evaluation through shared
-   domain/engine logic.
-   ---------------------------------------------------------------------- */
-export function evaluateManualEligibility(args: {
-    slot: JobSlot;
-    outlet: ManualCandidateOutlet;
-    worker: Worker;
-    policy: ManualCandidatePolicy;
-    slotIndex: WorkerSlotIndex;
-}): { ok: boolean; reasons: string[] } {
-    const { slot, outlet, worker, policy, slotIndex } = args;
-
-    const reasons: string[] = [];
-
-    const availabilityForDay = worker.availability.filter((x) => x.dow === slot.dow);
-
-    const canWork =
-        availabilityForDay.length === 0
-            ? true
-            : availabilityForDay.some((x) =>
-                overlaps(x.start, x.end, slot.start, slot.end)
-            );
-
-    if (isCurrentAssignedWorker(slot, worker)) {
-        // reasons.push("Current assigned worker");
+    for (const worker of workers) {
+        result[worker.id] = {};
     }
 
-    if (!canWork) reasons.push("Unavailable");
+    for (const slot of slots) {
+        if (slot.status !== "ASSIGNED") continue;
+        if (!slot.assigned_worker_id) continue;
 
-    if (isFullTime(worker.type)) {
-        const offDays: DayOfWeek[] = worker.ft_off_days ?? [];
-        if (offDays.includes(slot.dow)) reasons.push("FT off day");
-    }
+        const workerId = slot.assigned_worker_id;
+        const date = slot.date;
+        const hours = durationHours(slot.start, slot.end);
 
-    if (
-        policy.enforce_banned_outlet &&
-        worker.banned_outlets.includes(slot.outlet_id)
-    ) {
-        reasons.push("Banned outlet");
-    }
-
-    if (
-        policy.enforce_trained_outlet &&
-        !worker.trained_outlets.includes(slot.outlet_id)
-    ) {
-        reasons.push("Not trained");
-    }
-
-    if (
-        policy.enforce_halal_rule &&
-        outlet.halal_site &&
-        worker.halal_only !== true
-    ) {
-        reasons.push("Halal-sensitive outlet");
-    }
-
-    {
-        const dateKey = `${worker.id}__${slot.date}`;
-        const assignedHoursForDay =
-            (slotIndex.assignedHoursByWorkerDate.get(dateKey) ?? 0) -
-            (slot.assigned_worker_id === worker.id && slot.status === "ASSIGNED"
-                ? durationHours(slot.start, slot.end)
-                : 0);
-
-        const shiftHours = durationHours(slot.start, slot.end);
-
-        // MVP-safe manual evaluator fallback:
-        // align closer to engine extended-hours behavior to avoid blocking all candidates.
-        const maxDailyHours = 12;
-
-        if (assignedHoursForDay + shiftHours > maxDailyHours) {
-            reasons.push("Daily hours limit reached");
+        if (!result[workerId]) {
+            result[workerId] = {};
         }
+
+        result[workerId][date] = (result[workerId][date] ?? 0) + hours;
     }
 
-    if (
-        hasOverlappingAssignedSlotFromIndex({
-            index: slotIndex,
-            candidateWorkerId: worker.id,
-            targetSlot: slot,
-        })
-    ) {
-        reasons.push("Already assigned to overlapping slot");
-    }
-
-    return { ok: reasons.length === 0, reasons };
+    return result;
 }
+
+function buildWorkerDateIntervalsMap(
+    workers: Worker[],
+    slots: JobSlot[]
+): WorkerDateIntervalsMap {
+    const result: WorkerDateIntervalsMap = {};
+
+    for (const worker of workers) {
+        result[worker.id] = {};
+    }
+
+    for (const slot of slots) {
+        if (slot.status !== "ASSIGNED") continue;
+        if (!slot.assigned_worker_id) continue;
+
+        const workerId = slot.assigned_worker_id;
+        const date = slot.date;
+
+        if (!result[workerId]) {
+            result[workerId] = {};
+        }
+
+        if (!result[workerId][date]) {
+            result[workerId][date] = [];
+        }
+
+        result[workerId][date].push({
+            start: slot.start,
+            end: slot.end,
+            slotId: slot.id,
+        });
+    }
+
+    return result;
+}
+
+/* =========================================================
+   REGION 4 — ENGINE BRIDGE ADAPTERS
+   Convert lightweight UI input into engine-compatible shapes.
+========================================================= */
+
+function toSchedulerPolicyForManual(
+    policy: ManualCandidatePolicy
+): SchedulerPolicy {
+    return {
+        enforce_banned_outlet: policy.enforce_banned_outlet,
+        enforce_trained_outlet: policy.enforce_trained_outlet,
+        enforce_halal_rule: policy.enforce_halal_rule,
+        enforce_student_cap: policy.enforce_student_cap,
+        fairness_weight: policy.fairness_weight,
+        distance_weight: policy.distance_weight,
+        discipline_weight: policy.discipline_weight,
+        min_rest_hours_between_shifts: policy.min_rest_hours_between_shifts,
+        max_consecutive_days: policy.max_consecutive_days,
+    };
+}
+
+function toOutletDomainShape(outlet: ManualCandidateOutlet): Outlet {
+    return {
+        id: outlet.id,
+        name: outlet.name,
+        zone: outlet.zone ?? "",
+        halal_site: outlet.halal_site ?? false,
+        address: "",
+        postal: "",
+    };
+}
+
+/* =========================================================
+   REGION 5 — UI EXPLANATION HELPERS
+   These are for recommendation / blocked summaries shown in UI.
+========================================================= */
 
 export function getWhyRecommended(args: {
     worker: Worker;
@@ -316,22 +306,11 @@ export function getBlockedReasonSummary(
         .sort((a, b) => b.count - a.count);
 }
 
-/* ----------------------------------------------------------------------
-   LAYER ROLE
-   ----------------------------------------------------------------------
-   Application-owned orchestration entry for manual candidate evaluation.
+/* =========================================================
+   REGION 6 — MAIN APPLICATION ORCHESTRATION
+   Main entry for WorkerPicker manual candidate evaluation.
+========================================================= */
 
-   Responsibilities:
-   - prepare outlet and slot indexes
-   - evaluate candidate rows
-   - derive best match / eligible / blocked groupings
-   - return UI-ready candidate result structure
-
-   Non-responsibilities:
-   - does not render UI
-   - does not assign workers
-   - does not replace the core auto-assignment engine
-   ---------------------------------------------------------------------- */
 export function evaluateManualSlotCandidates(args: {
     slot: JobSlot;
     workers: Worker[];
@@ -381,16 +360,49 @@ export function evaluateManualSlotCandidates(args: {
                 return searchable.includes(needle);
             });
 
+    const assignedHoursByWorkerByDate = buildWorkerDateHoursMap(workers, slots);
+    const assignedIntervalsByWorkerByDate = buildWorkerDateIntervalsMap(
+        workers,
+        slots
+    );
+    const availabilityByWorkerAndDow = buildWorkerAvailabilityByDow(workers);
+    const slotsForLastAssignment =
+        slot.status === "ASSIGNED" && slot.assigned_worker_id
+            ? slots.filter((s) => s.id !== slot.id)
+            : slots;
+
+    const workerLastAssignmentMap =
+        buildWorkerLastAssignmentMap(slotsForLastAssignment);
+
+    const schedulerPolicy = toSchedulerPolicyForManual(policy);
+    const outletForEngine = toOutletDomainShape(outlet);
+    const maxDailyHours = resolveSchedulerMaxDailyHours({
+        maxDailyHours: policy.max_daily_hours,
+    });
+
     const computedRows: ManualCandidateRow[] = filtered.map((w) => {
-        const check = evaluateManualEligibility({
+        const baseAssignedHours = slotIndex.assignedHoursByWorkerWeek.get(w.id) ?? 0;
+
+        const adjustedAssignedHours =
+            slot.status === "ASSIGNED" && slot.assigned_worker_id === w.id
+                ? baseAssignedHours - durationHours(slot.start, slot.end)
+                : baseAssignedHours;
+
+        const evaluation = evaluateCandidateForSlot({
             slot,
-            outlet,
+            outlet: outletForEngine,
             worker: w,
-            policy,
-            slotIndex,
+            policy: schedulerPolicy,
+            assignedHours: adjustedAssignedHours,
+            assignedHoursByWorkerByDate,
+            assignedIntervalsByWorkerByDate,
+            availabilityByWorkerAndDow,
+            maxDailyHours,
+            workerLastAssignmentMap,
+            excludeCurrentSlotForSameWorker: true,
         });
 
-        const recommendedReasons = check.ok
+        const recommendedReasons = evaluation.ok
             ? getWhyRecommended({
                 worker: w,
                 slot,
@@ -401,16 +413,30 @@ export function evaluateManualSlotCandidates(args: {
 
         return {
             w,
-            ...check,
+            ok: evaluation.ok,
+            reasons: evaluation.reasons,
             recommendedReasons,
+            score: evaluation.score,
+            assignedHours: evaluation.assignedHours,
         };
     });
 
     const eligible = [...computedRows]
         .filter((r) => r.ok)
-        .sort((a, b) => b.w.discipline_score - a.w.discipline_score);
+        .sort(
+            (a, b) =>
+                b.score - a.score ||
+                a.assignedHours - b.assignedHours ||
+                a.w.id.localeCompare(b.w.id)
+        );
 
-    const blocked = computedRows.filter((r) => !r.ok);
+    const blocked = computedRows
+        .filter((r) => !r.ok)
+        .map((r) => ({
+            w: r.w,
+            reasons: r.reasons,
+        }));
+
     const bestMatch = eligible[0] ?? null;
     const otherEligible = eligible.slice(1);
     const blockedSummary = getBlockedReasonSummary(blocked).slice(0, 4);

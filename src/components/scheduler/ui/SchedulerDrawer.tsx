@@ -34,6 +34,59 @@
    - ✅ UPDATE: refine shared drawer shell spacing and header alignment for assign / replace consistency
    - ✅ FIX: remove drawer-body scrolling so feature content owns vertical scroll behavior
    - ✅ UPDATE: widen default drawer width for worker assignment workflows
+
+   2026-03-20
+  - ✅ ADD: optional `footer` slot for sticky bottom action area
+  - ✅ UPDATE: header is now sticky (top-0) for stable decision context
+  - ✅ UPDATE: layout supports header / body / footer separation
+  - ✅ KEEP: existing props and usage fully backward compatible
+  - ✅ KEEP: no change to scheduling logic or WorkerPicker integration
+   ====================================================================== */
+
+"use client";
+
+/* ======================================================================
+   src/components/scheduler/ui/SchedulerDrawer.tsx
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Shared right-side scheduler drawer shell for assignment and review flows.
+
+   This component provides:
+   - reusable right-side overlay drawer
+   - consistent header with title / subtitle / actions / close
+   - content container for scheduler drawer workflows
+   - shared presentation for assign and replace workflows
+   - optional footer slot for sticky action area
+
+   Intended usage:
+   - Assign Open Shift flow
+   - Replace Assigned Worker flow
+   - future scheduler review / inspector drawers
+
+   DESIGN NOTES
+   ----------------------------------------------------------------------
+   - keeps board/workspace context visible during operations
+   - avoids duplicated drawer shell logic across scheduler surfaces
+   - separates shell-level layout from feature-specific content
+   - content component should own internal vertical scroll behavior
+   - header/footer stay visually stable while inner content scrolls
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-19
+   - ✅ ADD: extract shared SchedulerDrawer from workspace-local drawer implementation
+   - ✅ ADD: support reusable scheduler right-side drawer shell with actions slot
+   - ✅ KEEP: existing overlay, close, and scroll behavior unchanged by default
+   - ✅ UPDATE: refine shared drawer shell spacing and header alignment for assign / replace consistency
+   - ✅ FIX: remove drawer-body scrolling so feature content owns vertical scroll behavior
+   - ✅ UPDATE: widen default drawer width for worker assignment workflows
+
+   2026-03-20
+   - ✅ ADD: optional footer slot for sticky bottom action area
+   - ✅ UPDATE: header made sticky for stronger decision-panel UX
+   - ✅ UPDATE: shell layout prepared for header / body / footer separation
+   - ✅ KEEP: existing props backward compatible
    ====================================================================== */
 
 import React from "react";
@@ -44,6 +97,7 @@ export default function SchedulerDrawer(props: {
   subtitle?: string;
   onClose: () => void;
   actions?: React.ReactNode;
+  footer?: React.ReactNode;
   children: React.ReactNode;
   widthClassName?: string;
 }) {
@@ -53,8 +107,9 @@ export default function SchedulerDrawer(props: {
     subtitle,
     onClose,
     actions,
+    footer,
     children,
-    widthClassName = "w-[560px] max-w-[96vw]",
+    widthClassName = "w-[680px] max-w-[96vw]",
   } = props;
 
   return (
@@ -67,7 +122,8 @@ export default function SchedulerDrawer(props: {
     >
       <div
         className={[
-          "absolute inset-0 bg-black/20 transition-opacity duration-200",
+          "absolute inset-0 transition-opacity duration-200",
+          "bg-slate-950/30 backdrop-blur-[1px]",
           open ? "opacity-100" : "opacity-0",
         ].join(" ")}
         onClick={onClose}
@@ -77,23 +133,22 @@ export default function SchedulerDrawer(props: {
         className={[
           "absolute right-0 top-0 h-full",
           widthClassName,
-          "flex flex-col bg-white shadow-2xl transition-transform duration-200 ease-out dark:bg-slate-950",
-          "border-l border-slate-200 dark:border-slate-800",
+          "flex flex-col border-l border-slate-200 bg-white shadow-2xl transition-transform duration-200 ease-out dark:border-slate-800 dark:bg-slate-950",
           open ? "translate-x-0" : "translate-x-full",
         ].join(" ")}
         role="dialog"
         aria-modal="true"
         aria-label={title}
       >
-        <div className="shrink-0 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+        <div className="sticky top-0 z-10 shrink-0 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {title}
               </div>
 
               {subtitle ? (
-                <div className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+                <div className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
                   {subtitle}
                 </div>
               ) : null}
@@ -104,7 +159,7 @@ export default function SchedulerDrawer(props: {
 
               <button
                 type="button"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-900/40"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-900/40"
                 onClick={onClose}
                 aria-label="Close"
                 title="Close"
@@ -115,9 +170,15 @@ export default function SchedulerDrawer(props: {
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-hidden p-4">
+        <div className="min-h-0 flex-1 overflow-hidden px-4 py-3">
           {children}
         </div>
+
+        {footer ? (
+          <div className="sticky bottom-0 z-10 shrink-0 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
+            {footer}
+          </div>
+        ) : null}
       </div>
     </div>
   );

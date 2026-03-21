@@ -421,7 +421,7 @@ function resolveTenantContextFromUrl(): {
   if (shouldForceDemo) {
     return {
       tenantId: "demo",
-      tenantLocked: true,
+      tenantLocked: false,
     };
   }
 

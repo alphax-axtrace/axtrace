@@ -202,6 +202,7 @@ import {
 } from "lucide-react";
 import type { SchedulerPolicy, SchedulerState, JobSlot } from "./types";
 import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
+import type { ManualVsAutoValidationResult } from "./application/validateManualVsAutoAssignment";
 
 import ScheduleBoardMobile from "./ui/SchedulerBoardMobile";
 import SchedulerWeeklyBoard from "./ui/SchedulerWeeklyBoard";
@@ -222,6 +223,7 @@ import SchedulerOpenShiftsContent, {
 import { runPrePublishCheck } from "@/lib/scheduler/prePublishCheck";
 import { getOpenShiftPriority } from "./ui/openShiftPriority";
 import SchedulerDrawer from "./ui/SchedulerDrawer";
+
 
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
@@ -693,13 +695,24 @@ function buildAutoAssignSummary(args: {
 function buildInitialWorkspaceState(
   outputJson: SchedulerDemoOutputJson
 ): SchedulerState {
-  const normalizedSlots: JobSlot[] = outputJson.state.slots.map((slot) => ({
+  const safeState = outputJson.state ?? ({} as SchedulerState);
+  const safeSlots = Array.isArray(safeState.slots) ? safeState.slots : [];
+
+  const normalizedSlots: JobSlot[] = safeSlots.map((slot) => ({
     ...slot,
     flags: Array.isArray(slot.flags) ? slot.flags : [],
   }));
 
   return {
-    ...outputJson.state,
+    ...safeState,
+    workers: Array.isArray(safeState.workers) ? safeState.workers : [],
+    outlets: Array.isArray(safeState.outlets) ? safeState.outlets : [],
+    assignedHoursByWorker: safeState.assignedHoursByWorker ?? {},
+    insights: safeState.insights ?? null,
+    week: safeState.week ?? {
+      label: outputJson.meta?.weekLabel ?? "Schedule Week",
+      week_start: "",
+    },
     slots: normalizedSlots,
   };
 }
@@ -778,7 +791,11 @@ function resolveInitialDateRange(args: {
       : { start: propEnd, end: propStart };
   }
 
-  const weekStart = args.outputJson.state.week?.week_start || "";
+  const safeWeek = args.outputJson.state?.week;
+  const weekStart =
+    safeWeek?.week_start ||
+    (safeWeek as { start_date?: string } | undefined)?.start_date ||
+    "";
   const startDate = fromIsoDate(weekStart);
 
   if (startDate) {
@@ -886,6 +903,64 @@ function riskValueClass(tone: string): string {
   }
 }
 
+function getWeekLabelSafe(
+  outputJson: SchedulerDemoOutputJson,
+  state: SchedulerState
+): string {
+  return (
+    state.week?.label ??
+    outputJson.state.week?.label ??
+    outputJson.meta?.weekLabel ??
+    "Schedule Week"
+  );
+}
+
+function getConfidencePctSafe(
+  outputJson: SchedulerDemoOutputJson,
+  state: SchedulerState
+): number | null {
+  const insightConfidence = getNum(state.insights?.confidence);
+
+  if (insightConfidence !== null) {
+    return Math.round(insightConfidence * 100);
+  }
+
+  return getNum(outputJson.meta?.confidencePct);
+}
+
+function buildSafePolicy(
+  policy: Partial<SchedulerPolicy> | null | undefined
+): SchedulerPolicy {
+  return {
+    min_rest_hours_between_shifts:
+      policy?.min_rest_hours_between_shifts ?? 10,
+
+    max_consecutive_days:
+      policy?.max_consecutive_days ?? 6,
+
+    enforce_trained_outlet:
+      policy?.enforce_trained_outlet ?? true,
+
+    enforce_banned_outlet:
+      policy?.enforce_banned_outlet ?? true,
+
+    enforce_halal_rule:
+      policy?.enforce_halal_rule ?? false,
+
+    enforce_student_cap:
+      policy?.enforce_student_cap ?? true,
+
+    fairness_weight:
+      policy?.fairness_weight ?? 0.5,
+
+    distance_weight:
+      policy?.distance_weight ?? 0.3,
+
+    discipline_weight:
+      policy?.discipline_weight ?? 0.2,
+  };
+}
+
 const workspaceIconButtonClass =
   "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
 
@@ -903,6 +978,7 @@ const workspaceDisabledButtonClass =
 /* =========================================================
    Drawer
 ========================================================= */
+
 
 function SchedulerWorkspaceViewContent(props: {
   outputJson: SchedulerDemoOutputJson;
@@ -947,7 +1023,7 @@ function SchedulerWorkspaceViewContent(props: {
 
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
-    setPolicy(outputJson.policy);
+    setPolicy(buildSafePolicy(outputJson.policy));
     setLastAutoSummary("");
     setPublishMessage("");
     setPublishError("");
@@ -972,7 +1048,9 @@ function SchedulerWorkspaceViewContent(props: {
     setScheduleEndDate(nextRange.end);
   }, [outputJson, startDateProp, endDateProp]);
 
-  const [policy, setPolicy] = useState<SchedulerPolicy>(outputJson.policy);
+  const [policy, setPolicy] = useState<SchedulerPolicy>(() =>
+    buildSafePolicy(outputJson.policy)
+  );
   const [lastAutoSummary, setLastAutoSummary] = useState<string>("");
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
   const [focusedSlotId, setFocusedSlotId] = useState<string | null>(null);
@@ -1325,23 +1403,40 @@ function SchedulerWorkspaceViewContent(props: {
         reason?: string;
       };
 
-      if (!resp.ok || !json.ok || !json.slots || !json.insights || !json.assignedHoursByWorker) {
+      if (
+        !resp.ok ||
+        !json.ok ||
+        !Array.isArray(json.slots) ||
+        json.assignedHoursByWorker == null
+      ) {
         throw new Error(json.reason || "Auto assign failed");
       }
 
-      const assignedAfter = json.slots.reduce(
+      const nextSlots: JobSlot[] = json.slots;
+      const nextInsights: SchedulerState["insights"] =
+        json.insights ?? state.insights ?? null;
+      const nextAssignedHoursByWorker: Record<string, number> =
+        json.assignedHoursByWorker ?? state.assignedHoursByWorker ?? {};
+
+      const assignedAfter = nextSlots.reduce(
         (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
         0
       );
 
-      const totalSlots = json.slots.length;
+      const totalSlots = nextSlots.length;
       const remainingUnassigned = totalSlots - assignedAfter;
+
+      const resolvedWeekLabel =
+        state.week?.label ??
+        outputJson.state.week?.label ??
+        outputJson.meta?.weekLabel ??
+        "Schedule Week";
 
       setState((prev) => ({
         ...prev,
-        slots: json.slots!,
-        insights: json.insights!,
-        assignedHoursByWorker: json.assignedHoursByWorker!,
+        slots: nextSlots,
+        insights: nextInsights,
+        assignedHoursByWorker: nextAssignedHoursByWorker,
       }));
 
       setWorkflowStep("fix");
@@ -1356,12 +1451,12 @@ function SchedulerWorkspaceViewContent(props: {
       );
 
       toast.success({
-        title: `Auto Assign completed • Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
+        title: `Auto Assign completed • Week: ${resolvedWeekLabel} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
       });
 
       appendAuditItem({
         title: "Auto Assign",
-        detail: `Week: ${state.week.label} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
+        detail: `Week: ${resolvedWeekLabel} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
       });
 
       onRerun?.();
@@ -1424,12 +1519,12 @@ function SchedulerWorkspaceViewContent(props: {
         policy,
         insights: state.insights ?? null,
         meta: {
-          ...outputJson.meta,
+          ...(outputJson.meta ?? {}),
           weekLabel,
           confidencePct:
             typeof confidence === "number"
               ? confidence
-              : outputJson.meta.confidencePct,
+              : outputJson.meta?.confidencePct ?? 0,
           unassignedSlots: unassigned,
         },
       };
@@ -1637,12 +1732,7 @@ function SchedulerWorkspaceViewContent(props: {
     });
   }
 
-  const weekLabel = state.week?.label ?? outputJson.state.week.label;
-  const workspaceWeekRangeLabel = buildWorkspaceWeekRangeLabel(
-    scheduleStartDate,
-    scheduleEndDate,
-    weekLabel
-  );
+  const weekLabel = getWeekLabelSafe(outputJson, state);
   const workflowMeta = getWorkflowStepMeta(workflowStep);
   const canConfirm = notificationWorkerCount > 0 && workflowStep === "publish";
   const unassigned = countUnassignedSlots(state);
@@ -1652,10 +1742,7 @@ function SchedulerWorkspaceViewContent(props: {
   }, [state.slots]);
 
   const firstCriticalSlot = criticalSlots[0] ?? null;
-  const confidence =
-    getNum(state.insights?.confidence) !== null
-      ? Math.round((getNum(state.insights?.confidence) ?? 0) * 100)
-      : getNum(outputJson.meta.confidencePct);
+  const confidence = getConfidencePctSafe(outputJson, state);
 
   const totalSlots = state.slots.length;
   const assignedCount = countAssignedSlots(state);
@@ -2320,7 +2407,27 @@ function SchedulerWorkspaceViewContent(props: {
               outlets={state.outlets}
               policy={policy}
               slots={state.slots}
-              onAssign={(workerId) => {
+              onAssign={(
+                workerId: string,
+                validation: ManualVsAutoValidationResult
+              ) => {
+                if (workerId) {
+                  if (validation.overrideLevel === "aligned") {
+                    toast.success({
+                      title: "Assigned recommended worker",
+                    });
+                  } else if (validation.overrideLevel === "low_risk_override") {
+                    toast.info({
+                      title: "Manual override applied",
+                      description: validation.summary,
+                    });
+                  } else {
+                    toast.error({
+                      title: "High-risk override",
+                      description: validation.summary,
+                    });
+                  }
+                }
                 const nextSlots = buildAssignedSlots(state, slot.id, workerId);
                 const nextPickerSlotId = nextUnassignedSlotIdFromSlots(
                   nextSlots,
@@ -2345,7 +2452,7 @@ function SchedulerWorkspaceViewContent(props: {
                 appendAuditItem({
                   title: workerId ? "Manual Assign" : "Manual Unassign",
                   detail: workerId
-                    ? `Slot: ${slot.id} • Worker: ${workerId}`
+                    ? `Slot: ${slot.id} • Worker: ${workerId} • ${validation.summary}`
                     : `Slot: ${slot.id}`,
                 });
 

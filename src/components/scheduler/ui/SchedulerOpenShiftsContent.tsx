@@ -60,11 +60,17 @@
    - ✅ FIX: prevent a single large urgent day group from pushing other urgent day groups out of view
    - ✅ UPDATE: render expired Open Shifts with neutral grey header and card styling
    - ✅ FIX: expired day groups now sort below active priority groups in Open Shifts queue
+
+   2026-03-20
+    - ✅ UPDATE: align Open Shifts cards with shared scheduler decision-panel visual language
+    - ✅ UPDATE: restore priority badge display and reduce full-card warning color usage
+    - ✅ UPDATE: unify Assign CTA styling with drawer-based assignment flows
+    - ✅ KEEP: existing search, grouping, drag, and click-to-assign behavior unchanged
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { Search, ChevronRight, ChevronDown } from "lucide-react";
+import { ChevronRight, ChevronDown } from "lucide-react";
 import type { JobSlot } from "../types";
 
 import {
@@ -166,59 +172,59 @@ function DraggableAggregatedOpenShiftCard(props: {
         ? { transform: `translate3d(${transform.x}px, ${transform.y}px,0)` }
         : undefined;
 
-    const priorityCardClass =
+    const leftAccentClass =
         item.priority === "urgent"
-            ? "border-red-200 bg-red-50 dark:border-red-900/40 dark:bg-red-950/20"
+            ? "bg-red-500 dark:bg-red-400"
             : item.priority === "high"
-                ? "border-amber-200 bg-amber-50 dark:border-amber-900/40 dark:bg-amber-950/20"
+                ? "bg-amber-500 dark:bg-amber-400"
                 : item.priority === "expired"
-                    ? "border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-900/40"
-                    : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950";
+                    ? "bg-slate-400 dark:bg-slate-500"
+                    : "bg-emerald-500 dark:bg-emerald-400";
 
     return (
         <div
             ref={setNodeRef}
             style={style}
             className={[
-                "rounded-xl border px-3 py-2 text-xs",
-                priorityCardClass,
+                "rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs transition",
+                "dark:border-slate-800 dark:bg-slate-950",
                 enableDrag ? "cursor-grab active:cursor-grabbing" : "",
-                isDragging ? "opacity-60 shadow-lg" : "",
+                isDragging ? "opacity-60 shadow-lg" : "hover:bg-slate-50 dark:hover:bg-slate-900/40",
             ].join(" ")}
             {...(enableDrag ? attributes : {})}
             {...(enableDrag ? listeners : {})}
         >
             <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <div className="text-sm font-semibold text-amber-900 dark:text-amber-100 line-clamp-2">
-                            {item.outletLabel}
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <div className={`mt-0.5 h-10 w-1 shrink-0 rounded-full ${leftAccentClass}`} />
+
+                    <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                {item.outletLabel}
+                            </div>
+
+                            <span className={getOpenShiftPriorityBadgeClass(item.priority)}>
+                                {getOpenShiftPriorityLabel(item.priority)}
+                            </span>
                         </div>
 
-                        {/* <span className={getOpenShiftPriorityBadgeClass(item.priority)}>
-                            {getOpenShiftPriorityLabel(item.priority)}
-                        </span> */}
-                    </div>
+                        <div className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">
+                            {item.dayLabel} • {item.timeLabel}
+                            {formatDurationHours(item.representativeOpenSlot)
+                                ? ` • ${formatDurationHours(item.representativeOpenSlot)}`
+                                : ""}
+                        </div>
 
-                    <div className="mt-1 text-[12px] text-amber-700 dark:text-amber-300">
-                        {item.dayLabel} • {item.timeLabel}
-                        {formatDurationHours(item.representativeOpenSlot)
-                            ? ` • ${formatDurationHours(item.representativeOpenSlot)}`
-                            : ""}
+                        <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            {item.assignedCount} / {item.requiredCount} assigned
+                        </div>
                     </div>
-
-                    <div className="mt-2 text-[12px] text-amber-800 dark:text-amber-200">
-                        {item.assignedCount}/{item.requiredCount} assigned
-                    </div>
-
-                    {/* <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
-                        {item.openCount} open
-                    </div> */}
                 </div>
 
                 <button
                     type="button"
-                    className="shrink-0 rounded-full border border-amber-300 bg-white px-3 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 active:scale-[0.98] transition dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950/60"
+                    className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100 active:scale-[0.98] dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                         e.stopPropagation();
@@ -370,9 +376,9 @@ export default function SchedulerOpenShiftsContent(props: {
             ) : (
                 <>
                     {showInstructionBanner ? (
-                        <div className="rounded-xl border border-amber-200 bg-amber-50/20 px-3 py-2.5 dark:border-amber-900/40 dark:bg-amber-950/20">
-                            <div className="text-xs leading-5 text-amber-700 dark:text-amber-300">
-                                Drag an open shift onto a worker cell to assign it, or tap Assign to open worker selection.
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900/30">
+                            <div className="text-xs leading-5 text-slate-600 dark:text-slate-300">
+                                Drag an open shift onto a worker cell, or select Assign to review worker options.
                             </div>
                         </div>
                     ) : null}
@@ -425,11 +431,11 @@ export default function SchedulerOpenShiftsContent(props: {
                                             className={[
                                                 "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors",
                                                 hasUrgent
-                                                    ? "bg-red-50 hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/30"
+                                                    ? "bg-white hover:bg-red-50 dark:bg-slate-950 dark:hover:bg-red-950/20"
                                                     : hasHigh
                                                         ? "bg-white hover:bg-amber-50 dark:bg-slate-950 dark:hover:bg-amber-950/20"
                                                         : hasExpired && !hasNormal
-                                                            ? "bg-slate-100 hover:bg-slate-200 dark:bg-slate-900/50 dark:hover:bg-slate-900/70"
+                                                            ? "bg-slate-50 hover:bg-slate-100 dark:bg-slate-900/40 dark:hover:bg-slate-900/60"
                                                             : "bg-white hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/40",
                                             ].join(" ")}
                                         >
@@ -454,11 +460,15 @@ export default function SchedulerOpenShiftsContent(props: {
                                                         </div>
 
                                                         {hasUrgent ? (
-                                                            <span className="text-[11px] font-semibold text-red-600">
-                                                                🚨 Urgent
+                                                            <span className="inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                                                                Urgent
+                                                            </span>
+                                                        ) : hasHigh ? (
+                                                            <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                                                                High Priority
                                                             </span>
                                                         ) : hasExpired && !hasHigh && !hasNormal ? (
-                                                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                                            <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-900 dark:text-slate-300">
                                                                 Expired
                                                             </span>
                                                         ) : null}
