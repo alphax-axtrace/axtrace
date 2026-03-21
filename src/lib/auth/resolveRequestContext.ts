@@ -116,8 +116,23 @@
        explicit searchParams -> request URL -> headers fallback
    - preserve existing return shape and caller compatibility
 
-   ====================================================================== */
+   ----------------------------------------------------------------------
 
+   2026-03-20
+   DEV: support AUTH_BYPASS_ENABLED for local development
+   - preserves real host / env / tenant resolution
+   - forces request context into authenticated mode
+   - disables login requirement only in non-production when enabled
+  
+   2026-03-21
+   - ✅ gateway-auth support
+   - ✅ dev_host simulation
+   - ✅ searchParams support
+   - ✅ AUTH_BYPASS (dev)
+   - ✅ shared portal login fix (effectiveAuthProvider)
+   - ✅ additive-only (no breaking change)
+   ====================================================================== */
+import "server-only";
 import { headers } from "next/headers";
 import { getSessionUser, type SessionUser } from "./getSessionUser";
 import { resolveHostPolicy, type AuthProvider } from "./resolveHostPolicy";
@@ -136,7 +151,7 @@ export type ResolvedRequestContext = {
   loginEnabled: boolean;
   loginPath: string;
 
-  // 2026-03-20 additive fields for safer login routing
+  // additive fields
   effectiveAuthProvider: AuthProvider;
   allowLocalPasswordLogin: boolean;
   loginTenantRequired: boolean;
@@ -145,10 +160,14 @@ export type ResolvedRequestContext = {
 export type ResolveRequestContextInput = {
   req?: Request;
   searchParams?:
-    | Record<string, string | string[] | undefined>
-    | URLSearchParams
-    | null;
+  | Record<string, string | string[] | undefined>
+  | URLSearchParams
+  | null;
 };
+
+const AUTH_BYPASS_ENABLED =
+  process.env.NODE_ENV !== "production" &&
+  process.env.AUTH_BYPASS_ENABLED === "true";
 
 function normalizeHost(host: string): string {
   const s = String(host || "").toLowerCase().trim();
@@ -194,6 +213,23 @@ function getSearchParamValue(
   return raw ?? null;
 }
 
+function buildDevBypassSessionUser(
+  resolvedTenantId: string | null
+): SessionUser {
+  return {
+    userId: process.env.AUTH_BYPASS_USER_ID?.trim() || "dev-bypass-user",
+    email:
+      process.env.AUTH_BYPASS_USER_EMAIL?.trim() ||
+      "dev-bypass@local.axtrace.ai",
+    name:
+      process.env.AUTH_BYPASS_USER_NAME?.trim() ||
+      "AxTrace Dev Bypass User",
+    tenantId: resolvedTenantId,
+    role: process.env.AUTH_BYPASS_USER_ROLE?.trim() || "admin",
+    status: "active",
+  } as SessionUser;
+}
+
 export async function resolveRequestContext(
   input?: Request | ResolveRequestContextInput
 ): Promise<ResolvedRequestContext> {
@@ -203,8 +239,8 @@ export async function resolveRequestContext(
     input instanceof Request
       ? input
       : input && "req" in input
-      ? input.req
-      : undefined;
+        ? input.req
+        : undefined;
 
   const explicitSearchParams =
     input && !(input instanceof Request) && "searchParams" in input
@@ -217,8 +253,8 @@ export async function resolveRequestContext(
   const devHost =
     normalizeHost(
       getSearchParamValue(explicitSearchParams, "dev_host") ||
-        getSearchParamValue(urlSearchParams, "dev_host") ||
-        ""
+      getSearchParamValue(urlSearchParams, "dev_host") ||
+      ""
     ) || "";
 
   const axHost = normalizeHost(h.get("x-ax-host") || "");
@@ -229,9 +265,9 @@ export async function resolveRequestContext(
 
   const queryTenantId = normalizeTenant(
     getSearchParamValue(explicitSearchParams, "tenant") ||
-      getSearchParamValue(explicitSearchParams, "tenantId") ||
-      getSearchParamValue(urlSearchParams, "tenant") ||
-      getSearchParamValue(urlSearchParams, "tenantId")
+    getSearchParamValue(explicitSearchParams, "tenantId") ||
+    getSearchParamValue(urlSearchParams, "tenant") ||
+    getSearchParamValue(urlSearchParams, "tenantId")
   );
 
   const hostTenantHeader = normalizeTenant(h.get("x-ax-tenant"));
@@ -241,27 +277,39 @@ export async function resolveRequestContext(
     devHost: devHost || null,
   });
 
-  const sessionUser = await getSessionUser();
+  const realSessionUser = await getSessionUser();
 
   const hostTenantId = normalizeTenant(hostPolicy.tenantId);
-  const sessionTenantId = normalizeTenant(sessionUser?.tenantId);
+  const sessionTenantId = normalizeTenant(realSessionUser?.tenantId);
 
   const resolvedTenantId =
     hostTenantId || sessionTenantId || queryTenantId || null;
 
+  // ✅ DEV BYPASS SUPPORT
+  const sessionUser = AUTH_BYPASS_ENABLED
+    ? buildDevBypassSessionUser(resolvedTenantId)
+    : realSessionUser;
+
+  // ✅ SHARED PORTAL FIX
   const isGenericSharedPortalWithoutTenant =
     hostPolicy.sharedPortal === true &&
     !hostTenantId &&
     !sessionTenantId &&
     !queryTenantId;
 
-  const effectiveAuthProvider: AuthProvider =
-    isGenericSharedPortalWithoutTenant ? "local" : hostPolicy.authProvider;
+  const effectiveAuthProvider: AuthProvider = AUTH_BYPASS_ENABLED
+    ? "none"
+    : isGenericSharedPortalWithoutTenant
+      ? "local"
+      : hostPolicy.authProvider;
 
   const allowLocalPasswordLogin =
-    isGenericSharedPortalWithoutTenant || effectiveAuthProvider === "local";
+    AUTH_BYPASS_ENABLED ||
+    isGenericSharedPortalWithoutTenant ||
+    effectiveAuthProvider === "local";
 
-  const loginTenantRequired = !allowLocalPasswordLogin;
+  const loginTenantRequired =
+    AUTH_BYPASS_ENABLED ? false : !allowLocalPasswordLogin;
 
   const context: ResolvedRequestContext = {
     host: hostPolicy.host,
@@ -270,12 +318,15 @@ export async function resolveRequestContext(
     uiTenantHint,
     resolvedTenantId,
     sharedPortal: hostPolicy.sharedPortal,
-    requireLogin: hostPolicy.requireLogin,
-    authProvider: hostPolicy.authProvider,
+    requireLogin: AUTH_BYPASS_ENABLED ? false : hostPolicy.requireLogin,
+    authProvider: AUTH_BYPASS_ENABLED ? "none" : hostPolicy.authProvider,
     sessionUser,
-    useGatewayAuth: hostPolicy.useGatewayAuth === true,
-    loginEnabled:
-      typeof hostPolicy.loginEnabled === "boolean"
+    useGatewayAuth: AUTH_BYPASS_ENABLED
+      ? false
+      : hostPolicy.useGatewayAuth === true,
+    loginEnabled: AUTH_BYPASS_ENABLED
+      ? false
+      : typeof hostPolicy.loginEnabled === "boolean"
         ? hostPolicy.loginEnabled
         : hostPolicy.requireLogin,
     loginPath: normalizeLoginPath(hostPolicy.loginPath),
@@ -294,6 +345,7 @@ export async function resolveRequestContext(
     axHost: axHost || null,
     queryTenantId,
     hostTenantHeader,
+    authBypassEnabled: AUTH_BYPASS_ENABLED,
   });
 
   console.log("[resolveRequestContext] resolved", {
@@ -314,6 +366,7 @@ export async function resolveRequestContext(
     loginPath: context.loginPath,
     hasSessionUser: Boolean(context.sessionUser),
     sessionEmail: context.sessionUser?.email ?? null,
+    authBypassEnabled: AUTH_BYPASS_ENABLED,
     isGenericSharedPortalWithoutTenant,
   });
 

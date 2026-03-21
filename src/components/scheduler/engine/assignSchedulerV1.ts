@@ -1,8 +1,33 @@
 /* ======================================================================
-   src/components/agents/scheduler/engine/assignSchedulerV1.ts
-   --------------------------------------------------------------
+   src/components/scheduler/engine/assignSchedulerV1.ts
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Core deterministic scheduling engine for auto assignment.
+
+   LAYER ROLE
+   ----------------------------------------------------------------------
+   Responsibilities:
+   - evaluate hard eligibility constraints
+   - apply deterministic scoring for eligible workers
+   - assign workers to open slots
+   - produce schedule insights from engine output
+
+   Source of truth:
+   - auto-assignment eligibility rules live here
+   - scoring logic lives here
+   - UI must not redefine these rules
+
+   PHASE NOTE
+   ----------------------------------------------------------------------
+   - this file is the current engine authority for scheduler assignment
+   - manual-assignment candidate evaluation is now partially bridged through
+     shared engine helpers
+   - future phases may further extract shared rule evaluation boundaries
+
    CHANGELOG
    ----------------------------------------------------------------------
+   ...
    2026-03-05
    - strict typing (OutletId, DayOfWeek, Shift)
    - removed all `any`
@@ -58,6 +83,13 @@
    - UPDATE: scoring model now includes continuity + same-day bundling preference
    - KEEP: eligibility, overlap checks, and deterministic assignment unchanged
    - SAFE: preferences affect scoring only, do not override constraints
+
+   2026-03-20
+   - ADD: export shared candidate evaluation helper for manual/auto bridge
+   - ADD: export maxDailyHours resolver and shared runtime helper types
+   - UPDATE: auto-assignment loop now reuses evaluateCandidateForSlot
+   - FIX: overlap detection now ignores current slot id for shared manual replace flow
+   - NO BREAKING CHANGE: existing assignSchedulerV1 contract preserved
    ====================================================================== */
 
 import type {
@@ -82,11 +114,18 @@ type AssignResult = {
   assignedHoursByWorker: Record<string, number>;
 };
 
-type SchedulerRuntimeConstraints = {
+export type CandidateEvaluationResult = {
+  ok: boolean;
+  reasons: string[];
+  score: number;
+  assignedHours: number;
+};
+
+export type SchedulerRuntimeConstraints = {
   maxDailyHours?: number;
 };
 
-type WorkerLastAssignmentMap = Record<
+export type WorkerLastAssignmentMap = Record<
   string,
   | {
     date: string;
@@ -106,25 +145,25 @@ type WorkerLastAssignmentMap = Record<
    - availabilityByWorkerAndDow → fast availability lookup
 ========================================================= */
 
-type AssignedInterval = {
+export type AssignedInterval = {
   start: string;
   end: string;
   slotId: string;
 };
 
-type WorkerDateHoursMap = Record<string, Record<string, number>>;
+export type WorkerDateHoursMap = Record<string, Record<string, number>>;
 
-type WorkerDateIntervalsMap = Record<
+export type WorkerDateIntervalsMap = Record<
   string,
   Record<string, AssignedInterval[]>
 >;
 
-type AvailabilityWindow = {
+export type AvailabilityWindow = {
   start: string;
   end: string;
 };
 
-type WorkerAvailabilityByDowMap = Record<
+export type WorkerAvailabilityByDowMap = Record<
   string,
   Partial<Record<DayOfWeek, AvailabilityWindow[]>>
 >;
@@ -133,14 +172,34 @@ type WorkerAvailabilityByDowMap = Record<
    SAFE HELPERS
 ========================================================= */
 
-function isFullTime(type: string): boolean {
-  const v = type.trim().toLowerCase();
+function getSafeWorkerAvailability(worker: Worker): Worker["availability"] {
+  return Array.isArray(worker.availability) ? worker.availability : [];
+}
+
+function getSafeStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+function toSafeLowerTrimmedString(value: unknown): string {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
+function isFullTime(type: unknown): boolean {
+  const v = toSafeLowerTrimmedString(type);
   return v === "full_time";
 }
 
-function isPartTime(type: string): boolean {
-  const v = type.trim().toLowerCase();
+function isPartTime(type: unknown): boolean {
+  const v = toSafeLowerTrimmedString(type);
   return v === "part_time";
+}
+
+function getSafeNumber(value: unknown, fallback = 0): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function isStudentPass(value: unknown): boolean {
+  return toSafeLowerTrimmedString(value) === "studentpass";
 }
 
 function dayOfWeekSortValue(value: DayOfWeek): number {
@@ -199,20 +258,34 @@ function createEmptyWorkerDateIntervalsMap(
 }
 
 /* Availability index: workerId + dow → availability windows */
-function buildWorkerAvailabilityByDow(
+export function buildWorkerAvailabilityByDow(
   workers: Worker[]
 ): WorkerAvailabilityByDowMap {
   const result: WorkerAvailabilityByDowMap = {};
 
   for (const worker of workers) {
     const byDow: Partial<Record<DayOfWeek, AvailabilityWindow[]>> = {};
+    const availabilityList = getSafeWorkerAvailability(worker);
 
-    for (const availability of worker.availability) {
-      if (!byDow[availability.dow]) {
-        byDow[availability.dow] = [];
+    for (const availability of availabilityList) {
+      if (
+        availability == null ||
+        typeof availability.dow !== "number" ||
+        typeof availability.start !== "string" ||
+        typeof availability.end !== "string"
+      ) {
+        continue;
       }
 
-      byDow[availability.dow]!.push({
+      if (availability.dow < 0 || availability.dow > 6) {
+        continue;
+      }
+
+      if (!byDow[availability.dow as DayOfWeek]) {
+        byDow[availability.dow as DayOfWeek] = [];
+      }
+
+      byDow[availability.dow as DayOfWeek]!.push({
         start: availability.start,
         end: availability.end,
       });
@@ -222,6 +295,15 @@ function buildWorkerAvailabilityByDow(
   }
 
   return result;
+}
+
+export function resolveSchedulerMaxDailyHours(
+  constraints?: SchedulerRuntimeConstraints
+): number {
+  const ENABLE_EXTENDED_DAILY_HOURS =
+    process.env.NEXT_PUBLIC_ENABLE_EXTENDED_DAILY_HOURS === "true";
+
+  return constraints?.maxDailyHours ?? (ENABLE_EXTENDED_DAILY_HOURS ? 12 : 8);
 }
 
 function addAssignedHoursForWorkerDate(args: {
@@ -337,9 +419,16 @@ function hasOverlappingAssignedIntervalFromIndex(args: {
   const existingIntervals =
     assignedIntervalsByWorkerByDate[candidateWorkerId]?.[targetSlot.date] ?? [];
 
-  return existingIntervals.some((existing) =>
-    overlaps(existing.start, existing.end, targetSlot.start, targetSlot.end)
-  );
+  return existingIntervals.some((existing) => {
+    if (existing.slotId === targetSlot.id) return false;
+
+    return overlaps(
+      existing.start,
+      existing.end,
+      targetSlot.start,
+      targetSlot.end
+    );
+  });
 }
 
 function getPreviousDate(dateStr: string): string {
@@ -348,7 +437,7 @@ function getPreviousDate(dateStr: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-function buildWorkerLastAssignmentMap(
+export function buildWorkerLastAssignmentMap(
   slots: JobSlot[]
 ): WorkerLastAssignmentMap {
   const result: WorkerLastAssignmentMap = {};
@@ -390,6 +479,13 @@ function zoneDistanceScore(a: Outlet["zone"], b: Outlet["zone"]): number {
    ELIGIBILITY CHECK
 ========================================================= */
 
+/* ----------------------------------------------------------------------
+   SOURCE OF TRUTH NOTE
+   ----------------------------------------------------------------------
+   Auto-scheduling eligibility rules are defined here.
+   Any UI-side candidate filtering that mirrors these rules is temporary
+   MVP duplication and must not become a separate long-term rule source.
+   ---------------------------------------------------------------------- */
 function isEligible(args: {
   slot: JobSlot;
   outlet: Outlet;
@@ -399,6 +495,7 @@ function isEligible(args: {
   assignedHoursByWorkerByDate: WorkerDateHoursMap;
   availabilityByWorkerAndDow: WorkerAvailabilityByDowMap;
   maxDailyHours: number;
+  excludeCurrentSlotForSameWorker?: boolean;
 }): { ok: boolean; reasons: string[] } {
   const {
     slot,
@@ -409,11 +506,11 @@ function isEligible(args: {
     assignedHoursByWorkerByDate,
     availabilityByWorkerAndDow,
     maxDailyHours,
+    excludeCurrentSlotForSameWorker = false,
   } = args;
 
   const reasons: string[] = [];
 
-  /* availability lookup via index */
   const wAvail = availabilityByWorkerAndDow[worker.id]?.[slot.dow] ?? [];
 
   const canWorkThisShift =
@@ -423,31 +520,25 @@ function isEligible(args: {
 
   if (!canWorkThisShift) reasons.push("Unavailable");
 
-  /* ---------- FT off day ---------- */
+  const ftOffDays = Array.isArray(worker.ft_off_days) ? worker.ft_off_days : [];
 
-  if (isFullTime(worker.type) && worker.ft_off_days?.includes(slot.dow)) {
+  if (isFullTime(worker.type) && ftOffDays.includes(slot.dow)) {
     reasons.push("Full-time off day");
   }
 
-  /* ---------- banned outlet ---------- */
-
   if (
     policy.enforce_banned_outlet &&
-    worker.banned_outlets.includes(slot.outlet_id)
+    getSafeStringArray(worker.banned_outlets).includes(slot.outlet_id)
   ) {
     reasons.push("Banned outlet");
   }
 
-  /* ---------- trained outlet ---------- */
-
   if (
     policy.enforce_trained_outlet &&
-    !worker.trained_outlets.includes(slot.outlet_id)
+    !getSafeStringArray(worker.trained_outlets).includes(slot.outlet_id)
   ) {
     reasons.push("Not trained for outlet");
   }
-
-  /* ---------- halal rule ---------- */
 
   if (
     policy.enforce_halal_rule &&
@@ -457,35 +548,35 @@ function isEligible(args: {
     reasons.push("Halal-sensitive outlet requires halal-approved staff");
   }
 
-  /* ---------- daily cap ---------- */
-
   {
-    const assignedHoursForDay = getAssignedHoursForWorkerOnDateFromIndex({
+    let assignedHoursForDay = getAssignedHoursForWorkerOnDateFromIndex({
       assignedHoursByWorkerByDate,
       workerId: worker.id,
       date: slot.date,
     });
 
+    if (
+      excludeCurrentSlotForSameWorker &&
+      slot.status === "ASSIGNED" &&
+      slot.assigned_worker_id === worker.id
+    ) {
+      assignedHoursForDay -= durationHours(slot.start, slot.end);
+    }
+
     const shiftHours = durationHours(slot.start, slot.end);
 
     if (assignedHoursForDay + shiftHours > maxDailyHours) {
-      reasons.push(
-        `Daily hours limit reached (${maxDailyHours}h cap)`
-      );
+      reasons.push(`Daily hours limit reached (${maxDailyHours}h cap)`);
     }
   }
 
-  /* ---------- student cap ---------- */
-
-  if (policy.enforce_student_cap && worker.visa_type === "StudentPass") {
+  if (policy.enforce_student_cap && isStudentPass(worker.visa_type)) {
     const shiftHours = durationHours(slot.start, slot.end);
 
     if (assignedHours + shiftHours > worker.max_weekly_hours) {
       reasons.push("Student weekly hour cap exceeded");
     }
   }
-
-  /* ---------- global weekly cap ---------- */
 
   {
     const shiftHours = durationHours(slot.start, slot.end);
@@ -496,6 +587,123 @@ function isEligible(args: {
   }
 
   return { ok: reasons.length === 0, reasons };
+}
+
+export function evaluateCandidateForSlot(args: {
+  slot: JobSlot;
+  outlet: Outlet;
+  worker: Worker;
+  policy: SchedulerPolicy;
+  assignedHours: number;
+  assignedHoursByWorkerByDate: WorkerDateHoursMap;
+  assignedIntervalsByWorkerByDate: WorkerDateIntervalsMap;
+  availabilityByWorkerAndDow: WorkerAvailabilityByDowMap;
+  maxDailyHours: number;
+  workerLastAssignmentMap: WorkerLastAssignmentMap;
+  excludeCurrentSlotForSameWorker?: boolean;
+}): CandidateEvaluationResult {
+  const {
+    slot,
+    outlet,
+    worker,
+    policy,
+    assignedHours,
+    assignedHoursByWorkerByDate,
+    assignedIntervalsByWorkerByDate,
+    availabilityByWorkerAndDow,
+    maxDailyHours,
+    workerLastAssignmentMap,
+    excludeCurrentSlotForSameWorker = false,
+  } = args;
+
+  const elig = isEligible({
+    slot,
+    outlet,
+    worker,
+    policy,
+    assignedHours,
+    assignedHoursByWorkerByDate,
+    availabilityByWorkerAndDow,
+    maxDailyHours,
+    excludeCurrentSlotForSameWorker,
+  });
+
+  const alreadyBusyInOverlappingSlot =
+    hasOverlappingAssignedIntervalFromIndex({
+      assignedIntervalsByWorkerByDate,
+      candidateWorkerId: worker.id,
+      targetSlot: slot,
+    });
+
+  if (alreadyBusyInOverlappingSlot) {
+    elig.ok = false;
+    elig.reasons.push("Worker already assigned to overlapping slot");
+  }
+
+  const fairness =
+    1 - Math.min(1, assignedHours / Math.max(1, worker.max_weekly_hours));
+
+  const distance = zoneDistanceScore(worker.home_zone, outlet.zone);
+
+  const discipline = Math.max(
+    0,
+    Math.min(1, getSafeNumber(worker.discipline_score, 0))
+  );
+
+  let priorityBoost = 0;
+
+  if (isFullTime(worker.type) && worker.primary_outlet_id === slot.outlet_id) {
+    priorityBoost = 0.25;
+  } else if (isFullTime(worker.type) && worker.floating) {
+    priorityBoost = 0.18;
+  } else if (isPartTime(worker.type)) {
+    priorityBoost = 0.05;
+  }
+
+  let continuityBoost = 0;
+
+  const lastAssignment = workerLastAssignmentMap[worker.id];
+  const previousDate = getPreviousDate(slot.date);
+
+  if (lastAssignment?.date === previousDate) {
+    continuityBoost += 0.12;
+
+    if (lastAssignment.outlet_id === slot.outlet_id) {
+      continuityBoost += 0.18;
+    }
+  }
+
+  let sameDayBoost = 0;
+
+  let assignedHoursToday =
+    assignedHoursByWorkerByDate[worker.id]?.[slot.date] ?? 0;
+
+  if (
+    excludeCurrentSlotForSameWorker &&
+    slot.status === "ASSIGNED" &&
+    slot.assigned_worker_id === worker.id
+  ) {
+    assignedHoursToday -= durationHours(slot.start, slot.end);
+  }
+
+  if (assignedHoursToday > 0) {
+    sameDayBoost += 0.15;
+  }
+
+  const score =
+    priorityBoost +
+    continuityBoost +
+    sameDayBoost +
+    policy.fairness_weight * fairness +
+    policy.distance_weight * distance +
+    policy.discipline_weight * discipline;
+
+  return {
+    ok: elig.ok,
+    reasons: elig.reasons,
+    score,
+    assignedHours,
+  };
 }
 
 /* =========================================================
@@ -529,12 +737,13 @@ export function assignSchedulerV1(args: {
   const availabilityByWorkerAndDow =
     buildWorkerAvailabilityByDow(workers);
 
-  const ENABLE_EXTENDED_DAILY_HOURS =
-    process.env.NEXT_PUBLIC_ENABLE_EXTENDED_DAILY_HOURS === "true";
-
-  const maxDailyHours =
-    constraints?.maxDailyHours ??
-    (ENABLE_EXTENDED_DAILY_HOURS ? 12 : 8);
+  /* ----------------------------------------------------------------------
+ MVP NOTE
+ ----------------------------------------------------------------------
+ Runtime constraint fallback currently reads env flag inside engine for
+ MVP simplicity. Future phases should prefer fully injected constraints.
+ ---------------------------------------------------------------------- */
+  const maxDailyHours = resolveSchedulerMaxDailyHours(constraints);
 
   /* ---------- preserve locked assigned slots ---------- */
 
@@ -576,7 +785,7 @@ export function assignSchedulerV1(args: {
   const ptWorkers = workers.filter((w) => isPartTime(w.type));
 
   const submissionsReceived = ptWorkers.filter(
-    (w) => w.availability.length > 0
+    (w) => getSafeWorkerAvailability(w).length > 0
   ).length;
 
   /*
@@ -594,87 +803,28 @@ export function assignSchedulerV1(args: {
     const candidates = workers.map((w) => {
       const assignedHours = assignedHoursByWorker[w.id] ?? 0;
 
-      const elig = isEligible({
+      const evaluation = evaluateCandidateForSlot({
         slot,
         outlet,
         worker: w,
         policy,
         assignedHours,
         assignedHoursByWorkerByDate,
+        assignedIntervalsByWorkerByDate,
         availabilityByWorkerAndDow,
         maxDailyHours,
+        workerLastAssignmentMap,
       });
 
-      const alreadyBusyInOverlappingSlot =
-        hasOverlappingAssignedIntervalFromIndex({
-          assignedIntervalsByWorkerByDate,
-          candidateWorkerId: w.id,
-          targetSlot: slot,
-        });
-
-      if (alreadyBusyInOverlappingSlot) {
-        elig.ok = false;
-        elig.reasons.push("Worker already assigned to overlapping slot");
-      }
-
-      /* ---------- scoring ---------- */
-
-      /* ---------- scoring ---------- */
-
-      const fairness =
-        1 - Math.min(1, assignedHours / Math.max(1, w.max_weekly_hours));
-
-      const distance = zoneDistanceScore(w.home_zone, outlet.zone);
-
-      const discipline = Math.max(0, Math.min(1, w.discipline_score));
-
-      /* ---------- priority boost ---------- */
-
-      let priorityBoost = 0;
-
-      if (isFullTime(w.type) && w.primary_outlet_id === slot.outlet_id) {
-        priorityBoost = 0.25;
-      } else if (isFullTime(w.type) && w.floating) {
-        priorityBoost = 0.18;
-      } else if (isPartTime(w.type)) {
-        priorityBoost = 0.05;
-      }
-
-      /* ---------- continuity boost ---------- */
-
-      let continuityBoost = 0;
-
-      const lastAssignment = workerLastAssignmentMap[w.id];
-      const previousDate = getPreviousDate(slot.date);
-
-      if (lastAssignment?.date === previousDate) {
-        continuityBoost += 0.12;
-
-        if (lastAssignment.outlet_id === slot.outlet_id) {
-          continuityBoost += 0.18;
-        }
-      }
-
-      /* ---------- same-day boost ---------- */
-
-      let sameDayBoost = 0;
-
-      const assignedHoursToday =
-        assignedHoursByWorkerByDate[w.id]?.[slot.date] ?? 0;
-
-      if (assignedHoursToday > 0) {
-        sameDayBoost += 0.15;
-      }
-
-      const score =
-        priorityBoost +
-        continuityBoost +
-        sameDayBoost +
-        policy.fairness_weight * fairness +
-        policy.distance_weight * distance +
-        policy.discipline_weight * discipline;
-
-      return { w, elig, score, assignedHours };
+      return {
+        w,
+        elig: {
+          ok: evaluation.ok,
+          reasons: evaluation.reasons,
+        },
+        score: evaluation.score,
+        assignedHours: evaluation.assignedHours,
+      };
     });
 
     const eligible = candidates
@@ -735,7 +885,7 @@ export function assignSchedulerV1(args: {
       outlet_id: slot.outlet_id,
     };
 
-    if (chosen.visa_type === "StudentPass") {
+    if (isStudentPass(chosen.visa_type)) {
       slot.flags?.push({
         level: "warn",
         reason: "Student: ensure weekly hour cap compliance",
@@ -809,7 +959,7 @@ export function assignSchedulerV1(args: {
   const conflicts: Array<{ code: string; text: string }> = [];
 
   const sampleStudent = ptWorkers.find(
-    (w) => w.visa_type === "StudentPass"
+    (w) => isStudentPass(w.visa_type)
   );
 
   if (sampleStudent) {
@@ -819,7 +969,9 @@ export function assignSchedulerV1(args: {
     });
   }
 
-  const sampleBanned = workers.find((w) => w.banned_outlets.length > 0);
+  const sampleBanned = workers.find(
+    (w) => getSafeStringArray(w.banned_outlets).length > 0
+  );
 
   if (sampleBanned) {
     conflicts.push({
@@ -849,7 +1001,13 @@ export function assignSchedulerV1(args: {
   /* =========================================================
      INSIGHTS
   ========================================================= */
-
+  /* ----------------------------------------------------------------------
+     PHASE NOTE
+     ----------------------------------------------------------------------
+     Insights are currently produced in-engine for MVP delivery speed.
+     This is acceptable for now, but insight presentation/content may be
+     separated later once service/application boundaries mature.
+     ---------------------------------------------------------------------- */
   const insights: SchedulerInsights = {
     week_label: weekLabel,
 

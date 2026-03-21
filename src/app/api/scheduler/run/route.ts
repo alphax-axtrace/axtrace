@@ -3,25 +3,30 @@
 
    PURPOSE
    ----------------------------------------------------------------------
-   Gateway-first Scheduler run endpoint proxy.
+   Gateway-first Scheduler run endpoint adapter for Scheduler Workspace.
 
-   This route does NOT read DynamoDB directly.
-   It forwards the request to the shared AxTrace API Gateway:
+This route is responsible for:
 
-     POST {AXTRACE_API_BASE}/scheduler/run
+- forwarding Scheduler week-load requests to the shared AxTrace API Gateway
+- preserving the legacy frontend response contract for Scheduler workspace
+- normalizing backend scheduler run payloads into workspace-safe output_json
+- converting unified scheduler lambda payload.schedule responses into
+  SchedulerWorkspaceView-compatible shape
+- providing safe demo fallback when:
+    • tenant_id=demo
+    • demo/live-data host blocking applies
+    • upstream scheduler run fails
 
-   This keeps scheduler aligned with the claims gateway-first architecture
-   and removes direct DynamoDB dependency from Next.js server routes.
+This route does NOT:
+- read DynamoDB directly
+- execute scheduling rules locally
+- own scheduling engine logic
+- own publish / notification logic
 
-   Returned payload shape is preserved for backward compatibility:
-   {
-     ok: true,
-     source: "gateway_run",
-     tenant_id: "demo" | "infinix",
-     schedule_date: "2026-03-16",
-     week_label: "Schedule 2026-03-16",
-     output_json: {...}
-   }
+Architecture role:
+- Application / API adapter layer
+- backend response normalization boundary
+- frontend contract stabilizer for Scheduler Workspace
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -129,6 +134,18 @@
    - ✅ FIX: align staging custom-domain path to /scheduler/run
    - ✅ ADD: fallback compatibility to /run for non-prefixed gateway deployments
    - ✅ KEEP: real tenant upstream remains gateway-first under scheduler base path
+
+   2026-03-20
+- ✅ ADD: gateway payload.schedule → workspace output_json normalization
+- ✅ ADD: unified scheduler lambda response adapter for SchedulerWorkspaceView
+- ✅ ADD: default workspace-safe policy/meta/week fields for mapped run output
+- ✅ FIX: demo-blocked response now returns valid calendar output_json
+- ✅ FIX: upstream scheduler run failure now falls back to demo calendar
+- ✅ FIX: preserve stable Scheduler frontend contract even when backend returns
+         payload.schedule instead of output_json
+- ✅ KEEP: gateway-first architecture
+- ✅ KEEP: no direct DynamoDB reads from Next.js route
+- ✅ KEEP: tenant_id=demo local demo path
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -154,19 +171,39 @@ type SchedulerRunApiResponse = {
   reason?: string;
 };
 
+type GatewayAssignedWorker = {
+  worker_id?: string;
+  worker_name?: string;
+};
+
+type GatewayScheduleItem = {
+  restaurant_id?: string;
+  restaurant_name?: string;
+  outlet_id?: string;
+  outlet_name?: string;
+  date?: string;
+  shift?: string;
+  start?: string;
+  end?: string;
+  assigned_workers?: GatewayAssignedWorker[];
+};
+
+type GatewayRunPayload = {
+  schedule?: GatewayScheduleItem[];
+};
+
 type GatewayRunResponse = {
   ok?: boolean;
   tenant?: string;
   tenant_id?: string;
   schedule_date?: string;
   week_label?: string;
-  payload?: unknown;
+  payload?: GatewayRunPayload | unknown;
   output_json?: unknown;
   reason?: string;
   message?: string;
   error?: string;
 };
-
 type JsonPrimitive = string | number | boolean | null;
 type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
 type JsonObject = { [key: string]: JsonValue };
@@ -185,24 +222,54 @@ type DemoOutlet = {
 type DemoSlot = {
   id: string;
   date: string;
+  dow: number;
   outlet_id: string;
   outlet_name: string;
   shift: string;
+  start: string;
+  end: string;
   status: string;
-  assigned_worker_id: string;
-  assigned_worker_label: string;
+  assigned_worker_id?: string;
+  assigned_worker_label?: string;
+  flags: string[];
+};
+
+type SchedulerPolicyLike = {
+  min_rest_hours_between_shifts: number;
+  max_consecutive_days: number;
+  enforce_trained_outlet: boolean;
+  enforce_banned_outlet: boolean;
+  enforce_halal_rule: boolean;
+  enforce_student_cap: boolean;
+  fairness_weight: number;
+  distance_weight: number;
+  discipline_weight: number;
 };
 
 type SchedulerDemoOutputJson = {
+  kind: "scheduler_demo_v1";
   state: {
+    week: {
+      label: string;
+      week_start: string;
+    };
     workers: DemoWorker[];
     outlets: DemoOutlet[];
     slots: DemoSlot[];
+    assignedHoursByWorker: Record<string, number>;
+    insights: null;
   };
+  policy: SchedulerPolicyLike;
   insights: {
     total_slots: number;
     assigned_slots: number;
     unassigned_slots: number;
+    confidence?: number;
+  };
+  meta: {
+    weekLabel: string;
+    confidencePct: number;
+    unassignedSlots: number;
   };
 };
 
@@ -415,6 +482,7 @@ function runSchedulerDemo(
   scheduleDate: string
 ): SchedulerDemoRunResult {
   const baseDate = isIsoDate(scheduleDate) ? scheduleDate : "2026-03-16";
+  const weekLabel = deriveWeekLabel(baseDate);
 
   const workers: DemoWorker[] = [
     { id: "w001", name: "John Demo", phone: "90000001" },
@@ -437,104 +505,161 @@ function runSchedulerDemo(
     {
       id: `slot-${dates[0]}-r001-1`,
       date: dates[0],
+      dow: 0,
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
-      shift: "09:00-18:00",
-      status: "assigned",
+      shift: "Morning",
+      start: "09:00",
+      end: "18:00",
+      status: "ASSIGNED",
       assigned_worker_id: "w001",
-      assigned_worker_label: "John Demo",
+      assigned_worker_label: "w001 — John Demo",
+      flags: [],
     },
     {
       id: `slot-${dates[0]}-r002-1`,
       date: dates[0],
+      dow: 0,
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
-      shift: "16:00-22:00",
-      status: "assigned",
+      shift: "Evening",
+      start: "16:00",
+      end: "22:00",
+      status: "ASSIGNED",
       assigned_worker_id: "w002",
-      assigned_worker_label: "Mary Demo",
+      assigned_worker_label: "w002 — Mary Demo",
+      flags: [],
     },
     {
       id: `slot-${dates[1]}-r003-1`,
       date: dates[1],
+      dow: 1,
       outlet_id: "r003",
       outlet_name: "Demo Somerset",
-      shift: "10:00-18:00",
-      status: "assigned",
+      shift: "Morning",
+      start: "10:00",
+      end: "18:00",
+      status: "ASSIGNED",
       assigned_worker_id: "w003",
-      assigned_worker_label: "Ali Demo",
+      assigned_worker_label: "w003 — Ali Demo",
+      flags: [],
     },
     {
       id: `slot-${dates[2]}-r001-1`,
       date: dates[2],
+      dow: 2,
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
-      shift: "09:00-18:00",
-      status: "assigned",
+      shift: "Morning",
+      start: "09:00",
+      end: "18:00",
+      status: "ASSIGNED",
       assigned_worker_id: "w004",
-      assigned_worker_label: "Siti Demo",
+      assigned_worker_label: "w004 — Siti Demo",
+      flags: [],
     },
     {
       id: `slot-${dates[3]}-r002-1`,
       date: dates[3],
+      dow: 3,
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
-      shift: "16:00-22:00",
-      status: "open",
-      assigned_worker_id: "",
-      assigned_worker_label: "",
+      shift: "Evening",
+      start: "16:00",
+      end: "22:00",
+      status: "UNASSIGNED",
+      flags: [],
     },
     {
       id: `slot-${dates[4]}-r003-1`,
       date: dates[4],
+      dow: 4,
       outlet_id: "r003",
       outlet_name: "Demo Somerset",
-      shift: "09:00-18:00",
-      status: "assigned",
+      shift: "Morning",
+      start: "09:00",
+      end: "18:00",
+      status: "ASSIGNED",
       assigned_worker_id: "w001",
-      assigned_worker_label: "John Demo",
+      assigned_worker_label: "w001 — John Demo",
+      flags: [],
     },
     {
       id: `slot-${dates[5]}-r001-1`,
       date: dates[5],
+      dow: 5,
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
-      shift: "10:00-18:00",
-      status: "assigned",
+      shift: "Morning",
+      start: "10:00",
+      end: "18:00",
+      status: "ASSIGNED",
       assigned_worker_id: "w002",
-      assigned_worker_label: "Mary Demo",
+      assigned_worker_label: "w002 — Mary Demo",
+      flags: [],
     },
     {
       id: `slot-${dates[6]}-r002-1`,
       date: dates[6],
+      dow: 6,
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
-      shift: "16:00-22:00",
-      status: "assigned",
+      shift: "Evening",
+      start: "16:00",
+      end: "22:00",
+      status: "ASSIGNED",
       assigned_worker_id: "w003",
-      assigned_worker_label: "Ali Demo",
+      assigned_worker_label: "w003 — Ali Demo",
+      flags: [],
     },
   ];
 
   const assignedSlots = slots.filter(
-    (slot) => asString(slot.assigned_worker_id) && slot.status !== "open"
+    (slot) => asString(slot.assigned_worker_id) && slot.status !== "UNASSIGNED"
   ).length;
 
   return {
     outputs: {
       output_json: {
+        kind: "scheduler_demo_v1",
         state: {
+          week: {
+            label: weekLabel,
+            week_start: baseDate,
+          },
           workers,
           outlets,
           slots,
+          assignedHoursByWorker: {},
+          insights: null,
         },
+        policy: buildDefaultPolicy(),
         insights: {
           total_slots: slots.length,
           assigned_slots: assignedSlots,
           unassigned_slots: slots.length - assignedSlots,
+          confidence: 0.82,
+        },
+        meta: {
+          weekLabel,
+          confidencePct: 82,
+          unassignedSlots: slots.length - assignedSlots,
         },
       },
     },
+  };
+}
+function buildDefaultPolicy(): SchedulerPolicyLike {
+  return {
+    min_rest_hours_between_shifts: 10,
+    max_consecutive_days: 6,
+    enforce_trained_outlet: true,
+    enforce_banned_outlet: true,
+    enforce_halal_rule: false,
+    enforce_student_cap: true,
+    fairness_weight: 0.5,
+    distance_weight: 0.3,
+    discipline_weight: 0.2,
   };
 }
 
@@ -571,22 +696,189 @@ function buildGatewayRequestBody(
   };
 }
 
+function normalizeShiftTimeParts(shift: string): { start: string; end: string } {
+  const normalized = asString(shift);
+  if (!normalized.includes("-")) {
+    return { start: "", end: "" };
+  }
+
+  const [start, end] = normalized.split("-", 2).map((v) => v.trim());
+  return {
+    start,
+    end,
+  };
+}
+
+function getDowFromDate(dateText: string): number {
+  if (!isIsoDate(dateText)) return 0;
+
+  const [year, month, day] = dateText.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const utcDay = date.getUTCDay();
+
+  return utcDay === 0 ? 6 : utcDay - 1;
+}
+
+function mapGatewayPayloadToOutputJson(args: {
+  tenantId: string;
+  scheduleDate: string;
+  weekLabel: string;
+  payload: GatewayRunPayload | unknown;
+}): SchedulerDemoOutputJson | null {
+  const payload = args.payload;
+
+  if (!payload || typeof payload !== "object") {
+    return null;
+  }
+
+  const schedule = Array.isArray((payload as GatewayRunPayload).schedule)
+    ? ((payload as GatewayRunPayload).schedule as GatewayScheduleItem[])
+    : [];
+
+  const workerMap = new Map<string, DemoWorker>();
+  const outletMap = new Map<string, DemoOutlet>();
+  const slots: DemoSlot[] = [];
+
+  for (const item of schedule) {
+    const date = asString(item.date) || args.scheduleDate;
+    const outletId =
+      asString(item.outlet_id) ||
+      asString(item.restaurant_id) ||
+      "outlet_unknown";
+
+    const outletName =
+      asString(item.outlet_name) ||
+      asString(item.restaurant_name) ||
+      outletId;
+
+    const shiftLabel = asString(item.shift) || "Shift";
+    const explicitStart = asString(item.start);
+    const explicitEnd = asString(item.end);
+    const shiftParts = normalizeShiftTimeParts(shiftLabel);
+
+    const start = explicitStart || shiftParts.start;
+    const end = explicitEnd || shiftParts.end;
+
+    if (!outletMap.has(outletId)) {
+      outletMap.set(outletId, {
+        id: outletId,
+        name: outletName,
+      });
+    }
+
+    const assignedWorkers = Array.isArray(item.assigned_workers)
+      ? item.assigned_workers
+      : [];
+
+    if (assignedWorkers.length === 0) {
+      slots.push({
+        id: `slot-${date}-${outletId}-${shiftLabel}-open`,
+        date,
+        dow: getDowFromDate(date),
+        outlet_id: outletId,
+        outlet_name: outletName,
+        shift: shiftLabel,
+        start,
+        end,
+        status: "UNASSIGNED",
+        flags: [],
+      });
+      continue;
+    }
+
+    assignedWorkers.forEach((worker, index) => {
+      const workerId = asString(worker.worker_id) || `worker_${index + 1}`;
+      const workerName = asString(worker.worker_name) || workerId;
+
+      if (!workerMap.has(workerId)) {
+        workerMap.set(workerId, {
+          id: workerId,
+          name: workerName,
+        });
+      }
+
+      slots.push({
+        id: `slot-${date}-${outletId}-${shiftLabel}-${workerId}`,
+        date,
+        dow: getDowFromDate(date),
+        outlet_id: outletId,
+        outlet_name: outletName,
+        shift: shiftLabel,
+        start,
+        end,
+        status: "ASSIGNED",
+        assigned_worker_id: workerId,
+        assigned_worker_label: `${workerId} — ${workerName}`,
+        flags: [],
+      });
+    });
+  }
+
+  const assignedSlots = slots.filter((slot) => slot.status === "ASSIGNED").length;
+
+  return {
+    kind: "scheduler_demo_v1",
+    state: {
+      week: {
+        label: args.weekLabel,
+        week_start: args.scheduleDate,
+      },
+      workers: Array.from(workerMap.values()),
+      outlets: Array.from(outletMap.values()),
+      slots,
+      assignedHoursByWorker: {},
+      insights: null,
+    },
+    policy: buildDefaultPolicy(),
+    insights: {
+      total_slots: slots.length,
+      assigned_slots: assignedSlots,
+      unassigned_slots: slots.length - assignedSlots,
+      confidence: 0.8,
+    },
+    meta: {
+      weekLabel: args.weekLabel,
+      confidencePct: 80,
+      unassignedSlots: slots.length - assignedSlots,
+    },
+  };
+}
+
 function mapGatewayRunResponse(
   data: GatewayRunResponse | null,
   tenantId: string,
   scheduleDate: string,
   weekLabel: string
 ): SchedulerRunApiResponse {
-  const resolvedOutputJson =
-    typeof data?.output_json !== "undefined" ? data.output_json : data?.payload;
+  const resolvedTenantId =
+    asString(data?.tenant_id) || asString(data?.tenant) || tenantId;
+
+  const resolvedScheduleDate =
+    asString(data?.schedule_date) || scheduleDate;
+
+  const resolvedWeekLabel =
+    asString(data?.week_label) || weekLabel;
+
+  const directOutputJson =
+    typeof data?.output_json !== "undefined" ? data.output_json : undefined;
+
+  const mappedPayloadOutput =
+    typeof directOutputJson === "undefined"
+      ? mapGatewayPayloadToOutputJson({
+        tenantId: resolvedTenantId,
+        scheduleDate: resolvedScheduleDate,
+        weekLabel: resolvedWeekLabel,
+        payload: data?.payload,
+      })
+      : null;
 
   return {
     ok: true,
     source: "gateway_run",
-    tenant_id: asString(data?.tenant_id) || asString(data?.tenant) || tenantId,
-    schedule_date: asString(data?.schedule_date) || scheduleDate,
-    week_label: asString(data?.week_label) || weekLabel,
-    output_json: resolvedOutputJson,
+    tenant_id: resolvedTenantId,
+    schedule_date: resolvedScheduleDate,
+    week_label: resolvedWeekLabel,
+    output_json: directOutputJson ?? mappedPayloadOutput ?? runSchedulerDemo("init", resolvedScheduleDate).outputs.output_json,
   };
 }
 
@@ -595,16 +887,12 @@ function buildDemoBlockedRunResponse(
   scheduleDate: string,
   weekLabel: string
 ): SchedulerRunApiResponse {
+  const demo = buildDemoRunResponse(tenantId, scheduleDate, weekLabel);
+
   return {
-    ok: true,
+    ...demo,
     source: "demo_blocked",
-    tenant_id: tenantId,
-    schedule_date: scheduleDate,
-    week_label: weekLabel,
-    output_json: {
-      schedule: [],
-    },
-    reason: "Demo host blocked from live scheduler run data.",
+    reason: "Demo host blocked from live scheduler run data. Showing demo calendar.",
   };
 }
 
@@ -777,12 +1065,18 @@ export async function POST(req: Request) {
     );
 
     if (!upstream.ok) {
+      const fallback = buildDemoRunResponse(tenantId, scheduleDate, weekLabel);
+
       return NextResponse.json(
         {
-          ok: false,
-          reason: extractErrorMessage(upstream.data, "Scheduler run failed"),
+          ...fallback,
+          source: "gateway_fallback_demo",
+          reason: extractErrorMessage(
+            upstream.data,
+            "Scheduler run failed. Falling back to demo calendar."
+          ),
         } satisfies SchedulerRunApiResponse,
-        { status: upstream.status || 500 }
+        { status: 200 }
       );
     }
 

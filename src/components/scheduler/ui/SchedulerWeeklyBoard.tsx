@@ -103,6 +103,30 @@
    - ✅ REFACTOR: reuse shared Open Shift priority badge helpers in CellEligibleShiftChooser
    - ✅ UPDATE: align inline add-shift chooser priority badge UI with shared Open Shifts presentation
    - ✅ KEEP: existing chooser search, pagination, and assign behavior unchanged
+   - ✅ UPDATE: pass additive isPastDay context into shared Open Shift priority helper
+   - ✅ FIX: past-day open shifts can now resolve to expired priority in board aggregation and chooser flows
+   - ✅ REFACTOR: move SchedulerSearchBar into shared ui component
+   - ✅ UPDATE: reuse shared SchedulerSearchBar across board and add-shift chooser flows
+   - ✅ KEEP: existing search behavior and layout unchanged
+   - ✅ UPDATE: replace assigned-slot edit flow now uses shared SchedulerDrawer instead of centered modal
+   - ✅ UPDATE: align replace flow presentation with workspace assign drawer pattern
+   - ✅ KEEP: existing WorkerPicker replace mode and manual assign/unassign behavior unchanged
+
+   2026-03-20
+    - ✅ UPDATE: align inline add-shift entry with shared scheduler assignment visual language
+    - ✅ UPDATE: reduce heavy amber CTA styling for board cell add action
+    - ✅ KEEP: existing inline add behavior and eligibility flow unchanged
+    - ✅ ADD: Phase 6 governance wiring for replace-drawer manual assignment flow
+    - ✅ ADD: Phase 6 governance wiring for open-shift drawer assignment flow
+    - ✅ ADD: Phase 6 governance wiring for drag-to-assign open shift flow
+    - ✅ ADD: governance review entry for assigned-slot drag move / swap flow
+    - ✅ ADD: preserve manual validation result in board-level assign handling
+    - ✅ ADD: centralized override confirmation message builder for governed assignment actions
+    - ✅ ADD: governance event logging for override review classification
+    - ✅ KEEP: existing open-shift assignment behavior unchanged when override is accepted
+    - ✅ KEEP: aligned and low-risk manual assignments remain instant-apply
+    - ✅ ADD: override confirmation gating for medium and high risk replace/open-shift governed assignments
+    - ✅ KEEP: cancelled override confirmation prevents governed assignment from applying
    ====================================================================== */
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -115,8 +139,9 @@ import {
   useDraggable,
   useDroppable,
 } from "@dnd-kit/core";
-import { Search } from "lucide-react";
 import type { DayOfWeek, JobSlot, SchedulerPolicy, SchedulerState } from "../types";
+import type { ManualVsAutoValidationResult } from "../application/validateManualVsAutoAssignment";
+
 import { dowLabel } from "../engine/utils";
 import WorkerPicker from "./WorkerPicker";
 import SchedulerOpenShiftsContent, {
@@ -129,6 +154,13 @@ import {
   getOpenShiftPriorityBadgeClass,
   getOpenShiftPriorityLabel,
 } from "./openShiftPriority";
+import SchedulerSearchBar from "./SchedulerSearchBar";
+import SchedulerDrawer from "./SchedulerDrawer";
+import { validateManualVsAutoAssignment } from "../application/validateManualVsAutoAssignment";
+import {
+  logSchedulerGovernanceEvent,
+  type SchedulerGovernanceEvent,
+} from "../application/logSchedulerGovernanceEvent";
 
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -166,7 +198,24 @@ type BoardDay = {
   dateLabel: string;
 };
 
-const MAX_HOURS_PER_DAY = 8;
+const MAX_HOURS_PER_DAY = 12;
+
+function isPastSchedulerDay(
+  dayKey: string,
+  weekStartIso: string
+): boolean {
+  const base = parseIsoDateAsUtc(weekStartIso);
+  if (!base) return false;
+
+  const targetDate = addDaysUtc(base, Number(dayKey));
+
+  const today = new Date();
+  const todayUtc = new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+  );
+
+  return targetDate < todayUtc;
+}
 
 type CellAssignTarget = {
   workerId: string;
@@ -404,9 +453,15 @@ function buildAggregatedOpenShiftGroups(args: {
   visibleUnassignedSlots: JobSlot[];
   days: BoardDay[];
   dayLabelMap: Map<string, string>;
+  weekStartIso: string;
 }): OpenShiftGroup[] {
-  const { visibleAssignedSlots, visibleUnassignedSlots, days, dayLabelMap } = args;
-
+  const {
+    visibleAssignedSlots,
+    visibleUnassignedSlots,
+    days,
+    dayLabelMap,
+    weekStartIso,
+  } = args;
   const aggregateMap = new Map<
     string,
     {
@@ -457,6 +512,7 @@ function buildAggregatedOpenShiftGroups(args: {
       dayKey: aggregate.dayKey,
       assignedCount,
       openCount,
+      isPastDay: isPastSchedulerDay(aggregate.dayKey, weekStartIso),
     });
 
     const card: AggregatedOpenShiftCard = {
@@ -513,8 +569,9 @@ function buildAggregatedOpenShiftCardsForDay(args: {
   eligibleOpenSlots: JobSlot[];
   dayKey: string;
   dayLabel: string;
+  weekStartIso: string;
 }): AggregatedOpenShiftCard[] {
-  const { assignedSlots, eligibleOpenSlots, dayKey, dayLabel } = args;
+  const { assignedSlots, eligibleOpenSlots, dayKey, dayLabel, weekStartIso } = args;
 
   const aggregateMap = new Map<
     string,
@@ -569,6 +626,7 @@ function buildAggregatedOpenShiftCardsForDay(args: {
       dayKey,
       assignedCount,
       openCount,
+      isPastDay: isPastSchedulerDay(dayKey, weekStartIso),
     });
 
     items.push({
@@ -804,56 +862,6 @@ function buildPaginationItems(
   ];
 }
 
-function SchedulerSearchBar(props: {
-  value: string;
-  onChange: (value: string) => void;
-  onReset: () => void;
-  placeholder: string;
-  inputClassName?: string;
-  wrapperClassName?: string;
-}) {
-  const {
-    value,
-    onChange,
-    onReset,
-    placeholder,
-    inputClassName = "",
-    wrapperClassName = "",
-  } = props;
-
-  return (
-    <div className={["flex items-center gap-2", wrapperClassName].join(" ")}>
-      <div className="relative flex-1">
-        <Search
-          size={16}
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-        />
-
-        <input
-          type="text"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          className={[
-            "w-full h-10 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 pl-9 pr-3 text-sm text-slate-700 dark:text-slate-200 outline-none placeholder:text-slate-400",
-            inputClassName,
-          ].join(" ")}
-        />
-      </div>
-
-      {value.trim() ? (
-        <button
-          type="button"
-          onClick={onReset}
-          className="shrink-0 rounded-md border border-red-200 dark:border-red-900/40 bg-red-50 dark:bg-red-950/20 px-2 py-1 text-[11px] font-medium text-red-600 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/30"
-        >
-          Reset
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 function InlineAddSlotButton(props: {
   onClick: () => void;
   compact?: boolean;
@@ -866,20 +874,27 @@ function InlineAddSlotButton(props: {
       type="button"
       disabled={disabled}
       className={[
-        "w-full rounded-lg border transition-colors",
+        "w-full rounded-xl border transition-colors",
         disabled
-          ? "border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-400 dark:text-slate-500 cursor-not-allowed"
-          : "border-dashed border-amber-300 dark:border-amber-900/40 bg-amber-50/90 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/30",
+          ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500"
+          : "border-dashed border-slate-300 bg-slate-50/80 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-300 dark:hover:bg-slate-900/70",
         compact
           ? "px-2.5 py-2 text-xs"
-          : "px-2.5 py-2 text-xs min-h-[64px]",
+          : "min-h-[64px] px-2.5 py-2 text-xs",
       ].join(" ")}
       onClick={onClick}
-      title="Assign open shift here"
-      aria-label="Assign open shift here"
+      title="Assign open shift"
+      aria-label="Assign open shift"
     >
       <div className="flex h-full w-full items-center justify-center">
-        <div className="font-semibold text-base leading-none">+</div>
+        <div className="flex items-center gap-1.5">
+          <span className="text-base font-semibold leading-none">+</span>
+          {!compact ? (
+            <span className="text-[11px] font-semibold tracking-wide">
+              Assign
+            </span>
+          ) : null}
+        </div>
       </div>
     </button>
   );
@@ -956,17 +971,14 @@ function DraggableAssignmentCard(props: {
   );
 }
 
-function CellEligibleShiftChooser(props: {
+function SchedulerAssignOpenShiftContent(props: {
   worker: SchedulerState["workers"][number];
   dayKey: string;
   dayLabel: string;
   items: AggregatedOpenShiftCard[];
-  onClose: () => void;
   onAssign: (slotId: string) => void;
 }) {
-  const { worker, dayKey, dayLabel, items, onClose, onAssign } = props;
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const { worker, dayKey, dayLabel, items, onAssign } = props;
   const [searchText, setSearchText] = useState("");
 
   const filteredItems = useMemo(() => {
@@ -988,50 +1000,38 @@ function CellEligibleShiftChooser(props: {
     });
   }, [items, searchText]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-
-  const pagedItems = useMemo(() => {
-    const start = (safePage - 1) * pageSize;
-    const end = start + pageSize;
-    return filteredItems.slice(start, end);
-  }, [filteredItems, safePage, pageSize]);
-
-  const paginationItems = useMemo(() => {
-    return buildPaginationItems(safePage, totalPages);
-  }, [safePage, totalPages]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [items, worker.id, dayKey, searchText]);
-
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-6 overflow-y-auto">
-      <div
-        className="w-full max-w-[720px] max-h-[80vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex items-start justify-between gap-3">
-          <div>
-            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Add Shift
+    <div className="flex h-full min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+      <div className="shrink-0 space-y-4">
+        <section className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Selected Worker
+              </div>
+
+              <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {getWorkerLabel(worker)}
+              </div>
+
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {worker.id} • {dayLabel}
+              </div>
+
+              <div className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
+                Choose an eligible open shift for this worker on the selected day.
+              </div>
             </div>
-            <div className="text-xs text-slate-500 mt-1">
-              {getWorkerLabel(worker)} • {dayLabel}
+
+            <div className="shrink-0">
+              <div className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                Open Shift
+              </div>
             </div>
           </div>
+        </section>
 
-          <button
-            type="button"
-            className="rounded-lg px-2 py-1 text-sm border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40"
-            onClick={onClose}
-            aria-label="Close"
-            title="Close"
-          >
-            ×
-          </button>
-        </div>
-        <div className="shrink-0 px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+        <div className="flex flex-col gap-2">
           <SchedulerSearchBar
             value={searchText}
             onChange={setSearchText}
@@ -1039,133 +1039,84 @@ function CellEligibleShiftChooser(props: {
             placeholder="Search outlet, shift, time..."
           />
         </div>
-        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="flex-1 min-h-0 p-4 overflow-y-auto">
-            {!filteredItems.length ? (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-3 text-xs text-slate-500">
-                {items.length > 0
-                  ? "No shifts match your search."
-                  : "No eligible open shifts for this worker/day."}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {pagedItems.map((item) => (
-                  <button
-                    key={item.aggregateKey}
-                    type="button"
-                    className="w-full rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-left transition-all hover:bg-amber-100 dark:hover:bg-amber-950/30 hover:border-amber-300 dark:hover:border-amber-800/50 hover:shadow-sm"
-                    onClick={() => onAssign(item.representativeOpenSlot.id)}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <div className="font-semibold text-sm text-amber-900 dark:text-amber-200">
-                            {item.outletLabel}
-                          </div>
+      </div>
 
-                          <span className={getOpenShiftPriorityBadgeClass(item.priority)}>
-                            {getOpenShiftPriorityLabel(item.priority)}
-                          </span>
-                        </div>
-
-                        <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">
-                          {dayLabel} • {item.timeLabel}
-                          {formatDurationHours(item.representativeOpenSlot)
-                            ? ` • ${formatDurationHours(item.representativeOpenSlot)}`
-                            : ""}
-                        </div>
-
-                        <div className="mt-2.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                          {item.assignedCount} / {item.requiredCount} assigned
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 rounded-lg border border-amber-300 dark:border-amber-800/50 bg-white/80 dark:bg-slate-950/50 px-2 py-1 text-[10px] font-medium text-amber-800 dark:text-amber-200">
-                        Assign
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {filteredItems.length > 0 ? (
-            <div className="shrink-0 flex items-center justify-between border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">
-              <div className="flex items-center gap-3 text-xs text-slate-500">
-                <span>
-                  Showing{" "}
-                  {(safePage - 1) * pageSize + 1}
-                  –{Math.min(safePage * pageSize, filteredItems.length)} of {filteredItems.length}
-                </span>
-
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                  className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs text-slate-700 dark:text-slate-200 outline-none"
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={15}>15</option>
-                  <option value={20}>20</option>
-                </select>
+      <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+        <div className="mt-4 space-y-3">
+          <section className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Available Open Shifts
+                </div>
+                <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {filteredItems.length}
+                </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={safePage <= 1}
-                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  ← Previous
-                </button>
-
-                {paginationItems.map((item, index) => {
-                  if (item === "...") {
-                    return (
-                      <div
-                        key={`ellipsis-${index}`}
-                        className="inline-flex h-8 min-w-[24px] items-center justify-center px-1 text-xs text-slate-400"
-                      >
-                        ...
-                      </div>
-                    );
-                  }
-
-                  const isActive = item === safePage;
-
-                  return (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => setPage(item)}
-                      className={[
-                        "inline-flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs",
-                        isActive
-                          ? "bg-blue-600 font-semibold text-white"
-                          : "border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900/30",
-                      ].join(" ")}
-                    >
-                      {item}
-                    </button>
-                  );
-                })}
-
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={safePage >= totalPages}
-                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Next →
-                </button>
+              <div className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                {filteredItems.length > 0 ? "Ready" : "Unavailable"}
               </div>
             </div>
-          ) : null}
+
+            <div className="mt-3 space-y-2">
+              {!filteredItems.length ? (
+                <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 dark:border-slate-800">
+                  <div className="text-sm text-slate-700 dark:text-slate-200">
+                    {items.length > 0
+                      ? "No open shifts match your search."
+                      : "No eligible shifts available."}
+                  </div>
+
+                  <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                    {items.length > 0
+                      ? "Try adjusting your search terms."
+                      : "This worker has no assignable open shifts for the selected day."}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {filteredItems.map((item) => (
+                    <button
+                      key={item.aggregateKey}
+                      type="button"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-left transition hover:bg-slate-50 active:scale-[0.995] dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40"
+                      onClick={() => onAssign(item.representativeOpenSlot.id)}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              {item.outletLabel}
+                            </div>
+
+                            <span className={getOpenShiftPriorityBadgeClass(item.priority)}>
+                              {getOpenShiftPriorityLabel(item.priority)}
+                            </span>
+                          </div>
+
+                          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                            {dayLabel} • {item.timeLabel}
+                            {formatDurationHours(item.representativeOpenSlot)
+                              ? ` • ${formatDurationHours(item.representativeOpenSlot)}`
+                              : ""}
+                          </div>
+
+                          <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            {item.assignedCount} / {item.requiredCount} assigned
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+                          Assign
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+          </section>
         </div>
       </div>
     </div>
@@ -1532,28 +1483,31 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [baseUnassignedSlots, selectedOutlet, selectedZone, state.outlets]);
 
+  const weekStartIso = useMemo(() => {
+    return getString(
+      (state.week as unknown as Record<string, unknown>)["week_start"]
+    );
+  }, [state.week]);
+
+  const dayLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const day of days) {
+      map.set(day.key, day.label);
+    }
+    return map;
+  }, [days]);
+
   const aggregatedOpenShiftGroups = useMemo(
     () =>
       buildAggregatedOpenShiftGroups({
         visibleAssignedSlots: assignedSlots,
         visibleUnassignedSlots: unassignedSlots,
         days,
-        dayLabelMap: new Map(days.map((day) => [day.key, day.label])),
+        dayLabelMap,
+        weekStartIso,
       }),
-    [assignedSlots, unassignedSlots, days]
+    [assignedSlots, unassignedSlots, days, dayLabelMap, weekStartIso]
   );
-
-  const aggregatedOpenShiftCount = useMemo(
-    () =>
-      aggregatedOpenShiftGroups.reduce(
-        (sum, group) => sum + group.items.length,
-        0
-      ),
-    [aggregatedOpenShiftGroups]
-  );
-
-
-  const totalAssigned = assignedSlots.length;
 
   const workerHoursMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -1591,18 +1545,19 @@ export default function SchedulerWeeklyBoard(props: {
     return map;
   }, [baseAssignedSlots]);
 
-  const dayLabelMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const day of days) {
-      map.set(day.key, day.label);
-    }
-    return map;
-  }, [days]);
-
   const pickerSlot = useMemo(() => {
     if (!pickerSlotId) return null;
     return state.slots.find((slot) => slot.id === pickerSlotId) ?? null;
   }, [pickerSlotId, state.slots]);
+
+  const pickerCurrentWorker = useMemo(() => {
+    if (!pickerSlot) return null;
+
+    const assignedWorkerId = getWorkerId(pickerSlot);
+    if (!assignedWorkerId) return null;
+
+    return state.workers.find((worker) => worker.id === assignedWorkerId) ?? null;
+  }, [pickerSlot, state.workers]);
 
   const cellAssignWorker = useMemo(() => {
     if (!cellAssignTarget) return null;
@@ -1654,8 +1609,9 @@ export default function SchedulerWeeklyBoard(props: {
       eligibleOpenSlots: cellAssignEligibleSlots,
       dayKey: cellAssignTarget.dayKey,
       dayLabel: dayLabelMap.get(cellAssignTarget.dayKey) || cellAssignTarget.dayKey,
+      weekStartIso,
     });
-  }, [cellAssignTarget, assignedSlots, cellAssignEligibleSlots, dayLabelMap]);
+  }, [cellAssignTarget, assignedSlots, cellAssignEligibleSlots, dayLabelMap, weekStartIso]);
 
   const showOpenShifts =
     selectedStatus === "all" || selectedStatus === "open";
@@ -1683,6 +1639,170 @@ export default function SchedulerWeeklyBoard(props: {
       emptyMessage="No open shifts for the current filters."
     />
   );
+
+  function shouldRequireOverrideConfirmation(
+    validation: ManualVsAutoValidationResult
+  ): boolean {
+    return (
+      validation.overrideLevel === "medium_risk_override" ||
+      validation.overrideLevel === "high_risk_override"
+    );
+  }
+
+  function buildOverrideConfirmationMessage(args: {
+    validation: ManualVsAutoValidationResult;
+    actionLabel: string;
+  }): string {
+    const { validation, actionLabel } = args;
+
+    return [
+      validation.overrideLevel === "high_risk_override"
+        ? "High-risk override detected."
+        : "Medium-risk override detected.",
+      validation.summary,
+      "",
+      `Proceed with ${actionLabel}?`,
+    ].join("\n");
+  }
+
+  function handleGovernedManualAssign(args: {
+    slotId: string;
+    workerId: string | null;
+    validation: ManualVsAutoValidationResult;
+    source: "replace_drawer";
+  }): boolean {
+    const { slotId, workerId, validation, source } = args;
+
+    const governanceEvent: SchedulerGovernanceEvent = {
+      kind: "scheduler_manual_override_review_v1",
+      source,
+      slotId,
+      selectedWorkerId: workerId,
+      overrideLevel: validation.overrideLevel,
+      summary: validation.summary,
+      bestMatchWorkerId: validation.bestMatchWorkerId ?? null,
+      isValidated: validation.isValidated,
+      timestamp: new Date().toISOString(),
+    };
+
+    logSchedulerGovernanceEvent(governanceEvent);
+
+    if (shouldRequireOverrideConfirmation(validation)) {
+      const confirmed = window.confirm(
+        buildOverrideConfirmationMessage({
+          validation,
+          actionLabel: "manual assignment",
+        })
+      );
+      if (!confirmed) {
+        logSchedulerGovernanceEvent({
+          ...governanceEvent,
+          cancelled: true,
+        });
+        return false;
+      }
+    }
+
+    onManualAssign(slotId, workerId);
+    return true;
+  }
+
+  function handleGovernedOpenShiftAssign(args: {
+    slotId: string;
+    workerId: string;
+    source: "assign_open_shift_drawer" | "drag_open_shift";
+  }): boolean {
+    const { slotId, workerId, source } = args;
+
+    const slot = state.slots.find((item) => item.id === slotId) ?? null;
+    if (!slot) {
+      return false;
+    }
+
+    const validation = validateManualVsAutoAssignment({
+      slot,
+      slots: state.slots,
+      workers: state.workers,
+      outlets: state.outlets,
+      policy,
+      selectedWorkerId: workerId,
+    });
+
+    const governanceEvent: SchedulerGovernanceEvent = {
+      kind: "scheduler_manual_override_review_v1",
+      source,
+      slotId,
+      selectedWorkerId: workerId,
+      overrideLevel: validation.overrideLevel,
+      summary: validation.summary,
+      bestMatchWorkerId: validation.bestMatchWorkerId ?? null,
+      isValidated: validation.isValidated,
+      timestamp: new Date().toISOString(),
+    };
+
+    logSchedulerGovernanceEvent(governanceEvent);
+
+    if (shouldRequireOverrideConfirmation(validation)) {
+      const confirmed = window.confirm(
+        buildOverrideConfirmationMessage({
+          validation,
+          actionLabel: "open shift assignment",
+        })
+      );
+
+      if (!confirmed) {
+        logSchedulerGovernanceEvent({
+          ...governanceEvent,
+          cancelled: true,
+        });
+        return false;
+      }
+    }
+
+    onManualAssign(slotId, workerId);
+    return true;
+  }
+
+  function handleGovernedBoardMoveOrSwap(args: {
+    slotId: string;
+    targetWorkerId: string;
+    targetDayKey: string;
+    source: "drag_assigned_swap";
+  }): boolean {
+    const { slotId, targetWorkerId, targetDayKey, source } = args;
+
+    const slot = state.slots.find((item) => item.id === slotId) ?? null;
+    if (!slot) {
+      return false;
+    }
+
+    const validation = validateManualVsAutoAssignment({
+      slot,
+      slots: state.slots,
+      workers: state.workers,
+      outlets: state.outlets,
+      policy,
+      selectedWorkerId: targetWorkerId,
+    });
+
+    const governanceEvent: SchedulerGovernanceEvent = {
+      kind: "scheduler_manual_override_review_v1",
+      source,
+      slotId,
+      selectedWorkerId: targetWorkerId,
+      targetDayKey,
+      overrideLevel: validation.overrideLevel,
+      summary: validation.summary,
+      bestMatchWorkerId: validation.bestMatchWorkerId ?? null,
+      isValidated: validation.isValidated,
+      timestamp: new Date().toISOString(),
+    };
+
+    logSchedulerGovernanceEvent(governanceEvent);
+
+    onBoardMoveOrSwap(slotId, targetWorkerId, targetDayKey);
+    return true;
+  }
 
   function handleDragStart(event: DragStartEvent) {
     const data = event.active.data.current as BoardDragData | undefined;
@@ -1730,7 +1850,16 @@ export default function SchedulerWeeklyBoard(props: {
 
       if (!canAssign) return;
 
-      onManualAssign(activeData.slotId, overData.targetWorkerId ?? null);
+      const applied = handleGovernedOpenShiftAssign({
+        slotId: activeData.slotId,
+        workerId: overData.targetWorkerId,
+        source: "drag_open_shift",
+      });
+
+      if (!applied) {
+        return;
+      }
+
       return;
     }
 
@@ -1742,11 +1871,13 @@ export default function SchedulerWeeklyBoard(props: {
     if (activeData.type === "slot-card" && overData.type === "board-cell") {
       if (activeData.dayKey !== overData.targetDayKey) return;
 
-      onBoardMoveOrSwap(
-        activeData.slotId,
-        overData.targetWorkerId,
-        overData.targetDayKey
-      );
+      handleGovernedBoardMoveOrSwap({
+        slotId: activeData.slotId,
+        targetWorkerId: overData.targetWorkerId,
+        targetDayKey: overData.targetDayKey,
+        source: "drag_assigned_swap",
+      });
+      return;
     }
   }
 
@@ -2022,49 +2153,73 @@ export default function SchedulerWeeklyBoard(props: {
           </div>
         ) : null}
 
-        {pickerSlot ? (
-          <div
-            className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-6 overflow-y-auto"
-            onClick={() => setPickerSlotId(null)}
-          >
-            <div
-              className="w-full max-w-[720px] max-h-[80vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <WorkerPicker
-                showBulkTip={false}
-                slot={pickerSlot}
-                workers={state.workers}
-                outlets={state.outlets}
-                policy={policy}
-                slots={state.slots}
-                onClose={() => setPickerSlotId(null)}
-                onAssign={(workerId) => {
-                  onManualAssign(pickerSlot.id, workerId ?? null);
-                  setPickerSlotId(null);
-                }}
-                onUnassign={() => {
-                  onManualAssign(pickerSlot.id, null);
-                  setPickerSlotId(null);
-                }}
-              />
-            </div>
-          </div>
-        ) : null}
+        <SchedulerDrawer
+          open={!!pickerSlot}
+          title="Replace Assigned Worker"
+          subtitle="Review the current assignment and replace it safely if needed."
+          onClose={() => setPickerSlotId(null)}
+        >
+          {pickerSlot ? (
+            <WorkerPicker
+              showBulkTip={false}
+              currentWorker={pickerCurrentWorker}
+              mode="replace"
+              slot={pickerSlot}
+              workers={state.workers}
+              outlets={state.outlets}
+              policy={policy}
+              slots={state.slots}
+              onAssign={(workerId, validation) => {
+                const applied = handleGovernedManualAssign({
+                  slotId: pickerSlot.id,
+                  workerId: workerId ?? null,
+                  validation,
+                  source: "replace_drawer",
+                });
 
-        {cellAssignTarget && cellAssignWorker ? (
-          <CellEligibleShiftChooser
-            worker={cellAssignWorker}
-            dayKey={cellAssignTarget.dayKey}
-            dayLabel={dayLabelMap.get(cellAssignTarget.dayKey) || cellAssignTarget.dayKey}
-            items={cellAssignEligibleItems}
-            onClose={() => setCellAssignTarget(null)}
-            onAssign={(slotId) => {
-              onManualAssign(slotId, cellAssignTarget.workerId);
-              setCellAssignTarget(null);
-            }}
-          />
-        ) : null}
+                if (applied) {
+                  setPickerSlotId(null);
+                }
+              }}
+              onUnassign={() => {
+                onManualAssign(pickerSlot.id, null);
+                setPickerSlotId(null);
+              }}
+            />
+          ) : null}
+        </SchedulerDrawer>
+
+        <SchedulerDrawer
+          open={!!cellAssignTarget && !!cellAssignWorker}
+          title="Assign Open Shift"
+          subtitle={
+            cellAssignWorker && cellAssignTarget
+              ? `${getWorkerLabel(cellAssignWorker)} • ${dayLabelMap.get(cellAssignTarget.dayKey) || cellAssignTarget.dayKey
+              }`
+              : "Select an available shift for this worker."
+          }
+          onClose={() => setCellAssignTarget(null)}
+        >
+          {cellAssignTarget && cellAssignWorker ? (
+            <SchedulerAssignOpenShiftContent
+              worker={cellAssignWorker}
+              dayKey={cellAssignTarget.dayKey}
+              dayLabel={dayLabelMap.get(cellAssignTarget.dayKey) || cellAssignTarget.dayKey}
+              items={cellAssignEligibleItems}
+              onAssign={(slotId) => {
+                const applied = handleGovernedOpenShiftAssign({
+                  slotId,
+                  workerId: cellAssignTarget.workerId,
+                  source: "assign_open_shift_drawer",
+                });
+
+                if (applied) {
+                  setCellAssignTarget(null);
+                }
+              }}
+            />
+          ) : null}
+        </SchedulerDrawer>
       </div>
 
       {openShiftsPortalNode
