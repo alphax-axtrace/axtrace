@@ -113,16 +113,20 @@
    - ✅ KEEP: existing WorkerPicker replace mode and manual assign/unassign behavior unchanged
 
    2026-03-20
-  - ✅ UPDATE: align inline add-shift entry with shared scheduler assignment visual language
-  - ✅ UPDATE: reduce heavy amber CTA styling for board cell add action
-  - ✅ KEEP: existing inline add behavior and eligibility flow unchanged
-  - ✅ ADD: Phase 6 governance wiring for replace-drawer manual assignment flow
-  - ✅ ADD: preserve manual validation result in board-level assign handling
-  - ✅ ADD: governance event logging for override review classification
-  - ✅ KEEP: existing replace assignment behavior unchanged (allow + apply)
-  - ✅ ADD: override confirmation gating for medium and high risk replace-drawer assignments
-  - ✅ KEEP: aligned and low-risk manual assignments remain instant-apply
-  - ✅ KEEP: cancelled override confirmation preserves current drawer state
+    - ✅ UPDATE: align inline add-shift entry with shared scheduler assignment visual language
+    - ✅ UPDATE: reduce heavy amber CTA styling for board cell add action
+    - ✅ KEEP: existing inline add behavior and eligibility flow unchanged
+    - ✅ ADD: Phase 6 governance wiring for replace-drawer manual assignment flow
+    - ✅ ADD: Phase 6 governance wiring for open-shift drawer assignment flow
+    - ✅ ADD: Phase 6 governance wiring for drag-to-assign open shift flow
+    - ✅ ADD: governance review entry for assigned-slot drag move / swap flow
+    - ✅ ADD: preserve manual validation result in board-level assign handling
+    - ✅ ADD: centralized override confirmation message builder for governed assignment actions
+    - ✅ ADD: governance event logging for override review classification
+    - ✅ KEEP: existing open-shift assignment behavior unchanged when override is accepted
+    - ✅ KEEP: aligned and low-risk manual assignments remain instant-apply
+    - ✅ ADD: override confirmation gating for medium and high risk replace/open-shift governed assignments
+    - ✅ KEEP: cancelled override confirmation prevents governed assignment from applying
    ====================================================================== */
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -153,6 +157,10 @@ import {
 import SchedulerSearchBar from "./SchedulerSearchBar";
 import SchedulerDrawer from "./SchedulerDrawer";
 import { validateManualVsAutoAssignment } from "../application/validateManualVsAutoAssignment";
+import {
+  logSchedulerGovernanceEvent,
+  type SchedulerGovernanceEvent,
+} from "../application/logSchedulerGovernanceEvent";
 
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -992,11 +1000,6 @@ function SchedulerAssignOpenShiftContent(props: {
     });
   }, [items, searchText]);
 
-
-  useEffect(() => {
-    // keep search-driven content stable; no pagination reset needed
-  }, [items, worker.id, dayKey, searchText]);
-
   return (
     <div className="flex h-full min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-950">
       <div className="shrink-0 space-y-4">
@@ -1670,7 +1673,7 @@ export default function SchedulerWeeklyBoard(props: {
   }): boolean {
     const { slotId, workerId, validation, source } = args;
 
-    const governanceEvent = {
+    const governanceEvent: SchedulerGovernanceEvent = {
       kind: "scheduler_manual_override_review_v1",
       source,
       slotId,
@@ -1682,7 +1685,7 @@ export default function SchedulerWeeklyBoard(props: {
       timestamp: new Date().toISOString(),
     };
 
-    console.log("[SchedulerGovernance] Manual assignment review", governanceEvent);
+    logSchedulerGovernanceEvent(governanceEvent);
 
     if (shouldRequireOverrideConfirmation(validation)) {
       const confirmed = window.confirm(
@@ -1691,9 +1694,8 @@ export default function SchedulerWeeklyBoard(props: {
           actionLabel: "manual assignment",
         })
       );
-
       if (!confirmed) {
-        console.log("[SchedulerGovernance] Manual assignment cancelled", {
+        logSchedulerGovernanceEvent({
           ...governanceEvent,
           cancelled: true,
         });
@@ -1726,7 +1728,7 @@ export default function SchedulerWeeklyBoard(props: {
       selectedWorkerId: workerId,
     });
 
-    const governanceEvent = {
+    const governanceEvent: SchedulerGovernanceEvent = {
       kind: "scheduler_manual_override_review_v1",
       source,
       slotId,
@@ -1738,7 +1740,7 @@ export default function SchedulerWeeklyBoard(props: {
       timestamp: new Date().toISOString(),
     };
 
-    console.log("[SchedulerGovernance] Open shift assignment review", governanceEvent);
+    logSchedulerGovernanceEvent(governanceEvent);
 
     if (shouldRequireOverrideConfirmation(validation)) {
       const confirmed = window.confirm(
@@ -1749,7 +1751,7 @@ export default function SchedulerWeeklyBoard(props: {
       );
 
       if (!confirmed) {
-        console.log("[SchedulerGovernance] Open shift assignment cancelled", {
+        logSchedulerGovernanceEvent({
           ...governanceEvent,
           cancelled: true,
         });
@@ -1783,7 +1785,7 @@ export default function SchedulerWeeklyBoard(props: {
       selectedWorkerId: targetWorkerId,
     });
 
-    const governanceEvent = {
+    const governanceEvent: SchedulerGovernanceEvent = {
       kind: "scheduler_manual_override_review_v1",
       source,
       slotId,
@@ -1796,7 +1798,7 @@ export default function SchedulerWeeklyBoard(props: {
       timestamp: new Date().toISOString(),
     };
 
-    console.log("[SchedulerGovernance] Board move/swap review", governanceEvent);
+    logSchedulerGovernanceEvent(governanceEvent);
 
     onBoardMoveOrSwap(slotId, targetWorkerId, targetDayKey);
     return true;
