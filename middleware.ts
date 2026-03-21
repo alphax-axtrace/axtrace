@@ -74,6 +74,12 @@
    - ✅ SECURITY: block shared portal root when tenant context is missing
      - app.axtrace.ai/ and staging-app.axtrace.ai/ now require resolvable tenant context
      - prevents ambiguous authenticated access on shared portal without tenant
+
+   2026-03-20
+   - ✅ DEV: support AUTH_BYPASS_ENABLED for local development only
+     - skips login redirect in middleware
+     - keeps x-ax-* header forwarding
+     - preserves tenant resolution from query/session/default tenant
 ========================================================= */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -101,6 +107,14 @@ type AxSession = {
   role?: string;
   status?: string;
 };
+
+/* =========================================================
+   Dev auth bypass
+========================================================= */
+
+const AUTH_BYPASS_ENABLED =
+  process.env.NODE_ENV !== "production" &&
+  process.env.AUTH_BYPASS_ENABLED === "true";
 
 /* =========================================================
    Helpers
@@ -469,13 +483,24 @@ export function middleware(req: NextRequest): NextResponse {
 
   const rawSession = req.cookies.get("ax_session")?.value;
   const session = parseAxSessionCookie(rawSession);
+  const ctx = resolveContext(req, session);
+  const pathname = req.nextUrl.pathname;
+
+  if (AUTH_BYPASS_ENABLED) {
+    console.warn("[middleware/light] AUTH_BYPASS_ENABLED=true", {
+      host: hostname,
+      pathname,
+      tenant: ctx.tenant,
+    });
+
+    return applyAxHeaders(req, ctx, hostname);
+  }
+
   const hasSession =
     Boolean(session?.email || session?.userId) &&
     normalizeText(session?.status ?? "active") !== "disabled";
 
-  const ctx = resolveContext(req, session);
   const hostPolicy = resolveLightweightHostPolicy(hostname);
-  const pathname = req.nextUrl.pathname;
 
   console.log("[middleware/light]", {
     host: hostname,

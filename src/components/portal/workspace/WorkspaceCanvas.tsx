@@ -78,6 +78,7 @@ import {
 import SchedulerWorkspaceView from "@/components/scheduler/SchedulerWorkspaceView";
 import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSchedulerDemo";
 import SchedulerAdminPage from "@/components/scheduler/SchedulerAdminPage";
+import SchedulerWorkspaceShell from "@/components/scheduler/SchedulerWorkspaceShell";
 
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
@@ -1312,7 +1313,7 @@ export default function WorkspaceCanvas({
   }
 
   if (appKey === "scheduler" && !trimmedAnswer) {
-    return <SchedulerAdminPage />;
+    return <SchedulerWorkspaceShell />;
   }
 
   if (appKey === "scheduler" && parsedSchedulerDemoOutput) {
