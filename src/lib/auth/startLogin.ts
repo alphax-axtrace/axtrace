@@ -59,7 +59,7 @@
 import { fetchGatewayBootstrap } from "@/lib/auth/fetchGatewayBootstrap";
 
 export type StartLoginInput = {
-  provider: "microsoft" | "cognito" | "none";
+  provider: "microsoft" | "cognito" | "none" | "local";
   email: string;
   tenantId?: string | null;
 };

@@ -4,6 +4,44 @@
    CHANGELOG
    ----------------------------------------------------------------------
 
+   2026-03-20
+   FIX: shared portal host should not force microsoft login when no tenant
+   context exists
+
+   Problem
+   -------
+   For generic hosts like:
+     - staging-app.axtrace.ai
+     - app.axtrace.ai
+
+   host policy may resolve:
+     - sharedPortal = true
+     - authProvider = "microsoft"
+
+   But local password login does not need a tenant up front because tenantId
+   is retrieved from the user profile in DynamoDB after email lookup.
+
+   When downstream login code reused this resolved authProvider directly,
+   generic shared hosts incorrectly behaved as Microsoft-only / tenant-bound
+   login contexts and blocked local login.
+
+   Solution
+   --------
+   This resolver now adds additive fields:
+   - effectiveAuthProvider
+   - allowLocalPasswordLogin
+   - loginTenantRequired
+
+   And for shared portals with no tenant context:
+   - effectiveAuthProvider becomes "local"
+   - allowLocalPasswordLogin = true
+   - loginTenantRequired = false
+
+   Existing authProvider field is preserved for backward compatibility, but
+   callers handling login should prefer effectiveAuthProvider.
+
+   ----------------------------------------------------------------------
+
    2026-03-16
    FIX: await async host policy resolution correctly
 
@@ -85,7 +123,16 @@
    - preserves real host / env / tenant resolution
    - forces request context into authenticated mode
    - disables login requirement only in non-production when enabled
+  
+   2026-03-21
+   - ✅ gateway-auth support
+   - ✅ dev_host simulation
+   - ✅ searchParams support
+   - ✅ AUTH_BYPASS (dev)
+   - ✅ shared portal login fix (effectiveAuthProvider)
+   - ✅ additive-only (no breaking change)
    ====================================================================== */
+"use client";
 
 import { headers } from "next/headers";
 import { getSessionUser, type SessionUser } from "./getSessionUser";
@@ -104,6 +151,11 @@ export type ResolvedRequestContext = {
   useGatewayAuth: boolean;
   loginEnabled: boolean;
   loginPath: string;
+
+  // additive fields
+  effectiveAuthProvider: AuthProvider;
+  allowLocalPasswordLogin: boolean;
+  loginTenantRequired: boolean;
 };
 
 export type ResolveRequestContextInput = {
@@ -214,7 +266,9 @@ export async function resolveRequestContext(
 
   const queryTenantId = normalizeTenant(
     getSearchParamValue(explicitSearchParams, "tenant") ||
-      getSearchParamValue(urlSearchParams, "tenant")
+      getSearchParamValue(explicitSearchParams, "tenantId") ||
+      getSearchParamValue(urlSearchParams, "tenant") ||
+      getSearchParamValue(urlSearchParams, "tenantId")
   );
 
   const hostTenantHeader = normalizeTenant(h.get("x-ax-tenant"));
@@ -232,9 +286,31 @@ export async function resolveRequestContext(
   const resolvedTenantId =
     hostTenantId || sessionTenantId || queryTenantId || null;
 
+  // ✅ DEV BYPASS SUPPORT
   const sessionUser = AUTH_BYPASS_ENABLED
     ? buildDevBypassSessionUser(resolvedTenantId)
     : realSessionUser;
+
+  // ✅ SHARED PORTAL FIX
+  const isGenericSharedPortalWithoutTenant =
+    hostPolicy.sharedPortal === true &&
+    !hostTenantId &&
+    !sessionTenantId &&
+    !queryTenantId;
+
+  const effectiveAuthProvider: AuthProvider = AUTH_BYPASS_ENABLED
+    ? "none"
+    : isGenericSharedPortalWithoutTenant
+    ? "local"
+    : hostPolicy.authProvider;
+
+  const allowLocalPasswordLogin =
+    AUTH_BYPASS_ENABLED ||
+    isGenericSharedPortalWithoutTenant ||
+    effectiveAuthProvider === "local";
+
+  const loginTenantRequired =
+    AUTH_BYPASS_ENABLED ? false : !allowLocalPasswordLogin;
 
   const context: ResolvedRequestContext = {
     host: hostPolicy.host,
@@ -255,6 +331,10 @@ export async function resolveRequestContext(
       ? hostPolicy.loginEnabled
       : hostPolicy.requireLogin,
     loginPath: normalizeLoginPath(hostPolicy.loginPath),
+
+    effectiveAuthProvider,
+    allowLocalPasswordLogin,
+    loginTenantRequired,
   };
 
   console.log("[resolveRequestContext] resolving", {
@@ -279,12 +359,16 @@ export async function resolveRequestContext(
     sharedPortal: context.sharedPortal,
     requireLogin: context.requireLogin,
     authProvider: context.authProvider,
+    effectiveAuthProvider: context.effectiveAuthProvider,
+    allowLocalPasswordLogin: context.allowLocalPasswordLogin,
+    loginTenantRequired: context.loginTenantRequired,
     useGatewayAuth: context.useGatewayAuth,
     loginEnabled: context.loginEnabled,
     loginPath: context.loginPath,
     hasSessionUser: Boolean(context.sessionUser),
     sessionEmail: context.sessionUser?.email ?? null,
     authBypassEnabled: AUTH_BYPASS_ENABLED,
+    isGenericSharedPortalWithoutTenant,
   });
 
   return context;
