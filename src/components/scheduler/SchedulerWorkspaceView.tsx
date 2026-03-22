@@ -1030,6 +1030,8 @@ function SchedulerWorkspaceViewContent(props: {
     setNotificationCandidates([]);
     setSendMessage("");
     setSendError("");
+    setShowConfirmStage(false);
+    setShowNotifyConfirmModal(false);
     setPickerSlotId(null);
     setFocusedSlotId(null);
     setHighlightedDayKey(null);
@@ -1069,6 +1071,8 @@ function SchedulerWorkspaceViewContent(props: {
   const [sendLoading, setSendLoading] = useState<boolean>(false);
   const [sendMessage, setSendMessage] = useState<string>("");
   const [sendError, setSendError] = useState<string>("");
+  const [showConfirmStage, setShowConfirmStage] = useState(false);
+  const [showNotifyConfirmModal, setShowNotifyConfirmModal] = useState<boolean>(false);
   const [auditItems, setAuditItems] = useState<SchedulerAuditItem[]>([]);
 
   const [boardWorkerSearch, setBoardWorkerSearch] = useState<string>("");
@@ -1080,6 +1084,7 @@ function SchedulerWorkspaceViewContent(props: {
 
   const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("generate");
   const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
+
 
   const prePublishIssues = useMemo(() => {
     return runPrePublishCheck({
@@ -1536,7 +1541,11 @@ function SchedulerWorkspaceViewContent(props: {
         },
         body: JSON.stringify({
           appKey: "scheduler",
-          tenantId,
+          tenant_id: tenantId,
+          tenant: tenantId,
+          schedule_date: scheduleStartDate,
+          date: scheduleStartDate,
+          week_label: weekLabel,
           outputJson: payload,
         }),
       });
@@ -1558,6 +1567,7 @@ function SchedulerWorkspaceViewContent(props: {
       );
       setSendMessage("");
       setSendError("");
+      setShowConfirmStage(true);
       setWorkflowStep("publish");
       setWorkflowDirty(false);
 
@@ -1577,6 +1587,7 @@ function SchedulerWorkspaceViewContent(props: {
       const message =
         err instanceof Error ? err.message : "Failed to publish schedule.";
       setPublishError(message);
+      setShowConfirmStage(false);
 
       toast.error({
         title: "Publish failed",
@@ -1591,7 +1602,6 @@ function SchedulerWorkspaceViewContent(props: {
     try {
       setSendLoading(true);
       setSendError("");
-      setSendMessage("");
 
       if (!notificationCandidates.length) {
         throw new Error(
@@ -1599,97 +1609,51 @@ function SchedulerWorkspaceViewContent(props: {
         );
       }
 
-      const resp = await fetch("/api/scheduler/send-notifications", {
+
+      const resp = await fetch("/api/scheduler/notify", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          appKey: "scheduler",
-          tenantId,
-          weekLabel,
+          tenant_id: tenantId,
+          week_label: weekLabel,
           notificationCandidates,
         }),
       });
 
-      const json = (await resp.json()) as SendNotificationsResponse;
+      const json = await resp.json();
 
       if (!resp.ok || !json.ok) {
         throw new Error(json.reason || "Failed to send notifications.");
       }
 
-      const total = json.result?.total ?? 0;
-      const queued = json.result?.queued ?? 0;
-      const failed = json.result?.failed ?? 0;
-      const items = Array.isArray(json.result?.items) ? json.result.items : [];
+      const sentCount = json.sent ?? 0;
+      const failedCount = json.failed ?? 0;
+      const skippedCount = json.skipped ?? 0;
+      const total = sentCount + failedCount + skippedCount;
 
-      const sentCount = items.filter((item) => item.status === "sent").length;
-      const queuedCount = items.filter(
-        (item) => item.status === "queued"
-      ).length;
-      const skippedCount = items.filter(
-        (item) => item.status === "skipped"
-      ).length;
-
-      const usedRealWhatsapp = items.some(
-        (item) => item.channel === "twilio_whatsapp"
+      setSendMessage(
+        `Notify completed • Week: ${weekLabel} • Sent: ${sentCount} • Failed: ${failedCount} • Skipped: ${skippedCount}`
       );
 
-      if (usedRealWhatsapp) {
-        setSendMessage(
-          `WhatsApp notifications processed • Week: ${json.weekLabel || weekLabel
-          } • Workers: ${total} • Sent: ${sentCount} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""
-          }`
-        );
+      toast.success({
+        title: `Notify completed • Week: ${weekLabel} • Sent: ${sentCount} • Failed: ${failedCount} • Skipped: ${skippedCount}`,
+      });
 
-        toast.success({
-          title: `WhatsApp notifications processed • Week: ${json.weekLabel || weekLabel
-            } • Workers: ${total} • Sent: ${sentCount} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""
-            }`,
-        });
-
-        appendAuditItem({
-          title: "Send Notifications",
-          detail: `Week: ${json.weekLabel || weekLabel} • Workers: ${total} • Sent: ${sentCount} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""}`,
-        });
-      } else {
-        setSendMessage(
-          `Notifications queued • Week: ${json.weekLabel || weekLabel
-          } • Workers: ${total} • Queued: ${queuedCount || queued
-          } • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""
-          }`
-        );
-
-        toast.info({
-          title: `Notifications queued • Week: ${json.weekLabel || weekLabel
-            } • Workers: ${total} • Queued: ${queuedCount || queued
-            } • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""
-            }`,
-        });
-
-        appendAuditItem({
-          title: "Notifications queued",
-          detail: `Week: ${json.weekLabel || weekLabel} • Workers: ${total} • Queued: ${queuedCount || queued} • Failed: ${failed}${skippedCount ? ` • Skipped: ${skippedCount}` : ""}`,
-        });
-      }
-
-      if (skippedCount > 0) {
-        toast.info({
-          title: `${skippedCount} worker${skippedCount > 1 ? "s" : ""} not notified`,
-          description: "Missing mobile mapping.",
-        });
-
-        appendAuditItem({
-          title: "Notification skipped",
-          detail: `${skippedCount} worker${skippedCount > 1 ? "s are" : " is"} missing mobile mapping`,
-        });
-      }
+      appendAuditItem({
+        title: "Notify Workers",
+        detail: `Week: ${weekLabel} • Sent: ${sentCount} • Failed: ${failedCount} • Skipped: ${skippedCount}`,
+      });
 
       setWorkflowStep("confirm");
       setWorkflowDirty(false);
+      setShowConfirmStage(false);
+      setShowNotifyConfirmModal(false);
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "Failed to send notifications.";
+
       setSendError(message);
 
       toast.error({
@@ -1978,6 +1942,8 @@ function SchedulerWorkspaceViewContent(props: {
               setLastAutoSummary("");
               setWorkflowStep("generate");
               setWorkflowDirty(false);
+              setShowConfirmStage(false);
+              setShowNotifyConfirmModal(false);
               onRerun?.();
             }}
             title="Re-run scheduler"
@@ -2004,33 +1970,35 @@ function SchedulerWorkspaceViewContent(props: {
             title={
               hasBlocking
                 ? blockingIssues.map((i) => i.message).join(" • ")
-                : "Publish schedule"
+                : "Publish schedule before notification confirmation"
             }
           >
             <CheckCircle2 className="h-4 w-4" />
-            <span>{publishLoading ? "Publishing..." : "Publish"}</span>
+            <span>{publishLoading ? "Publishing..." : "Publish Schedule"}</span>
           </button>
 
-          <button
-            type="button"
-            className={
-              sendLoading || !canConfirm
-                ? workspaceDisabledButtonClass
-                : workspaceSecondaryButtonClass
-            }
-            onClick={onSendNotifications}
-            disabled={sendLoading || !canConfirm}
-            title={
-              workflowStep !== "publish"
-                ? "Publish schedule before confirm"
-                : "Confirm and notify workers"
-            }
-          >
-            <Send className="h-4 w-4" />
-            {sendLoading
-              ? "Confirming..."
-              : `Confirm & Notify${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
-          </button>
+          {showConfirmStage ? (
+            <button
+              type="button"
+              className={
+                sendLoading || !canConfirm
+                  ? workspaceDisabledButtonClass
+                  : workspaceSecondaryButtonClass
+              }
+              onClick={() => setShowNotifyConfirmModal(true)}
+              disabled={sendLoading || !canConfirm}
+              title={
+                workflowStep !== "publish"
+                  ? "Publish schedule before confirm"
+                  : "Review and confirm worker notifications"
+              }
+            >
+              <Send className="h-4 w-4" />
+              {sendLoading
+                ? "Confirming..."
+                : `Confirm & Notify${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
+            </button>
+          ) : null}
         </div>
       </div>
       <div className="px-4 pt-3">
@@ -2469,6 +2437,77 @@ function SchedulerWorkspaceViewContent(props: {
           ) : null}
         </SchedulerDrawer>
       </div>
+      {showNotifyConfirmModal ? (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40 px-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-950">
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Confirm & Notify
+            </div>
+
+            <div className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              You are about to notify workers for the latest published schedule.
+            </div>
+
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-500 dark:text-slate-400">
+                  Workers to notify
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {notificationWorkerCount}
+                </span>
+              </div>
+
+              <div className="mt-2 flex items-center justify-between text-sm">
+                <span className="text-slate-500 dark:text-slate-400">
+                  Notification candidates
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {notificationCandidates.length}
+                </span>
+              </div>
+
+              <div className="mt-2 flex items-center justify-between text-sm">
+                <span className="text-slate-500 dark:text-slate-400">
+                  Current workflow step
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {workflowMeta.label}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
+              Notifications will only be sent after you confirm this action.
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                className={workspaceSecondaryButtonClass}
+                onClick={() => setShowNotifyConfirmModal(false)}
+                disabled={sendLoading}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                className={
+                  sendLoading
+                    ? workspaceDisabledButtonClass
+                    : workspaceSuccessButtonClass
+                }
+                onClick={onSendNotifications}
+                disabled={sendLoading}
+              >
+                <Send className="h-4 w-4" />
+                {sendLoading ? "Sending..." : "Confirm & Notify"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
