@@ -99,6 +99,14 @@
    - IMPROVE: strengthen Best Match failure-state styling as a system conclusion card
    - ADD: Best Match risk badge using decisionSummary risk level
    - REMOVE: redundant Alternative empty-state message when no additional eligible workers exist
+   
+   2026-03-23
+   - REPLACE: window.confirm with controlled ConfirmModal
+   - ADD: confirmState for high-risk override flow
+   - REPLACE: direct assign → modal-controlled assign for high risk
+   - ADD: confirm override handler
+   - ADD: cancel override handler
+   - ADD: ConfirmModal integration
    ====================================================================== */
 
 "use client";
@@ -111,7 +119,10 @@ import type {
 } from "../application/validateManualVsAutoAssignment";
 
 import { durationHours } from "../engine/utils";
+
 import SchedulerSearchBar from "./SchedulerSearchBar";
+import ConfirmModal from "./ConfirmModal";
+
 import { evaluateManualSlotCandidates } from "../application/evaluateManualSlotCandidates";
 import { explainAssignmentDecision } from "../application/explainAssignmentDecision";
 import { buildCandidateDecisionSnapshot } from "../application/buildCandidateDecisionSnapshot";
@@ -297,6 +308,7 @@ function buildPillClassName(
   return `${base} ${toneClass}`;
 }
 
+
 export default function WorkerPicker(props: {
   slot: JobSlot;
   workers: Worker[];
@@ -354,6 +366,15 @@ export default function WorkerPicker(props: {
   const [slotChangedPulse, setSlotChangedPulse] = useState<boolean>(false);
   const [isComputing, setIsComputing] = useState<boolean>(true);
 
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    payload?: {
+      worker: Worker;
+      slot: JobSlot;
+      validation: ManualVsAutoValidationResult;
+    };
+  }>({ open: false });
+
   const evaluation = useMemo(() => {
     return evaluateManualSlotCandidates({
       slot,
@@ -385,6 +406,25 @@ export default function WorkerPicker(props: {
       selectedWorkerId: workerId,
     });
 
+    // 🔥 NEW: intercept HIGH RISK
+    if (validation.overrideLevel === "high_risk_override") {
+      const worker = workers.find((w) => w.id === workerId);
+
+      if (!worker) return;
+
+      setConfirmState({
+        open: true,
+        payload: {
+          worker,
+          slot,
+          validation,
+        },
+      });
+
+      return;
+    }
+
+    // ✅ LOW / MEDIUM / ALIGNED → direct
     onAssign(workerId, validation);
   }
 
@@ -406,6 +446,67 @@ export default function WorkerPicker(props: {
 
     return map;
   }, [slot, slots, workers, outlets, policy, eligible]);
+
+  function handleConfirmOverride() {
+    if (!confirmState.payload) return;
+
+    const { worker, validation } = confirmState.payload;
+
+    onAssign(worker.id, validation);
+
+    setConfirmState({ open: false });
+  }
+
+  function handleCancelOverride() {
+    setConfirmState({ open: false });
+  }
+
+  function renderGovernancePreview(
+    validation: ManualVsAutoValidationResult | undefined
+  ) {
+    if (!validation || !validation.isValidated) {
+      return null;
+    }
+
+    if (validation.overrideLevel === "aligned") {
+      return (
+        <div className="mt-2">
+          <div className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+            {getOverrideBadgeLabel(validation.overrideLevel)}
+          </div>
+
+          <div className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+            {validation.summary}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2 dark:border-slate-800 dark:bg-slate-900/30">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={[
+              "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold",
+              getOverrideBadgeClassName(validation.overrideLevel),
+            ].join(" ")}
+          >
+            {getOverrideBadgeLabel(validation.overrideLevel)}
+          </span>
+
+          {validation.bestMatchWorkerId ? (
+            <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-slate-900 dark:text-slate-300">
+              Best match: {validation.bestMatchWorkerId}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+          {validation.summary}
+        </div>
+      </div>
+    );
+  }
 
   const bestMatchValidation = useMemo(() => {
     if (!bestMatch) {
@@ -1076,6 +1177,33 @@ export default function WorkerPicker(props: {
           </section>
         </div>
       </div>
+      <ConfirmModal
+        open={confirmState.open}
+        title="High-risk override detected"
+        description={
+          confirmState.payload ? (
+            <div>
+              <div className="mb-2">
+                This assignment may violate scheduling constraints.
+              </div>
+
+              {/* 🔥 Phase 7 Explainability */}
+              {confirmState.payload.validation.reasons?.length ? (
+                <ul className="list-disc ml-4 text-xs text-gray-600">
+                  {confirmState.payload.validation.reasons.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null
+        }
+        confirmText="Proceed"
+        cancelText="Cancel"
+        variant="danger"
+        onConfirm={handleConfirmOverride}
+        onCancel={handleCancelOverride}
+      />
     </div>
   );
 }
