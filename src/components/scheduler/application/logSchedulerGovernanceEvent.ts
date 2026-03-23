@@ -32,6 +32,8 @@ export type SchedulerGovernanceEvent = {
     bestMatchWorkerId: string | null;
     isValidated: boolean;
 
+    status?: "review_open" | "confirmed" | "cancelled";
+
     timestamp: string;
 
     cancelled?: boolean;

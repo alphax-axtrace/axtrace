@@ -127,6 +127,16 @@
     - ✅ KEEP: aligned and low-risk manual assignments remain instant-apply
     - ✅ ADD: override confirmation gating for medium and high risk replace/open-shift governed assignments
     - ✅ KEEP: cancelled override confirmation prevents governed assignment from applying
+
+    2026-03-23
+   
+    - ✅ ADD: board-level confirm modal for governed actions
+    - ✅ UPDATE: unify replace / open shift / drag assign / drag swap governance confirmation flow
+    - ✅ REMOVE: browser-native confirm usage from governed board actions
+    - ✅ ADD: deferred confirm action model for governed execution
+    - ✅ ADD: cancellation logging for modal-dismissed override reviews
+    - ✅ ADD: governance status tracking for review_open / confirmed / cancelled
+    - ✅ UPDATE: governance modal now shows recommended worker when available
    ====================================================================== */
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -156,6 +166,7 @@ import {
 } from "./openShiftPriority";
 import SchedulerSearchBar from "./SchedulerSearchBar";
 import SchedulerDrawer from "./SchedulerDrawer";
+import ConfirmModal from "./ConfirmModal";
 import { validateManualVsAutoAssignment } from "../application/validateManualVsAutoAssignment";
 import {
   logSchedulerGovernanceEvent,
@@ -1281,6 +1292,25 @@ export default function SchedulerWeeklyBoard(props: {
   const [workerPage, setWorkerPage] = useState(1);
   const [workerPageSize, setWorkerPageSize] = useState(10);
 
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    payload?: {
+      type:
+      | "replace_assign"
+      | "open_shift_assign"
+      | "drag_open_shift"
+      | "drag_assigned_swap";
+      slotId: string;
+      workerId: string | null;
+      targetDayKey?: string;
+      validation: ManualVsAutoValidationResult;
+      governanceEvent: SchedulerGovernanceEvent & {
+        status?: "review_open" | "confirmed" | "cancelled";
+      };
+      onConfirmAction: () => void;
+    };
+  }>({ open: false });
+
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -1649,20 +1679,29 @@ export default function SchedulerWeeklyBoard(props: {
     );
   }
 
-  function buildOverrideConfirmationMessage(args: {
-    validation: ManualVsAutoValidationResult;
-    actionLabel: string;
-  }): string {
-    const { validation, actionLabel } = args;
+  function handleConfirmOverride() {
+    if (!confirmState.payload) return;
 
-    return [
-      validation.overrideLevel === "high_risk_override"
-        ? "High-risk override detected."
-        : "Medium-risk override detected.",
-      validation.summary,
-      "",
-      `Proceed with ${actionLabel}?`,
-    ].join("\n");
+    logSchedulerGovernanceEvent({
+      ...confirmState.payload.governanceEvent,
+      status: "confirmed",
+    });
+
+    confirmState.payload.onConfirmAction();
+
+    setConfirmState({ open: false });
+  }
+
+  function handleCancelOverride() {
+    if (confirmState.payload) {
+      logSchedulerGovernanceEvent({
+        ...confirmState.payload.governanceEvent,
+        status: "cancelled",
+        cancelled: true,
+      });
+    }
+
+    setConfirmState({ open: false });
   }
 
   function handleGovernedManualAssign(args: {
@@ -1682,27 +1721,29 @@ export default function SchedulerWeeklyBoard(props: {
       summary: validation.summary,
       bestMatchWorkerId: validation.bestMatchWorkerId ?? null,
       isValidated: validation.isValidated,
+      status: "review_open",
       timestamp: new Date().toISOString(),
     };
 
     logSchedulerGovernanceEvent(governanceEvent);
 
     if (shouldRequireOverrideConfirmation(validation)) {
-      const confirmed = window.confirm(
-        buildOverrideConfirmationMessage({
+      setConfirmState({
+        open: true,
+        payload: {
+          type: "replace_assign",
+          slotId,
+          workerId,
           validation,
-          actionLabel: "manual assignment",
-        })
-      );
-      if (!confirmed) {
-        logSchedulerGovernanceEvent({
-          ...governanceEvent,
-          cancelled: true,
-        });
-        return false;
-      }
-    }
+          governanceEvent,
+          onConfirmAction: () => {
+            onManualAssign(slotId, workerId);
+          },
+        },
+      });
 
+      return false;
+    }
     onManualAssign(slotId, workerId);
     return true;
   }
@@ -1737,26 +1778,28 @@ export default function SchedulerWeeklyBoard(props: {
       summary: validation.summary,
       bestMatchWorkerId: validation.bestMatchWorkerId ?? null,
       isValidated: validation.isValidated,
+      status: "review_open",
       timestamp: new Date().toISOString(),
     };
 
     logSchedulerGovernanceEvent(governanceEvent);
 
     if (shouldRequireOverrideConfirmation(validation)) {
-      const confirmed = window.confirm(
-        buildOverrideConfirmationMessage({
+      setConfirmState({
+        open: true,
+        payload: {
+          type: source === "drag_open_shift" ? "drag_open_shift" : "open_shift_assign",
+          slotId,
+          workerId,
           validation,
-          actionLabel: "open shift assignment",
-        })
-      );
+          governanceEvent,
+          onConfirmAction: () => {
+            onManualAssign(slotId, workerId);
+          },
+        },
+      });
 
-      if (!confirmed) {
-        logSchedulerGovernanceEvent({
-          ...governanceEvent,
-          cancelled: true,
-        });
-        return false;
-      }
+      return false;
     }
 
     onManualAssign(slotId, workerId);
@@ -1795,10 +1838,30 @@ export default function SchedulerWeeklyBoard(props: {
       summary: validation.summary,
       bestMatchWorkerId: validation.bestMatchWorkerId ?? null,
       isValidated: validation.isValidated,
+      status: "review_open",
       timestamp: new Date().toISOString(),
     };
 
     logSchedulerGovernanceEvent(governanceEvent);
+
+    if (shouldRequireOverrideConfirmation(validation)) {
+      setConfirmState({
+        open: true,
+        payload: {
+          type: "drag_assigned_swap",
+          slotId,
+          workerId: targetWorkerId,
+          targetDayKey,
+          validation,
+          governanceEvent,
+          onConfirmAction: () => {
+            onBoardMoveOrSwap(slotId, targetWorkerId, targetDayKey);
+          },
+        },
+      });
+
+      return false;
+    }
 
     onBoardMoveOrSwap(slotId, targetWorkerId, targetDayKey);
     return true;
@@ -2220,11 +2283,58 @@ export default function SchedulerWeeklyBoard(props: {
             />
           ) : null}
         </SchedulerDrawer>
+        <ConfirmModal
+          open={confirmState.open}
+          title={
+            confirmState.payload?.validation.overrideLevel === "high_risk_override"
+              ? "High-risk override detected"
+              : "Medium-risk override detected"
+          }
+          description={
+            confirmState.payload ? (
+              <div>
+                <div className="mb-2 inline-flex rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                  {confirmState.payload.validation.overrideLevel === "high_risk_override"
+                    ? "High Risk Override"
+                    : "Medium Risk Override"}
+                </div>
+
+                {confirmState.payload.validation.bestMatchWorkerId ? (
+                  <div className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+                    Recommended worker:{" "}
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      {confirmState.payload.validation.bestMatchWorkerId}
+                    </span>
+                  </div>
+                ) : null}
+
+                <div className="mb-2 text-sm text-slate-700 dark:text-slate-200">
+                  {confirmState.payload.validation.summary}
+                </div>
+
+                {confirmState.payload.validation.reasons?.length ? (
+                  <ul className="ml-4 list-disc text-xs text-slate-600 dark:text-slate-300">
+                    {confirmState.payload.validation.reasons.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null
+          }
+          confirmText="Proceed"
+          cancelText="Cancel"
+          variant="danger"
+          onConfirm={handleConfirmOverride}
+          onCancel={handleCancelOverride}
+        />
       </div>
 
       {openShiftsPortalNode
         ? createPortal(openShiftsPanelContent, openShiftsPortalNode)
         : null}
     </DndContext>
+
   );
+
 }
