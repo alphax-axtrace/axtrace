@@ -364,6 +364,15 @@ export function evaluateManualSlotCandidates(args: {
                 return searchable.includes(needle);
             });
 
+    const currentAssignedWorkerId =
+        slot.status === "ASSIGNED" && slot.assigned_worker_id
+            ? slot.assigned_worker_id
+            : null;
+
+    const candidateWorkers = currentAssignedWorkerId
+        ? filtered.filter((w) => w.id !== currentAssignedWorkerId)
+        : filtered;
+
     const assignedHoursByWorkerByDate = buildWorkerDateHoursMap(workers, slots);
     const assignedIntervalsByWorkerByDate = buildWorkerDateIntervalsMap(
         workers,
@@ -384,7 +393,7 @@ export function evaluateManualSlotCandidates(args: {
         maxDailyHours: policy.max_daily_hours,
     });
 
-    const computedRows: ManualCandidateRow[] = filtered.map((w) => {
+    const computedRows: ManualCandidateRow[] = candidateWorkers.map((w) => {
         const baseAssignedHours = slotIndex.assignedHoursByWorkerWeek.get(w.id) ?? 0;
 
         const adjustedAssignedHours =

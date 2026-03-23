@@ -400,13 +400,8 @@ function buildWorkspaceOutput(args: {
 
     const slotMap = new Map<string, any>();
 
-    // 🔥 如果 master 没有 requirement → 用 results 推
-    const effectiveRequirements =
-        (masterShiftRequirements && masterShiftRequirements.length > 0)
-            ? masterShiftRequirements
-            : inferFromResults(resultsRows);
+    const effectiveRequirements = masterShiftRequirements || [];
 
-    // ✅ 用统一来源生成 slot
     for (const req of effectiveRequirements) {
         const baseKey = `${req.date}-${req.restaurant_id}-${req.shift}`;
         const timeParts = normalizeShiftTimeParts(req.shift);
@@ -431,21 +426,38 @@ function buildWorkspaceOutput(args: {
             });
         }
     }
+    const slotBuckets = new Map<string, any[]>();
+
+    for (const slot of slotMap.values()) {
+        const baseKey = `${slot.date}-${slot.outlet_id}-${slot.shift}`;
+
+        if (!slotBuckets.has(baseKey)) {
+            slotBuckets.set(baseKey, []);
+        }
+
+        slotBuckets.get(baseKey)!.push(slot);
+    }
+
+    const assignmentIndexMap = new Map<string, number>();
+
     for (const row of resultsRows) {
         const baseKey = `${row.date}-${row.restaurant_id}-${row.shift}`;
 
-        const targetSlot = Array.from(slotMap.values()).find(
-            (s) =>
-                s.id.startsWith(baseKey) &&
-                s.status === "UNASSIGNED"
-        );
+        const slots = slotBuckets.get(baseKey);
+        if (!slots || slots.length === 0) continue;
 
-        if (targetSlot && row.worker_id) {
-            targetSlot.status = "ASSIGNED";
-            targetSlot.assigned_worker_id = row.worker_id;
-            targetSlot.assigned_worker_label =
-                row.worker_name || row.worker_id;
-        }
+        const index = assignmentIndexMap.get(baseKey) || 0;
+
+        if (index >= slots.length) continue;
+
+        const targetSlot = slots[index];
+
+        targetSlot.status = "ASSIGNED";
+        targetSlot.assigned_worker_id = row.worker_id;
+        targetSlot.assigned_worker_label =
+            row.worker_name || row.worker_id;
+
+        assignmentIndexMap.set(baseKey, index + 1);
     }
 
     const slots = Array.from(slotMap.values());
@@ -558,9 +570,11 @@ export default function SchedulerWorkspaceShell() {
                 throw new Error(masterJson.reason || "Failed to load scheduler master.");
             }
 
-            if (!resultsResp.ok || !resultsJson.ok || !resultsJson.schedule_rows) {
+            if (!resultsResp.ok || !resultsJson.ok) {
                 throw new Error(resultsJson.reason || "Failed to load scheduler results.");
             }
+
+            const resultsRows = resultsJson.schedule_rows || [];
 
             const outputJson = buildWorkspaceOutput({
                 weekStartDate,
@@ -568,7 +582,7 @@ export default function SchedulerWorkspaceShell() {
                 masterWorkers: masterJson.payload.workers || [],
                 masterRestaurants: masterJson.payload.restaurants || [],
                 masterShiftRequirements: masterJson.payload.shift_requirements || [],
-                resultsRows: resultsJson.schedule_rows || [],
+                resultsRows: resultsRows,
                 weekLabel: masterJson.week_label,
             });
 
@@ -609,7 +623,7 @@ export default function SchedulerWorkspaceShell() {
         setScheduleEndDate(nextRange.end);
         setRunError("");
 
-        hasAutoLoadedRef.current = true;
+        hasAutoLoadedRef.current = false;
 
         void loadWorkspaceSchedule(nextRange.start, nextRange.end);
     }
