@@ -354,6 +354,15 @@ export default function WorkerPicker(props: {
     mode = "assign",
   } = props;
 
+  const effectivePolicy = useMemo(
+    () => ({
+      ...policy,
+      max_daily_hours: 12,
+      enforce_trained_outlet: false,
+    }),
+    [policy]
+  );
+
   const slotDuplicateMeta = useMemo(() => {
     return buildSlotDuplicatePositionMeta({
       slot,
@@ -380,7 +389,7 @@ export default function WorkerPicker(props: {
       slot,
       workers,
       outlets,
-      policy,
+      policy: effectivePolicy,
       slots,
       searchText,
     });
@@ -402,7 +411,7 @@ export default function WorkerPicker(props: {
       slots,
       workers,
       outlets,
-      policy,
+      policy: effectivePolicy,
       selectedWorkerId: workerId,
     });
 
@@ -445,7 +454,7 @@ export default function WorkerPicker(props: {
         slots,
         workers,
         outlets,
-        policy,
+        policy: effectivePolicy,
         selectedWorkerId: workerId,
       });
 

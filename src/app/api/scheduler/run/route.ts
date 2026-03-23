@@ -5,150 +5,39 @@
    ----------------------------------------------------------------------
    Gateway-first Scheduler run endpoint adapter for Scheduler Workspace.
 
-This route is responsible for:
+   This route is responsible for:
 
-- forwarding Scheduler week-load requests to the shared AxTrace API Gateway
-- preserving the legacy frontend response contract for Scheduler workspace
-- normalizing backend scheduler run payloads into workspace-safe output_json
-- converting unified scheduler lambda payload.schedule responses into
-  SchedulerWorkspaceView-compatible shape
-- providing safe demo fallback when:
-    • tenant_id=demo
-    • demo/live-data host blocking applies
-    • upstream scheduler run fails
+   - forwarding Scheduler week-load requests to the shared AxTrace API Gateway
+   - preserving the legacy frontend response contract for Scheduler workspace
+   - normalizing backend scheduler run payloads into workspace-safe output_json
+   - converting unified scheduler lambda payload.schedule responses into
+     SchedulerWorkspaceView-compatible shape
+   - providing safe demo fallback when:
+       • tenant_id=demo
+       • demo/live-data host blocking applies
+       • upstream scheduler run fails
 
-This route does NOT:
-- read DynamoDB directly
-- execute scheduling rules locally
-- own scheduling engine logic
-- own publish / notification logic
+   This route does NOT:
+   - read DynamoDB directly
+   - execute scheduling rules locally
+   - own scheduling engine logic
+   - own publish / notification logic
 
-Architecture role:
-- Application / API adapter layer
-- backend response normalization boundary
-- frontend contract stabilizer for Scheduler Workspace
+   Architecture role:
+   - Application / API adapter layer
+   - backend response normalization boundary
+   - frontend contract stabilizer for Scheduler Workspace
 
-   CHANGELOG
-   ----------------------------------------------------------------------
-   2026-03-09
-   - ✅ ADD: /api/scheduler/run endpoint
-   - ✅ ADD: local demo fallback mode for safe MVP iteration
-   - ✅ ADD: backend proxy structure for real scheduler run API
-   - ✅ ADD: backend payload.schedule → SchedulerDemoOutputJson mapper
-   - ✅ FIX: explicit JobSlot typing to avoid TS assignment error on
-            assigned_worker_id / assigned_worker_label
-   - ✅ FIX: match backend restaurant_name to frontend outlet_name
-            for MVP slot assignment mapping
-   - ✅ KEEP: stable frontend response contract
-
-   2026-03-10
-   - ✅ UPDATE: run route is now tenant-aware
-   - ✅ ADD: demo tenant path keeps existing runSchedulerDemo behavior
-   - ✅ ADD: real tenant path builds workspace output_json from real master data
-   - ✅ ADD: direct DynamoDB read from AX_SCHEDULER_MASTER for real tenant run
-   - ✅ ADD: real master payload → SchedulerState/slots/insights/output_json mapping
-   - ✅ REMOVE: real tenant dependency on demo clone output path
-
-   2026-03-11
-   - ✅ FIX: real tenant /run no longer auto-assigns during initialization
-   - ✅ ADD: real tenant /run now returns raw weekly open shifts only
-   - ✅ ADD: complete default SchedulerInsights object to satisfy strict types
-   - ✅ KEEP: Auto Assign responsibility in workspace frontend action
-   - ✅ ADD: merge persisted published ASSIGNMENT entities back into generated slots
-   - ✅ FIX: refresh / rerun now preserves published worker assignment placement
-
-   2026-03-11 (Weekly Generation)
-   - ✅ FIX: scheduler run now treats schedule_date as anchor date, not single-day only
-   - ✅ ADD: derive full Mon-Sun week range from schedule_date
-   - ✅ FIX: SHIFT_REQUIREMENT filtering now includes the full selected week
-   - ✅ FIX: persisted ASSIGNMENT loading now includes the full selected week
-   - ✅ KEEP: existing output_json contract and slot merge behavior unchanged
-
-   2026-03-11 (Assignment Key Stability)
-   - ✅ FIX: merge now supports both legacy ASSIGNMENT key and slot-id-aware key
-   - ✅ FIX: prevents same-signature sibling slots from collapsing into one persisted key
-   - ✅ FIX: real tenant run no longer defaults into mock mode unless explicitly enabled
-
-   2026-03-11 (Schedules Table Migration)
-   - ✅ FIX: published assignments are now loaded from AX_SCHEDULES instead of AX_SCHEDULER_MASTER
-   - ✅ KEEP: AX_SCHEDULER_MASTER is now used for master data only
-   - ✅ KEEP: existing output_json response contract unchanged
-
-   2026-03-11 (Assignment Merge Hardening)
-   - ✅ FIX: published assignment merge now matches by slot_id only
-   - ✅ REMOVE: legacy signature fallback during run merge to prevent duplicate restored slots
-   - ✅ FIX: publish + rerun no longer duplicates same worker/day/time cards on weekly board
-
-   2026-03-16
-   - ✅ UPDATE: keep demo tenant on local demo flow
-   - ✅ ADD: infinix tenant reads master data from AX_SCHEDULER_MASTER_STAGING
-   - ✅ KEEP: other real tenants default to AX_SCHEDULER_MASTER
-   - ✅ ADD: LOCATION entity support in normalizeMasterItems
-   - ✅ ADD: DynamoDB typed-attribute support for S / N / BOOL / L parsing
-   - ✅ FIX: real tenant master-data query now uses uppercase TENANT#<ID> pk
-   - ✅ ADD: richer debug logs for worker/location sample inspection
-   - ✅ ADD: FT / Full Time fallback availability generation when no AVAILABILITY rows exist in master data
-   - ✅ ADD: default shift requirement fallback generation when no SHIFT_REQUIREMENT rows exist
-   - ✅ ADD: fallback creates 3 standard daily shifts per outlet across selected week
-   - ✅ FIX: fallback shift requirement headcount updated from 1 to 2 workers per shift
-   - ✅ ADD: duplicate SHIFT_REQUIREMENT rows are now merged by outlet + date + shift + skill
-   - ✅ FIX: real tenant /run now restores FT fallback availability before hydration
-
-   2026-03-18
-   - ✅ BREAKING CHANGE: remove direct DynamoDB read from Next.js route
-   - ✅ BREAKING CHANGE: remove local run-generation logic from this route
-   - ✅ ADD: gateway-first proxy to shared /scheduler/run API
-   - ✅ ADD: preserve legacy SchedulerRunApiResponse contract for UI compatibility
-   - ✅ ADD: fail-fast behavior if gateway base URL is missing
-   - ✅ FIX: remove fake hook naming pattern by eliminating local useMockMode helper
-
-   2026-03-19
-   - ✅ FIX: derive week_label from schedule_date when frontend does not send it
-   - ✅ ADD: safer request-body validation without assuming req.json() shape
-   - ✅ ADD: normalize gateway response into stable legacy output_json contract
-   - ✅ ADD: preserve source="gateway_run" for UI compatibility
-   - ✅ ADD: richer debug logs for upstream status and response keys
-   - ✅ ADD: block live scheduler run on demo hosts
-   - ✅ ADD: demo-safe empty run response for localhost demo host simulation and demo domains
-   - ✅ KEEP: no live scheduler generation on demo hosts
-   - ✅ FIX: localhost dev_host simulation now respects effective host resolution
-   - ✅ FIX: allow staging-<tenant>.axtrace.ai simulation without false demo blocking
-   - ✅ FIX: dev_host is now resolved from both request query and referer fallback
-   - ✅ KEEP: only demo.axtrace.ai and staging-demo.axtrace.ai are blocked from live scheduler data
-   - ✅ FIX: bare localhost is blocked by default unless dev_host simulates a non-demo staging host
-
-   2026-03-19
-   - ✅ FIX: remove stray merge artifact in deriveWeekLabel causing compile failure
-   - ✅ FIX: restore self-contained demo helpers so tenant_id=demo still works
-   - ✅ FIX: remove dead direct-DynamoDB leftovers from gateway-first route
-   - ✅ FIX: preserve gateway-first behavior for real tenants while keeping demo branch
-   - ✅ FIX: remove undefined references such as useMockMode and getMasterTableByTenant
-
-   2026-03-19
-   - ✅ REFACTOR: isolate demo-response builder and gateway payload builder for safer merge recovery
-   - ✅ REFACTOR: keep host-blocking logic, demo logic, and gateway proxy logic clearly separated
-   - ✅ FIX: preserve legacy response contract while reducing duplicate response assembly
-   - ✅ KEEP: tenant_id=demo always uses local demo generation and never calls gateway
-
-   2026-03-19
-   - ✅ FIX: align staging custom-domain path to /scheduler/run
-   - ✅ ADD: fallback compatibility to /run for non-prefixed gateway deployments
-   - ✅ KEEP: real tenant upstream remains gateway-first under scheduler base path
-
-   2026-03-20
-- ✅ ADD: gateway payload.schedule → workspace output_json normalization
-- ✅ ADD: unified scheduler lambda response adapter for SchedulerWorkspaceView
-- ✅ ADD: default workspace-safe policy/meta/week fields for mapped run output
-- ✅ FIX: demo-blocked response now returns valid calendar output_json
-- ✅ FIX: upstream scheduler run failure now falls back to demo calendar
-- ✅ FIX: preserve stable Scheduler frontend contract even when backend returns
-         payload.schedule instead of output_json
-- ✅ KEEP: gateway-first architecture
-- ✅ KEEP: no direct DynamoDB reads from Next.js route
-- ✅ KEEP: tenant_id=demo local demo path
+   2026-03-23
+   - ✅ ADD: supports mode passthrough for upstream scheduler lambda
+   - ✅ ADD: mode=init / mode=auto_assign request normalization
+   - ✅ KEEP: host-aware gateway routing
+   - ✅ KEEP: legacy frontend output_json contract
    ====================================================================== */
 
 import { NextResponse } from "next/server";
+
+type SchedulerRunMode = "init" | "auto_assign";
 
 type SchedulerRunRequest = {
   tenant_id?: string;
@@ -159,6 +48,8 @@ type SchedulerRunRequest = {
   workspace?: string;
   start_date?: string;
   end_date?: string;
+  mode?: SchedulerRunMode | string;
+  dev_host?: string;
 };
 
 type SchedulerRunApiResponse = {
@@ -198,12 +89,15 @@ type GatewayRunResponse = {
   tenant_id?: string;
   schedule_date?: string;
   week_label?: string;
+  scheduler_mode?: string;
+  run_mode?: string;
   payload?: GatewayRunPayload | unknown;
   output_json?: unknown;
   reason?: string;
   message?: string;
   error?: string;
 };
+
 type JsonPrimitive = string | number | boolean | null;
 type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
 type JsonObject = { [key: string]: JsonValue };
@@ -247,7 +141,7 @@ type SchedulerPolicyLike = {
 };
 
 type SchedulerDemoOutputJson = {
-  kind: "scheduler_demo_v1";
+  kind: "scheduler_demo_v1" | "scheduler_gateway_v1";
   state: {
     week: {
       label: string;
@@ -279,17 +173,17 @@ type SchedulerDemoRunResult = {
   };
 };
 
+type RuntimeContext = {
+  requestHost: string;
+  devHost: string;
+  effectiveHost: string;
+  isLocal: boolean;
+  isDemo: boolean;
+  isStaging: boolean;
+};
+
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
-}
-
-function getGatewayBase(): string {
-  const base =
-    process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
-    process.env.AXTRACE_API_BASE ||
-    "";
-
-  return trimTrailingSlash(base);
 }
 
 function asString(value: unknown): string {
@@ -376,6 +270,16 @@ function deriveWeekLabel(dateStr: string): string {
   return `Schedule ${mondayIso}`;
 }
 
+function normalizeMode(value: unknown): SchedulerRunMode {
+  const mode = asString(value).toLowerCase();
+
+  if (mode === "auto_assign") {
+    return "auto_assign";
+  }
+
+  return "init";
+}
+
 function normalizeRequestBody(value: unknown): SchedulerRunRequest {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return {};
@@ -392,6 +296,8 @@ function normalizeRequestBody(value: unknown): SchedulerRunRequest {
     workspace: asString(obj.workspace),
     start_date: asString(obj.start_date),
     end_date: asString(obj.end_date),
+    mode: normalizeMode(obj.mode),
+    dev_host: asString(obj.dev_host),
   };
 }
 
@@ -408,10 +314,6 @@ function getRequestHost(req: Request): string {
 function isLocalHost(host: string): boolean {
   const normalized = normalizeHost(host);
   return normalized === "localhost:3000" || normalized === "127.0.0.1:3000";
-}
-
-function isTenantStagingHost(host: string): boolean {
-  return /^staging-[a-z0-9-]+\.axtrace\.ai$/.test(normalizeHost(host));
 }
 
 function getDevHostFromRequest(req: Request): string {
@@ -452,29 +354,83 @@ function isDemoHost(host: string): boolean {
   const normalized = normalizeHost(host);
 
   return (
-    normalized === "staging-demo.axtrace.ai" ||
-    normalized === "demo.axtrace.ai"
+    normalized === "demo.axtrace.ai" ||
+    normalized === "staging-demo.axtrace.ai"
   );
 }
 
-function shouldBlockDemoLiveData(req: Request): boolean {
+function isStagingHost(host: string): boolean {
+  const normalized = normalizeHost(host);
+
+  return (
+    normalized === "staging-api.axtrace.ai" ||
+    normalized === "staging-demo.axtrace.ai" ||
+    normalized.startsWith("staging-") ||
+    /^staging\./.test(normalized)
+  );
+}
+
+function resolveRuntimeContext(
+  req: Request,
+  body?: SchedulerRunRequest
+): RuntimeContext {
   const requestHost = getRequestHost(req);
-  const devHost = getDevHostFromRequest(req);
-  const effectiveHost = getEffectiveHost(req);
 
-  if (isDemoHost(effectiveHost)) {
+  const bodyDevHost = normalizeHost(asString(body?.dev_host));
+  const requestDevHost = getDevHostFromRequest(req);
+
+  const devHost = bodyDevHost || requestDevHost;
+  const effectiveHost =
+    isLocalHost(requestHost) && devHost ? devHost : requestHost;
+
+  return {
+    requestHost,
+    devHost,
+    effectiveHost,
+    isLocal: isLocalHost(requestHost),
+    isDemo: isDemoHost(effectiveHost),
+    isStaging: isStagingHost(effectiveHost),
+  };
+}
+
+function shouldBlockDemoLiveData(
+  req: Request,
+  body?: SchedulerRunRequest
+): boolean {
+  const runtime = resolveRuntimeContext(req, body);
+
+  if (runtime.isDemo) {
     return true;
   }
 
-  if (isLocalHost(requestHost) && !devHost) {
+  if (runtime.isLocal && !runtime.devHost) {
     return true;
-  }
-
-  if (isTenantStagingHost(effectiveHost)) {
-    return false;
   }
 
   return false;
+}
+
+function resolveGatewayBaseFromRuntime(runtime: RuntimeContext): string {
+  const host = normalizeHost(runtime.effectiveHost);
+
+  switch (host) {
+    case "staging-app.axtrace.ai":
+      return "https://staging-api.axtrace.ai";
+
+    case "app.axtrace.ai":
+      return "https://api.axtrace.ai";
+
+    case "staging-demo.axtrace.ai":
+      return "https://staging-api.axtrace.ai";
+
+    case "demo.axtrace.ai":
+      return "https://api.axtrace.ai";
+
+    default:
+      throw new Error(
+        `[scheduler/run] Unsupported host → API mapping: ${host}`
+      );
+  }
 }
 
 function runSchedulerDemo(
@@ -649,6 +605,7 @@ function runSchedulerDemo(
     },
   };
 }
+
 function buildDefaultPolicy(): SchedulerPolicyLike {
   return {
     min_rest_hours_between_shifts: 10,
@@ -693,6 +650,7 @@ function buildGatewayRequestBody(
     schedule_date: scheduleDate,
     date: scheduleDate,
     week_label: weekLabel,
+    mode: normalizeMode(body.mode),
   };
 }
 
@@ -814,10 +772,12 @@ function mapGatewayPayloadToOutputJson(args: {
     });
   }
 
-  const assignedSlots = slots.filter((slot) => slot.status === "ASSIGNED").length;
+  const assignedSlots = slots.filter(
+    (slot) => slot.status === "ASSIGNED"
+  ).length;
 
   return {
-    kind: "scheduler_demo_v1",
+    kind: "scheduler_gateway_v1",
     state: {
       week: {
         label: args.weekLabel,
@@ -834,11 +794,10 @@ function mapGatewayPayloadToOutputJson(args: {
       total_slots: slots.length,
       assigned_slots: assignedSlots,
       unassigned_slots: slots.length - assignedSlots,
-      confidence: 0.8,
     },
     meta: {
       weekLabel: args.weekLabel,
-      confidencePct: 80,
+      confidencePct: 0,
       unassignedSlots: slots.length - assignedSlots,
     },
   };
@@ -853,11 +812,8 @@ function mapGatewayRunResponse(
   const resolvedTenantId =
     asString(data?.tenant_id) || asString(data?.tenant) || tenantId;
 
-  const resolvedScheduleDate =
-    asString(data?.schedule_date) || scheduleDate;
-
-  const resolvedWeekLabel =
-    asString(data?.week_label) || weekLabel;
+  const resolvedScheduleDate = asString(data?.schedule_date) || scheduleDate;
+  const resolvedWeekLabel = asString(data?.week_label) || weekLabel;
 
   const directOutputJson =
     typeof data?.output_json !== "undefined" ? data.output_json : undefined;
@@ -878,7 +834,10 @@ function mapGatewayRunResponse(
     tenant_id: resolvedTenantId,
     schedule_date: resolvedScheduleDate,
     week_label: resolvedWeekLabel,
-    output_json: directOutputJson ?? mappedPayloadOutput ?? runSchedulerDemo("init", resolvedScheduleDate).outputs.output_json,
+    output_json:
+      directOutputJson ??
+      mappedPayloadOutput ??
+      runSchedulerDemo("init", resolvedScheduleDate).outputs.output_json,
   };
 }
 
@@ -978,9 +937,7 @@ export async function POST(req: Request) {
     const scheduleDate = asString(body.schedule_date || body.date);
     let weekLabel = asString(body.week_label);
 
-    const requestHost = getRequestHost(req);
-    const devHost = getDevHostFromRequest(req);
-    const effectiveHost = getEffectiveHost(req);
+    const runtime = resolveRuntimeContext(req, body);
 
     if (!scheduleDate) {
       return NextResponse.json(
@@ -1003,13 +960,20 @@ export async function POST(req: Request) {
       );
     }
 
-    if (shouldBlockDemoLiveData(req)) {
-      console.log("[scheduler/run proxy] demo host blocked =", effectiveHost);
-      console.log("[scheduler/run proxy] raw request host =", requestHost);
-      console.log("[scheduler/run proxy] dev_host =", devHost);
+    if (shouldBlockDemoLiveData(req, body)) {
+      console.log(
+        "[scheduler/run proxy] demo host blocked =",
+        runtime.effectiveHost
+      );
+      console.log(
+        "[scheduler/run proxy] raw request host =",
+        runtime.requestHost
+      );
+      console.log("[scheduler/run proxy] dev_host =", runtime.devHost);
       console.log("[scheduler/run proxy] tenantId =", tenantId);
       console.log("[scheduler/run proxy] scheduleDate =", scheduleDate);
       console.log("[scheduler/run proxy] weekLabel =", weekLabel);
+      console.log("[scheduler/run proxy] mode =", body.mode);
 
       return NextResponse.json(
         buildDemoBlockedRunResponse(tenantId, scheduleDate, weekLabel),
@@ -1017,7 +981,18 @@ export async function POST(req: Request) {
       );
     }
 
-    const gatewayBase = getGatewayBase();
+    const gatewayBase = resolveGatewayBaseFromRuntime(runtime);
+
+    console.log("[scheduler/run proxy] raw request host =", runtime.requestHost);
+    console.log("[scheduler/run proxy] dev_host =", runtime.devHost);
+    console.log(
+      "[scheduler/run proxy] effective host =",
+      runtime.effectiveHost
+    );
+    console.log("[scheduler/run proxy] runtime.isLocal =", runtime.isLocal);
+    console.log("[scheduler/run proxy] runtime.isDemo =", runtime.isDemo);
+    console.log("[scheduler/run proxy] runtime.isStaging =", runtime.isStaging);
+    console.log("[scheduler/run proxy] resolved gatewayBase =", gatewayBase);
 
     if (!gatewayBase) {
       return NextResponse.json(
@@ -1036,12 +1011,10 @@ export async function POST(req: Request) {
       weekLabel
     );
 
-    console.log("[scheduler/run proxy] raw request host =", requestHost);
-    console.log("[scheduler/run proxy] dev_host =", devHost);
-    console.log("[scheduler/run proxy] effective host =", effectiveHost);
     console.log("[scheduler/run proxy] tenantId =", tenantId);
     console.log("[scheduler/run proxy] scheduleDate =", scheduleDate);
     console.log("[scheduler/run proxy] weekLabel =", weekLabel);
+    console.log("[scheduler/run proxy] mode =", upstreamBody.mode);
     console.log(
       "[scheduler/run proxy] upstreamBody =",
       JSON.stringify(upstreamBody)
@@ -1062,6 +1035,10 @@ export async function POST(req: Request) {
       upstream.data && typeof upstream.data === "object"
         ? Object.keys(upstream.data)
         : "(non-object)"
+    );
+    console.log(
+      "[scheduler/run proxy] upstream payload =",
+      JSON.stringify(upstream.data, null, 2)
     );
 
     if (!upstream.ok) {
