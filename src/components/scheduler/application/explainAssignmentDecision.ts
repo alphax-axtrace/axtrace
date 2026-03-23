@@ -220,9 +220,11 @@ export function explainAssignmentDecision(args: {
         reasons.push("Same-day bundling");
     }
 
-    if (
-        chosenWorker.trained_outlets.includes(slot.outlet_id)
-    ) {
+    const trainedOutlets = Array.isArray(chosenWorker.trained_outlets)
+        ? chosenWorker.trained_outlets
+        : [];
+
+    if (trainedOutlets.includes(slot.outlet_id)) {
         reasons.push("Trained for outlet");
     }
 
@@ -247,10 +249,10 @@ export function explainAssignmentDecision(args: {
 
     const uniqueReasons = Array.from(new Set(reasons)).slice(0, 5);
 
-/*
-  MVP confidence heuristic for UI explanation only.
-  This does not affect engine scoring or assignment behavior.
-*/
+    /*
+      MVP confidence heuristic for UI explanation only.
+      This does not affect engine scoring or assignment behavior.
+    */
     let confidenceLabel: "high" | "medium" | "low" = "low";
 
     if (evaluation.score >= 2.2) {
