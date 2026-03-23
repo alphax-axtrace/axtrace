@@ -22,6 +22,13 @@
    - no scoring change
    - no side effects
    - additive-only
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-21
+   - ADD: recommendedWorkerId in validation result for UI-facing explainability rendering
+   - KEEP: existing bestMatchWorkerId for backward compatibility
+   - KEEP: no engine change, no scoring change, additive-only output enhancement
    ====================================================================== */
 
 import type {
@@ -59,6 +66,7 @@ export type ManualVsAutoValidationResult = {
 
   isValidated: boolean;
   bestMatchWorkerId: string | null;
+  recommendedWorkerId: string | null;
 };
 
 /* ======================================================================
@@ -106,6 +114,7 @@ export function validateManualVsAutoAssignment(args: {
       summary: "No manual selection to validate",
       isValidated: false,
       bestMatchWorkerId: null,
+      recommendedWorkerId: null,
     };
   }
 
@@ -259,5 +268,6 @@ export function validateManualVsAutoAssignment(args: {
     summary,
     isValidated: true,
     bestMatchWorkerId,
+    recommendedWorkerId: bestMatchWorkerId,
   };
 }

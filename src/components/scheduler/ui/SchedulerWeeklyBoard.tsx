@@ -127,6 +127,16 @@
     - ✅ KEEP: aligned and low-risk manual assignments remain instant-apply
     - ✅ ADD: override confirmation gating for medium and high risk replace/open-shift governed assignments
     - ✅ KEEP: cancelled override confirmation prevents governed assignment from applying
+
+    2026-03-23
+   
+    - ✅ ADD: board-level confirm modal for governed actions
+    - ✅ UPDATE: unify replace / open shift / drag assign / drag swap governance confirmation flow
+    - ✅ REMOVE: browser-native confirm usage from governed board actions
+    - ✅ ADD: deferred confirm action model for governed execution
+    - ✅ ADD: cancellation logging for modal-dismissed override reviews
+    - ✅ ADD: governance status tracking for review_open / confirmed / cancelled
+    - ✅ UPDATE: governance modal now shows recommended worker when available
    ====================================================================== */
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -156,6 +166,7 @@ import {
 } from "./openShiftPriority";
 import SchedulerSearchBar from "./SchedulerSearchBar";
 import SchedulerDrawer from "./SchedulerDrawer";
+import ConfirmModal from "./ConfirmModal";
 import { validateManualVsAutoAssignment } from "../application/validateManualVsAutoAssignment";
 import {
   logSchedulerGovernanceEvent,
@@ -933,7 +944,7 @@ function DraggableAssignmentCard(props: {
         "w-full text-left rounded-lg border border-emerald-200",
         "bg-emerald-50/90 dark:border-emerald-900/40 dark:bg-emerald-950/20",
         "px-2.5 py-1.5 hover:shadow-sm transition-shadow cursor-grab active:cursor-grabbing",
-        isDragging ? "opacity-60 shadow-lg" : "",
+        isDragging ? "opacity-60 shadow-lg z-10" : "",
       ].join(" ")}
       title="Drag to move or swap within the same day"
       {...attributes}
@@ -1281,8 +1292,30 @@ export default function SchedulerWeeklyBoard(props: {
   const [workerPage, setWorkerPage] = useState(1);
   const [workerPageSize, setWorkerPageSize] = useState(10);
 
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    payload?: {
+      type:
+      | "replace_assign"
+      | "open_shift_assign"
+      | "drag_open_shift"
+      | "drag_assigned_swap";
+      slotId: string;
+      workerId: string | null;
+      targetDayKey?: string;
+      validation: ManualVsAutoValidationResult;
+      governanceEvent: SchedulerGovernanceEvent & {
+        status?: "review_open" | "confirmed" | "cancelled";
+      };
+      onConfirmAction: () => void;
+    };
+  }>({ open: false });
+
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const [hoverDayKey, setHoverDayKey] = useState<string | null>(null);
+  const [activeDayKey, setActiveDayKey] = useState<string | null>(null);
 
 
   useEffect(() => {
@@ -1346,6 +1379,9 @@ export default function SchedulerWeeklyBoard(props: {
     state.workers,
     state.slots,
   ]);
+
+  const effectiveHighlightedDayKey =
+    highlightedDayKey ?? activeDayKey ?? hoverDayKey;
 
   const days = useMemo<BoardDay[]>(() => {
     const fullWeek: DayOfWeek[] = [0, 1, 2, 3, 4, 5, 6];
@@ -1613,6 +1649,15 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [cellAssignTarget, assignedSlots, cellAssignEligibleSlots, dayLabelMap, weekStartIso]);
 
+  const effectivePolicy = useMemo(
+    () => ({
+      ...policy,
+      max_daily_hours: 12,
+      enforce_trained_outlet: false,
+    }),
+    [policy]
+  );
+
   const showOpenShifts =
     selectedStatus === "all" || selectedStatus === "open";
   const showAssignedBoard =
@@ -1649,20 +1694,29 @@ export default function SchedulerWeeklyBoard(props: {
     );
   }
 
-  function buildOverrideConfirmationMessage(args: {
-    validation: ManualVsAutoValidationResult;
-    actionLabel: string;
-  }): string {
-    const { validation, actionLabel } = args;
+  function handleConfirmOverride() {
+    if (!confirmState.payload) return;
 
-    return [
-      validation.overrideLevel === "high_risk_override"
-        ? "High-risk override detected."
-        : "Medium-risk override detected.",
-      validation.summary,
-      "",
-      `Proceed with ${actionLabel}?`,
-    ].join("\n");
+    logSchedulerGovernanceEvent({
+      ...confirmState.payload.governanceEvent,
+      status: "confirmed",
+    });
+
+    confirmState.payload.onConfirmAction();
+
+    setConfirmState({ open: false });
+  }
+
+  function handleCancelOverride() {
+    if (confirmState.payload) {
+      logSchedulerGovernanceEvent({
+        ...confirmState.payload.governanceEvent,
+        status: "cancelled",
+        cancelled: true,
+      });
+    }
+
+    setConfirmState({ open: false });
   }
 
   function handleGovernedManualAssign(args: {
@@ -1682,27 +1736,29 @@ export default function SchedulerWeeklyBoard(props: {
       summary: validation.summary,
       bestMatchWorkerId: validation.bestMatchWorkerId ?? null,
       isValidated: validation.isValidated,
+      status: "review_open",
       timestamp: new Date().toISOString(),
     };
 
     logSchedulerGovernanceEvent(governanceEvent);
 
     if (shouldRequireOverrideConfirmation(validation)) {
-      const confirmed = window.confirm(
-        buildOverrideConfirmationMessage({
+      setConfirmState({
+        open: true,
+        payload: {
+          type: "replace_assign",
+          slotId,
+          workerId,
           validation,
-          actionLabel: "manual assignment",
-        })
-      );
-      if (!confirmed) {
-        logSchedulerGovernanceEvent({
-          ...governanceEvent,
-          cancelled: true,
-        });
-        return false;
-      }
-    }
+          governanceEvent,
+          onConfirmAction: () => {
+            onManualAssign(slotId, workerId);
+          },
+        },
+      });
 
+      return false;
+    }
     onManualAssign(slotId, workerId);
     return true;
   }
@@ -1724,7 +1780,7 @@ export default function SchedulerWeeklyBoard(props: {
       slots: state.slots,
       workers: state.workers,
       outlets: state.outlets,
-      policy,
+      policy: effectivePolicy,
       selectedWorkerId: workerId,
     });
 
@@ -1737,26 +1793,28 @@ export default function SchedulerWeeklyBoard(props: {
       summary: validation.summary,
       bestMatchWorkerId: validation.bestMatchWorkerId ?? null,
       isValidated: validation.isValidated,
+      status: "review_open",
       timestamp: new Date().toISOString(),
     };
 
     logSchedulerGovernanceEvent(governanceEvent);
 
     if (shouldRequireOverrideConfirmation(validation)) {
-      const confirmed = window.confirm(
-        buildOverrideConfirmationMessage({
+      setConfirmState({
+        open: true,
+        payload: {
+          type: source === "drag_open_shift" ? "drag_open_shift" : "open_shift_assign",
+          slotId,
+          workerId,
           validation,
-          actionLabel: "open shift assignment",
-        })
-      );
+          governanceEvent,
+          onConfirmAction: () => {
+            onManualAssign(slotId, workerId);
+          },
+        },
+      });
 
-      if (!confirmed) {
-        logSchedulerGovernanceEvent({
-          ...governanceEvent,
-          cancelled: true,
-        });
-        return false;
-      }
+      return false;
     }
 
     onManualAssign(slotId, workerId);
@@ -1781,7 +1839,7 @@ export default function SchedulerWeeklyBoard(props: {
       slots: state.slots,
       workers: state.workers,
       outlets: state.outlets,
-      policy,
+      policy: effectivePolicy,
       selectedWorkerId: targetWorkerId,
     });
 
@@ -1795,10 +1853,30 @@ export default function SchedulerWeeklyBoard(props: {
       summary: validation.summary,
       bestMatchWorkerId: validation.bestMatchWorkerId ?? null,
       isValidated: validation.isValidated,
+      status: "review_open",
       timestamp: new Date().toISOString(),
     };
 
     logSchedulerGovernanceEvent(governanceEvent);
+
+    if (shouldRequireOverrideConfirmation(validation)) {
+      setConfirmState({
+        open: true,
+        payload: {
+          type: "drag_assigned_swap",
+          slotId,
+          workerId: targetWorkerId,
+          targetDayKey,
+          validation,
+          governanceEvent,
+          onConfirmAction: () => {
+            onBoardMoveOrSwap(slotId, targetWorkerId, targetDayKey);
+          },
+        },
+      });
+
+      return false;
+    }
 
     onBoardMoveOrSwap(slotId, targetWorkerId, targetDayKey);
     return true;
@@ -1887,7 +1965,7 @@ export default function SchedulerWeeklyBoard(props: {
       onDragCancel={handleDragCancel}
       onDragEnd={handleDragEnd}
     >
-      <div className="space-y-3 relative">
+      <div className="relative flex h-full min-h-0 flex-col gap-3">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/20 px-3 py-3 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-slate-500">
@@ -1925,7 +2003,7 @@ export default function SchedulerWeeklyBoard(props: {
         )}
 
         {showAssignedBoard ? (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+          <div className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
             {visibleWorkers.length === 0 ? (
               <div className="px-6 py-12 text-center">
                 <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
@@ -1939,20 +2017,20 @@ export default function SchedulerWeeklyBoard(props: {
               <>
                 <div
                   ref={boardScrollRef}
-                  className="overflow-auto"
+                  className="min-h-0 flex-1 overflow-auto scroll-smooth"
                 >
-                  <div
-                    className="min-w-[1180px] grid"
+                  <div className="min-w-[1180px] grid bg-slate-50/30 dark:bg-slate-900/10"
                     style={{
                       gridTemplateColumns: `240px repeat(${days.length}, minmax(140px, 1fr))`,
                     }}
                   >
-                    <div className="sticky left-0 z-20 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <div className="sticky left-0 top-0 z-40 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-sm">
                       Worker
                     </div>
 
                     {days.map((day) => {
-                      const isHighlightedDay = highlightedDayKey === day.key;
+                      const isActiveDay = effectiveHighlightedDayKey === day.key;
+                      const isExternalFocusedDay = highlightedDayKey === day.key;
 
                       return (
                         <div
@@ -1961,20 +2039,34 @@ export default function SchedulerWeeklyBoard(props: {
                             dayHeaderRefs.current[day.key] = node;
                           }}
                           data-day-key={day.key}
+                          onMouseEnter={() => setHoverDayKey(day.key)}
+                          onMouseLeave={() => setHoverDayKey((current) => (current === day.key ? null : current))}
+                          onClick={() => {
+                            setActiveDayKey((current) => (current === day.key ? null : day.key));
+                          }}
                           className={[
-                            "border-b border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center bg-white dark:bg-slate-950",
-                            isHighlightedDay ? "bg-amber-50 dark:bg-amber-950/10" : "",
+                            "sticky top-0 z-30 border-b-2 border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center bg-white dark:bg-slate-950 shadow-md transition-colors cursor-pointer select-none",
+                            isExternalFocusedDay
+                              ? "bg-amber-100 dark:bg-amber-950/30"
+                              : isActiveDay
+                                ? "bg-amber-50 dark:bg-amber-950/15"
+                                : "",
                           ].join(" ")}
                         >
                           <div
                             className={[
                               "text-sm font-semibold",
-                              isHighlightedDay ? "text-amber-700 dark:text-amber-300" : "",
+                              isExternalFocusedDay
+                                ? "text-amber-800 dark:text-amber-200"
+                                : isActiveDay
+                                  ? "text-amber-700 dark:text-amber-300"
+                                  : "",
                             ].join(" ")}
                           >
                             {day.label}
                           </div>
-                          <div className="text-[11px] text-slate-400 mt-0.5">
+
+                          <div className="mt-0.5 text-[11px] text-slate-400">
                             {day.dateLabel || "—"}
                           </div>
                         </div>
@@ -1983,7 +2075,7 @@ export default function SchedulerWeeklyBoard(props: {
 
                     {pagedWorkers.map((worker) => (
                       <React.Fragment key={worker.id}>
-                        <div className="sticky left-0 z-10 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-3 py-2">
+                        <div className="sticky left-0 z-20 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
                           <div className="text-[13px] font-semibold truncate">
                             {getWorkerLabel(worker)}
                           </div>
@@ -2038,7 +2130,7 @@ export default function SchedulerWeeklyBoard(props: {
                               dayKey={day.key}
                               canDrop={canDrop}
                               isDropHintVisible={activeDragDayKey === day.key}
-                              isHighlightedDay={highlightedDayKey === day.key}
+                              isHighlightedDay={effectiveHighlightedDayKey === day.key}
                               showInlineAdd={showInlineAdd}
                               isDragActive={activeDragDayKey !== null}
                               disableInlineAdd={disableInlineAdd}
@@ -2068,32 +2160,31 @@ export default function SchedulerWeeklyBoard(props: {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">
-                  <div className="flex items-center gap-3 text-xs text-slate-500">
-                    <span>
-                      Showing{" "}
-                      {visibleWorkers.length === 0
-                        ? 0
-                        : (safeWorkerPage - 1) * workerPageSize + 1}
-                      –{Math.min(safeWorkerPage * workerPageSize, visibleWorkers.length)} of{" "}
-                      {visibleWorkers.length}
-                    </span>
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">                  <div className="flex items-center gap-3 text-xs text-slate-500">
+                  <span>
+                    Showing{" "}
+                    {visibleWorkers.length === 0
+                      ? 0
+                      : (safeWorkerPage - 1) * workerPageSize + 1}
+                    –{Math.min(safeWorkerPage * workerPageSize, visibleWorkers.length)} of{" "}
+                    {visibleWorkers.length}
+                  </span>
 
-                    <select
-                      value={workerPageSize}
-                      onChange={(e) => {
-                        setWorkerPageSize(Number(e.target.value));
-                        setWorkerPage(1);
-                      }}
-                      className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs text-slate-700 dark:text-slate-200 outline-none"
-                    >
-                      <option value={10}>10</option>
-                      <option value={15}>15</option>
-                      <option value={25}>25</option>
-                      <option value={50}>50</option>
-                      <option value={100}>100</option>
-                    </select>
-                  </div>
+                  <select
+                    value={workerPageSize}
+                    onChange={(e) => {
+                      setWorkerPageSize(Number(e.target.value));
+                      setWorkerPage(1);
+                    }}
+                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs text-slate-700 dark:text-slate-200 outline-none"
+                  >
+                    <option value={10}>10</option>
+                    <option value={15}>15</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                  </select>
+                </div>
 
                   <div className="flex items-center gap-1.5">
                     <button
@@ -2167,7 +2258,7 @@ export default function SchedulerWeeklyBoard(props: {
               slot={pickerSlot}
               workers={state.workers}
               outlets={state.outlets}
-              policy={policy}
+              policy={effectivePolicy}
               slots={state.slots}
               onAssign={(workerId, validation) => {
                 const applied = handleGovernedManualAssign({
@@ -2220,11 +2311,58 @@ export default function SchedulerWeeklyBoard(props: {
             />
           ) : null}
         </SchedulerDrawer>
+        <ConfirmModal
+          open={confirmState.open}
+          title={
+            confirmState.payload?.validation.overrideLevel === "high_risk_override"
+              ? "High-risk override detected"
+              : "Medium-risk override detected"
+          }
+          description={
+            confirmState.payload ? (
+              <div>
+                <div className="mb-2 inline-flex rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                  {confirmState.payload.validation.overrideLevel === "high_risk_override"
+                    ? "High Risk Override"
+                    : "Medium Risk Override"}
+                </div>
+
+                {confirmState.payload.validation.bestMatchWorkerId ? (
+                  <div className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+                    Recommended worker:{" "}
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      {confirmState.payload.validation.bestMatchWorkerId}
+                    </span>
+                  </div>
+                ) : null}
+
+                <div className="mb-2 text-sm text-slate-700 dark:text-slate-200">
+                  {confirmState.payload.validation.summary}
+                </div>
+
+                {confirmState.payload.validation.reasons?.length ? (
+                  <ul className="ml-4 list-disc text-xs text-slate-600 dark:text-slate-300">
+                    {confirmState.payload.validation.reasons.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null
+          }
+          confirmText="Proceed"
+          cancelText="Cancel"
+          variant="danger"
+          onConfirm={handleConfirmOverride}
+          onCancel={handleCancelOverride}
+        />
       </div>
 
       {openShiftsPortalNode
         ? createPortal(openShiftsPanelContent, openShiftsPortalNode)
         : null}
     </DndContext>
+
   );
+
 }

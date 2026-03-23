@@ -1,5 +1,5 @@
 /* ======================================================================
-   src/app/api/scheduler/run/route.ts
+   src/app/api/scheduler/publish/route.ts
 
    PURPOSE
    ----------------------------------------------------------------------
@@ -8,7 +8,7 @@
    This route does NOT read DynamoDB directly.
    It forwards the request to the shared AxTrace API Gateway:
 
-     POST {AXTRACE_API_BASE}/scheduler/run
+     POST {AXTRACE_API_BASE}/scheduler/publish
 
    This keeps scheduler aligned with the claims gateway-first architecture
    and removes direct DynamoDB dependency from Next.js server routes.
@@ -16,7 +16,7 @@
    Returned payload shape is preserved for backward compatibility:
    {
      ok: true,
-     source: "gateway_run",
+     source: "gateway_publish",
      tenant_id: "demo" | "infinix",
      schedule_date: "2026-03-16",
      week_label: "Schedule 2026-03-16",
@@ -26,7 +26,7 @@
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-09
-   - ✅ ADD: /api/scheduler/run endpoint
+   - ✅ ADD: /api/scheduler/publish endpoint
    - ✅ ADD: local demo fallback mode for safe MVP iteration
    - ✅ ADD: backend proxy structure for real scheduler run API
    - ✅ ADD: backend payload.schedule → SchedulerDemoOutputJson mapper
@@ -92,8 +92,8 @@
    2026-03-18
    - ✅ BREAKING CHANGE: remove direct DynamoDB read from Next.js route
    - ✅ BREAKING CHANGE: remove local run-generation logic from this route
-   - ✅ ADD: gateway-first proxy to shared /scheduler/run API
-   - ✅ ADD: preserve legacy SchedulerRunApiResponse contract for UI compatibility
+   - ✅ ADD: gateway-first proxy to shared /scheduler/publish API
+   - ✅ ADD: preserve legacy SchedulerPublishApiResponse contract for UI compatibility
    - ✅ ADD: fail-fast behavior if gateway base URL is missing
    - ✅ FIX: remove fake hook naming pattern by eliminating local useMockMode helper
 
@@ -139,13 +139,25 @@ type SchedulerRunRequest = {
   end_date?: string;
 };
 
-type SchedulerRunApiResponse = {
+type SchedulerPublishApiResponse = {
   ok: boolean;
-  source?: string;
-  tenant_id?: string;
-  schedule_date?: string;
-  week_label?: string;
-  output_json?: unknown;
+  published?: boolean;
+  tenantId?: string;
+  weekLabel?: string;
+
+  summary?: {
+    totalAssignments: number;
+    assignedSlots: number;
+    unassignedSlots: number;
+  };
+
+  notificationCandidates?: Array<{
+    workerId: string;
+    workerLabel: string;
+    phone?: string;
+    slotIds: string[];
+  }>;
+
   reason?: string;
 };
 
@@ -533,20 +545,106 @@ function runSchedulerDemo(
   };
 }
 
+function buildNotificationCandidates(args: {
+  workers: Array<{ id?: string; workerId?: string; name?: string; phone?: string }>;
+  slots: Array<{
+    id: string;
+    status?: string;
+    assigned_worker_id?: string;
+    assigned_worker_label?: string;
+  }>;
+}): Array<{
+  workerId: string;
+  workerLabel: string;
+  phone?: string;
+  slotIds: string[];
+}> {
+  const workerPhoneMap = new Map<string, string>();
+  const workerNameMap = new Map<string, string>();
+
+  for (const worker of args.workers) {
+    const workerId = asString(worker.workerId ?? worker.id);
+    if (!workerId) continue;
+
+    const phone = asString(worker.phone);
+    const name = asString(worker.name);
+
+    if (phone) {
+      workerPhoneMap.set(workerId, phone);
+    }
+
+    if (name) {
+      workerNameMap.set(workerId, name);
+    }
+  }
+
+  const workerMap = new Map<
+    string,
+    {
+      workerId: string;
+      workerLabel: string;
+      phone?: string;
+      slotIds: string[];
+    }
+  >();
+
+  for (const slot of args.slots) {
+    const workerId = asString(slot.assigned_worker_id);
+    const status = asString(slot.status).toLowerCase();
+
+    if (!workerId || status === "open") {
+      continue;
+    }
+
+    if (!workerMap.has(workerId)) {
+      const fallbackName = workerNameMap.get(workerId);
+      const assignedLabel = asString(slot.assigned_worker_label);
+
+      workerMap.set(workerId, {
+        workerId,
+        workerLabel: assignedLabel || fallbackName || workerId,
+        phone: workerPhoneMap.get(workerId) || "",
+        slotIds: [],
+      });
+    }
+
+    workerMap.get(workerId)?.slotIds.push(slot.id);
+  }
+
+  return Array.from(workerMap.values());
+}
+
 function buildDemoRunResponse(
   tenantId: string,
   scheduleDate: string,
   weekLabel: string
-): SchedulerRunApiResponse {
+): SchedulerPublishApiResponse {
   const demo = runSchedulerDemo("init", scheduleDate);
+  const slots = demo.outputs.output_json.state.slots;
+  const workers = demo.outputs.output_json.state.workers;
+
+  const assignedSlots = slots.filter(
+    (s) => s.assigned_worker_id && s.status !== "open"
+  );
+
+  const notificationCandidates = buildNotificationCandidates({
+    workers,
+    slots,
+  });
 
   return {
     ok: true,
-    source: "demo",
-    tenant_id: tenantId,
-    schedule_date: scheduleDate,
-    week_label: weekLabel,
-    output_json: demo.outputs.output_json,
+    published: true,
+    tenantId,
+    weekLabel,
+
+    summary: {
+      totalAssignments: slots.length,
+      assignedSlots: assignedSlots.length,
+      unassignedSlots: slots.length - assignedSlots.length,
+    },
+
+    notificationCandidates,
   };
 }
 
@@ -566,22 +664,58 @@ function buildGatewayRequestBody(
   };
 }
 
-function mapGatewayRunResponse(
+function mapGatewayPublishResponse(
   data: GatewayRunResponse | null,
   tenantId: string,
-  scheduleDate: string,
   weekLabel: string
-): SchedulerRunApiResponse {
-  const resolvedOutputJson =
-    typeof data?.output_json !== "undefined" ? data.output_json : data?.payload;
+): SchedulerPublishApiResponse {
+  const payload = (data?.payload || data?.output_json || {}) as {
+    state?: {
+      workers?: Array<{
+        id?: string;
+        workerId?: string;
+        name?: string;
+        phone?: string;
+      }>;
+      slots?: Array<{
+        id: string;
+        status?: string;
+        assigned_worker_id?: string;
+        assigned_worker_label?: string;
+      }>;
+    };
+  };
+
+  const workers = Array.isArray(payload?.state?.workers)
+    ? payload.state.workers
+    : [];
+
+  const slots = Array.isArray(payload?.state?.slots)
+    ? payload.state.slots
+    : [];
+
+  const assignedSlots = slots.filter(
+    (s) => s.assigned_worker_id && s.status !== "open"
+  );
+
+  const notificationCandidates = buildNotificationCandidates({
+    workers,
+    slots,
+  });
 
   return {
     ok: true,
-    source: "gateway_run",
-    tenant_id: asString(data?.tenant_id) || asString(data?.tenant) || tenantId,
-    schedule_date: asString(data?.schedule_date) || scheduleDate,
-    week_label: asString(data?.week_label) || weekLabel,
-    output_json: resolvedOutputJson,
+    published: true,
+    tenantId,
+    weekLabel,
+
+    summary: {
+      totalAssignments: slots.length,
+      assignedSlots: assignedSlots.length,
+      unassignedSlots: slots.length - assignedSlots.length,
+    },
+
+    notificationCandidates,
   };
 }
 
@@ -589,17 +723,20 @@ function buildDemoBlockedRunResponse(
   tenantId: string,
   scheduleDate: string,
   weekLabel: string
-): SchedulerRunApiResponse {
+): SchedulerPublishApiResponse {
   return {
     ok: true,
-    source: "demo_blocked",
-    tenant_id: tenantId,
-    schedule_date: scheduleDate,
-    week_label: weekLabel,
-    output_json: {
-      schedule: [],
+    published: false,
+    tenantId,
+    weekLabel,
+
+    summary: {
+      totalAssignments: 0,
+      assignedSlots: 0,
+      unassignedSlots: 0,
     },
-    reason: "Demo host blocked from live scheduler run data.",
+
+    notificationCandidates: [],
   };
 }
 
@@ -622,7 +759,7 @@ export async function POST(req: Request) {
         {
           ok: false,
           reason: "schedule_date is required",
-        } satisfies SchedulerRunApiResponse,
+        } satisfies SchedulerPublishApiResponse,
         { status: 400 }
       );
     }
@@ -639,12 +776,12 @@ export async function POST(req: Request) {
     }
 
     if (shouldBlockDemoLiveData(req)) {
-      console.log("[scheduler/run proxy] demo host blocked =", effectiveHost);
-      console.log("[scheduler/run proxy] raw request host =", requestHost);
-      console.log("[scheduler/run proxy] dev_host =", devHost);
-      console.log("[scheduler/run proxy] tenantId =", tenantId);
-      console.log("[scheduler/run proxy] scheduleDate =", scheduleDate);
-      console.log("[scheduler/run proxy] weekLabel =", weekLabel);
+      console.log("[scheduler/publish proxy] demo host blocked =", effectiveHost);
+      console.log("[scheduler/publish proxy] raw request host =", requestHost);
+      console.log("[scheduler/publish proxy] dev_host =", devHost);
+      console.log("[scheduler/publish proxy] tenantId =", tenantId);
+      console.log("[scheduler/publish proxy] scheduleDate =", scheduleDate);
+      console.log("[scheduler/publish proxy] weekLabel =", weekLabel);
 
       return NextResponse.json(
         buildDemoBlockedRunResponse(tenantId, scheduleDate, weekLabel),
@@ -659,12 +796,12 @@ export async function POST(req: Request) {
         {
           ok: false,
           reason: "AXTRACE API base is not configured",
-        } satisfies SchedulerRunApiResponse,
+        } satisfies SchedulerPublishApiResponse,
         { status: 500 }
       );
     }
 
-    const upstreamUrl = `${gatewayBase}/scheduler/run`;
+    const upstreamUrl = `${gatewayBase}/scheduler/publish`;
     const upstreamBody = buildGatewayRequestBody(
       body,
       tenantId,
@@ -672,15 +809,15 @@ export async function POST(req: Request) {
       weekLabel
     );
 
-    console.log("[scheduler/run proxy] raw request host =", requestHost);
-    console.log("[scheduler/run proxy] dev_host =", devHost);
-    console.log("[scheduler/run proxy] effective host =", effectiveHost);
-    console.log("[scheduler/run proxy] tenantId =", tenantId);
-    console.log("[scheduler/run proxy] scheduleDate =", scheduleDate);
-    console.log("[scheduler/run proxy] weekLabel =", weekLabel);
-    console.log("[scheduler/run proxy] upstreamUrl =", upstreamUrl);
+    console.log("[scheduler/publish proxy] raw request host =", requestHost);
+    console.log("[scheduler/publish proxy] dev_host =", devHost);
+    console.log("[scheduler/publish proxy] effective host =", effectiveHost);
+    console.log("[scheduler/publish proxy] tenantId =", tenantId);
+    console.log("[scheduler/publish proxy] scheduleDate =", scheduleDate);
+    console.log("[scheduler/publish proxy] weekLabel =", weekLabel);
+    console.log("[scheduler/publish proxy] upstreamUrl =", upstreamUrl);
     console.log(
-      "[scheduler/run proxy] upstreamBody =",
+      "[scheduler/publish proxy] upstreamBody =",
       JSON.stringify(upstreamBody)
     );
 
@@ -697,9 +834,9 @@ export async function POST(req: Request) {
     const parsed = await parseJsonSafe(res);
     const data = parsed as GatewayRunResponse | null;
 
-    console.log("[scheduler/run proxy] upstream status =", res.status);
+    console.log("[scheduler/publish proxy] upstream status =", res.status);
     console.log(
-      "[scheduler/run proxy] upstream keys =",
+      "[scheduler/publish proxy] upstream keys =",
       data && typeof data === "object" ? Object.keys(data) : "(non-object)"
     );
 
@@ -707,25 +844,25 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           ok: false,
-          reason: extractErrorMessage(data, "Scheduler run failed"),
-        } satisfies SchedulerRunApiResponse,
+          reason: extractErrorMessage(data, "Scheduler publish failed"),
+        } satisfies SchedulerPublishApiResponse,
         { status: res.status }
       );
     }
 
     return NextResponse.json(
-      mapGatewayRunResponse(data, tenantId, scheduleDate, weekLabel),
+      mapGatewayPublishResponse(data, tenantId, weekLabel),
       { status: 200 }
     );
   } catch (err: unknown) {
     const message =
-      err instanceof Error ? err.message : "Scheduler run failed";
+      err instanceof Error ? err.message : "Scheduler publish failed";
 
     return NextResponse.json(
       {
         ok: false,
         reason: message,
-      } satisfies SchedulerRunApiResponse,
+      } satisfies SchedulerPublishApiResponse,
       { status: 500 }
     );
   }

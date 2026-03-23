@@ -267,7 +267,11 @@ export function getWhyRecommended(args: {
         }
     }
 
-    if (worker.trained_outlets.includes(slot.outlet_id)) {
+    const trainedOutlets = Array.isArray(worker.trained_outlets)
+        ? worker.trained_outlets
+        : [];
+
+    if (trainedOutlets.includes(slot.outlet_id)) {
         reasons.push("Trained for outlet");
     }
 

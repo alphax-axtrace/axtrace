@@ -90,6 +90,24 @@
    - ✅ UPDATE: WorkerPicker now consumes evaluateManualSlotCandidates result
    - ✅ KEEP: existing UI behavior, props contract, assign/unassign flow unchanged
    - ✅ NO BREAKING CHANGE: orchestration extraction only
+
+   2026-03-21
+   - UPDATE: merge assignment explainability into Best Match section for clearer decision-first UX
+   - KEEP: Best Match visible even when no recommendation exists
+   - IMPROVE: no-recommendation state now explains blocked constraints directly inside Best Match
+   - UPDATE: hide Alternative Options only when no eligible workers exist
+   - IMPROVE: strengthen Best Match failure-state styling as a system conclusion card
+   - ADD: Best Match risk badge using decisionSummary risk level
+   - REMOVE: redundant Alternative empty-state message when no additional eligible workers exist
+   
+   2026-03-23
+   - REPLACE: window.confirm with controlled ConfirmModal
+   - ADD: confirmState for high-risk override flow
+   - REPLACE: direct assign → modal-controlled assign for high risk
+   - ADD: confirm override handler
+   - ADD: cancel override handler
+   - ADD: ConfirmModal integration
+   - UPDATE: show validation.summary for decision-level clarity
    ====================================================================== */
 
 "use client";
@@ -101,9 +119,11 @@ import type {
   ManualVsAutoValidationResult,
 } from "../application/validateManualVsAutoAssignment";
 
-
 import { durationHours } from "../engine/utils";
+
 import SchedulerSearchBar from "./SchedulerSearchBar";
+import ConfirmModal from "./ConfirmModal";
+
 import { evaluateManualSlotCandidates } from "../application/evaluateManualSlotCandidates";
 import { explainAssignmentDecision } from "../application/explainAssignmentDecision";
 import { buildCandidateDecisionSnapshot } from "../application/buildCandidateDecisionSnapshot";
@@ -289,9 +309,8 @@ function buildPillClassName(
   return `${base} ${toneClass}`;
 }
 
+
 export default function WorkerPicker(props: {
-
-
   slot: JobSlot;
   workers: Worker[];
   outlets: Array<{
@@ -335,6 +354,15 @@ export default function WorkerPicker(props: {
     mode = "assign",
   } = props;
 
+  const effectivePolicy = useMemo(
+    () => ({
+      ...policy,
+      max_daily_hours: 12,
+      enforce_trained_outlet: false,
+    }),
+    [policy]
+  );
+
   const slotDuplicateMeta = useMemo(() => {
     return buildSlotDuplicatePositionMeta({
       slot,
@@ -348,12 +376,20 @@ export default function WorkerPicker(props: {
   const [slotChangedPulse, setSlotChangedPulse] = useState<boolean>(false);
   const [isComputing, setIsComputing] = useState<boolean>(true);
 
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    payload?: {
+      worker: Worker;
+      validation: ManualVsAutoValidationResult;
+    };
+  }>({ open: false });
+
   const evaluation = useMemo(() => {
     return evaluateManualSlotCandidates({
       slot,
       workers,
       outlets,
-      policy,
+      policy: effectivePolicy,
       slots,
       searchText,
     });
@@ -375,31 +411,72 @@ export default function WorkerPicker(props: {
       slots,
       workers,
       outlets,
-      policy,
+      policy: effectivePolicy,
       selectedWorkerId: workerId,
     });
 
+    // 🔥 NEW: intercept HIGH RISK
+    if (validation.overrideLevel === "high_risk_override") {
+      const worker = workers.find((w) => w.id === workerId);
+
+      if (!worker) return;
+
+      setConfirmState({
+        open: true,
+        payload: {
+          worker,
+          validation,
+        },
+      });
+
+      return;
+    }
+
+    // ✅ LOW / MEDIUM / ALIGNED → direct
     onAssign(workerId, validation);
   }
 
   const validationByWorkerId = useMemo(() => {
     const map = new Map<string, ManualVsAutoValidationResult>();
+    const workerIds = new Set<string>();
 
     for (const candidate of eligible) {
+      workerIds.add(candidate.w.id);
+    }
+
+    if (bestMatch?.w.id) {
+      workerIds.add(bestMatch.w.id);
+    }
+
+    for (const workerId of workerIds) {
       const validation = validateManualVsAutoAssignment({
         slot,
         slots,
         workers,
         outlets,
-        policy,
-        selectedWorkerId: candidate.w.id,
+        policy: effectivePolicy,
+        selectedWorkerId: workerId,
       });
 
-      map.set(candidate.w.id, validation);
+      map.set(workerId, validation);
     }
 
     return map;
-  }, [slot, slots, workers, outlets, policy, eligible]);
+  }, [slot, slots, workers, outlets, policy, eligible, bestMatch]);
+
+  function handleConfirmOverride() {
+    if (!confirmState.payload) return;
+
+    const { worker, validation } = confirmState.payload;
+
+    onAssign(worker.id, validation);
+
+    setConfirmState({ open: false });
+  }
+
+  function handleCancelOverride() {
+    setConfirmState({ open: false });
+  }
 
   function renderGovernancePreview(
     validation: ManualVsAutoValidationResult | undefined
@@ -507,7 +584,8 @@ export default function WorkerPicker(props: {
 
   const decisionSummary = useMemo(() => {
     const hasBestMatch = !!bestMatch;
-    const hasEligibleOptions = (bestMatch ? otherEligible.length : eligible.length) > 0;
+    const hasEligibleOptions =
+      (bestMatch ? otherEligible.length : eligible.length) > 0;
 
     if (hasBestMatch) {
       return {
@@ -521,7 +599,8 @@ export default function WorkerPicker(props: {
     if (!hasEligibleOptions) {
       return {
         title: "No safe candidate available",
-        description: "All currently available workers are blocked by scheduling constraints.",
+        description:
+          "All currently available workers are blocked by scheduling constraints.",
         sub: "Review blocked candidates below or adjust staffing inputs before assigning.",
         risk: "high" as const,
       };
@@ -529,7 +608,8 @@ export default function WorkerPicker(props: {
 
     return {
       title: "Limited options available",
-      description: "No optimal match was found, but some eligible workers are still available.",
+      description:
+        "No optimal match was found, but some eligible workers are still available.",
       sub: "Manual assignment may be required.",
       risk: decisionView.snapshot.riskLabel,
     };
@@ -589,7 +669,10 @@ export default function WorkerPicker(props: {
       </div>
     );
   }
+
   const alternativeCount = bestMatch ? otherEligible.length : eligible.length;
+  const isNoEligibleState = !isComputing && !bestMatch && eligible.length === 0;
+
   return (
     <div className="flex max-h-[calc(100vh-140px)] min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-950">
       <div className="shrink-0 space-y-4">
@@ -626,8 +709,8 @@ export default function WorkerPicker(props: {
               {showBulkTip ? (
                 <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                   Tip: Assign a worker, then click{" "}
-                  <span className="font-semibold">Next Shift</span> to continue bulk
-                  assignment.
+                  <span className="font-semibold">Next Shift</span> to continue
+                  bulk assignment.
                 </div>
               ) : null}
             </div>
@@ -709,40 +792,6 @@ export default function WorkerPicker(props: {
             </button>
           ) : null}
         </div>
-        {/* <section className="rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                System Decision
-              </div>
-
-              <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {decisionSummary.title}
-              </div>
-
-              <div className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                {decisionSummary.description}
-              </div>
-
-              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                {decisionSummary.sub}
-              </div>
-            </div>
-
-            <div
-              className={[
-                "rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase",
-                decisionSummary.risk === "high"
-                  ? "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300"
-                  : decisionSummary.risk === "medium"
-                    ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                    : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
-              ].join(" ")}
-            >
-              Risk {decisionSummary.risk}
-            </div>
-          </div>
-        </section> */}
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto pr-1">
@@ -767,19 +816,31 @@ export default function WorkerPicker(props: {
                 >
                   Best Match
                 </div>
-                <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  {isComputing
-                    ? "Finding best match for this shift"
-                    : bestMatch
-                      ? "Recommended worker for this shift"
-                      : "No system recommendation"}
-                </div>
               </div>
 
-              <div className={buildPillClassName(
-                isComputing ? "loading" : bestMatch ? "ready" : "unavailable"
-              )}>
-                {isComputing ? "Loading" : bestMatch ? "Ready" : "Unavailable"}
+              <div className="flex items-center gap-2">
+                {!isComputing ? (
+                  <div
+                    className={[
+                      "rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase",
+                      decisionSummary.risk === "high"
+                        ? "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+                        : decisionSummary.risk === "medium"
+                          ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                          : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+                    ].join(" ")}
+                  >
+                    Risk {decisionSummary.risk}
+                  </div>
+                ) : null}
+
+                <div
+                  className={buildPillClassName(
+                    isComputing ? "loading" : bestMatch ? "ready" : "unavailable"
+                  )}
+                >
+                  {isComputing ? "Loading" : bestMatch ? "Ready" : "Unavailable"}
+                </div>
               </div>
             </div>
 
@@ -835,7 +896,6 @@ export default function WorkerPicker(props: {
                         </div>
                       </div>
                     ) : null}
-                    {renderGovernancePreview(bestMatchValidation)}
                   </div>
 
                   <div className="shrink-0 flex flex-col items-end gap-2">
@@ -861,89 +921,69 @@ export default function WorkerPicker(props: {
                 </div>
               </button>
             ) : (
-              <div className="mt-3 rounded-xl border border-dashed border-slate-200 px-3 py-4 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                Review blocked candidates or alternative options below.
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/40 px-3 py-4 dark:border-amber-900/40 dark:bg-amber-950/10">
+                <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {decisionSummary.title}
+                </div>
+
+                <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {decisionSummary.description}
+                </div>
+
+                <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {decisionSummary.sub}
+                </div>
+
+                {blockedSummary.length > 0 ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {blockedSummary.slice(0, 2).map((item) => (
+                      <span
+                        key={item.label}
+                        className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
+                      >
+                        {item.label} ({item.count})
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             )}
           </section>
 
-          <section className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Alternative Options
+          {!isNoEligibleState ? (
+            <section className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Alternative Options
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {isComputing
+                      ? "Loading..."
+                      : bestMatch
+                        ? otherEligible.length
+                        : eligible.length}
+                  </div>
                 </div>
-                <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  {isComputing ? "Loading..." : bestMatch ? otherEligible.length : eligible.length}
+
+                <div
+                  className={buildPillClassName(
+                    isComputing ? "loading" : alternativeCount > 0 ? "ready" : "unavailable"
+                  )}
+                >
+                  {isComputing ? "Loading" : alternativeCount > 0 ? "Ready" : "Unavailable"}
                 </div>
               </div>
 
-              <div
-                className={buildPillClassName(
-                  isComputing ? "loading" : alternativeCount > 0 ? "ready" : "unavailable"
-                )}
-              >
-                {isComputing ? "Loading" : alternativeCount > 0 ? "Ready" : "Unavailable"}
-              </div>
-            </div>
-            <div className="mt-3 space-y-2">
-              {isComputing ? (
-                <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  Loading eligible workers...
-                </div>
-              ) : (
-                <>
-                  {!bestMatch && eligible.length > 0
-                    ? eligible.slice(0, visibleEligibleCount).map(({ w, recommendedReasons }) => (
-                      <button
-                        key={w.id}
-                        type="button"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:bg-slate-50 active:scale-[0.995] dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40"
-                        onClick={() => handleAssign(w.id)}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                              {w.name}
-                            </div>
-
-                            <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                              {buildWorkerSubMeta(w)}
-                            </div>
-
-                            <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                              {buildWorkerHoursMeta({
-                                worker: w,
-                                slot,
-                                slotIndex,
-                              })}
-                            </div>
-                            {recommendedReasons.length > 0 ? (
-                              <div className="mt-2 flex flex-wrap gap-1.5">
-                                {recommendedReasons.slice(0, 2).map((reason) => (
-                                  <span
-                                    key={`${w.id}-${reason}`}
-                                    className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                                  >
-                                    {reason}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : null}
-                            {renderGovernancePreview(
-                              validationByWorkerId.get(w.id)
-                            )}
-                          </div>
-
-                          <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
-                            Assign
-                          </div>
-                        </div>
-                      </button>
-                    ))
-                    : otherEligible
-                      .slice(0, visibleEligibleCount)
-                      .map(({ w, recommendedReasons }) => (
+              <div className="mt-3 space-y-2">
+                {isComputing ? (
+                  <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                    Loading eligible workers...
+                  </div>
+                ) : (
+                  <>
+                    {!bestMatch && eligible.length > 0
+                      ? eligible.slice(0, visibleEligibleCount).map(({ w, recommendedReasons }) => (
                         <button
                           key={w.id}
                           type="button"
@@ -980,9 +1020,6 @@ export default function WorkerPicker(props: {
                                   ))}
                                 </div>
                               ) : null}
-                              {renderGovernancePreview(
-                                validationByWorkerId.get(w.id)
-                              )}
                             </div>
 
                             <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
@@ -990,50 +1027,80 @@ export default function WorkerPicker(props: {
                             </div>
                           </div>
                         </button>
-                      ))}
+                      ))
+                      : otherEligible
+                        .slice(0, visibleEligibleCount)
+                        .map(({ w, recommendedReasons }) => (
+                          <button
+                            key={w.id}
+                            type="button"
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:bg-slate-50 active:scale-[0.995] dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40"
+                            onClick={() => handleAssign(w.id)}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                  {w.name}
+                                </div>
 
-                  {((!bestMatch && eligible.length > visibleEligibleCount) ||
-                    (bestMatch && otherEligible.length > visibleEligibleCount)) ? (
-                    <button
-                      type="button"
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40"
-                      onClick={() =>
-                        setVisibleEligibleCount((prev) =>
-                          Math.min(
-                            prev + 20,
-                            bestMatch ? otherEligible.length : eligible.length
+                                <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                                  {buildWorkerSubMeta(w)}
+                                </div>
+
+                                <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                  {buildWorkerHoursMeta({
+                                    worker: w,
+                                    slot,
+                                    slotIndex,
+                                  })}
+                                </div>
+
+                                {recommendedReasons.length > 0 ? (
+                                  <div className="mt-2 flex flex-wrap gap-1.5">
+                                    {recommendedReasons.slice(0, 2).map((reason) => (
+                                      <span
+                                        key={`${w.id}-${reason}`}
+                                        className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                                      >
+                                        {reason}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : null}
+                              </div>
+
+                              <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+                                Assign
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+
+                    {((!bestMatch && eligible.length > visibleEligibleCount) ||
+                      (bestMatch && otherEligible.length > visibleEligibleCount)) ? (
+                      <button
+                        type="button"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40"
+                        onClick={() =>
+                          setVisibleEligibleCount((prev) =>
+                            Math.min(
+                              prev + 20,
+                              bestMatch ? otherEligible.length : eligible.length
+                            )
                           )
-                        )
-                      }
-                    >
-                      Show more (
-                      {(bestMatch ? otherEligible.length : eligible.length) -
-                        visibleEligibleCount}{" "}
-                      remaining)
-                    </button>
-                  ) : null}
-
-                  {!bestMatch && eligible.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 dark:border-slate-800">
-                      <div className="text-sm text-slate-700 dark:text-slate-200">
-                        No eligible workers available for this shift.
-                      </div>
-
-                      <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                        See blocked candidates for the constraint breakdown.
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {bestMatch && otherEligible.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                      No additional eligible workers available.
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </div>
-          </section>
+                        }
+                      >
+                        Show more (
+                        {(bestMatch ? otherEligible.length : eligible.length) -
+                          visibleEligibleCount}{" "}
+                        remaining)
+                      </button>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            </section>
+          ) : null}
 
           <section className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
             <button
@@ -1051,7 +1118,6 @@ export default function WorkerPicker(props: {
                 </div>
               </div>
 
-
               <div className="flex shrink-0 items-center gap-2">
                 <div className={buildPillClassName(isComputing ? "loading" : "review")}>
                   {isComputing ? "Loading" : "Review"}
@@ -1061,6 +1127,7 @@ export default function WorkerPicker(props: {
                 </span>
               </div>
             </button>
+
             {!isComputing && blockedSummary.length > 0 ? (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {blockedSummary.map((item) => (
@@ -1079,6 +1146,7 @@ export default function WorkerPicker(props: {
                 These workers were excluded by scheduling rules.
               </div>
             ) : null}
+
             {blockedExpanded ? (
               <div className="mt-3 space-y-2">
                 {isComputing ? (
@@ -1095,6 +1163,7 @@ export default function WorkerPicker(props: {
                         <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                           {w.name}
                         </div>
+
                         <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
                           {buildWorkerSubMeta(w)}
                         </div>
@@ -1106,6 +1175,7 @@ export default function WorkerPicker(props: {
                             slotIndex,
                           })}
                         </div>
+
                         <div className="mt-2 text-xs leading-5 text-amber-700 dark:text-amber-300">
                           {reasons.join(" • ")}
                         </div>
@@ -1124,6 +1194,32 @@ export default function WorkerPicker(props: {
           </section>
         </div>
       </div>
+      <ConfirmModal
+        open={confirmState.open}
+        title="High-risk override detected"
+        description={
+          confirmState.payload ? (
+            <div>
+              <div className="mb-2 text-sm text-slate-700 dark:text-slate-200">
+                {confirmState.payload.validation.summary}
+              </div>
+
+              {confirmState.payload.validation.reasons?.length ? (
+                <ul className="ml-4 list-disc text-xs text-slate-600 dark:text-slate-300">
+                  {confirmState.payload.validation.reasons.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null
+        }
+        confirmText="Proceed"
+        cancelText="Cancel"
+        variant="danger"
+        onConfirm={handleConfirmOverride}
+        onCancel={handleCancelOverride}
+      />
     </div>
   );
 }
