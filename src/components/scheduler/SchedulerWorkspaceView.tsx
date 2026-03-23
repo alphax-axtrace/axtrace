@@ -1059,8 +1059,8 @@ function SchedulerWorkspaceViewContent(props: {
   const [highlightedDayKey, setHighlightedDayKey] = useState<string | null>(
     null
   );
-  const [leftCollapsed, setLeftCollapsed] = useState<boolean>(false);
-  const [rightCollapsed, setRightCollapsed] = useState<boolean>(false);
+  const [leftCollapsed, setLeftCollapsed] = useState<boolean>(true);
+  const [rightCollapsed, setRightCollapsed] = useState<boolean>(true);
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [publishLoading, setPublishLoading] = useState<boolean>(false);
   const [publishMessage, setPublishMessage] = useState<string>("");
@@ -2001,28 +2001,30 @@ function SchedulerWorkspaceViewContent(props: {
           ) : null}
         </div>
       </div>
-      <div className="px-4 pt-3">
+      <div className="px-3 py-2">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className={riskCardClass(coverageTone)}>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
               Coverage
             </div>
-            <div className={`mt-2 text-2xl font-semibold ${riskValueClass(coverageTone)}`}>
+
+            <div className={`mt-1 text-lg font-semibold ${riskValueClass(coverageTone)}`}>
               {coveragePct}%
             </div>
-            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+
+            <div className="mt-0.5 text-[11px] text-slate-500">
               {assignedCount} assigned / {totalSlots} open
             </div>
           </div>
 
           <div className={riskCardClass(openShiftTone)}>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
               Open Shifts
             </div>
-            <div className={`mt-2 text-2xl font-semibold ${riskValueClass(openShiftTone)}`}>
+            <div className={`mt-1 text-lg font-semibold ${riskValueClass(coverageTone)}`}>
               {unassigned}
             </div>
-            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-0.5 text-[11px] text-slate-500">
               {unassigned === 0 ? "All covered" : "Need attention"}
             </div>
           </div>
@@ -2042,13 +2044,13 @@ function SchedulerWorkspaceViewContent(props: {
                 : "No critical issues"
             }
           >
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
               Critical Issues
             </div>
-            <div className={`mt-2 text-2xl font-semibold ${riskValueClass(criticalTone)}`}>
+            <div className={`mt-1 text-lg font-semibold ${riskValueClass(coverageTone)}`}>
               {criticalShiftCount}
             </div>
-            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-0.5 text-[11px] text-slate-500">
               {criticalShiftCount === 0
                 ? "No urgent issues"
                 : <div>🤖 {actionStrip.message}</div>}
@@ -2056,13 +2058,13 @@ function SchedulerWorkspaceViewContent(props: {
           </button>
 
           <div className={riskCardClass(confidenceTone)}>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
               AI Confidence
             </div>
-            <div className={`mt-2 text-2xl font-semibold ${riskValueClass(confidenceTone)}`}>
+            <div className={`mt-1 text-lg font-semibold ${riskValueClass(coverageTone)}`}>
               {typeof confidence === "number" ? `${confidence}%` : "—"}
             </div>
-            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-0.5 text-[11px] text-slate-500">
               Model estimate
             </div>
           </div>
@@ -2177,7 +2179,14 @@ function SchedulerWorkspaceViewContent(props: {
                 onLoadDemo={() => { }}
                 onGenerateSlots={() => { }}
                 onAutoAssign={onAutoAssign}
-                onRerun={onAutoAssign}
+                onRerun={() => {
+                  setLastAutoSummary("");
+                  setWorkflowStep("generate");
+                  setWorkflowDirty(false);
+                  setShowConfirmStage(false);
+                  setShowNotifyConfirmModal(false);
+                  onRerun?.();
+                }}
                 tenantId={tenantId}
                 tenantLocked={tenantLocked}
                 startDate={scheduleStartDate}
@@ -2196,7 +2205,6 @@ function SchedulerWorkspaceViewContent(props: {
                 setSelectedStatus={setSelectedStatus}
               />
             )}
-
           </div>
         </div>
 
@@ -2208,11 +2216,17 @@ function SchedulerWorkspaceViewContent(props: {
               aria-label="Schedule Config Panel"
             >
               {leftCollapsed ? (
-                <div className="h-full flex items-center justify-center">
+                <button
+                  type="button"
+                  className="flex h-full w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
+                  onClick={() => setLeftCollapsed(false)}
+                  title="Open schedule config"
+                  aria-label="Open schedule config"
+                >
                   <div className="text-[10px] tracking-widest text-slate-500 rotate-90 select-none">
                     CONFIG
                   </div>
-                </div>
+                </button>
               ) : (
                 <div className="h-full min-h-0 overflow-auto p-3">
                   <SchedulerConfigPanel
@@ -2223,7 +2237,14 @@ function SchedulerWorkspaceViewContent(props: {
                     onLoadDemo={() => { }}
                     onGenerateSlots={() => { }}
                     onAutoAssign={onAutoAssign}
-                    onRerun={onAutoAssign}
+                    onRerun={() => {
+                      setLastAutoSummary("");
+                      setWorkflowStep("generate");
+                      setWorkflowDirty(false);
+                      setShowConfirmStage(false);
+                      setShowNotifyConfirmModal(false);
+                      onRerun?.();
+                    }}
                     tenantId={tenantId}
                     tenantLocked={tenantLocked}
                     startDate={scheduleStartDate}
@@ -2246,27 +2267,29 @@ function SchedulerWorkspaceViewContent(props: {
             </section>
           ) : null}
 
-          <section className="flex-1 min-w-0 min-h-0 overflow-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40">
-            <div className="p-3">
-              <div className="flex items-center justify-between gap-3 mb-2">
+          <section className="flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40">
+            <div className="flex min-h-0 flex-1 flex-col p-3">
+              <div className="mb-2 flex items-center justify-between gap-3">
                 <div className="text-sm font-semibold">Weekly Schedule</div>
               </div>
-              <SchedulerWeeklyBoard
-                state={state}
-                policy={policy}
-                onManualAssign={onManualAssign}
-                onBoardMoveOrSwap={onBoardMoveOrSwap}
-                openShiftsPortalTargetId={openShiftsPanelTargetId}
-                boardWorkerSearch={boardWorkerSearch}
-                setBoardWorkerSearch={setBoardWorkerSearch}
-                selectedWorkerType={selectedWorkerType}
-                selectedZone={selectedZone}
-                selectedOutlet={selectedOutlet}
-                selectedStatus={selectedStatus}
-                highlightedDayKey={highlightedDayKey}
-                focusedSlotId={focusedSlotId}
-                onOpenShiftFocus={handleOpenShiftFocus}
-              />
+              <div className="min-h-0 flex-1">
+                <SchedulerWeeklyBoard
+                  state={state}
+                  policy={policy}
+                  onManualAssign={onManualAssign}
+                  onBoardMoveOrSwap={onBoardMoveOrSwap}
+                  openShiftsPortalTargetId={openShiftsPanelTargetId}
+                  boardWorkerSearch={boardWorkerSearch}
+                  setBoardWorkerSearch={setBoardWorkerSearch}
+                  selectedWorkerType={selectedWorkerType}
+                  selectedZone={selectedZone}
+                  selectedOutlet={selectedOutlet}
+                  selectedStatus={selectedStatus}
+                  highlightedDayKey={highlightedDayKey}
+                  focusedSlotId={focusedSlotId}
+                  onOpenShiftFocus={handleOpenShiftFocus}
+                />
+              </div>
             </div>
           </section>
 
@@ -2288,11 +2311,17 @@ function SchedulerWorkspaceViewContent(props: {
               ].join(" ")}
               aria-hidden={!rightCollapsed || focusMode}
             >
-              <div className="h-full flex items-center justify-center">
+              <button
+                type="button"
+                className="flex h-full w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
+                onClick={() => setRightCollapsed(false)}
+                title="Open shifts panel"
+                aria-label="Open shifts panel"
+              >
                 <div className="text-[10px] tracking-widest text-slate-500 -rotate-90 select-none whitespace-nowrap">
                   OPEN SHIFTS
                 </div>
-              </div>
+              </button>
             </div>
 
             <div

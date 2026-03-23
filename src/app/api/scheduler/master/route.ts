@@ -24,51 +24,17 @@
      }
    }
 
-   CHANGELOG
+   DESIGN NOTES
    ----------------------------------------------------------------------
-   2026-03-18
-   - ✅ FIX: align upstream route to gateway-first /master endpoint
-   - ✅ FIX: support tenant_id first, with tenant fallback
-   - ✅ FIX: add compatibility fallback to /scheduler/master if needed
-   - ✅ KEEP: legacy UI payload mapping for SchedulerAdminPage
-   - ✅ KEEP: fail-fast debug logs for upstream status / payload shape
-
-   2026-03-19
-   - ✅ FIX: resolve merge conflict between gateway MVP and worker master extension
-   - ✅ CLEANUP: remove leftover direct-DynamoDB migration code and dead helpers
-   - ✅ KEEP: route remains proxy-only with no AWS SDK usage
-   - ✅ ADD: preserve extended worker fields in legacy payload
-   - ✅ FIX: support workerLocations + workerPositions mapping from scheduler gateway
-   - ✅ FIX: support week_label (Schedule YYYY-MM-DD)
-   - ✅ ADD: derive week_label from schedule_date if not provided
-   - ✅ FIX: remove map/filter type predicate issue by using explicit typed array builders
-   - ✅ ADD: block live scheduler master data on demo hosts
-   - ✅ ADD: demo-safe empty payload response for localhost demo host simulation and demo domains
-   - ✅ FIX: localhost dev_host simulation now respects effective host resolution
-   - ✅ FIX: allow staging-<tenant>.axtrace.ai simulation without false demo blocking
-   - ✅ FIX: dev_host is now resolved from both request query and referer fallback
-   - ✅ KEEP: only demo.axtrace.ai and staging-demo.axtrace.ai are blocked from live scheduler data
-   - ✅ FIX: masterdata now shows correctly for localhost dev_host simulation such as staging-app.axtrace.ai and staging-<tenant>.axtrace.ai
-
-   2026-03-19
-   - ✅ FIX: remove raw merge markers and restore valid TypeScript structure
-   - ✅ FIX: enforce gateway-first logic only and remove accidental DynamoDB fallback merge
-   - ✅ FIX: keep demo-host blocking while preserving live gateway access for real staging tenants
-   - ✅ REFACTOR: isolate gateway-to-legacy mapping helpers for safer maintenance
-   - ✅ KEEP: legacy Scheduler Admin payload contract unchanged
-
-   2026-03-19
-   - ✅ FIX: resolve staging merge regression from gateway-first fallback refactor
-   - ✅ FIX: remove broken undefined `upstream` reference in GET handler
-   - ✅ FIX: switch GET handler to use fetchGatewayMaster(...) consistently
-   - ✅ ADD: support gateway response from either `data` or `payload`
-
-   2026-03-19
-   - ✅ FIX: prioritize custom-domain mapped /scheduler/master path for staging-api.axtrace.ai
-   - ✅ FIX: keep /master only as fallback compatibility path
+   - route remains proxy-only
+   - no AWS SDK usage
+   - supports demo-host live-data blocking
+   - supports gateway response in either `data` or `payload`
+   - supports shift requirement normalization from multiple upstream field names
    ====================================================================== */
 
 import { NextResponse } from "next/server";
+import { schedulerMasterDemoData } from "@/components/scheduler/demo/schedulerMasterDemoData";
 
 type MasterRestaurant = {
   restaurant_id: string;
@@ -163,11 +129,41 @@ type GatewayWorkerPosition = {
   active?: boolean | string;
 };
 
+type GatewayShiftRequirement = {
+  restaurantId?: string;
+  restaurant_id?: string;
+  outletId?: string;
+  outlet_id?: string;
+  locationId?: string;
+  location_id?: string;
+
+  date?: string;
+  shift?: string;
+  start?: string;
+  end?: string;
+
+  requiredWorkers?: number | string;
+  required_workers?: number | string;
+  count?: number | string;
+  slots?: number | string;
+
+  requiredSkill?: string;
+  required_skill?: string;
+  skill?: string;
+  positionName?: string;
+  position_name?: string;
+};
+
 type GatewayMasterData = {
   locations?: GatewayLocation[];
   workers?: GatewayWorker[];
   workerLocations?: GatewayWorkerLocation[];
   workerPositions?: GatewayWorkerPosition[];
+
+  shiftRequirements?: GatewayShiftRequirement[];
+  shift_requirements?: GatewayShiftRequirement[];
+  requirements?: GatewayShiftRequirement[];
+  demands?: GatewayShiftRequirement[];
 };
 
 type GatewayMasterResponse = {
@@ -219,6 +215,21 @@ function asBoolean(value: unknown): boolean {
   }
 
   return false;
+}
+
+function asPositiveInt(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value > 0 ? Math.floor(value) : fallback;
+  }
+
+  if (typeof value === "string") {
+    const parsed = Number(value.trim());
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return Math.floor(parsed);
+    }
+  }
+
+  return fallback;
 }
 
 function extractErrorMessage(payload: unknown, fallback: string): string {
@@ -347,12 +358,16 @@ function isDemoHost(host: string): boolean {
   );
 }
 
-function shouldBlockDemoLiveData(req: Request): boolean {
+function shouldUseLocalMockMaster(req: Request): boolean {
   const requestHost = getRequestHost(req);
   const devHost = getDevHostFromRequest(req);
   const effectiveHost = getEffectiveHost(req);
 
   if (isDemoHost(effectiveHost)) {
+    return true;
+  }
+
+  if (isLocalHost(requestHost) && devHost && isDemoHost(devHost)) {
     return true;
   }
 
@@ -367,12 +382,22 @@ function shouldBlockDemoLiveData(req: Request): boolean {
   return false;
 }
 
-function buildDemoBlockedPayload(): MasterPayload {
+function buildLocalMockPayload(): MasterPayload {
   return {
-    restaurants: [],
-    workers: [],
-    availability: [],
-    shift_requirements: [],
+    restaurants: schedulerMasterDemoData.restaurants.map((row) => ({
+      ...row,
+    })),
+    workers: schedulerMasterDemoData.workers.map((row) => ({
+      ...row,
+    })),
+    availability: schedulerMasterDemoData.availability.map((row) => ({
+      ...row,
+    })),
+    shift_requirements: schedulerMasterDemoData.shift_requirements.map(
+      (row) => ({
+        ...row,
+      })
+    ),
   };
 }
 
@@ -528,6 +553,98 @@ function buildWorkers(
   return mappedWorkers;
 }
 
+function collectShiftRequirementRows(
+  data: GatewayMasterData | undefined
+): GatewayShiftRequirement[] {
+  const a = Array.isArray(data?.shiftRequirements) ? data.shiftRequirements : [];
+  const b = Array.isArray(data?.shift_requirements) ? data.shift_requirements : [];
+  const c = Array.isArray(data?.requirements) ? data.requirements : [];
+  const d = Array.isArray(data?.demands) ? data.demands : [];
+
+  return [...a, ...b, ...c, ...d];
+}
+
+function buildShiftRequirements(
+  rows: GatewayShiftRequirement[] | undefined
+): MasterShiftRequirement[] {
+  const out: MasterShiftRequirement[] = [];
+  const seen = new Set<string>();
+
+  if (!Array.isArray(rows)) return out;
+
+  for (const row of rows) {
+    const restaurantId =
+      asString(row.restaurant_id) ||
+      asString(row.restaurantId) ||
+      asString(row.outlet_id) ||
+      asString(row.outletId) ||
+      asString(row.location_id) ||
+      asString(row.locationId);
+
+    const date = asString(row.date);
+
+    let shift = asString(row.shift);
+    if (!shift) {
+      const start = asString(row.start);
+      const end = asString(row.end);
+      if (start && end) {
+        shift = `${start}-${end}`;
+      }
+    }
+
+    const requiredWorkers =
+      asPositiveInt(row.required_workers, 0) ||
+      asPositiveInt(row.requiredWorkers, 0) ||
+      asPositiveInt(row.count, 0) ||
+      asPositiveInt(row.slots, 0);
+
+    const requiredSkill =
+      asString(row.required_skill) ||
+      asString(row.requiredSkill) ||
+      asString(row.skill) ||
+      asString(row.position_name) ||
+      asString(row.positionName);
+
+    if (!restaurantId || !date || !shift || requiredWorkers <= 0) {
+      continue;
+    }
+
+    const key = [
+      restaurantId,
+      date,
+      shift,
+      requiredWorkers,
+      requiredSkill || "",
+    ].join("::");
+
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+
+    out.push({
+      restaurant_id: restaurantId,
+      date,
+      shift,
+      required_workers: requiredWorkers,
+      required_skill: requiredSkill,
+    });
+  }
+
+  out.sort((a, b) => {
+    const dateCompare = a.date.localeCompare(b.date);
+    if (dateCompare !== 0) return dateCompare;
+
+    const restaurantCompare = a.restaurant_id.localeCompare(b.restaurant_id);
+    if (restaurantCompare !== 0) return restaurantCompare;
+
+    return a.shift.localeCompare(b.shift);
+  });
+
+  return out;
+}
+
 function mapGatewayToLegacyPayload(
   data: GatewayMasterData | undefined
 ): MasterPayload {
@@ -542,12 +659,13 @@ function mapGatewayToLegacyPayload(
 
   const preferredLocationMap = collectWorkerLocationMap(workerLocations);
   const workerSkillsMap = collectWorkerSkillsMap(workerPositions);
+  const shiftRequirementRows = collectShiftRequirementRows(data);
 
   return {
     restaurants: buildRestaurants(locations),
     workers: buildWorkers(workers, preferredLocationMap, workerSkillsMap),
     availability: [],
-    shift_requirements: [],
+    shift_requirements: buildShiftRequirements(shiftRequirementRows),
   };
 }
 
@@ -662,7 +780,9 @@ export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
 
-    const tenantId = asString(url.searchParams.get("tenant_id")).toLowerCase();
+    const tenantId = asString(
+      url.searchParams.get("tenant_id") || url.searchParams.get("tenant")
+    ).toLowerCase();
     const scheduleDate = asString(url.searchParams.get("schedule_date"));
     let weekLabel = asString(url.searchParams.get("week_label"));
 
@@ -684,8 +804,9 @@ export async function GET(req: Request) {
       weekLabel = deriveWeekLabel(scheduleDate);
     }
 
-    if (shouldBlockDemoLiveData(req)) {
-      console.log("[scheduler/master proxy] demo host blocked =", effectiveHost);
+    if (shouldUseLocalMockMaster(req)) {
+      console.log("[scheduler/master proxy] using local mock master data");
+      console.log("[scheduler/master proxy] effective host =", effectiveHost);
       console.log("[scheduler/master proxy] raw request host =", requestHost);
       console.log("[scheduler/master proxy] dev_host =", devHost);
       console.log("[scheduler/master proxy] tenantId =", tenantId);
@@ -697,8 +818,8 @@ export async function GET(req: Request) {
           ok: true,
           tenant_id: tenantId,
           week_label: weekLabel || undefined,
-          payload: buildDemoBlockedPayload(),
-          reason: "Demo host blocked from live scheduler master data.",
+          payload: buildLocalMockPayload(),
+          reason: "Demo host using local mock scheduler master data.",
         } satisfies MasterApiResponse,
         { status: 200 }
       );
