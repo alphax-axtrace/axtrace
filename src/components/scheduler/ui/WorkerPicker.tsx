@@ -245,7 +245,7 @@ function buildWorkerHoursMeta(args: {
 
   const weeklyCap =
     typeof worker.max_weekly_hours === "number" &&
-    Number.isFinite(worker.max_weekly_hours)
+      Number.isFinite(worker.max_weekly_hours)
       ? `${worker.max_weekly_hours}h`
       : "—";
 
@@ -341,6 +341,15 @@ export default function WorkerPicker(props: {
     mode = "assign",
   } = props;
 
+  const effectivePolicy = useMemo(
+    () => ({
+      ...policy,
+      max_daily_hours: 12,
+      enforce_trained_outlet: false,
+    }),
+    [policy]
+  );
+
   const slotDuplicateMeta = useMemo(() => {
     return buildSlotDuplicatePositionMeta({
       slot,
@@ -359,7 +368,7 @@ export default function WorkerPicker(props: {
       slot,
       workers,
       outlets,
-      policy,
+      policy: effectivePolicy,
       slots,
       searchText,
     });
@@ -381,7 +390,7 @@ export default function WorkerPicker(props: {
       slots,
       workers,
       outlets,
-      policy,
+      policy: effectivePolicy,
       selectedWorkerId: workerId,
     });
 
@@ -397,7 +406,7 @@ export default function WorkerPicker(props: {
         slots,
         workers,
         outlets,
-        policy,
+        policy: effectivePolicy,
         selectedWorkerId: candidate.w.id,
       });
 
@@ -866,6 +875,53 @@ export default function WorkerPicker(props: {
                   <>
                     {!bestMatch && eligible.length > 0
                       ? eligible.slice(0, visibleEligibleCount).map(({ w, recommendedReasons }) => (
+                        <button
+                          key={w.id}
+                          type="button"
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:bg-slate-50 active:scale-[0.995] dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40"
+                          onClick={() => handleAssign(w.id)}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                {w.name}
+                              </div>
+
+                              <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                                {buildWorkerSubMeta(w)}
+                              </div>
+
+                              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                {buildWorkerHoursMeta({
+                                  worker: w,
+                                  slot,
+                                  slotIndex,
+                                })}
+                              </div>
+
+                              {recommendedReasons.length > 0 ? (
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                  {recommendedReasons.slice(0, 2).map((reason) => (
+                                    <span
+                                      key={`${w.id}-${reason}`}
+                                      className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                                    >
+                                      {reason}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </div>
+
+                            <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+                              Assign
+                            </div>
+                          </div>
+                        </button>
+                      ))
+                      : otherEligible
+                        .slice(0, visibleEligibleCount)
+                        .map(({ w, recommendedReasons }) => (
                           <button
                             key={w.id}
                             type="button"
@@ -909,54 +965,7 @@ export default function WorkerPicker(props: {
                               </div>
                             </div>
                           </button>
-                        ))
-                      : otherEligible
-                          .slice(0, visibleEligibleCount)
-                          .map(({ w, recommendedReasons }) => (
-                            <button
-                              key={w.id}
-                              type="button"
-                              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:bg-slate-50 active:scale-[0.995] dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40"
-                              onClick={() => handleAssign(w.id)}
-                            >
-                              <div className="flex items-start justify-between gap-3">
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                    {w.name}
-                                  </div>
-
-                                  <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                                    {buildWorkerSubMeta(w)}
-                                  </div>
-
-                                  <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                    {buildWorkerHoursMeta({
-                                      worker: w,
-                                      slot,
-                                      slotIndex,
-                                    })}
-                                  </div>
-
-                                  {recommendedReasons.length > 0 ? (
-                                    <div className="mt-2 flex flex-wrap gap-1.5">
-                                      {recommendedReasons.slice(0, 2).map((reason) => (
-                                        <span
-                                          key={`${w.id}-${reason}`}
-                                          className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                                        >
-                                          {reason}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  ) : null}
-                                </div>
-
-                                <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
-                                  Assign
-                                </div>
-                              </div>
-                            </button>
-                          ))}
+                        ))}
 
                     {((!bestMatch && eligible.length > visibleEligibleCount) ||
                       (bestMatch && otherEligible.length > visibleEligibleCount)) ? (
