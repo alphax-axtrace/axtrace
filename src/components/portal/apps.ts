@@ -111,14 +111,26 @@ export const APPS = [
    TYPES
 ========================================================= */
 
-export type AppDef = (typeof APPS)[number];
+export type AppDef = {
+  readonly key: string;
+  readonly name: string;
+
+  // ✅ ADD (optional, no breaking change)
+  readonly labelKey?: string;
+  readonly shortLabelKey?: string;
+
+  readonly type: "chatbot" | "chatflow" | "demo" | "workspace";
+  readonly envKey: string;
+  readonly prompts: readonly string[];
+};
 
 export type AppKey = AppDef["key"];
 
 export type AppType =
   | "chatbot"
   | "chatflow"
-  | "demo";
+  | "demo"
+  | "workspace";
 
 /* =========================================================
    HELPERS

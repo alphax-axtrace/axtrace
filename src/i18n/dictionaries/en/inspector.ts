@@ -1,0 +1,31 @@
+const inspector = {
+  title: "Inspector",
+  audienceMode: "Audience Mode",
+  summaryView: "Summary view",
+  employee: "Employee",
+  hr: "HR",
+  audienceHelp: "Switches summary tone only (legal details stay the same).",
+  usageStub: "Usage (stub)",
+  app: "App",
+  session: "Session",
+  active: "Active",
+  new: "New",
+  activity: "Activity",
+  recent: "recent",
+  noActivityYet: "No activity yet",
+  schedulerActivityEmpty:
+    "Scheduler publish, auto assign, and notification actions will appear here.",
+  charts: "Charts",
+  noChartDataYet: "No chart data yet.",
+  chartJsonDebug: "Chart JSON Debug",
+  noChartJsonReturned: "No chart_json returned.",
+  taskLog: "Task Log",
+  noTasksYet: "No tasks yet",
+  clickTaskToInsert: "Click a task to insert into composer",
+  quickPrompt: "Quick Prompt",
+  userSend: "User Send",
+  clickToInsertIntoComposer: "Click to insert into composer",
+  executedPromptsAppearHere: "Your executed prompts will appear here.",
+};
+
+export default inspector;

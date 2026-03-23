@@ -7,11 +7,19 @@
    - ✅ Mobile: sheet expand/collapse + backdrop
    - ✅ Safe: dedupe shared tasks without O(n^2) blowups for long lists
    - ✅ Keeps UI identical (only internal safety + typing hardening)
+
+   2026-03-23
+   - ✅ ADD: i18n support via useI18n()
+   - ✅ STRICT PATCH: replace visible hardcoded labels only
+   - ✅ KEEP: layout, conditions, styles, props, and event flow unchanged
+   - ✅ KEEP: pinned/shared tasks logic unchanged
+   - ✅ KEEP: helper text prop behavior unchanged
    ====================================================================== */
 
 "use client";
 
 import React, { forwardRef, useMemo } from "react";
+import { useI18n } from "@/i18n/LanguageProvider";
 
 export type UnifiedComposerTaskItem = {
   text: string;
@@ -101,15 +109,17 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
   },
   ref
 ) {
+  const { t } = useI18n();
+
   const sharedTasksText = useMemo(() => {
     const out: string[] = [];
     const seen = new Set<string>();
     for (const item of sharedTaskLog ?? []) {
-      const t = String(item?.text ?? "").trim();
-      if (!t) continue;
-      if (seen.has(t)) continue;
-      seen.add(t);
-      out.push(t);
+      const taskText = String(item?.text ?? "").trim();
+      if (!taskText) continue;
+      if (seen.has(taskText)) continue;
+      seen.add(taskText);
+      out.push(taskText);
     }
     return out;
   }, [sharedTaskLog]);
@@ -124,7 +134,7 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
           type="button"
           className="fixed inset-0 z-40 bg-black/30"
           onClick={() => setMobileExpanded(false)}
-          aria-label="Close composer"
+          aria-label={t("common.close")}
         />
       ) : null}
 
@@ -159,7 +169,9 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
               }}
               onClick={() => setMobileExpanded(!mobileExpanded)}
             >
-              {mobileExpanded ? "Collapse" : "Expand"}
+              {mobileExpanded
+                ? t("common.collapse") || "Collapse"
+                : t("common.expand") || "Expand"}
             </button>
           </div>
         ) : null}
@@ -177,9 +189,13 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold">Executing… {execSeconds}s</div>
+                  <div className="text-xs font-semibold">
+                    {(t("common.executing") || "Executing…")} {execSeconds}s
+                  </div>
                   <div className="text-[11px] mt-0.5 truncate" style={{ color: "var(--ax-muted)" }}>
-                    {lastExecutedText ? `Running: ${lastExecutedText}` : "Running selected prompt…"}
+                    {lastExecutedText
+                      ? `${t("common.running") || "Running"}: ${lastExecutedText}`
+                      : t("common.runningSelected") || "Running selected prompt…"}
                   </div>
                 </div>
                 <div className="text-[11px] shrink-0" style={{ color: "var(--ax-muted)" }}>
@@ -208,7 +224,7 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
                     type="button"
                     onClick={() => onRunTask(pinnedTask, "user_send")}
                     className="truncate max-w-[52vw] hover:underline"
-                    title="Run pinned task"
+                    title={t("common.runPinnedTask") || "Run pinned task"}
                   >
                     📌 {pinnedTask}
                   </button>
@@ -221,8 +237,8 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
                       background: "var(--ax-panel-2)",
                       color: "var(--ax-muted)",
                     }}
-                    title="Unpin"
-                    aria-label="Unpin task"
+                    title={t("common.unpin") || "Unpin"}
+                    aria-label={t("common.unpinTask") || "Unpin task"}
                   >
                     ×
                   </button>
@@ -231,12 +247,12 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
 
               {/* Shared (re-run + pin) */}
               {(sharedTaskLog ?? []).slice(0, 3).map((item, idx) => {
-                const t = String(item?.text ?? "").trim();
-                if (!t) return null;
+                const taskText = String(item?.text ?? "").trim();
+                if (!taskText) return null;
 
                 return (
                   <div
-                    key={`${t}-${idx}`}
+                    key={`${taskText}-${idx}`}
                     className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs"
                     style={{
                       borderColor: "var(--ax-border-active)",
@@ -246,25 +262,25 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
                   >
                     <button
                       type="button"
-                      onClick={() => onRunTask(t, item.kind ?? "user_send")}
+                      onClick={() => onRunTask(taskText, item.kind ?? "user_send")}
                       className="truncate max-w-[44vw] hover:underline"
-                      title="Re-run task"
+                      title={t("common.rerunTask") || "Re-run task"}
                     >
-                      {t}
+                      {taskText}
                     </button>
                     <button
                       type="button"
-                      onClick={() => onPinTask(t)}
+                      onClick={() => onPinTask(taskText)}
                       className="ml-1 rounded-full border px-2 py-0.5"
                       style={{
                         borderColor: "var(--ax-border-active)",
                         background: "var(--ax-panel-2)",
                         color: "var(--ax-muted)",
                       }}
-                      title="Pin"
-                      aria-label="Pin task"
+                      title={t("common.pin") || "Pin"}
+                      aria-label={t("common.pinTask") || "Pin task"}
                     >
-                      Pin
+                      {t("common.pin") || "Pin"}
                     </button>
                   </div>
                 );
@@ -272,7 +288,8 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
             </div>
 
             <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
-              Shared tasks • tap to run • Pin keeps one task always visible • ↑ recalls
+              {t("common.sharedTasksHint") ||
+                "Shared tasks • tap to run • Pin keeps one task always visible • ↑ recalls"}
             </div>
           </div>
         ) : null}
@@ -280,11 +297,11 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
         {/* Quick Prompts */}
         {showQuickPrompts && quickPrompts.length > 0 && showBody ? (
           <div className="mx-auto mb-2 w-full max-w-3xl flex flex-wrap gap-2">
-            {quickPrompts.map((p) => (
+            {quickPrompts.map((prompt) => (
               <button
-                key={p}
+                key={prompt}
                 type="button"
-                onClick={() => onRunQuickPrompt(p)}
+                onClick={() => onRunQuickPrompt(prompt)}
                 className="rounded-full border px-3 py-1 text-xs hover:bg-[var(--ax-panel-2)]"
                 style={{
                   borderColor: "var(--ax-border-active)",
@@ -292,7 +309,7 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
                   background: "var(--ax-panel)",
                 }}
               >
-                {p}
+                {prompt}
               </button>
             ))}
           </div>
@@ -330,7 +347,7 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
             className="h-11 rounded-md px-4 text-sm text-white disabled:opacity-50"
             style={{ background: "var(--ax-accent)" }}
           >
-            Send
+            {t("common.send") || "Send"}
           </button>
         </div>
 

@@ -36,6 +36,11 @@
    - ✅ FIX: hosted staging/shared/tenant domains logout on same hosted origin
    - ✅ FIX: localhost logout stays on localhost and preserves dev_host simulation
    - ✅ Backward compatible: logout flow itself unchanged
+
+   2026-03-23
+   - ✅ ADD: multilingual sidebar labels via useI18n()
+   - ✅ KEEP: existing sidebar logic, filtering, logout, selection, and layout unchanged
+   - ✅ UPDATE: translate visible shell labels only (Apps / New chat / Search / Logout / app labels)
    ====================================================================== */
 
 import Image from "next/image";
@@ -50,7 +55,7 @@ import {
   BriefcaseConveyorBelt,
   CalendarClock,
   LogOut,
-  BadgeDollarSignIcon
+  BadgeDollarSignIcon,
 } from "lucide-react";
 
 import { APPS, type AppKey } from "./apps";
@@ -59,6 +64,7 @@ import SettingsButton, {
   type SettingsButtonVariant,
 } from "./settings/SettingsButton";
 import { getTenantBadgeLabelFromBrowser } from "./TenantBadge";
+import { useI18n } from "@/i18n/LanguageProvider";
 
 type Props = {
   selectedKey: AppKey;
@@ -240,12 +246,35 @@ function isDemoPortalFromBrowser(): boolean {
   return false;
 }
 
+function getAppLabel(key: AppKey, t: (key: string) => string): string {
+  switch (key) {
+    case "tracey":
+      return t("platform.traceyAgent");
+    case "asset":
+      return t("platform.assetAgent");
+    case "hr":
+      return t("platform.hrAgent");
+    case "finance_flow":
+      return t("platform.financeAgent");
+    case "seo_flow":
+      return t("platform.aiSeoAgent");
+    case "scheduler":
+      return t("platform.schedulerAgent");
+    case "claims":
+      return t("platform.claimsAgent");
+    default:
+      return key;
+  }
+}
+
 export default function Sidebar({
   selectedKey,
   onSelect,
   collapsed,
   tenantLabel,
 }: Props) {
+  const { t } = useI18n();
+
   const isCollapsed = Boolean(collapsed);
   const settingsVariant: SettingsButtonVariant = isCollapsed ? "icon" : "pill";
 
@@ -271,10 +300,18 @@ export default function Sidebar({
   return (
     <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">
       <div
-        className={cx("shrink-0 border-b", isCollapsed ? "px-2 py-3" : "px-4 py-3")}
+        className={cx(
+          "shrink-0 border-b",
+          isCollapsed ? "px-2 py-3" : "px-4 py-3"
+        )}
         style={{ borderColor: "var(--ax-border-active)" }}
       >
-        <div className={cx("flex items-center gap-2", isCollapsed && "justify-center")}>
+        <div
+          className={cx(
+            "flex items-center gap-2",
+            isCollapsed && "justify-center"
+          )}
+        >
           <div className="relative h-8 w-8 shrink-0">
             <Image
               src="/axtrace-logo-white.svg"
@@ -294,8 +331,12 @@ export default function Sidebar({
 
           {!isCollapsed && (
             <div className="min-w-0">
-              <div className="text-sm font-semibold leading-tight truncate">AxTrace</div>
-              <div className="text-[11px] ax-muted truncate">Apps</div>
+              <div className="text-sm font-semibold leading-tight truncate">
+                AxTrace
+              </div>
+              <div className="text-[11px] ax-muted truncate">
+                {t("platform.apps")}
+              </div>
             </div>
           )}
         </div>
@@ -306,8 +347,8 @@ export default function Sidebar({
           <button
             type="button"
             className="w-full h-10 rounded-xl flex items-center justify-center transition-colors hover:bg-[var(--ax-hover)] focus:outline-none"
-            aria-label="New chat"
-            title="New chat"
+            aria-label={t("platform.newChat")}
+            title={t("platform.newChat")}
             style={{ WebkitTapHighlightColor: "transparent" }}
           >
             <PlusSquare size={18} className="text-current opacity-80" />
@@ -316,8 +357,8 @@ export default function Sidebar({
           <button
             type="button"
             className="w-full h-10 rounded-xl flex items-center justify-center transition-colors hover:bg-[var(--ax-hover)] focus:outline-none"
-            aria-label="Search"
-            title="Search"
+            aria-label={t("common.search")}
+            title={t("common.search")}
             style={{ WebkitTapHighlightColor: "transparent" }}
           >
             <Search size={18} className="text-current opacity-80" />
@@ -330,6 +371,7 @@ export default function Sidebar({
           {apps.map((app) => {
             const Icon = iconFor(app.key);
             const active = app.key === selectedKey;
+            const appLabel = getAppLabel(app.key, t);
 
             return (
               <button
@@ -345,7 +387,7 @@ export default function Sidebar({
                   "focus:outline-none"
                 )}
                 style={{ WebkitTapHighlightColor: "transparent" }}
-                title={isCollapsed ? app.name : undefined}
+                title={isCollapsed ? appLabel : undefined}
                 aria-current={active ? "page" : undefined}
               >
                 {active && (
@@ -369,12 +411,17 @@ export default function Sidebar({
                 <span className="relative z-10 flex items-center gap-3">
                   <Icon
                     size={18}
-                    className={cx("text-current", active ? "opacity-100" : "opacity-80")}
+                    className={cx(
+                      "text-current",
+                      active ? "opacity-100" : "opacity-80"
+                    )}
                   />
 
                   {!isCollapsed && (
                     <span className="min-w-0 text-left">
-                      <span className="text-sm font-medium truncate block">{app.name}</span>
+                      <span className="text-sm font-medium truncate block">
+                        {appLabel}
+                      </span>
                     </span>
                   )}
                 </span>
@@ -385,10 +432,18 @@ export default function Sidebar({
       </div>
 
       <div
-        className={cx("shrink-0 border-t", isCollapsed ? "p-2" : "p-3")}
+        className={cx(
+          "shrink-0 border-t",
+          isCollapsed ? "p-2" : "p-3"
+        )}
         style={{ borderColor: "var(--ax-border-active)" }}
       >
-        <div className={cx("flex items-center", isCollapsed ? "justify-center" : "justify-between gap-2")}>
+        <div
+          className={cx(
+            "flex items-center",
+            isCollapsed ? "justify-center" : "justify-between gap-2"
+          )}
+        >
           <SettingsButton
             collapsed={isCollapsed}
             variant={settingsVariant}
@@ -401,11 +456,11 @@ export default function Sidebar({
               onClick={doLogout}
               className="inline-flex h-9 items-center gap-2 rounded-full px-3 text-xs font-medium text-white shadow-sm transition-colors hover:opacity-90"
               style={{ backgroundColor: "#dc2626" }}
-              aria-label="Logout"
-              title="Logout"
+              aria-label={t("platform.logout")}
+              title={t("platform.logout")}
             >
               <LogOut size={14} />
-              <span>Logout</span>
+              <span>{t("platform.logout")}</span>
             </button>
           )}
         </div>

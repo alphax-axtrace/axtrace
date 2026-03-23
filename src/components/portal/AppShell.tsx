@@ -18,6 +18,18 @@
        • NO setState inside useEffect (even setMounted(true))
        • Uses useSyncExternalStore for hydration-safe "hasMounted"
    - ✅ Backward compatible: drawers + inspector unchanged
+
+   CHANGELOG (2026-03-23 +08:00)
+   - ✅ ADD: i18n support via useI18n()
+   - ✅ STRICT PATCH: replace visible AppShell UI strings only
+   - ✅ KEEP: store/session/drawer/collapse/task logic unchanged
+   - ✅ KEEP: layout, conditions, handlers, and animations unchanged
+
+   CHANGELOG (2026-03-23 +08:00)
+   - ✅ FIX: use translated app display name via apps.ts labelKey
+   - ✅ FIX: header / mobile title / ChatPanel / InspectorPanel now use translated app label
+   - ✅ KEEP: existing app config name unchanged for backward compatibility
+   - ✅ KEEP: no logic change to app selection, tasks, or session flow
    ====================================================================== */
 
 import React, { useMemo, useRef, useState, useEffect, useSyncExternalStore } from "react";
@@ -48,6 +60,7 @@ import InteractionModeSwitch from "./InteractionModeSwitch";
 
 import { usePortalSession } from "@/components/portal/state/PortalSessionStore";
 import { useTenantLabel } from "@/components/portal/tenantLabel";
+import { useI18n } from "@/i18n/LanguageProvider";
 
 /* =========================================================
    Stable "mounted" signal WITHOUT setState/useEffect
@@ -55,11 +68,8 @@ import { useTenantLabel } from "@/components/portal/tenantLabel";
 
 function useHasMounted(): boolean {
   return useSyncExternalStore(
-    // subscribe
     () => () => {},
-    // getSnapshot (client)
     () => true,
-    // getServerSnapshot (server)
     () => false
   );
 }
@@ -73,12 +83,6 @@ function audienceStorageKey(appKey: AppKey) {
 }
 function uiStorageKey(k: string) {
   return `axtrace:ui:${k}`;
-}
-
-function iconForStatus(status: "running" | "done" | "error") {
-  if (status === "done") return <CheckCircle2 size={14} className="opacity-80" />;
-  if (status === "error") return <AlertTriangle size={14} className="opacity-80" />;
-  return <Clock3 size={14} className="opacity-80" />;
 }
 
 function formatElapsed(ms?: number) {
@@ -100,19 +104,29 @@ function hhmmFromTs(ts: number) {
 /** Tiny list on top of operational mode (unchanged) */
 function TaskLogMini() {
   const { tasks } = usePortalSession();
+  const { t } = useI18n();
+
+  function iconForStatus(status: "running" | "done" | "error") {
+    if (status === "done") return <CheckCircle2 size={14} className="opacity-80" />;
+    if (status === "error") return <AlertTriangle size={14} className="opacity-80" />;
+    return <Clock3 size={14} className="opacity-80" />;
+  }
+
   if (!tasks || tasks.length === 0) return null;
 
   return (
-    <div className="px-3 sm:px-4 pt-3" aria-label="Executed tasks">
+    <div className="px-3 sm:px-4 pt-3" aria-label={t("appShell.executedTasks")}>
       <div className="flex items-center justify-between mb-2">
-        <div className="text-xs font-semibold opacity-70">Executed Tasks</div>
-        <div className="text-[11px] opacity-50">{tasks.length} total</div>
+        <div className="text-xs font-semibold opacity-70">{t("appShell.executedTasks")}</div>
+        <div className="text-[11px] opacity-50">
+          {tasks.length} {t("appShell.total")}
+        </div>
       </div>
 
       <div className="space-y-2">
-        {tasks.slice(0, 6).map((t) => (
+        {tasks.slice(0, 6).map((task) => (
           <div
-            key={t.id}
+            key={task.id}
             className="rounded-2xl border px-3 py-2"
             style={{
               borderColor: "var(--ax-border-active)",
@@ -123,35 +137,39 @@ function TaskLogMini() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="inline-flex items-center gap-1 text-xs font-semibold">
-                    {iconForStatus(t.status)}
-                    {t.label || "Task"}
+                    {iconForStatus(task.status)}
+                    {task.label || t("appShell.task")}
                   </span>
-                  {t.elapsedMs ? (
-                    <span className="text-[11px] opacity-60">{formatElapsed(t.elapsedMs)}</span>
+                  {task.elapsedMs ? (
+                    <span className="text-[11px] opacity-60">{formatElapsed(task.elapsedMs)}</span>
                   ) : null}
                 </div>
 
-                <div className="mt-1 text-xs opacity-70 break-words">{t.prompt}</div>
+                <div className="mt-1 text-xs opacity-70 break-words">{task.prompt}</div>
               </div>
 
               <span
                 className="shrink-0 inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold"
                 style={{
                   background:
-                    t.status === "done"
+                    task.status === "done"
                       ? "rgba(34,197,94,0.12)"
-                      : t.status === "error"
+                      : task.status === "error"
                       ? "rgba(239,68,68,0.12)"
                       : "rgba(59,130,246,0.12)",
                   border:
-                    t.status === "done"
+                    task.status === "done"
                       ? "1px solid rgba(34,197,94,0.28)"
-                      : t.status === "error"
+                      : task.status === "error"
                       ? "1px solid rgba(239,68,68,0.28)"
                       : "1px solid rgba(59,130,246,0.28)",
                 }}
               >
-                {t.status === "done" ? "DONE" : t.status === "error" ? "ERROR" : "RUNNING"}
+                {task.status === "done"
+                  ? t("appShell.done")
+                  : task.status === "error"
+                  ? t("appShell.error")
+                  : t("appShell.running")}
               </span>
             </div>
           </div>
@@ -162,6 +180,8 @@ function TaskLogMini() {
 }
 
 export default function AppShell() {
+  const { t } = useI18n();
+
   const {
     mode,
     hydrateChatFromLastExecution,
@@ -174,21 +194,12 @@ export default function AppShell() {
     setSelectedAppKey,
   } = usePortalSession();
 
-  // ✅ Tenant label in both modes
   const tenantLabel = useTenantLabel();
-
-  // ✅ Mounted signal without setState in effect
   const hasMounted = useHasMounted();
 
-  /* =========================================================
-     STABLE SELECTED APP KEY (no setState mount gate)
-     ========================================================= */
   const fallbackKey = (APPS?.[0]?.key ?? "tracey") as AppKey;
-
-  // Pre-hydration: deterministic fallbackKey. Post-hydration: use store key if present.
   const selectedAppKey: AppKey = hasMounted ? (rawSelectedAppKey || fallbackKey) : fallbackKey;
 
-  // Ensure store has a selected key after hydration (allowed: effect talks to external store)
   useEffect(() => {
     if (!hasMounted) return;
     if (!rawSelectedAppKey) setSelectedAppKey(fallbackKey);
@@ -198,6 +209,11 @@ export default function AppShell() {
     () => APPS.find((a) => a.key === selectedAppKey) ?? APPS[0],
     [selectedAppKey]
   );
+
+  const appDisplayName = useMemo(() => {
+    if (!selectedApp) return "";
+    return selectedApp.labelKey ? t(selectedApp.labelKey) : selectedApp.name;
+  }, [selectedApp, t]);
 
   const centerRef = useRef<HTMLDivElement | null>(null);
   const lastModeRef = useRef(mode);
@@ -214,8 +230,8 @@ export default function AppShell() {
     el.offsetHeight;
     el.classList.add("ax-wow-swap");
 
-    const t = window.setTimeout(() => el.classList.remove("ax-wow-swap"), 260);
-    return () => window.clearTimeout(t);
+    const timeout = window.setTimeout(() => el.classList.remove("ax-wow-swap"), 260);
+    return () => window.clearTimeout(timeout);
   }, [mode]);
 
   const [conversationId, setConversationIdState] = useState<string>("");
@@ -230,10 +246,9 @@ export default function AppShell() {
   const [workspaceStatus, setWorkspaceStatus] = useState<WorkspaceStatus>({
     isThinking: false,
     seconds: 0,
-    label: "Ready",
+    label: t("common.ready"),
   });
 
-  // Mobile drawers
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
 
@@ -242,13 +257,9 @@ export default function AppShell() {
 
   const anyDrawerOpen = sidebarOpen || inspectorOpen;
 
-  // Desktop collapse
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
 
-  /* =========================================================
-     COLLAPSE STATE PERSIST
-     ========================================================= */
   useEffect(() => {
     try {
       const s = localStorage.getItem(uiStorageKey("sidebarCollapsed"));
@@ -270,28 +281,22 @@ export default function AppShell() {
     } catch {}
   }, [inspectorCollapsed]);
 
-  /* =========================================================
-     DRAWER MOUNT ANIM SUPPORT
-     ========================================================= */
   useEffect(() => {
     if (sidebarOpen) setSidebarMounted(true);
     else {
-      const t = window.setTimeout(() => setSidebarMounted(false), 220);
-      return () => window.clearTimeout(t);
+      const timeout = window.setTimeout(() => setSidebarMounted(false), 220);
+      return () => window.clearTimeout(timeout);
     }
   }, [sidebarOpen]);
 
   useEffect(() => {
     if (inspectorOpen) setInspectorMounted(true);
     else {
-      const t = window.setTimeout(() => setInspectorMounted(false), 220);
-      return () => window.clearTimeout(t);
+      const timeout = window.setTimeout(() => setInspectorMounted(false), 220);
+      return () => window.clearTimeout(timeout);
     }
   }, [inspectorOpen]);
 
-  /* =========================================================
-     BODY SCROLL LOCK WHEN ANY DRAWER OPEN
-     ========================================================= */
   useEffect(() => {
     const body = document.body;
     if (!anyDrawerOpen) return;
@@ -308,9 +313,6 @@ export default function AppShell() {
     };
   }, [anyDrawerOpen]);
 
-  /* =========================================================
-     AUDIENCE PERSIST (HR)
-     ========================================================= */
   useEffect(() => {
     try {
       const key = audienceStorageKey(selectedAppKey);
@@ -329,40 +331,34 @@ export default function AppShell() {
     } catch {}
   }, [selectedAppKey, audience]);
 
-  /* =========================================================
-     LABELS + VARIANT
-     ========================================================= */
-  const modeLabel = mode === "operational" ? "Operational" : "Conversational";
+  const modeLabel = mode === "operational" ? t("common.operational") : t("common.conversational");
   const uiVariant = mode === "operational" ? "workspace" : "classic";
 
-  /* =========================================================
-     INSPECTOR TASK LOG (per selected app)
-     ========================================================= */
   const inspectorTaskLog: TaskLogItem[] = useMemo(() => {
     const appKey = selectedApp?.key;
     if (!appKey) return [];
 
     return (tasks ?? [])
-      .filter((t) => String(t.appKey) === String(appKey))
+      .filter((task) => String(task.appKey) === String(appKey))
       .slice(0, 12)
-      .map((t) => ({
-        appKey: t.appKey,
-        appName: selectedApp?.name ?? "App",
-        kind: (t.kind as TaskLogItem["kind"]) ?? "user_send",
-        text: t.prompt,
-        ts: hhmmFromTs(t.ts),
+      .map((task) => ({
+        appKey: task.appKey,
+        appName: appDisplayName || t("appShell.app"),
+        kind: (task.kind as TaskLogItem["kind"]) ?? "user_send",
+        text: task.prompt,
+        ts: hhmmFromTs(task.ts),
         conversationId,
       }));
-  }, [tasks, selectedApp?.key, selectedApp?.name, conversationId]);
+  }, [tasks, selectedApp?.key, appDisplayName, conversationId, t]);
 
   const sharedTaskLogForChatPanel: SharedTaskLogItem[] = useMemo(() => {
     const appKey = selectedApp?.key;
     if (!appKey) return [];
     return (tasks ?? [])
-      .filter((t) => String(t.appKey) === String(appKey))
-      .map((t) => ({
-        text: String(t.prompt ?? ""),
-        kind: (t.kind as SharedTaskLogItem["kind"]) ?? "user_send",
+      .filter((task) => String(task.appKey) === String(appKey))
+      .map((task) => ({
+        text: String(task.prompt ?? ""),
+        kind: (task.kind as SharedTaskLogItem["kind"]) ?? "user_send",
       }));
   }, [tasks, selectedApp?.key]);
 
@@ -370,8 +366,8 @@ export default function AppShell() {
 
   const handleInsertPrompt = useMemo(() => {
     return (text: string) => {
-      const t = String(text ?? "");
-      chatPanelRef.current?.setDraft(t, { append: false, focus: true });
+      const taskText = String(text ?? "");
+      chatPanelRef.current?.setDraft(taskText, { append: false, focus: true });
       setInspectorOpen(false);
     };
   }, []);
@@ -384,7 +380,7 @@ export default function AppShell() {
     setInspectorChartJsonRaw("");
 
     setSidebarOpen(false);
-    setWorkspaceStatus({ isThinking: false, seconds: 0, label: "Ready" });
+    setWorkspaceStatus({ isThinking: false, seconds: 0, label: t("common.ready") });
 
     hydrateChatFromLastExecution();
   }
@@ -428,7 +424,9 @@ export default function AppShell() {
         <button
           type="button"
           onClick={() => setSidebarCollapsed((v) => !v)}
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-label={
+            sidebarCollapsed ? t("appShell.expandSidebar") : t("appShell.collapseSidebar")
+          }
           className={[
             "absolute -right-3 top-4 z-20",
             "h-7 w-7 rounded-full border shadow-sm",
@@ -461,7 +459,7 @@ export default function AppShell() {
           style={{ borderColor: "var(--ax-border-active)" }}
         >
           <div className="min-w-0 flex items-center gap-2">
-            <div className="font-semibold truncate">{selectedApp.name}</div>
+            <div className="font-semibold truncate">{appDisplayName}</div>
             <div className="text-xs opacity-60">• {modeLabel}</div>
           </div>
 
@@ -480,14 +478,14 @@ export default function AppShell() {
           <button
             className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
             onClick={() => setSidebarOpen(true)}
-            aria-label="Open apps"
+            aria-label={t("appShell.openApps")}
             type="button"
           >
             <Menu size={18} />
           </button>
 
           <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
-            {selectedApp?.name ?? "Tracey"} <span className="opacity-60">• {modeLabel}</span>
+            {appDisplayName || "Tracey"} <span className="opacity-60">• {modeLabel}</span>
           </div>
 
           <div className="shrink-0">
@@ -497,7 +495,7 @@ export default function AppShell() {
           <button
             className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
             onClick={() => setInspectorOpen(true)}
-            aria-label="Open inspector"
+            aria-label={t("appShell.openInspector")}
             type="button"
           >
             <Settings2 size={18} />
@@ -512,7 +510,7 @@ export default function AppShell() {
               chatPanelRef.current = node;
             }}
             appKey={selectedApp.key}
-            appName={selectedApp.name}
+            appName={appDisplayName}
             conversationId={conversationId}
             setConversationId={(id) => setConversationIdState(id)}
             setInspectorCharts={setInspectorCharts}
@@ -536,7 +534,7 @@ export default function AppShell() {
                 ts: Date.now(),
                 appKey: selectedApp.key,
                 kind,
-                label: selectedApp.name,
+                label: appDisplayName,
                 prompt: promptText || "—",
                 status: "done",
               });
@@ -562,7 +560,9 @@ export default function AppShell() {
         <button
           type="button"
           onClick={() => setInspectorCollapsed((v) => !v)}
-          aria-label={inspectorCollapsed ? "Expand inspector" : "Collapse inspector"}
+          aria-label={
+            inspectorCollapsed ? t("appShell.expandInspector") : t("appShell.collapseInspector")
+          }
           className={[
             "absolute -left-3 top-4 z-20",
             "h-7 w-7 rounded-full border shadow-sm",
@@ -579,8 +579,8 @@ export default function AppShell() {
             <button
               type="button"
               onClick={() => setInspectorCollapsed(false)}
-              aria-label="Open inspector"
-              title="Inspector"
+              aria-label={t("appShell.openInspector")}
+              title={t("inspector.title")}
               className="h-10 w-10 rounded-xl flex items-center justify-center hover:bg-[var(--ax-hover)]"
             >
               <Settings2 size={18} className="opacity-80" />
@@ -590,7 +590,7 @@ export default function AppShell() {
           <div className="min-w-0 flex-1 h-full overflow-y-auto">
             <InspectorPanel
               appKey={selectedApp.key}
-              appName={selectedApp.name}
+              appName={appDisplayName}
               conversationId={conversationId}
               charts={inspectorCharts}
               chartJsonRaw={inspectorChartJsonRaw}
@@ -609,11 +609,13 @@ export default function AppShell() {
         <div className="fixed inset-0 z-50 md:hidden pointer-events-auto">
           <button
             type="button"
-            aria-label="Close sidebar"
+            aria-label={t("appShell.closeSidebar")}
             onClick={() => setSidebarOpen(false)}
             className={[
               "absolute inset-0 transition-opacity duration-200 ease-out",
-              sidebarOpen ? "opacity-100 bg-black/40 backdrop-blur-[2px]" : "opacity-0 bg-black/40 backdrop-blur-[2px]",
+              sidebarOpen
+                ? "opacity-100 bg-black/40 backdrop-blur-[2px]"
+                : "opacity-0 bg-black/40 backdrop-blur-[2px]",
             ].join(" ")}
           />
 
@@ -636,11 +638,11 @@ export default function AppShell() {
               className="h-12 border-b flex items-center justify-between px-3"
               style={{ borderColor: "var(--ax-border-active)" }}
             >
-              <div className="text-sm font-semibold">Apps</div>
+              <div className="text-sm font-semibold">{t("platform.apps")}</div>
               <button
                 onClick={() => setSidebarOpen(false)}
                 className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
-                aria-label="Close"
+                aria-label={t("common.close")}
                 type="button"
               >
                 <X size={18} />
@@ -664,11 +666,13 @@ export default function AppShell() {
         <div className="fixed inset-0 z-50 lg:hidden pointer-events-auto">
           <button
             type="button"
-            aria-label="Close inspector"
+            aria-label={t("appShell.closeInspector")}
             onClick={() => setInspectorOpen(false)}
             className={[
               "absolute inset-0 transition-opacity duration-200 ease-out",
-              inspectorOpen ? "opacity-100 bg-black/40 backdrop-blur-[2px]" : "opacity-0 bg-black/40 backdrop-blur-[2px]",
+              inspectorOpen
+                ? "opacity-100 bg-black/40 backdrop-blur-[2px]"
+                : "opacity-0 bg-black/40 backdrop-blur-[2px]",
             ].join(" ")}
           />
 
@@ -691,11 +695,11 @@ export default function AppShell() {
               className="h-12 border-b flex items-center justify-between px-3"
               style={{ borderColor: "var(--ax-border-active)" }}
             >
-              <div className="text-sm font-semibold">Inspector</div>
+              <div className="text-sm font-semibold">{t("inspector.title")}</div>
               <button
                 onClick={() => setInspectorOpen(false)}
                 className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
-                aria-label="Close"
+                aria-label={t("common.close")}
                 type="button"
               >
                 <X size={18} />
@@ -705,7 +709,7 @@ export default function AppShell() {
             <div className="h-[calc(100%-3rem)] overflow-y-auto bg-[var(--ax-panel)]">
               <InspectorPanel
                 appKey={selectedApp.key}
-                appName={selectedApp.name}
+                appName={appDisplayName}
                 conversationId={conversationId}
                 charts={inspectorCharts}
                 chartJsonRaw={inspectorChartJsonRaw}

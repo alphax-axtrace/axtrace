@@ -31,11 +31,18 @@
    - ✅ ADD: typed auditItems prop for scheduler inspector events
    - ✅ UPDATE: keep InspectorPanel reusable across multiple appKey experiences
    - ✅ UPDATE: render app-specific inspector content conditionally by appKey
+
+   2026-03-23
+   - ✅ ADD: i18n support via useI18n()
+   - ✅ STRICT PATCH: replace visible InspectorPanel UI strings only
+   - ✅ KEEP: audience/task paging logic unchanged
+   - ✅ KEEP: JSX structure, handlers, styles, and rendering conditions unchanged
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
 import ChartBlock, { type ChartSpec } from "./ChartBlock";
 import type { AppKey } from "./apps";
+import { useI18n } from "@/i18n/LanguageProvider";
 
 export type AudienceMode = "employee" | "hr";
 
@@ -105,6 +112,7 @@ export default function InspectorPanel({
   onAudienceChange,
   isSummarizing = false,
 }: Props) {
+  const { t } = useI18n();
   const [debugOpen, setDebugOpen] = useState(false);
 
   const hasCharts = useMemo(() => charts?.length > 0, [charts]);
@@ -192,12 +200,12 @@ export default function InspectorPanel({
   ========================================================= */
 
   function dispatchInsertEvent(text: string) {
-    const t = String(text ?? "").trim();
-    if (!t) return;
+    const taskText = String(text ?? "").trim();
+    if (!taskText) return;
     try {
       window.dispatchEvent(
         new CustomEvent("axtrace:insertPrompt", {
-          detail: { appKey, text: t },
+          detail: { appKey, text: taskText },
         })
       );
     } catch {}
@@ -217,12 +225,12 @@ export default function InspectorPanel({
   const taskItems = useMemo(() => {
     const out: TaskLogItem[] = [];
     const seen = new Set<string>();
-    for (const t of taskLog) {
-      const key = `${t.kind}::${t.text}`.trim();
-      if (!t.text?.trim()) continue;
+    for (const item of taskLog) {
+      const key = `${item.kind}::${item.text}`.trim();
+      if (!item.text?.trim()) continue;
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push(t);
+      out.push(item);
     }
     return out;
   }, [taskLog]);
@@ -237,14 +245,14 @@ export default function InspectorPanel({
   const showMoreLabel = useMemo(() => {
     const shown = Math.min(taskLimit, taskItems.length);
     return hasMoreTasks
-      ? `Show more (${shown}/${taskItems.length})`
-      : `Showing ${shown}/${taskItems.length}`;
-  }, [hasMoreTasks, taskLimit, taskItems.length]);
+      ? `${t("common.showMore")} (${shown}/${taskItems.length})`
+      : `${t("common.showing")} ${shown}/${taskItems.length}`;
+  }, [hasMoreTasks, taskLimit, taskItems.length, t]);
 
   return (
     <aside className="flex h-full w-full flex-col border-l">
       <div className="flex h-14 items-center justify-between border-b px-4">
-        <div className="text-sm font-semibold">Inspector</div>
+        <div className="text-sm font-semibold">{t("inspector.title")}</div>
         <div className="text-xs text-muted-foreground"></div>
       </div>
 
@@ -253,15 +261,15 @@ export default function InspectorPanel({
         {isHrApp ? (
           <div className="rounded border p-3">
             <div className="mb-2 flex items-center justify-between">
-              <div className="text-xs font-semibold">Audience Mode</div>
+              <div className="text-xs font-semibold">{t("inspector.audienceMode")}</div>
               <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                 {isSummarizing ? (
                   <>
                     <span className="inline-block h-3 w-3 animate-spin rounded-full border border-muted-foreground border-t-transparent" />
-                    <span>Updating…</span>
+                    <span>{t("common.updating")}</span>
                   </>
                 ) : (
-                  <span>Summary view</span>
+                  <span>{t("inspector.summaryView")}</span>
                 )}
               </div>
             </div>
@@ -286,7 +294,7 @@ export default function InspectorPanel({
                 )}
                 aria-pressed={uiAudience === "employee"}
               >
-                Employee
+                {t("inspector.employee")}
               </button>
 
               <button
@@ -300,27 +308,27 @@ export default function InspectorPanel({
                 )}
                 aria-pressed={uiAudience === "hr"}
               >
-                HR
+                {t("inspector.hr")}
               </button>
             </div>
 
             <div className="mt-2 text-[11px] text-muted-foreground">
-              Switches summary tone only (legal details stay the same).
+              {t("inspector.audienceHelp")}
             </div>
           </div>
         ) : null}
 
         {/* Usage */}
         <div className="rounded border p-3">
-          <div className="mb-2 text-xs font-semibold">Usage (stub)</div>
+          <div className="mb-2 text-xs font-semibold">{t("inspector.usageStub")}</div>
           <div className="space-y-1 text-xs">
             <div className="flex justify-between">
-              <span className="text-muted-foreground">App</span>
+              <span className="text-muted-foreground">{t("inspector.app")}</span>
               <span>{appKey}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Session</span>
-              <span>{conversationId ? "Active" : "New"}</span>
+              <span className="text-muted-foreground">{t("inspector.session")}</span>
+              <span>{conversationId ? t("inspector.active") : t("inspector.new")}</span>
             </div>
           </div>
         </div>
@@ -329,9 +337,11 @@ export default function InspectorPanel({
         {isSchedulerApp ? (
           <div className="rounded border p-3">
             <div className="flex items-center justify-between">
-              <div className="text-xs font-semibold">Activity</div>
+              <div className="text-xs font-semibold">{t("inspector.activity")}</div>
               <div className="text-[11px] text-muted-foreground">
-                {auditItems.length ? `${auditItems.length} recent` : "No activity yet"}
+                {auditItems.length
+                  ? `${auditItems.length} ${t("inspector.recent")}`
+                  : t("inspector.noActivityYet")}
               </div>
             </div>
 
@@ -362,7 +372,7 @@ export default function InspectorPanel({
               </div>
             ) : (
               <div className="mt-2 text-xs text-muted-foreground">
-                Scheduler publish, auto assign, and notification actions will appear here.
+                {t("inspector.schedulerActivityEmpty")}
               </div>
             )}
           </div>
@@ -371,18 +381,18 @@ export default function InspectorPanel({
         {/* Charts */}
         <div className="rounded border p-3">
           <div className="flex items-center justify-between">
-            <div className="text-xs font-semibold">Charts</div>
+            <div className="text-xs font-semibold">{t("inspector.charts")}</div>
             <div className="text-[11px] text-muted-foreground">{appName}</div>
           </div>
 
           {!hasCharts ? (
             <div className="mt-2 text-xs text-muted-foreground">
-              No chart data yet.
+              {t("inspector.noChartDataYet")}
             </div>
           ) : (
             <div className="mt-3 space-y-3">
-              {charts.map((c, idx) => (
-                <ChartBlock key={idx} chart={c} />
+              {charts.map((chart, idx) => (
+                <ChartBlock key={idx} chart={chart} />
               ))}
             </div>
           )}
@@ -391,12 +401,12 @@ export default function InspectorPanel({
             className="mt-3 w-full rounded border px-3 py-2 text-left text-xs font-semibold"
             onClick={() => setDebugOpen((v) => !v)}
           >
-            Chart JSON Debug {debugOpen ? "▾" : "▸"}
+            {t("inspector.chartJsonDebug")} {debugOpen ? "▾" : "▸"}
           </button>
 
           {debugOpen ? (
             <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-black p-3 text-xs text-white">
-              {chartJsonRaw || "No chart_json returned."}
+              {chartJsonRaw || t("inspector.noChartJsonReturned")}
             </pre>
           ) : null}
         </div>
@@ -404,9 +414,11 @@ export default function InspectorPanel({
         {/* Task Log */}
         <div className="rounded border p-3">
           <div className="flex items-center justify-between">
-            <div className="text-xs font-semibold">Task Log</div>
+            <div className="text-xs font-semibold">{t("inspector.taskLog")}</div>
             <div className="text-[11px] text-muted-foreground">
-              {taskItems.length ? `${taskItems.length} recent` : "No tasks yet"}
+              {taskItems.length
+                ? `${taskItems.length} ${t("inspector.recent")}`
+                : t("inspector.noTasksYet")}
             </div>
           </div>
 
@@ -430,38 +442,40 @@ export default function InspectorPanel({
                     }
                   }}
                 >
-                  {hasMoreTasks ? showMoreLabel : `Show less (reset)`}
+                  {hasMoreTasks ? showMoreLabel : `${t("common.showLessReset")}`}
                 </button>
 
                 <div className="text-[11px]" style={{ color: "var(--ax-muted)" }}>
-                  Click a task to insert into composer
+                  {t("inspector.clickTaskToInsert")}
                 </div>
               </div>
 
               <div className="mt-3 space-y-2">
-                {visibleTasks.map((t, idx) => (
+                {visibleTasks.map((item, idx) => (
                   <div
-                    key={`${t.ts}-${idx}`}
+                    key={`${item.ts}-${idx}`}
                     className="rounded-lg border px-3 py-2"
                     style={{ borderColor: "var(--ax-border-active)" }}
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="truncate text-xs font-semibold">
-                        {t.kind === "quick_prompt" ? "Quick Prompt" : "User Send"}
+                        {item.kind === "quick_prompt"
+                          ? t("inspector.quickPrompt")
+                          : t("inspector.userSend")}
                       </div>
                       <div className="text-[11px]" style={{ color: "var(--ax-muted)" }}>
-                        {t.ts}
+                        {item.ts}
                       </div>
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => handleInsert(t.text)}
+                      onClick={() => handleInsert(item.text)}
                       className="mt-1 w-full text-left text-xs line-clamp-2 hover:underline"
                       style={{ color: "var(--ax-text)" }}
-                      title="Click to insert into composer"
+                      title={t("inspector.clickToInsertIntoComposer")}
                     >
-                      {t.text}
+                      {item.text}
                     </button>
                   </div>
                 ))}
@@ -469,7 +483,7 @@ export default function InspectorPanel({
             </div>
           ) : (
             <div className="mt-2 text-xs text-muted-foreground">
-              Your executed prompts will appear here.
+              {t("inspector.executedPromptsAppearHere")}
             </div>
           )}
         </div>

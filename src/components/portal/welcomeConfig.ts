@@ -1,4 +1,30 @@
 import type { AppKey } from "./apps";
+import type { AppLanguage } from "@/i18n/config";
+import {
+  DICTIONARIES,
+  type Dictionary,
+  type DictionaryValue,
+} from "@/i18n/dictionaries";
+
+/* ======================================================================
+   src/components/portal/welcomeConfig.ts
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-23
+   - REFACTOR: remove hardcoded English strings
+   - ADD: i18n-driven welcome content
+   - ADD: support array bullets via dictionary
+   - KEEP: same WelcomeConfig interface (no UI break)
+   - RESULT: multilingual-ready welcome system
+
+   2026-03-23 (registry update)
+   - UPDATE: use centralized DICTIONARIES registry
+   - REMOVE: direct en / zh-CN imports
+   - FIX: no `any`
+   - ADD: backward-compatible DEFAULT_WELCOME export
+   - ADD: backward-compatible WELCOME_BY_APP export
+   ====================================================================== */
 
 export type WelcomeConfig = {
   title: string;
@@ -7,76 +33,79 @@ export type WelcomeConfig = {
   cta?: string;
 };
 
-export const DEFAULT_WELCOME: WelcomeConfig = {
-  title: "AxTrace Platform",
-  tagline: "“Show me what you’ve got.”",
-  bullets: ["Ask a question to start."],
-  cta: "Tip: Use the quick prompts below.",
+type WelcomeDictionarySection = {
+  title?: DictionaryValue;
+  tagline?: DictionaryValue;
+  bullets?: DictionaryValue;
+  cta?: DictionaryValue;
 };
 
+function getDict(lang: AppLanguage): Dictionary {
+  return DICTIONARIES[lang] ?? DICTIONARIES.en;
+}
+
+function getWelcomeRoot(dict: Dictionary): Record<string, DictionaryValue> {
+  const welcome = dict["welcome"];
+
+  if (welcome && typeof welcome === "object" && !Array.isArray(welcome)) {
+    return welcome as Record<string, DictionaryValue>;
+  }
+
+  return {};
+}
+
+function toWelcomeConfig(section: DictionaryValue | undefined): WelcomeConfig {
+  if (!section || typeof section !== "object" || Array.isArray(section)) {
+    return {
+      title: "AxTrace Platform",
+      bullets: [],
+    };
+  }
+
+  const s = section as WelcomeDictionarySection;
+
+  return {
+    title: typeof s.title === "string" ? s.title : "AxTrace Platform",
+    tagline: typeof s.tagline === "string" ? s.tagline : undefined,
+    bullets: Array.isArray(s.bullets)
+      ? s.bullets.filter((item): item is string => typeof item === "string")
+      : [],
+    cta: typeof s.cta === "string" ? s.cta : undefined,
+  };
+}
+
+function getWelcomeSection(lang: AppLanguage, key: string): WelcomeConfig {
+  const dict = getDict(lang);
+  const welcomeRoot = getWelcomeRoot(dict);
+
+  const section = welcomeRoot[key] ?? welcomeRoot.default;
+
+  return toWelcomeConfig(section);
+}
+
+/* ================= PUBLIC API ================= */
+
+export function getWelcomeConfig(
+  app: AppKey,
+  lang: AppLanguage
+): WelcomeConfig {
+  return getWelcomeSection(lang, app);
+}
+
+export function getDefaultWelcome(lang: AppLanguage): WelcomeConfig {
+  return getWelcomeSection(lang, "default");
+}
+
+/* ================= BACKWARD COMPATIBILITY ================= */
+
+export const DEFAULT_WELCOME: WelcomeConfig = getDefaultWelcome("en");
+
 export const WELCOME_BY_APP: Partial<Record<AppKey, WelcomeConfig>> = {
-  tracey: {
-    title: "TRACEY Agent",
-    tagline: "“Show me what you’ve got.”",
-    bullets: [
-      "Ask about AxTrace: traceability, evidence, sources, pricing.",
-      "Request a short answer + clickable references.",
-      "Try: “What is AI traceability and why does it matter?”",
-    ],
-    cta: "Tip: Use the quick prompts below to start faster.",
-  },
-
-  asset: {
-    title: "Asset Agent",
-    tagline:
-      "Installed base visibility for distributors: warranty, parts exposure, service & inventory.",
-    bullets: [
-      "Find warranty risk by brand/country/customer.",
-      "Trace a spare-part batch to affected installed assets (recall readiness).",
-      "Spot slow-moving inventory and transfer recommendations across ASEAN.",
-      "Identify customers due for maintenance next quarter (service upsell).",
-    ],
-    cta: "Tip: Use the quick prompts below to run the demo in 10 seconds.",
-  },
-
-  hr: {
-    title: "HR Agent",
-    tagline:
-      "HR answers in the Singapore Employment Act. 1968 Part 10 - Holiday, Annual Leave And Sick Leave Entitlements",
-    bullets: [
-      "Ask about leave entitlements, annual leave and holiday obligations.",
-      "I’ll provide a concise executive summary first, with section references available on request.",
-    ],
-  },
-
-  finance_flow: {
-    title: "Finance Agent",
-    tagline: "Numbers, explained.",
-    bullets: [
-      "Ask about finance workflows, reports, or KPI definitions.",
-      "Ask for “table format” when you need copy-paste output.",
-    ],
-  },
-
-  seo_flow: {
-    title: "AI SEO Agent",
-    tagline: "Convert your content into SEO HTML format",
-    bullets: [
-      "Generate FAQ + schema, meta title/description, and short sections.",
-      "Paste your text to generate SEO HTML page for best results.",
-    ],
-  },
-
-  scheduler: {
-    title: "Scheduler Agent",
-    tagline:
-      "AI-assisted workforce scheduling for outlets, shifts and fairness balancing.",
-    bullets: [
-      "See which shifts are unassigned and why.",
-      "Balance fairness between full-time and part-time workers.",
-      "Inspect rule conflicts such as training requirements, bans or visa limits.",
-      "Use the Board to manually assign workers and close gaps.",
-    ],
-    cta: "Tip: Use the quick prompts below to explore the schedule demo.",
-  },
+  tracey: getWelcomeConfig("tracey", "en"),
+  asset: getWelcomeConfig("asset", "en"),
+  hr: getWelcomeConfig("hr", "en"),
+  finance_flow: getWelcomeConfig("finance_flow", "en"),
+  seo_flow: getWelcomeConfig("seo_flow", "en"),
+  scheduler: getWelcomeConfig("scheduler", "en"),
+  claims: getWelcomeConfig("claims", "en"),
 };
