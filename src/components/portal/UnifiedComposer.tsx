@@ -14,12 +14,20 @@
    - ✅ KEEP: layout, conditions, styles, props, and event flow unchanged
    - ✅ KEEP: pinned/shared tasks logic unchanged
    - ✅ KEEP: helper text prop behavior unchanged
+
+   2026-03-24
+   - ✅ ADD: optional hybrid quick prompt resolution for agent content
+   - ✅ KEEP: existing quickPrompts prop as primary backward-compatible fallback
+   - ✅ KEEP: appKey optional to avoid breaking existing callers
+   - ✅ KEEP: no layout or interaction logic removed
    ====================================================================== */
 
 "use client";
 
 import React, { forwardRef, useMemo } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
+import type { AppKey } from "./apps";
+import { getAgentContent } from "./agents/getAgentContent";
 
 export type UnifiedComposerTaskItem = {
   text: string;
@@ -27,6 +35,9 @@ export type UnifiedComposerTaskItem = {
 };
 
 type Props = {
+  // optional app context (hybrid prompts)
+  appKey?: AppKey;
+
   // layout + mobile sheet
   mobileWorkspaceCollapse: boolean;
   mobileExpanded: boolean;
@@ -72,6 +83,7 @@ type Props = {
 
 const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedComposer(
   {
+    appKey,
     mobileWorkspaceCollapse,
     mobileExpanded,
     setMobileExpanded,
@@ -109,7 +121,18 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
   },
   ref
 ) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+
+  const resolvedQuickPrompts = useMemo(() => {
+    if (!appKey) return quickPrompts;
+
+    const agentContent = getAgentContent(appKey, lang);
+    if (agentContent?.prompts && agentContent.prompts.length > 0) {
+      return agentContent.prompts;
+    }
+
+    return quickPrompts;
+  }, [appKey, lang, quickPrompts]);
 
   const sharedTasksText = useMemo(() => {
     const out: string[] = [];
@@ -295,9 +318,9 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
         ) : null}
 
         {/* Quick Prompts */}
-        {showQuickPrompts && quickPrompts.length > 0 && showBody ? (
+        {showQuickPrompts && resolvedQuickPrompts.length > 0 && showBody ? (
           <div className="mx-auto mb-2 w-full max-w-3xl flex flex-wrap gap-2">
-            {quickPrompts.map((prompt) => (
+            {resolvedQuickPrompts.map((prompt) => (
               <button
                 key={prompt}
                 type="button"

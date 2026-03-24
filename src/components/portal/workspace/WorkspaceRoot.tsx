@@ -3,6 +3,15 @@
 /* ======================================================================
    src/components/portal/workspace/WorkspaceRoot.tsx
    --------------------------------------------------------------
+   CHANGELOG (2026-03-24 +08:00)
+   - ✅ I18N PATCH: preserve existing logic and layout while localizing app/workspace display
+     • add translated app display name via selectedApp.labelKey when available
+     • keep selectedApp.name as safe fallback
+     • replace hardcoded visible "Workspace" with t("platform.workspace")
+     • pass translated appName into WorkspaceCanvas / ChatPanel / InspectorPanel
+     • preserve all existing handlers, drawers, feature flags, and rendering flow
+     • no business logic changes
+
    CHANGELOG (local timestamp: 2026-03-05 11:xx +08:00)
    - ✅ Tenant pill available in BOTH modes via shared hook (no hydration mismatch)
    - ✅ FIX: removed useEffect(setState) "cascading renders" warning
@@ -57,6 +66,7 @@ import WorkspaceCanvas from "./WorkspaceCanvas";
 import InteractionModeSwitch from "../InteractionModeSwitch";
 import { usePortalSession } from "@/components/portal/state/PortalSessionStore";
 import { useTenantLabel } from "@/components/portal/tenantLabel";
+import { useI18n } from "@/i18n/LanguageProvider";
 
 /* =========================================================
    Feature flags
@@ -94,6 +104,7 @@ function safePrettyJson(v: unknown): string {
 }
 
 export default function WorkspaceRoot() {
+  const { t } = useI18n();
   const { selectedAppKey: rawSelectedAppKey, setSelectedAppKey } = usePortalSession();
 
   const selectedAppKey: AppKey = (rawSelectedAppKey as AppKey) || defaultAppKey();
@@ -107,6 +118,11 @@ export default function WorkspaceRoot() {
     () => APPS.find((a) => a.key === selectedAppKey) ?? APPS[0],
     [selectedAppKey]
   );
+
+  const resolvedAppName = useMemo(() => {
+    if (!selectedApp) return "AxTrace";
+    return selectedApp.labelKey ? t(selectedApp.labelKey) : selectedApp.name;
+  }, [selectedApp, t]);
 
   const [conversationId, setConversationId] = useState<string>("");
 
@@ -182,16 +198,16 @@ export default function WorkspaceRoot() {
   useEffect(() => {
     if (sidebarOpen) setSidebarMounted(true);
     else {
-      const t = window.setTimeout(() => setSidebarMounted(false), 220);
-      return () => window.clearTimeout(t);
+      const tmr = window.setTimeout(() => setSidebarMounted(false), 220);
+      return () => window.clearTimeout(tmr);
     }
   }, [sidebarOpen]);
 
   useEffect(() => {
     if (inspectorOpen) setInspectorMounted(true);
     else {
-      const t = window.setTimeout(() => setInspectorMounted(false), 220);
-      return () => window.clearTimeout(t);
+      const tmr = window.setTimeout(() => setInspectorMounted(false), 220);
+      return () => window.clearTimeout(tmr);
     }
   }, [inspectorOpen]);
 
@@ -352,9 +368,9 @@ export default function WorkspaceRoot() {
         >
           <div className="min-w-0 flex items-center gap-2">
             <div className="text-sm font-semibold truncate">
-              {selectedApp?.name ?? "AxTrace"}
+              {resolvedAppName}
             </div>
-            <div className="text-xs opacity-60">• Workspace</div>
+            <div className="text-xs opacity-60">• {t("platform.workspace")}</div>
           </div>
 
           <InteractionModeSwitch />
@@ -379,8 +395,8 @@ export default function WorkspaceRoot() {
           </button>
 
           <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
-            {selectedApp?.name ?? "Tracey"}{" "}
-            <span className="opacity-60">• Workspace</span>
+            {resolvedAppName}{" "}
+            <span className="opacity-60">• {t("platform.workspace")}</span>
           </div>
 
           <div className="shrink-0">
@@ -401,7 +417,7 @@ export default function WorkspaceRoot() {
         <div className="flex-1 min-h-0 min-w-0 overflow-y-auto">
           <WorkspaceCanvas
             appKey={selectedApp.key}
-            appName={selectedApp.name}
+            appName={resolvedAppName}
             lastAnswer={lastAnswer}
             lastPrompt={lastPrompt}
             statusLabel={statusLabel}
@@ -414,7 +430,7 @@ export default function WorkspaceRoot() {
             <ChatPanel
               ref={chatRef}
               appKey={selectedApp.key}
-              appName={selectedApp.name}
+              appName={resolvedAppName}
               conversationId={conversationId}
               setConversationId={setConversationId}
               setInspectorCharts={setInspectorCharts}
@@ -484,7 +500,7 @@ export default function WorkspaceRoot() {
           <div className="min-w-0 flex-1 h-full overflow-y-auto">
             <InspectorPanel
               appKey={selectedApp.key}
-              appName={selectedApp.name}
+              appName={resolvedAppName}
               conversationId={conversationId}
               charts={inspectorCharts}
               chartJsonRaw={inspectorChartJsonRaw}
@@ -608,7 +624,7 @@ export default function WorkspaceRoot() {
             <div className="h-[calc(100%-3rem)] overflow-y-auto bg-[var(--ax-panel)]">
               <InspectorPanel
                 appKey={selectedApp.key}
-                appName={selectedApp.name}
+                appName={resolvedAppName}
                 conversationId={conversationId}
                 charts={inspectorCharts}
                 chartJsonRaw={inspectorChartJsonRaw}
