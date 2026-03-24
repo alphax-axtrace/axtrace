@@ -328,28 +328,7 @@ export default function SchedulerOpenShiftsContent(props: {
     useEffect(() => {
         if (!groups.length) return;
 
-        const urgentDayKeys = groups
-            .filter((group) =>
-                group.items.some((item) => item.priority === "urgent")
-            )
-            .map((group) => group.dayKey);
-
-        if (urgentDayKeys.length > 0) {
-            setCollapsedDayKeys(
-                groups
-                    .map((group) => group.dayKey)
-                    .filter((dayKey) => !urgentDayKeys.includes(dayKey))
-            );
-            return;
-        }
-
-        const todayKey = getTodaySchedulerDayKey();
-
-        setCollapsedDayKeys(
-            groups
-                .map((group) => group.dayKey)
-                .filter((dayKey) => dayKey !== todayKey)
-        );
+        setCollapsedDayKeys(groups.map((group) => group.dayKey));
     }, [groups]);
 
     return (

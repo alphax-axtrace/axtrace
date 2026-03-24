@@ -1610,9 +1610,6 @@ function SchedulerWorkspaceViewContent(props: {
     setPickerSlotId(slotId);
     setFocusedSlotId(slotId);
     setHighlightedDayKey(dayKey);
-    if (rightCollapsed) {
-      setRightCollapsed(false);
-    }
   }
 
   const weekLabel = getWeekLabelSafe(outputJson, state);
@@ -2256,11 +2253,11 @@ function SchedulerWorkspaceViewContent(props: {
                     className="flex-1 min-h-0 overflow-hidden"
                   />
 
-                  {!showInsightsPanel ? (
+                  {/* {!showInsightsPanel ? (
                     <div className="mt-3 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
                       Weekly Insights is temporarily hidden in this step.
                     </div>
-                  ) : null}
+                  ) : null} */}
                 </div>
               </div>
             </div>
