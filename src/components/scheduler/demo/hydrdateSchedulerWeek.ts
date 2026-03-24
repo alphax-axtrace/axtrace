@@ -154,9 +154,18 @@ function mapWorkersToSchedulerWorkers(
 
     name: item.name,
     phone: item.phone,
+
     preferred_locations: Array.isArray(item.preferred_locations)
       ? item.preferred_locations
       : [],
+
+    trained_outlets: Array.isArray(
+      (item as SchedulerMasterWorker & { trained_outlets?: string[] }).trained_outlets
+    )
+      ? (item as SchedulerMasterWorker & { trained_outlets?: string[] }).trained_outlets!
+      : Array.isArray(item.preferred_locations)
+        ? item.preferred_locations
+        : [],
 
     home_postal: "",
     home_zone:
@@ -169,7 +178,6 @@ function mapWorkersToSchedulerWorkers(
       item.worker_type.trim().toLowerCase() === "part_time" ? 44 : 72,
 
     skills: (Array.isArray(item.skills) ? item.skills : []) as Skill[],
-    trained_outlets: [],
     banned_outlets: [],
     discipline_score: 100,
     constraints_nlp: [],

@@ -99,6 +99,15 @@
    - IMPROVE: strengthen Best Match failure-state styling as a system conclusion card
    - ADD: Best Match risk badge using decisionSummary risk level
    - REMOVE: redundant Alternative empty-state message when no additional eligible workers exist
+   
+   2026-03-23
+   - REPLACE: window.confirm with controlled ConfirmModal
+   - ADD: confirmState for high-risk override flow
+   - REPLACE: direct assign → modal-controlled assign for high risk
+   - ADD: confirm override handler
+   - ADD: cancel override handler
+   - ADD: ConfirmModal integration
+   - UPDATE: show validation.summary for decision-level clarity
    ====================================================================== */
 
 "use client";
@@ -111,7 +120,10 @@ import type {
 } from "../application/validateManualVsAutoAssignment";
 
 import { durationHours } from "../engine/utils";
+
 import SchedulerSearchBar from "./SchedulerSearchBar";
+import ConfirmModal from "./ConfirmModal";
+
 import { evaluateManualSlotCandidates } from "../application/evaluateManualSlotCandidates";
 import { explainAssignmentDecision } from "../application/explainAssignmentDecision";
 import { buildCandidateDecisionSnapshot } from "../application/buildCandidateDecisionSnapshot";
@@ -245,7 +257,7 @@ function buildWorkerHoursMeta(args: {
 
   const weeklyCap =
     typeof worker.max_weekly_hours === "number" &&
-    Number.isFinite(worker.max_weekly_hours)
+      Number.isFinite(worker.max_weekly_hours)
       ? `${worker.max_weekly_hours}h`
       : "—";
 
@@ -297,6 +309,7 @@ function buildPillClassName(
   return `${base} ${toneClass}`;
 }
 
+
 export default function WorkerPicker(props: {
   slot: JobSlot;
   workers: Worker[];
@@ -341,6 +354,15 @@ export default function WorkerPicker(props: {
     mode = "assign",
   } = props;
 
+  const effectivePolicy = useMemo(
+    () => ({
+      ...policy,
+      max_daily_hours: 12,
+      enforce_trained_outlet: false,
+    }),
+    [policy]
+  );
+
   const slotDuplicateMeta = useMemo(() => {
     return buildSlotDuplicatePositionMeta({
       slot,
@@ -354,12 +376,20 @@ export default function WorkerPicker(props: {
   const [slotChangedPulse, setSlotChangedPulse] = useState<boolean>(false);
   const [isComputing, setIsComputing] = useState<boolean>(true);
 
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    payload?: {
+      worker: Worker;
+      validation: ManualVsAutoValidationResult;
+    };
+  }>({ open: false });
+
   const evaluation = useMemo(() => {
     return evaluateManualSlotCandidates({
       slot,
       workers,
       outlets,
-      policy,
+      policy: effectivePolicy,
       slots,
       searchText,
     });
@@ -381,31 +411,119 @@ export default function WorkerPicker(props: {
       slots,
       workers,
       outlets,
-      policy,
+      policy: effectivePolicy,
       selectedWorkerId: workerId,
     });
 
+    // 🔥 NEW: intercept HIGH RISK
+    if (validation.overrideLevel === "high_risk_override") {
+      const worker = workers.find((w) => w.id === workerId);
+
+      if (!worker) return;
+
+      setConfirmState({
+        open: true,
+        payload: {
+          worker,
+          validation,
+        },
+      });
+
+      return;
+    }
+
+    // ✅ LOW / MEDIUM / ALIGNED → direct
     onAssign(workerId, validation);
   }
 
   const validationByWorkerId = useMemo(() => {
     const map = new Map<string, ManualVsAutoValidationResult>();
+    const workerIds = new Set<string>();
 
     for (const candidate of eligible) {
+      workerIds.add(candidate.w.id);
+    }
+
+    if (bestMatch?.w.id) {
+      workerIds.add(bestMatch.w.id);
+    }
+
+    for (const workerId of workerIds) {
       const validation = validateManualVsAutoAssignment({
         slot,
         slots,
         workers,
         outlets,
-        policy,
-        selectedWorkerId: candidate.w.id,
+        policy: effectivePolicy,
+        selectedWorkerId: workerId,
       });
 
-      map.set(candidate.w.id, validation);
+      map.set(workerId, validation);
     }
 
     return map;
-  }, [slot, slots, workers, outlets, policy, eligible]);
+  }, [slot, slots, workers, outlets, policy, eligible, bestMatch]);
+
+  function handleConfirmOverride() {
+    if (!confirmState.payload) return;
+
+    const { worker, validation } = confirmState.payload;
+
+    onAssign(worker.id, validation);
+
+    setConfirmState({ open: false });
+  }
+
+  function handleCancelOverride() {
+    setConfirmState({ open: false });
+  }
+
+  function renderGovernancePreview(
+    validation: ManualVsAutoValidationResult | undefined
+  ) {
+    if (!validation || !validation.isValidated) {
+      return null;
+    }
+
+    if (validation.overrideLevel === "aligned") {
+      return (
+        <div className="mt-2">
+          <div className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+            {getOverrideBadgeLabel(validation.overrideLevel)}
+          </div>
+
+          <div className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+            {validation.summary}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2 dark:border-slate-800 dark:bg-slate-900/30">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={[
+              "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold",
+              getOverrideBadgeClassName(validation.overrideLevel),
+            ].join(" ")}
+          >
+            {getOverrideBadgeLabel(validation.overrideLevel)}
+          </span>
+
+          {validation.bestMatchWorkerId ? (
+            <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-slate-900 dark:text-slate-300">
+              Best match: {validation.bestMatchWorkerId}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+          {validation.summary}
+        </div>
+      </div>
+    );
+  }
 
   const bestMatchValidation = useMemo(() => {
     if (!bestMatch) {
@@ -866,6 +984,53 @@ export default function WorkerPicker(props: {
                   <>
                     {!bestMatch && eligible.length > 0
                       ? eligible.slice(0, visibleEligibleCount).map(({ w, recommendedReasons }) => (
+                        <button
+                          key={w.id}
+                          type="button"
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:bg-slate-50 active:scale-[0.995] dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40"
+                          onClick={() => handleAssign(w.id)}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                {w.name}
+                              </div>
+
+                              <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                                {buildWorkerSubMeta(w)}
+                              </div>
+
+                              <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                {buildWorkerHoursMeta({
+                                  worker: w,
+                                  slot,
+                                  slotIndex,
+                                })}
+                              </div>
+
+                              {recommendedReasons.length > 0 ? (
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                  {recommendedReasons.slice(0, 2).map((reason) => (
+                                    <span
+                                      key={`${w.id}-${reason}`}
+                                      className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                                    >
+                                      {reason}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </div>
+
+                            <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+                              Assign
+                            </div>
+                          </div>
+                        </button>
+                      ))
+                      : otherEligible
+                        .slice(0, visibleEligibleCount)
+                        .map(({ w, recommendedReasons }) => (
                           <button
                             key={w.id}
                             type="button"
@@ -909,54 +1074,7 @@ export default function WorkerPicker(props: {
                               </div>
                             </div>
                           </button>
-                        ))
-                      : otherEligible
-                          .slice(0, visibleEligibleCount)
-                          .map(({ w, recommendedReasons }) => (
-                            <button
-                              key={w.id}
-                              type="button"
-                              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:bg-slate-50 active:scale-[0.995] dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40"
-                              onClick={() => handleAssign(w.id)}
-                            >
-                              <div className="flex items-start justify-between gap-3">
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                    {w.name}
-                                  </div>
-
-                                  <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                                    {buildWorkerSubMeta(w)}
-                                  </div>
-
-                                  <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                    {buildWorkerHoursMeta({
-                                      worker: w,
-                                      slot,
-                                      slotIndex,
-                                    })}
-                                  </div>
-
-                                  {recommendedReasons.length > 0 ? (
-                                    <div className="mt-2 flex flex-wrap gap-1.5">
-                                      {recommendedReasons.slice(0, 2).map((reason) => (
-                                        <span
-                                          key={`${w.id}-${reason}`}
-                                          className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                                        >
-                                          {reason}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  ) : null}
-                                </div>
-
-                                <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
-                                  Assign
-                                </div>
-                              </div>
-                            </button>
-                          ))}
+                        ))}
 
                     {((!bestMatch && eligible.length > visibleEligibleCount) ||
                       (bestMatch && otherEligible.length > visibleEligibleCount)) ? (
@@ -1076,6 +1194,32 @@ export default function WorkerPicker(props: {
           </section>
         </div>
       </div>
+      <ConfirmModal
+        open={confirmState.open}
+        title="High-risk override detected"
+        description={
+          confirmState.payload ? (
+            <div>
+              <div className="mb-2 text-sm text-slate-700 dark:text-slate-200">
+                {confirmState.payload.validation.summary}
+              </div>
+
+              {confirmState.payload.validation.reasons?.length ? (
+                <ul className="ml-4 list-disc text-xs text-slate-600 dark:text-slate-300">
+                  {confirmState.payload.validation.reasons.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null
+        }
+        confirmText="Proceed"
+        cancelText="Cancel"
+        variant="danger"
+        onConfirm={handleConfirmOverride}
+        onCancel={handleCancelOverride}
+      />
     </div>
   );
 }
