@@ -1,0 +1,31 @@
+const inspector = {
+  title: "检查面板",
+  audienceMode: "受众模式",
+  summaryView: "摘要视图",
+  employee: "员工",
+  hr: "HR",
+  audienceHelp: "仅切换摘要语气，法律细节保持不变。",
+  usageStub: "使用情况（占位）",
+  app: "应用",
+  session: "会话",
+  active: "进行中",
+  new: "新建",
+  activity: "活动",
+  recent: "最近",
+  noActivityYet: "暂无活动",
+  schedulerActivityEmpty:
+    "排班发布、自动分配和通知操作将显示在这里。",
+  charts: "图表",
+  noChartDataYet: "暂无图表数据。",
+  chartJsonDebug: "图表 JSON 调试",
+  noChartJsonReturned: "未返回 chart_json。",
+  taskLog: "任务日志",
+  noTasksYet: "暂无任务",
+  clickTaskToInsert: "点击任务可插入到输入框",
+  quickPrompt: "快捷提示",
+  userSend: "用户发送",
+  clickToInsertIntoComposer: "点击可插入到输入框",
+  executedPromptsAppearHere: "你执行过的提示会显示在这里。",
+};
+
+export default inspector;
