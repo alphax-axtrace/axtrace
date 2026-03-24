@@ -13,6 +13,12 @@
    - KEEP: sidebar/platform shell aligned with current useI18n() keys
    - ADD: apps and newChat keys required by Sidebar
    - ADD: agent labels required by app switcher
+
+   2026-03-24
+   - KEEP: claimsAgent used as primary title source for Claims workspace
+   - KEEP: workspace used across WorkspaceRoot and layouts (no hardcoded text)
+   - KEEP: platform dictionary as source of truth for app + shell labels
+   - NO BREAK: no key rename, only clarified usage
    ====================================================================== */
 
 const platform = {
@@ -37,7 +43,7 @@ const platform = {
   finance: "Finance",
   seo: "AI SEO",
 
-  /* ===== AGENT LABELS (used in sidebar / welcome shell) ===== */
+  /* ===== AGENT LABELS (PRIMARY DISPLAY SOURCE) ===== */
   traceyAgent: "TRACEY Agent",
   assetAgent: "Asset Agent",
   hrAgent: "HR Agent",

@@ -1,11 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+/* ======================================================================
+   src/components/claims/ui/EmployeeDirectoryPage.tsx
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-24
+   - ✅ I18N PATCH: localize Claims employee directory UI labels
+   - ✅ KEEP: existing loading / saving / paging / form logic unchanged
+   - ✅ KEEP: existing API calls unchanged
+   - ✅ KEEP: existing layout, styles, and handlers unchanged
+   - ✅ ADD: fallback-safe translation helper for incremental Claims dictionary rollout
+   - ✅ NO BREAK: display-layer patch only
+   ====================================================================== */
+
+import { useEffect, useMemo, useState, useCallback } from "react";
 import {
   listEmployeeDirectory,
   upsertEmployeeDirectory,
   type EmployeeDirectoryItem,
 } from "@/components/claims/api";
+import { useI18n } from "@/i18n/LanguageProvider";
 
 const PAGE_SIZE = 5;
 
@@ -23,6 +38,16 @@ function truncatePhone(v: unknown): string {
 }
 
 export default function EmployeeDirectoryPage() {
+  const { t } = useI18n();
+
+const tx = useCallback(
+  (key: string, fallback: string): string => {
+    const value = t(key);
+    return value && value !== key ? value : fallback;
+  },
+  [t]
+);
+
   const [items, setItems] = useState<EmployeeDirectoryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -37,25 +62,27 @@ export default function EmployeeDirectoryPage() {
 
   const [page, setPage] = useState(1);
 
-  async function load() {
-    setLoading(true);
-    setError("");
+const load = useCallback(async () => {
+  setLoading(true);
+  setError("");
 
-    try {
-      const data = await listEmployeeDirectory();
-      setItems(data);
-    } catch (e: unknown) {
-      const msg =
-        e instanceof Error ? e.message : "Failed to load employee directory";
-      setError(String(msg));
-    } finally {
-      setLoading(false);
-    }
+  try {
+    const data = await listEmployeeDirectory();
+    setItems(data);
+  } catch (e: unknown) {
+    const msg =
+      e instanceof Error
+        ? e.message
+        : tx("claims.failedToLoadEmployeeDirectory", "Failed to load employee directory");
+    setError(String(msg));
+  } finally {
+    setLoading(false);
   }
+}, [tx]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const selectedItem = useMemo(() => {
     return items.find((x) => x.phone === selectedPhone) ?? null;
@@ -113,7 +140,9 @@ export default function EmployeeDirectoryPage() {
       loadIntoForm(saved);
     } catch (e: unknown) {
       const msg =
-        e instanceof Error ? e.message : "Failed to save employee directory";
+        e instanceof Error
+          ? e.message
+          : tx("claims.failedToSaveEmployeeDirectory", "Failed to save employee directory");
       setError(String(msg));
     } finally {
       setSaving(false);
@@ -139,18 +168,22 @@ export default function EmployeeDirectoryPage() {
           className="border-b px-4 py-3"
           style={{ borderColor: "var(--ax-border-active)" }}
         >
-          <div className="text-sm font-semibold">Employee Directory Config</div>
+          <div className="text-sm font-semibold">
+            {tx("claims.employeeDirectoryConfig", "Employee Directory Config")}
+          </div>
           <div className="mt-1 text-xs opacity-70">
             {selectedItem
-              ? "Edit selected employee mapping"
-              : "Add new employee mapping"}
+              ? tx("claims.editSelectedEmployeeMapping", "Edit selected employee mapping")
+              : tx("claims.addNewEmployeeMapping", "Add new employee mapping")}
           </div>
         </div>
 
         <div className="p-4">
           <form onSubmit={onSubmit} className="space-y-3">
             <div>
-              <div className="mb-1 text-[11px] uppercase opacity-60">Phone</div>
+              <div className="mb-1 text-[11px] uppercase opacity-60">
+                {tx("claims.phone", "Phone")}
+              </div>
               <input
                 className="w-full rounded-xl border px-3 py-2 text-sm"
                 style={{
@@ -166,7 +199,7 @@ export default function EmployeeDirectoryPage() {
 
             <div>
               <div className="mb-1 text-[11px] uppercase opacity-60">
-                Employee ID
+                {tx("claims.employeeId", "Employee ID")}
               </div>
               <input
                 className="w-full rounded-xl border px-3 py-2 text-sm"
@@ -183,7 +216,7 @@ export default function EmployeeDirectoryPage() {
 
             <div>
               <div className="mb-1 text-[11px] uppercase opacity-60">
-                Employee Name
+                {tx("claims.employeeName", "Employee Name")}
               </div>
               <input
                 className="w-full rounded-xl border px-3 py-2 text-sm"
@@ -199,7 +232,9 @@ export default function EmployeeDirectoryPage() {
             </div>
 
             <div>
-              <div className="mb-2 text-[11px] uppercase opacity-60">Status</div>
+              <div className="mb-2 text-[11px] uppercase opacity-60">
+                {tx("claims.status", "Status")}
+              </div>
               <label className="inline-flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -207,7 +242,7 @@ export default function EmployeeDirectoryPage() {
                   onChange={(e) => setActive(e.target.checked)}
                   disabled={saving}
                 />
-                Active
+                {tx("claims.active", "Active")}
               </label>
             </div>
 
@@ -219,7 +254,7 @@ export default function EmployeeDirectoryPage() {
                 style={{ borderColor: "var(--ax-border-active)" }}
                 onClick={resetForm}
               >
-                New
+                {tx("claims.new", "New")}
               </button>
 
               <button
@@ -228,7 +263,11 @@ export default function EmployeeDirectoryPage() {
                 className="rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
                 style={{ background: "#2563eb" }}
               >
-                {saving ? "Saving..." : selectedItem ? "Update" : "Save"}
+                {saving
+                  ? tx("claims.saving", "Saving...")
+                  : selectedItem
+                  ? tx("claims.update", "Update")
+                  : tx("common.save", "Save")}
               </button>
             </div>
           </form>
@@ -247,14 +286,16 @@ export default function EmployeeDirectoryPage() {
           style={{ borderColor: "var(--ax-border-active)" }}
         >
           <div>
-            <div className="text-sm font-semibold">Employee Listing</div>
+            <div className="text-sm font-semibold">
+              {tx("claims.employeeListing", "Employee Listing")}
+            </div>
             <div className="mt-1 text-xs opacity-70">
-              Total {items.length} mapping(s)
+              {tx("claims.total", "Total")} {items.length} {tx("claims.mappings", "mapping(s)")}
             </div>
           </div>
 
           <div className="text-xs opacity-60">
-            Page {page} / {totalPages}
+            {tx("claims.page", "Page")} {page} / {totalPages}
           </div>
         </div>
 
@@ -266,10 +307,10 @@ export default function EmployeeDirectoryPage() {
             >
               <tr>
                 <th className="px-4 py-3 text-left font-semibold opacity-70">
-                  Phone
+                  {tx("claims.phone", "Phone")}
                 </th>
                 <th className="px-4 py-3 text-left font-semibold opacity-70">
-                  Employee Name
+                  {tx("claims.employeeName", "Employee Name")}
                 </th>
               </tr>
             </thead>
@@ -281,7 +322,7 @@ export default function EmployeeDirectoryPage() {
                     colSpan={2}
                     className="px-4 py-10 text-center text-sm opacity-70"
                   >
-                    Loading...
+                    {tx("common.loading", "Loading...")}
                   </td>
                 </tr>
               ) : items.length === 0 ? (
@@ -290,7 +331,7 @@ export default function EmployeeDirectoryPage() {
                     colSpan={2}
                     className="px-4 py-10 text-center text-sm opacity-70"
                   >
-                    No employee mappings found.
+                    {tx("claims.noEmployeeMappingsFound", "No employee mappings found.")}
                   </td>
                 </tr>
               ) : (
@@ -340,12 +381,13 @@ export default function EmployeeDirectoryPage() {
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1}
           >
-            Prev
+            {tx("claims.prev", "Prev")}
           </button>
 
           <div className="text-xs opacity-70">
-            Showing {items.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}-
-            {Math.min(page * PAGE_SIZE, items.length)} of {items.length}
+            {tx("claims.showing", "Showing")}{" "}
+            {items.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}-
+            {Math.min(page * PAGE_SIZE, items.length)} {tx("claims.of", "of")} {items.length}
           </div>
 
           <button
@@ -355,7 +397,7 @@ export default function EmployeeDirectoryPage() {
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page >= totalPages}
           >
-            Next
+            {tx("common.next", "Next")}
           </button>
         </div>
       </div>

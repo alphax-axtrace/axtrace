@@ -79,6 +79,12 @@
      • Replaced visible ChatPanel UI strings only with t()
      • Preserved JSX structure, styles, conditions, handlers, and demo logic
      • Kept scheduler/asset demo narrative content unchanged for MVP safety
+
+   Changelog (2026-03-24 +08:00)
+   - ✅ HYBRID PROMPTS PATCH: pass appKey into UnifiedComposer
+   - ✅ ENABLE: Claims quick prompts can resolve from hybrid agent content
+   - ✅ KEEP: existing quickPrompts prop remains as fallback
+   - ✅ NO BREAK: no chat logic, send flow, demo flow, layout, or handlers changed
    ====================================================================== */
 
 "use client";
@@ -1866,6 +1872,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
       <UnifiedComposer
         ref={composerRef}
+        appKey={appKey}
         mobileWorkspaceCollapse={mobileComposerCollapse}
         mobileExpanded={mobileExpanded}
         setMobileExpanded={setMobileExpanded}

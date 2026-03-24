@@ -1,9 +1,25 @@
-// src/components/claims/ClaimsWorkspaceLayout.tsx
-
 "use client";
 
+/* ======================================================================
+   src/components/claims/ClaimsWorkspaceLayout.tsx
+
+   CHANGELOG (2026-03-24 +08:00)
+   ----------------------------------------------------------------------
+   i18n PATCH (Claims MVP Phase 1)
+
+   - ✅ FIX: remove hardcoded default "Claims Agent"
+   - ✅ FIX: remove hardcoded fallback "Ready"
+   - ✅ FIX: replace literal "Workspace: " with i18n label
+   - ✅ USE: useI18n() for translated display strings
+   - ✅ KEEP: props, layout, and rendering behavior unchanged
+   - ✅ NO LOGIC CHANGE: display-layer patch only
+
+   ====================================================================== */
+
+import { useI18n } from "@/i18n/LanguageProvider";
+
 export default function ClaimsWorkspaceLayout({
-  title = "Claims Agent",
+  title,
   subtitle,
   workspace = "MAIN",
   leftPanel,
@@ -15,6 +31,11 @@ export default function ClaimsWorkspaceLayout({
   leftPanel?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const { t } = useI18n();
+
+  const resolvedTitle = title || t("platform.claimsAgent");
+  const resolvedSubtitle = subtitle || t("common.ready");
+
   return (
     <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-4 lg:px-6 py-3 sm:py-4 pb-28 sm:pb-6 space-y-3">
       <div
@@ -26,10 +47,12 @@ export default function ClaimsWorkspaceLayout({
       >
         <div className="flex items-center justify-between gap-3">
           <div>
-            <div className="text-sm sm:text-base font-semibold">{title}</div>
-            <div className="text-xs mt-1 opacity-70">{subtitle || "Ready"}</div>
+            <div className="text-sm sm:text-base font-semibold">{resolvedTitle}</div>
+            <div className="text-xs mt-1 opacity-70">{resolvedSubtitle}</div>
           </div>
-          <div className="text-xs opacity-70">Workspace: {workspace}</div>
+          <div className="text-xs opacity-70">
+            {t("platform.workspace")}: {workspace}
+          </div>
         </div>
       </div>
 

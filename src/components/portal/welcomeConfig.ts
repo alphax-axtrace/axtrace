@@ -5,6 +5,7 @@ import {
   type Dictionary,
   type DictionaryValue,
 } from "@/i18n/dictionaries";
+import { getAgentContent } from "@/components/portal/agents/getAgentContent";
 
 /* ======================================================================
    src/components/portal/welcomeConfig.ts
@@ -24,6 +25,17 @@ import {
    - FIX: no `any`
    - ADD: backward-compatible DEFAULT_WELCOME export
    - ADD: backward-compatible WELCOME_BY_APP export
+
+   2026-03-24
+   - ADD: hybrid agent content override path via getAgentContent()
+   - ADD: Claims welcome resolved from local agent content first
+   - KEEP: dictionary fallback for all other apps
+   - KEEP: same public API and return shape
+   - KEEP: no UI logic change, resolver-only patch
+
+   2026-03-24 (type fix)
+   - FIX: remove invalid comparison against "zh"
+   - KEEP: AppLanguage aligned to current union ("en" | "zh-CN")
    ====================================================================== */
 
 export type WelcomeConfig = {
@@ -74,6 +86,22 @@ function toWelcomeConfig(section: DictionaryValue | undefined): WelcomeConfig {
   };
 }
 
+function getHybridWelcomeSection(
+  app: AppKey,
+  lang: AppLanguage
+): WelcomeConfig | null {
+  const agentContent = getAgentContent(app, lang);
+
+  if (!agentContent?.welcome) return null;
+
+  return {
+    title: agentContent.welcome.title,
+    tagline: agentContent.welcome.tagline,
+    bullets: agentContent.welcome.bullets,
+    cta: agentContent.welcome.cta,
+  };
+}
+
 function getWelcomeSection(lang: AppLanguage, key: string): WelcomeConfig {
   const dict = getDict(lang);
   const welcomeRoot = getWelcomeRoot(dict);
@@ -89,6 +117,9 @@ export function getWelcomeConfig(
   app: AppKey,
   lang: AppLanguage
 ): WelcomeConfig {
+  const hybrid = getHybridWelcomeSection(app, lang);
+  if (hybrid) return hybrid;
+
   return getWelcomeSection(lang, app);
 }
 

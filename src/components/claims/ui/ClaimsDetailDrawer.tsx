@@ -2,17 +2,25 @@
 
 "use client";
 
-/**
- * CHANGELOG
- * ----------------------------------------------------------------------
- * 2026-03-19
- * - ✅ FIX: normalize raw gateway audit items into legacy UI AuditItem shape
- * - ✅ FIX: support staging gateway audit fields such as:
- *   event_name, at, at_local_iso, actor_name, from_user, actor_type, data
- * - ✅ FIX: restore audit card content rendering in Claims detail drawer
- * - ✅ KEEP: backward compatibility with existing UI AuditItem shape
- * - ✅ KEEP: pagination, rejected reason extraction, and existing action buttons
- */
+/* ======================================================================
+   src/components/claims/ui/ClaimsDetailDrawer.tsx
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-19
+   - ✅ FIX: normalize raw gateway audit items into legacy UI AuditItem shape
+   - ✅ FIX: support staging gateway audit fields such as:
+     event_name, at, at_local_iso, actor_name, from_user, actor_type, data
+   - ✅ FIX: restore audit card content rendering in Claims detail drawer
+   - ✅ KEEP: backward compatibility with existing UI AuditItem shape
+   - ✅ KEEP: pagination, rejected reason extraction, and existing action buttons
+
+   2026-03-24
+   - ✅ I18N PATCH: localize Claims detail drawer UI labels
+   - ✅ KEEP: existing data flow, pagination, receipt preview, and action logic unchanged
+   - ✅ KEEP: strict types, no any
+   - ✅ NO BREAK: display-layer patch only
+   ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AuditItem, ClaimDetail } from "../types";
@@ -33,6 +41,7 @@ import {
   getClaimDescription,
   getEmployeeDisplay,
 } from "@/lib/claims/normalize";
+import { useI18n } from "@/i18n/LanguageProvider";
 
 type Props = {
   open: boolean;
@@ -302,6 +311,16 @@ export default function ClaimsDetailDrawer({
   claimId,
   onChanged,
 }: Props) {
+  const { t } = useI18n();
+
+  const tx = useCallback(
+    (key: string, fallback: string): string => {
+      const value = t(key);
+      return value && value !== key ? value : fallback;
+    },
+    [t]
+  );
+
   const [data, setData] = useState<ClaimDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -406,26 +425,28 @@ export default function ClaimsDetailDrawer({
     }
   }, [claim?.id]);
 
-    const loadDetail = useCallback(async () => {
+  const loadDetail = useCallback(async () => {
     if (!open || !claimId) return;
 
     setLoading(true);
     setError("");
 
     try {
-        const d = await getClaimDetail(claimId);
-        setData(d ?? null);
+      const d = await getClaimDetail(claimId);
+      setData(d ?? null);
     } catch (e: unknown) {
-        const msg =
-        e instanceof Error ? e.message : "Failed to load claim detail";
-        setError(String(msg));
-        setData(null);
+      const msg =
+        e instanceof Error
+          ? e.message
+          : tx("claims.failedToLoadClaimDetail", "Failed to load claim detail");
+      setError(String(msg));
+      setData(null);
     } finally {
-        setLoading(false);
+      setLoading(false);
     }
-    }, [open, claimId]);
+  }, [open, claimId, tx]);
 
-    useEffect(() => {
+  useEffect(() => {
     if (!open) return;
 
     setData(null);
@@ -438,7 +459,7 @@ export default function ClaimsDetailDrawer({
     setAuditPage(1);
 
     void loadDetail();
-    }, [open, claimId, loadDetail]);
+  }, [open, claimId, loadDetail]);
 
   useEffect(() => {
     if (auditPage > auditTotalPages) {
@@ -465,7 +486,7 @@ export default function ClaimsDetailDrawer({
       await loadDetail();
       await onChanged?.();
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Approve failed";
+      const msg = e instanceof Error ? e.message : tx("claims.approveFailed", "Approve failed");
       setActError(String(msg));
     } finally {
       setActLoading("");
@@ -497,7 +518,7 @@ export default function ClaimsDetailDrawer({
       await loadDetail();
       await onChanged?.();
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Reject failed";
+      const msg = e instanceof Error ? e.message : tx("claims.rejectFailed", "Reject failed");
       setActError(String(msg));
     } finally {
       setActLoading("");
@@ -523,7 +544,8 @@ export default function ClaimsDetailDrawer({
       await loadDetail();
       await onChanged?.();
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Mark paid failed";
+      const msg =
+        e instanceof Error ? e.message : tx("claims.markPaidFailed", "Mark paid failed");
       setActError(String(msg));
     } finally {
       setActLoading("");
@@ -566,7 +588,7 @@ export default function ClaimsDetailDrawer({
       await loadDetail();
       await onChanged?.();
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Save failed";
+      const msg = e instanceof Error ? e.message : tx("claims.saveFailed", "Save failed");
       setInfoError(String(msg));
     } finally {
       setInfoSaving(false);
@@ -579,7 +601,7 @@ export default function ClaimsDetailDrawer({
     <div className="fixed inset-0 z-50">
       <button
         type="button"
-        aria-label="Close"
+        aria-label={tx("common.close", "Close")}
         className="absolute inset-0 bg-black/40"
         onClick={onClose}
       />
@@ -597,7 +619,9 @@ export default function ClaimsDetailDrawer({
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-sm font-semibold">Claim Detail</div>
+              <div className="text-sm font-semibold">
+                {tx("claims.claimDetail", "Claim Detail")}
+              </div>
 
               <div className="mt-1 flex items-center gap-2 min-w-0">
                 <div
@@ -618,9 +642,11 @@ export default function ClaimsDetailDrawer({
                         : "border-slate-200 opacity-80",
                     ].join(" ")}
                     onClick={doCopy}
-                    title="Copy full claim id"
+                    title={tx("claims.copyFullClaimId", "Copy full claim id")}
                   >
-                    {copied ? "Copied" : "Copy"}
+                    {copied
+                      ? tx("common.copied", "Copied")
+                      : tx("common.copy", "Copy")}
                   </button>
                 ) : null}
               </div>
@@ -633,11 +659,15 @@ export default function ClaimsDetailDrawer({
 
           <div className="mt-2 grid grid-cols-2 gap-3 text-xs opacity-80">
             <div>
-              <div className="text-[11px] opacity-70">Submitted (Local)</div>
+              <div className="text-[11px] opacity-70">
+                {tx("claims.submittedLocal", "Submitted (Local)")}
+              </div>
               <div className="font-semibold text-sm opacity-95">{submitted}</div>
             </div>
             <div>
-              <div className="text-[11px] opacity-70">Workspace</div>
+              <div className="text-[11px] opacity-70">
+                {tx("platform.workspace", "Workspace")}
+              </div>
               <div className="font-semibold text-sm opacity-95">{workspace}</div>
             </div>
           </div>
@@ -657,7 +687,9 @@ export default function ClaimsDetailDrawer({
             }}
           >
             <div className="flex items-center justify-between">
-              <div className="text-sm font-semibold">Summary</div>
+              <div className="text-sm font-semibold">
+                {tx("claims.summary", "Summary")}
+              </div>
 
               {!editOpen ? (
                 <button
@@ -698,14 +730,16 @@ export default function ClaimsDetailDrawer({
                     setEditOpen(true);
                   }}
                 >
-                  Edit
+                  {tx("common.edit", "Edit")}
                 </button>
               ) : null}
             </div>
 
             <div className="mt-3 grid grid-cols-2 gap-4">
               <div>
-                <div className="text-[11px] opacity-70">Employee</div>
+                <div className="text-[11px] opacity-70">
+                  {tx("claims.employee", "Employee")}
+                </div>
                 {!editOpen ? (
                   <div className="text-sm font-semibold mt-0.5">
                     {employeeText}
@@ -720,13 +754,15 @@ export default function ClaimsDetailDrawer({
                     value={draftEmployeeName}
                     onChange={(e) => setDraftEmployeeName(e.target.value)}
                     disabled={infoSaving}
-                    placeholder="Employee name"
+                    placeholder={tx("claims.employeeNamePlaceholder", "Employee name")}
                   />
                 )}
               </div>
 
               <div>
-                <div className="text-[11px] opacity-70">Employee ID</div>
+                <div className="text-[11px] opacity-70">
+                  {tx("claims.employeeId", "Employee ID")}
+                </div>
                 {!editOpen ? (
                   <div className="text-sm font-semibold mt-0.5">
                     {employeeIdText}
@@ -741,7 +777,7 @@ export default function ClaimsDetailDrawer({
                     value={draftEmployeeId}
                     onChange={(e) => setDraftEmployeeId(e.target.value)}
                     disabled={infoSaving}
-                    placeholder="Employee ID"
+                    placeholder={tx("claims.employeeId", "Employee ID")}
                   />
                 )}
               </div>
@@ -749,7 +785,9 @@ export default function ClaimsDetailDrawer({
 
             <div className="mt-3 grid grid-cols-2 gap-4">
               <div>
-                <div className="text-[11px] opacity-70">Submitted By</div>
+                <div className="text-[11px] opacity-70">
+                  {tx("claims.submittedBy", "Submitted By")}
+                </div>
                 {!editOpen ? (
                   <div className="text-sm font-semibold mt-0.5">
                     {submittedByText}
@@ -764,13 +802,15 @@ export default function ClaimsDetailDrawer({
                     value={draftSubmittedBy}
                     onChange={(e) => setDraftSubmittedBy(e.target.value)}
                     disabled={infoSaving}
-                    placeholder="Submitted by"
+                    placeholder={tx("claims.submittedByPlaceholder", "Submitted by")}
                   />
                 )}
               </div>
 
               <div>
-                <div className="text-[11px] opacity-70">Client</div>
+                <div className="text-[11px] opacity-70">
+                  {tx("claims.client", "Client")}
+                </div>
                 {!editOpen ? (
                   <div className="text-sm font-semibold mt-0.5">{client}</div>
                 ) : (
@@ -790,7 +830,9 @@ export default function ClaimsDetailDrawer({
 
             <div className="mt-3 grid grid-cols-2 gap-4">
               <div>
-                <div className="text-[11px] opacity-70">Category</div>
+                <div className="text-[11px] opacity-70">
+                  {tx("claims.category", "Category")}
+                </div>
                 {!editOpen ? (
                   <div className="text-sm font-semibold mt-0.5">{category}</div>
                 ) : (
@@ -808,7 +850,9 @@ export default function ClaimsDetailDrawer({
               </div>
 
               <div>
-                <div className="text-[11px] opacity-70">Amount</div>
+                <div className="text-[11px] opacity-70">
+                  {tx("claims.amount", "Amount")}
+                </div>
                 {!editOpen ? (
                   <div className="text-sm font-semibold mt-0.5">{amountText}</div>
                 ) : (
@@ -843,7 +887,9 @@ export default function ClaimsDetailDrawer({
             </div>
 
             <div className="mt-3">
-              <div className="text-[11px] opacity-70">Description</div>
+              <div className="text-[11px] opacity-70">
+                {tx("claims.description", "Description")}
+              </div>
               {!editOpen ? (
                 <div className="text-sm font-semibold mt-0.5">
                   {descriptionText}
@@ -865,14 +911,18 @@ export default function ClaimsDetailDrawer({
 
             <div className="mt-3 grid grid-cols-2 gap-4">
               <div>
-                <div className="text-[11px] opacity-70">Current Approval Stage</div>
+                <div className="text-[11px] opacity-70">
+                  {tx("claims.currentApprovalStage", "Current Approval Stage")}
+                </div>
                 <div className="text-sm font-semibold mt-0.5">
                   {formatStageLabel(currentStage)}
                 </div>
               </div>
 
               <div>
-                <div className="text-[11px] opacity-70">Completed Stages</div>
+                <div className="text-[11px] opacity-70">
+                  {tx("claims.completedStages", "Completed Stages")}
+                </div>
                 <div className="text-sm font-semibold mt-0.5">
                   {completedStages.length
                     ? completedStages.map((s) => formatStageLabel(s)).join(", ")
@@ -893,7 +943,7 @@ export default function ClaimsDetailDrawer({
                     setInfoError("");
                   }}
                 >
-                  Cancel
+                  {tx("common.cancel", "Cancel")}
                 </button>
 
                 <button
@@ -903,7 +953,9 @@ export default function ClaimsDetailDrawer({
                   style={{ background: "#2563eb" }}
                   onClick={doSaveInfo}
                 >
-                  {infoSaving ? "Saving..." : "Save"}
+                  {infoSaving
+                    ? tx("common.saving", "Saving...")
+                    : tx("common.save", "Save")}
                 </button>
               </div>
             ) : null}
@@ -911,7 +963,7 @@ export default function ClaimsDetailDrawer({
             {status === "REJECTED" && rejectedReason ? (
               <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3">
                 <div className="text-[11px] font-semibold text-rose-700">
-                  Rejected Reason
+                  {tx("claims.rejectedReason", "Rejected Reason")}
                 </div>
                 <div className="text-sm mt-1 text-rose-800">
                   {safeStr(rejectedReason, "—")}
@@ -929,7 +981,9 @@ export default function ClaimsDetailDrawer({
             }}
           >
             <div className="flex items-center justify-between">
-              <div className="text-sm font-semibold">Receipt</div>
+              <div className="text-sm font-semibold">
+                {tx("claims.receipt", "Receipt")}
+              </div>
               {receiptUrl ? (
                 <a
                   className="text-xs underline opacity-80 hover:opacity-100"
@@ -937,14 +991,14 @@ export default function ClaimsDetailDrawer({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Open
+                  {tx("common.open", "Open")}
                 </a>
               ) : null}
             </div>
 
             {!receiptUrl ? (
               <div className="text-sm opacity-70 mt-2">
-                No receipt preview URL.
+                {tx("claims.noReceiptPreviewUrl", "No receipt preview URL.")}
               </div>
             ) : isPdf ? (
               <div className="mt-3">
@@ -983,9 +1037,11 @@ export default function ClaimsDetailDrawer({
             }}
           >
             <div className="flex items-center justify-between">
-              <div className="text-sm font-semibold">Audit</div>
+              <div className="text-sm font-semibold">
+                {tx("claims.audit", "Audit")}
+              </div>
               <div className="text-[11px] opacity-70">
-                Total {auditSorted.length} · {AUDIT_PER_PAGE}/page
+                {tx("common.total", "Total")} {auditSorted.length} · {AUDIT_PER_PAGE}/page
               </div>
             </div>
 
@@ -1014,12 +1070,14 @@ export default function ClaimsDetailDrawer({
                     ) : null}
 
                     <div className="text-[11px] opacity-70 mt-2">
-                      by: {safeStr(a.by, "—")}
+                      {tx("claims.by", "by")}: {safeStr(a.by, "—")}
                     </div>
                   </div>
                 ))
               ) : (
-                <div className="text-sm opacity-70">No audit records.</div>
+                <div className="text-sm opacity-70">
+                  {tx("claims.noAuditRecords", "No audit records.")}
+                </div>
               )}
             </div>
 
@@ -1032,6 +1090,7 @@ export default function ClaimsDetailDrawer({
                     className="h-8 w-8 rounded-md border text-sm disabled:opacity-40"
                     style={{ borderColor: "var(--ax-border-active)" }}
                     onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                    aria-label={tx("common.prev", "Prev")}
                   >
                     {"<"}
                   </button>
@@ -1065,13 +1124,14 @@ export default function ClaimsDetailDrawer({
                     onClick={() =>
                       setAuditPage((p) => Math.min(auditTotalPages, p + 1))
                     }
+                    aria-label={tx("common.next", "Next")}
                   >
                     {">"}
                   </button>
                 </div>
 
                 <div className="text-center text-[11px] opacity-60 mt-2">
-                  Page {auditPage} / {auditTotalPages}
+                  {tx("common.page", "Page")} {auditPage} / {auditTotalPages}
                 </div>
               </div>
             ) : null}
@@ -1090,7 +1150,9 @@ export default function ClaimsDetailDrawer({
                   style={{ background: "#16a34a" }}
                   onClick={doApprove}
                 >
-                  {actLoading === "APPROVE" ? "Approving..." : "Approve"}
+                  {actLoading === "APPROVE"
+                    ? tx("claims.approving", "Approving...")
+                    : tx("claims.approve", "Approve")}
                 </button>
               ) : null}
 
@@ -1102,7 +1164,7 @@ export default function ClaimsDetailDrawer({
                   style={{ background: "#dc2626" }}
                   onClick={() => setRejectOpen(true)}
                 >
-                  Reject
+                  {tx("claims.reject", "Reject")}
                 </button>
               ) : null}
 
@@ -1114,7 +1176,9 @@ export default function ClaimsDetailDrawer({
                   style={{ background: "#0284c7" }}
                   onClick={doMarkPaid}
                 >
-                  {actLoading === "PAID" ? "Marking..." : "Mark as Paid"}
+                  {actLoading === "PAID"
+                    ? tx("claims.marking", "Marking...")
+                    : tx("claims.markAsPaid", "Mark as Paid")}
                 </button>
               ) : null}
             </div>
@@ -1139,9 +1203,14 @@ export default function ClaimsDetailDrawer({
               }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="font-bold">Reject Claim</div>
+              <div className="font-bold">
+                {tx("claims.rejectClaim", "Reject Claim")}
+              </div>
               <div className="text-xs opacity-70 mt-1">
-                Please provide a reason. This will be recorded in audit.
+                {tx(
+                  "claims.rejectReasonHelp",
+                  "Please provide a reason. This will be recorded in audit."
+                )}
               </div>
 
               <textarea
@@ -1150,7 +1219,7 @@ export default function ClaimsDetailDrawer({
                 rows={4}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Reject reason (required)"
+                placeholder={tx("claims.rejectReasonRequired", "Reject reason (required)")}
                 disabled={actLoading !== ""}
               />
 
@@ -1162,7 +1231,7 @@ export default function ClaimsDetailDrawer({
                   disabled={actLoading !== ""}
                   onClick={() => setRejectOpen(false)}
                 >
-                  Cancel
+                  {tx("common.cancel", "Cancel")}
                 </button>
 
                 <button
@@ -1172,7 +1241,9 @@ export default function ClaimsDetailDrawer({
                   disabled={actLoading !== "" || !rejectReason.trim()}
                   onClick={doReject}
                 >
-                  {actLoading === "REJECT" ? "Rejecting..." : "Confirm Reject"}
+                  {actLoading === "REJECT"
+                    ? tx("claims.rejecting", "Rejecting...")
+                    : tx("claims.confirmReject", "Confirm Reject")}
                 </button>
               </div>
             </div>

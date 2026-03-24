@@ -23,6 +23,12 @@
    - ✅ FIX: explicitly type APPS as readonly AppDef[]
    - ✅ FIX: ensure selectedApp.labelKey / shortLabelKey are recognized by TypeScript
    - ✅ KEEP: no runtime logic change
+
+   2026-03-24
+   - ✅ HYBRID CONTENT PREP: keep prompts in apps.ts as backward-compatible fallback
+   - ✅ KEEP: claims / scheduler / tracey can migrate prompt display to agent content resolver incrementally
+   - ✅ KEEP: apps.ts remains the stable app metadata registry for current MVP
+   - ✅ NO BREAK: no prompt removal yet until UI is switched to hybrid content source
    ====================================================================== */
 
 /* =========================================================
