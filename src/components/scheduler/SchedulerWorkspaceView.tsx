@@ -184,9 +184,17 @@
    - ✅ FIX: manual assign now derives next slot state from latest workspace state to avoid stale writes
    - ✅ FIX: Next Shift navigation now follows the same ordered open-shift sequence shown in workspace UI
    - ✅ FIX: bulk assignment progression no longer depends on raw state.slots array order
+
+   2026-03-20
+   - ✅ RESTORE: desktop workspace layout controls in shell header via React portal
+    • Focus mode
+    • Config rail collapse / expand
+    • Open Shifts rail collapse / expand
+   - ✅ KEEP: layout control state remains owned by SchedulerWorkspaceView
    ====================================================================== */
 
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Maximize2,
   Minimize2,
@@ -963,7 +971,6 @@ function buildSafePolicy(
 
 const workspaceIconButtonClass =
   "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
-
 const workspacePrimaryButtonClass =
   "inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 active:scale-[0.98]";
 
@@ -1112,6 +1119,11 @@ function SchedulerWorkspaceViewContent(props: {
   }, [tenantIdProp]);
 
   const tenantLocked = Boolean(tenantId);
+
+  const headerActionsTarget =
+    typeof document !== "undefined"
+      ? document.getElementById("scheduler-workspace-header-actions")
+      : null;
 
   const slot = useMemo(() => {
     if (!pickerSlotId) return null;
@@ -1804,6 +1816,138 @@ function SchedulerWorkspaceViewContent(props: {
     </button>
   );
 
+  const desktopHeaderActions = headerActionsTarget
+    ? createPortal(
+      <>
+        <button
+          type="button"
+          className={workspaceIconButtonClass}
+          onClick={() => {
+            setFocusMode((v) => !v);
+            if (!focusMode) {
+              setPickerSlotId(null);
+              setFocusedSlotId(null);
+              setHighlightedDayKey(null);
+            }
+          }}
+          title={focusMode ? "Exit focus mode" : "Focus mode"}
+          aria-label={focusMode ? "Exit focus mode" : "Focus mode"}
+        >
+          {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+        </button>
+
+        {!focusMode && (
+          <>
+            <button
+              type="button"
+              className={workspaceIconButtonClass}
+              onClick={() => setLeftCollapsed((v) => !v)}
+              title={leftCollapsed ? "Expand config panel" : "Collapse config panel"}
+              aria-label={
+                leftCollapsed ? "Expand config panel" : "Collapse config panel"
+              }
+            >
+              {leftCollapsed ? (
+                <PanelLeftOpen size={16} />
+              ) : (
+                <PanelLeftClose size={16} />
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={workspaceIconButtonClass}
+              onClick={() => setRightCollapsed((v) => !v)}
+              title={
+                rightCollapsed
+                  ? "Expand open shifts panel"
+                  : "Collapse open shifts panel"
+              }
+              aria-label={
+                rightCollapsed
+                  ? "Expand open shifts panel"
+                  : "Collapse open shifts panel"
+              }
+            >
+              {rightCollapsed ? (
+                <PanelRightOpen size={16} />
+              ) : (
+                <PanelRightClose size={16} />
+              )}
+            </button>
+          </>
+        )}
+
+        <button
+          type="button"
+          className={workspaceSecondaryButtonClass}
+          onClick={() => {
+            setLastAutoSummary("");
+            setWorkflowStep("generate");
+            setWorkflowDirty(false);
+            setShowConfirmStage(false);
+            setShowNotifyConfirmModal(false);
+            onRerun?.();
+          }}
+          title="Re-run scheduler"
+        >
+          <RefreshCw className="h-4 w-4" />
+          Re-run
+        </button>
+
+        <button
+          type="button"
+          className={workspacePrimaryButtonClass}
+          onClick={onAutoAssign}
+          title="Auto-assign"
+        >
+          <Sparkles className="h-4 w-4" />
+          Auto Assign
+        </button>
+
+        <button
+          type="button"
+          className={workspaceSuccessButtonClass}
+          onClick={onPublish}
+          disabled={publishLoading || (ENABLE_PRE_PUBLISH_BLOCK && hasBlocking)}
+          title={
+            hasBlocking
+              ? blockingIssues.map((i) => i.message).join(" • ")
+              : "Publish schedule before notification confirmation"
+          }
+        >
+          <CheckCircle2 className="h-4 w-4" />
+          <span>{publishLoading ? "Publishing..." : "Publish Schedule"}</span>
+        </button>
+
+        {showConfirmStage ? (
+          <button
+            type="button"
+            className={
+              sendLoading || !canConfirm
+                ? workspaceDisabledButtonClass
+                : workspaceSecondaryButtonClass
+            }
+            onClick={() => setShowNotifyConfirmModal(true)}
+            disabled={sendLoading || !canConfirm}
+            title={
+              workflowStep !== "publish"
+                ? "Publish schedule before confirm"
+                : "Review and confirm worker notifications"
+            }
+          >
+            <Send className="h-4 w-4" />
+            {sendLoading
+              ? "Confirming..."
+              : `Confirm & Notify${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
+          </button>
+        ) : null}
+      </>,
+      headerActionsTarget
+    )
+    : null;
+
+
   function openNextUnassigned() {
     const targetSlotId = !pickerSlotId
       ? firstUnassignedSlotId(state)
@@ -1828,179 +1972,8 @@ function SchedulerWorkspaceViewContent(props: {
 
   return (
     <div className="h-full flex flex-col">
-      <div className="px-4 py-3 lg:border-b lg:border-slate-200 lg:dark:border-slate-800 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="text-sm lg:text-[15px] font-semibold text-slate-900 dark:text-slate-50 truncate">
-              Scheduler Agent
-            </div>
+      {desktopHeaderActions}
 
-          </div>
-
-          <div>
-            <span
-              className={[
-                "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                workflowMeta.className,
-              ].join(" ")}
-            >
-              {workflowMeta.label}
-            </span>
-
-            {workflowDirty ? (
-              <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-200">
-                Unsaved changes
-              </span>
-            ) : null}
-
-            {/* {hasBlocking && (
-              <span
-                className="text-xs text-red-500 ml-2"
-                title={blockingIssues.map(i => i.message).join(" • ")}
-              >
-                ❌ {blockingIssues[0].count} unassigned
-              </span>
-            )} */}
-
-            {!hasBlocking && hasWarning && (
-              <span
-                className="text-xs text-amber-500 ml-2"
-                title={warningIssues.map(i => i.message).join(" • ")}
-              >
-                ⚠️ {warningIssues.length} issues
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="hidden lg:flex gap-2 items-center">
-          <button
-            type="button"
-            className={workspaceIconButtonClass}
-            onClick={() => {
-              setFocusMode((v) => !v);
-              if (!focusMode) {
-                setPickerSlotId(null);
-                setFocusedSlotId(null);
-                setHighlightedDayKey(null);
-              }
-            }}
-            title={focusMode ? "Exit focus mode" : "Focus mode"}
-            aria-label={focusMode ? "Exit focus mode" : "Focus mode"}
-          >
-            {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </button>
-
-          {!focusMode && (
-            <>
-              <button
-                type="button"
-                className={workspaceIconButtonClass}
-                onClick={() => setLeftCollapsed((v) => !v)}
-                title={leftCollapsed ? "Expand config panel" : "Collapse config panel"}
-                aria-label={
-                  leftCollapsed ? "Expand config panel" : "Collapse config panel"
-                }
-              >
-                {leftCollapsed ? (
-                  <PanelLeftOpen size={16} />
-                ) : (
-                  <PanelLeftClose size={16} />
-                )}
-              </button>
-
-              <button
-                type="button"
-                className={workspaceIconButtonClass}
-                onClick={() => setRightCollapsed((v) => !v)}
-                title={
-                  rightCollapsed
-                    ? "Expand open shifts panel"
-                    : "Collapse open shifts panel"
-                }
-                aria-label={
-                  rightCollapsed
-                    ? "Expand open shifts panel"
-                    : "Collapse open shifts panel"
-                }
-              >
-                {rightCollapsed ? (
-                  <PanelRightOpen size={16} />
-                ) : (
-                  <PanelRightClose size={16} />
-                )}
-              </button>
-            </>
-          )}
-
-          <div className="w-px h-6 bg-slate-200 dark:bg-slate-800 mx-1" />
-
-          <button
-            type="button"
-            className={workspaceSecondaryButtonClass}
-            onClick={() => {
-              setLastAutoSummary("");
-              setWorkflowStep("generate");
-              setWorkflowDirty(false);
-              setShowConfirmStage(false);
-              setShowNotifyConfirmModal(false);
-              onRerun?.();
-            }}
-            title="Re-run scheduler"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Re-run
-          </button>
-
-          <button
-            type="button"
-            className={workspacePrimaryButtonClass}
-            onClick={onAutoAssign}
-            title="Auto-assign"
-          >
-            <Sparkles className="h-4 w-4" />
-            Auto Assign
-          </button>
-
-          <button
-            type="button"
-            className={workspaceSuccessButtonClass}
-            onClick={onPublish}
-            disabled={publishLoading || (ENABLE_PRE_PUBLISH_BLOCK && hasBlocking)}
-            title={
-              hasBlocking
-                ? blockingIssues.map((i) => i.message).join(" • ")
-                : "Publish schedule before notification confirmation"
-            }
-          >
-            <CheckCircle2 className="h-4 w-4" />
-            <span>{publishLoading ? "Publishing..." : "Publish Schedule"}</span>
-          </button>
-
-          {showConfirmStage ? (
-            <button
-              type="button"
-              className={
-                sendLoading || !canConfirm
-                  ? workspaceDisabledButtonClass
-                  : workspaceSecondaryButtonClass
-              }
-              onClick={() => setShowNotifyConfirmModal(true)}
-              disabled={sendLoading || !canConfirm}
-              title={
-                workflowStep !== "publish"
-                  ? "Publish schedule before confirm"
-                  : "Review and confirm worker notifications"
-              }
-            >
-              <Send className="h-4 w-4" />
-              {sendLoading
-                ? "Confirming..."
-                : `Confirm & Notify${notificationWorkerCount ? ` (${notificationWorkerCount})` : ""}`}
-            </button>
-          ) : null}
-        </div>
-      </div>
       <div className="px-3 py-2">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className={riskCardClass(coverageTone)}>

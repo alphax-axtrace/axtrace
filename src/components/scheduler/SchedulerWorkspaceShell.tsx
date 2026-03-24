@@ -100,6 +100,7 @@ PURPOSE
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import SchedulerWorkspaceView from "./SchedulerWorkspaceView";
 import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
 import SchedulerWorkspaceSkeleton from "./SchedulerWorkspaceSkeleton";
@@ -639,6 +640,9 @@ export default function SchedulerWorkspaceShell() {
         );
     }
 
+    const workspaceIconButtonClass =
+        "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
+
     return (
         <div className="h-full flex flex-col">
             <div className="px-4 py-3 border-b flex items-center justify-between">
@@ -649,14 +653,26 @@ export default function SchedulerWorkspaceShell() {
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={onReload}
-                    disabled={runLoading}
-                    className="inline-flex h-9 items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/30 disabled:opacity-50"
-                >
-                    {runLoading ? "Loading..." : "Reload"}
-                </button>
+                <div className="flex items-center gap-2">
+                    <div
+                        id="scheduler-workspace-header-actions"
+                        className="hidden lg:flex items-center gap-2"
+                    />
+
+                    <button
+                        type="button"
+                        onClick={onReload}
+                        disabled={runLoading}
+                        className={workspaceIconButtonClass}
+                        title="Reload data"
+                        aria-label="Reload data"
+                    >
+                        <RefreshCw
+                            size={16}
+                            className={runLoading ? "animate-spin text-slate-400" : ""}
+                        />
+                    </button>
+                </div>
             </div>
 
             {runError ? (
@@ -673,6 +689,7 @@ export default function SchedulerWorkspaceShell() {
                         startDate={scheduleStartDate}
                         endDate={scheduleEndDate}
                         onDateRangeChange={handleDateRangeChange}
+                        onRerun={onReload}
                     />
                 ) : (
                     <SchedulerWorkspaceSkeleton />
