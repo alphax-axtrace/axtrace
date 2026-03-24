@@ -191,9 +191,16 @@
     • Config rail collapse / expand
     • Open Shifts rail collapse / expand
    - ✅ KEEP: layout control state remains owned by SchedulerWorkspaceView
+
+   2026-03-24
+   - ✅ UPDATE: Auto Assign now calls /api/scheduler/run with mode="auto_assign"
+   - ✅ REMOVE: legacy dependency on /api/scheduler/auto-assign request / response contract
+   - ✅ UPDATE: workspace now consumes output_json from unified scheduler run route
+   - ✅ KEEP: existing toast feedback, audit trail, and workflow progression unchanged
+   - ✅ ADD: Auto Assign button loading / disabled state
    ====================================================================== */
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Maximize2,
@@ -231,7 +238,6 @@ import SchedulerOpenShiftsContent, {
 import { runPrePublishCheck } from "@/lib/scheduler/prePublishCheck";
 import { getOpenShiftPriority } from "./ui/openShiftPriority";
 import SchedulerDrawer from "./ui/SchedulerDrawer";
-
 
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
@@ -303,6 +309,15 @@ type PublishResponse = {
   reason?: string;
 };
 
+type SchedulerRunResponse = {
+  ok: boolean;
+  tenant_id?: string;
+  schedule_date?: string;
+  week_label?: string;
+  output_json?: SchedulerDemoOutputJson;
+  reason?: string;
+};
+
 type SendNotificationsResponse = {
   ok: boolean;
   sent: boolean;
@@ -329,10 +344,6 @@ type SendNotificationsResponse = {
   };
   reason?: string;
 };
-
-/* =========================================================
-   Tiny safe helpers (no any)
-========================================================= */
 
 function getString(v: unknown): string | null {
   return typeof v === "string" ? v : null;
@@ -428,71 +439,6 @@ function isSlotUnassigned(s: JobSlot): boolean {
 function getSlotDayKey(slot: JobSlot): string {
   const record = slot as unknown as Record<string, unknown>;
   return String(record["dow"] ?? record["day"] ?? record["weekday"] ?? "");
-}
-
-function pickSlotLabel(slot: JobSlot): string {
-  const r = slot as unknown as Record<string, unknown>;
-  const outlet = getString(r["outlet_name"]) ?? getString(r["outlet"]) ?? "";
-  const start = getString(r["start"]) ?? getString(r["start_time"]) ?? "";
-  const end = getString(r["end"]) ?? getString(r["end_time"]) ?? "";
-
-  const hours = durationHours(
-    start || "00:00",
-    end || start || "00:00"
-  );
-
-  const hoursLabel =
-    hours > 0
-      ? `${Number.isInteger(hours) ? hours : hours.toFixed(1)}hrs`
-      : "";
-
-  const time = start && end ? `${start}-${end}` : start ? start : "";
-
-  return [outlet, time, hoursLabel].filter(Boolean).join(" • ") || "Assign Worker";
-}
-
-function buildMobileSlotHeader(slot: JobSlot): string {
-  const r = slot as unknown as Record<string, unknown>;
-
-  const dow =
-    getString(r["dow"]) ??
-    getString(r["day"]) ??
-    getString(r["weekday"]) ??
-    "";
-
-  const start =
-    getString(r["start"]) ??
-    getString(r["start_time"]) ??
-    "";
-
-  const end =
-    getString(r["end"]) ??
-    getString(r["end_time"]) ??
-    "";
-
-  let hoursLabel = "";
-
-  if (start && end) {
-    const startHour = Number(start.split(":")[0]);
-    const endHour = Number(end.split(":")[0]);
-
-    if (!Number.isNaN(startHour) && !Number.isNaN(endHour)) {
-      const diff = endHour - startHour;
-      if (diff > 0) {
-        hoursLabel = `${diff}h`;
-      }
-    }
-  }
-
-  const timeLabel =
-    start && end ? `${start}–${end}` : start ? start : "";
-
-  return [dow, timeLabel, hoursLabel].filter(Boolean).join(" • ");
-}
-
-function firstUnassignedSlotId(state: SchedulerState): string | null {
-  const orderedOpenSlots = buildOrderedOpenSlots(state.slots);
-  return orderedOpenSlots[0]?.id ?? null;
 }
 
 function formatDayLabel(value: unknown): string {
@@ -625,6 +571,11 @@ function buildOpenShiftAggregateKey(slot: JobSlot): string {
     "",
     getString((slot as unknown as Record<string, unknown>)["shift"]) ?? "",
   ].join("||");
+}
+
+function firstUnassignedSlotId(state: SchedulerState): string | null {
+  const orderedOpenSlots = buildOrderedOpenSlots(state.slots);
+  return orderedOpenSlots[0]?.id ?? null;
 }
 
 function nextUnassignedSlotId(
@@ -765,26 +716,6 @@ function formatHeaderDate(value: string): string {
   }).format(date);
 }
 
-function buildWorkspaceWeekRangeLabel(
-  start: string,
-  end: string,
-  fallback: string
-): string {
-  if (start && end) {
-    return `${formatHeaderDate(start)} – ${formatHeaderDate(end)}`;
-  }
-
-  if (start) {
-    return formatHeaderDate(start);
-  }
-
-  if (end) {
-    return formatHeaderDate(end);
-  }
-
-  return fallback;
-}
-
 function resolveInitialDateRange(args: {
   outputJson: SchedulerDemoOutputJson;
   startDate?: string;
@@ -858,17 +789,6 @@ function getMetricTone(
   thresholds: { good: number; warn: number },
   inverse = false
 ): string {
-  /**
-   * normal mode:
-   * - >= good => green
-   * - >= warn => amber
-   * - else    => red
-   *
-   * inverse mode:
-   * - <= good => green
-   * - <= warn => amber
-   * - else    => red
-   */
   if (!inverse) {
     if (value >= thresholds.good) return "green";
     if (value >= thresholds.warn) return "amber";
@@ -942,30 +862,14 @@ function buildSafePolicy(
   return {
     min_rest_hours_between_shifts:
       policy?.min_rest_hours_between_shifts ?? 10,
-
-    max_consecutive_days:
-      policy?.max_consecutive_days ?? 6,
-
-    enforce_trained_outlet:
-      policy?.enforce_trained_outlet ?? true,
-
-    enforce_banned_outlet:
-      policy?.enforce_banned_outlet ?? true,
-
-    enforce_halal_rule:
-      policy?.enforce_halal_rule ?? false,
-
-    enforce_student_cap:
-      policy?.enforce_student_cap ?? true,
-
-    fairness_weight:
-      policy?.fairness_weight ?? 0.5,
-
-    distance_weight:
-      policy?.distance_weight ?? 0.3,
-
-    discipline_weight:
-      policy?.discipline_weight ?? 0.2,
+    max_consecutive_days: policy?.max_consecutive_days ?? 6,
+    enforce_trained_outlet: policy?.enforce_trained_outlet ?? true,
+    enforce_banned_outlet: policy?.enforce_banned_outlet ?? true,
+    enforce_halal_rule: policy?.enforce_halal_rule ?? false,
+    enforce_student_cap: policy?.enforce_student_cap ?? true,
+    fairness_weight: policy?.fairness_weight ?? 0.5,
+    distance_weight: policy?.distance_weight ?? 0.3,
+    discipline_weight: policy?.discipline_weight ?? 0.2,
   };
 }
 
@@ -973,19 +877,18 @@ const workspaceIconButtonClass =
   "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
 const workspacePrimaryButtonClass =
   "inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 active:scale-[0.98]";
-
 const workspaceSecondaryButtonClass =
   "inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/30 active:scale-[0.98]";
-
 const workspaceSuccessButtonClass =
   "inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700 active:scale-[0.98]";
-
 const workspaceDisabledButtonClass =
   "inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 px-3 text-sm font-semibold text-slate-400 dark:text-slate-500 cursor-not-allowed";
-/* =========================================================
-   Drawer
-========================================================= */
 
+const workspaceRailShellClass =
+  "min-h-0 h-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out";
+
+const workspaceRailBodyClass =
+  "h-full min-h-0 overflow-y-auto overflow-x-hidden";
 
 function SchedulerWorkspaceViewContent(props: {
   outputJson: SchedulerDemoOutputJson;
@@ -1005,7 +908,6 @@ function SchedulerWorkspaceViewContent(props: {
   } = props;
 
   const toast = useSchedulerToast();
-
   const ENABLE_PRE_PUBLISH_BLOCK =
     process.env.NEXT_PUBLIC_ENABLE_PRE_PUBLISH_BLOCK === "true";
 
@@ -1028,6 +930,38 @@ function SchedulerWorkspaceViewContent(props: {
     }).end;
   });
 
+  const [policy, setPolicy] = useState<SchedulerPolicy>(() =>
+    buildSafePolicy(outputJson.policy)
+  );
+  const [lastAutoSummary, setLastAutoSummary] = useState<string>("");
+  const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
+  const [focusedSlotId, setFocusedSlotId] = useState<string | null>(null);
+  const [highlightedDayKey, setHighlightedDayKey] = useState<string | null>(null);
+  const [leftCollapsed, setLeftCollapsed] = useState<boolean>(true);
+  const [rightCollapsed, setRightCollapsed] = useState<boolean>(true);
+  const [focusMode, setFocusMode] = useState<boolean>(false);
+  const [autoAssignLoading, setAutoAssignLoading] = useState<boolean>(false);
+  const [publishLoading, setPublishLoading] = useState<boolean>(false);
+  const [rerunLoading, setRerunLoading] = useState<boolean>(false);
+  const [publishMessage, setPublishMessage] = useState<string>("");
+  const [publishError, setPublishError] = useState<string>("");
+  const [notificationCandidates, setNotificationCandidates] = useState<
+    NotificationCandidate[]
+  >([]);
+  const [sendLoading, setSendLoading] = useState<boolean>(false);
+  const [sendMessage, setSendMessage] = useState<string>("");
+  const [sendError, setSendError] = useState<string>("");
+  const [showConfirmStage, setShowConfirmStage] = useState(false);
+  const [showNotifyConfirmModal, setShowNotifyConfirmModal] = useState<boolean>(false);
+  const [auditItems, setAuditItems] = useState<SchedulerAuditItem[]>([]);
+  const [boardWorkerSearch, setBoardWorkerSearch] = useState<string>("");
+  const [selectedWorkerType, setSelectedWorkerType] = useState<string>("all");
+  const [selectedZone, setSelectedZone] = useState<string>("all");
+  const [selectedOutlet, setSelectedOutlet] = useState<string>("all");
+  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("all");
+  const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("generate");
+  const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
+
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
     setPolicy(buildSafePolicy(outputJson.policy));
@@ -1046,6 +980,7 @@ function SchedulerWorkspaceViewContent(props: {
     setWorkflowStep("generate");
     setWorkflowDirty(false);
     setBoardWorkerSearch("");
+    setAutoAssignLoading(false);
 
     const nextRange = resolveInitialDateRange({
       outputJson,
@@ -1057,42 +992,6 @@ function SchedulerWorkspaceViewContent(props: {
     setScheduleEndDate(nextRange.end);
   }, [outputJson, startDateProp, endDateProp]);
 
-  const [policy, setPolicy] = useState<SchedulerPolicy>(() =>
-    buildSafePolicy(outputJson.policy)
-  );
-  const [lastAutoSummary, setLastAutoSummary] = useState<string>("");
-  const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
-  const [focusedSlotId, setFocusedSlotId] = useState<string | null>(null);
-  const [highlightedDayKey, setHighlightedDayKey] = useState<string | null>(
-    null
-  );
-  const [leftCollapsed, setLeftCollapsed] = useState<boolean>(true);
-  const [rightCollapsed, setRightCollapsed] = useState<boolean>(true);
-  const [focusMode, setFocusMode] = useState<boolean>(false);
-  const [publishLoading, setPublishLoading] = useState<boolean>(false);
-  const [publishMessage, setPublishMessage] = useState<string>("");
-  const [publishError, setPublishError] = useState<string>("");
-  const [notificationCandidates, setNotificationCandidates] = useState<
-    NotificationCandidate[]
-  >([]);
-  const [sendLoading, setSendLoading] = useState<boolean>(false);
-  const [sendMessage, setSendMessage] = useState<string>("");
-  const [sendError, setSendError] = useState<string>("");
-  const [showConfirmStage, setShowConfirmStage] = useState(false);
-  const [showNotifyConfirmModal, setShowNotifyConfirmModal] = useState<boolean>(false);
-  const [auditItems, setAuditItems] = useState<SchedulerAuditItem[]>([]);
-
-  const [boardWorkerSearch, setBoardWorkerSearch] = useState<string>("");
-  const [selectedWorkerType, setSelectedWorkerType] = useState<string>("all");
-  const [selectedZone, setSelectedZone] = useState<string>("all");
-  const [selectedOutlet, setSelectedOutlet] = useState<string>("all");
-  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("all");
-
-
-  const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("generate");
-  const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
-
-
   const prePublishIssues = useMemo(() => {
     return runPrePublishCheck({
       slots: state.slots,
@@ -1103,14 +1002,7 @@ function SchedulerWorkspaceViewContent(props: {
   const blockingIssues = prePublishIssues.filter(
     (i) => i.severity === "blocking"
   );
-
   const hasBlocking = blockingIssues.length > 0;
-
-  const warningIssues = prePublishIssues.filter(
-    (i) => i.severity === "warning"
-  );
-
-  const hasWarning = warningIssues.length > 0;
 
   const tenantId = useMemo(() => {
     return (
@@ -1146,7 +1038,15 @@ function SchedulerWorkspaceViewContent(props: {
     }).length;
   }, [openSlots]);
 
+  const MOBILE_OPEN_SHIFT_LIMIT = 300;
+
+  const limitedMobileOpenSlots = useMemo(() => {
+    return openSlots.slice(0, MOBILE_OPEN_SHIFT_LIMIT);
+  }, [openSlots]);
+
   const mobileOpenShiftGroups = useMemo<OpenShiftGroup[]>(() => {
+    if (tab !== "gaps") return [];
+
     const groupsMap = new Map<
       string,
       Map<
@@ -1162,20 +1062,35 @@ function SchedulerWorkspaceViewContent(props: {
       >
     >();
 
-    for (const openSlot of openSlots) {
+    for (const openSlot of limitedMobileOpenSlots) {
       const record = openSlot as unknown as Record<string, unknown>;
       const dayKey = String(record["dow"] ?? openSlot.dow ?? "");
-      const dayLabel = formatDayLabel(record["dow"] ?? record["day"] ?? record["weekday"] ?? openSlot.dow);
+      const dayLabel = formatDayLabel(
+        record["dow"] ?? record["day"] ?? record["weekday"] ?? openSlot.dow
+      );
       const aggregateKey = buildOpenShiftAggregateKey(openSlot);
 
-      const dayMap = groupsMap.get(dayKey) ?? new Map();
+      const dayMap =
+        groupsMap.get(dayKey) ??
+        new Map<
+          string,
+          {
+            dayKey: string;
+            dayLabel: string;
+            outletLabel: string;
+            shiftLabel: string;
+            timeLabel: string;
+            slots: JobSlot[];
+          }
+        >();
+
       const existing = dayMap.get(aggregateKey) ?? {
         dayKey,
         dayLabel: dayLabel || dayKey,
         outletLabel: getOutletLabel(openSlot),
         shiftLabel: getString(record["shift"]) ?? "Shift",
         timeLabel: formatSlotTimeLabel(openSlot),
-        slots: [],
+        slots: [] as JobSlot[],
       };
 
       existing.slots.push(openSlot);
@@ -1183,37 +1098,36 @@ function SchedulerWorkspaceViewContent(props: {
       groupsMap.set(dayKey, dayMap);
     }
 
-    const dayEntries = Array.from(groupsMap.entries()).sort((a, b) => Number(a[0]) - Number(b[0]));
+    const dayEntries = Array.from(groupsMap.entries()).sort(
+      (a, b) => Number(a[0]) - Number(b[0])
+    );
 
     return dayEntries.map(([dayKey, itemMap]) => {
-      const items: AggregatedOpenShiftCard[] = Array.from(itemMap.entries())
-        .map(([aggregateKey, value]) => {
-          const assignedCount = 0;
-          const openCount = value.slots.length;
+      const groupedItems = Array.from(itemMap.values());
 
-          return {
-            aggregateKey,
-            dayKey: value.dayKey,
-            dayLabel: value.dayLabel,
-            outletLabel: value.outletLabel,
-            shiftLabel: value.shiftLabel,
-            timeLabel: value.timeLabel,
-            requiredCount: value.slots.length,
-            assignedCount,
-            openCount,
-            representativeOpenSlot: value.slots[0],
-            priority: getOpenShiftPriority({
-              dayKey: value.dayKey,
-              assignedCount,
-              openCount,
-            }),
-          };
-        })
-        .sort((a, b) => {
-          const timeCompare = a.timeLabel.localeCompare(b.timeLabel);
-          if (timeCompare !== 0) return timeCompare;
-          return a.outletLabel.localeCompare(b.outletLabel);
-        });
+      const items: AggregatedOpenShiftCard[] = groupedItems.map((value) => ({
+        aggregateKey: buildOpenShiftAggregateKey(value.slots[0]),
+        dayKey: value.dayKey,
+        dayLabel: value.dayLabel,
+        outletLabel: value.outletLabel,
+        shiftLabel: value.shiftLabel,
+        timeLabel: value.timeLabel,
+        requiredCount: value.slots.length,
+        assignedCount: 0,
+        openCount: value.slots.length,
+        representativeOpenSlot: value.slots[0],
+        priority: getOpenShiftPriority({
+          dayKey: value.dayKey,
+          assignedCount: 0,
+          openCount: value.slots.length,
+        }),
+      }));
+
+      items.sort((a, b) => {
+        const timeCompare = a.timeLabel.localeCompare(b.timeLabel);
+        if (timeCompare !== 0) return timeCompare;
+        return a.outletLabel.localeCompare(b.outletLabel);
+      });
 
       return {
         dayKey,
@@ -1221,7 +1135,7 @@ function SchedulerWorkspaceViewContent(props: {
         items,
       };
     });
-  }, [openSlots]);
+  }, [limitedMobileOpenSlots, tab]);
 
   const workerTypeOptions = useMemo(() => {
     const values = Array.from(
@@ -1272,22 +1186,10 @@ function SchedulerWorkspaceViewContent(props: {
     ).size;
   }, [notificationCandidates]);
 
-  function onManualAssign(slotId: string, workerId: string | null) {
-    setState((prev) => ({
-      ...prev,
-      slots: buildAssignedSlots(prev, slotId, workerId),
-    }));
-
-    markScheduleChanged(
-      workerId
-        ? `Manual assignment updated • Slot: ${slotId} • Worker: ${workerId}`
-        : `Manual unassignment updated • Slot: ${slotId}`
-    );
-  }
-  function appendAuditItem(item: {
+  const appendAuditItem = useCallback((item: {
     title: string;
     detail?: string;
-  }) {
+  }) => {
     const now = new Date();
 
     setAuditItems((prev) => [
@@ -1299,9 +1201,9 @@ function SchedulerWorkspaceViewContent(props: {
       },
       ...prev,
     ]);
-  }
+  }, []);
 
-  function markScheduleChanged(reason?: string) {
+  const markScheduleChanged = useCallback((reason?: string) => {
     setWorkflowStep("fix");
     setWorkflowDirty(true);
 
@@ -1311,22 +1213,35 @@ function SchedulerWorkspaceViewContent(props: {
         detail: reason,
       });
     }
-  }
+  }, [appendAuditItem]);
 
-  function buildWorkerDisplayLabel(
+  const onManualAssign = useCallback((slotId: string, workerId: string | null) => {
+    setState((prev) => ({
+      ...prev,
+      slots: buildAssignedSlots(prev, slotId, workerId),
+    }));
+
+    markScheduleChanged(
+      workerId
+        ? `Manual assignment updated • Slot: ${slotId} • Worker: ${workerId}`
+        : `Manual unassignment updated • Slot: ${slotId}`
+    );
+  }, [markScheduleChanged]);
+
+  const buildWorkerDisplayLabel = useCallback((
     workerId: string,
     workers: SchedulerState["workers"]
-  ): string {
+  ): string => {
     const worker = workers.find((w) => w.id === workerId);
     if (!worker) return workerId;
     return worker.name?.trim() ? `${worker.id} — ${worker.name}` : worker.id;
-  }
+  }, []);
 
-  function onBoardMoveOrSwap(
+  const onBoardMoveOrSwap = useCallback((
     sourceSlotId: string,
     targetWorkerId: string,
     targetDayKey: string
-  ) {
+  ) => {
     setState((prev) => {
       const sourceSlot = prev.slots.find(
         (slotItem) => slotItem.id === sourceSlotId
@@ -1391,49 +1306,53 @@ function SchedulerWorkspaceViewContent(props: {
     markScheduleChanged(
       `Board move/swap updated • Source slot: ${sourceSlotId} • Target worker: ${targetWorkerId} • Day: ${targetDayKey}`
     );
-  }
+  }, [buildWorkerDisplayLabel, markScheduleChanged]);
 
   async function onAutoAssign() {
+    if (autoAssignLoading) return;
+
     try {
+      setAutoAssignLoading(true);
+
+      if (!tenantId) {
+        throw new Error("Tenant ID is required for auto assign.");
+      }
+
       const assignedBefore = state.slots.reduce(
         (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
         0
       );
 
-      const resp = await fetch("/api/scheduler/auto-assign", {
+      const resp = await fetch("/api/scheduler/run", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
           tenant_id: tenantId,
-          state,
-          policy,
+          tenant: tenantId,
+          schedule_date: scheduleStartDate,
+          date: scheduleStartDate,
+          start_date: scheduleStartDate,
+          end_date: scheduleEndDate,
+          week_label: weekLabel,
+          mode: "auto_assign",
         }),
       });
 
-      const json = (await resp.json()) as {
-        ok: boolean;
-        slots?: JobSlot[];
-        insights?: SchedulerState["insights"];
-        assignedHoursByWorker?: Record<string, number>;
-        reason?: string;
-      };
+      const json = (await resp.json()) as SchedulerRunResponse;
 
-      if (
-        !resp.ok ||
-        !json.ok ||
-        !Array.isArray(json.slots) ||
-        json.assignedHoursByWorker == null
-      ) {
+      if (!resp.ok || !json.ok || !json.output_json) {
         throw new Error(json.reason || "Auto assign failed");
       }
 
-      const nextSlots: JobSlot[] = json.slots;
-      const nextInsights: SchedulerState["insights"] =
-        json.insights ?? state.insights ?? null;
-      const nextAssignedHoursByWorker: Record<string, number> =
-        json.assignedHoursByWorker ?? state.assignedHoursByWorker ?? {};
+      const nextWorkspaceState = buildInitialWorkspaceState(json.output_json);
+      const nextSlots = nextWorkspaceState.slots;
+      const nextInsights = nextWorkspaceState.insights ?? state.insights ?? null;
+      const nextAssignedHoursByWorker =
+        nextWorkspaceState.assignedHoursByWorker ??
+        state.assignedHoursByWorker ??
+        {};
 
       const assignedAfter = nextSlots.reduce(
         (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
@@ -1444,17 +1363,17 @@ function SchedulerWorkspaceViewContent(props: {
       const remainingUnassigned = totalSlots - assignedAfter;
 
       const resolvedWeekLabel =
-        state.week?.label ??
-        outputJson.state.week?.label ??
-        outputJson.meta?.weekLabel ??
-        "Schedule Week";
+        nextWorkspaceState.week?.label ??
+        json.output_json.state.week?.label ??
+        json.output_json.meta?.weekLabel ??
+        weekLabel;
 
-      setState((prev) => ({
-        ...prev,
+      setState({
+        ...nextWorkspaceState,
         slots: nextSlots,
         insights: nextInsights,
         assignedHoursByWorker: nextAssignedHoursByWorker,
-      }));
+      });
 
       setWorkflowStep("fix");
       setWorkflowDirty(true);
@@ -1475,8 +1394,6 @@ function SchedulerWorkspaceViewContent(props: {
         title: "Auto Assign",
         detail: `Week: ${resolvedWeekLabel} • Assigned: ${assignedAfter}/${totalSlots} • Remaining: ${remainingUnassigned}`,
       });
-
-      onRerun?.();
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "Auto assign failed";
@@ -1485,6 +1402,8 @@ function SchedulerWorkspaceViewContent(props: {
         title: "Auto Assign failed",
         description: message,
       });
+    } finally {
+      setAutoAssignLoading(false);
     }
   }
 
@@ -1621,7 +1540,6 @@ function SchedulerWorkspaceViewContent(props: {
         );
       }
 
-
       const resp = await fetch("/api/scheduler/notify", {
         method: "POST",
         headers: {
@@ -1634,7 +1552,13 @@ function SchedulerWorkspaceViewContent(props: {
         }),
       });
 
-      const json = await resp.json();
+      const json = (await resp.json()) as {
+        ok: boolean;
+        sent?: number;
+        failed?: number;
+        skipped?: number;
+        reason?: string;
+      };
 
       if (!resp.ok || !json.ok) {
         throw new Error(json.reason || "Failed to send notifications.");
@@ -1643,7 +1567,6 @@ function SchedulerWorkspaceViewContent(props: {
       const sentCount = json.sent ?? 0;
       const failedCount = json.failed ?? 0;
       const skippedCount = json.skipped ?? 0;
-      const total = sentCount + failedCount + skippedCount;
 
       setSendMessage(
         `Notify completed • Week: ${weekLabel} • Sent: ${sentCount} • Failed: ${failedCount} • Skipped: ${skippedCount}`
@@ -1692,22 +1615,6 @@ function SchedulerWorkspaceViewContent(props: {
     }
   }
 
-  function handleCriticalIssuesClick() {
-    if (!firstCriticalSlot) return;
-
-    setWorkflowStep("fix");
-    setHighlightedDayKey(getSlotDayKey(firstCriticalSlot));
-    setFocusedSlotId(firstCriticalSlot.id);
-
-    if (rightCollapsed) {
-      setRightCollapsed(false);
-    }
-
-    toast.info({
-      title: `Jumped to critical issue • ${getOutletLabel(firstCriticalSlot)} • ${formatSlotTimeLabel(firstCriticalSlot)}`,
-    });
-  }
-
   const weekLabel = getWeekLabelSafe(outputJson, state);
   const workflowMeta = getWorkflowStepMeta(workflowStep);
   const canConfirm = notificationWorkerCount > 0 && workflowStep === "publish";
@@ -1723,8 +1630,8 @@ function SchedulerWorkspaceViewContent(props: {
   const totalSlots = state.slots.length;
   const assignedCount = countAssignedSlots(state);
   const coveragePct = getCoveragePct(assignedCount, totalSlots);
-
   const criticalShiftCount = urgentOpenShiftCount;
+
   const actionStrip = useMemo(() => {
     if (criticalShiftCount > 0) {
       return {
@@ -1781,7 +1688,7 @@ function SchedulerWorkspaceViewContent(props: {
   const showDesktopConfigRail = !focusMode;
   const showInsightsPanel = false;
   const leftW = leftCollapsed ? "56px" : "320px";
-  const rightW = focusMode ? "0px" : rightCollapsed ? "40px" : "420px";
+  const rightW = focusMode ? "0px" : rightCollapsed ? "56px" : "480px";
   const openShiftsPanelTargetId = "scheduler-open-shifts-panel";
 
   const nextShiftSlotId = useMemo(() => {
@@ -1793,6 +1700,46 @@ function SchedulerWorkspaceViewContent(props: {
   const drawerTitle = "Assign Open Shift";
   const drawerSubtitle =
     "Select the best available worker and continue to the next open shift.";
+
+  function openNextUnassigned() {
+    const targetSlotId = !pickerSlotId
+      ? firstUnassignedSlotId(state)
+      : nextUnassignedSlotId(state, pickerSlotId);
+
+    if (!targetSlotId) {
+      return;
+    }
+
+    const nextSlot = state.slots.find((s) => s.id === targetSlotId) ?? null;
+
+    setPickerSlotId(targetSlotId);
+    setFocusedSlotId(targetSlotId);
+    setHighlightedDayKey(nextSlot ? getSlotDayKey(nextSlot) : null);
+
+    toast.info({
+      title: nextSlot
+        ? `Moved to next open shift • ${getOutletLabel(nextSlot)} • ${formatSlotTimeLabel(nextSlot)}`
+        : "Moved to next open shift",
+    });
+  }
+
+  async function handleRerun() {
+    if (rerunLoading) return;
+
+    try {
+      setRerunLoading(true);
+      setLastAutoSummary("");
+      setWorkflowStep("generate");
+      setWorkflowDirty(false);
+      setShowConfirmStage(false);
+      setShowNotifyConfirmModal(false);
+
+      await Promise.resolve(onRerun?.());
+    } finally {
+      setRerunLoading(false);
+    }
+  }
+
   const assignDrawerActions = (
     <button
       type="button"
@@ -1815,6 +1762,22 @@ function SchedulerWorkspaceViewContent(props: {
       Next Shift
     </button>
   );
+
+  function handleCriticalIssuesClick() {
+    if (!firstCriticalSlot) return;
+
+    setWorkflowStep("fix");
+    setHighlightedDayKey(getSlotDayKey(firstCriticalSlot));
+    setFocusedSlotId(firstCriticalSlot.id);
+
+    if (rightCollapsed) {
+      setRightCollapsed(false);
+    }
+
+    toast.info({
+      title: `Jumped to critical issue • ${getOutletLabel(firstCriticalSlot)} • ${formatSlotTimeLabel(firstCriticalSlot)}`,
+    });
+  }
 
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(
@@ -1880,34 +1843,48 @@ function SchedulerWorkspaceViewContent(props: {
 
         <button
           type="button"
-          className={workspaceSecondaryButtonClass}
-          onClick={() => {
-            setLastAutoSummary("");
-            setWorkflowStep("generate");
-            setWorkflowDirty(false);
-            setShowConfirmStage(false);
-            setShowNotifyConfirmModal(false);
-            onRerun?.();
-          }}
+          className={
+            rerunLoading ? workspaceDisabledButtonClass : workspaceSecondaryButtonClass
+          }
+          onClick={handleRerun}
+          disabled={rerunLoading}
           title="Re-run scheduler"
         >
-          <RefreshCw className="h-4 w-4" />
-          Re-run
+          <RefreshCw className={`h-4 w-4 ${rerunLoading ? "animate-spin" : ""}`} />
+          {rerunLoading ? "Re-running..." : "Re-run"}
         </button>
 
         <button
           type="button"
-          className={workspacePrimaryButtonClass}
+          className={
+            autoAssignLoading
+              ? workspaceDisabledButtonClass
+              : workspacePrimaryButtonClass
+          }
           onClick={onAutoAssign}
+          disabled={autoAssignLoading}
           title="Auto-assign"
         >
-          <Sparkles className="h-4 w-4" />
-          Auto Assign
+          {autoAssignLoading ? (
+            <>
+              <RefreshCw className="h-4 w-4 animate-spin" />
+              Assigning...
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-4 w-4" />
+              Auto Assign
+            </>
+          )}
         </button>
 
         <button
           type="button"
-          className={workspaceSuccessButtonClass}
+          className={
+            publishLoading || (ENABLE_PRE_PUBLISH_BLOCK && hasBlocking)
+              ? workspaceDisabledButtonClass
+              : workspaceSuccessButtonClass
+          }
           onClick={onPublish}
           disabled={publishLoading || (ENABLE_PRE_PUBLISH_BLOCK && hasBlocking)}
           title={
@@ -1916,8 +1893,17 @@ function SchedulerWorkspaceViewContent(props: {
               : "Publish schedule before notification confirmation"
           }
         >
-          <CheckCircle2 className="h-4 w-4" />
-          <span>{publishLoading ? "Publishing..." : "Publish Schedule"}</span>
+          {publishLoading ? (
+            <>
+              <RefreshCw className="h-4 w-4 animate-spin" />
+              <span>Publishing...</span>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="h-4 w-4" />
+              <span>Publish Schedule</span>
+            </>
+          )}
         </button>
 
         {showConfirmStage ? (
@@ -1947,29 +1933,6 @@ function SchedulerWorkspaceViewContent(props: {
     )
     : null;
 
-
-  function openNextUnassigned() {
-    const targetSlotId = !pickerSlotId
-      ? firstUnassignedSlotId(state)
-      : nextUnassignedSlotId(state, pickerSlotId);
-
-    if (!targetSlotId) {
-      return;
-    }
-
-    const nextSlot = state.slots.find((s) => s.id === targetSlotId) ?? null;
-
-    setPickerSlotId(targetSlotId);
-    setFocusedSlotId(targetSlotId);
-    setHighlightedDayKey(nextSlot ? getSlotDayKey(nextSlot) : null);
-
-    toast.info({
-      title: nextSlot
-        ? `Moved to next open shift • ${getOutletLabel(nextSlot)} • ${formatSlotTimeLabel(nextSlot)}`
-        : "Moved to next open shift",
-    });
-  }
-
   return (
     <div className="h-full flex flex-col">
       {desktopHeaderActions}
@@ -1980,11 +1943,9 @@ function SchedulerWorkspaceViewContent(props: {
             <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
               Coverage
             </div>
-
             <div className={`mt-1 text-lg font-semibold ${riskValueClass(coverageTone)}`}>
               {coveragePct}%
             </div>
-
             <div className="mt-0.5 text-[11px] text-slate-500">
               {assignedCount} assigned / {totalSlots} open
             </div>
@@ -2042,24 +2003,10 @@ function SchedulerWorkspaceViewContent(props: {
             </div>
           </div>
         </div>
-        {/* <div
-          className={[
-            "mt-3 rounded-xl px-4 py-3 text-sm font-medium border",
-            actionStrip.tone === "red"
-              ? "bg-red-50 border-red-200 text-red-700 dark:bg-red-950/30 dark:border-red-900/40 dark:text-red-300"
-              : actionStrip.tone === "amber"
-                ? "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300"
-                : "bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300",
-          ].join(" ")}
-        >
-          🤖 {actionStrip.message}
-        </div> */}
       </div>
-      <div className="flex-1 min-h-0">
-        {/* ================= MOBILE ================= */}
-        <div className="lg:hidden h-full min-h-0 overflow-auto">
 
-          {/* Sticky Tabs */}
+      <div className="flex-1 min-h-0">
+        <div className="lg:hidden h-full min-h-0 overflow-auto">
           <div className="sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 px-4 pb-2 backdrop-blur">
             <div className="inline-flex w-full rounded-full bg-slate-100 p-1 dark:bg-slate-900/70">
               {mobileTabs.map((item) => {
@@ -2083,16 +2030,20 @@ function SchedulerWorkspaceViewContent(props: {
             </div>
           </div>
 
-          {/* 内容 */}
           <div className="p-4 space-y-4">
-
             {tab === "board" && (
               <>
                 <button
-                  className="w-full h-11 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 active:scale-[0.99] transition"
+                  className={[
+                    "w-full h-11 rounded-xl text-sm font-semibold transition",
+                    autoAssignLoading
+                      ? "bg-slate-300 text-slate-500 cursor-not-allowed"
+                      : "bg-blue-600 text-white hover:bg-blue-700 active:scale-[0.99]",
+                  ].join(" ")}
                   onClick={onAutoAssign}
+                  disabled={autoAssignLoading}
                 >
-                  Auto Assign
+                  {autoAssignLoading ? "Assigning..." : "Auto Assign"}
                 </button>
 
                 <ScheduleBoardMobile
@@ -2152,14 +2103,7 @@ function SchedulerWorkspaceViewContent(props: {
                 onLoadDemo={() => { }}
                 onGenerateSlots={() => { }}
                 onAutoAssign={onAutoAssign}
-                onRerun={() => {
-                  setLastAutoSummary("");
-                  setWorkflowStep("generate");
-                  setWorkflowDirty(false);
-                  setShowConfirmStage(false);
-                  setShowNotifyConfirmModal(false);
-                  onRerun?.();
-                }}
+                onRerun={handleRerun}
                 tenantId={tenantId}
                 tenantLocked={tenantLocked}
                 startDate={scheduleStartDate}
@@ -2181,17 +2125,17 @@ function SchedulerWorkspaceViewContent(props: {
           </div>
         </div>
 
-        <div className="hidden lg:flex h-full min-h-0 p-4 gap-4">
-          {showDesktopConfigRail ? (
+        <div className="hidden lg:flex h-full min-h-0 items-stretch p-4 gap-4 overflow-hidden">
+          {true ? (
             <section
-              className="min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out"
-              style={{ width: leftW }}
+              className={workspaceRailShellClass}
+              style={{ width: leftCollapsed ? "56px" : "320px", flex: "0 0 auto" }}
               aria-label="Schedule Config Panel"
             >
               {leftCollapsed ? (
                 <button
                   type="button"
-                  className="flex h-full w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
+                  className="flex h-full min-h-0 w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
                   onClick={() => setLeftCollapsed(false)}
                   title="Open schedule config"
                   aria-label="Open schedule config"
@@ -2201,51 +2145,47 @@ function SchedulerWorkspaceViewContent(props: {
                   </div>
                 </button>
               ) : (
-                <div className="h-full min-h-0 overflow-auto p-3">
-                  <SchedulerConfigPanel
-                    weekLabel={weekLabel}
-                    cutoffLabel="Wed 23:59"
-                    policy={policy}
-                    setPolicy={setPolicy}
-                    onLoadDemo={() => { }}
-                    onGenerateSlots={() => { }}
-                    onAutoAssign={onAutoAssign}
-                    onRerun={() => {
-                      setLastAutoSummary("");
-                      setWorkflowStep("generate");
-                      setWorkflowDirty(false);
-                      setShowConfirmStage(false);
-                      setShowNotifyConfirmModal(false);
-                      onRerun?.();
-                    }}
-                    tenantId={tenantId}
-                    tenantLocked={tenantLocked}
-                    startDate={scheduleStartDate}
-                    endDate={scheduleEndDate}
-                    onDateRangeChange={handleDateRangeChange}
-                    workerTypeOptions={workerTypeOptions}
-                    zoneOptions={zoneOptions}
-                    outletOptions={outletOptions}
-                    selectedWorkerType={selectedWorkerType}
-                    setSelectedWorkerType={setSelectedWorkerType}
-                    selectedZone={selectedZone}
-                    setSelectedZone={setSelectedZone}
-                    selectedOutlet={selectedOutlet}
-                    setSelectedOutlet={setSelectedOutlet}
-                    selectedStatus={selectedStatus}
-                    setSelectedStatus={setSelectedStatus}
-                  />
+                <div className={`${workspaceRailBodyClass} flex flex-col p-3`}>
+                  <div className="flex-1 min-h-0">
+                    <SchedulerConfigPanel
+                      weekLabel={weekLabel}
+                      cutoffLabel="Wed 23:59"
+                      policy={policy}
+                      setPolicy={setPolicy}
+                      onLoadDemo={() => { }}
+                      onGenerateSlots={() => { }}
+                      onAutoAssign={onAutoAssign}
+                      onRerun={handleRerun}
+                      tenantId={tenantId}
+                      tenantLocked={tenantLocked}
+                      startDate={scheduleStartDate}
+                      endDate={scheduleEndDate}
+                      onDateRangeChange={handleDateRangeChange}
+                      workerTypeOptions={workerTypeOptions}
+                      zoneOptions={zoneOptions}
+                      outletOptions={outletOptions}
+                      selectedWorkerType={selectedWorkerType}
+                      setSelectedWorkerType={setSelectedWorkerType}
+                      selectedZone={selectedZone}
+                      setSelectedZone={setSelectedZone}
+                      selectedOutlet={selectedOutlet}
+                      setSelectedOutlet={setSelectedOutlet}
+                      selectedStatus={selectedStatus}
+                      setSelectedStatus={setSelectedStatus}
+                    />
+                  </div>
                 </div>
               )}
             </section>
           ) : null}
 
-          <section className="flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40">
-            <div className="flex min-h-0 flex-1 flex-col p-3">
-              <div className="mb-2 flex items-center justify-between gap-3">
+          <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40">
+            <div className="flex h-full min-h-0 flex-1 flex-col p-3">
+              <div className="mb-2 shrink-0 flex items-center justify-between gap-3">
                 <div className="text-sm font-semibold">Weekly Schedule</div>
               </div>
-              <div className="min-h-0 flex-1">
+
+              <div className="min-h-0 flex-1 overflow-hidden">
                 <SchedulerWeeklyBoard
                   state={state}
                   policy={policy}
@@ -2268,10 +2208,11 @@ function SchedulerWorkspaceViewContent(props: {
 
           <section
             className={[
-              "relative min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out",
+              "relative h-full min-h-0 overflow-hidden",
+              workspaceRailShellClass,
               focusMode ? "opacity-0 pointer-events-none" : "opacity-100",
             ].join(" ")}
-            style={{ width: rightW }}
+            style={{ width: rightW, flex: "0 0 auto" }}
             aria-label="Open Shifts Panel"
             aria-hidden={focusMode}
           >
@@ -2286,7 +2227,7 @@ function SchedulerWorkspaceViewContent(props: {
             >
               <button
                 type="button"
-                className="flex h-full w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
+                className="flex h-full min-h-0 w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
                 onClick={() => setRightCollapsed(false)}
                 title="Open shifts panel"
                 aria-label="Open shifts panel"
@@ -2306,17 +2247,17 @@ function SchedulerWorkspaceViewContent(props: {
               ].join(" ")}
               aria-hidden={rightCollapsed || focusMode}
             >
-              <div className="scheduler-scrollbar h-full min-h-0 overflow-y-auto overflow-x-hidden">
-                <div className="p-3">
-                  <div className="text-sm font-semibold mb-2">Open Shifts</div>
+              <div className={`scheduler-scrollbar ${workspaceRailBodyClass} flex flex-col`}>
+                <div className="flex flex-1 min-h-0 flex-col p-3">
+                  <div className="mb-2 shrink-0 text-sm font-semibold">Open Shifts</div>
 
                   <div
                     id={openShiftsPanelTargetId}
-                    className="min-h-[120px]"
+                    className="flex-1 min-h-0 overflow-hidden"
                   />
 
                   {!showInsightsPanel ? (
-                    <div className="mt-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="mt-3 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
                       Weekly Insights is temporarily hidden in this step.
                     </div>
                   ) : null}
@@ -2324,34 +2265,6 @@ function SchedulerWorkspaceViewContent(props: {
               </div>
             </div>
           </section>
-
-          {!focusMode && showInsightsPanel ? (
-            <section
-              className="min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden transition-all duration-200 ease-out"
-              style={{ width: "360px" }}
-              aria-label="Weekly Insights Panel"
-            >
-              <div className="h-full min-h-0 overflow-auto">
-                <div className="p-3">
-                  <div className="text-sm font-semibold mb-2">Weekly Insights</div>
-                  <SchedulerInspectorPanel
-                    insights={state.insights}
-                    auditItems={auditItems}
-                    onRelaxRule={() =>
-                      setPolicy({ ...policy, enforce_trained_outlet: false })
-                    }
-                    onRebalance={() =>
-                      setPolicy({
-                        ...policy,
-                        fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
-                      })
-                    }
-                    onRerun={onAutoAssign}
-                  />
-                </div>
-              </div>
-            </section>
-          ) : null}
         </div>
       </div>
 
@@ -2439,6 +2352,7 @@ function SchedulerWorkspaceViewContent(props: {
           ) : null}
         </SchedulerDrawer>
       </div>
+
       {showNotifyConfirmModal ? (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40 px-4">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-950">

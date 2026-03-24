@@ -28,11 +28,19 @@
    - backend response normalization boundary
    - frontend contract stabilizer for Scheduler Workspace
 
+   CHANGELOG
+   ----------------------------------------------------------------------
    2026-03-23
    - ✅ ADD: supports mode passthrough for upstream scheduler lambda
    - ✅ ADD: mode=init / mode=auto_assign request normalization
    - ✅ KEEP: host-aware gateway routing
    - ✅ KEEP: legacy frontend output_json contract
+
+   2026-03-24
+   - ✅ ADD: propagate required_skill from gateway run payload into slot model
+   - ✅ ADD: preserve required_skill on both assigned and unassigned mapped slots
+   - ✅ KEEP: no direct DynamoDB reads
+   - ✅ KEEP: no local scheduling logic ownership
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -74,6 +82,7 @@ type GatewayScheduleItem = {
   outlet_name?: string;
   date?: string;
   shift?: string;
+  required_skill?: string;
   start?: string;
   end?: string;
   assigned_workers?: GatewayAssignedWorker[];
@@ -120,6 +129,7 @@ type DemoSlot = {
   outlet_id: string;
   outlet_name: string;
   shift: string;
+  required_skill?: string;
   start: string;
   end: string;
   status: string;
@@ -465,6 +475,7 @@ function runSchedulerDemo(
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
       shift: "Morning",
+      required_skill: undefined,
       start: "09:00",
       end: "18:00",
       status: "ASSIGNED",
@@ -479,6 +490,7 @@ function runSchedulerDemo(
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
       shift: "Evening",
+      required_skill: undefined,
       start: "16:00",
       end: "22:00",
       status: "ASSIGNED",
@@ -493,6 +505,7 @@ function runSchedulerDemo(
       outlet_id: "r003",
       outlet_name: "Demo Somerset",
       shift: "Morning",
+      required_skill: undefined,
       start: "10:00",
       end: "18:00",
       status: "ASSIGNED",
@@ -507,6 +520,7 @@ function runSchedulerDemo(
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
       shift: "Morning",
+      required_skill: undefined,
       start: "09:00",
       end: "18:00",
       status: "ASSIGNED",
@@ -521,6 +535,7 @@ function runSchedulerDemo(
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
       shift: "Evening",
+      required_skill: undefined,
       start: "16:00",
       end: "22:00",
       status: "UNASSIGNED",
@@ -533,6 +548,7 @@ function runSchedulerDemo(
       outlet_id: "r003",
       outlet_name: "Demo Somerset",
       shift: "Morning",
+      required_skill: undefined,
       start: "09:00",
       end: "18:00",
       status: "ASSIGNED",
@@ -547,6 +563,7 @@ function runSchedulerDemo(
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
       shift: "Morning",
+      required_skill: undefined,
       start: "10:00",
       end: "18:00",
       status: "ASSIGNED",
@@ -561,6 +578,7 @@ function runSchedulerDemo(
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
       shift: "Evening",
+      required_skill: undefined,
       start: "16:00",
       end: "22:00",
       status: "ASSIGNED",
@@ -710,6 +728,7 @@ function mapGatewayPayloadToOutputJson(args: {
       outletId;
 
     const shiftLabel = asString(item.shift) || "Shift";
+    const requiredSkill = asString(item.required_skill);
     const explicitStart = asString(item.start);
     const explicitEnd = asString(item.end);
     const shiftParts = normalizeShiftTimeParts(shiftLabel);
@@ -728,20 +747,58 @@ function mapGatewayPayloadToOutputJson(args: {
       ? item.assigned_workers
       : [];
 
-    if (assignedWorkers.length === 0) {
+    const requiredWorkersRaw = (item as Record<string, unknown>)["required_workers"];
+    const requiredWorkers =
+      typeof requiredWorkersRaw === "number" && requiredWorkersRaw > 0
+        ? requiredWorkersRaw
+        : 1;
+
+    const assignedCount = assignedWorkers.length;
+    const unassignedCount = Math.max(requiredWorkers - assignedCount, 0);
+
+    // 1️⃣ ASSIGNED slots（已有逻辑保留）
+    assignedWorkers.forEach((worker, index) => {
+      const workerId = asString(worker.worker_id) || `worker_${index + 1}`;
+      const workerName = asString(worker.worker_name) || workerId;
+
+      if (!workerMap.has(workerId)) {
+        workerMap.set(workerId, {
+          id: workerId,
+          name: workerName,
+        });
+      }
+
       slots.push({
-        id: `slot-${date}-${outletId}-${shiftLabel}-open`,
+        id: `slot-${date}-${outletId}-${shiftLabel}-${workerId}`,
         date,
         dow: getDowFromDate(date),
         outlet_id: outletId,
         outlet_name: outletName,
         shift: shiftLabel,
+        required_skill: requiredSkill || undefined,
+        start,
+        end,
+        status: "ASSIGNED",
+        assigned_worker_id: workerId,
+        assigned_worker_label: `${workerId} — ${workerName}`,
+        flags: [],
+      });
+    });
+
+    for (let i = 0; i < unassignedCount; i++) {
+      slots.push({
+        id: `slot-${date}-${outletId}-${shiftLabel}-open-${i}`,
+        date,
+        dow: getDowFromDate(date),
+        outlet_id: outletId,
+        outlet_name: outletName,
+        shift: shiftLabel,
+        required_skill: requiredSkill || undefined,
         start,
         end,
         status: "UNASSIGNED",
         flags: [],
       });
-      continue;
     }
 
     assignedWorkers.forEach((worker, index) => {
@@ -762,6 +819,7 @@ function mapGatewayPayloadToOutputJson(args: {
         outlet_id: outletId,
         outlet_name: outletName,
         shift: shiftLabel,
+        required_skill: requiredSkill || undefined,
         start,
         end,
         status: "ASSIGNED",
@@ -818,15 +876,11 @@ function mapGatewayRunResponse(
   const directOutputJson =
     typeof data?.output_json !== "undefined" ? data.output_json : undefined;
 
-  const mappedPayloadOutput =
-    typeof directOutputJson === "undefined"
-      ? mapGatewayPayloadToOutputJson({
-        tenantId: resolvedTenantId,
-        scheduleDate: resolvedScheduleDate,
-        weekLabel: resolvedWeekLabel,
-        payload: data?.payload,
-      })
-      : null;
+  const mappedPayloadOutput = null;
+
+  if (!directOutputJson) {
+    throw new Error("Missing output_json from scheduler run");
+  }
 
   return {
     ok: true,
@@ -834,10 +888,7 @@ function mapGatewayRunResponse(
     tenant_id: resolvedTenantId,
     schedule_date: resolvedScheduleDate,
     week_label: resolvedWeekLabel,
-    output_json:
-      directOutputJson ??
-      mappedPayloadOutput ??
-      runSchedulerDemo("init", resolvedScheduleDate).outputs.output_json,
+    output_json: directOutputJson,
   };
 }
 
@@ -1035,10 +1086,6 @@ export async function POST(req: Request) {
       upstream.data && typeof upstream.data === "object"
         ? Object.keys(upstream.data)
         : "(non-object)"
-    );
-    console.log(
-      "[scheduler/run proxy] upstream payload =",
-      JSON.stringify(upstream.data, null, 2)
     );
 
     if (!upstream.ok) {

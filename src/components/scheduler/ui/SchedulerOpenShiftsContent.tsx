@@ -146,7 +146,7 @@ function formatOpenShiftCountLabel(count: number): string {
     return count === 1 ? "1 open shift" : `${count} open shifts`;
 }
 
-function DraggableAggregatedOpenShiftCard(props: {
+const DraggableAggregatedOpenShiftCard = React.memo(function DraggableAggregatedOpenShiftCard(props: {
     item: AggregatedOpenShiftCard;
     onAssignClick: (slotId: string, dayKey: string) => void;
     enableDrag?: boolean;
@@ -237,7 +237,7 @@ function DraggableAggregatedOpenShiftCard(props: {
             </div>
         </div>
     );
-}
+});
 
 export default function SchedulerOpenShiftsContent(props: {
     showOpenShifts: boolean;

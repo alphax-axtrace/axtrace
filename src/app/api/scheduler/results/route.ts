@@ -9,6 +9,7 @@
    It forwards the request to the shared AxTrace API Gateway:
 
      GET {AXTRACE_API_BASE}/scheduler/list
+     GET {AXTRACE_API_BASE}/scheduler/master
 
    Returned payload shape is preserved for backward compatibility:
    {
@@ -18,7 +19,10 @@
      schedule_date: "2026-03-10",
      start_date: "2026-03-10",
      end_date: "2026-03-16",
-     schedule_rows: [...]
+     schedule_rows: [...],
+
+     // additive
+     schedule_summary: [...]
    }
 
    DESIGN NOTES
@@ -29,6 +33,10 @@
    - upstream row normalization supports both camelCase and snake_case
    - empty worker rows are normalized to unassigned
    - duplicate rows are removed before response
+   - requirement-aware summary merges:
+       SHIFT_REQUIREMENT + ASSIGNMENT
+   - summary key is:
+       restaurant_id + date + shift + required_skill
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -37,6 +45,13 @@
    - ✅ REMOVE: legacy runSchedulerDemo dependency
    - ✅ ADD: host-based local mock results fallback
    - ✅ KEEP: gateway-first behavior for non-demo environments
+
+   2026-03-24
+   - ✅ ADD: propagate required_skill from gateway results rows
+   - ✅ ADD: preserve skill dimension in results normalization + dedupe
+   - ✅ ADD: requirement-aware schedule_summary using gateway master payload
+   - ✅ ADD: open shift summary rows even when assigned workers are zero
+   - ✅ KEEP: legacy-safe schedule_rows contract unchanged
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -45,6 +60,30 @@ import {
   type SchedulerResultsRow,
 } from "@/components/scheduler/demo/buildSchedulerDemoResults";
 
+type SchedulerResultsRowWithSkill = SchedulerResultsRow & {
+  required_skill?: string;
+};
+
+type ScheduleSummaryWorker = {
+  worker_id: string;
+  worker_name: string;
+  worker_phone: string;
+  status: string;
+};
+
+type ScheduleSummaryRow = {
+  tenant_id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  date: string;
+  shift: string;
+  required_skill: string;
+  required_workers: number;
+  assigned_workers: number;
+  open_slots: number;
+  workers: ScheduleSummaryWorker[];
+};
+
 type SchedulerResultsApiResponse = {
   ok: boolean;
   source?: string;
@@ -52,7 +91,8 @@ type SchedulerResultsApiResponse = {
   schedule_date?: string;
   start_date?: string;
   end_date?: string;
-  schedule_rows?: SchedulerResultsRow[];
+  schedule_rows?: SchedulerResultsRowWithSkill[];
+  schedule_summary?: ScheduleSummaryRow[];
   reason?: string;
 };
 
@@ -84,6 +124,10 @@ type GatewaySchedulerItem = {
   end?: string;
   status?: string;
 
+  required_skill?: string;
+  requiredSkill?: string;
+  skill?: string;
+
   tenant?: string;
   tenant_id?: string;
   workspace?: string;
@@ -101,12 +145,77 @@ type GatewaySchedulerListResponse = {
   error?: string;
 };
 
+type GatewayShiftRequirement = {
+  restaurantId?: string;
+  restaurant_id?: string;
+  outletId?: string;
+  outlet_id?: string;
+  locationId?: string;
+  location_id?: string;
+
+  restaurantName?: string;
+  restaurant_name?: string;
+  outletName?: string;
+  outlet_name?: string;
+  locationName?: string;
+  location_name?: string;
+
+  date?: string;
+  shift?: string;
+  start?: string;
+  end?: string;
+
+  requiredWorkers?: number | string;
+  required_workers?: number | string;
+
+  requiredSkill?: string;
+  required_skill?: string;
+  skill?: string;
+};
+
+type NormalizedMasterShiftRequirement = {
+  restaurant_id: string;
+  restaurant_name: string;
+  date: string;
+  shift: string;
+  required_workers: number;
+  required_skill: string;
+};
+
+type GatewayMasterResponse = {
+  ok?: boolean;
+  tenant?: string;
+  tenant_id?: string;
+  week_label?: string;
+  payload?: unknown;
+  data?: unknown;
+  reason?: string;
+  message?: string;
+  error?: string;
+};
+
 type JsonPrimitive = string | number | boolean | null;
 type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
 type JsonObject = { [key: string]: JsonValue };
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function asNumber(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return fallback;
+
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+
+  return fallback;
 }
 
 function isIsoDateString(value: string): boolean {
@@ -322,7 +431,7 @@ function isDateWithinInclusiveRange(
 function normalizeScheduleRow(
   item: GatewaySchedulerItem,
   fallbackTenantId: string
-): SchedulerResultsRow {
+): SchedulerResultsRowWithSkill {
   const restaurantId =
     asString(item.restaurant_id) ||
     asString(item.outlet_id) ||
@@ -345,6 +454,11 @@ function normalizeScheduleRow(
   const workerPhone =
     asString(item.worker_phone) || asString(item.workerPhone);
 
+  const requiredSkill =
+    asString(item.required_skill) ||
+    asString(item.requiredSkill) ||
+    asString(item.skill);
+
   const rawStatus = asString(item.status).toLowerCase();
   const normalizedStatus = workerId ? rawStatus || "assigned" : "unassigned";
 
@@ -355,11 +469,132 @@ function normalizeScheduleRow(
     restaurant_name: restaurantName,
     date: asString(item.date),
     shift: asString(item.shift),
+    required_skill: requiredSkill || "",
     worker_id: workerId,
     worker_name: workerName,
     worker_phone: workerPhone,
     status: normalizedStatus,
   };
+}
+
+function normalizeMasterShiftRequirements(
+  payload: unknown
+): NormalizedMasterShiftRequirement[] {
+  if (!payload || typeof payload !== "object") {
+    return [];
+  }
+
+  const obj = payload as Record<string, unknown>;
+  const restaurantsRaw = Array.isArray(obj.restaurants) ? obj.restaurants : [];
+  const requirementsRaw = Array.isArray(obj.shift_requirements)
+    ? obj.shift_requirements
+    : [];
+
+  const restaurantNameMap = new Map<string, string>();
+
+  for (const restaurant of restaurantsRaw) {
+    if (!restaurant || typeof restaurant !== "object") continue;
+
+    const r = restaurant as Record<string, unknown>;
+    const id = asString(r.restaurant_id);
+    const name = asString(r.name);
+
+    if (id) {
+      restaurantNameMap.set(id, name || id);
+    }
+  }
+
+  const normalized: NormalizedMasterShiftRequirement[] = [];
+
+  for (const item of requirementsRaw) {
+    if (!item || typeof item !== "object") continue;
+
+    const req = item as GatewayShiftRequirement;
+
+    const restaurantId =
+      asString(req.restaurant_id) ||
+      asString(req.restaurantId) ||
+      asString(req.outlet_id) ||
+      asString(req.outletId) ||
+      asString(req.location_id) ||
+      asString(req.locationId);
+
+    const date = asString(req.date);
+
+    const shift =
+      asString(req.shift) ||
+      (() => {
+        const start = asString(req.start);
+        const end = asString(req.end);
+        return start && end ? `${start}-${end}` : "";
+      })();
+
+    const requiredWorkers = asNumber(
+      req.required_workers ?? req.requiredWorkers,
+      0
+    );
+
+    const requiredSkill =
+      asString(req.required_skill) ||
+      asString(req.requiredSkill) ||
+      asString(req.skill);
+
+    const restaurantName =
+      asString(req.restaurant_name) ||
+      asString(req.restaurantName) ||
+      asString(req.outlet_name) ||
+      asString(req.outletName) ||
+      asString(req.location_name) ||
+      asString(req.locationName) ||
+      restaurantNameMap.get(restaurantId) ||
+      restaurantId;
+
+    if (!restaurantId || !date || !shift || requiredWorkers <= 0) {
+      continue;
+    }
+
+    normalized.push({
+      restaurant_id: restaurantId,
+      restaurant_name: restaurantName,
+      date,
+      shift,
+      required_workers: requiredWorkers,
+      required_skill: requiredSkill || "",
+    });
+  }
+
+  const mergedMap = new Map<string, NormalizedMasterShiftRequirement>();
+
+  for (const req of normalized) {
+    const key = [
+      req.restaurant_id,
+      req.date,
+      req.shift,
+      req.required_skill || "",
+    ].join("::");
+
+    const existing = mergedMap.get(key);
+
+    if (!existing) {
+      mergedMap.set(key, { ...req });
+      continue;
+    }
+
+    existing.required_workers += req.required_workers;
+  }
+
+  return Array.from(mergedMap.values()).sort((a, b) => {
+    const dateCompare = a.date.localeCompare(b.date);
+    if (dateCompare !== 0) return dateCompare;
+
+    const restaurantCompare = a.restaurant_name.localeCompare(b.restaurant_name);
+    if (restaurantCompare !== 0) return restaurantCompare;
+
+    const shiftCompare = a.shift.localeCompare(b.shift);
+    if (shiftCompare !== 0) return shiftCompare;
+
+    return (a.required_skill || "").localeCompare(b.required_skill || "");
+  });
 }
 
 async function fetchGatewayResults(
@@ -475,6 +710,216 @@ async function fetchGatewayResults(
   };
 }
 
+async function fetchGatewayMaster(
+  gatewayBase: string,
+  tenantId: string,
+  scheduleDate: string
+): Promise<{
+  ok: boolean;
+  status: number;
+  requirements: NormalizedMasterShiftRequirement[];
+  upstreamUrl: string;
+  raw: GatewayMasterResponse | null;
+}> {
+  const attempts: Array<{
+    path: string;
+    params: URLSearchParams;
+  }> = [];
+
+  const paramsPrimary = new URLSearchParams();
+  paramsPrimary.set("tenant_id", tenantId);
+  paramsPrimary.set("schedule_date", scheduleDate);
+
+  attempts.push({
+    path: "/scheduler/master",
+    params: paramsPrimary,
+  });
+
+  const paramsFallback1 = new URLSearchParams();
+  paramsFallback1.set("tenant", tenantId);
+  paramsFallback1.set("schedule_date", scheduleDate);
+
+  attempts.push({
+    path: "/scheduler/master",
+    params: paramsFallback1,
+  });
+
+  const paramsFallback2 = new URLSearchParams();
+  paramsFallback2.set("tenant_id", tenantId);
+  paramsFallback2.set("schedule_date", scheduleDate);
+
+  attempts.push({
+    path: "/master",
+    params: paramsFallback2,
+  });
+
+  const paramsFallback3 = new URLSearchParams();
+  paramsFallback3.set("tenant", tenantId);
+  paramsFallback3.set("schedule_date", scheduleDate);
+
+  attempts.push({
+    path: "/master",
+    params: paramsFallback3,
+  });
+
+  let lastStatus = 500;
+  let lastUrl = "";
+  let lastRaw: GatewayMasterResponse | null = null;
+
+  for (const attempt of attempts) {
+    const upstreamUrl = `${gatewayBase}${attempt.path}?${attempt.params.toString()}`;
+
+    console.log("[scheduler/results proxy] trying master upstream =", upstreamUrl);
+
+    const res = await fetch(upstreamUrl, {
+      method: "GET",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+      },
+    });
+
+    const raw = (await parseJsonSafe(res)) as GatewayMasterResponse | null;
+
+    console.log("[scheduler/results proxy] master upstream status =", res.status);
+    console.log(
+      "[scheduler/results proxy] master upstream keys =",
+      raw && typeof raw === "object" ? Object.keys(raw) : "(non-object)"
+    );
+
+    lastStatus = res.status;
+    lastUrl = upstreamUrl;
+    lastRaw = raw;
+
+    if (res.ok) {
+      const sourcePayload =
+        (raw && typeof raw === "object" && raw.payload) ||
+        (raw && typeof raw === "object" && raw.data) ||
+        null;
+
+      return {
+        ok: true,
+        status: res.status,
+        requirements: normalizeMasterShiftRequirements(sourcePayload),
+        upstreamUrl,
+        raw,
+      };
+    }
+
+    if (res.status !== 404) {
+      break;
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus,
+    requirements: [],
+    upstreamUrl: lastUrl,
+    raw: lastRaw,
+  };
+}
+
+function buildRequirementAwareSummary(args: {
+  tenantId: string;
+  rows: SchedulerResultsRowWithSkill[];
+  requirements: NormalizedMasterShiftRequirement[];
+}): ScheduleSummaryRow[] {
+  const summaryMap = new Map<string, ScheduleSummaryRow>();
+
+  for (const req of args.requirements) {
+    const key = [
+      args.tenantId,
+      req.restaurant_id,
+      req.date,
+      req.shift,
+      req.required_skill || "",
+    ].join("::");
+
+    if (!summaryMap.has(key)) {
+      summaryMap.set(key, {
+        tenant_id: args.tenantId,
+        restaurant_id: req.restaurant_id,
+        restaurant_name: req.restaurant_name,
+        date: req.date,
+        shift: req.shift,
+        required_skill: req.required_skill || "",
+        required_workers: req.required_workers,
+        assigned_workers: 0,
+        open_slots: 0,
+        workers: [],
+      });
+    } else {
+      summaryMap.get(key)!.required_workers += req.required_workers;
+    }
+  }
+
+  for (const row of args.rows) {
+    const key = [
+      row.tenant_id,
+      row.restaurant_id,
+      row.date,
+      row.shift,
+      row.required_skill || "",
+    ].join("::");
+
+    if (!summaryMap.has(key)) {
+      summaryMap.set(key, {
+        tenant_id: row.tenant_id,
+        restaurant_id: row.restaurant_id,
+        restaurant_name: row.restaurant_name,
+        date: row.date,
+        shift: row.shift,
+        required_skill: row.required_skill || "",
+        required_workers: 0,
+        assigned_workers: 0,
+        open_slots: 0,
+        workers: [],
+      });
+    }
+
+    const entry = summaryMap.get(key)!;
+
+    if (row.worker_id) {
+      entry.assigned_workers += 1;
+    }
+
+    entry.workers.push({
+      worker_id: row.worker_id,
+      worker_name: row.worker_name,
+      worker_phone: row.worker_phone,
+      status: row.status,
+    });
+  }
+
+  for (const entry of summaryMap.values()) {
+    entry.open_slots = Math.max(
+      entry.required_workers - entry.assigned_workers,
+      0
+    );
+  }
+
+  return Array.from(summaryMap.values()).sort((a, b) => {
+    const dateCompare = a.date.localeCompare(b.date);
+    if (dateCompare !== 0) return dateCompare;
+
+    const restaurantCompare = a.restaurant_name.localeCompare(
+      b.restaurant_name
+    );
+    if (restaurantCompare !== 0) return restaurantCompare;
+
+    const shiftCompare = a.shift.localeCompare(b.shift);
+    if (shiftCompare !== 0) return shiftCompare;
+
+    const skillCompare = (a.required_skill || "").localeCompare(
+      b.required_skill || ""
+    );
+    if (skillCompare !== 0) return skillCompare;
+
+    return a.restaurant_id.localeCompare(b.restaurant_id);
+  });
+}
+
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
@@ -523,6 +968,12 @@ export async function GET(req: Request) {
         tenantId,
         startDate: resolvedRange.startDate,
         endDate: resolvedRange.endDate,
+      }) as SchedulerResultsRowWithSkill[];
+
+      const demoSummary = buildRequirementAwareSummary({
+        tenantId,
+        rows: demoRows,
+        requirements: [],
       });
 
       return NextResponse.json(
@@ -534,6 +985,7 @@ export async function GET(req: Request) {
           start_date: resolvedRange.startDate,
           end_date: resolvedRange.endDate,
           schedule_rows: demoRows,
+          schedule_summary: demoSummary,
         } satisfies SchedulerResultsApiResponse,
         { status: 200 }
       );
@@ -548,6 +1000,12 @@ export async function GET(req: Request) {
         tenantId,
         startDate: resolvedRange.startDate,
         endDate: resolvedRange.endDate,
+      }) as SchedulerResultsRowWithSkill[];
+
+      const demoSummary = buildRequirementAwareSummary({
+        tenantId,
+        rows: demoRows,
+        requirements: [],
       });
 
       return NextResponse.json(
@@ -559,6 +1017,7 @@ export async function GET(req: Request) {
           start_date: resolvedRange.startDate,
           end_date: resolvedRange.endDate,
           schedule_rows: demoRows,
+          schedule_summary: demoSummary,
         } satisfies SchedulerResultsApiResponse,
         { status: 200 }
       );
@@ -609,7 +1068,7 @@ export async function GET(req: Request) {
 
     const items = Array.isArray(upstream.data?.items) ? upstream.data.items : [];
 
-    const normalizedRows: SchedulerResultsRow[] = [];
+    const normalizedRows: SchedulerResultsRowWithSkill[] = [];
     const seen = new Set<string>();
 
     for (const item of items) {
@@ -630,6 +1089,7 @@ export async function GET(req: Request) {
         row.restaurant_id,
         row.date,
         row.shift,
+        row.required_skill || "",
         row.worker_id || "open",
         row.status,
       ].join("::");
@@ -654,7 +1114,45 @@ export async function GET(req: Request) {
       const shiftCompare = a.shift.localeCompare(b.shift);
       if (shiftCompare !== 0) return shiftCompare;
 
+      const skillCompare = (a.required_skill || "").localeCompare(
+        b.required_skill || ""
+      );
+      if (skillCompare !== 0) return skillCompare;
+
       return a.worker_name.localeCompare(b.worker_name);
+    });
+
+    const master = await fetchGatewayMaster(
+      gatewayBase,
+      tenantId,
+      resolvedRange.scheduleDate
+    );
+
+    console.log(
+      "[scheduler/results proxy] master upstream url =",
+      master.upstreamUrl
+    );
+    console.log(
+      "[scheduler/results proxy] master upstream status =",
+      master.status
+    );
+    console.log(
+      "[scheduler/results proxy] master requirement_count =",
+      master.requirements.length
+    );
+
+    const filteredRequirements = master.requirements.filter((req) =>
+      isDateWithinInclusiveRange(
+        req.date,
+        resolvedRange.startDate,
+        resolvedRange.endDate
+      )
+    );
+
+    const scheduleSummary = buildRequirementAwareSummary({
+      tenantId,
+      rows: normalizedRows,
+      requirements: filteredRequirements,
     });
 
     return NextResponse.json(
@@ -666,6 +1164,7 @@ export async function GET(req: Request) {
         start_date: resolvedRange.startDate,
         end_date: resolvedRange.endDate,
         schedule_rows: normalizedRows,
+        schedule_summary: scheduleSummary,
       } satisfies SchedulerResultsApiResponse,
       { status: 200 }
     );

@@ -407,27 +407,18 @@ function workerAllowsSlotLocation(
   return outletTokens.some((token) => preferences.includes(token));
 }
 
-function getCellAssignments(
-  slots: JobSlot[],
-  workerId: string,
-  dayKey: string
-): JobSlot[] {
-  const assigned = slots.filter(
-    (slot) =>
-      isAssignedSlot(slot) &&
-      getWorkerId(slot) === workerId &&
-      String(slot.dow) === dayKey
-  );
+function sortAssignedSlots(slots: JobSlot[]): JobSlot[] {
+  if (slots.length <= 1) return slots;
 
-  if (!assigned.length) return [];
+  const next = [...slots];
 
-  assigned.sort((a, b) => {
+  next.sort((a, b) => {
     const aStart = getString((a as unknown as Record<string, unknown>)["start"]);
     const bStart = getString((b as unknown as Record<string, unknown>)["start"]);
     return aStart.localeCompare(bStart) || a.id.localeCompare(b.id);
   });
 
-  return assigned;
+  return next;
 }
 
 function sortSlotsWithinDay(slots: JobSlot[]): JobSlot[] {
@@ -911,6 +902,16 @@ function InlineAddSlotButton(props: {
   );
 }
 
+function getAssignmentSource(slot: JobSlot): string {
+  const record = slot as unknown as Record<string, unknown>;
+  return getString(record["assignment_source"]);
+}
+
+function getAutoAssignReasons(slot: JobSlot): string[] {
+  const record = slot as unknown as Record<string, unknown>;
+  return getStringArray(record["auto_assign_reasons"]);
+}
+
 function DraggableAssignmentCard(props: {
   slot: JobSlot;
   onEdit: (slotId: string) => void;
@@ -960,9 +961,34 @@ function DraggableAssignmentCard(props: {
             {formatTimeRange(slot)}
           </div>
 
-          <div className="mt-1.5 inline-flex rounded-full border border-emerald-300 dark:border-emerald-800 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700 dark:text-emerald-300">
-            {getSlotStatus(slot) || "ASSIGNED"}
-          </div>
+          {/* {(() => {
+            const source = getAssignmentSource(slot);
+            const reasons = getAutoAssignReasons(slot);
+
+            return (
+              <div className="mt-1.5 space-y-1">
+                <div className="inline-flex rounded-full border border-emerald-300 dark:border-emerald-800 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700 dark:text-emerald-300">
+                  {getSlotStatus(slot) || "ASSIGNED"}
+                </div>
+
+                {source === "AUTO_ASSIGN" ? (
+                  <div className="rounded-md border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/40 px-2 py-1">
+                    <div className="text-[9px] font-semibold text-slate-500 dark:text-slate-400">
+                      Auto Assigned
+                    </div>
+
+                    {reasons.length > 0 ? (
+                      <ul className="mt-0.5 space-y-0.5 text-[9px] text-slate-600 dark:text-slate-300">
+                        {reasons.slice(0, 2).map((reason) => (
+                          <li key={reason}>• {reason}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })()} */}
         </div>
 
         <button
@@ -1134,7 +1160,7 @@ function SchedulerAssignOpenShiftContent(props: {
   );
 }
 
-function DroppableBoardCell(props: {
+const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
   workerId: string;
   dayKey: string;
   canDrop: boolean;
@@ -1159,15 +1185,18 @@ function DroppableBoardCell(props: {
     children,
   } = props;
 
-  const { setNodeRef, isOver } = useDroppable({
+  const droppable = useDroppable({
     id: `cell:${workerId}:${dayKey}`,
     disabled: !canDrop,
     data: {
       type: "board-cell",
       targetWorkerId: workerId,
       targetDayKey: dayKey,
-    } satisfies DropCellData,
+    },
   });
+
+  const setNodeRef = droppable.setNodeRef;
+  const isOver = droppable.isOver;
 
 
   const hasChildren = React.Children.count(children) > 0;
@@ -1244,7 +1273,15 @@ function DroppableBoardCell(props: {
       )}
     </div>
   );
-}
+});
+
+const WorkerRow = React.memo(function WorkerRow({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return <>{children}</>;
+});
 
 export default function SchedulerWeeklyBoard(props: {
   state: SchedulerState;
@@ -1291,6 +1328,7 @@ export default function SchedulerWeeklyBoard(props: {
   const [openShiftsPortalNode, setOpenShiftsPortalNode] = useState<Element | null>(null);
   const [workerPage, setWorkerPage] = useState(1);
   const [workerPageSize, setWorkerPageSize] = useState(10);
+  const [enableEligibility, setEnableEligibility] = useState(false);
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -1479,6 +1517,33 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [safeWorkerPage]);
 
+  useEffect(() => {
+    setEnableEligibility(false);
+
+    const timer = window.setTimeout(() => {
+      setEnableEligibility(true);
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    safeWorkerPage,
+    deferredBoardWorkerSearch,
+    selectedWorkerType,
+    selectedZone,
+    selectedOutlet,
+    selectedStatus,
+    state.week,
+    state.slots,
+  ]);
+
+  const slotById = useMemo(() => {
+    const map = new Map<string, JobSlot>();
+    for (const s of state.slots) {
+      map.set(s.id, s);
+    }
+    return map;
+  }, [state.slots]);
+
   const assignedSlots = useMemo(() => {
     return baseAssignedSlots.filter((slot) => {
       if (
@@ -1498,6 +1563,28 @@ export default function SchedulerWeeklyBoard(props: {
       return true;
     });
   }, [baseAssignedSlots, selectedOutlet, selectedZone, state.outlets]);
+
+  const assignedSlotsIndex = useMemo(() => {
+    const map = new Map<string, JobSlot[]>();
+
+    for (const slot of assignedSlots) {
+      const workerId = getWorkerId(slot);
+      const dayKey = String(slot.dow);
+
+      if (!workerId) continue;
+
+      const key = `${workerId}__${dayKey}`;
+      const current = map.get(key) ?? [];
+      current.push(slot);
+      map.set(key, current);
+    }
+
+    for (const [key, slots] of map.entries()) {
+      map.set(key, sortAssignedSlots(slots));
+    }
+
+    return map;
+  }, [assignedSlots]);
 
   const unassignedSlots = useMemo(() => {
     return baseUnassignedSlots.filter((slot) => {
@@ -1533,17 +1620,100 @@ export default function SchedulerWeeklyBoard(props: {
     return map;
   }, [days]);
 
-  const aggregatedOpenShiftGroups = useMemo(
-    () =>
-      buildAggregatedOpenShiftGroups({
-        visibleAssignedSlots: assignedSlots,
-        visibleUnassignedSlots: unassignedSlots,
-        days,
-        dayLabelMap,
-        weekStartIso,
-      }),
-    [assignedSlots, unassignedSlots, days, dayLabelMap, weekStartIso]
-  );
+  const MAX_OPEN_SHIFTS_PER_DAY = 20;
+
+  const limitedUnassignedSlots = useMemo(() => {
+    const byDay = new Map<string, JobSlot[]>();
+
+    for (const day of days) {
+      byDay.set(day.key, []);
+    }
+
+    for (const slot of unassignedSlots) {
+      const dayKey = String(slot.dow);
+      const list = byDay.get(dayKey);
+
+      if (!list) continue;
+      if (list.length >= MAX_OPEN_SHIFTS_PER_DAY) continue;
+
+      list.push(slot);
+    }
+
+    return days.flatMap((day) => byDay.get(day.key) ?? []);
+  }, [unassignedSlots, days]);
+
+  const unassignedSlotsByDay = useMemo(() => {
+    const map = new Map<string, JobSlot[]>();
+
+    for (const slot of limitedUnassignedSlots) {
+      const key = String(slot.dow);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(slot);
+    }
+
+    return map;
+  }, [limitedUnassignedSlots]);
+
+  const workerDayEligibleCache = useMemo(() => {
+    if (!enableEligibility) {
+      return new Map<string, JobSlot[]>();
+    }
+
+    const map = new Map<string, JobSlot[]>();
+
+    for (const worker of pagedWorkers) {
+      for (const day of days) {
+        const key = `${worker.id}__${day.key}`;
+        const slotsForDay = unassignedSlotsByDay.get(day.key) ?? [];
+
+        map.set(
+          key,
+          getEligibleOpenSlotsForWorkerDay({
+            worker,
+            dayKey: day.key,
+            unassignedSlots: slotsForDay,
+            assignedSlots,
+            outlets: state.outlets,
+            maxHoursPerDay: MAX_HOURS_PER_DAY,
+          })
+        );
+      }
+    }
+
+    return map;
+  }, [
+    enableEligibility,
+    pagedWorkers,
+    days,
+    unassignedSlotsByDay,
+    assignedSlots,
+    state.outlets,
+  ]);
+
+  const showOpenShifts =
+    selectedStatus === "all" || selectedStatus === "open";
+  const showAssignedBoard =
+    selectedStatus === "all" || selectedStatus === "assigned";
+
+  const aggregatedOpenShiftGroups = useMemo(() => {
+    if (!showOpenShifts || !enableEligibility || !limitedUnassignedSlots.length) return [];
+
+    return buildAggregatedOpenShiftGroups({
+      visibleAssignedSlots: assignedSlots,
+      visibleUnassignedSlots: limitedUnassignedSlots,
+      days,
+      dayLabelMap,
+      weekStartIso,
+    });
+  }, [
+    showOpenShifts,
+    enableEligibility,
+    assignedSlots,
+    limitedUnassignedSlots,
+    days,
+    dayLabelMap,
+    weekStartIso,
+  ]);
 
   const workerHoursMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -1552,22 +1722,23 @@ export default function SchedulerWeeklyBoard(props: {
       map.set(worker.id, 0);
     }
 
-    for (const slot of baseAssignedSlots) {
+    const pagedWorkerSet = new Set(pagedWorkers.map(w => w.id));
+
+    for (const slot of assignedSlots) {
       const workerId = getWorkerId(slot);
-      if (!workerId) continue;
-      if (!map.has(workerId)) continue;
+      if (!workerId || !pagedWorkerSet.has(workerId)) continue;
 
       const current = map.get(workerId) ?? 0;
       map.set(workerId, current + getSlotDurationHours(slot));
     }
 
     return map;
-  }, [baseAssignedSlots, pagedWorkers]);
+  }, [assignedSlots, pagedWorkers]);
 
   const assignedHoursByWorkerDayMap = useMemo(() => {
     const map = new Map<string, number>();
 
-    for (const slot of baseAssignedSlots) {
+    for (const slot of assignedSlots) {
       const workerId = getWorkerId(slot);
       const dayKey = String(slot.dow);
 
@@ -1579,12 +1750,12 @@ export default function SchedulerWeeklyBoard(props: {
     }
 
     return map;
-  }, [baseAssignedSlots]);
+  }, [assignedSlots]);
 
   const pickerSlot = useMemo(() => {
     if (!pickerSlotId) return null;
-    return state.slots.find((slot) => slot.id === pickerSlotId) ?? null;
-  }, [pickerSlotId, state.slots]);
+    return slotById.get(pickerSlotId) ?? null;
+  }, [pickerSlotId, slotById]);
 
   const pickerCurrentWorker = useMemo(() => {
     if (!pickerSlot) return null;
@@ -1600,42 +1771,16 @@ export default function SchedulerWeeklyBoard(props: {
     return visibleWorkers.find((worker) => worker.id === cellAssignTarget.workerId) ?? null;
   }, [cellAssignTarget, visibleWorkers]);
 
-  const eligibleOpenSlotsMap = useMemo(() => {
-    const map = new Map<string, JobSlot[]>();
-
-    for (const worker of pagedWorkers) {
-      for (const day of days) {
-        const key = `${worker.id}__${day.key}`;
-
-        map.set(
-          key,
-          getEligibleOpenSlotsForWorkerDay({
-            worker,
-            dayKey: day.key,
-            unassignedSlots,
-            assignedSlots: baseAssignedSlots,
-            outlets: state.outlets,
-            maxHoursPerDay: MAX_HOURS_PER_DAY,
-          })
-        );
-      }
-    }
-
-    return map;
-  }, [pagedWorkers, days, unassignedSlots, baseAssignedSlots, state.outlets]);
-
   const cellAssignEligibleSlots = useMemo(() => {
     if (!cellAssignTarget || !cellAssignWorker) return [];
 
-    return getEligibleOpenSlotsForWorkerDay({
-      worker: cellAssignWorker,
-      dayKey: cellAssignTarget.dayKey,
-      unassignedSlots,
-      assignedSlots: baseAssignedSlots,
-      outlets: state.outlets,
-      maxHoursPerDay: MAX_HOURS_PER_DAY,
-    });
-  }, [cellAssignTarget, cellAssignWorker, unassignedSlots, baseAssignedSlots, state.outlets]);
+    const key = `${cellAssignWorker.id}__${cellAssignTarget.dayKey}`;
+    return workerDayEligibleCache.get(key) ?? [];
+  }, [
+    cellAssignTarget,
+    cellAssignWorker,
+    workerDayEligibleCache,
+  ]);
 
   const cellAssignEligibleItems = useMemo(() => {
     if (!cellAssignTarget) return [];
@@ -1647,7 +1792,13 @@ export default function SchedulerWeeklyBoard(props: {
       dayLabel: dayLabelMap.get(cellAssignTarget.dayKey) || cellAssignTarget.dayKey,
       weekStartIso,
     });
-  }, [cellAssignTarget, assignedSlots, cellAssignEligibleSlots, dayLabelMap, weekStartIso]);
+  }, [
+    cellAssignTarget,
+    assignedSlots,
+    cellAssignEligibleSlots,
+    dayLabelMap,
+    weekStartIso,
+  ]);
 
   const effectivePolicy = useMemo(
     () => ({
@@ -1657,11 +1808,6 @@ export default function SchedulerWeeklyBoard(props: {
     }),
     [policy]
   );
-
-  const showOpenShifts =
-    selectedStatus === "all" || selectedStatus === "open";
-  const showAssignedBoard =
-    selectedStatus === "all" || selectedStatus === "assigned";
 
   const showUnassignDropHint = activeDragType === "slot-card";
   const canUnassignDrop = activeDragType === "slot-card";
@@ -1770,7 +1916,7 @@ export default function SchedulerWeeklyBoard(props: {
   }): boolean {
     const { slotId, workerId, source } = args;
 
-    const slot = state.slots.find((item) => item.id === slotId) ?? null;
+    const slot = slotById.get(slotId) ?? null;
     if (!slot) {
       return false;
     }
@@ -1829,7 +1975,7 @@ export default function SchedulerWeeklyBoard(props: {
   }): boolean {
     const { slotId, targetWorkerId, targetDayKey, source } = args;
 
-    const slot = state.slots.find((item) => item.id === slotId) ?? null;
+    const slot = slotById.get(slotId) ?? null;
     if (!slot) {
       return false;
     }
@@ -1897,6 +2043,7 @@ export default function SchedulerWeeklyBoard(props: {
   }
 
   function handleDragEnd(event: DragEndEvent) {
+
     const activeData = event.active.data.current as BoardDragData | undefined;
     const overData = event.over?.data.current as BoardDropData | undefined;
 
@@ -1921,7 +2068,7 @@ export default function SchedulerWeeklyBoard(props: {
         worker: targetWorker,
         dayKey: overData.targetDayKey,
         candidateSlot,
-        assignedSlots: baseAssignedSlots,
+        assignedSlots: assignedSlots,
         outlets: state.outlets,
         maxHoursPerDay: MAX_HOURS_PER_DAY,
       });
@@ -1965,8 +2112,8 @@ export default function SchedulerWeeklyBoard(props: {
       onDragCancel={handleDragCancel}
       onDragEnd={handleDragEnd}
     >
-      <div className="relative flex h-full min-h-0 flex-col gap-3">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/20 px-3 py-3 space-y-3">
+      <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
+        <div className="shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/20 px-3 py-3 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-slate-500">
               {visibleWorkers.length} workers • {days.length} days • Page {safeWorkerPage} of {totalWorkerPages}
@@ -1994,7 +2141,7 @@ export default function SchedulerWeeklyBoard(props: {
         </div>
 
         {!openShiftsPortalTargetId && (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/30 p-3">
+          <div className="flex flex-1 min-h-0 flex-col border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/30 p-3">
             <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
               Open Shifts
             </div>
@@ -2003,7 +2150,7 @@ export default function SchedulerWeeklyBoard(props: {
         )}
 
         {showAssignedBoard ? (
-          <div className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+          <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
             {visibleWorkers.length === 0 ? (
               <div className="px-6 py-12 text-center">
                 <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
@@ -2017,7 +2164,7 @@ export default function SchedulerWeeklyBoard(props: {
               <>
                 <div
                   ref={boardScrollRef}
-                  className="min-h-0 flex-1 overflow-auto scroll-smooth"
+                  className="flex-1 min-h-0 overflow-auto scroll-smooth h-full"
                 >
                   <div className="min-w-[1180px] grid bg-slate-50/30 dark:bg-slate-900/10"
                     style={{
@@ -2074,7 +2221,7 @@ export default function SchedulerWeeklyBoard(props: {
                     })}
 
                     {pagedWorkers.map((worker) => (
-                      <React.Fragment key={worker.id}>
+                      <WorkerRow key={worker.id}>
                         <div className="sticky left-0 z-20 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
                           <div className="text-[13px] font-semibold truncate">
                             {getWorkerLabel(worker)}
@@ -2085,7 +2232,7 @@ export default function SchedulerWeeklyBoard(props: {
                         </div>
 
                         {days.map((day) => {
-                          const cellSlots = getCellAssignments(assignedSlots, worker.id, day.key);
+                          const cellSlots = assignedSlotsIndex.get(`${worker.id}__${day.key}`) ?? [];
                           const canDrop =
                             activeDragDayKey === null ||
                             activeDragDayKey === day.key;
@@ -2093,16 +2240,18 @@ export default function SchedulerWeeklyBoard(props: {
                           const assignedHoursForCell =
                             assignedHoursByWorkerDayMap.get(`${worker.id}__${day.key}`) ?? 0;
 
-                          const eligibleOpenSlotsForCell =
-                            eligibleOpenSlotsMap.get(`${worker.id}__${day.key}`) ?? [];
+                          const eligibleOpenSlotsForCell = enableEligibility
+                            ? workerDayEligibleCache.get(`${worker.id}__${day.key}`) ?? []
+                            : [];
 
                           const showInlineAdd =
+                            enableEligibility &&
                             assignedHoursForCell < MAX_HOURS_PER_DAY &&
                             eligibleOpenSlotsForCell.length > 0;
 
                           const activeDraggedSlot =
                             activeDragType === "unassigned-slot" && activeDragSlotId
-                              ? state.slots.find((slot) => slot.id === activeDragSlotId) ?? null
+                              ? slotById.get(activeDragSlotId) ?? null
                               : null;
 
                           const draggedSlotCanAssignToCell =
@@ -2111,7 +2260,7 @@ export default function SchedulerWeeklyBoard(props: {
                               worker,
                               dayKey: day.key,
                               candidateSlot: activeDraggedSlot,
-                              assignedSlots: baseAssignedSlots,
+                              assignedSlots: assignedSlots,
                               outlets: state.outlets,
                               maxHoursPerDay: MAX_HOURS_PER_DAY,
                             });
@@ -2151,40 +2300,45 @@ export default function SchedulerWeeklyBoard(props: {
                                     />
                                   ))}
                                 </>
+                              ) : !enableEligibility ? (
+                                <div className="text-[11px] text-slate-300 dark:text-slate-600 text-center py-2">
+                                  Loading...
+                                </div>
                               ) : null}
                             </DroppableBoardCell>
                           );
                         })}
-                      </React.Fragment>
+                      </WorkerRow>
                     ))}
                   </div>
                 </div>
 
-                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">                  <div className="flex items-center gap-3 text-xs text-slate-500">
-                  <span>
-                    Showing{" "}
-                    {visibleWorkers.length === 0
-                      ? 0
-                      : (safeWorkerPage - 1) * workerPageSize + 1}
-                    –{Math.min(safeWorkerPage * workerPageSize, visibleWorkers.length)} of{" "}
-                    {visibleWorkers.length}
-                  </span>
+                <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">
+                  <div className="flex items-center gap-3 text-xs text-slate-500">
+                    <span>
+                      Showing{" "}
+                      {visibleWorkers.length === 0
+                        ? 0
+                        : (safeWorkerPage - 1) * workerPageSize + 1}
+                      –{Math.min(safeWorkerPage * workerPageSize, visibleWorkers.length)} of{" "}
+                      {visibleWorkers.length}
+                    </span>
 
-                  <select
-                    value={workerPageSize}
-                    onChange={(e) => {
-                      setWorkerPageSize(Number(e.target.value));
-                      setWorkerPage(1);
-                    }}
-                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs text-slate-700 dark:text-slate-200 outline-none"
-                  >
-                    <option value={10}>10</option>
-                    <option value={15}>15</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                  </select>
-                </div>
+                    <select
+                      value={workerPageSize}
+                      onChange={(e) => {
+                        setWorkerPageSize(Number(e.target.value));
+                        setWorkerPage(1);
+                      }}
+                      className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs text-slate-700 dark:text-slate-200 outline-none"
+                    >
+                      <option value={10}>10</option>
+                      <option value={15}>15</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                    </select>
+                  </div>
 
                   <div className="flex items-center gap-1.5">
                     <button
