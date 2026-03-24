@@ -942,66 +942,42 @@ function DraggableAssignmentCard(props: {
       ref={setNodeRef}
       style={style}
       className={[
-        "w-full text-left rounded-lg border border-emerald-200",
+        "w-full rounded-lg border border-emerald-200",
         "bg-emerald-50/90 dark:border-emerald-900/40 dark:bg-emerald-950/20",
-        "px-2.5 py-1.5 hover:shadow-sm transition-shadow cursor-grab active:cursor-grabbing",
+        "px-2 py-4 hover:shadow-sm transition-shadow",
         isDragging ? "opacity-60 shadow-lg z-10" : "",
       ].join(" ")}
-      title="Drag to move or swap within the same day"
-      {...attributes}
-      {...listeners}
+      title="Click to edit assignment"
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        <button
+          type="button"
+          className="min-w-0 flex-1 text-left cursor-pointer"
+          onClick={() => onEdit(slot.id)}
+          title="Open assignment drawer"
+        >
           <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 line-clamp-1">
             {getOutletLabel(slot)}
           </div>
 
-          <div className="text-[11px] text-emerald-700/90 dark:text-emerald-200 mt-0.5">
+          <div className="mt-0.5 text-[11px] text-emerald-700/90 dark:text-emerald-200">
             {formatTimeRange(slot)}
           </div>
-
-          {/* {(() => {
-            const source = getAssignmentSource(slot);
-            const reasons = getAutoAssignReasons(slot);
-
-            return (
-              <div className="mt-1.5 space-y-1">
-                <div className="inline-flex rounded-full border border-emerald-300 dark:border-emerald-800 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700 dark:text-emerald-300">
-                  {getSlotStatus(slot) || "ASSIGNED"}
-                </div>
-
-                {source === "AUTO_ASSIGN" ? (
-                  <div className="rounded-md border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/40 px-2 py-1">
-                    <div className="text-[9px] font-semibold text-slate-500 dark:text-slate-400">
-                      Auto Assigned
-                    </div>
-
-                    {reasons.length > 0 ? (
-                      <ul className="mt-0.5 space-y-0.5 text-[9px] text-slate-600 dark:text-slate-300">
-                        {reasons.slice(0, 2).map((reason) => (
-                          <li key={reason}>• {reason}</li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })()} */}
-        </div>
+        </button>
 
         <button
           type="button"
-          className="shrink-0 rounded-md border border-emerald-300 dark:border-emerald-800 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700 dark:text-emerald-300 bg-white/80 dark:bg-slate-950/50"
-          onPointerDown={(e) => e.stopPropagation()}
+          className="shrink-0 rounded-md border border-emerald-300 bg-white/80 px-2 py-1 text-[10px] font-medium text-emerald-700 cursor-grab active:cursor-grabbing dark:border-emerald-800 dark:bg-slate-950/50 dark:text-emerald-300"
+          title="Drag to move or swap within the same day"
+          aria-label="Drag to move or swap assignment"
+          {...attributes}
+          {...listeners}
           onClick={(e) => {
+            e.preventDefault();
             e.stopPropagation();
-            onEdit(slot.id);
           }}
-          title="Edit assignment"
         >
-          Edit
+          ⋮⋮
         </button>
       </div>
     </div>
