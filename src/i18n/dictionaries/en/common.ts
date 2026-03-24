@@ -23,6 +23,11 @@
    - FIX: remove duplicated keys
    - KEEP: same key names used by current MVP
    - KEEP: no logic impact, dictionary-only cleanup
+
+   2026-03-24
+   - KEEP: parity with zh-CN/common.ts
+   - KEEP: reusable UI labels centralized here
+   - NOTE: restored after accidental overwrite by zh-CN version
    ====================================================================== */
 
 const common = {
@@ -31,6 +36,7 @@ const common = {
   save: "Save",
   cancel: "Cancel",
   close: "Close",
+  open: "Open",
   loading: "Loading...",
   settings: "Settings",
   search: "Search",
@@ -42,10 +48,15 @@ const common = {
   run: "Run",
   back: "Back",
   next: "Next",
+  prev: "Prev",
+  edit: "Edit",
+  update: "Update",
 
   /* ===== STATUS ===== */
   ready: "Ready",
   thinking: "Thinking...",
+  saving: "Saving...",
+  copied: "Copied",
 
   /* ===== MODE ===== */
   conversational: "Conversational",
@@ -92,11 +103,14 @@ const common = {
     "Shared tasks • tap to run • Pin keeps one task always visible • ↑ recalls",
   send: "Send",
 
-  /* ===== INSPECTOR ===== */
+  /* ===== INSPECTOR / PAGING ===== */
   showMore: "Show more",
   showing: "Showing",
   showLessReset: "Show less (reset)",
   updating: "Updating…",
+  page: "Page",
+  total: "Total",
+  of: "of",
 };
 
 export default common;

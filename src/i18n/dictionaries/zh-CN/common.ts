@@ -4,25 +4,30 @@
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-23
-   - ADD: 核心 UI 操作（保存、取消、搜索等）
-   - KEEP: 与 en/common.ts 保持一致
+   - ADD: core UI actions (save, cancel, search, etc.) in zh-CN
+   - KEEP: backward compatibility with existing keys
 
    2026-03-23 (update)
-   - ADD: 交互模式（对话 / 执行）
-   - ADD: 状态（就绪 / 思考中）
-   - ADD: 描述文本（引导式对话）
-   - ADD: 聊天相关（跳转最新 / 提示）
+   - ADD: interaction mode labels (conversational, operational)
+   - ADD: status labels (ready, loading)
+   - ADD: helper text (guidedDialogue)
+   - ADD: chat/system labels (thinking, jumpToLatest)
 
    2026-03-23 (final)
-   - ADD: interactionMode（交互模式标题）
-   - ADD: structuredExecution（执行模式说明）
-   - ADD: mode（移动端标签）
-   - RESULT: 完整覆盖 Sidebar + ChatPanel + InteractionModeSwitch
+   - ADD: interactionMode (header + dropdown)
+   - ADD: structuredExecution (operational description)
+   - ADD: mode (mobile label)
+   - RESULT: fully aligned with Sidebar + ChatPanel + InteractionModeSwitch
 
    2026-03-23 (fix)
-   - FIX: 移除重复 key
-   - KEEP: 与当前 MVP 使用的 key 完全一致
-   - KEEP: 仅字典清理，不影响逻辑
+   - FIX: remove duplicated keys
+   - KEEP: same key names used by current MVP
+   - KEEP: no logic impact, dictionary-only cleanup
+
+   2026-03-24
+   - KEEP: common.ready as shared fallback for Claims workspace subtitle
+   - KEEP: platform.workspace should remain in platform dictionary
+   - KEEP: common dictionary focused on reusable UI labels and statuses
    ====================================================================== */
 
 const common = {
@@ -34,7 +39,7 @@ const common = {
   loading: "加载中...",
   settings: "设置",
   search: "搜索",
-  reload: "刷新",
+  reload: "重新加载",
   confirm: "确认",
   notify: "通知",
   generate: "生成",
@@ -49,21 +54,21 @@ const common = {
 
   /* ===== MODE ===== */
   conversational: "对话模式",
-  operational: "执行模式",
+  operational: "操作模式",
 
   /* ===== MODE (UI LABELS) ===== */
   interactionMode: "交互模式",
-  structuredExecution: "结构化执行与治理",
+  structuredExecution: "结构化执行 + 治理",
   mode: "模式",
 
   /* ===== DESCRIPTIVE TEXT ===== */
-  guidedDialogue: "用于洞察的引导式对话",
+  guidedDialogue: "通过引导式对话获取洞察",
 
   /* ===== CHAT / PANEL ===== */
   jumpToLatest: "跳转到最新",
   tip: "提示",
   appLabel: "应用",
-  newLabel: "新消息",
+  newLabel: "新",
   noAnswerReturned: "未返回答案。",
   errorOccurred: "发生错误。",
   assetInsight: "资产洞察",
@@ -74,21 +79,22 @@ const common = {
   copyMessage: "复制消息",
   copy: "复制",
   executeTaskPlaceholder: "执行任务…",
-  sendHelperText: "Enter 发送 • Shift+Enter 换行 • ↑ 召回上一条任务",
+  sendHelperText: "Enter 发送 • Shift+Enter 换行 • ↑ 取回上一条任务",
 
   /* ===== COMPOSER ===== */
   collapse: "收起",
   expand: "展开",
   executing: "执行中…",
-  running: "执行",
-  runningSelected: "执行选定任务…",
-  runPinnedTask: "执行已固定任务",
+  running: "运行中",
+  runningSelected: "正在运行所选提示…",
+  runPinnedTask: "运行已固定任务",
   unpin: "取消固定",
   unpinTask: "取消固定任务",
-  rerunTask: "重新执行任务",
+  rerunTask: "重新运行任务",
   pin: "固定",
   pinTask: "固定任务",
-  sharedTasksHint: "共享任务 • 点击执行 • 固定可让任务常驻显示 • ↑ 可召回",
+  sharedTasksHint:
+    "共享任务 • 点击即可运行 • 固定后会始终显示一个任务 • ↑ 可取回",
   send: "发送",
 
   /* ===== INSPECTOR ===== */
