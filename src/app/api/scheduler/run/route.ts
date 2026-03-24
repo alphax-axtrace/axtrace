@@ -45,6 +45,8 @@
 
 import { NextResponse } from "next/server";
 
+import { assignSchedulerV1 } from "@/components/scheduler/engine/assignSchedulerV1";
+
 type SchedulerRunMode = "init" | "auto_assign";
 
 type SchedulerRunRequest = {
@@ -164,6 +166,33 @@ type SchedulerDemoOutputJson = {
     insights: null;
   };
   policy: SchedulerPolicyLike;
+  insights: {
+    total_slots: number;
+    assigned_slots: number;
+    unassigned_slots: number;
+    confidence?: number;
+  };
+  meta: {
+    weekLabel: string;
+    confidencePct: number;
+    unassignedSlots: number;
+  };
+};
+
+type EngineCompatibleOutputJson = {
+  kind: "scheduler_demo_v1" | "scheduler_gateway_v1";
+  state: {
+    week: {
+      label: string;
+      week_start: string;
+    };
+    workers: any[];
+    outlets: any[];
+    slots: any[];
+    assignedHoursByWorker: Record<string, number>;
+    insights: unknown;
+  };
+  policy: any;
   insights: {
     total_slots: number;
     assigned_slots: number;
@@ -1104,15 +1133,59 @@ export async function POST(req: Request) {
       );
     }
 
-    return NextResponse.json(
-      mapGatewayRunResponse(
-        upstream.data,
-        tenantId,
-        scheduleDate,
-        weekLabel
-      ),
-      { status: 200 }
+    const mapped = mapGatewayRunResponse(
+      upstream.data,
+      tenantId,
+      scheduleDate,
+      weekLabel
     );
+
+    /* =========================================================
+       AUTO ASSIGN INJECTION (ONLY WHEN mode=auto_assign)
+    ========================================================= */
+
+    if (body.mode === "auto_assign") {
+      try {
+        const output = mapped.output_json as EngineCompatibleOutputJson | undefined;
+
+        if (!output) return;
+
+        if (
+          output.state &&
+          Array.isArray(output.state.slots)
+        ) {
+          const assigned = assignSchedulerV1({
+            weekLabel: output.state.week.label,
+            weekStart: output.state.week.week_start,
+            outlets: output.state.outlets || [],
+            workers: output.state.workers || [],
+            slots: output.state.slots || [],
+            policy: output.policy,
+          });
+
+          output.state.slots = assigned.slots;
+          output.state.assignedHoursByWorker = assigned.assignedHoursByWorker;
+          output.state.insights = assigned.insights;
+
+          output.insights = {
+            total_slots: assigned.slots.length,
+            assigned_slots: assigned.slots.filter(s => s.status === "ASSIGNED").length,
+            unassigned_slots: assigned.slots.filter(s => s.status !== "ASSIGNED").length,
+          };
+
+          output.meta = {
+            ...output.meta,
+            unassignedSlots: output.insights.unassigned_slots,
+          };
+        }
+      } catch (err) {
+        console.error("[scheduler/run] auto assign failed", err);
+      }
+    }
+
+    /* ========================================================= */
+
+    return NextResponse.json(mapped, { status: 200 });
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Scheduler run failed";
