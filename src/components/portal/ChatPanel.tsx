@@ -67,6 +67,24 @@
      • Now: scheduler demo uses /api/run when mode === "operational" (so server logs + workspace JSON pipeline work).
      • Conversation mode remains local snapshot responder by default.
      • Optional: set NEXT_PUBLIC_SCHEDULER_DEMO_VIA_API=1 to force scheduler conversation through /api/run too.
+
+   Changelog (2026-03-23 +08:00)
+   - ✅ FIX (i18n welcome): welcome header/content now follows current UI language
+     • Replaced DEFAULT_WELCOME / WELCOME_BY_APP usage with getWelcomeConfig(appKey, lang)
+     • Welcome message id now includes lang so React refreshes on language switch
+     • Existing chat/demo/run logic unchanged
+
+   Changelog (2026-03-23 +08:00)
+   - ✅ STRICT PATCH (i18n shell text)
+     • Replaced visible ChatPanel UI strings only with t()
+     • Preserved JSX structure, styles, conditions, handlers, and demo logic
+     • Kept scheduler/asset demo narrative content unchanged for MVP safety
+
+   Changelog (2026-03-24 +08:00)
+   - ✅ HYBRID PROMPTS PATCH: pass appKey into UnifiedComposer
+   - ✅ ENABLE: Claims quick prompts can resolve from hybrid agent content
+   - ✅ KEEP: existing quickPrompts prop remains as fallback
+   - ✅ NO BREAK: no chat logic, send flow, demo flow, layout, or handlers changed
    ====================================================================== */
 
 "use client";
@@ -87,7 +105,7 @@ import { Copy, Check } from "lucide-react";
 
 import { getAppDef, type AppKey } from "./apps";
 import type { ChartSpec } from "./ChartBlock";
-import { DEFAULT_WELCOME, WELCOME_BY_APP } from "./welcomeConfig";
+import { getWelcomeConfig } from "./welcomeConfig";
 import WelcomeHeader from "./WelcomeHeader";
 import type { AudienceMode } from "./InspectorPanel";
 
@@ -101,6 +119,8 @@ import { hydrateAssetAgentReportForDemo } from "@/components/tracey/adapters/hyd
 
 // ✅ Scheduler demo runner
 import { runSchedulerDemo } from "@/components/scheduler/demo/runSchedulerDemo";
+import { useI18n } from "@/i18n/LanguageProvider";
+import type { AppLanguage } from "@/i18n/config";
 
 /* =========================================================
    Types
@@ -171,8 +191,6 @@ export type WorkspaceStatus = {
 export type ChatPanelHandle = {
   setDraft: (text: string, opts?: { append?: boolean; focus?: boolean }) => void;
   focus: () => void;
-
-  // ✅ allow WorkspaceRoot to rerun last prompt safely
   sendText: (text: string) => void;
 };
 
@@ -204,7 +222,6 @@ type Props = {
 
   sharedTaskLog?: SharedTaskLogItem[];
 
-  // ✅ emit latest structured operational output_json for workspace rendering
   onOperationalOutputJson?: (appKey: AppKey, outputJson: unknown) => void;
 };
 
@@ -246,7 +263,6 @@ function toCanonicalMode(v: unknown): CanonicalMode | null {
 }
 
 function readCanonicalModeClient(): CanonicalMode {
-  // 1) URL param (highest priority)
   try {
     const sp = new URLSearchParams(window.location.search);
     const m = toCanonicalMode(sp.get("mode"));
@@ -255,7 +271,6 @@ function readCanonicalModeClient(): CanonicalMode {
     // ignore
   }
 
-  // 2) localStorage (InteractionModeSwitch uses ax_mode)
   try {
     const m = toCanonicalMode(localStorage.getItem("ax_mode"));
     if (m) return m;
@@ -288,13 +303,20 @@ function buildQuickPromptId(appKey: string, prompt: string): string {
    Welcome
    ========================================================= */
 
-function buildWelcome(appKey: AppKey, appName: string) {
-  const cfg = { ...DEFAULT_WELCOME, ...(WELCOME_BY_APP[appKey] ?? {}) };
+function buildWelcome(
+  appKey: AppKey,
+  appName: string,
+  lang: AppLanguage,
+  tipLabel: string
+) {
+  const cfg = getWelcomeConfig(appKey, lang);
+  const cta = (cfg.cta ?? "").replace(/^(Tip|提示)\s*[:：]\s*/i, "").trim();
+
   const md = [
     cfg.tagline ? `> ${cfg.tagline}` : "",
     "",
     ...(cfg.bullets ?? []).map((b) => `- ${b}`),
-    cfg.cta ? `\n**Tip:** ${cfg.cta.replace(/^Tip:\s*/i, "")}` : "",
+    cta ? `\n**${tipLabel}:** ${cta}` : "",
   ]
     .filter(Boolean)
     .join("\n")
@@ -402,7 +424,6 @@ function getArr(v: unknown): unknown[] | null {
 }
 
 function readPublicFlag(name: string): boolean {
-  // NEXT_PUBLIC_ vars are inlined at build time
   try {
     const v = (process.env as Record<string, string | undefined>)[name];
     return String(v ?? "").trim() === "1";
@@ -903,20 +924,16 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   },
   ref
 ) {
+  const { lang, t } = useI18n();
+
   const isWorkspace = uiVariant === "workspace";
 
-  /**
-   * Transcript rules:
-   * - Classic: ALWAYS ON
-   * - Workspace: default OFF, only ON if showTranscript === true
-   */
   const transcriptOn = isWorkspace ? showTranscript === true : true;
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // ✅ Scheduler demo snapshot persists across quick prompts (conversation mode)
   const schedulerSnapRef = useRef<SchedulerSnapshot | null>(null);
 
   const [messagesByApp, setMessagesByApp] = useState<Record<string, Msg[]>>({});
@@ -924,13 +941,11 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
 
-  // ✅ sending guard (stable, avoids deps churn + prevents double-send)
   const sendingRef = useRef(false);
   useEffect(() => {
     sendingRef.current = sending;
   }, [sending]);
 
-  // ✅ Mobile detection
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
@@ -953,11 +968,9 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     };
   }, []);
 
-  // ✅ Mobile composer expansion
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const mobileComposerCollapse = isMobile;
 
-  // Thinking ticker
   const [, setTick] = useState(0);
   const tickTimerRef = useRef<number | null>(null);
 
@@ -968,7 +981,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
   const [jumpBottom, setJumpBottom] = useState<number>(96);
 
-  // Workspace execution strip data
   const [lastExecutedText, setLastExecutedText] = useState<string>("");
   const [lastExecutedAt, setLastExecutedAt] = useState<number | null>(null);
 
@@ -979,16 +991,16 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const quickPrompts: readonly string[] = appDef.prompts ?? [];
 
   const welcomeMsg = useMemo<Msg>(() => {
-    const w = buildWelcome(appKey, appName);
+    const w = buildWelcome(appKey, appName, lang, t("common.tip"));
     return {
-      id: `welcome-${appKey}`,
+      id: `welcome-${appKey}-${lang}`,
       role: "assistant",
       content: w.content,
       ts: nowTime(),
       isWelcome: true,
       welcomeTitle: w.title,
     };
-  }, [appKey, appName]);
+  }, [appKey, appName, lang, t]);
 
   const setUiForCurrentApp = useCallback(
     (updater: (prev: UiState) => UiState) => {
@@ -1011,7 +1023,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     [appKey, welcomeMsg]
   );
 
-  // ✅ stable replacer (so sendText deps are correct)
   const replaceLastThinkingWith = useCallback(
     (answer: string) => {
       const trimmed = answer?.trim?.() ? answer.trim() : "";
@@ -1021,7 +1032,15 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         if (revIdx === -1) {
           const id = makeId();
           lastAppendedAssistantIdRef.current = id;
-          return [...prev, { id, role: "assistant", content: trimmed || "No answer returned.", ts: nowTime() }];
+          return [
+            ...prev,
+            {
+              id,
+              role: "assistant",
+              content: trimmed || t("common.noAnswerReturned"),
+              ts: nowTime(),
+            },
+          ];
         }
 
         const idx = prev.length - 1 - revIdx;
@@ -1031,7 +1050,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         next[idx] = {
           ...next[idx],
           isThinking: false,
-          content: trimmed || "No answer returned.",
+          content: trimmed || t("common.noAnswerReturned"),
           ts: nowTime(),
         };
 
@@ -1039,10 +1058,9 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         return next;
       });
     },
-    [setMessagesForCurrentApp]
+    [setMessagesForCurrentApp, t]
   );
 
-  // ✅ stable API caller
   const callApiRun = useCallback(
     async (text: string, kind: "quick_prompt" | "user_send") => {
       const mode = readCanonicalModeClient();
@@ -1086,7 +1104,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       const outputs = data.outputs ?? data.data?.outputs;
 
       const primaryChartJsonRaw = typeof outputs?.chart_json === "string" ? outputs.chart_json : "";
-      const answerText = extractAnswer(data) || "No answer returned.";
+      const answerText = extractAnswer(data) || t("common.noAnswerReturned");
       const fallbackChartJsonRaw = primaryChartJsonRaw ? "" : extractChartJsonRawFromAnswer(answerText);
       const chartJsonRaw = primaryChartJsonRaw || fallbackChartJsonRaw;
 
@@ -1104,6 +1122,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       setConversationId,
       setInspectorCharts,
       setInspectorChartJsonRaw,
+      t,
     ]
   );
 
@@ -1135,7 +1154,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
           {
             id: thinkingId,
             role: "assistant",
-            content: "Thinking…",
+            content: t("common.thinking"),
             ts: nowTime(),
             isThinking: true,
             startedAt: Date.now(),
@@ -1152,9 +1171,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       try {
         const modeNow = readCanonicalModeClient();
 
-        // =====================================================
-        // DEMO MODE
-        // =====================================================
         if (appDef.type === "demo") {
           const cid = conversationId || `demo-${appKey}`;
           if (!conversationId) setConversationId(cid);
@@ -1167,8 +1183,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
             answerText = hydrateAssetAgentReportForDemo(text);
             chartJsonRaw = extractChartJsonRawFromAnswer(answerText);
           } else if (appKey === "scheduler") {
-            // ✅ FIX: Scheduler demo should POST /api/run in Operational workspace
-            // so server logs + JSON pipeline is exercised.
             const forceViaApi = readPublicFlag("NEXT_PUBLIC_SCHEDULER_DEMO_VIA_API");
 
             if (modeNow === "operational" || forceViaApi) {
@@ -1177,7 +1191,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
               answerText = via.answerText;
               outputJson = via.outputJson;
 
-              // charts already set in callApiRun()
               replaceLastThinkingWith(answerText);
 
               if (via.mode === "operational" && outputJson != null) {
@@ -1194,7 +1207,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
               return;
             }
 
-            // ✅ Default: Conversation mode remains local snapshot responder
             const demo = runSchedulerDemoSafe(text);
             const snap = getSchedulerSnapshotFromDemo(demo);
             if (snap.state) schedulerSnapRef.current = snap;
@@ -1252,9 +1264,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
           return;
         }
 
-        // =====================================================
-        // LIVE MODE
-        // =====================================================
         const { answerText, cid, mode, outputJson } = await callApiRun(text, kind);
 
         replaceLastThinkingWith(answerText);
@@ -1270,7 +1279,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
           conversationId: cid,
         });
       } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : "Error occurred.";
+        const msg = e instanceof Error ? e.message : t("common.errorOccurred");
         replaceLastThinkingWith(msg);
       } finally {
         setSending(false);
@@ -1295,6 +1304,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       setUiForCurrentApp,
       replaceLastThinkingWith,
       callApiRun,
+      t,
     ]
   );
 
@@ -1302,8 +1312,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     ref,
     () => ({
       setDraft: (text: string, opts?: { append?: boolean; focus?: boolean }) => {
-        const t = String(text ?? "");
-        setInput((prev) => (opts?.append ? `${prev}${t}` : t));
+        const taskText = String(text ?? "");
+        setInput((prev) => (opts?.append ? `${prev}${taskText}` : taskText));
         setRecallIdx(-1);
 
         requestAnimationFrame(() => {
@@ -1387,9 +1397,9 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   }, [appKey, pinnedTask]);
 
   function pinTask(textRaw: string) {
-    const t = textRaw.trim();
-    if (!t) return;
-    setPinnedTask(t);
+    const taskText = textRaw.trim();
+    if (!taskText) return;
+    setPinnedTask(taskText);
   }
   function unpinTask() {
     setPinnedTask("");
@@ -1477,7 +1487,9 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
       ? Math.max(0, Math.floor((Date.now() - thinkingMsg.startedAt) / 1000))
       : 0;
 
-  const headerStatus = thinkingMsg ? `Thinking… ${thinkingSeconds}s` : "Ready";
+  const headerStatus = thinkingMsg
+    ? `${t("common.thinking")} ${thinkingSeconds}s`
+    : t("common.ready");
 
   const onWorkspaceStatusRef = useRef<typeof onWorkspaceStatus>(onWorkspaceStatus);
   useEffect(() => {
@@ -1552,7 +1564,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
   const thinkingLine = (
     <span className="inline-flex items-center gap-2">
-      <span>Thinking</span>
+      <span>{t("common.thinking")}</span>
       <span className="inline-flex gap-1" aria-hidden="true">
         <span className="ax-dot" />
         <span className="ax-dot ax-dot2" />
@@ -1565,8 +1577,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const sharedTasksText = useMemo(() => {
     const arr: string[] = [];
     for (const item of sharedTaskLog ?? []) {
-      const t = String(item?.text ?? "").trim();
-      if (t && !arr.includes(t)) arr.push(t);
+      const taskText = String(item?.text ?? "").trim();
+      if (taskText && !arr.includes(taskText)) arr.push(taskText);
     }
     return arr;
   }, [sharedTaskLog]);
@@ -1574,8 +1586,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const recallList = useMemo(() => {
     const arr: string[] = [];
     if (pinnedTask.trim()) arr.push(pinnedTask.trim());
-    for (const t of sharedTasksText) {
-      if (!arr.includes(t)) arr.push(t);
+    for (const taskText of sharedTasksText) {
+      if (!arr.includes(taskText)) arr.push(taskText);
     }
     return arr.slice(0, 20);
   }, [pinnedTask, sharedTasksText]);
@@ -1644,8 +1656,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold">{appName}</div>
                 <div className="text-xs" style={{ color: "var(--ax-muted)" }}>
-                  App: {appKey} • {headerStatus}
-                  {ui.unread > 0 ? ` • ${ui.unread} new` : ""}
+                  {t("common.appLabel")}: {appKey} • {headerStatus}
+                  {ui.unread > 0 ? ` • ${ui.unread} ${t("common.newLabel")}` : ""}
                 </div>
               </div>
             </div>
@@ -1667,7 +1679,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                     ? "animate-[axFadeIn_220ms_ease-out]"
                     : "";
 
-                // ✅ HR structured render
                 const shouldTryHrStructured = appKey === "hr" && !isUser && !m.isThinking && !m.isWelcome;
                 const hrReport = shouldTryHrStructured ? tryParseHrReport(m.content) : null;
 
@@ -1707,17 +1718,16 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                   );
                 }
 
-                // ✅ Asset Agent: render parsed JSON card (classic conversation)
                 const shouldTryAssetCard =
                   appKey === "asset" && uiVariant === "classic" && !isUser && !m.isThinking && !m.isWelcome;
 
                 const assetPayload = shouldTryAssetCard ? tryParseAssetDemoPayload(m.content) : null;
 
                 if (assetPayload) {
-                  const title = assetPayload.title ?? "Asset Insight";
+                  const title = assetPayload.title ?? t("common.assetInsight");
                   const summary = assetPayload.summary ?? "";
                   const score = typeof assetPayload.tcgi_score === "number" ? Math.round(assetPayload.tcgi_score) : null;
-                  const label = assetPayload.confidence_label ?? "Confidence";
+                  const label = assetPayload.confidence_label ?? t("common.confidence");
 
                   return (
                     <div
@@ -1736,8 +1746,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                           type="button"
                           onClick={() => void copyToClipboard(m.content, m.id)}
                           className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-md opacity-70 hover:opacity-100"
-                          aria-label="Copy JSON"
-                          title="Copy JSON"
+                          aria-label={t("common.copyJson")}
+                          title={t("common.copyJson")}
                         >
                           {copiedId === m.id ? <Check size={16} /> : <Copy size={16} />}
                         </button>
@@ -1761,7 +1771,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
                         {assetPayload.highlights?.length ? (
                           <div className="mt-3">
-                            <div className="text-xs font-semibold opacity-80 mb-1">Key findings</div>
+                            <div className="text-xs font-semibold opacity-80 mb-1">{t("common.keyFindings")}</div>
                             <ul className="text-xs list-disc pl-5 space-y-1 opacity-90">
                               {assetPayload.highlights.map((h) => (
                                 <li key={h}>{h}</li>
@@ -1772,7 +1782,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
                         {assetPayload.recommendations?.length ? (
                           <div className="mt-3">
-                            <div className="text-xs font-semibold opacity-80 mb-1">Recommended actions</div>
+                            <div className="text-xs font-semibold opacity-80 mb-1">{t("common.recommendedActions")}</div>
                             <ul className="text-xs list-disc pl-5 space-y-1 opacity-90">
                               {assetPayload.recommendations.map((r) => (
                                 <li key={r}>{r}</li>
@@ -1807,8 +1817,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                             type="button"
                             onClick={() => void copyToClipboard(m.content, m.id)}
                             className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-md opacity-70 hover:opacity-100"
-                            aria-label="Copy message"
-                            title="Copy"
+                            aria-label={t("common.copyMessage")}
+                            title={t("common.copy")}
                           >
                             {copiedId === m.id ? <Check size={16} /> : <Copy size={16} />}
                           </button>
@@ -1853,7 +1863,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                   borderColor: "var(--ax-border-active)",
                 }}
               >
-                Jump to latest{ui.unread > 0 ? ` • ${ui.unread}` : ""}
+                {t("common.jumpToLatest")}{ui.unread > 0 ? ` • ${ui.unread}` : ""}
               </div>
             </button>
           ) : null}
@@ -1862,6 +1872,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
       <UnifiedComposer
         ref={composerRef}
+        appKey={appKey}
         mobileWorkspaceCollapse={mobileComposerCollapse}
         mobileExpanded={mobileExpanded}
         setMobileExpanded={setMobileExpanded}
@@ -1915,11 +1926,11 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
             void sendText(input, { kind: "user_send" });
           }
         }}
-        placeholder={"Execute task…"}
+        placeholder={t("common.executeTaskPlaceholder")}
         sending={sending}
         onSend={send}
         showHelper={true}
-        helperText={"Enter to send • Shift+Enter newline • ↑ recalls last task"}
+        helperText={t("common.sendHelperText")}
         showPinnedAndShared={isWorkspace}
         showQuickPrompts={true}
       />

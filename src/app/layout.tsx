@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
 import ThemeBootstrap from "../components/portal/theme/ThemeBootstrap";
 import AmplifyBootstrap from "./amplify-bootstrap";
+import { LanguageProvider } from "@/i18n/LanguageProvider";
+import { normalizeLanguage } from "@/i18n/config";
 import { resolveTenant, resolveRequestHost } from "@/tenants/resolveTenant";
 
 /* ======================================================================
@@ -19,6 +21,15 @@ import { resolveTenant, resolveRequestHost } from "@/tenants/resolveTenant";
    - Dynamic browser tab title (ChatGPT/Notion style):
        AxTrace • <Tenant> • <Environment>
    - Uses resolveRequestHost(await headers()) for Amplify / CloudFront safety
+
+   2026-03-23
+   - ADD: LanguageProvider at app root for multilingual MVP
+   - FIX: ensure useI18n() can be used safely inside portal/settings tree
+   - NOTE: provider is added without changing existing theme/bootstrap flow
+
+   2026-03-23 (mobile-safe update)
+   - FIX: initialize language from cookie on server to avoid hydration mismatch
+   - CHANGE: remove browser auto-detect dependency from first render
    ====================================================================== */
 
 const geistSans = Geist({
@@ -64,13 +75,25 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const cookieStore = await cookies();
+  const cookieLanguage = cookieStore.get("ax_lang")?.value;
+  const initialLanguage = normalizeLanguage(cookieLanguage);
+
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+    <html lang={initialLanguage} suppressHydrationWarning>
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+      >
         <AmplifyBootstrap />
         <ThemeBootstrap />
-        {children}
+        <LanguageProvider initialLanguage={initialLanguage}>
+          {children}
+        </LanguageProvider>
       </body>
     </html>
   );

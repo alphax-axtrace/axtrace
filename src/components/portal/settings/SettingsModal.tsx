@@ -1,6 +1,25 @@
 "use client";
 
+/* ======================================================================
+   src/components/settings/SettingsModal.tsx
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-23
+   FEAT: multilingual-safe MVP labels for Settings modal
+   - add useI18n() for visible labels
+   - preserve original modal structure, state, and behavior
+   - preserve theme selection logic and remount behavior
+   - preserve ESC close and body scroll lock behavior
+
+   2026-03-23 (update)
+   - FIX: wire language dropdown to LanguageProvider
+   - dropdown now updates global app language via setLang()
+   - preserve original layout and theme behavior
+   ====================================================================== */
+
 import { useEffect, useMemo, useState } from "react";
+import { useI18n } from "@/i18n/LanguageProvider";
 
 type ThemePref = "light" | "dark" | "system";
 type ActiveTab =
@@ -18,8 +37,8 @@ function applyThemePref(pref: ThemePref) {
     pref === "light" || pref === "dark"
       ? pref
       : (window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? false)
-      ? "dark"
-      : "light";
+        ? "dark"
+        : "light";
 
   document.documentElement.setAttribute("data-theme", mode);
 }
@@ -33,9 +52,8 @@ export default function SettingsModal({
   open: boolean;
   onClose: () => void;
   initialThemePref: ThemePref;
-  openKey: number; // ✅ forces remount per open
+  openKey: number;
 }) {
-  // ESC to close (allowed: subscribe/unsubscribe)
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -45,7 +63,6 @@ export default function SettingsModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
-  // Lock background scroll while open (allowed: external system update)
   useEffect(() => {
     if (!open) return;
 
@@ -66,7 +83,6 @@ export default function SettingsModal({
 
   return (
     <div className="fixed inset-0 z-[100]">
-      {/* Backdrop */}
       <button
         type="button"
         className="absolute inset-0 bg-black/40"
@@ -74,7 +90,6 @@ export default function SettingsModal({
         aria-label="Close settings"
       />
 
-      {/* Dialog wrapper */}
       <div className="absolute inset-0 flex items-center justify-center p-0 md:p-4">
         <div
           className={[
@@ -88,7 +103,6 @@ export default function SettingsModal({
             paddingBottom: "env(safe-area-inset-bottom, 0px)",
           }}
         >
-          {/* ✅ Remount body on each open (resets tab/theme cleanly) */}
           <SettingsModalBody
             key={openKey}
             onClose={onClose}
@@ -107,21 +121,21 @@ function SettingsModalBody({
   onClose: () => void;
   initialThemePref: ThemePref;
 }) {
+  const { t, lang, setLang } = useI18n();
+
   const leftNav: { key: ActiveTab; label: string }[] = useMemo(
     () => [
-      { key: "Account", label: "Account" },
-      { key: "Settings", label: "Settings" },
-      { key: "Usage", label: "Usage" },
-      { key: "Scheduled tasks", label: "Scheduled tasks" },
-      { key: "Data controls", label: "Data controls" },
-      { key: "Connectors", label: "Connectors" },
+      { key: "Account", label: t("settings.account") },
+      { key: "Settings", label: t("settings.title") },
+      { key: "Usage", label: t("settings.usage") },
+      { key: "Scheduled tasks", label: t("settings.scheduledTasks") },
+      { key: "Data controls", label: t("settings.dataControls") },
+      { key: "Connectors", label: t("settings.connectors") },
     ],
-    []
+    [t]
   );
 
-  // ✅ seeded once per open due to key remount
   const [tab, setTab] = useState<ActiveTab>("Settings");
-  const [language, setLanguage] = useState("English");
   const [themePref, setThemePrefState] = useState<ThemePref>(initialThemePref);
 
   const selectTheme = (pref: ThemePref) => {
@@ -133,12 +147,12 @@ function SettingsModalBody({
     <>
       {/* ===== Mobile Top Bar ===== */}
       <div className="md:hidden h-12 border-b border-[var(--ax-border-active)] flex items-center justify-between px-3 bg-[var(--ax-panel)]">
-        <div className="text-sm font-semibold">Settings</div>
+        <div className="text-sm font-semibold">{t("settings.title")}</div>
         <button
           onClick={onClose}
           className="ax-muted rounded-lg px-2 py-1 hover:bg-white/5"
           type="button"
-          aria-label="Close"
+          aria-label={t("common.close")}
         >
           ✕
         </button>
@@ -176,7 +190,7 @@ function SettingsModalBody({
         <div className="hidden md:block w-[280px] border-r border-[var(--ax-border-active)] bg-[var(--ax-panel-2)] p-4">
           <div className="mb-4 flex items-center gap-2">
             <div className="text-base font-semibold">AxTrace</div>
-            <div className="ax-muted text-sm">Settings</div>
+            <div className="ax-muted text-sm">{t("settings.title")}</div>
           </div>
 
           <nav className="space-y-1">
@@ -206,7 +220,7 @@ function SettingsModalBody({
               type="button"
               onClick={onClose}
             >
-              Get help
+              {t("settings.getHelp")}
             </button>
           </div>
         </div>
@@ -216,12 +230,14 @@ function SettingsModalBody({
           <div className="p-4 md:p-6">
             {/* Desktop header row */}
             <div className="hidden md:flex mb-4 items-center justify-between">
-              <div className="text-lg font-semibold">{tab}</div>
+              <div className="text-lg font-semibold">
+                {leftNav.find((item) => item.key === tab)?.label ?? tab}
+              </div>
               <button
                 onClick={onClose}
                 className="ax-muted rounded-lg px-2 py-1 hover:bg-white/5"
                 type="button"
-                aria-label="Close"
+                aria-label={t("common.close")}
               >
                 ✕
               </button>
@@ -229,18 +245,18 @@ function SettingsModalBody({
 
             {/* Mobile section title */}
             <div className="md:hidden mb-4">
-              <div className="text-base font-semibold">{tab}</div>
+              <div className="text-base font-semibold">
+                {leftNav.find((item) => item.key === tab)?.label ?? tab}
+              </div>
             </div>
 
             {tab !== "Settings" ? (
               <div className="ax-muted">
                 <div className="ax-card p-4">
                   <div className="text-sm font-semibold text-[var(--ax-text)]">
-                    Demo Version 1.0
+                    {t("settings.demoVersion")}
                   </div>
-                  <div className="mt-1 text-sm">
-                    This is a demo account.
-                  </div>
+                  <div className="mt-1 text-sm">{t("settings.demoAccount")}</div>
                 </div>
               </div>
             ) : (
@@ -248,43 +264,53 @@ function SettingsModalBody({
                 {/* General */}
                 <section>
                   <div className="ax-muted text-xs font-semibold uppercase tracking-wide">
-                    General
+                    {t("settings.general")}
                   </div>
                   <div className="mt-3">
-                    <div className="text-sm font-semibold">Language</div>
+                    <div className="text-sm font-semibold">
+                      {t("settings.language")}
+                    </div>
                     <div className="mt-2">
                       <select
-                        value={language}
-                        onChange={(e) => setLanguage(e.target.value)}
+                        value={lang}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          if (next === "zh-CN" || next === "en") {
+                            setLang(next);
+                          }
+                        }}
                         className="ax-card w-full sm:w-[240px] px-3 py-2 text-sm"
                       >
-                        <option>English</option>
-                        <option>中文（简体）</option>
-                        <option>中文（繁體）</option>
+                        <option value="en">{t("settings.english")}</option>
+                        <option value="zh-CN">
+                          {t("settings.simplifiedChinese")}
+                        </option>
                       </select>
                     </div>
                   </div>
                 </section>
 
-                {/* Appearance (mobile stacks nicely) */}
+                {/* Appearance */}
                 <section>
-                  <div className="text-sm font-semibold">Appearance</div>
+                  <div className="text-sm font-semibold">
+                    {t("settings.appearance")}
+                  </div>
                   <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <ThemeCard
                       mode="light"
-                      title="Light"
+                      title={t("settings.light")}
                       selected={themePref === "light"}
                       onClick={() => selectTheme("light")}
                     />
                     <ThemeCard
                       mode="dark"
-                      title="Dark"
+                      title={t("settings.dark")}
                       selected={themePref === "dark"}
                       onClick={() => selectTheme("dark")}
                     />
                     <ThemeCard
                       mode="system"
-                      title="Follow System"
+                      title={t("settings.followSystem")}
                       selected={themePref === "system"}
                       onClick={() => selectTheme("system")}
                     />
@@ -294,13 +320,12 @@ function SettingsModalBody({
                 {/* Footer */}
                 <section className="border-t border-[var(--ax-border-active)] pt-4">
                   <div className="ax-muted text-sm">
-                    Preference is saved per browser.
+                    {t("settings.preferenceSavedPerBrowser")}
                   </div>
                 </section>
               </div>
             )}
 
-            {/* safe-area bottom spacing */}
             <div style={{ height: "env(safe-area-inset-bottom, 0px)" }} />
           </div>
         </div>

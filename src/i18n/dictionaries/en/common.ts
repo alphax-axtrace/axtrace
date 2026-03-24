@@ -1,0 +1,116 @@
+/* ======================================================================
+   src/i18n/dictionaries/en/common.ts
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-23
+   - ADD: core UI actions (save, cancel, search, etc.)
+   - KEEP: backward compatibility with existing keys
+
+   2026-03-23 (update)
+   - ADD: interaction mode labels (conversational, operational)
+   - ADD: status labels (ready, loading)
+   - ADD: helper text (guidedDialogue)
+   - ADD: chat/system labels (thinking, jumpToLatest)
+
+   2026-03-23 (final)
+   - ADD: interactionMode (header + dropdown)
+   - ADD: structuredExecution (operational description)
+   - ADD: mode (mobile label)
+   - RESULT: fully aligned with Sidebar + ChatPanel + InteractionModeSwitch
+
+   2026-03-23 (fix)
+   - FIX: remove duplicated keys
+   - KEEP: same key names used by current MVP
+   - KEEP: no logic impact, dictionary-only cleanup
+
+   2026-03-24
+   - KEEP: parity with zh-CN/common.ts
+   - KEEP: reusable UI labels centralized here
+   - NOTE: restored after accidental overwrite by zh-CN version
+   ====================================================================== */
+
+const common = {
+  /* ===== CORE ACTIONS ===== */
+  language: "Language",
+  save: "Save",
+  cancel: "Cancel",
+  close: "Close",
+  open: "Open",
+  loading: "Loading...",
+  settings: "Settings",
+  search: "Search",
+  reload: "Reload",
+  confirm: "Confirm",
+  notify: "Notify",
+  generate: "Generate",
+  publish: "Publish",
+  run: "Run",
+  back: "Back",
+  next: "Next",
+  prev: "Prev",
+  edit: "Edit",
+  update: "Update",
+
+  /* ===== STATUS ===== */
+  ready: "Ready",
+  thinking: "Thinking...",
+  saving: "Saving...",
+  copied: "Copied",
+
+  /* ===== MODE ===== */
+  conversational: "Conversational",
+  operational: "Operational",
+
+  /* ===== MODE (UI LABELS) ===== */
+  interactionMode: "Interaction Mode",
+  structuredExecution: "Structured execution + governance",
+  mode: "Mode",
+
+  /* ===== DESCRIPTIVE TEXT ===== */
+  guidedDialogue: "Guided dialogue for insights",
+
+  /* ===== CHAT / PANEL ===== */
+  jumpToLatest: "Jump to latest",
+  tip: "Tip",
+  appLabel: "App",
+  newLabel: "new",
+  noAnswerReturned: "No answer returned.",
+  errorOccurred: "Error occurred.",
+  assetInsight: "Asset Insight",
+  confidence: "Confidence",
+  copyJson: "Copy JSON",
+  keyFindings: "Key findings",
+  recommendedActions: "Recommended actions",
+  copyMessage: "Copy message",
+  copy: "Copy",
+  executeTaskPlaceholder: "Execute task…",
+  sendHelperText: "Enter to send • Shift+Enter newline • ↑ recalls last task",
+
+  /* ===== COMPOSER ===== */
+  collapse: "Collapse",
+  expand: "Expand",
+  executing: "Executing…",
+  running: "Running",
+  runningSelected: "Running selected prompt…",
+  runPinnedTask: "Run pinned task",
+  unpin: "Unpin",
+  unpinTask: "Unpin task",
+  rerunTask: "Re-run task",
+  pin: "Pin",
+  pinTask: "Pin task",
+  sharedTasksHint:
+    "Shared tasks • tap to run • Pin keeps one task always visible • ↑ recalls",
+  send: "Send",
+
+  /* ===== INSPECTOR / PAGING ===== */
+  showMore: "Show more",
+  showing: "Showing",
+  showLessReset: "Show less (reset)",
+  updating: "Updating…",
+  page: "Page",
+  total: "Total",
+  of: "of",
+};
+
+export default common;

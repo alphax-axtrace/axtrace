@@ -11,12 +11,65 @@
    - ✅ Types improved:
        • AppType explicitly includes "demo"
        • getAppDef() safer typing
+
+   2026-03-23
+   - ✅ ADD: i18n label metadata for app display
+       • labelKey for full translated app name
+       • shortLabelKey for optional short translated label
+   - ✅ KEEP: existing app name / key / type / envKey / prompts unchanged
+   - ✅ KEEP: no behavior change until UI chooses to use labelKey
+
+   2026-03-23 (typing fix)
+   - ✅ FIX: explicitly type APPS as readonly AppDef[]
+   - ✅ FIX: ensure selectedApp.labelKey / shortLabelKey are recognized by TypeScript
+   - ✅ KEEP: no runtime logic change
+
+   2026-03-24
+   - ✅ HYBRID CONTENT PREP: keep prompts in apps.ts as backward-compatible fallback
+   - ✅ KEEP: claims / scheduler / tracey can migrate prompt display to agent content resolver incrementally
+   - ✅ KEEP: apps.ts remains the stable app metadata registry for current MVP
+   - ✅ NO BREAK: no prompt removal yet until UI is switched to hybrid content source
    ====================================================================== */
 
-export const APPS = [
+/* =========================================================
+   TYPES
+========================================================= */
+
+export type AppType =
+  | "chatbot"
+  | "chatflow"
+  | "demo"
+  | "workspace";
+
+export type AppKey =
+  | "tracey"
+  | "asset"
+  | "hr"
+  | "finance_flow"
+  | "seo_flow"
+  | "scheduler"
+  | "claims";
+
+export type AppDef = {
+  readonly key: AppKey;
+  readonly name: string;
+  readonly labelKey?: string;
+  readonly shortLabelKey?: string;
+  readonly type: AppType;
+  readonly envKey: string;
+  readonly prompts: readonly string[];
+};
+
+/* =========================================================
+   APPS
+========================================================= */
+
+export const APPS: readonly AppDef[] = [
   {
     key: "tracey",
     name: "TRACEY Agent",
+    labelKey: "platform.traceyAgent",
+    shortLabelKey: "platform.tracey",
     type: "chatbot",
     envKey: "DIFY_APP_TRACEY_KEY",
     prompts: [
@@ -29,7 +82,9 @@ export const APPS = [
   {
     key: "asset",
     name: "Asset Agent",
-    type: "demo", // local deterministic demo (no Dify)
+    labelKey: "platform.assetAgent",
+    shortLabelKey: "platform.asset",
+    type: "demo",
     envKey: "DIFY_APP_ASSET_DEMO_UNUSED",
     prompts: [
       "Show Grundfos assets in Singapore with warranty expiring within 6 months",
@@ -42,6 +97,8 @@ export const APPS = [
   {
     key: "hr",
     name: "HR Agent",
+    labelKey: "platform.hrAgent",
+    shortLabelKey: "platform.hr",
     type: "chatbot",
     envKey: "DIFY_APP_HR_KEY",
     prompts: [
@@ -56,6 +113,8 @@ export const APPS = [
   {
     key: "finance_flow",
     name: "Finance Agent",
+    labelKey: "platform.financeAgent",
+    shortLabelKey: "platform.finance",
     type: "chatbot",
     envKey: "DIFY_APP_FINANCE_FLOW_KEY",
     prompts: [
@@ -67,6 +126,8 @@ export const APPS = [
   {
     key: "seo_flow",
     name: "AI SEO Agent",
+    labelKey: "platform.aiSeoAgent",
+    shortLabelKey: "platform.seo",
     type: "chatbot",
     envKey: "DIFY_APP_SEO_FLOW_KEY",
     prompts: [
@@ -76,13 +137,11 @@ export const APPS = [
     ],
   },
 
-  // =========================================================
-  // Scheduler Agent (AxTrace Workforce Scheduling MVP)
-  // =========================================================
-
   {
     key: "scheduler",
     name: "Scheduler Agent",
+    labelKey: "platform.schedulerAgent",
+    shortLabelKey: "platform.scheduler",
     type: "demo",
     envKey: "DIFY_APP_SCHEDULER_DEMO_UNUSED",
     prompts: [
@@ -97,28 +156,17 @@ export const APPS = [
   {
     key: "claims",
     name: "Claims Agent",
+    labelKey: "platform.claimsAgent",
+    shortLabelKey: "platform.claims",
     type: "workspace",
     envKey: "DIFY_APP_CLAIMS_FLOW_KEY",
     prompts: [
       "List claims in MAIN workspace",
       "Show rejected claims with reason",
-      "Open latest claim detail"
+      "Open latest claim detail",
     ],
-  }
-] as const;
-
-/* =========================================================
-   TYPES
-========================================================= */
-
-export type AppDef = (typeof APPS)[number];
-
-export type AppKey = AppDef["key"];
-
-export type AppType =
-  | "chatbot"
-  | "chatflow"
-  | "demo";
+  },
+];
 
 /* =========================================================
    HELPERS

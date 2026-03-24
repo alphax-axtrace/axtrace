@@ -1,0 +1,48 @@
+/* ======================================================================
+   src/i18n/dictionaries/zh-CN/platform.ts
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-23
+   - ADD: zh-CN translation for platform UI labels
+
+   2026-03-24
+   - ALIGN: all agent labels with en version
+   - KEEP: claimsAgent as workspace title source
+   - KEEP: workspace key used across shell (no hardcoded text)
+   - NO BREAK: same key structure as en/platform.ts
+   ====================================================================== */
+
+const platform = {
+  /* ===== CORE ===== */
+  dashboard: "仪表板",
+  workspace: "工作区",
+  settings: "设置",
+  logout: "登出",
+
+  /* ===== NAV ===== */
+  apps: "应用",
+  newChat: "新对话",
+
+  /* ===== DOMAIN ===== */
+  claims: "理赔",
+  scheduler: "排班",
+
+  /* ===== SHORT LABELS ===== */
+  tracey: "TRACEY",
+  asset: "资产",
+  hr: "人力资源",
+  finance: "财务",
+  seo: "AI SEO",
+
+  /* ===== AGENT LABELS (PRIMARY DISPLAY SOURCE) ===== */
+  traceyAgent: "TRACEY 代理",
+  assetAgent: "资产代理",
+  hrAgent: "人力资源代理",
+  financeAgent: "财务代理",
+  aiSeoAgent: "AI SEO 代理",
+  schedulerAgent: "排班代理",
+  claimsAgent: "理赔代理",
+};
+
+export default platform;
