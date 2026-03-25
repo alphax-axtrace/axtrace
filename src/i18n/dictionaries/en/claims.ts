@@ -24,6 +24,12 @@
    2026-03-24 (drawer expansion)
    - ADD: ClaimsDetailDrawer labels, placeholders, audit labels, receipt labels, and action states
    - KEEP: same key naming style
+
+   2026-03-24 (dynamic display mapping)
+   - ADD: pendingHod / pendingCeo status labels
+   - ADD: caseUpserted / remarkAdded / categorySelected audit action labels
+   - ADD: financeStage label
+   - ADD: known category display labels for demo/staging
    ====================================================================== */
 
 const claims = {
@@ -32,6 +38,8 @@ const claims = {
 
   /* ===== STATUS ===== */
   pending: "Pending",
+  pendingHod: "Pending HOD",
+  pendingCeo: "Pending CEO",
   approved: "Approved",
   rejected: "Rejected",
   paid: "Paid",
@@ -94,6 +102,7 @@ const claims = {
   submittedBy: "Submitted By",
   currentApprovalStage: "Current Approval Stage",
   completedStages: "Completed Stages",
+  financeStage: "Finance",
   receipt: "Receipt",
   audit: "Audit",
   by: "by",
@@ -116,6 +125,19 @@ const claims = {
   approving: "Approving...",
   rejecting: "Rejecting...",
   marking: "Marking...",
+
+  /* ===== AUDIT ACTION LABELS ===== */
+  submittedAction: "Submitted",
+  caseUpserted: "Case Upserted",
+  remarkAdded: "Remark Added",
+  categorySelected: "Category Selected",
+
+  /* ===== CATEGORY DISPLAY ===== */
+  categoryOthers: "Others",
+  categoryMeal: "Meal",
+  categoryTransport: "Transport",
+  categoryHotel: "Hotel",
+  categoryWear: "Wear",
 
   /* ===== ERRORS / STATES ===== */
   noEmployeeMappingsFound: "No employee mappings found.",
