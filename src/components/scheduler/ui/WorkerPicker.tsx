@@ -108,6 +108,11 @@
    - ADD: cancel override handler
    - ADD: ConfirmModal integration
    - UPDATE: show validation.summary for decision-level clarity
+
+   2026-03-25
+   - ✅ PERF: defer initial manual candidate evaluation until after drawer mount
+   - ✅ PERF: allow WorkerPicker shell to render before heavy evaluation starts
+   - ✅ KEEP: existing props, eligibility rules, and assign/unassign behavior unchanged
    ====================================================================== */
 
 "use client";
@@ -124,7 +129,10 @@ import { durationHours } from "../engine/utils";
 import SchedulerSearchBar from "./SchedulerSearchBar";
 import ConfirmModal from "./ConfirmModal";
 
-import { evaluateManualSlotCandidates } from "../application/evaluateManualSlotCandidates";
+import {
+  evaluateManualSlotCandidates,
+  type ManualCandidateEvaluationResult,
+} from "../application/evaluateManualSlotCandidates";
 import { explainAssignmentDecision } from "../application/explainAssignmentDecision";
 import { buildCandidateDecisionSnapshot } from "../application/buildCandidateDecisionSnapshot";
 import { buildSchedulerDecisionView } from "../application/buildSchedulerDecisionView";
@@ -309,6 +317,21 @@ function buildPillClassName(
   return `${base} ${toneClass}`;
 }
 
+const EMPTY_EVALUATION: ManualCandidateEvaluationResult = {
+  outlet: null,
+  slotIndex: {
+    assignedHoursByWorkerDate: new Map<string, number>(),
+    assignedHoursByWorkerWeek: new Map<string, number>(),
+    assignedSlotsByWorkerDate: new Map<string, JobSlot[]>(),
+  },
+  eligible: [],
+  blocked: [],
+  bestMatch: null,
+  otherEligible: [],
+  blockedSummary: [],
+  computedRows: [],
+};
+
 
 export default function WorkerPicker(props: {
   slot: JobSlot;
@@ -375,6 +398,7 @@ export default function WorkerPicker(props: {
   const [visibleEligibleCount, setVisibleEligibleCount] = useState<number>(20);
   const [slotChangedPulse, setSlotChangedPulse] = useState<boolean>(false);
   const [isComputing, setIsComputing] = useState<boolean>(true);
+  const [ready, setReady] = useState<boolean>(false);
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -385,6 +409,10 @@ export default function WorkerPicker(props: {
   }>({ open: false });
 
   const evaluation = useMemo(() => {
+    if (!ready) {
+      return EMPTY_EVALUATION;
+    }
+
     return evaluateManualSlotCandidates({
       slot,
       workers,
@@ -393,7 +421,7 @@ export default function WorkerPicker(props: {
       slots,
       searchText,
     });
-  }, [slot, workers, outlets, policy, slots, searchText]);
+  }, [ready, slot, workers, outlets, effectivePolicy, slots, searchText]);
 
   const {
     outlet,
@@ -435,34 +463,6 @@ export default function WorkerPicker(props: {
     // ✅ LOW / MEDIUM / ALIGNED → direct
     onAssign(workerId, validation);
   }
-
-  const validationByWorkerId = useMemo(() => {
-    const map = new Map<string, ManualVsAutoValidationResult>();
-    const workerIds = new Set<string>();
-
-    for (const candidate of eligible) {
-      workerIds.add(candidate.w.id);
-    }
-
-    if (bestMatch?.w.id) {
-      workerIds.add(bestMatch.w.id);
-    }
-
-    for (const workerId of workerIds) {
-      const validation = validateManualVsAutoAssignment({
-        slot,
-        slots,
-        workers,
-        outlets,
-        policy: effectivePolicy,
-        selectedWorkerId: workerId,
-      });
-
-      map.set(workerId, validation);
-    }
-
-    return map;
-  }, [slot, slots, workers, outlets, policy, eligible, bestMatch]);
 
   function handleConfirmOverride() {
     if (!confirmState.payload) return;
@@ -524,14 +524,6 @@ export default function WorkerPicker(props: {
       </div>
     );
   }
-
-  const bestMatchValidation = useMemo(() => {
-    if (!bestMatch) {
-      return undefined;
-    }
-
-    return validationByWorkerId.get(bestMatch.w.id);
-  }, [bestMatch, validationByWorkerId]);
 
   const bestMatchExplanation = useMemo(() => {
     if (!bestMatch || !outlet) {
@@ -616,6 +608,17 @@ export default function WorkerPicker(props: {
   }, [bestMatch, eligible.length, otherEligible.length, decisionView.snapshot.riskLabel]);
 
   useEffect(() => {
+    setReady(false);
+    setIsComputing(true);
+
+    const timer = window.setTimeout(() => {
+      setReady(true);
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [slot.id]);
+
+  useEffect(() => {
     console.log("[WorkerPicker] Candidate evaluation", {
       slotId: slot.id,
       mode,
@@ -633,6 +636,11 @@ export default function WorkerPicker(props: {
   }, [slot.id, mode, searchText, eligible, blocked, bestMatch, blockedSummary]);
 
   useEffect(() => {
+    if (!ready) {
+      setIsComputing(true);
+      return;
+    }
+
     setIsComputing(true);
 
     const timer = window.setTimeout(() => {
@@ -640,7 +648,7 @@ export default function WorkerPicker(props: {
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [evaluation]);
+  }, [ready, evaluation]);
 
   useEffect(() => {
     setVisibleEligibleCount(20);

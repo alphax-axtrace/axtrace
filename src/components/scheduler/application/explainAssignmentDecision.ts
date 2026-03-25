@@ -115,12 +115,23 @@ function getPreviousDate(dateStr: string): string {
     return d.toISOString().slice(0, 10);
 }
 
-function isFullTime(type: string): boolean {
-    return type.trim().toLowerCase() === "full_time";
+function normalizeWorkerType(type: unknown): string {
+    if (typeof type !== "string") return "";
+
+    return type
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, "_");
 }
 
-function isPartTime(type: string): boolean {
-    return type.trim().toLowerCase() === "part_time";
+function isFullTime(type: unknown): boolean {
+    const normalized = normalizeWorkerType(type);
+    return normalized === "full_time" || normalized === "ft";
+}
+
+function isPartTime(type: unknown): boolean {
+    const normalized = normalizeWorkerType(type);
+    return normalized === "part_time" || normalized === "pt";
 }
 
 export function explainAssignmentDecision(args: {
@@ -188,14 +199,20 @@ export function explainAssignmentDecision(args: {
 
     const reasons: string[] = [];
 
+    const workerType =
+        (chosenWorker as any).type ??
+        (chosenWorker as any).worker_type ??
+        (chosenWorker as any).employment_type ??
+        "";
+
     if (
-        isFullTime(chosenWorker.type) &&
+        isFullTime(workerType) &&
         chosenWorker.primary_outlet_id === slot.outlet_id
     ) {
         reasons.push("Primary outlet match");
-    } else if (isFullTime(chosenWorker.type) && chosenWorker.floating) {
+    } else if (isFullTime(workerType) && chosenWorker.floating) {
         reasons.push("Floating full-timer");
-    } else if (isPartTime(chosenWorker.type)) {
+    } else if (isPartTime(workerType)) {
         reasons.push("Part-time candidate");
     }
 
@@ -232,8 +249,14 @@ export function explainAssignmentDecision(args: {
         reasons.push("Near outlet");
     }
 
+    const maxWeeklyHours =
+        typeof chosenWorker.max_weekly_hours === "number" &&
+            Number.isFinite(chosenWorker.max_weekly_hours)
+            ? chosenWorker.max_weekly_hours
+            : 40;
+
     const fairnessRatio =
-        assignedHours / Math.max(1, chosenWorker.max_weekly_hours);
+        assignedHours / Math.max(1, maxWeeklyHours);
 
     if (fairnessRatio <= 0.4) {
         reasons.push("Fair workload");

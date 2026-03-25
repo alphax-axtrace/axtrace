@@ -146,7 +146,7 @@ function formatOpenShiftCountLabel(count: number): string {
     return count === 1 ? "1 open shift" : `${count} open shifts`;
 }
 
-function DraggableAggregatedOpenShiftCard(props: {
+const DraggableAggregatedOpenShiftCard = React.memo(function DraggableAggregatedOpenShiftCard(props: {
     item: AggregatedOpenShiftCard;
     onAssignClick: (slotId: string, dayKey: string) => void;
     enableDrag?: boolean;
@@ -237,7 +237,7 @@ function DraggableAggregatedOpenShiftCard(props: {
             </div>
         </div>
     );
-}
+});
 
 export default function SchedulerOpenShiftsContent(props: {
     showOpenShifts: boolean;
@@ -328,28 +328,7 @@ export default function SchedulerOpenShiftsContent(props: {
     useEffect(() => {
         if (!groups.length) return;
 
-        const urgentDayKeys = groups
-            .filter((group) =>
-                group.items.some((item) => item.priority === "urgent")
-            )
-            .map((group) => group.dayKey);
-
-        if (urgentDayKeys.length > 0) {
-            setCollapsedDayKeys(
-                groups
-                    .map((group) => group.dayKey)
-                    .filter((dayKey) => !urgentDayKeys.includes(dayKey))
-            );
-            return;
-        }
-
-        const todayKey = getTodaySchedulerDayKey();
-
-        setCollapsedDayKeys(
-            groups
-                .map((group) => group.dayKey)
-                .filter((dayKey) => dayKey !== todayKey)
-        );
+        setCollapsedDayKeys(groups.map((group) => group.dayKey));
     }, [groups]);
 
     return (

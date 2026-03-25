@@ -19,6 +19,12 @@
    2026-03-24 (drawer expansion)
    - ADD: ClaimsDetailDrawer labels, placeholders, audit labels, receipt labels, and action states
    - KEEP: strict parity with en/claims.ts
+
+   2026-03-24 (dynamic display mapping)
+   - ADD: pendingHod / pendingCeo status labels
+   - ADD: caseUpserted / remarkAdded / categorySelected audit action labels
+   - ADD: financeStage label
+   - ADD: known category display labels for demo/staging
    ====================================================================== */
 
 const claims = {
@@ -27,6 +33,8 @@ const claims = {
 
   /* ===== STATUS ===== */
   pending: "待处理",
+  pendingHod: "待 HOD 审批",
+  pendingCeo: "待 CEO 审批",
   approved: "已批准",
   rejected: "已拒绝",
   paid: "已付款",
@@ -89,9 +97,10 @@ const claims = {
   submittedBy: "提交人",
   currentApprovalStage: "当前审批阶段",
   completedStages: "已完成阶段",
+  financeStage: "财务",
   receipt: "凭证",
   audit: "审计",
-  by: "由",
+  by: "操作人",
 
   employeeNamePlaceholder: "员工姓名",
   submittedByPlaceholder: "提交人",
@@ -105,19 +114,32 @@ const claims = {
   rejectClaim: "拒绝理赔",
   confirmReject: "确认拒绝",
 
-  rejectReasonHelp: "请提供原因。此内容将记录到审计日志中。",
+  rejectReasonHelp: "请输入原因，此内容将记录到审计日志中。",
   rejectReasonRequired: "拒绝原因（必填）",
 
   approving: "批准中...",
   rejecting: "拒绝中...",
   marking: "处理中...",
 
+  /* ===== AUDIT ACTION LABELS ===== */
+  submittedAction: "已提交",
+  caseUpserted: "理赔已更新",
+  remarkAdded: "已添加备注",
+  categorySelected: "已选择类别",
+
+  /* ===== CATEGORY DISPLAY ===== */
+  categoryOthers: "其他",
+  categoryMeal: "餐饮",
+  categoryTransport: "交通",
+  categoryHotel: "酒店",
+  categoryWear: "磨损",
+
   /* ===== ERRORS / STATES ===== */
   noEmployeeMappingsFound: "未找到员工映射记录",
   failedToLoadEmployeeDirectory: "加载员工目录失败",
   failedToSaveEmployeeDirectory: "保存员工目录失败",
 
-  noClaimsFound: "未找到理赔记录",
+  noClaimsFound: "未找到理赔记录。",
   failedToLoadClaims: "加载理赔失败",
   failedToLoadClaimDetail: "加载理赔详情失败",
 

@@ -36,94 +36,10 @@
             for MVP slot assignment mapping
    - ✅ KEEP: stable frontend response contract
 
-   2026-03-10
-   - ✅ UPDATE: run route is now tenant-aware
-   - ✅ ADD: demo tenant path keeps existing runSchedulerDemo behavior
-   - ✅ ADD: real tenant path builds workspace output_json from real master data
-   - ✅ ADD: direct DynamoDB read from AX_SCHEDULER_MASTER for real tenant run
-   - ✅ ADD: real master payload → SchedulerState/slots/insights/output_json mapping
-   - ✅ REMOVE: real tenant dependency on demo clone output path
-
-   2026-03-11
-   - ✅ FIX: real tenant /run no longer auto-assigns during initialization
-   - ✅ ADD: real tenant /run now returns raw weekly open shifts only
-   - ✅ ADD: complete default SchedulerInsights object to satisfy strict types
-   - ✅ KEEP: Auto Assign responsibility in workspace frontend action
-   - ✅ ADD: merge persisted published ASSIGNMENT entities back into generated slots
-   - ✅ FIX: refresh / rerun now preserves published worker assignment placement
-
-   2026-03-11 (Weekly Generation)
-   - ✅ FIX: scheduler run now treats schedule_date as anchor date, not single-day only
-   - ✅ ADD: derive full Mon-Sun week range from schedule_date
-   - ✅ FIX: SHIFT_REQUIREMENT filtering now includes the full selected week
-   - ✅ FIX: persisted ASSIGNMENT loading now includes the full selected week
-   - ✅ KEEP: existing output_json contract and slot merge behavior unchanged
-
-   2026-03-11 (Assignment Key Stability)
-   - ✅ FIX: merge now supports both legacy ASSIGNMENT key and slot-id-aware key
-   - ✅ FIX: prevents same-signature sibling slots from collapsing into one persisted key
-   - ✅ FIX: real tenant run no longer defaults into mock mode unless explicitly enabled
-
-   2026-03-11 (Schedules Table Migration)
-   - ✅ FIX: published assignments are now loaded from AX_SCHEDULES instead of AX_SCHEDULER_MASTER
-   - ✅ KEEP: AX_SCHEDULER_MASTER is now used for master data only
-   - ✅ KEEP: existing output_json response contract unchanged
-
-   2026-03-11 (Assignment Merge Hardening)
-   - ✅ FIX: published assignment merge now matches by slot_id only
-   - ✅ REMOVE: legacy signature fallback during run merge to prevent duplicate restored slots
-   - ✅ FIX: publish + rerun no longer duplicates same worker/day/time cards on weekly board
-
-   2026-03-16
-   - ✅ UPDATE: keep demo tenant on local demo flow
-   - ✅ ADD: infinix tenant reads master data from AX_SCHEDULER_MASTER_STAGING
-   - ✅ KEEP: other real tenants default to AX_SCHEDULER_MASTER
-   - ✅ ADD: LOCATION entity support in normalizeMasterItems
-   - ✅ ADD: DynamoDB typed-attribute support for S / N / BOOL / L parsing
-   - ✅ FIX: real tenant master-data query now uses uppercase TENANT#<ID> pk
-   - ✅ ADD: richer debug logs for worker/location sample inspection
-   - ✅ ADD: FT / Full Time fallback availability generation when no AVAILABILITY rows exist in master data
-   - ✅ ADD: default shift requirement fallback generation when no SHIFT_REQUIREMENT rows exist
-   - ✅ ADD: fallback creates 3 standard daily shifts per outlet across selected week
-   - ✅ FIX: fallback shift requirement headcount updated from 1 to 2 workers per shift
-   - ✅ ADD: duplicate SHIFT_REQUIREMENT rows are now merged by outlet + date + shift + skill
-   - ✅ FIX: real tenant /run now restores FT fallback availability before hydration
-
-   2026-03-18
-   - ✅ BREAKING CHANGE: remove direct DynamoDB read from Next.js route
-   - ✅ BREAKING CHANGE: remove local run-generation logic from this route
-   - ✅ ADD: gateway-first proxy to shared /scheduler/publish API
-   - ✅ ADD: preserve legacy SchedulerPublishApiResponse contract for UI compatibility
-   - ✅ ADD: fail-fast behavior if gateway base URL is missing
-   - ✅ FIX: remove fake hook naming pattern by eliminating local useMockMode helper
-
-   2026-03-19
-   - ✅ FIX: derive week_label from schedule_date when frontend does not send it
-   - ✅ ADD: safer request-body validation without assuming req.json() shape
-   - ✅ ADD: normalize gateway response into stable legacy output_json contract
-   - ✅ ADD: preserve source="gateway_run" for UI compatibility
-   - ✅ ADD: richer debug logs for upstream status and response keys
-   - ✅ ADD: block live scheduler run on demo hosts
-   - ✅ ADD: demo-safe empty run response for localhost demo host simulation and demo domains
-   - ✅ KEEP: no live scheduler generation on demo hosts
-   - ✅ FIX: localhost dev_host simulation now respects effective host resolution
-   - ✅ FIX: allow staging-<tenant>.axtrace.ai simulation without false demo blocking
-   - ✅ FIX: dev_host is now resolved from both request query and referer fallback
-   - ✅ KEEP: only demo.axtrace.ai and staging-demo.axtrace.ai are blocked from live scheduler data
-   - ✅ FIX: bare localhost is blocked by default unless dev_host simulates a non-demo staging host
-
-   2026-03-19
-   - ✅ FIX: remove stray merge artifact in deriveWeekLabel causing compile failure
-   - ✅ FIX: restore self-contained demo helpers so tenant_id=demo still works
-   - ✅ FIX: remove dead direct-DynamoDB leftovers from gateway-first route
-   - ✅ FIX: preserve gateway-first behavior for real tenants while keeping demo branch
-   - ✅ FIX: remove undefined references such as useMockMode and getMasterTableByTenant
-
-   2026-03-19
-   - ✅ REFACTOR: isolate demo-response builder and gateway payload builder for safer merge recovery
-   - ✅ REFACTOR: keep host-blocking logic, demo logic, and gateway proxy logic clearly separated
-   - ✅ FIX: preserve legacy response contract while reducing duplicate response assembly
-   - ✅ KEEP: tenant_id=demo always uses local demo generation and never calls gateway
+   2026-03-24
+   - ✅ ADD: propagate required_skill through publish slot typing
+   - ✅ KEEP: passthrough publish request without removing existing fields
+   - ✅ KEEP: notification candidate generation unchanged
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -137,6 +53,8 @@ type SchedulerRunRequest = {
   workspace?: string;
   start_date?: string;
   end_date?: string;
+  outputJson?: unknown;
+  output_json?: unknown;
 };
 
 type SchedulerPublishApiResponse = {
@@ -163,12 +81,27 @@ type SchedulerPublishApiResponse = {
 
 type GatewayRunResponse = {
   ok?: boolean;
+  published?: boolean;
   tenant?: string;
   tenant_id?: string;
+  tenantId?: string;
   schedule_date?: string;
   week_label?: string;
+  weekLabel?: string;
   payload?: unknown;
   output_json?: unknown;
+  summary?: {
+    totalSlots?: number;
+    totalAssignments?: number;
+    assignedSlots?: number;
+    unassignedSlots?: number;
+  };
+  notificationCandidates?: Array<{
+    workerId?: string;
+    workerLabel?: string;
+    phone?: string;
+    slotIds?: string[];
+  }>;
   reason?: string;
   message?: string;
   error?: string;
@@ -195,6 +128,7 @@ type DemoSlot = {
   outlet_id: string;
   outlet_name: string;
   shift: string;
+  required_skill?: string;
   status: string;
   assigned_worker_id: string;
   assigned_worker_label: string;
@@ -332,6 +266,8 @@ function normalizeRequestBody(value: unknown): SchedulerRunRequest {
     workspace: asString(obj.workspace),
     start_date: asString(obj.start_date),
     end_date: asString(obj.end_date),
+    outputJson: obj.outputJson,
+    output_json: obj.output_json,
   };
 }
 
@@ -447,6 +383,7 @@ function runSchedulerDemo(
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
       shift: "09:00-18:00",
+      required_skill: undefined,
       status: "assigned",
       assigned_worker_id: "w001",
       assigned_worker_label: "John Demo",
@@ -457,6 +394,7 @@ function runSchedulerDemo(
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
       shift: "16:00-22:00",
+      required_skill: undefined,
       status: "assigned",
       assigned_worker_id: "w002",
       assigned_worker_label: "Mary Demo",
@@ -467,6 +405,7 @@ function runSchedulerDemo(
       outlet_id: "r003",
       outlet_name: "Demo Somerset",
       shift: "10:00-18:00",
+      required_skill: undefined,
       status: "assigned",
       assigned_worker_id: "w003",
       assigned_worker_label: "Ali Demo",
@@ -477,6 +416,7 @@ function runSchedulerDemo(
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
       shift: "09:00-18:00",
+      required_skill: undefined,
       status: "assigned",
       assigned_worker_id: "w004",
       assigned_worker_label: "Siti Demo",
@@ -487,6 +427,7 @@ function runSchedulerDemo(
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
       shift: "16:00-22:00",
+      required_skill: undefined,
       status: "open",
       assigned_worker_id: "",
       assigned_worker_label: "",
@@ -497,6 +438,7 @@ function runSchedulerDemo(
       outlet_id: "r003",
       outlet_name: "Demo Somerset",
       shift: "09:00-18:00",
+      required_skill: undefined,
       status: "assigned",
       assigned_worker_id: "w001",
       assigned_worker_label: "John Demo",
@@ -507,6 +449,7 @@ function runSchedulerDemo(
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
       shift: "10:00-18:00",
+      required_skill: undefined,
       status: "assigned",
       assigned_worker_id: "w002",
       assigned_worker_label: "Mary Demo",
@@ -517,6 +460,7 @@ function runSchedulerDemo(
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
       shift: "16:00-22:00",
+      required_skill: undefined,
       status: "assigned",
       assigned_worker_id: "w003",
       assigned_worker_label: "Ali Demo",
@@ -552,6 +496,7 @@ function buildNotificationCandidates(args: {
     status?: string;
     assigned_worker_id?: string;
     assigned_worker_label?: string;
+    required_skill?: string;
   }>;
 }): Array<{
   workerId: string;
@@ -669,6 +614,33 @@ function mapGatewayPublishResponse(
   tenantId: string,
   weekLabel: string
 ): SchedulerPublishApiResponse {
+  if (data?.published && data.summary) {
+    return {
+      ok: true,
+      published: true,
+      tenantId:
+        asString(data.tenantId) || asString(data.tenant_id) || tenantId,
+      weekLabel:
+        asString(data.weekLabel) || asString(data.week_label) || weekLabel,
+      summary: {
+        totalAssignments:
+          Number(data.summary.totalAssignments ?? data.summary.totalSlots ?? 0),
+        assignedSlots: Number(data.summary.assignedSlots ?? 0),
+        unassignedSlots: Number(data.summary.unassignedSlots ?? 0),
+      },
+      notificationCandidates: Array.isArray(data.notificationCandidates)
+        ? data.notificationCandidates
+            .filter((item) => item && item.workerId)
+            .map((item) => ({
+              workerId: asString(item.workerId),
+              workerLabel: asString(item.workerLabel),
+              phone: asString(item.phone) || undefined,
+              slotIds: Array.isArray(item.slotIds) ? item.slotIds : [],
+            }))
+        : [],
+    };
+  }
+
   const payload = (data?.payload || data?.output_json || {}) as {
     state?: {
       workers?: Array<{
@@ -682,6 +654,7 @@ function mapGatewayPublishResponse(
         status?: string;
         assigned_worker_id?: string;
         assigned_worker_label?: string;
+        required_skill?: string;
       }>;
     };
   };
@@ -695,7 +668,7 @@ function mapGatewayPublishResponse(
     : [];
 
   const assignedSlots = slots.filter(
-    (s) => s.assigned_worker_id && s.status !== "open"
+    (s) => s.assigned_worker_id && asString(s.status).toLowerCase() !== "open"
   );
 
   const notificationCandidates = buildNotificationCandidates({
