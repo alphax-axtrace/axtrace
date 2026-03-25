@@ -198,6 +198,10 @@
    - ✅ UPDATE: workspace now consumes output_json from unified scheduler run route
    - ✅ KEEP: existing toast feedback, audit trail, and workflow progression unchanged
    - ✅ ADD: Auto Assign button loading / disabled state
+
+   2026-03-25
+   - ✅ UPDATE: assigned worker display label now prefers workerDisplayLabel / worker_display_label / planning_label
+   - ✅ KEEP: board move/swap and manual assignment logic unchanged
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -292,7 +296,6 @@ type NotificationCandidate = {
   start?: string;
   end?: string;
   timeLabel?: string;
-  messageText?: string;
 };
 
 type PublishResponse = {
@@ -1234,6 +1237,18 @@ function SchedulerWorkspaceViewContent(props: {
   ): string => {
     const worker = workers.find((w) => w.id === workerId);
     if (!worker) return workerId;
+
+    const record = worker as unknown as Record<string, unknown>;
+
+    const preferredDisplayLabel =
+      getString(record["workerDisplayLabel"]) ??
+      getString(record["worker_display_label"]) ??
+      getString(record["planning_label"]);
+
+    if (preferredDisplayLabel && preferredDisplayLabel.trim()) {
+      return preferredDisplayLabel.trim();
+    }
+
     return worker.name?.trim() ? `${worker.id} — ${worker.name}` : worker.id;
   }, []);
 
@@ -2252,12 +2267,6 @@ function SchedulerWorkspaceViewContent(props: {
                     id={openShiftsPanelTargetId}
                     className="flex-1 min-h-0 overflow-hidden"
                   />
-
-                  {/* {!showInsightsPanel ? (
-                    <div className="mt-3 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/20 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
-                      Weekly Insights is temporarily hidden in this step.
-                    </div>
-                  ) : null} */}
                 </div>
               </div>
             </div>

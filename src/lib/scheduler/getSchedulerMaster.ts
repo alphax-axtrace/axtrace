@@ -51,6 +51,11 @@
    - FIX: ensure demo hosts always return demo master payload
    - FIX: localhost is treated as demo host
    - KEEP: live hosts remain gateway-first
+
+   2026-03-25 (worker display label)
+   - ADD: normalize worker_display_label / workerDisplayLabel from gateway
+   - ADD: preserve worker_display_label in legacy worker payload
+   - KEEP: existing scheduler logic and response shape
    ====================================================================== */
 
 type MasterRestaurant = {
@@ -117,19 +122,32 @@ type GatewayLocation = {
 
 type GatewayWorker = {
   workerId?: string;
+  worker_id?: string;
   name?: string;
   label?: string;
+  workerName?: string;
+  worker_name?: string;
   employmentType?: string;
+  worker_type?: string;
   status?: string;
   active?: boolean | string;
   eligible?: boolean | string;
   preferredLocation?: string;
+  preferred_location?: string;
+  preferredLocations?: string[];
+  preferred_locations?: string[];
   phone?: string;
   workerCode?: string;
+  worker_code?: string;
   employer?: string;
   permitType?: string;
+  permit_type?: string;
   paymentType?: string;
+  payment_type?: string;
   remark?: string;
+  workerDisplayLabel?: string;
+  worker_display_label?: string;
+  planning_label?: string;
 };
 
 type GatewayWorkerLocation = {
@@ -526,25 +544,59 @@ function buildWorkers(
 ): MasterWorker[] {
   return workers
     .map((item) => {
-      const workerId = asString(item.workerId);
+      const workerId = asString(item.workerId) || asString(item.worker_id);
 
       if (!workerId) {
         return null;
       }
 
-      const preferredLocations =
-        preferredLocationMap.get(workerId) ??
-        (asString(item.preferredLocation)
-          ? [asString(item.preferredLocation)]
-          : []);
+      const explicitPreferredLocations = Array.isArray(item.preferredLocations)
+        ? item.preferredLocations.map(asString).filter(Boolean)
+        : Array.isArray(item.preferred_locations)
+        ? item.preferred_locations.map(asString).filter(Boolean)
+        : [];
 
-      const resolvedName = asString(item.name) || asString(item.label);
-      const resolvedWorkerType = asString(item.employmentType) || "part_time";
+      const singlePreferredLocation =
+        asString(item.preferredLocation) || asString(item.preferred_location);
+
+      const mappedPreferredLocations = preferredLocationMap.get(workerId) ?? [];
+
+      const preferredLocations = Array.from(
+        new Set(
+          [
+            ...mappedPreferredLocations,
+            ...explicitPreferredLocations,
+            ...(singlePreferredLocation ? [singlePreferredLocation] : []),
+          ].filter(Boolean)
+        )
+      );
+
+      const resolvedName =
+        asString(item.name) ||
+        asString(item.workerName) ||
+        asString(item.worker_name) ||
+        asString(item.label);
+
+      const resolvedWorkerType =
+        asString(item.employmentType) ||
+        asString(item.worker_type) ||
+        "part_time";
+
       const resolvedEmployer = asString(item.employer);
-      const resolvedPermitType = asString(item.permitType);
-      const resolvedPaymentType = asString(item.paymentType);
+      const resolvedPermitType =
+        asString(item.permitType) || asString(item.permit_type);
+      const resolvedPaymentType =
+        asString(item.paymentType) || asString(item.payment_type);
       const resolvedRemark = asString(item.remark);
-      const resolvedWorkerCode = asString(item.workerCode);
+      const resolvedWorkerCode =
+        asString(item.workerCode) || asString(item.worker_code);
+
+      const resolvedWorkerDisplayLabel =
+        asString(item.workerDisplayLabel) ||
+        asString(item.worker_display_label) ||
+        asString(item.planning_label) ||
+        resolvedName ||
+        workerId;
 
       const out: MasterWorker = {
         worker_id: workerId,
@@ -557,6 +609,7 @@ function buildWorkers(
           typeof item.active !== "undefined"
             ? asBoolean(item.active)
             : asBoolean(item.eligible) || asBoolean(item.status),
+        worker_display_label: resolvedWorkerDisplayLabel,
       };
 
       if (resolvedWorkerCode) {

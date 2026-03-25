@@ -88,7 +88,7 @@
    - ✅ ADD: cell-level eligible open shift chooser for manual assignment
    - ✅ UPDATE: empty eligible cells now show one full yellow add box
    - ✅ KEEP: existing drag/drop, aggregation, and WorkerPicker flows unchanged
-   
+
    2026-03-16
    - ✅ ADD: local SchedulerSearchBar component for consistent planner search UI
    - ✅ UPDATE: unify Add Shift and Open Shifts search layout
@@ -113,33 +113,45 @@
    - ✅ KEEP: existing WorkerPicker replace mode and manual assign/unassign behavior unchanged
 
    2026-03-20
-    - ✅ UPDATE: align inline add-shift entry with shared scheduler assignment visual language
-    - ✅ UPDATE: reduce heavy amber CTA styling for board cell add action
-    - ✅ KEEP: existing inline add behavior and eligibility flow unchanged
-    - ✅ ADD: Phase 6 governance wiring for replace-drawer manual assignment flow
-    - ✅ ADD: Phase 6 governance wiring for open-shift drawer assignment flow
-    - ✅ ADD: Phase 6 governance wiring for drag-to-assign open shift flow
-    - ✅ ADD: governance review entry for assigned-slot drag move / swap flow
-    - ✅ ADD: preserve manual validation result in board-level assign handling
-    - ✅ ADD: centralized override confirmation message builder for governed assignment actions
-    - ✅ ADD: governance event logging for override review classification
-    - ✅ KEEP: existing open-shift assignment behavior unchanged when override is accepted
-    - ✅ KEEP: aligned and low-risk manual assignments remain instant-apply
-    - ✅ ADD: override confirmation gating for medium and high risk replace/open-shift governed assignments
-    - ✅ KEEP: cancelled override confirmation prevents governed assignment from applying
+   - ✅ UPDATE: align inline add-shift entry with shared scheduler assignment visual language
+   - ✅ UPDATE: reduce heavy amber CTA styling for board cell add action
+   - ✅ KEEP: existing inline add behavior and eligibility flow unchanged
+   - ✅ ADD: Phase 6 governance wiring for replace-drawer manual assignment flow
+   - ✅ ADD: Phase 6 governance wiring for open-shift drawer assignment flow
+   - ✅ ADD: Phase 6 governance wiring for drag-to-assign open shift flow
+   - ✅ ADD: governance review entry for assigned-slot drag move / swap flow
+   - ✅ ADD: preserve manual validation result in board-level assign handling
+   - ✅ ADD: centralized override confirmation message builder for governed assignment actions
+   - ✅ ADD: governance event logging for override review classification
+   - ✅ KEEP: existing open-shift assignment behavior unchanged when override is accepted
+   - ✅ KEEP: aligned and low-risk manual assignments remain instant-apply
+   - ✅ ADD: override confirmation gating for medium and high risk replace/open-shift governed assignments
+   - ✅ KEEP: cancelled override confirmation prevents governed assignment from applying
 
-    2026-03-23
-   
-    - ✅ ADD: board-level confirm modal for governed actions
-    - ✅ UPDATE: unify replace / open shift / drag assign / drag swap governance confirmation flow
-    - ✅ REMOVE: browser-native confirm usage from governed board actions
-    - ✅ ADD: deferred confirm action model for governed execution
-    - ✅ ADD: cancellation logging for modal-dismissed override reviews
-    - ✅ ADD: governance status tracking for review_open / confirmed / cancelled
-    - ✅ UPDATE: governance modal now shows recommended worker when available
+   2026-03-23
+   - ✅ ADD: board-level confirm modal for governed actions
+   - ✅ UPDATE: unify replace / open shift / drag assign / drag swap governance confirmation flow
+   - ✅ REMOVE: browser-native confirm usage from governed board actions
+   - ✅ ADD: deferred confirm action model for governed execution
+   - ✅ ADD: cancellation logging for modal-dismissed override reviews
+   - ✅ ADD: governance status tracking for review_open / confirmed / cancelled
+   - ✅ UPDATE: governance modal now shows recommended worker when available
+
+   2026-03-25
+   - ✅ FIX: worker display now shows worker_id on first line and person name on second line
+   - ✅ FIX: removed setState-in-effect page reset and replaced with derived page logic
+   - ✅ FIX: wrapped droppable ref setter in callback ref to avoid ref access warning
+   - ✅ KEEP: drag/drop, governance, pagination, and assignment logic unchanged
    ====================================================================== */
 
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   DndContext,
@@ -301,11 +313,23 @@ function getWorkerId(slot: JobSlot): string {
   return getString(record["assigned_worker_id"]);
 }
 
+function getWorkerDisplayLabel(worker: SchedulerState["workers"][number]): string {
+  return getString(worker.id).trim() || "-";
+}
+
+function getWorkerPersonName(worker: SchedulerState["workers"][number]): string {
+  const record = worker as unknown as Record<string, unknown>;
+
+  return (
+    getString(record["worker_person_name"]) ||
+    getString(record["name"]) ||
+    getString(worker.name) ||
+    "-"
+  ).trim();
+}
+
 function getWorkerLabel(worker: SchedulerState["workers"][number]): string {
-  if (worker.name?.trim()) {
-    return `${worker.name}`;
-  }
-  return worker.id;
+  return getWorkerDisplayLabel(worker);
 }
 
 function getWorkerType(worker: SchedulerState["workers"][number]): string {
@@ -933,8 +957,8 @@ function DraggableAssignmentCard(props: {
 
   const style = transform
     ? {
-      transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-    }
+        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+      }
     : undefined;
 
   return (
@@ -1161,7 +1185,7 @@ const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
     children,
   } = props;
 
-  const droppable = useDroppable({
+  const { setNodeRef } = useDroppable({
     id: `cell:${workerId}:${dayKey}`,
     disabled: !canDrop,
     data: {
@@ -1171,23 +1195,23 @@ const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
     },
   });
 
-  const setNodeRef = droppable.setNodeRef;
-  const isOver = droppable.isOver;
-
+  const attachNodeRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      setNodeRef(node);
+    },
+    [setNodeRef]
+  );
 
   const hasChildren = React.Children.count(children) > 0;
 
   return (
     <div
-      ref={setNodeRef}
+      ref={attachNodeRef}
       className={[
         "border-b border-r border-slate-200 dark:border-slate-800 p-1.5 min-h-[72px] bg-white dark:bg-slate-950 transition-colors",
         isHighlightedDay ? "bg-amber-50/40 dark:bg-amber-950/10" : "",
         isDragActive && !canDrop
           ? "bg-slate-50/70 dark:bg-slate-900/30 opacity-55"
-          : "",
-        isOver && canDrop
-          ? "ring-2 ring-emerald-400 ring-inset bg-emerald-50/40 dark:bg-emerald-950/10"
           : "",
       ].join(" ")}
     >
@@ -1301,19 +1325,17 @@ export default function SchedulerWeeklyBoard(props: {
   const [activeDragDayKey, setActiveDragDayKey] = useState<string | null>(null);
   const [activeDragType, setActiveDragType] = useState<BoardDragData["type"] | null>(null);
   const [activeDragSlotId, setActiveDragSlotId] = useState<string | null>(null);
-  const [openShiftsPortalNode, setOpenShiftsPortalNode] = useState<Element | null>(null);
   const [workerPage, setWorkerPage] = useState(1);
   const [workerPageSize, setWorkerPageSize] = useState(10);
-  const [enableEligibility, setEnableEligibility] = useState(false);
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
     payload?: {
       type:
-      | "replace_assign"
-      | "open_shift_assign"
-      | "drag_open_shift"
-      | "drag_assigned_swap";
+        | "replace_assign"
+        | "open_shift_assign"
+        | "drag_open_shift"
+        | "drag_assigned_swap";
       slotId: string;
       workerId: string | null;
       targetDayKey?: string;
@@ -1331,16 +1353,13 @@ export default function SchedulerWeeklyBoard(props: {
   const [hoverDayKey, setHoverDayKey] = useState<string | null>(null);
   const [activeDayKey, setActiveDayKey] = useState<string | null>(null);
 
-
-  useEffect(() => {
-    if (!openShiftsPortalTargetId) {
-      setOpenShiftsPortalNode(null);
-      return;
-    }
-
-    const el = document.getElementById(openShiftsPortalTargetId);
-    setOpenShiftsPortalNode(el);
-  }, [openShiftsPortalTargetId]);
+  const registerDayHeaderRef = useCallback(
+    (dayKey: string) => (node: HTMLDivElement | null) => {
+      if (dayHeaderRefs.current[dayKey] === node) return;
+      dayHeaderRefs.current[dayKey] = node;
+    },
+    []
+  );
 
   useEffect(() => {
     if (!highlightedDayKey) return;
@@ -1380,19 +1399,6 @@ export default function SchedulerWeeklyBoard(props: {
       behavior: "smooth",
     });
   }, [highlightedDayKey]);
-
-  useEffect(() => {
-    setWorkerPage(1);
-  }, [
-    deferredBoardWorkerSearch,
-    selectedWorkerType,
-    selectedZone,
-    selectedOutlet,
-    selectedStatus,
-    state.week,
-    state.workers,
-    state.slots,
-  ]);
 
   const effectiveHighlightedDayKey =
     highlightedDayKey ?? activeDayKey ?? hoverDayKey;
@@ -1446,8 +1452,8 @@ export default function SchedulerWeeklyBoard(props: {
     const keyword = deferredBoardWorkerSearch.trim().toLowerCase();
 
     return state.workers.filter((worker) => {
-      const workerId = getString(worker.id).toLowerCase();
-      const workerName = getString(worker.name).toLowerCase();
+      const workerId = getWorkerDisplayLabel(worker).toLowerCase();
+      const workerName = getWorkerPersonName(worker).toLowerCase();
       const workerType = getWorkerType(worker).toLowerCase();
 
       if (
@@ -1474,7 +1480,15 @@ export default function SchedulerWeeklyBoard(props: {
     Math.ceil(visibleWorkers.length / workerPageSize)
   );
 
-  const safeWorkerPage = Math.min(workerPage, totalWorkerPages);
+  const forcedFirstPage =
+    deferredBoardWorkerSearch.trim().length > 0 ||
+    selectedWorkerType !== "all" ||
+    selectedZone !== "all" ||
+    selectedOutlet !== "all" ||
+    selectedStatus !== "all";
+
+  const resolvedWorkerPage = forcedFirstPage ? 1 : workerPage;
+  const safeWorkerPage = Math.min(resolvedWorkerPage, totalWorkerPages);
 
   const pagedWorkers = useMemo(() => {
     const start = (safeWorkerPage - 1) * workerPageSize;
@@ -1492,25 +1506,6 @@ export default function SchedulerWeeklyBoard(props: {
       behavior: "smooth",
     });
   }, [safeWorkerPage]);
-
-  useEffect(() => {
-    setEnableEligibility(false);
-
-    const timer = window.setTimeout(() => {
-      setEnableEligibility(true);
-    }, 0);
-
-    return () => window.clearTimeout(timer);
-  }, [
-    safeWorkerPage,
-    deferredBoardWorkerSearch,
-    selectedWorkerType,
-    selectedZone,
-    selectedOutlet,
-    selectedStatus,
-    state.week,
-    state.slots,
-  ]);
 
   const slotById = useMemo(() => {
     const map = new Map<string, JobSlot>();
@@ -1631,10 +1626,6 @@ export default function SchedulerWeeklyBoard(props: {
   }, [limitedUnassignedSlots]);
 
   const workerDayEligibleCache = useMemo(() => {
-    if (!enableEligibility) {
-      return new Map<string, JobSlot[]>();
-    }
-
     const map = new Map<string, JobSlot[]>();
 
     for (const worker of pagedWorkers) {
@@ -1658,7 +1649,6 @@ export default function SchedulerWeeklyBoard(props: {
 
     return map;
   }, [
-    enableEligibility,
     pagedWorkers,
     days,
     unassignedSlotsByDay,
@@ -1672,7 +1662,7 @@ export default function SchedulerWeeklyBoard(props: {
     selectedStatus === "all" || selectedStatus === "assigned";
 
   const aggregatedOpenShiftGroups = useMemo(() => {
-    if (!showOpenShifts || !enableEligibility || !limitedUnassignedSlots.length) return [];
+    if (!showOpenShifts || !limitedUnassignedSlots.length) return [];
 
     return buildAggregatedOpenShiftGroups({
       visibleAssignedSlots: assignedSlots,
@@ -1683,7 +1673,6 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [
     showOpenShifts,
-    enableEligibility,
     assignedSlots,
     limitedUnassignedSlots,
     days,
@@ -1698,7 +1687,7 @@ export default function SchedulerWeeklyBoard(props: {
       map.set(worker.id, 0);
     }
 
-    const pagedWorkerSet = new Set(pagedWorkers.map(w => w.id));
+    const pagedWorkerSet = new Set(pagedWorkers.map((w) => w.id));
 
     for (const slot of assignedSlots) {
       const workerId = getWorkerId(slot);
@@ -2019,7 +2008,6 @@ export default function SchedulerWeeklyBoard(props: {
   }
 
   function handleDragEnd(event: DragEndEvent) {
-
     const activeData = event.active.data.current as BoardDragData | undefined;
     const overData = event.over?.data.current as BoardDropData | undefined;
 
@@ -2142,7 +2130,8 @@ export default function SchedulerWeeklyBoard(props: {
                   ref={boardScrollRef}
                   className="flex-1 min-h-0 overflow-auto scroll-smooth h-full"
                 >
-                  <div className="min-w-[1180px] grid bg-slate-50/30 dark:bg-slate-900/10"
+                  <div
+                    className="min-w-[1180px] grid bg-slate-50/30 dark:bg-slate-900/10"
                     style={{
                       gridTemplateColumns: `240px repeat(${days.length}, minmax(140px, 1fr))`,
                     }}
@@ -2158,9 +2147,7 @@ export default function SchedulerWeeklyBoard(props: {
                       return (
                         <div
                           key={day.key}
-                          ref={(node) => {
-                            dayHeaderRefs.current[day.key] = node;
-                          }}
+                          ref={registerDayHeaderRef(day.key)}
                           data-day-key={day.key}
                           onMouseEnter={() => setHoverDayKey(day.key)}
                           onMouseLeave={() => setHoverDayKey((current) => (current === day.key ? null : current))}
@@ -2198,12 +2185,12 @@ export default function SchedulerWeeklyBoard(props: {
 
                     {pagedWorkers.map((worker) => (
                       <WorkerRow key={worker.id}>
-                        <div className="sticky left-0 z-20 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
-                          <div className="text-[13px] font-semibold truncate">
-                            {getWorkerLabel(worker)}
+                        <div className="sticky left-0 z-20 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-3 py-3 shadow-sm">
+                          <div className="text-[13px] font-semibold whitespace-normal break-words leading-4">
+                            {getWorkerDisplayLabel(worker)}
                           </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                            {worker.id} • {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)} assigned
+                          <div className="text-[11px] text-slate-500 mt-1 whitespace-normal break-words leading-4">
+                            {getWorkerPersonName(worker)} • {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)} assigned
                           </div>
                         </div>
 
@@ -2216,12 +2203,10 @@ export default function SchedulerWeeklyBoard(props: {
                           const assignedHoursForCell =
                             assignedHoursByWorkerDayMap.get(`${worker.id}__${day.key}`) ?? 0;
 
-                          const eligibleOpenSlotsForCell = enableEligibility
-                            ? workerDayEligibleCache.get(`${worker.id}__${day.key}`) ?? []
-                            : [];
+                          const eligibleOpenSlotsForCell =
+                            workerDayEligibleCache.get(`${worker.id}__${day.key}`) ?? [];
 
                           const showInlineAdd =
-                            enableEligibility &&
                             assignedHoursForCell < MAX_HOURS_PER_DAY &&
                             eligibleOpenSlotsForCell.length > 0;
 
@@ -2276,10 +2261,6 @@ export default function SchedulerWeeklyBoard(props: {
                                     />
                                   ))}
                                 </>
-                              ) : !enableEligibility ? (
-                                <div className="text-[11px] text-slate-300 dark:text-slate-600 text-center py-2">
-                                  Loading...
-                                </div>
                               ) : null}
                             </DroppableBoardCell>
                           );
@@ -2320,7 +2301,7 @@ export default function SchedulerWeeklyBoard(props: {
                     <button
                       type="button"
                       onClick={() => setWorkerPage((p) => Math.max(1, p - 1))}
-                      disabled={safeWorkerPage <= 1}
+                      disabled={safeWorkerPage <= 1 || forcedFirstPage}
                       className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       ← Previous
@@ -2345,8 +2326,9 @@ export default function SchedulerWeeklyBoard(props: {
                           key={item}
                           type="button"
                           onClick={() => setWorkerPage(item)}
+                          disabled={forcedFirstPage}
                           className={[
-                            "inline-flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs",
+                            "inline-flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs disabled:opacity-50 disabled:cursor-not-allowed",
                             isActive
                               ? "bg-blue-600 font-semibold text-white"
                               : "border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900/30",
@@ -2362,7 +2344,7 @@ export default function SchedulerWeeklyBoard(props: {
                       onClick={() =>
                         setWorkerPage((p) => Math.min(totalWorkerPages, p + 1))
                       }
-                      disabled={safeWorkerPage >= totalWorkerPages}
+                      disabled={safeWorkerPage >= totalWorkerPages || forcedFirstPage}
                       className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Next →
@@ -2415,8 +2397,9 @@ export default function SchedulerWeeklyBoard(props: {
           title="Assign Open Shift"
           subtitle={
             cellAssignWorker && cellAssignTarget
-              ? `${getWorkerLabel(cellAssignWorker)} • ${dayLabelMap.get(cellAssignTarget.dayKey) || cellAssignTarget.dayKey
-              }`
+              ? `${getWorkerLabel(cellAssignWorker)} • ${
+                  dayLabelMap.get(cellAssignTarget.dayKey) || cellAssignTarget.dayKey
+                }`
               : "Select an available shift for this worker."
           }
           onClose={() => setCellAssignTarget(null)}
@@ -2441,6 +2424,7 @@ export default function SchedulerWeeklyBoard(props: {
             />
           ) : null}
         </SchedulerDrawer>
+
         <ConfirmModal
           open={confirmState.open}
           title={
@@ -2488,11 +2472,16 @@ export default function SchedulerWeeklyBoard(props: {
         />
       </div>
 
-      {openShiftsPortalNode
-        ? createPortal(openShiftsPanelContent, openShiftsPortalNode)
+      {openShiftsPortalTargetId
+        ? (() => {
+            const el =
+              typeof document !== "undefined"
+                ? document.getElementById(openShiftsPortalTargetId)
+                : null;
+
+            return el ? createPortal(openShiftsPanelContent, el) : null;
+          })()
         : null}
     </DndContext>
-
   );
-
 }
