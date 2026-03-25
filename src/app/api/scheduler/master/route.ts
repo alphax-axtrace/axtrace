@@ -185,13 +185,33 @@ function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
 }
 
-function getGatewayBase(): string {
-  const base =
-    process.env.AXTRACE_API_BASE ||
-    process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
-    "";
+function resolveGatewayBaseFromHost(req: Request): string {
+  const requestHost = getRequestHost(req);
+  const devHost = getDevHostFromRequest(req);
 
-  return trimTrailingSlash(base);
+  const effectiveHost =
+    isLocalHost(requestHost) && devHost ? devHost : requestHost;
+
+  const host = normalizeHost(effectiveHost);
+
+  switch (host) {
+    case "staging-app.axtrace.ai":
+      return "https://staging-api.axtrace.ai";
+
+    case "app.axtrace.ai":
+      return "https://api.axtrace.ai";
+
+    case "staging-demo.axtrace.ai":
+      return "https://staging-api.axtrace.ai";
+
+    case "demo.axtrace.ai":
+      return "https://api.axtrace.ai";
+
+    default:
+      throw new Error(
+        `[scheduler/master] Unsupported host → API mapping: ${host}`
+      );
+  }
 }
 
 function asString(value: unknown): string {
@@ -776,13 +796,45 @@ async function fetchGatewayMaster(
   };
 }
 
+function resolveTenantFromHost(req: Request): string | null {
+  const requestHost = getRequestHost(req);
+  const devHost = getDevHostFromRequest(req);
+
+  const effectiveHost =
+    isLocalHost(requestHost) && devHost ? devHost : requestHost;
+
+  const host = normalizeHost(effectiveHost);
+
+  // staging-xxx.axtrace.ai → xxx
+  const stagingMatch = host.match(/^staging-([a-z0-9-]+)\.axtrace\.ai$/);
+  if (
+    stagingMatch &&
+    stagingMatch[1] !== "app" &&
+    stagingMatch[1] !== "demo"
+  ) {
+    return stagingMatch[1];
+  }
+
+  // xxx.axtrace.ai → xxx
+  const prodMatch = host.match(/^([a-z0-9-]+)\.axtrace\.ai$/);
+  if (prodMatch && prodMatch[1] !== "app" && prodMatch[1] !== "demo") {
+    return prodMatch[1];
+  }
+
+  return null;
+}
+
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
 
-    const tenantId = asString(
+    const tenantFromHost = resolveTenantFromHost(req);
+
+    const tenantFromQuery = asString(
       url.searchParams.get("tenant_id") || url.searchParams.get("tenant")
-    ).toLowerCase();
+    );
+
+    const tenantId = (tenantFromQuery || tenantFromHost || "").toLowerCase();
     const scheduleDate = asString(url.searchParams.get("schedule_date"));
     let weekLabel = asString(url.searchParams.get("week_label"));
 
@@ -825,7 +877,7 @@ export async function GET(req: Request) {
       );
     }
 
-    const gatewayBase = getGatewayBase();
+    const gatewayBase = resolveGatewayBaseFromHost(req);
 
     if (!gatewayBase) {
       return NextResponse.json(

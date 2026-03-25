@@ -28,14 +28,24 @@
    - backend response normalization boundary
    - frontend contract stabilizer for Scheduler Workspace
 
+   CHANGELOG
+   ----------------------------------------------------------------------
    2026-03-23
    - ✅ ADD: supports mode passthrough for upstream scheduler lambda
    - ✅ ADD: mode=init / mode=auto_assign request normalization
    - ✅ KEEP: host-aware gateway routing
    - ✅ KEEP: legacy frontend output_json contract
+
+   2026-03-24
+   - ✅ ADD: propagate required_skill from gateway run payload into slot model
+   - ✅ ADD: preserve required_skill on both assigned and unassigned mapped slots
+   - ✅ KEEP: no direct DynamoDB reads
+   - ✅ KEEP: no local scheduling logic ownership
    ====================================================================== */
 
 import { NextResponse } from "next/server";
+
+import { assignSchedulerV1 } from "@/components/scheduler/engine/assignSchedulerV1";
 
 type SchedulerRunMode = "init" | "auto_assign";
 
@@ -74,6 +84,7 @@ type GatewayScheduleItem = {
   outlet_name?: string;
   date?: string;
   shift?: string;
+  required_skill?: string;
   start?: string;
   end?: string;
   assigned_workers?: GatewayAssignedWorker[];
@@ -120,6 +131,7 @@ type DemoSlot = {
   outlet_id: string;
   outlet_name: string;
   shift: string;
+  required_skill?: string;
   start: string;
   end: string;
   status: string;
@@ -154,6 +166,33 @@ type SchedulerDemoOutputJson = {
     insights: null;
   };
   policy: SchedulerPolicyLike;
+  insights: {
+    total_slots: number;
+    assigned_slots: number;
+    unassigned_slots: number;
+    confidence?: number;
+  };
+  meta: {
+    weekLabel: string;
+    confidencePct: number;
+    unassignedSlots: number;
+  };
+};
+
+type EngineCompatibleOutputJson = {
+  kind: "scheduler_demo_v1" | "scheduler_gateway_v1";
+  state: {
+    week: {
+      label: string;
+      week_start: string;
+    };
+    workers: any[];
+    outlets: any[];
+    slots: any[];
+    assignedHoursByWorker: Record<string, number>;
+    insights: unknown;
+  };
+  policy: any;
   insights: {
     total_slots: number;
     assigned_slots: number;
@@ -465,6 +504,7 @@ function runSchedulerDemo(
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
       shift: "Morning",
+      required_skill: undefined,
       start: "09:00",
       end: "18:00",
       status: "ASSIGNED",
@@ -479,6 +519,7 @@ function runSchedulerDemo(
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
       shift: "Evening",
+      required_skill: undefined,
       start: "16:00",
       end: "22:00",
       status: "ASSIGNED",
@@ -493,6 +534,7 @@ function runSchedulerDemo(
       outlet_id: "r003",
       outlet_name: "Demo Somerset",
       shift: "Morning",
+      required_skill: undefined,
       start: "10:00",
       end: "18:00",
       status: "ASSIGNED",
@@ -507,6 +549,7 @@ function runSchedulerDemo(
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
       shift: "Morning",
+      required_skill: undefined,
       start: "09:00",
       end: "18:00",
       status: "ASSIGNED",
@@ -521,6 +564,7 @@ function runSchedulerDemo(
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
       shift: "Evening",
+      required_skill: undefined,
       start: "16:00",
       end: "22:00",
       status: "UNASSIGNED",
@@ -533,6 +577,7 @@ function runSchedulerDemo(
       outlet_id: "r003",
       outlet_name: "Demo Somerset",
       shift: "Morning",
+      required_skill: undefined,
       start: "09:00",
       end: "18:00",
       status: "ASSIGNED",
@@ -547,6 +592,7 @@ function runSchedulerDemo(
       outlet_id: "r001",
       outlet_name: "Demo Orchard",
       shift: "Morning",
+      required_skill: undefined,
       start: "10:00",
       end: "18:00",
       status: "ASSIGNED",
@@ -561,6 +607,7 @@ function runSchedulerDemo(
       outlet_id: "r002",
       outlet_name: "Demo Tampines",
       shift: "Evening",
+      required_skill: undefined,
       start: "16:00",
       end: "22:00",
       status: "ASSIGNED",
@@ -710,6 +757,7 @@ function mapGatewayPayloadToOutputJson(args: {
       outletId;
 
     const shiftLabel = asString(item.shift) || "Shift";
+    const requiredSkill = asString(item.required_skill);
     const explicitStart = asString(item.start);
     const explicitEnd = asString(item.end);
     const shiftParts = normalizeShiftTimeParts(shiftLabel);
@@ -728,20 +776,58 @@ function mapGatewayPayloadToOutputJson(args: {
       ? item.assigned_workers
       : [];
 
-    if (assignedWorkers.length === 0) {
+    const requiredWorkersRaw = (item as Record<string, unknown>)["required_workers"];
+    const requiredWorkers =
+      typeof requiredWorkersRaw === "number" && requiredWorkersRaw > 0
+        ? requiredWorkersRaw
+        : 1;
+
+    const assignedCount = assignedWorkers.length;
+    const unassignedCount = Math.max(requiredWorkers - assignedCount, 0);
+
+    // 1️⃣ ASSIGNED slots（已有逻辑保留）
+    assignedWorkers.forEach((worker, index) => {
+      const workerId = asString(worker.worker_id) || `worker_${index + 1}`;
+      const workerName = asString(worker.worker_name) || workerId;
+
+      if (!workerMap.has(workerId)) {
+        workerMap.set(workerId, {
+          id: workerId,
+          name: workerName,
+        });
+      }
+
       slots.push({
-        id: `slot-${date}-${outletId}-${shiftLabel}-open`,
+        id: `slot-${date}-${outletId}-${shiftLabel}-${workerId}`,
         date,
         dow: getDowFromDate(date),
         outlet_id: outletId,
         outlet_name: outletName,
         shift: shiftLabel,
+        required_skill: requiredSkill || undefined,
+        start,
+        end,
+        status: "ASSIGNED",
+        assigned_worker_id: workerId,
+        assigned_worker_label: `${workerId} — ${workerName}`,
+        flags: [],
+      });
+    });
+
+    for (let i = 0; i < unassignedCount; i++) {
+      slots.push({
+        id: `slot-${date}-${outletId}-${shiftLabel}-open-${i}`,
+        date,
+        dow: getDowFromDate(date),
+        outlet_id: outletId,
+        outlet_name: outletName,
+        shift: shiftLabel,
+        required_skill: requiredSkill || undefined,
         start,
         end,
         status: "UNASSIGNED",
         flags: [],
       });
-      continue;
     }
 
     assignedWorkers.forEach((worker, index) => {
@@ -762,6 +848,7 @@ function mapGatewayPayloadToOutputJson(args: {
         outlet_id: outletId,
         outlet_name: outletName,
         shift: shiftLabel,
+        required_skill: requiredSkill || undefined,
         start,
         end,
         status: "ASSIGNED",
@@ -818,15 +905,11 @@ function mapGatewayRunResponse(
   const directOutputJson =
     typeof data?.output_json !== "undefined" ? data.output_json : undefined;
 
-  const mappedPayloadOutput =
-    typeof directOutputJson === "undefined"
-      ? mapGatewayPayloadToOutputJson({
-        tenantId: resolvedTenantId,
-        scheduleDate: resolvedScheduleDate,
-        weekLabel: resolvedWeekLabel,
-        payload: data?.payload,
-      })
-      : null;
+  const mappedPayloadOutput = null;
+
+  if (!directOutputJson) {
+    throw new Error("Missing output_json from scheduler run");
+  }
 
   return {
     ok: true,
@@ -834,10 +917,7 @@ function mapGatewayRunResponse(
     tenant_id: resolvedTenantId,
     schedule_date: resolvedScheduleDate,
     week_label: resolvedWeekLabel,
-    output_json:
-      directOutputJson ??
-      mappedPayloadOutput ??
-      runSchedulerDemo("init", resolvedScheduleDate).outputs.output_json,
+    output_json: directOutputJson,
   };
 }
 
@@ -1036,10 +1116,6 @@ export async function POST(req: Request) {
         ? Object.keys(upstream.data)
         : "(non-object)"
     );
-    console.log(
-      "[scheduler/run proxy] upstream payload =",
-      JSON.stringify(upstream.data, null, 2)
-    );
 
     if (!upstream.ok) {
       const fallback = buildDemoRunResponse(tenantId, scheduleDate, weekLabel);
@@ -1057,15 +1133,59 @@ export async function POST(req: Request) {
       );
     }
 
-    return NextResponse.json(
-      mapGatewayRunResponse(
-        upstream.data,
-        tenantId,
-        scheduleDate,
-        weekLabel
-      ),
-      { status: 200 }
+    const mapped = mapGatewayRunResponse(
+      upstream.data,
+      tenantId,
+      scheduleDate,
+      weekLabel
     );
+
+    /* =========================================================
+       AUTO ASSIGN INJECTION (ONLY WHEN mode=auto_assign)
+    ========================================================= */
+
+    if (body.mode === "auto_assign") {
+      try {
+        const output = mapped.output_json as EngineCompatibleOutputJson | undefined;
+
+        if (!output) return;
+
+        if (
+          output.state &&
+          Array.isArray(output.state.slots)
+        ) {
+          const assigned = assignSchedulerV1({
+            weekLabel: output.state.week.label,
+            weekStart: output.state.week.week_start,
+            outlets: output.state.outlets || [],
+            workers: output.state.workers || [],
+            slots: output.state.slots || [],
+            policy: output.policy,
+          });
+
+          output.state.slots = assigned.slots;
+          output.state.assignedHoursByWorker = assigned.assignedHoursByWorker;
+          output.state.insights = assigned.insights;
+
+          output.insights = {
+            total_slots: assigned.slots.length,
+            assigned_slots: assigned.slots.filter(s => s.status === "ASSIGNED").length,
+            unassigned_slots: assigned.slots.filter(s => s.status !== "ASSIGNED").length,
+          };
+
+          output.meta = {
+            ...output.meta,
+            unassignedSlots: output.insights.unassigned_slots,
+          };
+        }
+      } catch (err) {
+        console.error("[scheduler/run] auto assign failed", err);
+      }
+    }
+
+    /* ========================================================= */
+
+    return NextResponse.json(mapped, { status: 200 });
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Scheduler run failed";

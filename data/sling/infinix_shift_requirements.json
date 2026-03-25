@@ -1,0 +1,1460 @@
+[
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_ICHIKUKODO_SOMERSET_3",
+    "restaurant_name": "IHM - Ichikukodo - Somerset (3",
+    "date": "2026-03-09",
+    "shift": "16:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-09",
+    "shift": "15:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_KAI_GARDEN_MARINA_SQ",
+    "restaurant_name": "IHM - Kai Garden - Marina Sq",
+    "date": "2026-03-09",
+    "shift": "10:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_WATERWAY_POINT",
+    "restaurant_name": "IHM - Sukiya - Waterway Point",
+    "date": "2026-03-09",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_JURONG_P",
+    "restaurant_name": "IHM - Sushi Express - Jurong P",
+    "date": "2026-03-09",
+    "shift": "17:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_PASIR_RIS",
+    "restaurant_name": "IHM - Sushi Express - Pasir Ris",
+    "date": "2026-03-09",
+    "shift": "13:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_M_ILLENIA",
+    "restaurant_name": "OCD - Saboten - M Illenia",
+    "date": "2026-03-09",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_M_ILLENIA",
+    "restaurant_name": "OCD - Saboten - M Illenia",
+    "date": "2026-03-09",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-10",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_18_TAI_SENG_TS",
+    "restaurant_name": "IFM - Sukiya - 18 Tai Seng (TS)",
+    "date": "2026-03-10",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_ICHIKUKODO_SOMERSET_3",
+    "restaurant_name": "IHM - Ichikukodo - Somerset (3",
+    "date": "2026-03-10",
+    "shift": "16:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-10",
+    "shift": "10:00-22:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_KAI_GARDEN_MARINA_SQ",
+    "restaurant_name": "IHM - Kai Garden - Marina Sq",
+    "date": "2026-03-10",
+    "shift": "10:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_WATERWAY_POINT",
+    "restaurant_name": "IHM - Sukiya - Waterway Point",
+    "date": "2026-03-10",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_JURONG_P",
+    "restaurant_name": "IHM - Sushi Express - Jurong P",
+    "date": "2026-03-10",
+    "shift": "17:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_M_ILLENIA",
+    "restaurant_name": "OCD - Saboten - M Illenia",
+    "date": "2026-03-10",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-11",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_18_TAI_SENG_TS",
+    "restaurant_name": "IFM - Sukiya - 18 Tai Seng (TS)",
+    "date": "2026-03-11",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-11",
+    "shift": "10:00-22:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_KAI_GARDEN_MARINA_SQ",
+    "restaurant_name": "IHM - Kai Garden - Marina Sq",
+    "date": "2026-03-11",
+    "shift": "10:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CITY_SQUARE_M",
+    "restaurant_name": "IHM - Sukiya - City Square M",
+    "date": "2026-03-11",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_WOOD_SQUARE_WS",
+    "restaurant_name": "IHM - Sukiya - Wood Square (WS)",
+    "date": "2026-03-11",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_JURONG_P",
+    "restaurant_name": "IHM - Sushi Express - Jurong P",
+    "date": "2026-03-11",
+    "shift": "17:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_M_ILLENIA",
+    "restaurant_name": "OCD - Saboten - M Illenia",
+    "date": "2026-03-11",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-12",
+    "shift": "11:00-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_CHINATOWN_POI",
+    "restaurant_name": "IFM - Sukiya - Chinatown Poi",
+    "date": "2026-03-12",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-12",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_KAI_GARDEN_MARINA_SQ",
+    "restaurant_name": "IHM - Kai Garden - Marina Sq",
+    "date": "2026-03-12",
+    "shift": "10:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CITY_SQUARE_M",
+    "restaurant_name": "IHM - Sukiya - City Square M",
+    "date": "2026-03-12",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_JURONG_P",
+    "restaurant_name": "IHM - Sushi Express - Jurong P",
+    "date": "2026-03-12",
+    "shift": "17:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_M_ILLENIA",
+    "restaurant_name": "OCD - Saboten - M Illenia",
+    "date": "2026-03-12",
+    "shift": "10:30-22:30",
+    "required_workers": 2,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-13",
+    "shift": "11:00-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_PAYA_LEBAR_PL",
+    "restaurant_name": "IFM - Sukiya - Paya Lebar ( PL",
+    "date": "2026-03-13",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-13",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-13",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_KAI_GARDEN_MARINA_SQ",
+    "restaurant_name": "IHM - Kai Garden - Marina Sq",
+    "date": "2026-03-13",
+    "shift": "10:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SENGKANG_GRAND",
+    "restaurant_name": "IHM - Sukiya - Sengkang Grand",
+    "date": "2026-03-13",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_JURONG_P",
+    "restaurant_name": "IHM - Sushi Express - Jurong P",
+    "date": "2026-03-13",
+    "shift": "13:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_M_ILLENIA",
+    "restaurant_name": "OCD - Saboten - M Illenia",
+    "date": "2026-03-13",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-14",
+    "shift": "11:00-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-14",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-14",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_KAI_GARDEN_MARINA_SQ",
+    "restaurant_name": "IHM - Kai Garden - Marina Sq",
+    "date": "2026-03-14",
+    "shift": "10:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_AMK_HUB_AMK",
+    "restaurant_name": "IHM - Sukiya - AMK Hub (AMK)",
+    "date": "2026-03-14",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_JURONG_P",
+    "restaurant_name": "IHM - Sushi Express - Jurong P",
+    "date": "2026-03-14",
+    "shift": "13:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_THE_COCONUT_CLUB_N",
+    "restaurant_name": "IHM - The Coconut Club - N",
+    "date": "2026-03-14",
+    "shift": "15:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_M_ILLENIA",
+    "restaurant_name": "OCD - Saboten - M Illenia",
+    "date": "2026-03-14",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-15",
+    "shift": "10:00-22:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-15",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-15",
+    "shift": "11:00-23:00",
+    "required_workers": 2,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_HOUGANG_ONE_H",
+    "restaurant_name": "IHM - Sukiya - Hougang One (H",
+    "date": "2026-03-15",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SELETAR_MALL",
+    "restaurant_name": "IHM - Sukiya - Seletar Mall (",
+    "date": "2026-03-15",
+    "shift": "11:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_WHITE_SANDS_W",
+    "restaurant_name": "IHM - Sukiya - White Sands (W",
+    "date": "2026-03-15",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_HOUGANG",
+    "restaurant_name": "IHM - Sushi Express - Hougang",
+    "date": "2026-03-15",
+    "shift": "17:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_YEW_TEE_YT",
+    "restaurant_name": "IFM - Sukiya - Yew Tee (Yt)",
+    "date": "2026-03-16",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_HOUGANG_ONE_H",
+    "restaurant_name": "IHM - Sukiya - Hougang One (H",
+    "date": "2026-03-16",
+    "shift": "16:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_PUNGGOL_COAS",
+    "restaurant_name": "IHM - Sukiya - Punggol Coas",
+    "date": "2026-03-16",
+    "shift": "11:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SENGKANG_GRAND",
+    "restaurant_name": "IHM - Sukiya - Sengkang Grand",
+    "date": "2026-03-16",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_HOUGANG",
+    "restaurant_name": "IHM - Sushi Express - Hougang",
+    "date": "2026-03-16",
+    "shift": "17:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_PLUS_SOMERSET",
+    "restaurant_name": "IHM - Sushi PLus - Somerset",
+    "date": "2026-03-16",
+    "shift": "16:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_THE_COCONUT_CLUB_N_IHM_THE_COCONUT_CLUB_N_IHM_THE_COCONUT_CLUB_N_IHM_THE_COCONUT_CLUB_N_IHM_THE_COCONUT_CLUB_N_IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - The Coconut Club - N IHM - The Coconut Club - N IHM - The Coconut Club - N IHM - The Coconut Club - N IHM - The Coconut Club - N IHM - Innix Studio",
+    "date": "2026-03-16",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_M_ILLENIA",
+    "restaurant_name": "OCD - Saboten - M Illenia",
+    "date": "2026-03-16",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_YEW_TEE_YT",
+    "restaurant_name": "IFM - Sukiya - Yew Tee (Yt)",
+    "date": "2026-03-17",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-17",
+    "shift": "14:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_HOUGANG_ONE_H",
+    "restaurant_name": "IHM - Sukiya - Hougang One (H",
+    "date": "2026-03-17",
+    "shift": "16:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SENGKANG_GRAND",
+    "restaurant_name": "IHM - Sukiya - Sengkang Grand",
+    "date": "2026-03-17",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_PUNGGOL",
+    "restaurant_name": "IHM - Sushi Express - Punggol",
+    "date": "2026-03-17",
+    "shift": "13:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_PLUS_SOMERSET",
+    "restaurant_name": "IHM - Sushi PLus - Somerset",
+    "date": "2026-03-17",
+    "shift": "13:00-16:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_THE_COCONUT_CLUB_FR",
+    "restaurant_name": "IHM - The Coconut Club - Fr",
+    "date": "2026-03-17",
+    "shift": "12:00-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_THE_COCONUT_CLUB_N",
+    "restaurant_name": "IHM - The Coconut Club - N",
+    "date": "2026-03-17",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_YEW_TEE_YT",
+    "restaurant_name": "IFM - Sukiya - Yew Tee (Yt)",
+    "date": "2026-03-18",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CITY_SQUARE_M",
+    "restaurant_name": "IHM - Sukiya - City Square M",
+    "date": "2026-03-18",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_HOUGANG_ONE_H",
+    "restaurant_name": "IHM - Sukiya - Hougang One (H",
+    "date": "2026-03-18",
+    "shift": "16:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SENGKANG_GRAND",
+    "restaurant_name": "IHM - Sukiya - Sengkang Grand",
+    "date": "2026-03-18",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_WOOD_SQUARE_WS",
+    "restaurant_name": "IHM - Sukiya - Wood Square (WS)",
+    "date": "2026-03-18",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_PLUS_SOMERSET",
+    "restaurant_name": "IHM - Sushi PLus - Somerset",
+    "date": "2026-03-18",
+    "shift": "13:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_PLUS_SOMERSET",
+    "restaurant_name": "IHM - Sushi PLus - Somerset",
+    "date": "2026-03-18",
+    "shift": "16:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_THE_COCONUT_CLUB_FR",
+    "restaurant_name": "IHM - The Coconut Club - Fr",
+    "date": "2026-03-18",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-19",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_JEM_JEM",
+    "restaurant_name": "IFM - Sukiya - Jem ( Jem )",
+    "date": "2026-03-19",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_YEW_TEE_YT",
+    "restaurant_name": "IFM - Sukiya - Yew Tee (Yt)",
+    "date": "2026-03-19",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-19",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-19",
+    "shift": "16:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CITY_SQUARE_M",
+    "restaurant_name": "IHM - Sukiya - City Square M",
+    "date": "2026-03-19",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_HOUGANG_ONE_H",
+    "restaurant_name": "IHM - Sukiya - Hougang One (H",
+    "date": "2026-03-19",
+    "shift": "16:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_THE_COCONUT_CLUB_FR",
+    "restaurant_name": "IHM - The Coconut Club - Fr",
+    "date": "2026-03-19",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-20",
+    "shift": "11:00-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_YEW_TEE_YT",
+    "restaurant_name": "IFM - Sukiya - Yew Tee (Yt)",
+    "date": "2026-03-20",
+    "shift": "10:30-22:30",
+    "required_workers": 2,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CITY_SQUARE_M",
+    "restaurant_name": "IHM - Sukiya - City Square M",
+    "date": "2026-03-20",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_HOUGANG_ONE_H",
+    "restaurant_name": "IHM - Sukiya - Hougang One (H",
+    "date": "2026-03-20",
+    "shift": "16:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SENGKANG_GRAND",
+    "restaurant_name": "IHM - Sukiya - Sengkang Grand",
+    "date": "2026-03-20",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_HEARTBEA",
+    "restaurant_name": "IHM - Sushi Express - Heartbea",
+    "date": "2026-03-20",
+    "shift": "17:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_PLUS_SOMERSET",
+    "restaurant_name": "IHM - Sushi PLus - Somerset",
+    "date": "2026-03-20",
+    "shift": "16:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_KPO_CAFE",
+    "restaurant_name": "IFM - Kpo Cafe",
+    "date": "2026-03-21",
+    "shift": "15:30-23:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_THE_BREWING_GROUND",
+    "restaurant_name": "IFM - The Brewing Ground",
+    "date": "2026-03-21",
+    "shift": "10:00-16:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-21",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SENGKANG_GRAND",
+    "restaurant_name": "IHM - Sukiya - Sengkang Grand",
+    "date": "2026-03-21",
+    "shift": "10:30-22:30",
+    "required_workers": 2,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_HEARTBEA",
+    "restaurant_name": "IHM - Sushi Express - Heartbea",
+    "date": "2026-03-21",
+    "shift": "17:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_PLUS_SOMERSET",
+    "restaurant_name": "IHM - Sushi PLus - Somerset",
+    "date": "2026-03-21",
+    "shift": "13:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_M_ILLENIA",
+    "restaurant_name": "OCD - Saboten - M Illenia",
+    "date": "2026-03-21",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-22",
+    "shift": "11:00-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-22",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_AMK_HUB_AMK",
+    "restaurant_name": "IHM - Sukiya - AMK Hub (AMK)",
+    "date": "2026-03-22",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_NOVENA_SQ2",
+    "restaurant_name": "IHM - Sukiya - Novena (SQ2)",
+    "date": "2026-03-22",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SENGKANG_GRAND",
+    "restaurant_name": "IHM - Sukiya - Sengkang Grand",
+    "date": "2026-03-22",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SOMERSET_313",
+    "restaurant_name": "IHM - Sukiya - Somerset (313)",
+    "date": "2026-03-22",
+    "shift": "18:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_PLUS_SOMERSET",
+    "restaurant_name": "IHM - Sushi PLus - Somerset",
+    "date": "2026-03-22",
+    "shift": "13:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_M_ILLENIA",
+    "restaurant_name": "OCD - Saboten - M Illenia",
+    "date": "2026-03-22",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-23",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_JEM_JEM",
+    "restaurant_name": "IFM - Sukiya - Jem ( Jem )",
+    "date": "2026-03-23",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-23",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CENTURY_SQUARE",
+    "restaurant_name": "IHM - Sukiya - Century Square",
+    "date": "2026-03-23",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_HOUGANG_IHM_SUSHI_EXPRESS_HOUGANG",
+    "restaurant_name": "IHM - Sushi Express - Hougang IHM - Sushi Express - Hougang",
+    "date": "2026-03-23",
+    "shift": "17:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_PLUS_SOMERSET",
+    "restaurant_name": "IHM - Sushi PLus - Somerset",
+    "date": "2026-03-23",
+    "shift": "16:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_THE_COCONUT_CLUB_FR",
+    "restaurant_name": "IHM - The Coconut Club - Fr",
+    "date": "2026-03-23",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_MILLENIA",
+    "restaurant_name": "OCD - Saboten - Millenia",
+    "date": "2026-03-23",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-24",
+    "shift": "21:30-22:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_JEM_JEM",
+    "restaurant_name": "IFM - Sukiya - Jem ( Jem )",
+    "date": "2026-03-24",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-24",
+    "shift": "10:30-22:30",
+    "required_workers": 2,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CENTURY_SQUARE",
+    "restaurant_name": "IHM - Sukiya - Century Square",
+    "date": "2026-03-24",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SELETAR_MALL",
+    "restaurant_name": "IHM - Sukiya - Seletar Mall (",
+    "date": "2026-03-24",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_HOUGANG",
+    "restaurant_name": "IHM - Sushi Express - Hougang",
+    "date": "2026-03-24",
+    "shift": "17:00-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IS_KEISUKE_BUGIS",
+    "restaurant_name": "IS - Keisuke - Bugis",
+    "date": "2026-03-24",
+    "shift": "11:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-25",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_18_TAI_SENG_TS",
+    "restaurant_name": "IFM - Sukiya - 18 Tai Seng (TS)",
+    "date": "2026-03-25",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-25",
+    "shift": "10:30-22:30",
+    "required_workers": 2,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CENTURY_SQUARE",
+    "restaurant_name": "IHM - Sukiya - Century Square",
+    "date": "2026-03-25",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SELETAR_MALL",
+    "restaurant_name": "IHM - Sukiya - Seletar Mall (",
+    "date": "2026-03-25",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_HOUGANG_OFF_IHM_SUSHI_EXPRESS_HOUGANG_IHM_SUSHI_EXPRESS_HOUGANG_IHM_SUSHI_EXPRESS_HOUGANG",
+    "restaurant_name": "IHM - Sushi Express - Hougang Off IHM - Sushi Express - Hougang IHM - Sushi Express - Hougang IHM - Sushi Express - Hougang",
+    "date": "2026-03-25",
+    "shift": "12:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_THE_COCONUT_CLUB_FR",
+    "restaurant_name": "IHM - The Coconut Club - Fr",
+    "date": "2026-03-25",
+    "shift": "11:30-17:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-26",
+    "shift": "21:30-22:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_18_TAI_SENG_TS",
+    "restaurant_name": "IFM - Sukiya - 18 Tai Seng (TS)",
+    "date": "2026-03-26",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_JEM_JEM",
+    "restaurant_name": "IFM - Sukiya - Jem ( Jem )",
+    "date": "2026-03-26",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_AMK_HUB_AMK",
+    "restaurant_name": "IHM - Sukiya - AMK Hub (AMK)",
+    "date": "2026-03-26",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CENTURY_SQUARE",
+    "restaurant_name": "IHM - Sukiya - Century Square",
+    "date": "2026-03-26",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_SELETAR_MALL",
+    "restaurant_name": "IHM - Sukiya - Seletar Mall (",
+    "date": "2026-03-26",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_NEX",
+    "restaurant_name": "IHM - Sushi Express - Nex",
+    "date": "2026-03-26",
+    "shift": "12:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_THE_COCONUT_CLUB_FR",
+    "restaurant_name": "IHM - The Coconut Club - Fr",
+    "date": "2026-03-26",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-27",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_18_TAI_SENG_TS",
+    "restaurant_name": "IFM - Sukiya - 18 Tai Seng (TS)",
+    "date": "2026-03-27",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_JEM_JEM",
+    "restaurant_name": "IFM - Sukiya - Jem ( Jem )",
+    "date": "2026-03-27",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_THE_BREWING_GROUND",
+    "restaurant_name": "IFM - The Brewing Ground",
+    "date": "2026-03-27",
+    "shift": "09:00-16:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_AMK_HUB_AMK",
+    "restaurant_name": "IHM - Sukiya - AMK Hub (AMK)",
+    "date": "2026-03-27",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CENTURY_SQUARE",
+    "restaurant_name": "IHM - Sukiya - Century Square",
+    "date": "2026-03-27",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_NEX",
+    "restaurant_name": "IHM - Sushi Express - Nex",
+    "date": "2026-03-27",
+    "shift": "12:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_MILLENIA",
+    "restaurant_name": "OCD - Saboten - Millenia",
+    "date": "2026-03-27",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_18_TAI_SENG_TS",
+    "restaurant_name": "IFM - Sukiya - 18 Tai Seng (TS)",
+    "date": "2026-03-28",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_JEM_JEM",
+    "restaurant_name": "IFM - Sukiya - Jem ( Jem )",
+    "date": "2026-03-28",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_YEW_TEE_YT",
+    "restaurant_name": "IFM - Sukiya - Yew Tee (Yt)",
+    "date": "2026-03-28",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-28",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CENTURY_SQUARE",
+    "restaurant_name": "IHM - Sukiya - Century Square",
+    "date": "2026-03-28",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_WHITE_SANDS_W",
+    "restaurant_name": "IHM - Sukiya - White Sands (W",
+    "date": "2026-03-28",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUSHI_EXPRESS_PUNGGOL",
+    "restaurant_name": "IHM - Sushi Express - Punggol",
+    "date": "2026-03-28",
+    "shift": "13:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "OCD_SABOTEN_MILLENIA",
+    "restaurant_name": "OCD - Saboten - Millenia",
+    "date": "2026-03-28",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SABOTEN_TSURU_KOSHI",
+    "restaurant_name": "IFM - Saboten - TSuru Koshi",
+    "date": "2026-03-29",
+    "shift": "11:30-21:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_18_TAI_SENG_TS",
+    "restaurant_name": "IFM - Sukiya - 18 Tai Seng (TS)",
+    "date": "2026-03-29",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IFM_SUKIYA_YEW_TEE_YT",
+    "restaurant_name": "IFM - Sukiya - Yew Tee (Yt)",
+    "date": "2026-03-29",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_INNIX_STUDIO",
+    "restaurant_name": "IHM - Innix Studio",
+    "date": "2026-03-29",
+    "shift": "10:00-22:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_AMK_HUB_AMK",
+    "restaurant_name": "IHM - Sukiya - AMK Hub (AMK)",
+    "date": "2026-03-29",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_CENTURY_SQUARE",
+    "restaurant_name": "IHM - Sukiya - Century Square",
+    "date": "2026-03-29",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_JURONG_POINT",
+    "restaurant_name": "IHM - Sukiya - Jurong Point",
+    "date": "2026-03-29",
+    "shift": "11:00-23:00",
+    "required_workers": 1,
+    "required_skill": ""
+  },
+  {
+    "tenant_id": "infinix",
+    "restaurant_id": "IHM_SUKIYA_WHITE_SANDS_W",
+    "restaurant_name": "IHM - Sukiya - White Sands (W",
+    "date": "2026-03-29",
+    "shift": "10:30-22:30",
+    "required_workers": 1,
+    "required_skill": ""
+  }
+]
