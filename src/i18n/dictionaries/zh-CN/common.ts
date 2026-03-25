@@ -4,30 +4,16 @@
    CHANGELOG
    ----------------------------------------------------------------------
    2026-03-23
-   - ADD: core UI actions (save, cancel, search, etc.) in zh-CN
-   - KEEP: backward compatibility with existing keys
-
-   2026-03-23 (update)
-   - ADD: interaction mode labels (conversational, operational)
-   - ADD: status labels (ready, loading)
-   - ADD: helper text (guidedDialogue)
-   - ADD: chat/system labels (thinking, jumpToLatest)
-
-   2026-03-23 (final)
-   - ADD: interactionMode (header + dropdown)
-   - ADD: structuredExecution (operational description)
-   - ADD: mode (mobile label)
-   - RESULT: fully aligned with Sidebar + ChatPanel + InteractionModeSwitch
-
-   2026-03-23 (fix)
-   - FIX: remove duplicated keys
-   - KEEP: same key names used by current MVP
-   - KEEP: no logic impact, dictionary-only cleanup
+   - ADD: zh-CN translation for common UI labels
+   - KEEP: parity with en/common.ts
 
    2026-03-24
-   - KEEP: common.ready as shared fallback for Claims workspace subtitle
-   - KEEP: platform.workspace should remain in platform dictionary
-   - KEEP: common dictionary focused on reusable UI labels and statuses
+   - ADD: reusable labels used by Claims and drawer UI (open, copied, page, total)
+   - KEEP: claims-specific business labels remain in claims.ts
+
+   2026-03-24 (shared claims support)
+   - ADD: reusable action/state keys used by Claims drawer and audit paging
+   - KEEP: strict parity with en/common.ts
    ====================================================================== */
 
 const common = {
@@ -36,6 +22,7 @@ const common = {
   save: "保存",
   cancel: "取消",
   close: "关闭",
+  open: "打开",
   loading: "加载中...",
   settings: "设置",
   search: "搜索",
@@ -47,10 +34,15 @@ const common = {
   run: "运行",
   back: "返回",
   next: "下一步",
+  prev: "上一页",
+  edit: "编辑",
+  update: "更新",
 
   /* ===== STATUS ===== */
   ready: "就绪",
   thinking: "思考中...",
+  saving: "保存中...",
+  copied: "已复制",
 
   /* ===== MODE ===== */
   conversational: "对话模式",
@@ -97,11 +89,17 @@ const common = {
     "共享任务 • 点击即可运行 • 固定后会始终显示一个任务 • ↑ 可取回",
   send: "发送",
 
-  /* ===== INSPECTOR ===== */
+  /* ===== INSPECTOR / PAGING ===== */
   showMore: "显示更多",
   showing: "显示中",
   showLessReset: "收起（重置）",
   updating: "更新中…",
+  page: "页",
+  total: "总数",
+  of: "共",
+
+  /* ===== GENERIC META ===== */
+  by: "操作人",
 };
 
 export default common;

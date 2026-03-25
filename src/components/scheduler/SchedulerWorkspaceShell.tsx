@@ -100,33 +100,14 @@ PURPOSE
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
-import SchedulerWorkspaceView from "./SchedulerWorkspaceView";
-import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
+import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { ArrowLeft, Database, RefreshCw } from "lucide-react";
 import SchedulerWorkspaceSkeleton from "./SchedulerWorkspaceSkeleton";
+import SchedulerWorkspaceView from "./SchedulerWorkspaceView";
 
-type SchedulerResultsRow = {
-    tenant_id: string;
-    restaurant_id: string;
-    restaurant_name: string;
-    date: string;
-    shift: string;
-    worker_id: string;
-    worker_name: string;
-    worker_phone: string;
-    status: string;
-};
+import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
 
-type SchedulerResultsApiResponse = {
-    ok: boolean;
-    source?: string;
-    tenant_id?: string;
-    schedule_date?: string;
-    start_date?: string;
-    end_date?: string;
-    schedule_rows?: SchedulerResultsRow[];
-    reason?: string;
-};
+import { SchedulerMasterDataShell } from "./master-data/SchedulerMasterDataShell";
 
 type MasterRestaurant = {
     restaurant_id: string;
@@ -179,6 +160,16 @@ type MasterApiResponse = {
     tenant_id?: string;
     week_label?: string;
     payload?: MasterPayload;
+    reason?: string;
+};
+
+type SchedulerRunApiResponse = {
+    ok: boolean;
+    source?: string;
+    tenant_id?: string;
+    schedule_date?: string;
+    week_label?: string;
+    output_json?: SchedulerDemoOutputJson;
     reason?: string;
 };
 
@@ -286,234 +277,20 @@ function getTenantLabel(value: string): string {
         .join(" ");
 }
 
-function getDowFromIsoDate(dateText: string): 0 | 1 | 2 | 3 | 4 | 5 | 6 {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateText)) return 0;
-
-    const [year, month, day] = dateText.split("-").map(Number);
-    const date = new Date(Date.UTC(year, month - 1, day));
-    const utcDay = date.getUTCDay();
-
-    return (utcDay === 0 ? 6 : utcDay - 1) as 0 | 1 | 2 | 3 | 4 | 5 | 6;
-}
-
-function normalizeShiftTimeParts(shift: string): { start: string; end: string } {
-    const text = shift.trim();
-
-    if (!text) {
-        return { start: "", end: "" };
-    }
-
-    if (text.includes("-")) {
-        const [start, end] = text.split("-", 2).map((part) => part.trim());
-        return {
-            start: start || "",
-            end: end || "",
-        };
-    }
-
-    switch (text.toLowerCase()) {
-        case "morning":
-            return { start: "09:00", end: "13:00" };
-        case "afternoon":
-            return { start: "13:00", end: "17:00" };
-        case "evening":
-            return { start: "17:00", end: "22:00" };
-        case "full":
-        case "full_day":
-        case "fullday":
-            return { start: "09:00", end: "18:00" };
-        default:
-            return { start: "", end: "" };
-    }
-}
-
-function inferFromResults(rows: SchedulerResultsRow[]) {
-    const map = new Map<string, MasterShiftRequirement>();
-
-    for (const r of rows) {
-        const key = `${r.restaurant_id}-${r.date}-${r.shift}`;
-
-        if (!map.has(key)) {
-            map.set(key, {
-                restaurant_id: r.restaurant_id,
-                date: r.date,
-                shift: r.shift,
-                required_workers: 0,
-                required_skill: "",
-            });
-        }
-
-        map.get(key)!.required_workers += 1;
-    }
-
-    return Array.from(map.values());
-}
-
-function buildWorkspaceOutput(args: {
-    weekStartDate: string;
-    weekEndDate: string;
-    masterWorkers: MasterWorker[];
-    masterRestaurants: MasterRestaurant[];
-    masterShiftRequirements: MasterShiftRequirement[];
-    resultsRows: SchedulerResultsRow[];
-    weekLabel?: string;
-}): SchedulerDemoOutputJson {
-    const {
-        weekStartDate,
-        weekEndDate,
-        masterWorkers,
-        masterRestaurants,
-        masterShiftRequirements,
-        resultsRows,
-        weekLabel: masterWeekLabel,
-    } = args;
-
-    const workers = masterWorkers.map((worker) => ({
-        id: worker.worker_id,
-        name: worker.name || worker.worker_id,
-        phone: worker.phone || undefined,
-
-        type: worker.worker_type || "part_time",
-        home_postal: "",
-        home_zone: "",
-        max_weekly_hours: 44,
-        max_daily_hours: 12,
-        preferred_outlet_ids: worker.preferred_locations || [],
-        trained_outlet_ids: [],
-        banned_outlet_ids: [],
-        skill_tags: worker.skills || [],
-        availability: [],
-    }));
-
-    const outlets = masterRestaurants.map((restaurant) => ({
-        id: restaurant.restaurant_id,
-        name: restaurant.name || restaurant.restaurant_id,
-        address: "",
-        postal: "",
-        zone: restaurant.location || "",
-    }));
-
-    // 1️⃣ build outlet map
-    const outletNameById = new Map<string, string>();
-    for (const outlet of outlets) {
-        outletNameById.set(outlet.id, outlet.name);
-    }
-
-    const slotMap = new Map<string, any>();
-
-    const effectiveRequirements = masterShiftRequirements || [];
-
-    for (const req of effectiveRequirements) {
-        const baseKey = `${req.date}-${req.restaurant_id}-${req.shift}`;
-        const timeParts = normalizeShiftTimeParts(req.shift);
-
-        for (let i = 0; i < (req.required_workers || 1); i++) {
-            const slotId = `${baseKey}-${i}`;
-
-            slotMap.set(slotId, {
-                id: slotId,
-                date: req.date,
-                dow: getDowFromIsoDate(req.date),
-                outlet_id: req.restaurant_id,
-                outlet_name:
-                    outletNameById.get(req.restaurant_id) || req.restaurant_id,
-                shift: req.shift,
-                start: timeParts.start,
-                end: timeParts.end,
-                status: "UNASSIGNED",
-                assigned_worker_id: undefined,
-                assigned_worker_label: undefined,
-                flags: [],
-            });
-        }
-    }
-    const slotBuckets = new Map<string, any[]>();
-
-    for (const slot of slotMap.values()) {
-        const baseKey = `${slot.date}-${slot.outlet_id}-${slot.shift}`;
-
-        if (!slotBuckets.has(baseKey)) {
-            slotBuckets.set(baseKey, []);
-        }
-
-        slotBuckets.get(baseKey)!.push(slot);
-    }
-
-    const assignmentIndexMap = new Map<string, number>();
-
-    for (const row of resultsRows) {
-        const baseKey = `${row.date}-${row.restaurant_id}-${row.shift}`;
-
-        const slots = slotBuckets.get(baseKey);
-        if (!slots || slots.length === 0) continue;
-
-        const index = assignmentIndexMap.get(baseKey) || 0;
-
-        if (index >= slots.length) continue;
-
-        const targetSlot = slots[index];
-
-        targetSlot.status = "ASSIGNED";
-        targetSlot.assigned_worker_id = row.worker_id;
-        targetSlot.assigned_worker_label =
-            row.worker_name || row.worker_id;
-
-        assignmentIndexMap.set(baseKey, index + 1);
-    }
-
-    const slots = Array.from(slotMap.values());
-
-    const assignedSlots = slots.filter((slot) => slot.status === "ASSIGNED").length;
-    const unassignedSlots = slots.length - assignedSlots;
-    const resolvedWeekLabel = masterWeekLabel || deriveWeekLabel(weekStartDate);
-
-    const outputJson = {
-        kind: "scheduler_demo_v1",
-        state: {
-            week: {
-                label: resolvedWeekLabel,
-                week_start: weekStartDate,
-                week_end: weekEndDate,
-            },
-            workers,
-            outlets,
-            slots,
-            assignedHoursByWorker: {},
-            insights: null,
-        },
-        policy: {
-            min_rest_hours_between_shifts: 10,
-            max_consecutive_days: 6,
-            enforce_trained_outlet: true,
-            enforce_banned_outlet: true,
-            enforce_halal_rule: false,
-            enforce_student_cap: true,
-            fairness_weight: 0.5,
-            distance_weight: 0.3,
-            discipline_weight: 0.2,
-        },
-        insights: {
-            total_slots: slots.length,
-            assigned_slots: assignedSlots,
-            unassigned_slots: unassignedSlots,
-            confidence: 0,
-        },
-        meta: {
-            weekLabel: resolvedWeekLabel,
-            confidencePct: 0,
-            unassignedSlots,
-        },
-    } as unknown as SchedulerDemoOutputJson;
-
-    return outputJson;
-}
-
 export default function SchedulerWorkspaceShell() {
     const tenantContext = useMemo(() => resolveTenantContextFromUrl(), []);
     const initialWeekStart = useMemo(() => getStartOfWeekIsoDate(), []);
     const initialWeekEnd = useMemo(() => getEndOfWeekIsoDate(), []);
 
-    const [tenantId] = useState<string>(tenantContext.tenantId || "infinix");
+    const [tenantId] = useState<string>(() => {
+        if (tenantContext.tenantId) {
+            return tenantContext.tenantId;
+        }
+
+        console.warn("[Scheduler] tenant not resolved from domain or URL");
+
+        return "";
+    });
     const [scheduleStartDate, setScheduleStartDate] =
         useState<string>(initialWeekStart);
     const [scheduleEndDate, setScheduleEndDate] =
@@ -523,8 +300,28 @@ export default function SchedulerWorkspaceShell() {
     const [runError, setRunError] = useState<string>("");
     const [workspaceOutput, setWorkspaceOutput] =
         useState<SchedulerDemoOutputJson | null>(null);
+    const [masterPayload, setMasterPayload] = useState<MasterPayload | null>(null);
 
     const hasAutoLoadedRef = useRef<boolean>(false);
+
+    const searchParams = useSearchParams();
+    const router = useRouter();
+    const pathname = usePathname();
+
+    const currentUi = searchParams?.get("ui") ?? "workspace";
+    const isMasterDataUi = currentUi === "master-data";
+
+    const handleOpenMasterData = () => {
+        const next = new URLSearchParams(searchParams?.toString() ?? "");
+        next.set("ui", "master-data");
+        router.replace(`${pathname}?${next.toString()}`);
+    };
+
+    const handleBackToWorkspace = () => {
+        const next = new URLSearchParams(searchParams?.toString() ?? "");
+        next.set("ui", "workspace");
+        router.replace(`${pathname}?${next.toString()}`);
+    };
 
     const normalizedDateRange = useMemo(() => {
         return normalizeDateRange(scheduleStartDate, scheduleEndDate);
@@ -532,66 +329,94 @@ export default function SchedulerWorkspaceShell() {
 
     async function loadWorkspaceSchedule(
         weekStartDate: string,
-        weekEndDate: string
+        _weekEndDate: string
     ) {
         try {
             setRunLoading(true);
             setRunError("");
 
-            const masterParams = new URLSearchParams({
-                tenant_id: tenantId,
-                schedule_date: weekStartDate,
-            });
-
-            const resultsParams = new URLSearchParams({
-                tenant_id: tenantId,
-                start_date: weekStartDate,
-                end_date: weekEndDate,
-            });
-
-            const [masterResp, resultsResp] = await Promise.all([
-                fetch(`/api/scheduler/master?${masterParams.toString()}`, {
-                    method: "GET",
+            const [masterResp, runResp] = await Promise.all([
+                fetch(
+                    `/api/scheduler/master?${new URLSearchParams({
+                        tenant_id: tenantId,
+                        schedule_date: weekStartDate,
+                    }).toString()}`,
+                    {
+                        method: "GET",
+                        headers: {
+                            "Content-Type": "application/json",
+                        },
+                    }
+                ),
+                fetch(`/api/scheduler/run`, {
+                    method: "POST",
                     headers: {
                         "Content-Type": "application/json",
                     },
-                }),
-                fetch(`/api/scheduler/results?${resultsParams.toString()}`, {
-                    method: "GET",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
+                    body: JSON.stringify({
+                        tenant_id: tenantId,
+                        schedule_date: weekStartDate,
+                        mode: "init",
+                    }),
                 }),
             ]);
 
             const masterJson = (await masterResp.json()) as MasterApiResponse;
-            const resultsJson = (await resultsResp.json()) as SchedulerResultsApiResponse;
+            const runJson = (await runResp.json()) as SchedulerRunApiResponse;
 
             if (!masterResp.ok || !masterJson.ok || !masterJson.payload) {
                 throw new Error(masterJson.reason || "Failed to load scheduler master.");
             }
 
-            if (!resultsResp.ok || !resultsJson.ok) {
-                throw new Error(resultsJson.reason || "Failed to load scheduler results.");
+            if (!runResp.ok || !runJson.ok || !runJson.output_json) {
+                throw new Error(runJson.reason || "Failed to load scheduler run state.");
             }
 
-            const resultsRows = resultsJson.schedule_rows || [];
+            const runOutput = runJson.output_json;
 
-            const outputJson = buildWorkspaceOutput({
-                weekStartDate,
-                weekEndDate,
-                masterWorkers: masterJson.payload.workers || [],
-                masterRestaurants: masterJson.payload.restaurants || [],
-                masterShiftRequirements: masterJson.payload.shift_requirements || [],
-                resultsRows: resultsRows,
-                weekLabel: masterJson.week_label,
-            });
+            const mergedOutput: SchedulerDemoOutputJson = {
+                ...runOutput,
+                state: {
+                    ...runOutput.state,
+                    workers: (masterJson.payload?.workers || []).map((w) => ({
+                        id: w.worker_id,
+                        name: w.name || w.worker_id,
 
-            setWorkspaceOutput(outputJson);
+                        type: w.worker_type || "part_time",
+
+                        home_postal: "",
+                        home_zone: "",
+
+                        phone: w.phone || undefined,
+                        max_weekly_hours: 44,
+
+                        skills: w.skills || [],
+
+                        trained_outlets: w.preferred_locations || [],
+                        banned_outlets: [],
+
+                        discipline_score: 0,
+                        constraints_nlp: [],
+
+                        availability: [],
+                    })),
+                    outlets: (masterJson.payload?.restaurants || []).map((r) => ({
+                        id: r.restaurant_id,
+                        name: r.name || r.restaurant_id,
+                        address: "",
+                        postal: "",
+                        zone: r.location || "",
+                    })),
+                },
+            };
+
+            setMasterPayload(masterJson.payload);
+            setWorkspaceOutput(mergedOutput);
         } catch (err: unknown) {
             const message =
                 err instanceof Error ? err.message : "Failed to load scheduler workspace.";
             setRunError(message);
+            setMasterPayload(null);
             setWorkspaceOutput(null);
         } finally {
             setRunLoading(false);
@@ -599,7 +424,13 @@ export default function SchedulerWorkspaceShell() {
     }
 
     useEffect(() => {
-        if (!tenantId.trim()) return;
+        if (!tenantId.trim()) {
+            setRunError("Tenant could not be resolved from current domain or URL.");
+            setWorkspaceOutput(null);
+            setMasterPayload(null);
+            return;
+        }
+
         if (!normalizedDateRange.start.trim()) return;
         if (!normalizedDateRange.end.trim()) return;
         if (hasAutoLoadedRef.current) return;
@@ -613,6 +444,8 @@ export default function SchedulerWorkspaceShell() {
     }, [tenantId, normalizedDateRange.start, normalizedDateRange.end]);
 
     function handleDateRangeChange(start: string, end: string) {
+        if (!start || !end) return;
+
         const startDate = new Date(start);
 
         const autoEnd = new Date(startDate);
@@ -625,8 +458,6 @@ export default function SchedulerWorkspaceShell() {
         setRunError("");
 
         hasAutoLoadedRef.current = false;
-
-        void loadWorkspaceSchedule(nextRange.start, nextRange.end);
     }
 
     async function onReload() {
@@ -647,32 +478,63 @@ export default function SchedulerWorkspaceShell() {
         <div className="h-full flex flex-col">
             <div className="px-4 py-3 border-b flex items-center justify-between">
                 <div>
-                    <div className="text-sm font-semibold">Scheduler Calendar</div>
+                    <div className="text-sm font-semibold">
+                        {isMasterDataUi ? "Master Data" : "Scheduler Calendar"}
+                    </div>
                     <div className="text-xs text-slate-500">
-                        Weekly schedule workspace for {getTenantLabel(tenantId)}
+                        {isMasterDataUi
+                            ? `Manage scheduler input entities for ${getTenantLabel(tenantId)}`
+                            : `Weekly schedule workspace for ${getTenantLabel(tenantId)}`}
                     </div>
                 </div>
-
                 <div className="flex items-center gap-2">
-                    <div
-                        id="scheduler-workspace-header-actions"
-                        className="hidden lg:flex items-center gap-2"
-                    />
-
-                    <button
-                        type="button"
-                        onClick={onReload}
-                        disabled={runLoading}
-                        className={workspaceIconButtonClass}
-                        title="Reload data"
-                        aria-label="Reload data"
-                    >
-                        <RefreshCw
-                            size={16}
-                            className={runLoading ? "animate-spin text-slate-400" : ""}
+                    {!isMasterDataUi ? (
+                        <div
+                            id="scheduler-workspace-header-actions"
+                            className="hidden lg:flex items-center gap-2"
                         />
-                    </button>
+                    ) : null}
+
+                    {isMasterDataUi ? (
+                        <button
+                            type="button"
+                            onClick={handleBackToWorkspace}
+                            className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-slate-700 dark:hover:bg-slate-800"
+                        >
+                            <ArrowLeft size={16} />
+                            <span>Back to Workspace</span>
+                        </button>
+                    ) : (
+                        <>
+                            <button
+                                type="button"
+                                onClick={handleOpenMasterData}
+                                className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-slate-700 dark:hover:bg-slate-800"
+                            >
+                                <Database
+                                    size={16}
+                                    className="text-slate-500 dark:text-slate-400"
+                                />
+                                <span>Master Data</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={onReload}
+                                disabled={runLoading}
+                                className={workspaceIconButtonClass}
+                                title="Reload data"
+                                aria-label="Reload data"
+                            >
+                                <RefreshCw
+                                    size={16}
+                                    className={runLoading ? "animate-spin text-slate-400" : ""}
+                                />
+                            </button>
+                        </>
+                    )}
                 </div>
+
             </div>
 
             {runError ? (
@@ -682,7 +544,17 @@ export default function SchedulerWorkspaceShell() {
             ) : null}
 
             <div className="flex-1">
-                {workspaceOutput ? (
+                {isMasterDataUi ? (
+                    runLoading && !masterPayload ? (
+                        <SchedulerWorkspaceSkeleton />
+                    ) : (
+                        <SchedulerMasterDataShell
+                            workers={masterPayload?.workers ?? []}
+                            restaurants={masterPayload?.restaurants ?? []}
+                            requirements={masterPayload?.shift_requirements ?? []}
+                        />
+                    )
+                ) : workspaceOutput ? (
                     <SchedulerWorkspaceView
                         outputJson={workspaceOutput}
                         tenantId={tenantId}

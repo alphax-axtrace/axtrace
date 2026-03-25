@@ -20,6 +20,13 @@
    - ✅ KEEP: existing data flow, pagination, receipt preview, and action logic unchanged
    - ✅ KEEP: strict types, no any
    - ✅ NO BREAK: display-layer patch only
+
+   2026-03-24 (dynamic value translation)
+   - ✅ ADD: translate raw status badge values for display
+   - ✅ ADD: translate audit action labels for display
+   - ✅ ADD: translate audit message prefixes for display
+   - ✅ ADD: translate known category display values for demo/staging
+   - ✅ KEEP: underlying raw data unchanged
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -150,12 +157,15 @@ function buildPageRange(page: number, totalPages: number): number[] {
   return Array.from(new Set(out)).sort((a, b) => a - b);
 }
 
-function formatStageLabel(v?: string | null): string {
+function formatStageLabel(
+  v: string | null | undefined,
+  tx: (key: string, fallback: string) => string
+): string {
   const s = safeStr(v, "").toUpperCase();
   if (!s) return "—";
   if (s === "HOD") return "HOD";
   if (s === "CEO") return "CEO";
-  if (s === "FINANCE") return "Finance";
+  if (s === "FINANCE") return tx("claims.financeStage", "Finance");
   return s;
 }
 
@@ -305,6 +315,95 @@ function normalizeAuditItems(rawAudit: unknown): AuditItem[] {
   return rawAudit.map((item) => normalizeAuditItem(item));
 }
 
+/* ================= DISPLAY TRANSLATION HELPERS ================= */
+
+function translateStatusLabel(
+  statusRaw: unknown,
+  tx: (key: string, fallback: string) => string
+): string {
+  const s = normStatus(statusRaw);
+
+  if (s === "APPROVED") return tx("claims.approved", "Approved");
+  if (s === "REJECTED") return tx("claims.rejected", "Rejected");
+  if (s === "PAID") return tx("claims.paid", "Paid");
+  if (s === "SUBMITTED" || s === "PENDING") {
+    return tx("claims.pending", "Pending");
+  }
+  if (s === "PENDING_HOD") return tx("claims.pendingHod", "Pending HOD");
+  if (s === "PENDING_CEO") return tx("claims.pendingCeo", "Pending CEO");
+
+  return s;
+}
+
+function translateAuditActionLabel(
+  action: string,
+  tx: (key: string, fallback: string) => string
+): string {
+  const normalized = action.trim().toUpperCase();
+
+  if (!normalized) return action;
+
+  if (normalized === "REJECTED") return tx("claims.rejected", "Rejected");
+  if (normalized === "APPROVED") return tx("claims.approved", "Approved");
+  if (normalized === "PAID") return tx("claims.paid", "Paid");
+  if (normalized === "SUBMITTED") return tx("claims.submittedAction", "Submitted");
+  if (normalized === "CASE UPSERTED") {
+    return tx("claims.caseUpserted", "Case Upserted");
+  }
+  if (normalized === "REMARK ADDED") {
+    return tx("claims.remarkAdded", "Remark Added");
+  }
+  if (normalized === "CATEGORY SELECTED") {
+    return tx("claims.categorySelected", "Category Selected");
+  }
+
+  return action;
+}
+
+function translateCategoryValue(
+  value: string,
+  tx: (key: string, fallback: string) => string
+): string {
+  const normalized = value.trim().toLowerCase();
+
+  if (normalized === "others") return tx("claims.categoryOthers", "Others");
+  if (normalized === "meal") return tx("claims.categoryMeal", "Meal");
+  if (normalized === "transport") return tx("claims.categoryTransport", "Transport");
+  if (normalized === "hotel") return tx("claims.categoryHotel", "Hotel");
+  if (normalized === "wear") return tx("claims.categoryWear", "Wear");
+
+  return value;
+}
+
+function translateAuditMessageLabel(
+  message: string,
+  tx: (key: string, fallback: string) => string
+): string {
+  if (!message) return message;
+
+  if (message.startsWith("Category: ")) {
+    const raw = message.slice("Category: ".length);
+    return `${tx("claims.category", "Category")}：${translateCategoryValue(raw, tx)}`;
+  }
+
+  if (message.startsWith("Status: ")) {
+    const raw = message.slice("Status: ".length);
+    return `${tx("claims.status", "Status")}：${translateStatusLabel(raw, tx)}`;
+  }
+
+  if (message.startsWith("Client: ")) {
+    const raw = message.slice("Client: ".length);
+    return `${tx("claims.client", "Client")}：${raw}`;
+  }
+
+  if (message.startsWith("Amount: ")) {
+    const raw = message.slice("Amount: ".length);
+    return `${tx("claims.amount", "Amount")}：${raw}`;
+  }
+
+  return translateCategoryValue(message, tx);
+}
+
 export default function ClaimsDetailDrawer({
   open,
   onClose,
@@ -358,13 +457,17 @@ export default function ClaimsDetailDrawer({
 
   const id = safeStr(claim?.id ?? claimId, "—");
   const status = normStatus(claim?.status);
+  const statusLabel = translateStatusLabel(status, tx);
+
   const workspace = safeStr(claim?.workspace, "—");
   const submitted = fmtLocal(
     claim?.submittedAtLocalIso ?? null,
     claim?.submittedAt ?? null
   );
 
-  const category = safeStr(claim?.categoryLabel, "—");
+  const rawCategory = safeStr(claim?.categoryLabel, "—");
+  const category = translateCategoryValue(rawCategory, tx);
+
   const descriptionText = getClaimDescription(claim);
   const client = safeStr(claim?.clientName, "—");
   const employeeText = getEmployeeDisplay(claim);
@@ -653,7 +756,7 @@ export default function ClaimsDetailDrawer({
             </div>
 
             <div className="shrink-0">
-              <span className={pillClass(status)}>{status}</span>
+              <span className={pillClass(status)}>{statusLabel}</span>
             </div>
           </div>
 
@@ -892,7 +995,7 @@ export default function ClaimsDetailDrawer({
               </div>
               {!editOpen ? (
                 <div className="text-sm font-semibold mt-0.5">
-                  {descriptionText}
+                  {translateCategoryValue(descriptionText, tx)}
                 </div>
               ) : (
                 <textarea
@@ -915,7 +1018,7 @@ export default function ClaimsDetailDrawer({
                   {tx("claims.currentApprovalStage", "Current Approval Stage")}
                 </div>
                 <div className="text-sm font-semibold mt-0.5">
-                  {formatStageLabel(currentStage)}
+                  {formatStageLabel(currentStage, tx)}
                 </div>
               </div>
 
@@ -925,7 +1028,7 @@ export default function ClaimsDetailDrawer({
                 </div>
                 <div className="text-sm font-semibold mt-0.5">
                   {completedStages.length
-                    ? completedStages.map((s) => formatStageLabel(s)).join(", ")
+                    ? completedStages.map((s) => formatStageLabel(s, tx)).join(", ")
                     : "—"}
                 </div>
               </div>
@@ -1041,7 +1144,8 @@ export default function ClaimsDetailDrawer({
                 {tx("claims.audit", "Audit")}
               </div>
               <div className="text-[11px] opacity-70">
-                {tx("common.total", "Total")} {auditSorted.length} · {AUDIT_PER_PAGE}/page
+                {tx("common.total", "Total")} {auditSorted.length} · {AUDIT_PER_PAGE}/
+                {tx("common.page", "Page").toLowerCase()}
               </div>
             </div>
 
@@ -1058,7 +1162,7 @@ export default function ClaimsDetailDrawer({
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="text-xs font-semibold">
-                        {safeStr(a.action, "—")}
+                        {translateAuditActionLabel(safeStr(a.action, "—"), tx)}
                       </div>
                       <div className="text-[11px] opacity-70">
                         {fmtTs(a.ts ?? null)}
@@ -1066,11 +1170,13 @@ export default function ClaimsDetailDrawer({
                     </div>
 
                     {a.message ? (
-                      <div className="text-sm mt-2 opacity-90">{a.message}</div>
+                      <div className="text-sm mt-2 opacity-90">
+                        {translateAuditMessageLabel(a.message, tx)}
+                      </div>
                     ) : null}
 
                     <div className="text-[11px] opacity-70 mt-2">
-                      {tx("claims.by", "by")}: {safeStr(a.by, "—")}
+                      {tx("common.by", "by")}：{safeStr(a.by, "—")}
                     </div>
                   </div>
                 ))
