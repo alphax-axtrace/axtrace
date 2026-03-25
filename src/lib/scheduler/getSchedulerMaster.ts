@@ -56,6 +56,12 @@
    - ADD: normalize worker_display_label / workerDisplayLabel from gateway
    - ADD: preserve worker_display_label in legacy worker payload
    - KEEP: existing scheduler logic and response shape
+
+   2026-03-25 (inactive worker calendar filter)
+   - FIX: filter inactive workers from scheduler calendar master payload
+   - KEEP: demo payload unchanged
+   - KEEP: gateway-first proxy design unchanged
+   - KEEP: response shape unchanged for active workers
    ====================================================================== */
 
 type MasterRestaurant = {
@@ -598,6 +604,15 @@ function buildWorkers(
         resolvedName ||
         workerId;
 
+      const isActive =
+        typeof item.active !== "undefined"
+          ? asBoolean(item.active)
+          : asBoolean(item.eligible) || asBoolean(item.status);
+
+      if (!isActive) {
+        return null;
+      }
+
       const out: MasterWorker = {
         worker_id: workerId,
         name: resolvedName,
@@ -605,10 +620,7 @@ function buildWorkers(
         skills: workerSkillsMap.get(workerId) ?? [],
         preferred_locations: preferredLocations,
         phone: asString(item.phone),
-        active:
-          typeof item.active !== "undefined"
-            ? asBoolean(item.active)
-            : asBoolean(item.eligible) || asBoolean(item.status),
+        active: true,
         worker_display_label: resolvedWorkerDisplayLabel,
       };
 

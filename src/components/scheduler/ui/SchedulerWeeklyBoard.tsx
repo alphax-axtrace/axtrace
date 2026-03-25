@@ -266,7 +266,8 @@ function getSlotStatus(slot: JobSlot): string {
 }
 
 function isAssignedSlot(slot: JobSlot): boolean {
-  return getSlotStatus(slot) === "ASSIGNED";
+  const status = getSlotStatus(slot);
+  return status === "ASSIGNED" || status === "OFF";
 }
 
 function formatTimeRange(slot: JobSlot): string {
@@ -287,12 +288,56 @@ function formatDurationHours(slot: JobSlot): string {
   const rounded = Math.round(hours * 10) / 10;
 
   if (Number.isInteger(rounded)) {
-    return `${rounded} hrs`;
+    return `${rounded}hrs`;
   }
 
-  return `${rounded.toFixed(1)} hrs`;
+  return `${rounded.toFixed(1)}hrs`;
+}
+function getSlotRemarks(slot: JobSlot): string {
+  const record = slot as unknown as Record<string, unknown>;
+
+  return (
+    getString(record["remarks"]) ||
+    getString(record["remark"]) ||
+    getString(record["notes"]) ||
+    ""
+  );
 }
 
+function formatSlingLikeTimeLine(slot: JobSlot): string {
+  const record = slot as unknown as Record<string, unknown>;
+
+  const start = getString(record["start"]);
+  const end = getString(record["end"]);
+  const duration = formatDurationHours(slot);
+
+  const status = getSlotStatus(slot);
+  const shift = getShiftLabel(slot).toUpperCase();
+
+  const isOff = status === "OFF" || shift === "OFF";
+
+  if (isOff) {
+    if (start && end && duration) {
+      return `${start} - ${end} • ${duration}`;
+    }
+
+    if (start && end) {
+      return `${start} - ${end}`;
+    }
+
+    return "OFF";
+  }
+
+  if (start && end && duration) {
+    return `${start} - ${end} • ${duration}`;
+  }
+
+  if (start && end) {
+    return `${start} - ${end}`;
+  }
+
+  return formatTimeRange(slot);
+}
 function getShiftLabel(slot: JobSlot): string {
   const shift = getString((slot as unknown as Record<string, unknown>)["shift"]);
   return shift || "Shift";
@@ -905,8 +950,8 @@ function InlineAddSlotButton(props: {
           ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500"
           : "border-dashed border-slate-300 bg-slate-50/80 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-300 dark:hover:bg-slate-900/70",
         compact
-          ? "px-2.5 py-2 text-xs"
-          : "min-h-[64px] px-2.5 py-2 text-xs",
+          ? "px-2 py-1.5 text-[11px]"
+          : "min-h-[54px] px-2 py-1.5 text-[11px]",
       ].join(" ")}
       onClick={onClick}
       title="Assign open shift"
@@ -944,6 +989,13 @@ function DraggableAssignmentCard(props: {
 
   const workerId = getWorkerId(slot);
   const dayKey = String(slot.dow);
+  const remarks = getSlotRemarks(slot);
+  const outletLabel = getOutletLabel(slot);
+
+  const isOff =
+    getSlotStatus(slot) === "OFF" ||
+    outletLabel.toUpperCase() === "OFF" ||
+    getShiftLabel(slot).toUpperCase() === "OFF";
 
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `slot:${slot.id}`,
@@ -957,22 +1009,63 @@ function DraggableAssignmentCard(props: {
 
   const style = transform
     ? {
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+        transform: `translate3d(${transform.x}px, ${transform.y}px, 0) rotate(${isDragging ? 1 : 0}deg)`,
       }
     : undefined;
+
+  const duration = getSlotDurationHours(slot);
+  const progressWidth = `${Math.min(100, (duration / 12) * 100)}%`;
+
+  const accentClass = isOff
+    ? "bg-slate-300 dark:bg-slate-700"
+    : duration >= 12
+      ? "bg-blue-500"
+      : duration >= 8
+        ? "bg-emerald-500"
+        : duration > 0
+          ? "bg-amber-400"
+          : "bg-slate-300";
+
+  const progressClass = isOff
+    ? "bg-slate-300 dark:bg-slate-700"
+    : duration >= 12
+      ? "bg-blue-400"
+      : duration >= 8
+        ? "bg-emerald-400"
+        : "bg-amber-400";
+
+  const outletParts = outletLabel.includes(" - ")
+    ? outletLabel.split(" - ")
+    : [outletLabel];
+
+  const primaryOutlet = outletParts.slice(0, 2).join(" · ");
+  const secondaryOutlet =
+    outletParts.length > 2 ? outletParts.slice(2).join(" · ") : "";
 
   return (
     <div
       ref={setNodeRef}
       style={style}
       className={[
-        "w-full rounded-lg border border-emerald-200",
-        "bg-emerald-50/90 dark:border-emerald-900/40 dark:bg-emerald-950/20",
-        "px-2 py-4 hover:shadow-sm transition-shadow",
-        isDragging ? "opacity-60 shadow-lg z-10" : "",
+        "group w-full rounded-2xl border relative overflow-hidden",
+        isOff
+          ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
+          : "border-slate-200/90 bg-white/95 dark:border-slate-800 dark:bg-slate-950/90",
+        "backdrop-blur-sm",
+        "px-3 py-2",
+        "shadow-[0_1px_2px_rgba(15,23,42,0.05)]",
+        "hover:shadow-[0_8px_24px_rgba(15,23,42,0.10)] hover:-translate-y-[1px]",
+        "transition-all duration-200",
+        isDragging ? "opacity-75 shadow-xl z-10 scale-[1.01]" : "",
       ].join(" ")}
       title="Click to edit assignment"
     >
+      <div className={["absolute left-0 top-0 bottom-0 w-1", accentClass].join(" ")} />
+
+      {!isOff ? (
+        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-slate-200/80 to-transparent dark:via-slate-700/60 opacity-70" />
+      ) : null}
+
       <div className="flex items-start justify-between gap-2">
         <button
           type="button"
@@ -980,18 +1073,64 @@ function DraggableAssignmentCard(props: {
           onClick={() => onEdit(slot.id)}
           title="Open assignment drawer"
         >
-          <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 line-clamp-1">
-            {getOutletLabel(slot)}
-          </div>
+          {isOff ? (
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2">
+                <span className="rounded-full bg-slate-200 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  OFF
+                </span>
+                <span className="text-[11px] font-medium text-slate-400">
+                  {formatDurationHours(slot)?.replace("hrs", "h")}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-100">
+                    {slot.start} – {slot.end}
+                  </div>
+                  <div className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {formatDurationHours(slot)?.replace("hrs", "h")}
+                  </div>
+                </div>
+              </div>
 
-          <div className="mt-0.5 text-[11px] text-emerald-700/90 dark:text-emerald-200">
-            {formatTimeRange(slot)}
-          </div>
+              <div className="mt-2 h-1.5 w-full rounded-full bg-slate-200/90 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className={[
+                    "h-full rounded-full transition-all duration-300",
+                    progressClass,
+                  ].join(" ")}
+                  style={{ width: progressWidth }}
+                />
+              </div>
+
+              <div className="mt-2.5">
+                <div className="truncate text-[12px] font-semibold text-emerald-800 dark:text-emerald-300">
+                  {primaryOutlet}
+                </div>
+                {secondaryOutlet ? (
+                  <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                    {secondaryOutlet}
+                  </div>
+                ) : null}
+              </div>
+            </>
+          )}
+
+{remarks ? (
+  <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] leading-4 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
+    <span className="mt-[1px]">⚠</span>
+    <span className="line-clamp-2">{remarks}</span>
+  </div>
+) : null}
         </button>
 
         <button
           type="button"
-          className="shrink-0 rounded-md border border-emerald-300 bg-white/80 px-2 py-1 text-[10px] font-medium text-emerald-700 cursor-grab active:cursor-grabbing dark:border-emerald-800 dark:bg-slate-950/50 dark:text-emerald-300"
+          className="shrink-0 rounded-xl border border-slate-200 bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate-400 hover:text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-500 dark:hover:text-slate-300 cursor-grab active:cursor-grabbing transition-colors"
           title="Drag to move or swap within the same day"
           aria-label="Drag to move or swap assignment"
           {...attributes}
@@ -1001,7 +1140,7 @@ function DraggableAssignmentCard(props: {
             e.stopPropagation();
           }}
         >
-          ⋮⋮
+          ⋮
         </button>
       </div>
     </div>
@@ -1144,7 +1283,7 @@ function SchedulerAssignOpenShiftContent(props: {
                           </div>
                         </div>
 
-                        <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+                        <div className="shrink-0 rounded-full border-slate-200 bg-white dark:bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
                           Assign
                         </div>
                       </div>
@@ -1208,7 +1347,7 @@ const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
     <div
       ref={attachNodeRef}
       className={[
-        "border-b border-r border-slate-200 dark:border-slate-800 p-1.5 min-h-[72px] bg-white dark:bg-slate-950 transition-colors",
+        "border-b border-r border-slate-200 dark:border-slate-800 p-1.5 min-h-[58px] bg-white/90 dark:bg-slate-950/90 transition-colors",
         isHighlightedDay ? "bg-amber-50/40 dark:bg-amber-950/10" : "",
         isDragActive && !canDrop
           ? "bg-slate-50/70 dark:bg-slate-900/30 opacity-55"
@@ -2155,7 +2294,7 @@ export default function SchedulerWeeklyBoard(props: {
                             setActiveDayKey((current) => (current === day.key ? null : day.key));
                           }}
                           className={[
-                            "sticky top-0 z-30 border-b-2 border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center bg-white dark:bg-slate-950 shadow-md transition-colors cursor-pointer select-none",
+                            "sticky top-0 z-30 border-b-2 border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm shadow-sm transition-colors cursor-pointer select-none",
                             isExternalFocusedDay
                               ? "bg-amber-100 dark:bg-amber-950/30"
                               : isActiveDay
@@ -2185,11 +2324,11 @@ export default function SchedulerWeeklyBoard(props: {
 
                     {pagedWorkers.map((worker) => (
                       <WorkerRow key={worker.id}>
-                        <div className="sticky left-0 z-20 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-3 py-3 shadow-sm">
-                          <div className="text-[13px] font-semibold whitespace-normal break-words leading-4">
+                        <div className="sticky left-0 z-20 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
+                          <div className="text-[12px] font-semibold whitespace-normal break-words leading-4">
                             {getWorkerDisplayLabel(worker)}
                           </div>
-                          <div className="text-[11px] text-slate-500 mt-1 whitespace-normal break-words leading-4">
+                          <div className="text-[10px] text-slate-500 mt-1 whitespace-normal break-words leading-4">
                             {getWorkerPersonName(worker)} • {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)} assigned
                           </div>
                         </div>
