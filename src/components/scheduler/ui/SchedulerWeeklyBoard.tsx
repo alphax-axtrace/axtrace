@@ -277,6 +277,19 @@ function isAssignedSlot(slot: JobSlot): boolean {
   return status === "ASSIGNED" || status === "OFF";
 }
 
+function isTodayBoardDay(day: BoardDay, weekStartIso: string): boolean {
+  const weekStart = parseIsoDateAsUtc(weekStartIso);
+  if (!weekStart) return false;
+
+  const targetDate = addDaysUtc(weekStart, Number(day.raw));
+
+  const today = new Date();
+  const todayUtc = new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+  );
+
+  return targetDate.getTime() === todayUtc.getTime();
+}
 function formatTimeRange(slot: JobSlot): string {
   const start = getString((slot as unknown as Record<string, unknown>)["start"]);
   const end = getString((slot as unknown as Record<string, unknown>)["end"]);
@@ -991,21 +1004,15 @@ function DraggableAssignmentCard(props: {
 
   const accentClass = isOff
     ? "bg-slate-300 dark:bg-slate-700"
-    : duration >= 12
-      ? "bg-blue-500"
-      : duration >= 8
-        ? "bg-emerald-500"
-        : duration > 0
-          ? "bg-amber-400"
-          : "bg-slate-300";
+    : duration >= 8
+      ? "bg-emerald-500"
+      : "bg-blue-500";
 
   const progressClass = isOff
     ? "bg-slate-300 dark:bg-slate-700"
-    : duration >= 12
-      ? "bg-blue-400"
-      : duration >= 8
-        ? "bg-emerald-400"
-        : "bg-amber-400";
+    : duration >= 8
+      ? "bg-emerald-400"
+      : "bg-blue-400";
 
   const outletParts = outletLabel.includes(" - ")
     ? outletLabel.split(" - ")
@@ -1023,11 +1030,11 @@ function DraggableAssignmentCard(props: {
         "group w-full rounded-2xl border relative overflow-hidden",
         isOff
           ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
-          : "border-slate-200/90 bg-white/95 dark:border-slate-800 dark:bg-slate-950/90",
+          : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
         "backdrop-blur-sm",
         "px-3 py-2",
-        "shadow-[0_1px_2px_rgba(15,23,42,0.05)]",
-        "hover:shadow-[0_8px_24px_rgba(15,23,42,0.10)] hover:-translate-y-[1px]",
+        "shadow-[0_4px_14px_rgba(15,23,42,0.08)]",
+        "hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)] hover:-translate-y-[1px]",
         "transition-all duration-200",
         isDragging ? "opacity-75 shadow-xl z-10 scale-[1.01]" : "",
       ].join(" ")}
@@ -1094,7 +1101,7 @@ function DraggableAssignmentCard(props: {
           )}
 
 {remarks ? (
-  <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] leading-4 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
+  <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-1 text-[10px] leading-4 text-amber-700 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-200">
     <span className="mt-[1px]">⚠</span>
     <span className="line-clamp-2">{remarks}</span>
   </div>
@@ -1320,7 +1327,7 @@ const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
     <div
       ref={attachNodeRef}
       className={[
-        "border-b border-r border-slate-200 dark:border-slate-800 p-1.5 min-h-[58px] bg-white/90 dark:bg-slate-950/90 transition-colors",
+         "relative border-b border-r border-slate-200 dark:border-slate-800 p-1.5 min-h-[58px] bg-white/90 dark:bg-slate-950/90 transition-colors",
         isHighlightedDay ? "bg-amber-50/40 dark:bg-amber-950/10" : "",
         isDragActive && !canDrop
           ? "bg-slate-50/70 dark:bg-slate-900/30 opacity-55"
@@ -2205,7 +2212,7 @@ export default function SchedulerWeeklyBoard(props: {
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div className="flex min-w-0 flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white px-2 py-1 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+                <div className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
 
                   {/* ← Previous week */}
                   <button
@@ -2225,7 +2232,7 @@ export default function SchedulerWeeklyBoard(props: {
                         toLocalIsoDate(end)
                       );
                     }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-700 active:translate-y-0 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                     aria-label="Previous week"
                     title="Previous week"
                   >
@@ -2263,7 +2270,7 @@ export default function SchedulerWeeklyBoard(props: {
                         toLocalIsoDate(end)
                       );
                     }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-700 active:translate-y-0 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                     aria-label="Next week"
                     title="Next week"
                   >
@@ -2292,7 +2299,7 @@ export default function SchedulerWeeklyBoard(props: {
                         toLocalIsoDate(sunday)
                       );
                     }}
-                    className="ml-1 inline-flex h-8 items-center rounded-xl bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
+                    className="ml-1 inline-flex h-8 items-center rounded-xl bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition-all duration-150 hover:-translate-y-0.5 hover:bg-blue-100 active:translate-y-0 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
                   >
                     This Week
                   </button>
@@ -2358,7 +2365,10 @@ export default function SchedulerWeeklyBoard(props: {
                     {days.map((day) => {
                       const isActiveDay = effectiveHighlightedDayKey === day.key;
                       const isExternalFocusedDay = highlightedDayKey === day.key;
-
+                      const weekStartRaw = getString(
+                        (state.week as unknown as Record<string, unknown>)["week_start"]
+                      );
+                      const isTodayColumn = isTodayBoardDay(day, weekStartRaw);
                       return (
                         <div
                           key={day.key}
@@ -2370,22 +2380,28 @@ export default function SchedulerWeeklyBoard(props: {
                             setActiveDayKey((current) => (current === day.key ? null : day.key));
                           }}
                           className={[
-                            "sticky top-0 z-30 border-b-2 border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm shadow-sm transition-colors cursor-pointer select-none",
+                            "sticky top-0 z-30 border-b-2 border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center backdrop-blur-sm shadow-sm transition-all duration-200 cursor-pointer select-none",
+                            "bg-white/95 dark:bg-slate-950/95 hover:bg-slate-50 dark:hover:bg-slate-900/70",
+                            isTodayColumn
+                              ? "bg-blue-50/80 dark:bg-blue-950/20 ring-1 ring-inset ring-blue-200 dark:ring-blue-900/40 shadow-[inset_0_-2px_0_rgba(59,130,246,0.25)]"
+                              : "",
                             isExternalFocusedDay
-                              ? "bg-amber-100 dark:bg-amber-950/30"
+                              ? "bg-amber-100 dark:bg-amber-950/30 ring-1 ring-amber-300/70 dark:ring-amber-700/40"
                               : isActiveDay
-                                ? "bg-amber-50 dark:bg-amber-950/15"
+                                ? "bg-amber-50 dark:bg-amber-950/15 ring-1 ring-amber-200 dark:ring-amber-800/30"
                                 : "",
                           ].join(" ")}
                         >
                           <div
                             className={[
-                              "text-sm font-semibold",
+                              "text-sm font-semibold transition-colors",
                               isExternalFocusedDay
                                 ? "text-amber-800 dark:text-amber-200"
-                                : isActiveDay
-                                  ? "text-amber-700 dark:text-amber-300"
-                                  : "",
+                                : isTodayColumn
+                                  ? "text-blue-700 dark:text-blue-300"
+                                  : isActiveDay
+                                    ? "text-amber-700 dark:text-amber-300"
+                                    : "text-slate-800 dark:text-slate-100",
                             ].join(" ")}
                           >
                             {day.label}
@@ -2394,6 +2410,15 @@ export default function SchedulerWeeklyBoard(props: {
                           <div className="mt-0.5 text-[11px] text-slate-400">
                             {day.dateLabel || "—"}
                           </div>
+                          {isTodayColumn ? (
+                            <div className="mt-1 inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-950/30 dark:text-blue-300">
+                              Today
+                            </div>
+                          ) : isExternalFocusedDay ? (
+                            <div className="mt-1 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                              Focused
+                            </div>
+                          ) : null}
                         </div>
                       );
                     })}
@@ -2401,16 +2426,22 @@ export default function SchedulerWeeklyBoard(props: {
                     {pagedWorkers.map((worker) => (
                       <WorkerRow key={worker.id}>
                         <div className="sticky left-0 z-20 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
-                          <div className="text-[12px] font-semibold whitespace-normal break-words leading-4">
+                          <div className="text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-4">
                             {getWorkerDisplayLabel(worker)}
                           </div>
-                          <div className="text-[10px] text-slate-500 mt-1 whitespace-normal break-words leading-4">
-                            {getWorkerPersonName(worker)} • {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)} assigned
+                          <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400 whitespace-normal break-words leading-4">
+                            {getWorkerPersonName(worker)}
+                          </div>
+                          <div className="mt-1 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)} assigned
                           </div>
                         </div>
 
                         {days.map((day) => {
                           const cellSlots = assignedSlotsIndex.get(`${worker.id}__${day.key}`) ?? [];
+                          const totalHoursForDay = cellSlots.reduce((sum, slot) => {
+                            return sum + getSlotDurationHours(slot);
+                          }, 0);
                           const canDrop =
                             activeDragDayKey === null ||
                             activeDragDayKey === day.key;
@@ -2465,9 +2496,28 @@ export default function SchedulerWeeklyBoard(props: {
                                   dayKey: day.key,
                                 });
                               }}
-                            >
-                              {cellSlots.length ? (
-                                <>
+                              >
+                                {/* 🔥 DAILY TOTAL HOURS BADGE */}
+                                {totalHoursForDay > 0 && (
+                                  <div className="absolute top-1 right-1 z-10">
+                                    <div
+                                      className={[
+                                        "text-[10px] px-2 py-0.5 rounded-full font-semibold shadow-sm",
+                                        totalHoursForDay >= 10
+                                          ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
+                                          : totalHoursForDay >= 8
+                                            ? "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+                                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+                                      ].join(" ")}
+                                    >
+                                      {totalHoursForDay}h
+                                    </div>
+                                  </div>
+                                )}
+
+                            {cellSlots.length ? (
+                              <div className={totalHoursForDay > 0 ? "pt-5" : ""}>
+                                <div className="flex flex-col gap-1.5">
                                   {cellSlots.map((slot) => (
                                     <DraggableAssignmentCard
                                       key={slot.id}
@@ -2475,8 +2525,9 @@ export default function SchedulerWeeklyBoard(props: {
                                       onEdit={(slotId) => setPickerSlotId(slotId)}
                                     />
                                   ))}
-                                </>
-                              ) : null}
+                                </div>
+                              </div>
+                            ) : null}
                             </DroppableBoardCell>
                           );
                         })}
