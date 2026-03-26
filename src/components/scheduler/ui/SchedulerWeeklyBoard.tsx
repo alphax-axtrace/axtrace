@@ -2499,36 +2499,43 @@ export default function SchedulerWeeklyBoard(props: {
                               }}
                               >
                                 {/* 🔥 DAILY TOTAL HOURS BADGE */}
-                                {totalHoursForDay > 0 && (
-                                  <div className="absolute top-1 right-1 z-10">
+                                {totalHoursForDay > 0 ? (
+                                  <div className="mb-[2px] flex justify-end">
                                     <div
                                       className={[
-                                        "text-[10px] px-2 py-0.5 rounded-full font-semibold shadow-sm",
+                                        "inline-flex items-center rounded-full px-2 py-[2px] text-[10px] font-semibold",
                                         totalHoursForDay >= 10
-                                          ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
+                                          ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)] dark:bg-rose-900/30 dark:text-rose-300"
                                           : totalHoursForDay >= 8
-                                            ? "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
-                                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+                                            ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)] dark:bg-amber-900/30 dark:text-amber-300"
+                                            : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)] dark:bg-emerald-900/30 dark:text-emerald-300",
                                       ].join(" ")}
+                                      title={
+                                        totalHoursForDay >= 10
+                                          ? `High load: ${totalHoursForDay}h assigned`
+                                          : totalHoursForDay >= 8
+                                            ? `Busy day: ${totalHoursForDay}h assigned`
+                                            : `${totalHoursForDay}h assigned`
+                                      }
                                     >
-                                      {totalHoursForDay}h
+                                      {formatHoursLabel(totalHoursForDay)}
                                     </div>
                                   </div>
-                                )}
+                                ) : null}
 
-                            {cellSlots.length ? (
-                              <div className={totalHoursForDay > 0 ? "pt-5" : ""}>
-                                <div className="flex flex-col gap-1.5">
-                                  {cellSlots.map((slot) => (
-                                    <DraggableAssignmentCard
-                                      key={slot.id}
-                                      slot={slot}
-                                      onEdit={(slotId) => setPickerSlotId(slotId)}
-                                    />
-                                  ))}
-                                </div>
-                              </div>
-                            ) : null}
+                                {cellSlots.length ? (
+                                  <div>
+                                    <div className="flex flex-col gap-1.5">
+                                      {cellSlots.map((slot) => (
+                                        <DraggableAssignmentCard
+                                          key={slot.id}
+                                          slot={slot}
+                                          onEdit={(slotId) => setPickerSlotId(slotId)}
+                                        />
+                                      ))}
+                                    </div>
+                                  </div>
+                                ) : null}
                             </DroppableBoardCell>
                           );
                         })}
