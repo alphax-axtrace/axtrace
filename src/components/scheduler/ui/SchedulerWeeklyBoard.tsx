@@ -147,6 +147,7 @@
    - ✅ ADD: main-screen week range trigger in board header
    - ✅ UPDATE: reduce week selection friction by allowing parent week picker to open from main screen
    - ✅ KEEP: existing sidebar / parent week selection logic unchanged   
+   - ✅ ADD: total hours per day
    ====================================================================== */
 
 import React, {
