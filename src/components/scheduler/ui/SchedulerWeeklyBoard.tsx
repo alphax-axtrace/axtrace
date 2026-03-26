@@ -142,6 +142,12 @@
    - ✅ FIX: removed setState-in-effect page reset and replaced with derived page logic
    - ✅ FIX: wrapped droppable ref setter in callback ref to avoid ref access warning
    - ✅ KEEP: drag/drop, governance, pagination, and assignment logic unchanged
+
+  2026-03-26
+   - ✅ ADD: main-screen week range trigger in board header
+   - ✅ UPDATE: reduce week selection friction by allowing parent week picker to open from main screen
+   - ✅ KEEP: existing sidebar / parent week selection logic unchanged   
+   - ✅ ADD: total hours per day
    ====================================================================== */
 
 import React, {
@@ -152,6 +158,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+
 import { createPortal } from "react-dom";
 import {
   DndContext,
@@ -163,6 +170,7 @@ import {
 } from "@dnd-kit/core";
 import type { DayOfWeek, JobSlot, SchedulerPolicy, SchedulerState } from "../types";
 import type { ManualVsAutoValidationResult } from "../application/validateManualVsAutoAssignment";
+import SchedulerDateRangePicker from "./SchedulerDateRangePicker";
 
 import { dowLabel } from "../engine/utils";
 import WorkerPicker from "./WorkerPicker";
@@ -270,6 +278,19 @@ function isAssignedSlot(slot: JobSlot): boolean {
   return status === "ASSIGNED" || status === "OFF";
 }
 
+function isTodayBoardDay(day: BoardDay, weekStartIso: string): boolean {
+  const weekStart = parseIsoDateAsUtc(weekStartIso);
+  if (!weekStart) return false;
+
+  const targetDate = addDaysUtc(weekStart, Number(day.raw));
+
+  const today = new Date();
+  const todayUtc = new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+  );
+
+  return targetDate.getTime() === todayUtc.getTime();
+}
 function formatTimeRange(slot: JobSlot): string {
   const start = getString((slot as unknown as Record<string, unknown>)["start"]);
   const end = getString((slot as unknown as Record<string, unknown>)["end"]);
@@ -304,40 +325,6 @@ function getSlotRemarks(slot: JobSlot): string {
   );
 }
 
-function formatSlingLikeTimeLine(slot: JobSlot): string {
-  const record = slot as unknown as Record<string, unknown>;
-
-  const start = getString(record["start"]);
-  const end = getString(record["end"]);
-  const duration = formatDurationHours(slot);
-
-  const status = getSlotStatus(slot);
-  const shift = getShiftLabel(slot).toUpperCase();
-
-  const isOff = status === "OFF" || shift === "OFF";
-
-  if (isOff) {
-    if (start && end && duration) {
-      return `${start} - ${end} • ${duration}`;
-    }
-
-    if (start && end) {
-      return `${start} - ${end}`;
-    }
-
-    return "OFF";
-  }
-
-  if (start && end && duration) {
-    return `${start} - ${end} • ${duration}`;
-  }
-
-  if (start && end) {
-    return `${start} - ${end}`;
-  }
-
-  return formatTimeRange(slot);
-}
 function getShiftLabel(slot: JobSlot): string {
   const shift = getString((slot as unknown as Record<string, unknown>)["shift"]);
   return shift || "Shift";
@@ -1018,21 +1005,15 @@ function DraggableAssignmentCard(props: {
 
   const accentClass = isOff
     ? "bg-slate-300 dark:bg-slate-700"
-    : duration >= 12
-      ? "bg-blue-500"
-      : duration >= 8
-        ? "bg-emerald-500"
-        : duration > 0
-          ? "bg-amber-400"
-          : "bg-slate-300";
+    : duration >= 8
+      ? "bg-emerald-500"
+      : "bg-blue-500";
 
   const progressClass = isOff
     ? "bg-slate-300 dark:bg-slate-700"
-    : duration >= 12
-      ? "bg-blue-400"
-      : duration >= 8
-        ? "bg-emerald-400"
-        : "bg-amber-400";
+    : duration >= 8
+      ? "bg-emerald-400"
+      : "bg-blue-400";
 
   const outletParts = outletLabel.includes(" - ")
     ? outletLabel.split(" - ")
@@ -1050,11 +1031,11 @@ function DraggableAssignmentCard(props: {
         "group w-full rounded-2xl border relative overflow-hidden",
         isOff
           ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
-          : "border-slate-200/90 bg-white/95 dark:border-slate-800 dark:bg-slate-950/90",
+          : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
         "backdrop-blur-sm",
         "px-3 py-2",
-        "shadow-[0_1px_2px_rgba(15,23,42,0.05)]",
-        "hover:shadow-[0_8px_24px_rgba(15,23,42,0.10)] hover:-translate-y-[1px]",
+        "shadow-[0_4px_14px_rgba(15,23,42,0.08)]",
+        "hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)] hover:-translate-y-[1px]",
         "transition-all duration-200",
         isDragging ? "opacity-75 shadow-xl z-10 scale-[1.01]" : "",
       ].join(" ")}
@@ -1121,7 +1102,7 @@ function DraggableAssignmentCard(props: {
           )}
 
 {remarks ? (
-  <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] leading-4 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
+  <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-1 text-[10px] leading-4 text-amber-700 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-200">
     <span className="mt-[1px]">⚠</span>
     <span className="line-clamp-2">{remarks}</span>
   </div>
@@ -1347,7 +1328,7 @@ const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
     <div
       ref={attachNodeRef}
       className={[
-        "border-b border-r border-slate-200 dark:border-slate-800 p-1.5 min-h-[58px] bg-white/90 dark:bg-slate-950/90 transition-colors",
+         "l;; border-b border-r border-slate-200 dark:border-slate-800 p-1.5 min-h-[58px] bg-white/90 dark:bg-slate-950/90 transition-colors",
         isHighlightedDay ? "bg-amber-50/40 dark:bg-amber-950/10" : "",
         isDragActive && !canDrop
           ? "bg-slate-50/70 dark:bg-slate-900/30 opacity-55"
@@ -1441,6 +1422,9 @@ export default function SchedulerWeeklyBoard(props: {
   highlightedDayKey?: string | null;
   focusedSlotId?: string | null;
   onOpenShiftFocus?: (slotId: string, dayKey: string) => void;
+  startDate?: string;
+  endDate?: string;
+  onDateRangeChange?: (start: string, end: string) => void;
 }) {
   const {
     state,
@@ -1456,6 +1440,9 @@ export default function SchedulerWeeklyBoard(props: {
     selectedStatus,
     highlightedDayKey = null,
     onOpenShiftFocus,
+    startDate,
+    endDate,
+    onDateRangeChange,
   } = props;
 
   const deferredBoardWorkerSearch = useDeferredValue(boardWorkerSearch || "");
@@ -2209,6 +2196,12 @@ export default function SchedulerWeeklyBoard(props: {
     }
   }
 
+  function toLocalIsoDate(date: Date): string {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
   return (
     <DndContext
       onDragStart={handleDragStart}
@@ -2217,30 +2210,121 @@ export default function SchedulerWeeklyBoard(props: {
     >
       <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
         <div className="shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/20 px-3 py-3 flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs text-slate-500">
-              {visibleWorkers.length} workers • {days.length} days • Page {safeWorkerPage} of {totalWorkerPages}
-            </div>
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+            <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
 
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              {weekRangeLabel && (
-                <span className="font-medium text-slate-600 dark:text-slate-300">
-                  {weekRangeLabel}
+                  {/* ← Previous week */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!startDate) return;
+
+                      const d = new Date(`${startDate}T12:00:00`);
+                      d.setDate(d.getDate() - 7);
+
+                      const start = new Date(d);
+                      const end = new Date(d);
+                      end.setDate(end.getDate() + 6);
+
+                      onDateRangeChange?.(
+                        toLocalIsoDate(start),
+                        toLocalIsoDate(end)
+                      );
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-700 active:translate-y-0 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    aria-label="Previous week"
+                    title="Previous week"
+                  >
+                    ←
+                  </button>
+
+                  {/* Week Picker */}
+                  <div className="origin-left scale-[0.96]">
+                    <SchedulerDateRangePicker
+                      startDate={startDate || ""}
+                      endDate={endDate || ""}
+                      onChange={(nextStart, nextEnd) => {
+                        onDateRangeChange?.(nextStart, nextEnd);
+                      }}
+                      variant="default"
+                      presetMode="weekly"
+                    />
+                  </div>
+
+                  {/* → Next week */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!startDate) return;
+
+                      const d = new Date(`${startDate}T12:00:00`);
+                      d.setDate(d.getDate() + 7);
+
+                      const start = new Date(d);
+                      const end = new Date(d);
+                      end.setDate(end.getDate() + 6);
+
+                      onDateRangeChange?.(
+                        toLocalIsoDate(start),
+                        toLocalIsoDate(end)
+                      );
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-700 active:translate-y-0 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    aria-label="Next week"
+                    title="Next week"
+                  >
+                    →
+                  </button>
+
+                  {/* This Week */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = new Date();
+                      const jsDay = today.getDay();
+
+                      // Monday-based week
+                      const offset = jsDay === 0 ? -6 : 1 - jsDay;
+
+                      const monday = new Date(today);
+                      monday.setHours(12, 0, 0, 0);
+                      monday.setDate(today.getDate() + offset);
+
+                      const sunday = new Date(monday);
+                      sunday.setDate(monday.getDate() + 6);
+
+                      onDateRangeChange?.(
+                        toLocalIsoDate(monday),
+                        toLocalIsoDate(sunday)
+                      );
+                    }}
+                    className="ml-1 inline-flex h-8 items-center rounded-xl bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition-all duration-150 hover:-translate-y-0.5 hover:bg-blue-100 active:translate-y-0 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
+                  >
+                    This Week
+                  </button>
+
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                <span>
+                  {visibleWorkers.length} workers • {days.length} days • Page {safeWorkerPage} of {totalWorkerPages}
                 </span>
-              )}
-              <span>
-                Assigned Slots: {assignedSlots.length} • Open Shifts: {unassignedSlots.length}
-              </span>
+                <span>
+                  Assigned Slots: {assignedSlots.length} • Open Shifts: {unassignedSlots.length}
+                </span>
+              </div>
             </div>
-          </div>
 
-          <SchedulerSearchBar
-            value={boardWorkerSearch || ""}
-            onChange={(value) => setBoardWorkerSearch?.(value)}
-            onReset={() => setBoardWorkerSearch?.("")}
-            placeholder="Search worker name / ID..."
-            wrapperClassName="w-full max-w-md"
-          />
+            <SchedulerSearchBar
+              value={boardWorkerSearch || ""}
+              onChange={(value) => setBoardWorkerSearch?.(value)}
+              onReset={() => setBoardWorkerSearch?.("")}
+              placeholder="Search worker name / ID..."
+              wrapperClassName="w-full max-w-md"
+            />
+          </div>
         </div>
 
         {!openShiftsPortalTargetId && (
@@ -2282,7 +2366,10 @@ export default function SchedulerWeeklyBoard(props: {
                     {days.map((day) => {
                       const isActiveDay = effectiveHighlightedDayKey === day.key;
                       const isExternalFocusedDay = highlightedDayKey === day.key;
-
+                      const weekStartRaw = getString(
+                        (state.week as unknown as Record<string, unknown>)["week_start"]
+                      );
+                      const isTodayColumn = isTodayBoardDay(day, weekStartRaw);
                       return (
                         <div
                           key={day.key}
@@ -2294,22 +2381,28 @@ export default function SchedulerWeeklyBoard(props: {
                             setActiveDayKey((current) => (current === day.key ? null : day.key));
                           }}
                           className={[
-                            "sticky top-0 z-30 border-b-2 border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm shadow-sm transition-colors cursor-pointer select-none",
+                            "sticky top-0 z-30 border-b-2 border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center backdrop-blur-sm shadow-sm transition-all duration-200 cursor-pointer select-none",
+                            "bg-white/95 dark:bg-slate-950/95 hover:bg-slate-50 dark:hover:bg-slate-900/70",
+                            isTodayColumn
+                              ? "bg-blue-50/80 dark:bg-blue-950/20 ring-1 ring-inset ring-blue-200 dark:ring-blue-900/40 shadow-[inset_0_-2px_0_rgba(59,130,246,0.25)]"
+                              : "",
                             isExternalFocusedDay
-                              ? "bg-amber-100 dark:bg-amber-950/30"
+                              ? "bg-amber-100 dark:bg-amber-950/30 ring-1 ring-amber-300/70 dark:ring-amber-700/40"
                               : isActiveDay
-                                ? "bg-amber-50 dark:bg-amber-950/15"
+                                ? "bg-amber-50 dark:bg-amber-950/15 ring-1 ring-amber-200 dark:ring-amber-800/30"
                                 : "",
                           ].join(" ")}
                         >
                           <div
                             className={[
-                              "text-sm font-semibold",
+                              "text-sm font-semibold transition-colors",
                               isExternalFocusedDay
                                 ? "text-amber-800 dark:text-amber-200"
-                                : isActiveDay
-                                  ? "text-amber-700 dark:text-amber-300"
-                                  : "",
+                                : isTodayColumn
+                                  ? "text-blue-700 dark:text-blue-300"
+                                  : isActiveDay
+                                    ? "text-amber-700 dark:text-amber-300"
+                                    : "text-slate-800 dark:text-slate-100",
                             ].join(" ")}
                           >
                             {day.label}
@@ -2318,6 +2411,15 @@ export default function SchedulerWeeklyBoard(props: {
                           <div className="mt-0.5 text-[11px] text-slate-400">
                             {day.dateLabel || "—"}
                           </div>
+                          {isTodayColumn ? (
+                            <div className="mt-1 inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-950/30 dark:text-blue-300">
+                              Today
+                            </div>
+                          ) : isExternalFocusedDay ? (
+                            <div className="mt-1 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                              Focused
+                            </div>
+                          ) : null}
                         </div>
                       );
                     })}
@@ -2325,16 +2427,22 @@ export default function SchedulerWeeklyBoard(props: {
                     {pagedWorkers.map((worker) => (
                       <WorkerRow key={worker.id}>
                         <div className="sticky left-0 z-20 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
-                          <div className="text-[12px] font-semibold whitespace-normal break-words leading-4">
+                          <div className="text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-4">
                             {getWorkerDisplayLabel(worker)}
                           </div>
-                          <div className="text-[10px] text-slate-500 mt-1 whitespace-normal break-words leading-4">
-                            {getWorkerPersonName(worker)} • {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)} assigned
+                          <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400 whitespace-normal break-words leading-4">
+                            {getWorkerPersonName(worker)}
+                          </div>
+                          <div className="mt-1 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)} assigned
                           </div>
                         </div>
 
                         {days.map((day) => {
                           const cellSlots = assignedSlotsIndex.get(`${worker.id}__${day.key}`) ?? [];
+                          const totalHoursForDay = cellSlots.reduce((sum, slot) => {
+                            return sum + getSlotDurationHours(slot);
+                          }, 0);
                           const canDrop =
                             activeDragDayKey === null ||
                             activeDragDayKey === day.key;
@@ -2389,18 +2497,45 @@ export default function SchedulerWeeklyBoard(props: {
                                   dayKey: day.key,
                                 });
                               }}
-                            >
-                              {cellSlots.length ? (
-                                <>
-                                  {cellSlots.map((slot) => (
-                                    <DraggableAssignmentCard
-                                      key={slot.id}
-                                      slot={slot}
-                                      onEdit={(slotId) => setPickerSlotId(slotId)}
-                                    />
-                                  ))}
-                                </>
-                              ) : null}
+                              >
+                                {/* 🔥 DAILY TOTAL HOURS BADGE */}
+                                {totalHoursForDay > 0 ? (
+                                  <div className="mb-[2px] flex justify-end">
+                                    <div
+                                      className={[
+                                        "inline-flex items-center rounded-full px-2 py-[2px] text-[10px] font-semibold",
+                                        totalHoursForDay >= 10
+                                          ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)] dark:bg-rose-900/30 dark:text-rose-300"
+                                          : totalHoursForDay >= 8
+                                            ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)] dark:bg-amber-900/30 dark:text-amber-300"
+                                            : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)] dark:bg-emerald-900/30 dark:text-emerald-300",
+                                      ].join(" ")}
+                                      title={
+                                        totalHoursForDay >= 10
+                                          ? `High load: ${totalHoursForDay}h assigned`
+                                          : totalHoursForDay >= 8
+                                            ? `Busy day: ${totalHoursForDay}h assigned`
+                                            : `${totalHoursForDay}h assigned`
+                                      }
+                                    >
+                                      {formatHoursLabel(totalHoursForDay)}
+                                    </div>
+                                  </div>
+                                ) : null}
+
+                                {cellSlots.length ? (
+                                  <div>
+                                    <div className="flex flex-col gap-1.5">
+                                      {cellSlots.map((slot) => (
+                                        <DraggableAssignmentCard
+                                          key={slot.id}
+                                          slot={slot}
+                                          onEdit={(slotId) => setPickerSlotId(slotId)}
+                                        />
+                                      ))}
+                                    </div>
+                                  </div>
+                                ) : null}
                             </DroppableBoardCell>
                           );
                         })}
