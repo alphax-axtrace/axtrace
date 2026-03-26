@@ -2345,6 +2345,11 @@ function SchedulerWorkspaceViewContent(props: {
                   highlightedDayKey={highlightedDayKey}
                   focusedSlotId={focusedSlotId}
                   onOpenShiftFocus={handleOpenShiftFocus}
+
+                  // ✅ ADD THESE 3
+                  startDate={scheduleStartDate}
+                  endDate={scheduleEndDate}
+                  onDateRangeChange={handleDateRangeChange}
                 />
               </div>
             </div>
