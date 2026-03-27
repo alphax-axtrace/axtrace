@@ -531,7 +531,7 @@ export default function SchedulerWorkspaceShell() {
                                     size={16}
                                     className="text-slate-500 dark:text-slate-400"
                                 />
-                                <span>{t("scheduler.masterData")}</span>
+                                <span>{t("scheduler.masterDataLabel")}</span>
                             </button>
 
                             <button
