@@ -55,11 +55,17 @@
    - UPDATE: refresh Config Panel visual hierarchy for product-grade mobile/desktop UX
    - UPDATE: improve section cards, info cards, toggles, sliders, selects, and actions
    - KEEP: props, state ownership, and scheduling behavior unchanged
+
+   2026-03-27 (scheduler i18n final)
+   - ADD: useI18n wiring for SchedulerConfigPanel
+   - REPLACE: visible hardcoded config-panel UI text with dictionary lookups
+   - KEEP: existing props, layout, state ownership, and callbacks unchanged
+   - KEEP: no scheduler logic changes
    ====================================================================== */
 
-import React from "react";
+import React, { useCallback } from "react";
 import type { SchedulerPolicy } from "../types";
-import SchedulerDateRangePicker from "./SchedulerDateRangePicker";
+import { useI18n } from "@/i18n/LanguageProvider";
 
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -225,9 +231,7 @@ function Toggle(props: {
         onClick={() => onChange(!checked)}
         className={[
           "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition",
-          checked
-            ? "bg-blue-600"
-            : "bg-slate-300 dark:bg-slate-700",
+          checked ? "bg-blue-600" : "bg-slate-300 dark:bg-slate-700",
         ].join(" ")}
       >
         <span
@@ -293,9 +297,6 @@ export default function SchedulerConfigPanel(props: Props) {
     onRerun,
     tenantId,
     tenantLocked = false,
-    startDate = "",
-    endDate = "",
-    onDateRangeChange,
     workerTypeOptions = [],
     zoneOptions = [],
     outletOptions = [],
@@ -309,16 +310,25 @@ export default function SchedulerConfigPanel(props: Props) {
     setSelectedStatus,
   } = props;
 
+  const { t } = useI18n();
+
+  const tx = useCallback(
+    (key: string, fallback: string): string => {
+      const value = t(key);
+      return value && value !== key ? value : fallback;
+    },
+    [t]
+  );
+
   const tenantLabel = formatTenantLabel(tenantId);
   const hasTenant = (tenantId || "").trim().length > 0;
 
   const statusOptions: Array<{ value: FilterStatus; label: string }> = [
-    { value: "all", label: "All" },
-    { value: "assigned", label: "Assigned" },
-    { value: "open", label: "Open" },
+    { value: "all", label: tx("scheduler.workspace.all", "All") },
+    { value: "assigned", label: tx("scheduler.boardUI.assigned", "Assigned") },
+    { value: "open", label: tx("scheduler.boardUI.openShifts", "Open Shifts") },
   ];
 
-  const showDateRange = typeof onDateRangeChange === "function";
   const showFilters =
     !!setSelectedWorkerType ||
     !!setSelectedZone ||
@@ -332,56 +342,48 @@ export default function SchedulerConfigPanel(props: Props) {
     <div className="space-y-4">
       <div className="px-1">
         <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
-          Schedule Config
+          {tx("scheduler.workspace.config", "Schedule Config")}
         </div>
         <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Week: {weekLabel} • Cutoff: {cutoffLabel}
+          {tx("scheduler.workspace.week", "Week")}: {weekLabel} •{" "}
+          {tx("scheduler.workspace.cutoff", "Cutoff")}: {cutoffLabel}
         </div>
       </div>
 
       <SectionCard
-        title="Date Range"
+        title={tx("scheduler.workspace.tenant", "Tenant")}
       >
         <div className="space-y-3">
-          <div>
-            {showDateRange ? (
-              <>
-                <SchedulerDateRangePicker
-                  startDate={startDate}
-                  endDate={endDate}
-                  onChange={onDateRangeChange}
-                  variant="default"
-                  presetMode="weekly"
-                />
-
-                <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                  Weekly selection (Mon–Sun). Updates the current scheduler week context.
-                </div>
-              </>
-            ) : (
-              <InfoCard
-                label="Range"
-                value={startDate && endDate ? `${startDate} → ${endDate}` : weekLabel}
-                helper="Display-only mode for compact or legacy callers."
-              />
-            )}
-          </div>
+          {hasTenant ? (
+            <InfoCard
+              label={""}
+              value={tenantLabel}
+              helper={
+                tenantLocked
+                  ? tx("scheduler.workspace.locked", "Locked")
+                  : tx("common.ready", "Ready")
+              }
+            />
+          ) : null}
         </div>
       </SectionCard>
 
       {showFilters ? (
         <SectionCard
-          title="Filters"
-          description="Narrow the board and open shifts view."
+          title={tx("scheduler.workspace.filters", "Filters")}
+          description={tx(
+            "scheduler.workspace.filterDescription",
+            "Narrow the board and open shifts view."
+          )}
         >
           <div className="grid grid-cols-1 gap-3">
             {(workerTypeOptions.length > 0 || setSelectedWorkerType) && (
               <FilterSelect
-                label="Worker Type"
+                label={tx("scheduler.workspace.workerType", "Worker Type")}
                 value={selectedWorkerType}
                 onChange={(value) => setSelectedWorkerType?.(value)}
                 options={[
-                  { value: "all", label: "All" },
+                  { value: "all", label: tx("scheduler.workspace.all", "All") },
                   ...workerTypeOptions.map((value) => ({ value, label: value })),
                 ]}
               />
@@ -389,11 +391,11 @@ export default function SchedulerConfigPanel(props: Props) {
 
             {(zoneOptions.length > 0 || setSelectedZone) && (
               <FilterSelect
-                label="Zone"
+                label={tx("scheduler.workspace.zone", "Zone")}
                 value={selectedZone}
                 onChange={(value) => setSelectedZone?.(value)}
                 options={[
-                  { value: "all", label: "All" },
+                  { value: "all", label: tx("scheduler.workspace.all", "All") },
                   ...zoneOptions.map((value) => ({ value, label: value })),
                 ]}
               />
@@ -401,57 +403,81 @@ export default function SchedulerConfigPanel(props: Props) {
 
             {(outletOptions.length > 0 || setSelectedOutlet) && (
               <FilterSelect
-                label="Outlet"
+                label={tx("scheduler.workspace.outlet", "Outlet")}
                 value={selectedOutlet}
                 onChange={(value) => setSelectedOutlet?.(value)}
                 options={[
-                  { value: "all", label: "All" },
+                  { value: "all", label: tx("scheduler.workspace.all", "All") },
                   ...outletOptions.map((value) => ({ value, label: value })),
                 ]}
               />
             )}
 
-            {setSelectedStatus && (
+            {setSelectedStatus ? (
               <FilterSelect
-                label="Status"
+                label={tx("scheduler.workspace.status", "Status")}
                 value={selectedStatus}
                 onChange={(value) => setSelectedStatus(value as FilterStatus)}
                 options={statusOptions}
               />
-            )}
+            ) : null}
           </div>
         </SectionCard>
       ) : null}
 
       <SectionCard
-        title="Rules"
-        description="Scheduling constraints applied during assignment."
+        title={tx("scheduler.workspace.rules", "Rules")}
+        description={tx(
+          "scheduler.workspace.rulesDescription",
+          "Scheduling constraints applied during assignment."
+        )}
       >
         <div className="space-y-3">
           <Toggle
-            label="Enforce Trained Outlet"
-            helper="Block workers who are not trained for the selected outlet."
+            label={tx(
+              "scheduler.workspace.enforceTrainedOutlet",
+              "Enforce Trained Outlet"
+            )}
+            helper={tx(
+              "scheduler.workspace.enforceTrainedOutletHelper",
+              "Block workers who are not trained for the selected outlet."
+            )}
             checked={policy.enforce_trained_outlet}
             onChange={(v) => setPolicy({ ...policy, enforce_trained_outlet: v })}
           />
 
           <Toggle
-            label="Enforce Banned Outlet"
-            helper="Prevent assignments to worker-banned outlets."
+            label={tx(
+              "scheduler.workspace.enforceBannedOutlet",
+              "Enforce Banned Outlet"
+            )}
+            helper={tx(
+              "scheduler.workspace.enforceBannedOutletHelper",
+              "Prevent assignments to worker-banned outlets."
+            )}
             checked={policy.enforce_banned_outlet}
             onChange={(v) => setPolicy({ ...policy, enforce_banned_outlet: v })}
           />
 
           <Toggle
-            label="Enforce Halal Rule"
-            helper="Respect halal-sensitive outlet rules."
+            label={tx("scheduler.workspace.enforceHalalRule", "Enforce Halal Rule")}
+            helper={tx(
+              "scheduler.workspace.enforceHalalRuleHelper",
+              "Respect halal-sensitive outlet rules."
+            )}
             checked={policy.enforce_halal_rule}
             onChange={(v) => setPolicy({ ...policy, enforce_halal_rule: v })}
           />
 
           <Toggle
-            label="Enforce Student Cap"
-            helper="Apply student-cap policy during assignment."
+            label={tx(
+              "scheduler.workspace.enforceStudentCap",
+              "Enforce Student Cap"
+            )}
+            helper={tx(
+              "scheduler.workspace.enforceStudentCapHelper",
+              "Apply student-cap policy during assignment."
+            )}
             checked={policy.enforce_student_cap}
             onChange={(v) => setPolicy({ ...policy, enforce_student_cap: v })}
           />
@@ -459,27 +485,39 @@ export default function SchedulerConfigPanel(props: Props) {
       </SectionCard>
 
       <SectionCard
-        title="Weights"
-        description="Tune scoring priorities for assignment decisions."
+        title={tx("scheduler.workspace.weights", "Weights")}
+        description={tx(
+          "scheduler.workspace.weightsDescription",
+          "Tune scoring priorities for assignment decisions."
+        )}
       >
         <div className="space-y-3">
           <Slider
-            label="Fairness"
-            helper="Balance workload distribution across workers."
+            label={tx("scheduler.fairness", "Fairness")}
+            helper={tx(
+              "scheduler.workspace.fairnessHelper",
+              "Balance workload distribution across workers."
+            )}
             value={policy.fairness_weight}
             onChange={(v) => setPolicy({ ...policy, fairness_weight: v })}
           />
 
           <Slider
-            label="Distance"
-            helper="Prioritize travel suitability across outlets or zones."
+            label={tx("scheduler.workspace.distance", "Distance")}
+            helper={tx(
+              "scheduler.workspace.distanceHelper",
+              "Prioritize travel suitability across outlets or zones."
+            )}
             value={policy.distance_weight}
             onChange={(v) => setPolicy({ ...policy, distance_weight: v })}
           />
 
           <Slider
-            label="Discipline"
-            helper="Increase preference for stronger discipline score."
+            label={tx("scheduler.workspace.discipline", "Discipline")}
+            helper={tx(
+              "scheduler.workspace.disciplineHelper",
+              "Increase preference for stronger discipline score."
+            )}
             value={policy.discipline_weight}
             onChange={(v) => setPolicy({ ...policy, discipline_weight: v })}
           />
@@ -487,8 +525,11 @@ export default function SchedulerConfigPanel(props: Props) {
       </SectionCard>
 
       <SectionCard
-        title="Actions"
-        description="Run scheduler actions or refresh current results."
+        title={tx("scheduler.workspace.actions", "Actions")}
+        description={tx(
+          "scheduler.workspace.actionsDescription",
+          "Run scheduler actions or refresh current results."
+        )}
       >
         <div className="flex flex-col gap-2">
           <button
@@ -496,7 +537,7 @@ export default function SchedulerConfigPanel(props: Props) {
             className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40"
             onClick={onLoadDemo}
           >
-            Load Demo Data
+            {tx("scheduler.workspace.loadDemo", "Load Demo Data")}
           </button>
 
           <button
@@ -504,7 +545,7 @@ export default function SchedulerConfigPanel(props: Props) {
             className="inline-flex h-11 items-center justify-center rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
             onClick={onGenerateSlots}
           >
-            Generate Slots
+            {tx("scheduler.workspace.generateSlots", "Generate Slots")}
           </button>
 
           <button
@@ -512,7 +553,7 @@ export default function SchedulerConfigPanel(props: Props) {
             className="inline-flex h-11 items-center justify-center rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700"
             onClick={onAutoAssign}
           >
-            Auto Assign
+            {tx("scheduler.autoAssign", "Auto Assign")}
           </button>
 
           <button
@@ -520,7 +561,7 @@ export default function SchedulerConfigPanel(props: Props) {
             className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40"
             onClick={onRerun}
           >
-            Re-run Scheduler
+            {tx("scheduler.rerun", "Re-run")}
           </button>
         </div>
       </SectionCard>

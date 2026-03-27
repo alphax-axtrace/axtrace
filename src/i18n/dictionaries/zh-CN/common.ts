@@ -14,6 +14,11 @@
    2026-03-24 (shared claims support)
    - ADD: reusable action/state keys used by Claims drawer and audit paging
    - KEEP: strict parity with en/common.ts
+
+   2026-03-26 (scheduler board alignment)
+   - KEEP: shared pagination / navigation keys used by SchedulerWeeklyBoard
+   - FIX: use generic paging wording for previous / next
+   - RESULT: compatible with Claims + Scheduler shared UI
    ====================================================================== */
 
 const common = {
@@ -33,7 +38,7 @@ const common = {
   publish: "发布",
   run: "运行",
   back: "返回",
-  next: "下一步",
+  next: "下一页",
   prev: "上一页",
   edit: "编辑",
   update: "更新",
