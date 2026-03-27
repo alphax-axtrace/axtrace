@@ -15,4 +15,5 @@ export const settingsAccount = {
   tenant: "Tenant",
   environment: "Environment",
   version: "Version",
+  sectionComingSoon: "This feature will be available in future MVPs",
 };
