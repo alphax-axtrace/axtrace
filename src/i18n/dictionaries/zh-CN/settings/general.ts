@@ -24,5 +24,5 @@ export const settingsGeneral = {
   dark: "深色",
   followSystem: "跟随系统",
 
-  preferenceSavedPerBrowser: "偏好设置将保存在当前浏览器中",
+  preferenceSavedPerBrowser: "偏好设置仅保存在当前浏览器",
 };

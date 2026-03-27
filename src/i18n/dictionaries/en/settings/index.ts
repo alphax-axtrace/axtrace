@@ -22,3 +22,5 @@ export const settings = {
   ...settingsGeneral,
   ...settingsSystem,
 };
+
+export default settings;

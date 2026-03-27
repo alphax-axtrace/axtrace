@@ -22,7 +22,7 @@ export const settingsGeneral = {
   appearance: "Appearance",
   light: "Light",
   dark: "Dark",
-  followSystem: "Follow system",
+  followSystem: "Follow System",
 
-  preferenceSavedPerBrowser: "Preferences are saved per browser",
+  preferenceSavedPerBrowser: "Preference is saved per browser.",
 };
