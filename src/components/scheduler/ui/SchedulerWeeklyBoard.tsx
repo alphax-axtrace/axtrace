@@ -182,7 +182,6 @@ import type {
 import type { ManualVsAutoValidationResult } from "../application/validateManualVsAutoAssignment";
 import SchedulerDateRangePicker from "./SchedulerDateRangePicker";
 
-import { dowLabel } from "../engine/utils";
 import WorkerPicker from "./WorkerPicker";
 import SchedulerOpenShiftsContent, {
   type AggregatedOpenShiftCard,
@@ -903,15 +902,6 @@ function formatShortDateUtc(date: Date): string {
   }).format(date);
 }
 
-function formatFullDateUtc(date: Date): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(date);
-}
-
 function buildPaginationItems(
   currentPage: number,
   totalPages: number
@@ -973,16 +963,6 @@ function InlineAddSlotButton(props: {
       </div>
     </button>
   );
-}
-
-function getAssignmentSource(slot: JobSlot): string {
-  const record = slot as unknown as Record<string, unknown>;
-  return getString(record["assignment_source"]);
-}
-
-function getAutoAssignReasons(slot: JobSlot): string[] {
-  const record = slot as unknown as Record<string, unknown>;
-  return getStringArray(record["auto_assign_reasons"]);
 }
 
 function DraggableAssignmentCard(props: {
@@ -1586,19 +1566,6 @@ export default function SchedulerWeeklyBoard(props: {
       };
     });
   }, [state.week, t]);
-
-  const weekRangeLabel = useMemo(() => {
-    const weekStartRaw = getString(
-      (state.week as unknown as Record<string, unknown>)["week_start"]
-    );
-
-    const start = parseIsoDateAsUtc(weekStartRaw);
-    if (!start) return "";
-
-    const end = addDaysUtc(start, 6);
-
-    return `${formatFullDateUtc(start)} → ${formatFullDateUtc(end)}`;
-  }, [state.week]);
 
   const baseAssignedSlots = useMemo(
     () => state.slots.filter((slot) => isAssignedSlot(slot)),

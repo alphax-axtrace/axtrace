@@ -493,13 +493,13 @@ export default function SchedulerWorkspaceShell() {
                 <div>
                     <div className="text-sm font-semibold">
                         {isMasterDataUi
-                            ? t("scheduler.masterData")
+                            ? t("scheduler.masterDataLabel")
                             : t("scheduler.calendar")}
                     </div>
                     <div className="text-xs text-slate-500">
                         {isMasterDataUi
-                            ? `${t("scheduler.masterDataDescription")} ${getTenantLabel(tenantId)}`
-                            : `${t("scheduler.workspaceDescription")} ${getTenantLabel(tenantId)}`}
+                            ? `${t("scheduler.masterDataDescription")}${getTenantLabel(tenantId)}`
+                            : `${t("scheduler.workspaceDescription")}${getTenantLabel(tenantId)}`}
                     </div>
                 </div>
 

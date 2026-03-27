@@ -41,10 +41,10 @@ const scheduler = {
 
   /* ===== SHELL / HEADER ===== */
   calendar: "排班日历",
-  masterData: "主数据",
+  masterDataLabel: "主数据",
   backToWorkspace: "返回工作区",
-  masterDataDescription: "管理以下租户的排班输入实体：",
-  workspaceDescription: "以下租户的每周排班工作区：",
+  masterDataDescription: "当前租户的排班主数据：",
+  workspaceDescription: "当前租户的每周排班工作区：",
   reloadData: "重新加载数据",
 
   /* ===== WORKFLOW ===== */
@@ -574,6 +574,82 @@ const scheduler = {
   common: {
     hours: "小时",
     hourShort: "时",
+  },
+
+  /* ===== ADMIN SUMMARY ===== */
+  adminSummary: {
+    pagination: {
+      showing: "显示",
+      of: "/",
+      page: "页",
+    },
+    actions: {
+      prev: "上一页",
+      next: "下一页",
+    },
+    common: {
+      yes: "是",
+      no: "否",
+    },
+    sections: {
+      workers: "员工",
+      outlets: "门店",
+      requirements: "合约需求",
+      availability: "可上班情况",
+    },
+    workers: {
+      id: "编号",
+      name: "姓名",
+      type: "类型",
+      zone: "区域",
+      maxHours: "最高工时",
+    },
+    outlets: {
+      id: "编号",
+      name: "名称",
+      zone: "区域",
+      halal: "清真",
+    },
+    requirements: {
+      outlet: "门店",
+      dow: "星期",
+      shift: "班次",
+      start: "开始",
+      end: "结束",
+      headcount: "人数",
+    },
+    availability: {
+      workerId: "员工编号",
+      date: "日期",
+      available: "可上班",
+      preferredShift: "偏好班次",
+    },
+    empty: {
+      workers: "暂无员工记录。",
+      outlets: "暂无门店记录。",
+      requirements: "暂无合约需求记录。",
+      availability: "暂无可上班记录。",
+    },
+  },
+
+  /* ===== MASTER DATA ===== */
+  masterData: {
+    workers: {
+      title: "员工",
+      subtitle: "用于 MVP 外壳验证的只读员工主数据。",
+      addWorker: "+ 新增员工",
+      empty: "未找到员工。",
+      columns: {
+        workerName: "员工姓名",
+        workerId: "员工编号",
+        employmentType: "雇佣类型",
+        status: "状态",
+      },
+      status: {
+        active: "启用",
+        inactive: "停用",
+      },
+    },
   },
 };
 
