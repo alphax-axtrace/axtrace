@@ -5,9 +5,8 @@
    ----------------------------------------------------------------------
    2026-03-27 (1:1 parity with zh-CN scheduler pack)
    - ADD: full parity with latest zh-CN scheduler dictionary
-   - KEEP: workspace.datePicker and root datePicker for backward compatibility
-   - KEEP: workspace.admin and root admin for backward compatibility
    - ADD: workflow / insights / tooltips / toast / audit / errors keys
+   - ADD: shell header labels and descriptions
    - FIX: eliminate en / zh-CN key mismatch for Scheduler MVP
    ====================================================================== */
 
@@ -28,6 +27,14 @@ const scheduler = {
   fairness: "Fairness",
   conflicts: "Conflicts",
   insights: "Insights",
+
+  /* ===== SHELL / HEADER ===== */
+  calendar: "Scheduler Calendar",
+  masterData: "Master Data",
+  backToWorkspace: "Back to Workspace",
+  masterDataDescription: "Manage scheduler input entities for",
+  workspaceDescription: "Weekly schedule workspace for",
+  reloadData: "Reload data",
 
   /* ===== WORKFLOW ===== */
   workflow: {
@@ -142,7 +149,7 @@ const scheduler = {
     dateRangeDescription: "Select scheduling week range",
     range: "Range",
     rangeHelper: "Select by week (Mon–Sun)",
-    displayOnlyMode: "Display-only mode",
+    displayOnlyMode: "Display only mode",
 
     tenant: "Tenant",
     locked: "Locked",
@@ -543,8 +550,14 @@ const scheduler = {
       "Tenant ID and date range are required for WhatsApp send",
     whatsAppSendFailed: "WhatsApp send failed",
     whatsAppDispatchFailed: "WhatsApp dispatch failed",
+    loadMasterFailed: "Failed to load scheduler master.",
+    loadScheduleFailed: "Failed to load scheduler state.",
+    loadWorkspaceFailed: "Failed to load scheduler workspace.",
+    tenantResolutionFailed:
+      "Tenant could not be resolved from current domain or URL.",
   },
 
+  /* ===== DAYS ===== */
   days: {
     mon: "Mon",
     tue: "Tue",
@@ -555,8 +568,9 @@ const scheduler = {
     sun: "Sun",
   },
 
+  /* ===== COMMON (SCHEDULER-SCOPED) ===== */
   common: {
-    hours: "hrs",
+    hours: "hours",
     hourShort: "h",
   },
 };
