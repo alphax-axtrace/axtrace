@@ -130,15 +130,31 @@
    - ✅ FIX: force tenant = demo for staging-demo.axtrace.ai and demo.axtrace.ai
    - ✅ FIX: force tenant = demo for localhost when dev_host is absent
    - ✅ FIX: force tenant = demo for localhost when dev_host is staging-demo / staging-demo.axtrace.ai / demo.axtrace.ai
-   - ✅ UPDATE: tenant selector now locks correctly for demo-bound host context   
+   - ✅ UPDATE: tenant selector now locks correctly for demo-bound host context
+
+   2026-03-27
+   - ✅ UPDATE: i18n patch for SchedulerAdminPage using t("scheduler.admin.*")
+   - ✅ UPDATE: replace hardcoded admin/workspace labels with dictionary keys
+   - ✅ KEEP: no backend logic change
    ====================================================================== */
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Search, Plus, ArrowLeftRight, RefreshCw, Pencil, Trash2, Check, X, ArrowLeft } from "lucide-react";
+import { useI18n } from "@/i18n/LanguageProvider";
+import {
+  Search,
+  Plus,
+  ArrowLeftRight,
+  RefreshCw,
+  Pencil,
+  Trash2,
+  Check,
+  X,
+  ArrowLeft,
+} from "lucide-react";
 import SchedulerWorkspaceView from "./SchedulerWorkspaceView";
 import SchedulerDateRangePicker from "./ui/SchedulerDateRangePicker";
 import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
-
+import { useCallback } from "react"; // ← make sure this is added
 const TENANT_OPTIONS = [
   { value: "infinix", label: "Infinix" },
   { value: "demo", label: "Demo" },
@@ -184,22 +200,21 @@ const PREFERRED_LOCATION_OPTIONS = [
   { value: "BISHAN", label: "BISHAN" },
 ] as const;
 
-const MASTER_TABS: Array<{
-  key: MasterDetailView;
-  label: string;
-}> = [
-    { key: "workers", label: "Workers" },
-    { key: "outlets", label: "Outlets" },
-    { key: "requirements", label: "Requirements" },
-    { key: "availability", label: "Availability" },
-  ];
-
-
 type MasterDetailView =
   | "workers"
   | "outlets"
   | "requirements"
   | "availability";
+
+const MASTER_TABS: Array<{
+  key: MasterDetailView;
+  labelKey: string;
+}> = [
+  { key: "workers", labelKey: "scheduler.boardUI.workers" },
+  { key: "outlets", labelKey: "scheduler.admin.outlets" },
+  { key: "requirements", labelKey: "scheduler.admin.requirements" },
+  { key: "availability", labelKey: "scheduler.admin.availability" },
+];
 
 type SchedulerApiResponse = {
   ok: boolean;
@@ -250,15 +265,11 @@ type SchedulerMasterWorker = {
   preferred_locations: string[];
   phone: string;
   active: boolean;
-
-  // MVP additive fields
   worker_code?: string;
   employer?: string;
   permit_type?: string;
   payment_type?: string;
   remark?: string;
-
-  // additive business display id
   worker_display_label?: string;
 };
 
@@ -451,15 +462,6 @@ function getTenantLabel(value: string): string {
     .join(" ");
 }
 
-function summaryCardClass(isActive: boolean): string {
-  return [
-    "w-full rounded-xl border p-3 text-left cursor-pointer transition-all",
-    isActive
-      ? "border-blue-300 bg-blue-50 shadow-sm"
-      : "border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 hover:bg-slate-50 dark:hover:bg-slate-900/30",
-  ].join(" ");
-}
-
 function scheduleStatusRowClass(tone: "neutral" | "pending" | "confirmed" | "declined" | "open") {
   const base =
     "flex items-center justify-between rounded-xl border px-4 py-2.5 text-sm";
@@ -529,20 +531,6 @@ function responseTabBadgeClass(key: "all" | "pending" | "confirmed" | "declined"
   }
 }
 
-function statusBadge(status: string) {
-  const base =
-    "px-2 py-1 rounded-full text-xs font-medium border inline-flex items-center";
-
-  switch (status) {
-    case "assigned":
-      return `${base} border-blue-200 bg-blue-50 text-blue-700`;
-    case "open":
-      return `${base} border-slate-200 bg-slate-100 text-slate-600`;
-    default:
-      return `${base} border-slate-200 bg-slate-100 text-slate-600`;
-  }
-}
-
 function responseBadge(resp: string) {
   const base =
     "inline-flex items-center rounded-md border px-2 py-[6px] text-[11px] font-medium leading-none";
@@ -557,17 +545,7 @@ function responseBadge(resp: string) {
   }
 }
 
-function toTitleCase(value: string): string {
-  if (!value.trim()) return value;
-  return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
-}
-
-function toUpperCaseLabel(value: string): string {
-  if (!value.trim()) return value;
-  return value.toUpperCase();
-}
-
-function workerTypeBadge(type: string) {
+function workerTypeBadge(type: string, t: (key: string) => string) {
   const normalized = (type || "").toLowerCase();
 
   if (
@@ -578,7 +556,7 @@ function workerTypeBadge(type: string) {
   ) {
     return (
       <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
-        Full Time
+        {t("scheduler.admin.fullTime")}
       </span>
     );
   }
@@ -591,14 +569,14 @@ function workerTypeBadge(type: string) {
   ) {
     return (
       <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-        Part Time
+        {t("scheduler.admin.partTime")}
       </span>
     );
   }
 
   return (
     <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-      {type || "—"}
+      {type || t("scheduler.admin.na")}
     </span>
   );
 }
@@ -643,6 +621,8 @@ function buildWorkerDisplayLabel(input: {
 }
 
 export default function SchedulerAdminPage() {
+  const { t } = useI18n();
+
   const tenantContext = useMemo(() => resolveTenantContextFromUrl(), []);
   const urlTenantId = tenantContext.tenantId;
   const tenantLocked = tenantContext.tenantLocked;
@@ -797,9 +777,10 @@ export default function SchedulerAdminPage() {
                 .map((item) => item.trim())
                 .filter(Boolean),
               remark: workerFormState.remark,
-            }) || "Auto-generated from Type / Name / Employer / Permit / Preferred Location / Remark"}
+            }) || t("scheduler.admin.workerLabelAutoGenerated")}
           </div>
         );
+
       case "worker_code":
         return (
           <input
@@ -850,7 +831,7 @@ export default function SchedulerAdminPage() {
             onClick={(e) => e.stopPropagation()}
             className={inputClassName}
           >
-            <option value="">Select employer</option>
+            <option value="">{t("scheduler.admin.selectEmployer")}</option>
             {EMPLOYER_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -869,7 +850,7 @@ export default function SchedulerAdminPage() {
             onClick={(e) => e.stopPropagation()}
             className={inputClassName}
           >
-            <option value="">Select permit type</option>
+            <option value="">{t("scheduler.admin.selectPermitType")}</option>
             {PERMIT_TYPE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -888,7 +869,7 @@ export default function SchedulerAdminPage() {
             onClick={(e) => e.stopPropagation()}
             className={inputClassName}
           >
-            <option value="">Select payment type</option>
+            <option value="">{t("scheduler.admin.selectPaymentType")}</option>
             {PAYMENT_TYPE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -910,7 +891,7 @@ export default function SchedulerAdminPage() {
             onClick={(e) => e.stopPropagation()}
             className={inputClassName}
           >
-            <option value="">Select preferred location</option>
+            <option value="">{t("scheduler.admin.selectPreferredLocation")}</option>
             {PREFERRED_LOCATION_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -957,8 +938,8 @@ export default function SchedulerAdminPage() {
             onClick={(e) => e.stopPropagation()}
             className={inputClassName}
           >
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
+            <option value="active">{t("scheduler.admin.active")}</option>
+            <option value="inactive">{t("scheduler.admin.inactive")}</option>
           </select>
         );
 
@@ -981,7 +962,6 @@ export default function SchedulerAdminPage() {
 
         return (
           <div className="inline-flex items-center gap-2">
-            {/* SAVE */}
             <button
               type="button"
               disabled={!canSave}
@@ -998,10 +978,9 @@ export default function SchedulerAdminPage() {
               ].join(" ")}
             >
               <Check className="h-4 w-4 shrink-0" />
-              Save
+              {t("scheduler.admin.save")}
             </button>
 
-            {/* CANCEL */}
             <button
               type="button"
               disabled={!canCancel}
@@ -1018,13 +997,14 @@ export default function SchedulerAdminPage() {
               ].join(" ")}
             >
               <X className="h-4 w-4 shrink-0" />
-              Cancel
+              {t("scheduler.admin.cancel")}
             </button>
           </div>
         );
       }
+
       default:
-        return "—";
+        return t("scheduler.admin.na");
     }
   }
 
@@ -1046,12 +1026,12 @@ export default function SchedulerAdminPage() {
       const normalizedWorkerName = workerFormState.name.trim();
 
       if (!normalizedWorkerName) {
-        setMasterError("Worker Name is required.");
+        setMasterError(t("scheduler.admin.workerNameRequired"));
         return;
       }
 
       if (!workerFormState.worker_type.trim()) {
-        setMasterError("Worker Type is required.");
+        setMasterError(t("scheduler.admin.workerTypeRequired"));
         return;
       }
 
@@ -1070,7 +1050,9 @@ export default function SchedulerAdminPage() {
       });
 
       if (duplicateWorkerCode) {
-        setMasterError(`Worker No "${normalizedWorkerCode}" already exists.`);
+        setMasterError(
+          t("scheduler.admin.workerNoExists").replace("{code}", normalizedWorkerCode)
+        );
         return;
       }
 
@@ -1105,7 +1087,7 @@ export default function SchedulerAdminPage() {
       const json = (await resp.json()) as SchedulerWorkerMutationApiResponse;
 
       if (!resp.ok || !json.ok) {
-        throw new Error(json.reason || "Failed to save worker.");
+        throw new Error(json.reason || t("scheduler.admin.failedToSaveWorker"));
       }
 
       await loadMasterData();
@@ -1115,7 +1097,7 @@ export default function SchedulerAdminPage() {
       onCancelInlineEdit();
     } catch (err: unknown) {
       const message =
-        err instanceof Error ? err.message : "Failed to save worker.";
+        err instanceof Error ? err.message : t("scheduler.admin.failedToSaveWorker");
       setMasterError(message);
     } finally {
       setWorkerFormLoading(false);
@@ -1136,6 +1118,7 @@ export default function SchedulerAdminPage() {
     const pending = resultsRows.filter(
       (r) => r.worker_id && (!r.worker_response || r.worker_response === "pending")
     ).length;
+
     const openShifts = resultsRows.filter((r) => !r.worker_id).length;
 
     return {
@@ -1151,26 +1134,32 @@ export default function SchedulerAdminPage() {
     return [
       {
         key: "all",
-        label: "All",
+        label: t("scheduler.workspace.all"),
         count: resultsRows.length,
       },
       {
         key: "pending",
-        label: "Pending",
+        label: t("scheduler.admin.pending"),
         count: weekSummary.pending,
       },
       {
         key: "confirmed",
-        label: "Confirmed",
+        label: t("scheduler.admin.confirmed"),
         count: weekSummary.confirmed,
       },
       {
         key: "declined",
-        label: "Declined",
+        label: t("scheduler.admin.declined"),
         count: weekSummary.declined,
       },
     ] as const;
-  }, [resultsRows.length, weekSummary.pending, weekSummary.confirmed, weekSummary.declined]);
+  }, [
+    resultsRows.length,
+    weekSummary.pending,
+    weekSummary.confirmed,
+    weekSummary.declined,
+    t,
+  ]);
 
   function handleResponseTabClick(tabKey: "all" | "pending" | "confirmed" | "declined") {
     setResponseFilter(tabKey);
@@ -1188,7 +1177,7 @@ export default function SchedulerAdminPage() {
             : "inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600"
         }
       >
-        {isActive ? "Active" : "Inactive"}
+        {isActive ? t("scheduler.admin.active") : t("scheduler.admin.inactive")}
       </span>
     );
   }
@@ -1368,24 +1357,24 @@ export default function SchedulerAdminPage() {
     if (masterDetailView === "workers") {
       return {
         key: "workers",
-        title: "Workers",
-        countLabel: `${filteredMasterWorkers.length} workers`,
+        title: t("scheduler.boardUI.workers"),
+        countLabel: `${filteredMasterWorkers.length} ${t("scheduler.boardUI.workers").toLowerCase()}`,
         columns: [
-          { key: "worker_display_label", label: "Worker Label", width: "360px" },
-          { key: "worker_code", label: "Worker No", width: "80px" },
-          { key: "name", label: "Worker Name", width: "180px" },
-          { key: "worker_type", label: "Type", width: "110px" },
-          { key: "employer", label: "Employer", width: "130px" },
-          { key: "permit_type", label: "Permit Type", width: "160px" },
-          { key: "payment_type", label: "Payment Type", width: "140px" },
-          { key: "preferred_locations", label: "Preferred Location", width: "200px" },
-          { key: "phone", label: "Phone", width: "140px" },
-          { key: "remark", label: "Remark", width: "260px" },
-          { key: "active", label: "Status", width: "120px" },
-          { key: "__actions__", label: "Actions", width: "180px" },
+          { key: "worker_display_label", label: t("scheduler.admin.workerLabel"), width: "360px" },
+          { key: "worker_code", label: t("scheduler.admin.workerNo"), width: "80px" },
+          { key: "name", label: t("scheduler.admin.workerName"), width: "180px" },
+          { key: "worker_type", label: t("scheduler.admin.type"), width: "110px" },
+          { key: "employer", label: t("scheduler.admin.employer"), width: "130px" },
+          { key: "permit_type", label: t("scheduler.admin.permitType"), width: "160px" },
+          { key: "payment_type", label: t("scheduler.admin.paymentType"), width: "140px" },
+          { key: "preferred_locations", label: t("scheduler.admin.preferredLocation"), width: "200px" },
+          { key: "phone", label: t("scheduler.admin.phone"), width: "140px" },
+          { key: "remark", label: t("scheduler.admin.remark"), width: "260px" },
+          { key: "active", label: t("scheduler.workspace.status"), width: "120px" },
+          { key: "__actions__", label: t("scheduler.workspace.actions"), width: "180px" },
         ],
         rows: filteredMasterWorkers.map((worker) => ({
-          worker_id: worker.worker_id || "—",
+          worker_id: worker.worker_id || t("scheduler.admin.na"),
           worker_display_label:
             worker.worker_display_label ||
             buildWorkerDisplayLabel({
@@ -1396,17 +1385,17 @@ export default function SchedulerAdminPage() {
               preferred_locations: worker.preferred_locations,
               remark: worker.remark,
             }) ||
-            "—",
-          worker_code: worker.worker_code || worker.worker_id || "—",
-          name: worker.name || "—",
+            t("scheduler.admin.na"),
+          worker_code: worker.worker_code || worker.worker_id || t("scheduler.admin.na"),
+          name: worker.name || t("scheduler.admin.na"),
           worker_type: worker.worker_type || "",
-          employer: worker.employer || "—",
-          permit_type: worker.permit_type || "—",
-          payment_type: worker.payment_type || "—",
+          employer: worker.employer || t("scheduler.admin.na"),
+          permit_type: worker.permit_type || t("scheduler.admin.na"),
+          payment_type: worker.payment_type || t("scheduler.admin.na"),
           preferred_locations:
-            (worker.preferred_locations || []).join(", ") || "—",
-          phone: worker.phone || "—",
-          remark: worker.remark || "—",
+            (worker.preferred_locations || []).join(", ") || t("scheduler.admin.na"),
+          phone: worker.phone || t("scheduler.admin.na"),
+          remark: worker.remark || t("scheduler.admin.na"),
           active: worker.active ? "Active" : "Inactive",
           __actions__: "",
         })),
@@ -1416,21 +1405,21 @@ export default function SchedulerAdminPage() {
     if (masterDetailView === "outlets") {
       return {
         key: "outlets",
-        title: "Outlets",
-        countLabel: `${filteredMasterRestaurants.length} outlets`,
+        title: t("scheduler.admin.outlets"),
+        countLabel: `${filteredMasterRestaurants.length} ${t("scheduler.admin.outlets").toLowerCase()}`,
         columns: [
-          { key: "restaurant_id", label: "ID", width: "18%" },
-          { key: "name", label: "Name", width: "28%" },
-          { key: "location", label: "Zone", width: "24%" },
-          { key: "priority", label: "Priority", width: "15%" },
-          { key: "active", label: "Active", width: "15%" },
+          { key: "restaurant_id", label: t("scheduler.admin.id"), width: "18%" },
+          { key: "name", label: t("scheduler.admin.name"), width: "28%" },
+          { key: "location", label: t("scheduler.admin.zone"), width: "24%" },
+          { key: "priority", label: t("scheduler.admin.priority"), width: "15%" },
+          { key: "active", label: t("scheduler.admin.active"), width: "15%" },
         ],
         rows: filteredMasterRestaurants.map((restaurant) => ({
-          restaurant_id: restaurant.restaurant_id || "—",
-          name: restaurant.name || "—",
-          location: restaurant.location || "—",
-          priority: restaurant.priority || "—",
-          active: restaurant.active ? "Yes" : "No",
+          restaurant_id: restaurant.restaurant_id || t("scheduler.admin.na"),
+          name: restaurant.name || t("scheduler.admin.na"),
+          location: restaurant.location || t("scheduler.admin.na"),
+          priority: restaurant.priority || t("scheduler.admin.na"),
+          active: restaurant.active ? t("scheduler.admin.yes") : t("scheduler.admin.no"),
         })),
       };
     }
@@ -1438,40 +1427,40 @@ export default function SchedulerAdminPage() {
     if (masterDetailView === "requirements") {
       return {
         key: "requirements",
-        title: "Requirements",
-        countLabel: `${filteredMasterRequirements.length} requirements`,
+        title: t("scheduler.admin.requirements"),
+        countLabel: `${filteredMasterRequirements.length} ${t("scheduler.admin.requirements").toLowerCase()}`,
         columns: [
-          { key: "restaurant_id", label: "Outlet", width: "22%" },
-          { key: "date", label: "Date", width: "20%" },
-          { key: "shift", label: "Shift", width: "18%" },
-          { key: "required_workers", label: "Headcount", width: "18%" },
-          { key: "required_skill", label: "Skill", width: "22%" },
+          { key: "restaurant_id", label: t("scheduler.admin.outlet"), width: "22%" },
+          { key: "date", label: t("scheduler.admin.date"), width: "20%" },
+          { key: "shift", label: t("scheduler.boardUI.shift"), width: "18%" },
+          { key: "required_workers", label: t("scheduler.admin.headcount"), width: "18%" },
+          { key: "required_skill", label: t("scheduler.admin.skill"), width: "22%" },
         ],
         rows: filteredMasterRequirements.map((row) => ({
-          restaurant_id: row.restaurant_id || "—",
-          date: row.date || "—",
-          shift: row.shift || "—",
-          required_workers: String(row.required_workers ?? "—"),
-          required_skill: row.required_skill || "—",
+          restaurant_id: row.restaurant_id || t("scheduler.admin.na"),
+          date: row.date || t("scheduler.admin.na"),
+          shift: row.shift || t("scheduler.admin.na"),
+          required_workers: String(row.required_workers ?? t("scheduler.admin.na")),
+          required_skill: row.required_skill || t("scheduler.admin.na"),
         })),
       };
     }
 
     return {
       key: "availability",
-      title: "Availability",
-      countLabel: `${filteredMasterAvailability.length} availability records`,
+      title: t("scheduler.admin.availability"),
+      countLabel: `${filteredMasterAvailability.length} ${t("scheduler.admin.availabilityRecords")}`,
       columns: [
-        { key: "worker_id", label: "Worker", width: "24%" },
-        { key: "date", label: "Date", width: "24%" },
-        { key: "available", label: "Available", width: "20%" },
-        { key: "preferred_shift", label: "Preferred Shift", width: "32%" },
+        { key: "worker_id", label: t("scheduler.boardUI.worker"), width: "24%" },
+        { key: "date", label: t("scheduler.admin.date"), width: "24%" },
+        { key: "available", label: t("scheduler.admin.available"), width: "20%" },
+        { key: "preferred_shift", label: t("scheduler.admin.preferredShift"), width: "32%" },
       ],
       rows: filteredMasterAvailability.map((row) => ({
-        worker_id: row.worker_id || "—",
-        date: row.date || "—",
-        available: row.available ? "Yes" : "No",
-        preferred_shift: row.preferred_shift || "—",
+        worker_id: row.worker_id || t("scheduler.admin.na"),
+        date: row.date || t("scheduler.admin.na"),
+        available: row.available ? t("scheduler.admin.yes") : t("scheduler.admin.no"),
+        preferred_shift: row.preferred_shift || t("scheduler.admin.na"),
       })),
     };
   }, [
@@ -1480,6 +1469,7 @@ export default function SchedulerAdminPage() {
     filteredMasterRestaurants,
     filteredMasterRequirements,
     filteredMasterAvailability,
+    t,
   ]);
 
   const masterTotalPages = useMemo(() => {
@@ -1532,7 +1522,6 @@ export default function SchedulerAdminPage() {
     ];
   }, [masterCurrentPage, masterTotalPages]);
 
-
   useEffect(() => {
     if (!urlTenantId) return;
     setTenantId(urlTenantId);
@@ -1581,7 +1570,7 @@ export default function SchedulerAdminPage() {
     if (currentPage > totalPages) {
       setCurrentPage(totalPages);
     }
-  }, [currentPage, totalPages])
+  }, [currentPage, totalPages]);
 
   useEffect(() => {
     setInlineEditMode("none");
@@ -1590,50 +1579,50 @@ export default function SchedulerAdminPage() {
     resetWorkerForm();
   }, [tenantId, normalizedDateRange.start, normalizedDateRange.end, masterDetailView]);
 
-  async function loadMasterData() {
-    try {
-      setMasterLoading(true);
-      setMasterError("");
+const loadMasterData = useCallback(async () => {
+  try {
+    setMasterLoading(true);
+    setMasterError("");
 
-      const query = new URLSearchParams({
-        tenant_id: tenantId,
-        schedule_date: normalizedDateRange.start,
-      });
+    const query = new URLSearchParams({
+      tenant_id: tenantId,
+      schedule_date: normalizedDateRange.start,
+    });
 
-      const resp = await fetch(`/api/scheduler/master?${query.toString()}`, {
-        method: "GET",
-        cache: "no-store",
-      });
+    const resp = await fetch(`/api/scheduler/master?${query.toString()}`, {
+      method: "GET",
+      cache: "no-store",
+    });
 
-      const json = (await resp.json()) as SchedulerMasterApiResponse;
+    const json = (await resp.json()) as SchedulerMasterApiResponse;
 
-      if (!resp.ok || !json.ok || !json.payload) {
-        throw new Error(json.reason || "Failed to load scheduler master data.");
-      }
-
-      setMasterRestaurants(json.payload.restaurants || []);
-      setMasterWorkers(json.payload.workers || []);
-      setMasterAvailability(json.payload.availability || []);
-      setMasterShiftRequirements(json.payload.shift_requirements || []);
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Failed to load scheduler master data.";
-
-      setMasterError(message);
-      setMasterRestaurants([]);
-      setMasterWorkers([]);
-      setMasterAvailability([]);
-      setMasterShiftRequirements([]);
-    } finally {
-      setMasterLoading(false);
+    if (!resp.ok || !json.ok || !json.payload) {
+      throw new Error(json.reason || t("scheduler.admin.failedToLoadMasterData"));
     }
+
+    setMasterRestaurants(json.payload.restaurants || []);
+    setMasterWorkers(json.payload.workers || []);
+    setMasterAvailability(json.payload.availability || []);
+    setMasterShiftRequirements(json.payload.shift_requirements || []);
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : t("scheduler.admin.failedToLoadMasterData");
+
+    setMasterError(message);
+    setMasterRestaurants([]);
+    setMasterWorkers([]);
+    setMasterAvailability([]);
+    setMasterShiftRequirements([]);
+  } finally {
+    setMasterLoading(false);
   }
+}, [tenantId, normalizedDateRange.start, t]);
 
   useEffect(() => {
     void loadMasterData();
-  }, [tenantId, normalizedDateRange.start]);
+  }, [loadMasterData]);
 
   useEffect(() => {
     if (masterDetailView !== "workers") {
@@ -1649,45 +1638,46 @@ export default function SchedulerAdminPage() {
     setSelectedWorkerId("");
   }, [resultsSearch, masterCurrentPage, masterPageSize]);
 
-  async function loadResults() {
-    try {
-      setResultsLoading(true);
-      setRunError("");
+const loadResults = useCallback(async () => {
+  try {
+    setResultsLoading(true);
+    setRunError("");
 
-      const query = new URLSearchParams({
-        tenant_id: tenantId,
-        start_date: normalizedDateRange.start,
-        end_date: normalizedDateRange.end,
-      });
+    const query = new URLSearchParams({
+      tenant_id: tenantId,
+      start_date: normalizedDateRange.start,
+      end_date: normalizedDateRange.end,
+    });
 
-      const resp = await fetch(`/api/scheduler/results?${query.toString()}`, {
-        method: "GET",
-        cache: "no-store",
-      });
+    const resp = await fetch(`/api/scheduler/results?${query.toString()}`, {
+      method: "GET",
+      cache: "no-store",
+    });
 
-      const json = (await resp.json()) as SchedulerResultsApiResponse;
+    const json = (await resp.json()) as SchedulerResultsApiResponse;
 
-      if (!resp.ok || !json.ok) {
-        throw new Error(json.reason || "Failed to load scheduler results.");
-      }
-
-      setResultsRows(Array.isArray(json.schedule_rows) ? json.schedule_rows : []);
-      setRightPanelMode("results");
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Failed to load scheduler results.";
-      setRunError(message);
-      setResultsRows([]);
-    } finally {
-      setResultsLoading(false);
+    if (!resp.ok || !json.ok) {
+      throw new Error(json.reason || t("scheduler.admin.failedToLoadResults"));
     }
+
+    setResultsRows(Array.isArray(json.schedule_rows) ? json.schedule_rows : []);
+    setRightPanelMode("results");
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : t("scheduler.admin.failedToLoadResults");
+    setRunError(message);
+    setResultsRows([]);
+  } finally {
+    setResultsLoading(false);
   }
+}, [tenantId, normalizedDateRange.start, normalizedDateRange.end, t]);
 
   useEffect(() => {
     if (view !== "admin") return;
     if (rightPanelMode !== "results") return;
+
     void loadResults();
-  }, [tenantId, normalizedDateRange.start, normalizedDateRange.end, view, rightPanelMode]);
+  }, [loadResults, view, rightPanelMode]);
 
   async function loadWorkspaceSchedule(scheduleDate: string) {
     try {
@@ -1708,14 +1698,14 @@ export default function SchedulerAdminPage() {
       const json = (await resp.json()) as SchedulerApiResponse;
 
       if (!resp.ok || !json.ok || !json.output_json) {
-        throw new Error(json.reason || "Failed to generate schedule.");
+        throw new Error(json.reason || t("scheduler.admin.failedToGenerateSchedule"));
       }
 
       setWorkspaceOutput(json.output_json);
       setView("workspace");
     } catch (err: unknown) {
       const message =
-        err instanceof Error ? err.message : "Failed to generate schedule.";
+        err instanceof Error ? err.message : t("scheduler.admin.failedToGenerateSchedule");
       setRunError(message);
     } finally {
       setRunLoading(false);
@@ -1794,7 +1784,10 @@ export default function SchedulerAdminPage() {
 
     const worker = masterWorkers.find((item) => item.worker_id === selectedWorkerId);
     const confirmed = window.confirm(
-      `Delete worker ${worker?.name || selectedWorkerId}?`
+      t("scheduler.admin.deleteWorkerConfirm").replace(
+        "{name}",
+        worker?.name || selectedWorkerId
+      )
     );
 
     if (!confirmed) return;
@@ -1819,7 +1812,7 @@ export default function SchedulerAdminPage() {
       const json = (await resp.json()) as SchedulerWorkerMutationApiResponse;
 
       if (!resp.ok || !json.ok) {
-        throw new Error(json.reason || "Failed to delete worker.");
+        throw new Error(json.reason || t("scheduler.admin.failedToDeleteWorker"));
       }
 
       await loadMasterData();
@@ -1831,7 +1824,7 @@ export default function SchedulerAdminPage() {
       setMasterCurrentPage(1);
     } catch (err: unknown) {
       const message =
-        err instanceof Error ? err.message : "Failed to delete worker.";
+        err instanceof Error ? err.message : t("scheduler.admin.failedToDeleteWorker");
       setMasterError(message);
     } finally {
       setWorkerFormLoading(false);
@@ -1857,9 +1850,11 @@ export default function SchedulerAdminPage() {
       <div className="h-full flex flex-col">
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-sm font-semibold">Scheduler Workspace</div>
+            <div className="text-sm font-semibold">
+              {t("scheduler.admin.workspaceTitle")}
+            </div>
             <div className="text-xs text-slate-500 mt-1">
-              Plan, review, and adjust weekly schedules for the selected tenant and date range.
+              {t("scheduler.admin.workspaceDescription")}
             </div>
           </div>
 
@@ -1869,7 +1864,9 @@ export default function SchedulerAdminPage() {
             onClick={() => setView("admin")}
           >
             <ArrowLeft className="h-4 w-4 shrink-0" />
-            <span className="whitespace-nowrap">Back to Admin</span>
+            <span className="whitespace-nowrap">
+              {t("scheduler.admin.backToAdmin")}
+            </span>
           </button>
         </div>
 
@@ -1890,9 +1887,11 @@ export default function SchedulerAdminPage() {
     <div className="h-full flex flex-col">
       <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-sm font-semibold">Scheduler Admin</div>
+          <div className="text-sm font-semibold">
+            {t("scheduler.admin.title")}
+          </div>
           <div className="text-xs text-slate-500 mt-1">
-            Review master data and generate schedule for the selected tenant and date range.
+            {t("scheduler.admin.description")}
           </div>
         </div>
 
@@ -1900,21 +1899,24 @@ export default function SchedulerAdminPage() {
           <button
             type="button"
             onClick={onToggleResults}
-            disabled={resultsLoading || (rightPanelMode === "master" && masterDetailView === "workers" && inlineEditMode !== "none")}
+            disabled={
+              resultsLoading ||
+              (rightPanelMode === "master" &&
+                masterDetailView === "workers" &&
+                inlineEditMode !== "none")
+            }
             className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-xs sm:text-sm font-semibold border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ArrowLeftRight className="h-4 w-4 shrink-0" />
             <span className="whitespace-nowrap">
               {resultsLoading
-                ? "Loading..."
+                ? t("scheduler.admin.loading")
                 : rightPanelMode === "results"
-                  ? "View Master Data"
-                  : "View Schedules Table"}
+                  ? t("scheduler.admin.viewMasterData")
+                  : t("scheduler.admin.viewSchedulesTable")}
             </span>
           </button>
         </div>
-
-
       </div>
 
       <div className="flex-1 min-h-0 p-4">
@@ -1922,13 +1924,17 @@ export default function SchedulerAdminPage() {
           <div className="space-y-4">
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-visible">
               <div className="py-3 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                <div className="text-sm font-semibold">Schedule Config</div>
+                <div className="text-sm font-semibold">
+                  {t("scheduler.workspace.config")}
+                </div>
               </div>
 
               <div className="p-4 space-y-4">
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
                   <div>
-                    <label className="block text-xs text-slate-500 mb-2">Tenant</label>
+                    <label className="block text-xs text-slate-500 mb-2">
+                      {t("scheduler.workspace.tenant")}
+                    </label>
 
                     {tenantLocked ? (
                       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2">
@@ -1937,17 +1943,18 @@ export default function SchedulerAdminPage() {
                             {getTenantLabel(tenantId)}
                           </div>
                           <span className="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
-                            Locked
+                            {t("scheduler.workspace.locked")}
                           </span>
                         </div>
-                        {/* <div className="mt-1 text-[11px] text-slate-500">
-                          Tenant is bound from current URL context and cannot be changed here.
-                        </div> */}
                       </div>
                     ) : (
                       <select
                         value={tenantId}
-                        disabled={rightPanelMode === "master" && masterDetailView === "workers" && inlineEditMode !== "none"}
+                        disabled={
+                          rightPanelMode === "master" &&
+                          masterDetailView === "workers" &&
+                          inlineEditMode !== "none"
+                        }
                         onChange={(e) => {
                           const nextTenantId = e.target.value;
                           setTenantId(nextTenantId);
@@ -1968,7 +1975,7 @@ export default function SchedulerAdminPage() {
 
                   <div>
                     <label className="block text-xs text-slate-500 mb-2">
-                      Date Range
+                      {t("scheduler.workspace.dateRange")}
                     </label>
 
                     <div className={isWorkerInlineEditing ? "pointer-events-none opacity-60" : ""}>
@@ -1980,7 +1987,7 @@ export default function SchedulerAdminPage() {
                     </div>
 
                     <div className="mt-2 text-[11px] text-slate-500">
-                      Default range uses the current week (Mon-Sun).
+                      {t("scheduler.admin.defaultRangeHelper")}
                     </div>
 
                     <button
@@ -1990,7 +1997,9 @@ export default function SchedulerAdminPage() {
                       className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                     >
                       <Plus className="h-4 w-4" />
-                      {runLoading ? "Generating..." : "Generate Schedule"}
+                      {runLoading
+                        ? t("scheduler.admin.generating")
+                        : t("scheduler.admin.generateSchedule")}
                     </button>
                   </div>
                 </div>
@@ -2011,43 +2020,64 @@ export default function SchedulerAdminPage() {
 
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden">
               <div className="py-3 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center">
-                <div className="text-sm font-semibold">Schedule Status</div>
+                <div className="text-sm font-semibold">
+                  {t("scheduler.admin.scheduleStatus")}
+                </div>
               </div>
 
               <div className="p-4 space-y-3">
                 <div className={scheduleStatusRowClass("neutral")}>
-                  <span className="font-medium text-slate-700 dark:text-slate-200">Assigned</span>
-                  <span className={scheduleStatusCountClass("neutral")}>{weekSummary.assigned}</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {t("scheduler.boardUI.assigned")}
+                  </span>
+                  <span className={scheduleStatusCountClass("neutral")}>
+                    {weekSummary.assigned}
+                  </span>
                 </div>
 
                 <div className={scheduleStatusRowClass("pending")}>
-                  <span className="font-medium text-slate-700 dark:text-slate-200">Pending</span>
-                  <span className={scheduleStatusCountClass("pending")}>{weekSummary.pending}</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {t("scheduler.admin.pending")}
+                  </span>
+                  <span className={scheduleStatusCountClass("pending")}>
+                    {weekSummary.pending}
+                  </span>
                 </div>
 
                 <div className={scheduleStatusRowClass("confirmed")}>
-                  <span className="font-medium text-slate-700 dark:text-slate-200">Confirmed</span>
-                  <span className={scheduleStatusCountClass("confirmed")}>{weekSummary.confirmed}</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {t("scheduler.admin.confirmed")}
+                  </span>
+                  <span className={scheduleStatusCountClass("confirmed")}>
+                    {weekSummary.confirmed}
+                  </span>
                 </div>
 
                 <div className={scheduleStatusRowClass("declined")}>
-                  <span className="font-medium text-slate-700 dark:text-slate-200">Declined</span>
-                  <span className={scheduleStatusCountClass("declined")}>{weekSummary.declined}</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {t("scheduler.admin.declined")}
+                  </span>
+                  <span className={scheduleStatusCountClass("declined")}>
+                    {weekSummary.declined}
+                  </span>
                 </div>
 
                 <div className={scheduleStatusRowClass("open")}>
-                  <span className="font-medium text-slate-700 dark:text-slate-200">Open Shifts</span>
-                  <span className={scheduleStatusCountClass("open")}>{weekSummary.openShifts}</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {t("scheduler.boardUI.openShifts")}
+                  </span>
+                  <span className={scheduleStatusCountClass("open")}>
+                    {weekSummary.openShifts}
+                  </span>
                 </div>
               </div>
             </div>
 
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40 overflow-hidden">
               <div className="px-3 py-3 border-b border-slate-200 dark:border-slate-800">
-                <div className="text-sm font-semibold">Master Data</div>
-                {/* <div className="text-[10px] text-slate-400 whitespace-nowrap">
-                  Select a card to view details
-                </div> */}
+                <div className="text-sm font-semibold">
+                  {t("scheduler.admin.masterData")}
+                </div>
               </div>
 
               <div className="p-4 space-y-2 text-sm">
@@ -2057,7 +2087,9 @@ export default function SchedulerAdminPage() {
                   onClick={() => openMasterDetail("workers")}
                   className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <span className="font-medium text-slate-700 dark:text-slate-200">Workers</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {t("scheduler.boardUI.workers")}
+                  </span>
                   <span className="text-base font-semibold text-slate-700 dark:text-slate-200">
                     {masterLoading ? "..." : masterWorkers.length}
                   </span>
@@ -2069,7 +2101,9 @@ export default function SchedulerAdminPage() {
                   onClick={() => openMasterDetail("outlets")}
                   className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <span className="font-medium text-slate-700 dark:text-slate-200">Outlets</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {t("scheduler.admin.outlets")}
+                  </span>
                   <span className="text-base font-semibold text-slate-700 dark:text-slate-200">
                     {masterLoading ? "..." : masterRestaurants.length}
                   </span>
@@ -2081,7 +2115,9 @@ export default function SchedulerAdminPage() {
                   onClick={() => openMasterDetail("requirements")}
                   className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <span className="font-medium text-slate-700 dark:text-slate-200">Requirements</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {t("scheduler.admin.requirements")}
+                  </span>
                   <span className="text-base font-semibold text-slate-700 dark:text-slate-200">
                     {masterLoading ? "..." : masterShiftRequirements.length}
                   </span>
@@ -2093,7 +2129,9 @@ export default function SchedulerAdminPage() {
                   onClick={() => openMasterDetail("availability")}
                   className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white px-4 py-2.5 text-left hover:bg-slate-50 dark:bg-slate-950 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <span className="font-medium text-slate-700 dark:text-slate-200">Availability</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {t("scheduler.admin.availability")}
+                  </span>
                   <span className="text-base font-semibold text-slate-700 dark:text-slate-200">
                     {masterLoading ? "..." : masterAvailability.length}
                   </span>
@@ -2106,10 +2144,11 @@ export default function SchedulerAdminPage() {
             <div className="py-3 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="text-sm font-semibold">
                 {rightPanelMode === "master"
-                  ? `Master Data · ${currentMasterTable.title}`
-                  : "Schedules Table"}
+                  ? `${t("scheduler.admin.masterData")} · ${currentMasterTable.title}`
+                  : t("scheduler.admin.schedulesTable")}
               </div>
             </div>
+
             <div className="border-b border-slate-200 dark:border-slate-800">
               <div className="px-4 py-4 flex flex-col gap-2">
                 <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
@@ -2118,7 +2157,11 @@ export default function SchedulerAdminPage() {
                       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                       <input
                         value={resultsSearch}
-                        disabled={rightPanelMode === "master" && masterDetailView === "workers" && inlineEditMode !== "none"}
+                        disabled={
+                          rightPanelMode === "master" &&
+                          masterDetailView === "workers" &&
+                          inlineEditMode !== "none"
+                        }
                         onChange={(e) => {
                           setResultsSearch(e.target.value);
                           setCurrentPage(1);
@@ -2126,8 +2169,8 @@ export default function SchedulerAdminPage() {
                         }}
                         placeholder={
                           rightPanelMode === "master"
-                            ? "Search master data"
-                            : "Search workers / outlet"
+                            ? t("scheduler.admin.searchMasterData")
+                            : t("scheduler.admin.searchWorkersOutlet")
                         }
                         className="h-11 w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 pl-10 pr-3 text-sm text-slate-700 dark:text-slate-200 outline-none disabled:cursor-not-allowed disabled:opacity-60"
                       />
@@ -2136,15 +2179,17 @@ export default function SchedulerAdminPage() {
                     {rightPanelMode === "results" ? (
                       <>
                         <div className="flex items-center gap-2">
-                          <span className="text-sm text-slate-500">Status:</span>
+                          <span className="text-sm text-slate-500">
+                            {t("scheduler.workspace.status")}:
+                          </span>
                           <select
                             value={statusFilter}
                             onChange={(e) => setStatusFilter(e.target.value)}
                             className="h-11 min-w-[150px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm text-slate-700 dark:text-slate-200 outline-none"
                           >
-                            <option value="all">All</option>
-                            <option value="assigned">Assigned</option>
-                            <option value="open">Open</option>
+                            <option value="all">{t("scheduler.workspace.all")}</option>
+                            <option value="assigned">{t("scheduler.boardUI.assigned")}</option>
+                            <option value="open">{t("scheduler.boardUI.openShift")}</option>
                           </select>
                         </div>
 
@@ -2153,10 +2198,10 @@ export default function SchedulerAdminPage() {
                           onChange={(e) => setResponseFilter(e.target.value)}
                           className="h-11 min-w-[170px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm text-slate-700 dark:text-slate-200 outline-none"
                         >
-                          <option value="all">All Response</option>
-                          <option value="pending">Pending</option>
-                          <option value="confirmed">Confirmed</option>
-                          <option value="declined">Declined</option>
+                          <option value="all">{t("scheduler.admin.allResponse")}</option>
+                          <option value="pending">{t("scheduler.admin.pending")}</option>
+                          <option value="confirmed">{t("scheduler.admin.confirmed")}</option>
+                          <option value="declined">{t("scheduler.admin.declined")}</option>
                         </select>
                       </>
                     ) : null}
@@ -2171,7 +2216,7 @@ export default function SchedulerAdminPage() {
                         className="inline-flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Plus className="h-4 w-4" />
-                        Add Worker
+                        {t("scheduler.admin.addWorker")}
                       </button>
 
                       <button
@@ -2181,7 +2226,7 @@ export default function SchedulerAdminPage() {
                         className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Pencil className="h-4 w-4" />
-                        Edit Selected
+                        {t("scheduler.admin.editSelected")}
                       </button>
 
                       <button
@@ -2193,7 +2238,7 @@ export default function SchedulerAdminPage() {
                         className="inline-flex h-9 items-center gap-2 rounded-lg border border-red-200 bg-white px-3 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Trash2 className="h-4 w-4" />
-                        Delete
+                        {t("scheduler.admin.delete")}
                       </button>
                     </div>
                   ) : null}
@@ -2229,7 +2274,7 @@ export default function SchedulerAdminPage() {
                                 : "font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
                             ].join(" ")}
                           >
-                            <span>{tab.label}</span>
+                            <span>{t(tab.labelKey)}</span>
                             <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
                               {count}
                             </span>
@@ -2242,7 +2287,7 @@ export default function SchedulerAdminPage() {
                     </div>
 
                     <div className="shrink-0 text-sm text-slate-500">
-                      Showing {currentMasterTable.countLabel}
+                      {t("scheduler.pagination.showing")} {currentMasterTable.countLabel}
                     </div>
                   </div>
                 ) : (
@@ -2278,12 +2323,13 @@ export default function SchedulerAdminPage() {
                     </div>
 
                     <div className="shrink-0 text-sm text-slate-500">
-                      Showing {filteredResultsRows.length} schedules
+                      {t("scheduler.pagination.showing")} {filteredResultsRows.length} {t("scheduler.admin.schedules")}
                     </div>
                   </div>
                 )}
               </div>
             </div>
+
             <div className="p-4 flex-1 min-h-0">
               {rightPanelMode === "master" ? (
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-950/40 overflow-hidden h-full flex flex-col min-h-0">
@@ -2352,8 +2398,8 @@ export default function SchedulerAdminPage() {
                                 onClick={
                                   isSelectableWorkersTable && inlineEditMode === "none"
                                     ? () => {
-                                      setSelectedWorkerId(rowWorkerId);
-                                    }
+                                        setSelectedWorkerId(rowWorkerId);
+                                      }
                                     : undefined
                                 }
                                 className={[
@@ -2369,7 +2415,7 @@ export default function SchedulerAdminPage() {
                                 ].join(" ")}
                               >
                                 {currentMasterTable.columns.map((column) => {
-                                  const cellValue = String(row[column.key] ?? "—");
+                                  const cellValue = String(row[column.key] ?? t("scheduler.admin.na"));
                                   const isLongTextColumn =
                                     column.key === "worker_display_label" ||
                                     column.key === "name" ||
@@ -2397,7 +2443,7 @@ export default function SchedulerAdminPage() {
                                       ) : isEditingRow ? (
                                         renderInlineWorkerCell(column.key, rowWorkerId)
                                       ) : column.key === "worker_type" ? (
-                                        workerTypeBadge(cellValue)
+                                        workerTypeBadge(cellValue, t)
                                       ) : column.key === "active" ? (
                                         activeBadge(cellValue)
                                       ) : isLongTextColumn ? (
@@ -2419,7 +2465,7 @@ export default function SchedulerAdminPage() {
                               colSpan={currentMasterTable.columns.length}
                               className="px-4 py-6 text-slate-500"
                             >
-                              No master data matches the current search.
+                              {t("scheduler.admin.noMasterDataMatch")}
                             </td>
                           </tr>
                         )}
@@ -2430,7 +2476,7 @@ export default function SchedulerAdminPage() {
                   <div className="flex items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-4 py-3">
                     <div className="flex items-center gap-2 text-sm text-slate-500">
                       <span>
-                        Showing {masterPageStartItem}–{masterPageEndItem} of {currentMasterTable.rows.length}
+                        {t("scheduler.pagination.showing")} {masterPageStartItem}–{masterPageEndItem} {t("scheduler.header.of")} {currentMasterTable.rows.length}
                       </span>
 
                       <select
@@ -2453,7 +2499,7 @@ export default function SchedulerAdminPage() {
                         onClick={() => setMasterCurrentPage((prev) => Math.max(1, prev - 1))}
                         className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        ← Previous
+                        ← {t("scheduler.pagination.previous")}
                       </button>
 
                       {visibleMasterPaginationItems.map((item, index) => {
@@ -2493,7 +2539,7 @@ export default function SchedulerAdminPage() {
                         }
                         className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        Next →
+                        {t("scheduler.pagination.next")} →
                       </button>
                     </div>
                   </div>
@@ -2504,12 +2550,24 @@ export default function SchedulerAdminPage() {
                     <table className="w-full table-fixed text-sm border-collapse">
                       <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900/40 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">
                         <tr className="border-b border-slate-200 dark:border-slate-800">
-                          <th className="px-4 py-3.5 text-left whitespace-nowrap">Restaurant</th>
-                          <th className="px-4 py-3.5 text-left whitespace-nowrap">Date</th>
-                          <th className="px-4 py-3.5 text-left whitespace-nowrap">Shift</th>
-                          <th className="px-4 py-3.5 text-left whitespace-nowrap">Worker</th>
-                          <th className="px-4 py-3.5 text-left whitespace-nowrap">Response</th>
-                          <th className="px-4 py-3.5 text-left whitespace-nowrap">Actions</th>
+                          <th className="px-4 py-3.5 text-left whitespace-nowrap">
+                            {t("scheduler.admin.restaurant")}
+                          </th>
+                          <th className="px-4 py-3.5 text-left whitespace-nowrap">
+                            {t("scheduler.admin.date")}
+                          </th>
+                          <th className="px-4 py-3.5 text-left whitespace-nowrap">
+                            {t("scheduler.boardUI.shift")}
+                          </th>
+                          <th className="px-4 py-3.5 text-left whitespace-nowrap">
+                            {t("scheduler.boardUI.worker")}
+                          </th>
+                          <th className="px-4 py-3.5 text-left whitespace-nowrap">
+                            {t("scheduler.admin.response")}
+                          </th>
+                          <th className="px-4 py-3.5 text-left whitespace-nowrap">
+                            {t("scheduler.workspace.actions")}
+                          </th>
                         </tr>
                       </thead>
 
@@ -2522,29 +2580,37 @@ export default function SchedulerAdminPage() {
                             >
                               <td className="px-4 py-2">
                                 <div className="font-semibold text-slate-900 dark:text-slate-100">
-                                  {row.restaurant_name || "—"}
+                                  {row.restaurant_name || t("scheduler.admin.na")}
                                 </div>
-                                <div className="mt-0.5 text-sm text-slate-500">{row.restaurant_id || "—"}</div>
+                                <div className="mt-0.5 text-sm text-slate-500">
+                                  {row.restaurant_id || t("scheduler.admin.na")}
+                                </div>
                               </td>
 
                               <td className="px-4 py-3.5 text-slate-700 dark:text-slate-200">
-                                {row.date || "—"}
+                                {row.date || t("scheduler.admin.na")}
                               </td>
 
                               <td className="px-4 py-3.5 text-slate-700 dark:text-slate-200">
-                                {row.shift || "—"}
+                                {row.shift || t("scheduler.admin.na")}
                               </td>
 
                               <td className="px-4 py-2">
                                 <div className="font-semibold text-slate-900 dark:text-slate-100">
-                                  {row.worker_name || "—"}
+                                  {row.worker_name || t("scheduler.admin.na")}
                                 </div>
-                                <div className="text-sm text-slate-500">{row.worker_phone || "—"}</div>
+                                <div className="text-sm text-slate-500">
+                                  {row.worker_phone || t("scheduler.admin.na")}
+                                </div>
                               </td>
 
                               <td className="px-4 py-2 align-middle">
                                 <span className={responseBadge(row.worker_response || "pending")}>
-                                  {toTitleCase(row.worker_response || "pending")}
+                                  {(row.worker_response || "pending") === "confirmed"
+                                    ? t("scheduler.admin.confirmed")
+                                    : (row.worker_response || "pending") === "declined"
+                                      ? t("scheduler.admin.declined")
+                                      : t("scheduler.admin.pending")}
                                 </span>
                               </td>
 
@@ -2555,7 +2621,7 @@ export default function SchedulerAdminPage() {
                                     className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-slate-50"
                                   >
                                     <RefreshCw className="h-4 w-4" />
-                                    Resend
+                                    {t("scheduler.admin.resend")}
                                   </button>
 
                                   <button
@@ -2563,7 +2629,7 @@ export default function SchedulerAdminPage() {
                                     className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
                                   >
                                     <Pencil className="h-4 w-4" />
-                                    Change
+                                    {t("scheduler.admin.change")}
                                   </button>
                                 </div>
                               </td>
@@ -2572,7 +2638,7 @@ export default function SchedulerAdminPage() {
                         ) : (
                           <tr>
                             <td className="px-4 py-6 text-slate-500" colSpan={6}>
-                              No assignments match the current filters.
+                              {t("scheduler.admin.noAssignmentsMatch")}
                             </td>
                           </tr>
                         )}
@@ -2583,7 +2649,7 @@ export default function SchedulerAdminPage() {
                   <div className="flex items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-4 py-3">
                     <div className="flex items-center gap-2 text-sm text-slate-500">
                       <span>
-                        Showing {pageStartItem}–{pageEndItem} of {filteredResultsRows.length}
+                        {t("scheduler.pagination.showing")} {pageStartItem}–{pageEndItem} {t("scheduler.header.of")} {filteredResultsRows.length}
                       </span>
 
                       <select
@@ -2605,7 +2671,7 @@ export default function SchedulerAdminPage() {
                         onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                         className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        ← Previous
+                        ← {t("scheduler.pagination.previous")}
                       </button>
 
                       {visiblePaginationItems.map((item, index) => {
@@ -2642,7 +2708,7 @@ export default function SchedulerAdminPage() {
                         onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                         className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        Next →
+                        {t("scheduler.pagination.next")} →
                       </button>
                     </div>
                   </div>

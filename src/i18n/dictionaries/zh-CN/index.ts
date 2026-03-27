@@ -1,6 +1,6 @@
 import common from "./common";
 import platform from "./platform";
-import settings from "./settings";
+import settings from "./settings/index";
 import welcome from "./welcome";
 import scheduler from "./scheduler";
 import claims from "./claims";

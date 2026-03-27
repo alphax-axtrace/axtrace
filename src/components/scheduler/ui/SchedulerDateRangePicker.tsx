@@ -63,12 +63,21 @@
    - ✅ ADD: presetMode prop to support weekly-only quick presets
    - ✅ KEEP: admin picker can continue using full preset list
    - ✅ FIX: workspace/sidebar picker can now hide month presets to match weekly planner behavior
+
+   2026-03-27
+   - ✅ FIX: remove mounted state/effect to avoid React setState-in-effect warning
+   - ✅ KEEP: portal rendering guarded with document availability check
+
+   2026-03-27
+   - ✅ FIX: use function-based i18n access t("...") instead of object path access
+   - ✅ KEEP: no logic change, only translation access fix
    ====================================================================== */
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DayPicker, type DateRange } from "react-day-picker";
 import { format } from "date-fns";
+import { useI18n } from "@/i18n/LanguageProvider";
 import "react-day-picker/dist/style.css";
 
 type PickerVariant = "default" | "sidebar";
@@ -138,7 +147,7 @@ function getEndOfLastMonth(date: Date): Date {
 
 function getStartOfWeek(date: Date): Date {
   const next = startOfDay(date);
-  const day = next.getDay(); // Sun=0, Mon=1, ... Sat=6
+  const day = next.getDay();
   const diff = day === 0 ? -6 : 1 - day;
   next.setDate(next.getDate() + diff);
   return startOfDay(next);
@@ -147,18 +156,6 @@ function getStartOfWeek(date: Date): Date {
 function getEndOfWeek(date: Date): Date {
   const start = getStartOfWeek(date);
   return addDays(start, 6);
-}
-
-function formatRangeLabel(startDate: string, endDate: string): string {
-  const start = fromIsoDate(startDate);
-  const end = fromIsoDate(endDate);
-
-  if (!start && !end) return "Select week";
-  if (start && !end) return format(start, "dd MMM yyyy");
-  if (!start && end) return format(end, "dd MMM yyyy");
-  if (!start || !end) return "Select week";
-  if (startDate === endDate) return format(start, "dd MMM yyyy");
-  return `${format(start, "dd MMM yyyy")} – ${format(end, "dd MMM yyyy")}`;
 }
 
 function presetThisWeek(): { start: Date; end: Date } {
@@ -244,10 +241,7 @@ function getPopupWidth(variant: PickerVariant): number {
   return variant === "sidebar" ? 320 : 560;
 }
 
-function computePopupPosition(
-  rect: DOMRect,
-  variant: PickerVariant
-): PopupPosition {
+function computePopupPosition(rect: DOMRect, variant: PickerVariant): PopupPosition {
   const popupWidth = getPopupWidth(variant);
   const viewportWidth = window.innerWidth;
   const gap = 8;
@@ -280,13 +274,14 @@ export default function SchedulerDateRangePicker(props: Props) {
     presetMode = "all",
   } = props;
 
+  const { t } = useI18n();
+
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
 
   const [open, setOpen] = useState<boolean>(false);
   const [popupPosition, setPopupPosition] = useState<PopupPosition | null>(null);
-  const [mounted, setMounted] = useState<boolean>(false);
 
   const selectedRange = useMemo<DateRange | undefined>(() => {
     const from = fromIsoDate(startDate);
@@ -303,9 +298,32 @@ export default function SchedulerDateRangePicker(props: Props) {
     return detectActivePreset(startDate, endDate, presetMode);
   }, [startDate, endDate, presetMode]);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const triggerLabel = useMemo(() => {
+    const start = fromIsoDate(startDate);
+    const end = fromIsoDate(endDate);
+
+    if (!start && !end) {
+      return t("scheduler.workspace.datePicker.selectWeek");
+    }
+
+    if (start && !end) {
+      return format(start, "dd MMM yyyy");
+    }
+
+    if (!start && end) {
+      return format(end, "dd MMM yyyy");
+    }
+
+    if (!start || !end) {
+      return t("scheduler.workspace.datePicker.selectWeek");
+    }
+
+    if (startDate === endDate) {
+      return format(start, "dd MMM yyyy");
+    }
+
+    return `${format(start, "dd MMM yyyy")} – ${format(end, "dd MMM yyyy")}`;
+  }, [startDate, endDate, t]);
 
   useEffect(() => {
     function onDocumentMouseDown(event: MouseEvent) {
@@ -356,304 +374,345 @@ export default function SchedulerDateRangePicker(props: Props) {
     applyRange(start, end);
   }
 
-  const triggerLabel = formatRangeLabel(startDate, endDate);
   const isSidebar = variant === "sidebar";
   const showMonthPresets = presetMode === "all";
+  const canRenderPortal = typeof document !== "undefined";
 
-  const popupContent = open && mounted && popupPosition
-    ? createPortal(
-        <div
-          ref={popupRef}
-          className="fixed z-[1000] rounded-2xl border border-slate-200 bg-white shadow-[0_12px_30px_rgba(15,23,42,0.10)]"
-          style={{
-            top: popupPosition.top,
-            left: popupPosition.left,
-            width: popupPosition.width,
-            maxWidth: `calc(100vw - 32px)`,
-          }}
-        >
-          {isSidebar ? (
-            <div className="flex flex-col p-3">
-              <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Selected Range
-                </div>
-                <div className="mt-1 text-sm font-medium text-slate-900">
-                  {triggerLabel}
-                </div>
-                <div className="mt-1 text-[11px] text-slate-500">
-                  Click any date to select Monday–Sunday
-                </div>
-              </div>
-
-              <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Quick Select
-                </div>
-
-                <div className="grid grid-cols-1 gap-1.5">
-                  <button
-                    type="button"
-                    className={presetBtnClass(activePreset === "this_week", variant)}
-                    onClick={() => {
-                      const { start, end } = presetThisWeek();
-                      applyRange(start, end);
-                    }}
-                  >
-                    <div className="text-sm font-medium">This Week</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">Current Mon–Sun</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={presetBtnClass(activePreset === "next_week", variant)}
-                    onClick={() => {
-                      const { start, end } = presetNextWeek();
-                      applyRange(start, end);
-                    }}
-                  >
-                    <div className="text-sm font-medium">Next Week</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">Upcoming Mon–Sun</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={presetBtnClass(activePreset === "previous_week", variant)}
-                    onClick={() => {
-                      const { start, end } = presetPreviousWeek();
-                      applyRange(start, end);
-                    }}
-                  >
-                    <div className="text-sm font-medium">Previous Week</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">Last completed week</div>
-                  </button>
-
-                  {showMonthPresets ? (
-                    <>
-                      <button
-                        type="button"
-                        className={presetBtnClass(activePreset === "this_month", variant)}
-                        onClick={() => {
-                          const { start, end } = presetThisMonth();
-                          applyRange(start, end);
-                        }}
-                      >
-                        <div className="text-sm font-medium">This Month</div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">Full current month</div>
-                      </button>
-
-                      <button
-                        type="button"
-                        className={presetBtnClass(activePreset === "last_month", variant)}
-                        onClick={() => {
-                          const { start, end } = presetLastMonth();
-                          applyRange(start, end);
-                        }}
-                      >
-                        <div className="text-sm font-medium">Last Month</div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">Previous month range</div>
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-white p-3">
-                <DayPicker
-                  mode="single"
-                  selected={selectedAnchorDate}
-                  onSelect={handleSelect}
-                  numberOfMonths={1}
-                  weekStartsOn={1}
-                  showOutsideDays
-                  showWeekNumber={false}
-                  modifiersClassNames={{
-                    weekStart: "rdp-range_start",
-                    weekEnd: "rdp-range_end",
-                    weekMiddle: "rdp-range_middle",
-                  }}
-                  modifiers={{
-                    weekStart: selectedRange?.from,
-                    weekEnd: selectedRange?.to,
-                    weekMiddle:
-                      selectedRange?.from && selectedRange?.to
-                        ? {
-                            from: addDays(selectedRange.from, 1),
-                            to: addDays(selectedRange.to, -1),
-                          }
-                        : undefined,
-                  }}
-                  classNames={{
-                    months: "flex flex-col",
-                    month: "space-y-3",
-                    caption:
-                      "relative flex items-center justify-center border-b border-slate-100 pb-2",
-                    caption_label: "text-sm font-semibold text-slate-800",
-                    nav: "flex items-center gap-1",
-                    nav_button:
-                      "inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700",
-                    table: "w-full border-collapse",
-                    head_row: "flex",
-                    head_cell:
-                      "flex h-8 w-10 items-center justify-center text-[11px] font-semibold uppercase tracking-wide text-slate-500",
-                    row: "mt-1 flex w-full",
-                    cell: "relative h-10 w-10 p-0 text-center text-sm",
-                    day: "h-10 w-10 rounded-full p-0 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100",
-                    day_selected:
-                      "bg-blue-600 text-white hover:bg-blue-600 hover:text-white focus:bg-blue-600 focus:text-white",
-                    day_today:
-                      "font-semibold text-slate-900 ring-1 ring-inset ring-slate-200",
-                    day_outside: "text-slate-300",
-                  }}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-[150px_minmax(0,1fr)]">
-              <div className="border-r border-slate-200 bg-slate-50/70 p-3">
-                <div className="mb-2 px-1">
+  const popupContent =
+    open && canRenderPortal && popupPosition
+      ? createPortal(
+          <div
+            ref={popupRef}
+            className="fixed z-[1000] rounded-2xl border border-slate-200 bg-white shadow-[0_12px_30px_rgba(15,23,42,0.10)]"
+            style={{
+              top: popupPosition.top,
+              left: popupPosition.left,
+              width: popupPosition.width,
+              maxWidth: "calc(100vw - 32px)",
+            }}
+          >
+            {isSidebar ? (
+              <div className="flex flex-col p-3">
+                <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
                   <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    Quick Select
+                    {t("scheduler.workspace.datePicker.selectedRange")}
                   </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <button
-                    type="button"
-                    className={presetBtnClass(activePreset === "this_week", variant)}
-                    onClick={() => {
-                      const { start, end } = presetThisWeek();
-                      applyRange(start, end);
-                    }}
-                  >
-                    <div className="text-sm font-medium">This Week</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">Current Mon–Sun</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={presetBtnClass(activePreset === "next_week", variant)}
-                    onClick={() => {
-                      const { start, end } = presetNextWeek();
-                      applyRange(start, end);
-                    }}
-                  >
-                    <div className="text-sm font-medium">Next Week</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">Upcoming Mon–Sun</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={presetBtnClass(activePreset === "previous_week", variant)}
-                    onClick={() => {
-                      const { start, end } = presetPreviousWeek();
-                      applyRange(start, end);
-                    }}
-                  >
-                    <div className="text-sm font-medium">Previous Week</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">Last completed week</div>
-                  </button>
-
-                  {showMonthPresets ? (
-                    <>
-                      <button
-                        type="button"
-                        className={presetBtnClass(activePreset === "this_month", variant)}
-                        onClick={() => {
-                          const { start, end } = presetThisMonth();
-                          applyRange(start, end);
-                        }}
-                      >
-                        <div className="text-sm font-medium">This Month</div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">Full current month</div>
-                      </button>
-
-                      <button
-                        type="button"
-                        className={presetBtnClass(activePreset === "last_month", variant)}
-                        onClick={() => {
-                          const { start, end } = presetLastMonth();
-                          applyRange(start, end);
-                        }}
-                      >
-                        <div className="text-sm font-medium">Last Month</div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">Previous month range</div>
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="bg-white p-3">
-                <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Select Week
-                    </div>
-                    <div className="mt-1 text-sm font-medium text-slate-900">
-                      Click any date to select Monday–Sunday
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-700">
+                  <div className="mt-1 text-sm font-medium text-slate-900">
                     {triggerLabel}
                   </div>
+                  <div className="mt-1 text-[11px] text-slate-500">
+                    {t("scheduler.workspace.datePicker.clickDateToSelectWeek")}
+                  </div>
                 </div>
 
-                <DayPicker
-                  mode="single"
-                  selected={selectedAnchorDate}
-                  onSelect={handleSelect}
-                  numberOfMonths={1}
-                  weekStartsOn={1}
-                  showOutsideDays
-                  showWeekNumber={false}
-                  modifiersClassNames={{
-                    weekStart: "rdp-range_start",
-                    weekEnd: "rdp-range_end",
-                    weekMiddle: "rdp-range_middle",
-                  }}
-                  modifiers={{
-                    weekStart: selectedRange?.from,
-                    weekEnd: selectedRange?.to,
-                    weekMiddle:
-                      selectedRange?.from && selectedRange?.to
-                        ? {
-                            from: addDays(selectedRange.from, 1),
-                            to: addDays(selectedRange.to, -1),
-                          }
-                        : undefined,
-                  }}
-                  classNames={{
-                    months: "flex flex-col",
-                    month: "space-y-3",
-                    caption:
-                      "relative flex items-center justify-center border-b border-slate-100 pb-2",
-                    caption_label: "text-sm font-semibold text-slate-800",
-                    nav: "flex items-center gap-1",
-                    nav_button:
-                      "inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700",
-                    table: "w-full border-collapse",
-                    head_row: "flex",
-                    head_cell:
-                      "flex h-8 w-10 items-center justify-center text-[11px] font-semibold uppercase tracking-wide text-slate-500",
-                    row: "mt-1 flex w-full",
-                    cell: "relative h-10 w-10 p-0 text-center text-sm",
-                    day: "h-10 w-10 rounded-full p-0 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100",
-                    day_selected:
-                      "bg-blue-600 text-white hover:bg-blue-600 hover:text-white focus:bg-blue-600 focus:text-white",
-                    day_today:
-                      "font-semibold text-slate-900 ring-1 ring-inset ring-slate-200",
-                    day_outside: "text-slate-300",
-                  }}
-                />
+                <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    {t("scheduler.workspace.datePicker.quickSelect")}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-1.5">
+                    <button
+                      type="button"
+                      className={presetBtnClass(activePreset === "this_week", variant)}
+                      onClick={() => {
+                        const { start, end } = presetThisWeek();
+                        applyRange(start, end);
+                      }}
+                    >
+                      <div className="text-sm font-medium">
+                        {t("scheduler.workspace.datePicker.thisWeek")}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        {t("scheduler.workspace.datePicker.thisWeekHelper")}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={presetBtnClass(activePreset === "next_week", variant)}
+                      onClick={() => {
+                        const { start, end } = presetNextWeek();
+                        applyRange(start, end);
+                      }}
+                    >
+                      <div className="text-sm font-medium">
+                        {t("scheduler.workspace.datePicker.nextWeek")}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        {t("scheduler.workspace.datePicker.nextWeekHelper")}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={presetBtnClass(activePreset === "previous_week", variant)}
+                      onClick={() => {
+                        const { start, end } = presetPreviousWeek();
+                        applyRange(start, end);
+                      }}
+                    >
+                      <div className="text-sm font-medium">
+                        {t("scheduler.workspace.datePicker.previousWeek")}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        {t("scheduler.workspace.datePicker.previousWeekHelper")}
+                      </div>
+                    </button>
+
+                    {showMonthPresets ? (
+                      <>
+                        <button
+                          type="button"
+                          className={presetBtnClass(activePreset === "this_month", variant)}
+                          onClick={() => {
+                            const { start, end } = presetThisMonth();
+                            applyRange(start, end);
+                          }}
+                        >
+                          <div className="text-sm font-medium">
+                            {t("scheduler.workspace.datePicker.thisMonth")}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-500">
+                            {t("scheduler.workspace.datePicker.thisMonthHelper")}
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          className={presetBtnClass(activePreset === "last_month", variant)}
+                          onClick={() => {
+                            const { start, end } = presetLastMonth();
+                            applyRange(start, end);
+                          }}
+                        >
+                          <div className="text-sm font-medium">
+                            {t("scheduler.workspace.datePicker.lastMonth")}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-500">
+                            {t("scheduler.workspace.datePicker.lastMonthHelper")}
+                          </div>
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                  <DayPicker
+                    mode="single"
+                    selected={selectedAnchorDate}
+                    onSelect={handleSelect}
+                    numberOfMonths={1}
+                    weekStartsOn={1}
+                    showOutsideDays
+                    showWeekNumber={false}
+                    modifiersClassNames={{
+                      weekStart: "rdp-range_start",
+                      weekEnd: "rdp-range_end",
+                      weekMiddle: "rdp-range_middle",
+                    }}
+                    modifiers={{
+                      weekStart: selectedRange?.from,
+                      weekEnd: selectedRange?.to,
+                      weekMiddle:
+                        selectedRange?.from && selectedRange?.to
+                          ? {
+                              from: addDays(selectedRange.from, 1),
+                              to: addDays(selectedRange.to, -1),
+                            }
+                          : undefined,
+                    }}
+                    classNames={{
+                      months: "flex flex-col",
+                      month: "space-y-3",
+                      caption:
+                        "relative flex items-center justify-center border-b border-slate-100 pb-2",
+                      caption_label: "text-sm font-semibold text-slate-800",
+                      nav: "flex items-center gap-1",
+                      nav_button:
+                        "inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700",
+                      table: "w-full border-collapse",
+                      head_row: "flex",
+                      head_cell:
+                        "flex h-8 w-10 items-center justify-center text-[11px] font-semibold uppercase tracking-wide text-slate-500",
+                      row: "mt-1 flex w-full",
+                      cell: "relative h-10 w-10 p-0 text-center text-sm",
+                      day: "h-10 w-10 rounded-full p-0 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100",
+                      day_selected:
+                        "bg-blue-600 text-white hover:bg-blue-600 hover:text-white focus:bg-blue-600 focus:text-white",
+                      day_today:
+                        "font-semibold text-slate-900 ring-1 ring-inset ring-slate-200",
+                      day_outside: "text-slate-300",
+                    }}
+                  />
+                </div>
               </div>
-            </div>
-          )}
-        </div>,
-        document.body
-      )
-    : null;
+            ) : (
+              <div className="grid grid-cols-[150px_minmax(0,1fr)]">
+                <div className="border-r border-slate-200 bg-slate-50/70 p-3">
+                  <div className="mb-2 px-1">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      {t("scheduler.workspace.datePicker.quickSelect")}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      className={presetBtnClass(activePreset === "this_week", variant)}
+                      onClick={() => {
+                        const { start, end } = presetThisWeek();
+                        applyRange(start, end);
+                      }}
+                    >
+                      <div className="text-sm font-medium">
+                        {t("scheduler.workspace.datePicker.thisWeek")}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        {t("scheduler.workspace.datePicker.thisWeekHelper")}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={presetBtnClass(activePreset === "next_week", variant)}
+                      onClick={() => {
+                        const { start, end } = presetNextWeek();
+                        applyRange(start, end);
+                      }}
+                    >
+                      <div className="text-sm font-medium">
+                        {t("scheduler.workspace.datePicker.nextWeek")}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        {t("scheduler.workspace.datePicker.nextWeekHelper")}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={presetBtnClass(activePreset === "previous_week", variant)}
+                      onClick={() => {
+                        const { start, end } = presetPreviousWeek();
+                        applyRange(start, end);
+                      }}
+                    >
+                      <div className="text-sm font-medium">
+                        {t("scheduler.workspace.datePicker.previousWeek")}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        {t("scheduler.workspace.datePicker.previousWeekHelper")}
+                      </div>
+                    </button>
+
+                    {showMonthPresets ? (
+                      <>
+                        <button
+                          type="button"
+                          className={presetBtnClass(activePreset === "this_month", variant)}
+                          onClick={() => {
+                            const { start, end } = presetThisMonth();
+                            applyRange(start, end);
+                          }}
+                        >
+                          <div className="text-sm font-medium">
+                            {t("scheduler.workspace.datePicker.thisMonth")}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-500">
+                            {t("scheduler.workspace.datePicker.thisMonthHelper")}
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          className={presetBtnClass(activePreset === "last_month", variant)}
+                          onClick={() => {
+                            const { start, end } = presetLastMonth();
+                            applyRange(start, end);
+                          }}
+                        >
+                          <div className="text-sm font-medium">
+                            {t("scheduler.workspace.datePicker.lastMonth")}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-500">
+                            {t("scheduler.workspace.datePicker.lastMonthHelper")}
+                          </div>
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="bg-white p-3">
+                  <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        {t("scheduler.workspace.datePicker.selectWeek")}
+                      </div>
+                      <div className="mt-1 text-sm font-medium text-slate-900">
+                        {t("scheduler.workspace.datePicker.clickDateToSelectWeek")}
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-700">
+                      {triggerLabel}
+                    </div>
+                  </div>
+
+                  <DayPicker
+                    mode="single"
+                    selected={selectedAnchorDate}
+                    onSelect={handleSelect}
+                    numberOfMonths={1}
+                    weekStartsOn={1}
+                    showOutsideDays
+                    showWeekNumber={false}
+                    modifiersClassNames={{
+                      weekStart: "rdp-range_start",
+                      weekEnd: "rdp-range_end",
+                      weekMiddle: "rdp-range_middle",
+                    }}
+                    modifiers={{
+                      weekStart: selectedRange?.from,
+                      weekEnd: selectedRange?.to,
+                      weekMiddle:
+                        selectedRange?.from && selectedRange?.to
+                          ? {
+                              from: addDays(selectedRange.from, 1),
+                              to: addDays(selectedRange.to, -1),
+                            }
+                          : undefined,
+                    }}
+                    classNames={{
+                      months: "flex flex-col",
+                      month: "space-y-3",
+                      caption:
+                        "relative flex items-center justify-center border-b border-slate-100 pb-2",
+                      caption_label: "text-sm font-semibold text-slate-800",
+                      nav: "flex items-center gap-1",
+                      nav_button:
+                        "inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700",
+                      table: "w-full border-collapse",
+                      head_row: "flex",
+                      head_cell:
+                        "flex h-8 w-10 items-center justify-center text-[11px] font-semibold uppercase tracking-wide text-slate-500",
+                      row: "mt-1 flex w-full",
+                      cell: "relative h-10 w-10 p-0 text-center text-sm",
+                      day: "h-10 w-10 rounded-full p-0 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100",
+                      day_selected:
+                        "bg-blue-600 text-white hover:bg-blue-600 hover:text-white focus:bg-blue-600 focus:text-white",
+                      day_today:
+                        "font-semibold text-slate-900 ring-1 ring-inset ring-slate-200",
+                      day_outside: "text-slate-300",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>,
+          document.body
+        )
+      : null;
 
   return (
     <div ref={rootRef} className="relative">
@@ -663,7 +722,7 @@ export default function SchedulerDateRangePicker(props: Props) {
         onClick={() => setOpen((v) => !v)}
         className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition-colors hover:bg-slate-50"
         aria-expanded={open}
-        aria-label="Open weekly date picker"
+        aria-label={t("scheduler.workspace.datePicker.openWeeklyDatePicker")}
       >
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -671,7 +730,7 @@ export default function SchedulerDateRangePicker(props: Props) {
               {triggerLabel}
             </div>
             <div className="mt-0.5 text-[11px] text-slate-600">
-              Weekly selection (Mon–Sun)
+              {t("scheduler.workspace.datePicker.weeklySelectionHelper")}
             </div>
           </div>
 
