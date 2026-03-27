@@ -13,6 +13,12 @@
    - ADD: workflow / insights / tooltips / toast / audit / errors keys
    - ADD: workspace messages / notify keys for SchedulerWorkspaceView
    - KEEP: existing lang pack structure unchanged
+
+   2026-03-27 (workspace shell add-on)
+   - ADD: shell header labels and descriptions
+   - ADD: reload / back / calendar / master data labels
+   - ADD: workspace shell load / tenant resolution errors
+   - KEEP: existing keys unchanged
    ====================================================================== */
 
 const scheduler = {
@@ -32,6 +38,14 @@ const scheduler = {
   fairness: "公平性",
   conflicts: "冲突",
   insights: "洞察",
+
+  /* ===== SHELL / HEADER ===== */
+  calendar: "排班日历",
+  masterData: "主数据",
+  backToWorkspace: "返回工作区",
+  masterDataDescription: "管理以下租户的排班输入实体：",
+  workspaceDescription: "以下租户的每周排班工作区：",
+  reloadData: "重新加载数据",
 
   /* ===== WORKFLOW ===== */
   workflow: {
@@ -539,8 +553,13 @@ const scheduler = {
     tenantDateRequiredForWhatsApp: "WhatsApp 发送需要租户 ID 和日期范围",
     whatsAppSendFailed: "WhatsApp 发送失败",
     whatsAppDispatchFailed: "WhatsApp 派发失败",
+    loadMasterFailed: "加载排班主数据失败。",
+    loadScheduleFailed: "加载排班运行状态失败。",
+    loadWorkspaceFailed: "加载排班工作区失败。",
+    tenantResolutionFailed: "无法从当前域名或 URL 解析租户。",
   },
-  
+
+  /* ===== DAYS ===== */
   days: {
     mon: "周一",
     tue: "周二",
@@ -551,6 +570,7 @@ const scheduler = {
     sun: "周日",
   },
 
+  /* ===== COMMON (SCHEDULER-SCOPED) ===== */
   common: {
     hours: "小时",
     hourShort: "时",

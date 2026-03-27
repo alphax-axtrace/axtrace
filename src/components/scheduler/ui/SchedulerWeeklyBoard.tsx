@@ -1351,11 +1351,7 @@ const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
     <div
       ref={attachNodeRef}
       className={[
-<<<<<<< HEAD
         "relative border-b border-r border-slate-200 dark:border-slate-800 p-1.5 min-h-[58px] bg-white/90 dark:bg-slate-950/90 transition-colors",
-=======
-         "l;; border-b border-r border-slate-200 dark:border-slate-800 p-1.5 min-h-[58px] bg-white/90 dark:bg-slate-950/90 transition-colors",
->>>>>>> staging
         isHighlightedDay ? "bg-amber-50/40 dark:bg-amber-950/10" : "",
         isDragActive && !canDrop
           ? "bg-slate-50/70 dark:bg-slate-900/30 opacity-55"

@@ -6,7 +6,8 @@
    2026-03-27 (1:1 parity with zh-CN scheduler pack)
    - ADD: full parity with latest zh-CN scheduler dictionary
    - ADD: workflow / insights / tooltips / toast / audit / errors keys
-   - ADD: shell header labels and descriptions
+   - ADD: workspace shell header labels and descriptions
+   - ADD: workspace shell load / tenant resolution errors
    - FIX: eliminate en / zh-CN key mismatch for Scheduler MVP
    ====================================================================== */
 
@@ -551,7 +552,7 @@ const scheduler = {
     whatsAppSendFailed: "WhatsApp send failed",
     whatsAppDispatchFailed: "WhatsApp dispatch failed",
     loadMasterFailed: "Failed to load scheduler master.",
-    loadScheduleFailed: "Failed to load scheduler state.",
+    loadScheduleFailed: "Failed to load scheduler run state.",
     loadWorkspaceFailed: "Failed to load scheduler workspace.",
     tenantResolutionFailed:
       "Tenant could not be resolved from current domain or URL.",
