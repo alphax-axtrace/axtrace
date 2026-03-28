@@ -263,6 +263,15 @@ export async function resolveRequestContext(
 
   const requestedHost = axHost || forwardedHost || headerHost || "localhost";
 
+  // ✅ ONLY override for your local machine IP
+  const LOCAL_MACHINE_IP =
+    process.env.NEXT_PUBLIC_AX_LOCAL_MACHINE_IP?.trim().toLowerCase() || "";
+
+  const effectiveRequestedHost =
+    LOCAL_MACHINE_IP && requestedHost === LOCAL_MACHINE_IP
+      ? "demo.axtrace.ai"
+      : requestedHost;
+
   const queryTenantId = normalizeTenant(
     getSearchParamValue(explicitSearchParams, "tenant") ||
     getSearchParamValue(explicitSearchParams, "tenantId") ||
@@ -273,7 +282,7 @@ export async function resolveRequestContext(
   const hostTenantHeader = normalizeTenant(h.get("x-ax-tenant"));
   const uiTenantHint = hostTenantHeader;
 
-  const hostPolicy = await resolveHostPolicy(requestedHost, {
+  const hostPolicy = await resolveHostPolicy(effectiveRequestedHost, {
     devHost: devHost || null,
   });
 

@@ -12,6 +12,12 @@
    - ✅ ADD: keep unrestricted tenants backward-compatible
    - ✅ ADD: preserve existing mode / login / workspace access behavior
 
+   2026-03-28
+   - ✅ ADD: detect WeChat + demo context in PortalRoot
+   - ✅ ADD: default scheduler app only for demo + WeChat when no app param is present
+   - ✅ ADD: apply preferred language using existing LanguageProvider setLang()
+   - ✅ KEEP: no change to non-demo or non-WeChat behavior
+
    Notes:
    - If tenant has explicit app restriction (e.g. infinix -> scheduler only),
      direct URL access such as ?tenant=infinix&app=claims will be corrected
@@ -40,7 +46,10 @@ import {
 } from "@/components/portal/state/PortalSessionStore";
 import type { AppKey } from "@/components/portal/apps";
 import { getAllowedAppsForTenant } from "@/components/portal/tenantApps";
-
+import { isWeChatBrowser } from "@/lib/device/isWeChat";
+import { isDemoContext } from "@/lib/runtime/isDemoContext";
+import { detectPreferredLanguage } from "@/i18n/detectPreferredLanguage";
+import { useI18n } from "@/i18n/LanguageProvider";
 export type UiVariant = "classic" | "workspace";
 export type InitialMode = "operational" | "conversation";
 
@@ -575,6 +584,7 @@ function InnerPortalRoot({ initialMode }: Props) {
 
 function PortalRootInner({ initialMode }: Props) {
   const sp = useSearchParams();
+  const { setLang } = useI18n();
 
   const tenantInfo = useMemo(() => {
     if (typeof window === "undefined") {
@@ -592,8 +602,29 @@ function PortalRootInner({ initialMode }: Props) {
     return getAllowedAppsForTenant(tenantInfo.tenant);
   }, [tenantInfo]);
 
+  const isDemoWechat = useMemo(() => {
+    if (typeof window === "undefined") {
+      return false;
+    }
+
+    return isDemoContext() && isWeChatBrowser();
+  }, []);
+
+  useEffect(() => {
+    if (!isDemoWechat) return;
+
+    const preferred = detectPreferredLanguage();
+    setLang(preferred);
+  }, [isDemoWechat, setLang]);
+
   const resolvedApp = useMemo(() => {
     const requested = appFromParams(sp);
+
+    // WeChat mini MVP:
+    // demo + WeChat defaults to scheduler only when app is not explicitly provided
+    if (isDemoWechat && !requested) {
+      return "scheduler" as AppKey;
+    }
 
     if (allowedApps.length === 0) {
       return requested ?? undefined;
@@ -604,7 +635,7 @@ function PortalRootInner({ initialMode }: Props) {
     }
 
     return allowedApps[0] ?? undefined;
-  }, [sp, allowedApps]);
+  }, [sp, allowedApps, isDemoWechat]);
 
   return (
     <PortalSessionProvider

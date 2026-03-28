@@ -245,10 +245,22 @@ function resolveTenantContextFromUrl() {
     const rawTenant = (params.get("tenant") || "").trim().toLowerCase();
     const rawDevHost = (params.get("dev_host") || "").trim().toLowerCase();
 
+    const configuredLocalMachineIp =
+        (process.env.NEXT_PUBLIC_AX_LOCAL_MACHINE_IP ||
+            process.env.AX_LOCAL_MACHINE_IP ||
+            "")
+            .trim()
+            .toLowerCase();
+
     const isLocalhost =
         host === "localhost:3000" ||
         host === "localhost" ||
         host.startsWith("localhost:");
+
+    const isConfiguredLocalMachineIp =
+        !!configuredLocalMachineIp &&
+        (host === configuredLocalMachineIp ||
+            host.startsWith(`${configuredLocalMachineIp}:`));
 
     const isDemoHost =
         host === "staging-demo.axtrace.ai" || host === "demo.axtrace.ai";
@@ -259,7 +271,9 @@ function resolveTenantContextFromUrl() {
         rawDevHost === "staging-demo";
 
     const shouldForceDemo =
-        isDemoHost || isDemoDevHost || (isLocalhost && !rawDevHost);
+        isDemoHost ||
+        isDemoDevHost ||
+        ((isLocalhost || isConfiguredLocalMachineIp) && !rawDevHost);
 
     if (shouldForceDemo) {
         return { tenantId: "demo", tenantLocked: true };
