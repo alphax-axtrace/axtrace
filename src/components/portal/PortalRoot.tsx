@@ -18,6 +18,10 @@
    - ✅ ADD: apply preferred language using existing LanguageProvider setLang()
    - ✅ KEEP: no change to non-demo or non-WeChat behavior
 
+   2026-03-28
+   - ✅ FIX: avoid hydration mismatch when enabling WeChat mini shell
+   - ✅ CHANGE: resolve mini mode only after client mount
+   - ✅ KEEP: demo + WeChat scheduler default logic unchanged
    Notes:
    - If tenant has explicit app restriction (e.g. infinix -> scheduler only),
      direct URL access such as ?tenant=infinix&app=claims will be corrected
@@ -50,6 +54,7 @@ import { isWeChatBrowser } from "@/lib/device/isWeChat";
 import { isDemoContext } from "@/lib/runtime/isDemoContext";
 import { detectPreferredLanguage } from "@/i18n/detectPreferredLanguage";
 import { useI18n } from "@/i18n/LanguageProvider";
+import { SchedulerMiniShell } from "@/components/scheduler/ui/SchedulerMiniShell";
 export type UiVariant = "classic" | "workspace";
 export type InitialMode = "operational" | "conversation";
 
@@ -94,7 +99,17 @@ const URL_MODE_CONVERSATIONAL_LEGACY = "conversational";
  * - 如果你的登录入口其实是首页，就改成 "/"
  */
 const LOGIN_PATH = "/login";
+function subscribeClientReady(): () => void {
+  return () => {};
+}
 
+function getClientReadySnapshot(): boolean {
+  return true;
+}
+
+function getClientReadyServerSnapshot(): boolean {
+  return false;
+}
 function buildLoginHref(): string {
   if (typeof window === "undefined") {
     return `${LOGIN_PATH}?next=${encodeURIComponent("/")}`;
@@ -425,7 +440,10 @@ function WorkspaceAccessGate({
   return <>{children}</>;
 }
 
-function InnerPortalRoot({ initialMode }: Props) {
+function InnerPortalRoot({
+  initialMode,
+  isMiniMode = false,
+}: Props & { isMiniMode?: boolean }) {
   const sp = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -573,10 +591,10 @@ function InnerPortalRoot({ initialMode }: Props) {
     <div className="h-full w-full transition-all duration-200 ease-out">
       {variant === "workspace" ? (
         <WorkspaceAccessGate>
-          <WorkspaceRoot />
+          <WorkspaceRoot isMiniMode={isMiniMode} />
         </WorkspaceAccessGate>
       ) : (
-        <ClassicRoot />
+        <ClassicRoot isMiniMode={isMiniMode} />
       )}
     </div>
   );
@@ -585,6 +603,12 @@ function InnerPortalRoot({ initialMode }: Props) {
 function PortalRootInner({ initialMode }: Props) {
   const sp = useSearchParams();
   const { setLang } = useI18n();
+
+  const mounted = useSyncExternalStore(
+    subscribeClientReady,
+    getClientReadySnapshot,
+    getClientReadyServerSnapshot
+  );
 
   const tenantInfo = useMemo(() => {
     if (typeof window === "undefined") {
@@ -603,12 +627,12 @@ function PortalRootInner({ initialMode }: Props) {
   }, [tenantInfo]);
 
   const isDemoWechat = useMemo(() => {
-    if (typeof window === "undefined") {
+    if (!mounted) {
       return false;
     }
 
     return isDemoContext() && isWeChatBrowser();
-  }, []);
+  }, [mounted]);
 
   useEffect(() => {
     if (!isDemoWechat) return;
@@ -617,11 +641,13 @@ function PortalRootInner({ initialMode }: Props) {
     setLang(preferred);
   }, [isDemoWechat, setLang]);
 
+  const isMiniMode = useMemo(() => {
+    return mounted && isDemoWechat;
+  }, [mounted, isDemoWechat]);
+
   const resolvedApp = useMemo(() => {
     const requested = appFromParams(sp);
 
-    // WeChat mini MVP:
-    // demo + WeChat defaults to scheduler only when app is not explicitly provided
     if (isDemoWechat && !requested) {
       return "scheduler" as AppKey;
     }
@@ -642,7 +668,13 @@ function PortalRootInner({ initialMode }: Props) {
       initialMode={initialMode}
       initialAppKey={resolvedApp}
     >
-      <InnerPortalRoot initialMode={initialMode} />
+      {isMiniMode ? (
+        <SchedulerMiniShell>
+          <InnerPortalRoot initialMode={initialMode} isMiniMode={isMiniMode}/>
+        </SchedulerMiniShell>
+      ) : (
+        <InnerPortalRoot initialMode={initialMode} isMiniMode={isMiniMode}/>
+      )}
     </PortalSessionProvider>
   );
 }
