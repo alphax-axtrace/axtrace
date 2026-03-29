@@ -178,6 +178,10 @@
    - ✅ ADD: story-driven KPI labels, values, narrative strip, and visual emphasis
    - ✅ ADD: subtle premium demo switcher in workspace only
    - ✅ KEEP: no scheduler workflow, API, or board logic change
+   - ✅ WOW: mobile cleanup for WeChat mini mode
+   - ✅ REMOVE: duplicated heavy mobile KPI dashboard feel
+   - ✅ ADD: compact mobile summary strip with direct focus on coverage + action
+   - ✅ KEEP: desktop workflow, board, filters, and scheduler behavior unchanged
    ====================================================================== */
 
 import {
@@ -843,6 +847,48 @@ function riskValueClass(tone: string): string {
   }
 }
 
+function getToneBadgeClass(tone: string): string {
+  switch (tone) {
+    case "green":
+      return "border-green-200 bg-green-100 text-green-800 dark:border-green-900/40 dark:bg-green-950/30 dark:text-green-200";
+    case "amber":
+      return "border-amber-200 bg-amber-100 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200";
+    case "red":
+      return "border-red-200 bg-red-100 text-red-800 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200";
+    case "blue":
+    default:
+      return "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200";
+  }
+}
+
+function getToneSoftPanelClass(tone: string): string {
+  switch (tone) {
+    case "green":
+      return "border-green-200/80 bg-green-50/70 dark:border-green-900/40 dark:bg-green-950/10";
+    case "amber":
+      return "border-amber-200/80 bg-amber-50/70 dark:border-amber-900/40 dark:bg-amber-950/10";
+    case "red":
+      return "border-red-200/80 bg-red-50/70 dark:border-red-900/40 dark:bg-red-950/10";
+    case "blue":
+    default:
+      return "border-slate-200/80 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/40";
+  }
+}
+
+function getToneProgressFillClass(tone: string): string {
+  switch (tone) {
+    case "green":
+      return "bg-green-500";
+    case "amber":
+      return "bg-amber-500";
+    case "red":
+      return "bg-red-500";
+    case "blue":
+    default:
+      return "bg-slate-500";
+  }
+}
+
 function getWeekLabelSafe(
   outputJson: SchedulerDemoOutputJson,
   state: SchedulerState
@@ -941,7 +987,7 @@ function getDemoAccentClasses(story: string): DemoAccentClasses {
       "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
     actionBadge:
       "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
-    cardRing: "hover:ring-2 hover:ring-slate-200/60 dark:hover:ring-slate-800/60",
+      cardRing: "hover:ring-2 hover:ring-slate-200/60 dark:hover:ring-slate-800/60",
   };
 }
 
@@ -1863,6 +1909,7 @@ function SchedulerWorkspaceViewContent(props: {
   const assignedCount = countAssignedSlots(state);
   const coveragePct = getCoveragePct(assignedCount, totalSlots);
   const criticalShiftCount = urgentOpenShiftCount;
+  const filledSlots = Math.max(0, totalSlots - unassigned);
 
   const autoDemoStory = useMemo(() => {
     if (!isDemoMode) {
@@ -2050,6 +2097,10 @@ function SchedulerWorkspaceViewContent(props: {
         ? "blue"
         : getMetricTone(confidence, { good: 80, warn: 60 }, false)
       : "blue";
+
+  const workflowMeta = useMemo(() => {
+    return getWorkflowStepMeta(workflowStep, t);
+  }, [workflowStep, t]);
 
   const mobileTabs: Array<{ key: Tab; label: string }> = [
     { key: "board", label: t("scheduler.board") },
@@ -2383,155 +2434,457 @@ function SchedulerWorkspaceViewContent(props: {
     <div className="h-full flex flex-col">
       {desktopHeaderActions}
 
-      <div className="px-3 py-2 space-y-3">
-        {isDemoMode ? (
-          <div className="space-y-2">
-            <div className="flex items-center justify-end">
-              <SchedulerDemoStorySwitcher value={activeDemoStory} />
-            </div>
+      {isDemoMode ? (
+        <>
+          <div className="hidden lg:block px-3 py-2">
+            <div className="space-y-2">
+              <div className="flex items-center justify-end">
+                <SchedulerDemoStorySwitcher value={activeDemoStory} />
+              </div>
 
-            <div
-              className={[
-                "rounded-2xl px-4 py-3 shadow-sm transition-all duration-300",
-                "border",
-                demoAccent.heroShell,
-              ].join(" ")}
-            >
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <div
-                    className={[
-                      "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em]",
-                      demoAccent.heroBadge,
-                    ].join(" ")}
-                  >
-                    {demoPresentation.heroBadge}
+              <div
+                className={[
+                  "rounded-2xl border px-3 py-3 shadow-sm transition-all duration-300",
+                  "overflow-hidden",
+                  demoAccent.heroShell,
+                ].join(" ")}
+              >
+                <div className="flex flex-col gap-3 lg:gap-2">
+                  <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div
+                          className={[
+                            "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em]",
+                            demoAccent.heroBadge,
+                          ].join(" ")}
+                        >
+                          {demoPresentation.heroBadge}
+                        </div>
+
+                        <div
+                          className={[
+                            "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                            workflowMeta.className,
+                          ].join(" ")}
+                        >
+                          {workflowMeta.label}
+                        </div>
+
+                        <div
+                          className={[
+                            "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                            getToneBadgeClass(actionStrip.tone),
+                          ].join(" ")}
+                        >
+                          {actionStrip.message}
+                        </div>
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {demoPresentation.heroTitle}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          {demoPresentation.heroSubtitle}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-3 lg:w-auto">
+                      <div
+                        className={[
+                          "rounded-xl border px-3 py-2",
+                          getToneSoftPanelClass(coverageTone),
+                        ].join(" ")}
+                      >
+                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                          {demoPresentation.coverageLabel}
+                        </div>
+                        <div
+                          className={`mt-1 text-lg font-semibold ${riskValueClass(
+                            coverageTone
+                          )}`}
+                        >
+                          {coveragePct}%
+                        </div>
+                      </div>
+
+                      <div
+                        className={[
+                          "rounded-xl border px-3 py-2",
+                          getToneSoftPanelClass(confidenceTone),
+                        ].join(" ")}
+                      >
+                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                          {demoPresentation.confidenceLabel}
+                        </div>
+                        <div
+                          className={`mt-1 text-lg font-semibold ${riskValueClass(
+                            confidenceTone
+                          )}`}
+                        >
+                          {demoKpiValues.confidenceValue}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        className={[
+                          "rounded-xl border px-3 py-2 text-left transition-all duration-300",
+                          getToneSoftPanelClass(criticalTone),
+                          criticalShiftCount > 0
+                            ? "hover:shadow-sm"
+                            : "cursor-default",
+                        ].join(" ")}
+                        onClick={handleCriticalIssuesClick}
+                        disabled={criticalShiftCount === 0}
+                        title={
+                          criticalShiftCount > 0
+                            ? t("scheduler.tooltips.jumpToFirstCriticalIssue")
+                            : t("scheduler.boardUI.status.noUrgentIssues")
+                        }
+                      >
+                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                          {demoPresentation.attentionLabel}
+                        </div>
+                        <div
+                          className={`mt-1 text-lg font-semibold ${riskValueClass(
+                            criticalTone
+                          )}`}
+                        >
+                          {demoKpiValues.attentionValue}
+                        </div>
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="mt-2 text-sm font-semibold text-slate-900 dark:text-slate-100 transition-all duration-300">
-                    {demoPresentation.heroTitle}
-                  </div>
+                  <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+                    <div className="min-w-0">
+                      <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        <span>
+                          {filledSlots}/{totalSlots} {t("scheduler.boardUI.assigned")}
+                        </span>
+                        <span>{coveragePct}%</span>
+                      </div>
 
-                  <div className="mt-1 text-xs text-slate-600 dark:text-slate-300 transition-all duration-300">
-                    {demoPresentation.heroSubtitle}
-                  </div>
-                </div>
+                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                        <div
+                          className={[
+                            "h-full rounded-full transition-all duration-500",
+                            getToneProgressFillClass(coverageTone),
+                          ].join(" ")}
+                          style={{
+                            width: `${Math.max(0, Math.min(coveragePct, 100))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
 
-                <div
-                  className={[
-                    "shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-all duration-300",
-                    demoAccent.actionBadge,
-                  ].join(" ")}
-                >
-                  {actionStrip.message}
+                    <div className="grid grid-cols-3 gap-2 lg:flex lg:items-center">
+                      <div
+                        className={[
+                          "rounded-xl border px-3 py-2",
+                          getToneSoftPanelClass(openShiftTone),
+                          demoAccent.cardRing,
+                        ].join(" ")}
+                      >
+                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                          {demoPresentation.openShiftLabel}
+                        </div>
+                        <div
+                          className={`mt-1 text-sm font-semibold ${riskValueClass(
+                            openShiftTone
+                          )}`}
+                        >
+                          {demoKpiValues.openShiftValue}
+                        </div>
+                      </div>
+
+                      <div
+                        className={[
+                          "rounded-xl border px-3 py-2",
+                          getToneSoftPanelClass(criticalTone),
+                          demoAccent.cardRing,
+                        ].join(" ")}
+                      >
+                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                          {demoPresentation.attentionLabel}
+                        </div>
+                        <div
+                          className={`mt-1 text-sm font-semibold ${riskValueClass(
+                            criticalTone
+                          )}`}
+                        >
+                          {criticalShiftCount === 0
+                            ? t("scheduler.boardUI.status.noUrgentIssues")
+                            : demoPresentation.attentionHint}
+                        </div>
+                      </div>
+
+                      <div
+                        className={[
+                          "rounded-xl border px-3 py-2",
+                          getToneSoftPanelClass(actionStrip.tone),
+                          demoAccent.cardRing,
+                        ].join(" ")}
+                      >
+                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                          {t("scheduler.insights")}
+                        </div>
+                        <div
+                          className={`mt-1 text-sm font-semibold ${riskValueClass(
+                            actionStrip.tone
+                          )}`}
+                        >
+                          {actionStrip.message}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        ) : null}
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div
-            className={[
-              riskCardClass(coverageTone),
-              demoAccent.cardRing,
-              "motion-safe:animate-[fadeIn_240ms_ease-out]",
-            ].join(" ")}
-          >
-            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
-              {demoPresentation.coverageLabel}
+          <div className="lg:hidden px-4 pt-3 pb-2 space-y-2">
+            <div className="overflow-x-auto no-scrollbar">
+              <div className="inline-flex min-w-full rounded-full bg-slate-100 p-1 dark:bg-slate-900/70">
+                <SchedulerDemoStorySwitcher value={activeDemoStory} />
+              </div>
             </div>
+
             <div
-              className={`mt-1 text-lg font-semibold ${riskValueClass(
-                coverageTone
-              )} transition-all duration-300`}
+              className={[
+                "rounded-2xl border px-3 py-3 shadow-sm",
+                "overflow-hidden",
+                demoAccent.heroShell,
+              ].join(" ")}
             >
-              {demoKpiValues.coverageValue}
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
-              {demoPresentation.coverageHint}
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div
+                      className={[
+                        "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                        demoAccent.heroBadge,
+                      ].join(" ")}
+                    >
+                      {demoPresentation.heroBadge}
+                    </div>
+
+                    <div
+                      className={[
+                        "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                        getToneBadgeClass(actionStrip.tone),
+                      ].join(" ")}
+                    >
+                      {actionStrip.message}
+                    </div>
+                  </div>
+
+                  <div className="mt-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {demoPresentation.heroTitle}
+                  </div>
+
+                  <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    {filledSlots}/{totalSlots} {t("scheduler.boardUI.assigned")}
+                  </div>
+                </div>
+
+                <div className="shrink-0 text-right">
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                    {demoPresentation.coverageLabel}
+                  </div>
+                  <div
+                    className={`mt-1 text-xl font-semibold ${riskValueClass(
+                      coverageTone
+                    )}`}
+                  >
+                    {coveragePct}%
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                <div
+                  className={[
+                    "h-full rounded-full transition-all duration-500",
+                    getToneProgressFillClass(coverageTone),
+                  ].join(" ")}
+                  style={{
+                    width: `${Math.max(0, Math.min(coveragePct, 100))}%`,
+                  }}
+                />
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <div
+                  className={[
+                    "rounded-xl border px-3 py-2",
+                    getToneSoftPanelClass(openShiftTone),
+                  ].join(" ")}
+                >
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                    {demoPresentation.openShiftLabel}
+                  </div>
+                  <div
+                    className={`mt-1 text-sm font-semibold ${riskValueClass(
+                      openShiftTone
+                    )}`}
+                  >
+                    {demoKpiValues.openShiftValue}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className={[
+                    "rounded-xl border px-3 py-2 text-left",
+                    getToneSoftPanelClass(criticalTone),
+                    criticalShiftCount > 0 ? "active:scale-[0.99]" : "cursor-default",
+                  ].join(" ")}
+                  onClick={handleCriticalIssuesClick}
+                  disabled={criticalShiftCount === 0}
+                >
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                    {demoPresentation.attentionLabel}
+                  </div>
+                  <div
+                    className={`mt-1 text-sm font-semibold ${riskValueClass(
+                      criticalTone
+                    )}`}
+                  >
+                    {demoKpiValues.attentionValue}
+                  </div>
+                </button>
+
+                <div
+                  className={[
+                    "rounded-xl border px-3 py-2",
+                    getToneSoftPanelClass(confidenceTone),
+                  ].join(" ")}
+                >
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                    {demoPresentation.confidenceLabel}
+                  </div>
+                  <div
+                    className={`mt-1 text-sm font-semibold ${riskValueClass(
+                      confidenceTone
+                    )}`}
+                  >
+                    {demoKpiValues.confidenceValue}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-
-          <div
-            className={[
-              riskCardClass(openShiftTone),
-              demoAccent.cardRing,
-              "motion-safe:animate-[fadeIn_260ms_ease-out]",
-            ].join(" ")}
-          >
-            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
-              {demoPresentation.openShiftLabel}
-            </div>
+        </>
+      ) : (
+        <div className="px-3 py-2">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div
-              className={`mt-1 text-lg font-semibold ${riskValueClass(
-                openShiftTone
-              )} transition-all duration-300`}
+              className={[
+                riskCardClass(coverageTone),
+                demoAccent.cardRing,
+                "motion-safe:animate-[fadeIn_240ms_ease-out]",
+              ].join(" ")}
             >
-              {demoKpiValues.openShiftValue}
+              <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
+                {demoPresentation.coverageLabel}
+              </div>
+              <div
+                className={`mt-1 text-lg font-semibold ${riskValueClass(
+                  coverageTone
+                )} transition-all duration-300`}
+              >
+                {demoKpiValues.coverageValue}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
+                {demoPresentation.coverageHint}
+              </div>
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
-              {demoPresentation.openShiftHint}
-            </div>
-          </div>
 
-          <button
-            type="button"
-            className={[
-              riskCardClass(criticalTone),
-              demoAccent.cardRing,
-              "text-left transition-all duration-300 hover:bg-slate-50/80 dark:hover:bg-slate-900/30",
-              "motion-safe:animate-[fadeIn_280ms_ease-out]",
-              criticalShiftCount > 0 ? "cursor-pointer" : "cursor-default",
-            ].join(" ")}
-            onClick={handleCriticalIssuesClick}
-            disabled={criticalShiftCount === 0}
-            title={
-              criticalShiftCount > 0
-                ? t("scheduler.tooltips.jumpToFirstCriticalIssue")
-                : t("scheduler.boardUI.status.noUrgentIssues")
-            }
-          >
-            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
-              {demoPresentation.attentionLabel}
-            </div>
             <div
-              className={`mt-1 text-lg font-semibold ${riskValueClass(
-                criticalTone
-              )} transition-all duration-300`}
+              className={[
+                riskCardClass(openShiftTone),
+                demoAccent.cardRing,
+                "motion-safe:animate-[fadeIn_260ms_ease-out]",
+              ].join(" ")}
             >
-              {demoKpiValues.attentionValue}
+              <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
+                {demoPresentation.openShiftLabel}
+              </div>
+              <div
+                className={`mt-1 text-lg font-semibold ${riskValueClass(
+                  openShiftTone
+                )} transition-all duration-300`}
+              >
+                {demoKpiValues.openShiftValue}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
+                {demoPresentation.openShiftHint}
+              </div>
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
-              {criticalShiftCount === 0
-                ? t("scheduler.boardUI.status.noUrgentIssues")
-                : demoPresentation.attentionHint}
-            </div>
-          </button>
 
-          <div
-            className={[
-              riskCardClass(confidenceTone),
-              demoAccent.cardRing,
-              "motion-safe:animate-[fadeIn_300ms_ease-out]",
-            ].join(" ")}
-          >
-            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
-              {demoPresentation.confidenceLabel}
-            </div>
-            <div
-              className={`mt-1 text-lg font-semibold ${riskValueClass(
-                confidenceTone
-              )} transition-all duration-300`}
+            <button
+              type="button"
+              className={[
+                riskCardClass(criticalTone),
+                demoAccent.cardRing,
+                "text-left transition-all duration-300 hover:bg-slate-50/80 dark:hover:bg-slate-900/30",
+                "motion-safe:animate-[fadeIn_280ms_ease-out]",
+                criticalShiftCount > 0 ? "cursor-pointer" : "cursor-default",
+              ].join(" ")}
+              onClick={handleCriticalIssuesClick}
+              disabled={criticalShiftCount === 0}
+              title={
+                criticalShiftCount > 0
+                  ? t("scheduler.tooltips.jumpToFirstCriticalIssue")
+                  : t("scheduler.boardUI.status.noUrgentIssues")
+              }
             >
-              {demoKpiValues.confidenceValue}
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
-              {demoPresentation.confidenceHint}
+              <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
+                {demoPresentation.attentionLabel}
+              </div>
+              <div
+                className={`mt-1 text-lg font-semibold ${riskValueClass(
+                  criticalTone
+                )} transition-all duration-300`}
+              >
+                {demoKpiValues.attentionValue}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
+                {criticalShiftCount === 0
+                  ? t("scheduler.boardUI.status.noUrgentIssues")
+                  : demoPresentation.attentionHint}
+              </div>
+            </button>
+
+            <div
+              className={[
+                riskCardClass(confidenceTone),
+                demoAccent.cardRing,
+                "motion-safe:animate-[fadeIn_300ms_ease-out]",
+              ].join(" ")}
+            >
+              <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
+                {demoPresentation.confidenceLabel}
+              </div>
+              <div
+                className={`mt-1 text-lg font-semibold ${riskValueClass(
+                  confidenceTone
+                )} transition-all duration-300`}
+              >
+                {demoKpiValues.confidenceValue}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
+                {demoPresentation.confidenceHint}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       <div className="flex-1 min-h-0">
         <div className="lg:hidden h-full min-h-0 overflow-auto">

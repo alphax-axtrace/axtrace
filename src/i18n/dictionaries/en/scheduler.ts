@@ -139,7 +139,7 @@ const scheduler = {
 
     /* ===== DISPATCH ===== */
     dispatch: {
-      badge: "Dispatch Story",
+      badge: "Dispatch",
       title: "Faster same-day shift response",
       subtitle:
         "Show how open shifts, quick reassignment, and operator visibility reduce coordination delay.",
@@ -182,7 +182,7 @@ const scheduler = {
 
     /* ===== FULFILLMENT ===== */
     fulfillment: {
-      badge: "Fulfillment Story",
+      badge: "Fulfillment",
       title: "Stronger shift fulfillment confidence",
       subtitle:
         "Show how planner visibility and structured worker coverage improve fill-rate confidence across the week.",
