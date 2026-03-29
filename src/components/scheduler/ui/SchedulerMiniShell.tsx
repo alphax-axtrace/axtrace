@@ -17,10 +17,20 @@
    - UPGRADE: add safe-area-friendly shell spacing
    - UPGRADE: add premium mobile surface / border / shadow treatment
    - KEEP: no scheduler data logic change
+
+   2026-03-29 (WeChat Tools Entry MVP)
+   - ADD: top-right tools button (sidebar replacement entry)
+   - ADD: optional onOpenTools handler
+   - ADD: optional onBack handler
+   - KEEP: backward compatible (no handler = safe fallback)
+
+   2026-03-29 (i18n Alignment)
+   - FIX: move all visible strings to scheduler language pack
+   - KEEP: component behavior unchanged
    ====================================================================== */
 
 import { useMemo } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, SlidersHorizontal } from "lucide-react";
 
 import { isWeChatBrowser } from "@/lib/device/isWeChat";
 import { isDemoContext } from "@/lib/runtime/isDemoContext";
@@ -28,8 +38,12 @@ import { useI18n } from "@/i18n/LanguageProvider";
 
 export function SchedulerMiniShell({
   children,
+  onBack,
+  onOpenTools,
 }: {
   children: React.ReactNode;
+  onBack?: () => void;
+  onOpenTools?: () => void;
 }) {
   const { setLang, lang, t } = useI18n();
 
@@ -55,29 +69,40 @@ export function SchedulerMiniShell({
     setLang(lang === "zh-CN" ? "en" : "zh-CN");
   }
 
+  function handleBack() {
+    if (onBack) {
+      onBack();
+      return;
+    }
+
+    if (typeof window !== "undefined") {
+      window.history.back();
+    }
+  }
+
+  function handleOpenTools() {
+    if (onOpenTools) {
+      onOpenTools();
+    }
+  }
+
   if (!isMiniMode) {
     return <>{children}</>;
   }
 
-  const title =
-    lang === "zh-CN" ? "排班日历" : t("scheduler.calendar");
-
-  const subtitle =
-    lang === "zh-CN"
-      ? "微信小程序演示界面"
-      : "WeChat mini experience";
-
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-50">
-      {/* Top safe area */}
-      <div className="shrink-0 bg-white dark:bg-slate-950" style={{ paddingTop: "env(safe-area-inset-top, 0px)" }} />
+      <div
+        className="shrink-0 bg-white dark:bg-slate-950"
+        style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+      />
 
-      {/* WeChat-style header */}
       <div className="shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
         <div className="flex items-center justify-between px-3 py-2">
           <button
             type="button"
-            aria-label={lang === "zh-CN" ? "返回" : "Back"}
+            onClick={handleBack}
+            aria-label={t("scheduler.mini.back")}
             className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900"
           >
             <ChevronLeft size={20} />
@@ -85,24 +110,36 @@ export function SchedulerMiniShell({
 
           <div className="min-w-0 flex-1 px-3 text-center">
             <div className="truncate text-[17px] font-semibold tracking-tight">
-              {title}
+              {t("scheduler.mini.title")}
             </div>
             <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-              {subtitle}
+              {t("scheduler.mini.subtitle")}
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={toggleLang}
-            className="inline-flex min-w-[56px] items-center justify-center rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            {lang === "zh-CN" ? "EN" : "中文"}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLang}
+              aria-label={t("scheduler.mini.toggleLanguage")}
+              className="inline-flex min-w-[52px] items-center justify-center rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {lang === "zh-CN" ? "EN" : "中文"}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenTools}
+              aria-label={t("scheduler.mini.tools")}
+              title={t("scheduler.mini.tools")}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <SlidersHorizontal size={18} />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Content surface */}
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="min-h-full bg-slate-50 dark:bg-slate-950">
           <div className="px-3 pb-4 pt-3">
@@ -111,10 +148,11 @@ export function SchedulerMiniShell({
             </div>
           </div>
 
-          {/* Bottom safe area */}
           <div
             className="shrink-0"
-            style={{ height: "max(env(safe-area-inset-bottom, 0px), 12px)" }}
+            style={{
+              height: "max(env(safe-area-inset-bottom, 0px), 12px)",
+            }}
           />
         </div>
       </div>

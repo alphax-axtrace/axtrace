@@ -55,6 +55,8 @@ import { isDemoContext } from "@/lib/runtime/isDemoContext";
 import { detectPreferredLanguage } from "@/i18n/detectPreferredLanguage";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { SchedulerMiniShell } from "@/components/scheduler/ui/SchedulerMiniShell";
+import { SchedulerMiniToolsSheet } from "@/components/scheduler/ui/SchedulerMiniToolsSheet";
+
 export type UiVariant = "classic" | "workspace";
 export type InitialMode = "operational" | "conversation";
 
@@ -603,7 +605,7 @@ function InnerPortalRoot({
 function PortalRootInner({ initialMode }: Props) {
   const sp = useSearchParams();
   const { setLang } = useI18n();
-
+  const [toolsOpen, setToolsOpen] = useState(false);
   const mounted = useSyncExternalStore(
     subscribeClientReady,
     getClientReadySnapshot,
@@ -668,13 +670,61 @@ function PortalRootInner({ initialMode }: Props) {
       initialMode={initialMode}
       initialAppKey={resolvedApp}
     >
-      {isMiniMode ? (
-        <SchedulerMiniShell>
-          <InnerPortalRoot initialMode={initialMode} isMiniMode={isMiniMode}/>
+    {isMiniMode ? (
+      <>
+        <SchedulerMiniShell
+          onBack={() => {
+            if (window.history.length > 1) {
+              window.history.back();
+            }
+          }}
+          onOpenTools={() => {
+            setToolsOpen(true);
+          }}
+        >
+          <InnerPortalRoot
+            initialMode={initialMode}
+            isMiniMode={isMiniMode}
+          />
         </SchedulerMiniShell>
-      ) : (
-        <InnerPortalRoot initialMode={initialMode} isMiniMode={isMiniMode}/>
-      )}
+
+<SchedulerMiniToolsSheet
+  open={toolsOpen}
+  onClose={() => setToolsOpen(false)}
+  onOpenWeekPicker={() => {
+    setToolsOpen(false);
+    window.dispatchEvent(new CustomEvent("ax:scheduler-mini-open-week-picker"));
+  }}
+  onOpenFilters={() => {
+    setToolsOpen(false);
+  }}
+  onOpenMasterData={() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("mode", "operational");
+    url.searchParams.set("app", "scheduler");
+    url.searchParams.set("ui", "master-data");
+    window.location.href = `${url.pathname}${url.search}`;
+  }}
+  onOpenInsights={() => {
+    setToolsOpen(false);
+  }}
+  onOpenConfig={() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("mode", "operational");
+    url.searchParams.set("app", "scheduler");
+    window.location.href = `${url.pathname}${url.search}`;
+  }}
+  onRefresh={() => {
+    window.location.reload();
+  }}
+/>
+      </>
+    ) : (
+      <InnerPortalRoot
+        initialMode={initialMode}
+        isMiniMode={isMiniMode}
+      />
+    )}
     </PortalSessionProvider>
   );
 }
