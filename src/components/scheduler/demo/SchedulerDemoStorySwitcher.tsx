@@ -37,6 +37,11 @@
    - IMPROVE: reduce visual weight for desktop and mobile
    - REMOVE: loud card-style shell and section heading
    - KEEP: selector remains compact and secondary to workspace UI
+
+   2026-03-29
+   - FIX: keep demo/default story as explicit query state
+   - FIX: prevent staging fallback/no-op behavior when switching back to Demo
+   - KEEP: router replace flow and scheduler logic untouched
    ====================================================================== */
 
 import { useMemo, useTransition } from "react";
@@ -78,11 +83,7 @@ export default function SchedulerDemoStorySwitcher({
 
     const nextQuery = new URLSearchParams(currentQuery.toString());
 
-    if (nextStory === "default") {
-      nextQuery.delete("story");
-    } else {
-      nextQuery.set("story", nextStory);
-    }
+    nextQuery.set("story", nextStory);
 
     startTransition(() => {
       const query = nextQuery.toString();
