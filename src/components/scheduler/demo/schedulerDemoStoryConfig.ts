@@ -50,6 +50,40 @@ export const SCHEDULER_DEMO_STORY_CONFIG: Record<
   SchedulerDemoStoryKey,
   SchedulerDemoStoryConfig
 > = {
+  default: {
+    key: "default",
+    texts: {
+      en: {
+        title: "Scheduler Overview",
+        subtitle: "AI-assisted planning and execution",
+        primaryActionLabel: "Run Scheduler",
+        secondaryActionLabel: "Review Plan",
+        tabBoardLabel: "Board",
+        tabOpenLabel: "Open",
+        tabInsightsLabel: "Insights",
+        tabConfigLabel: "Config",
+        coverageLabel: "Coverage",
+        openShiftsLabel: "Open Shifts",
+        attentionLabel: "Attention",
+        confidenceLabel: "AI Confidence",
+      },
+      "zh-CN": {
+        title: "排班总览",
+        subtitle: "AI 辅助规划与执行",
+        primaryActionLabel: "运行排班",
+        secondaryActionLabel: "查看方案",
+        tabBoardLabel: "看板",
+        tabOpenLabel: "开放",
+        tabInsightsLabel: "洞察",
+        tabConfigLabel: "设置",
+        coverageLabel: "覆盖率",
+        openShiftsLabel: "开放班次",
+        attentionLabel: "关注项",
+        confidenceLabel: "AI 信心",
+      },
+    },
+  },
+
   coverage: {
     key: "coverage",
     texts: {
