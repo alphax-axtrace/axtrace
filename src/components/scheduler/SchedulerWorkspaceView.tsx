@@ -20,6 +20,16 @@
 
    ====================================================================== */
 import {
+  previewDispatchApi,
+  publishSchedulerApi,
+  runSchedulerApi,
+  sendDispatchApi,
+  type NotificationCandidate,
+  type PublishResponse,
+  type SchedulerRunResponse,
+  type WhatsAppDispatchPreviewResponse,
+} from "./workspace/api/schedulerWorkspaceApi";
+import {
   formatAuditTime,
   formatDayLabel,
   formatSkipReason,
@@ -133,70 +143,6 @@ type DemoKpiValues = {
   openShiftValue: string;
   attentionValue: string;
   confidenceValue: string;
-};
-
-type NotificationCandidate = {
-  slotId: string;
-  workerId: string;
-  workerLabel: string;
-  weekLabel: string;
-  outlet: string;
-  shift: string;
-  day: string;
-  start?: string;
-  end?: string;
-  timeLabel?: string;
-};
-
-type PublishResponse = {
-  ok: boolean;
-  published: boolean;
-  tenantId?: string | null;
-  weekLabel?: string;
-  summary?: {
-    totalSlots: number;
-    assignedSlots: number;
-    unassignedSlots: number;
-  };
-  notificationCandidates?: NotificationCandidate[];
-  reason?: string;
-};
-
-type SchedulerRunResponse = {
-  ok: boolean;
-  tenant_id?: string;
-  schedule_date?: string;
-  week_label?: string;
-  output_json?: SchedulerDemoOutputJson;
-  reason?: string;
-};
-
-type WhatsAppPreviewItem = {
-  slot_id: string;
-  worker_id: string;
-  worker_name?: string;
-  worker_phone?: string;
-  restaurant_id?: string;
-  restaurant_name?: string;
-  date?: string;
-  shift?: string;
-  source_pk?: string;
-  source_sk?: string;
-  skip_reason?: string;
-};
-
-type WhatsAppDispatchPreviewResponse = {
-  ok: boolean;
-  mode: "preview";
-  tenant_id?: string;
-  start_date?: string;
-  end_date?: string;
-  total_assignments: number;
-  ready_to_send: number;
-  skipped: number;
-  preview_items: WhatsAppPreviewItem[];
-  skipped_items: WhatsAppPreviewItem[];
-  error?: string;
 };
 
 const workspaceIconButtonClass =
@@ -313,22 +259,14 @@ function SchedulerWorkspaceViewContent(props: {
       setNotifyPreviewLoading(true);
       setNotifyPreviewResult(null);
 
-      const resp = await fetch("/api/messaging/dispatch/send", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          tenant_id: tenantId,
-          start_date: scheduleStartDate,
-          end_date: scheduleEndDate,
-          mode: "preview",
-        }),
+      const json = await previewDispatchApi({
+        tenant_id: tenantId,
+        start_date: scheduleStartDate,
+        end_date: scheduleEndDate,
+        mode: "preview",
       });
 
-      const json = (await resp.json()) as WhatsAppDispatchPreviewResponse;
-
-      if (!resp.ok || !json.ok) {
+      if (!json.ok) {
         throw new Error(
           json.error || t("scheduler.workspace.notify.previewFailed")
         );
@@ -764,26 +702,18 @@ function SchedulerWorkspaceViewContent(props: {
         0
       );
 
-      const resp = await fetch("/api/scheduler/run", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          tenant_id: tenantId,
-          tenant: tenantId,
-          schedule_date: scheduleStartDate,
-          date: scheduleStartDate,
-          start_date: scheduleStartDate,
-          end_date: scheduleEndDate,
-          week_label: weekLabel,
-          mode: "auto_assign",
-        }),
+      const json: SchedulerRunResponse = await runSchedulerApi({
+        tenant_id: tenantId,
+        tenant: tenantId,
+        schedule_date: scheduleStartDate,
+        date: scheduleStartDate,
+        start_date: scheduleStartDate,
+        end_date: scheduleEndDate,
+        week_label: weekLabel,
+        mode: "auto_assign",
       });
 
-      const json = (await resp.json()) as SchedulerRunResponse;
-
-      if (!resp.ok || !json.ok || !json.output_json) {
+      if (!json.ok || !json.output_json) {
         throw new Error(json.reason || t("scheduler.errors.autoAssignFailed"));
       }
 
@@ -909,25 +839,17 @@ function SchedulerWorkspaceViewContent(props: {
         },
       };
 
-      const resp = await fetch("/api/scheduler/publish", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          appKey: "scheduler",
-          tenant_id: tenantId,
-          tenant: tenantId,
-          schedule_date: scheduleStartDate,
-          date: scheduleStartDate,
-          week_label: weekLabel,
-          outputJson: payload,
-        }),
+      const json: PublishResponse = await publishSchedulerApi({
+        appKey: "scheduler",
+        tenant_id: tenantId,
+        tenant: tenantId,
+        schedule_date: scheduleStartDate,
+        date: scheduleStartDate,
+        week_label: weekLabel,
+        outputJson: payload,
       });
 
-      const json = (await resp.json()) as PublishResponse;
-
-      if (!resp.ok || !json.ok) {
+      if (!json.ok) {
         throw new Error(json.reason || t("scheduler.errors.publishFailed"));
       }
 
@@ -983,55 +905,14 @@ function SchedulerWorkspaceViewContent(props: {
         throw new Error(t("scheduler.errors.tenantDateRequiredForWhatsApp"));
       }
 
-      const resp = await fetch("/api/messaging/dispatch/send", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          tenant_id: tenantId,
-          start_date: scheduleStartDate,
-          end_date: scheduleEndDate,
-          mode: "send",
-        }),
+      const json = await sendDispatchApi({
+        tenant_id: tenantId,
+        start_date: scheduleStartDate,
+        end_date: scheduleEndDate,
+        mode: "send",
       });
 
-      const json = (await resp.json()) as {
-        ok: boolean;
-        mode?: "send";
-        tenant_id?: string;
-        start_date?: string;
-        end_date?: string;
-        total_assignments?: number;
-        sent?: number;
-        failed?: number;
-        skipped?: number;
-        sent_items?: Array<{
-          slot_id: string;
-          worker_id: string;
-          worker_name?: string;
-          worker_phone?: string;
-          restaurant_name?: string;
-          date?: string;
-          shift?: string;
-        }>;
-        failed_items?: Array<{
-          slot_id: string;
-          worker_id: string;
-          worker_name?: string;
-          reason?: string;
-        }>;
-        skipped_items?: Array<{
-          slot_id: string;
-          worker_id: string;
-          worker_name?: string;
-          skip_reason?: string;
-        }>;
-        error?: string;
-        reason?: string;
-      };
-
-      if (!resp.ok || !json.ok) {
+      if (!json.ok) {
         throw new Error(
           json.error || json.reason || t("scheduler.errors.whatsAppSendFailed")
         );
