@@ -20,6 +20,11 @@
 
    ====================================================================== */
 import {
+  useSchedulerDemoPresentation,
+  type DemoKpiValues,
+  type DemoPresentation,
+} from "./workspace/hooks/useSchedulerDemoPresentation";
+import {
   previewDispatchApi,
   publishSchedulerApi,
   runSchedulerApi,
@@ -64,7 +69,6 @@ import {
   isSlotUnassigned,
 } from "./workspace/utils/workspaceSelectors";
 import {
-  getDemoAccentClasses,
   getMetricTone,
   getToneBadgeClass,
   getToneProgressFillClass,
@@ -123,27 +127,6 @@ import { SchedulerMiniWeekPickerSheet } from "./ui/SchedulerMiniWeekPickerSheet"
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
 type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
-
-type DemoPresentation = {
-  heroBadge: string;
-  heroTitle: string;
-  heroSubtitle: string;
-  coverageLabel: string;
-  coverageHint: string;
-  openShiftLabel: string;
-  openShiftHint: string;
-  attentionLabel: string;
-  attentionHint: string;
-  confidenceLabel: string;
-  confidenceHint: string;
-};
-
-type DemoKpiValues = {
-  coverageValue: string;
-  openShiftValue: string;
-  attentionValue: string;
-  confidenceValue: string;
-};
 
 const workspaceIconButtonClass =
   "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
@@ -999,169 +982,24 @@ function SchedulerWorkspaceViewContent(props: {
   const coveragePct = getCoveragePct(assignedCount, totalSlots);
   const criticalShiftCount = urgentOpenShiftCount;
   const filledSlots = Math.max(0, totalSlots - unassigned);
-
-  const autoDemoStory = useMemo(() => {
-    if (!isDemoMode) {
-      return "default" as const;
-    }
-
-    if (criticalShiftCount >= 3) {
-      return "dispatch" as const;
-    }
-
-    if (coveragePct < 85 || unassigned >= 6) {
-      return "coverage" as const;
-    }
-
-    if (coveragePct >= 92 && unassigned <= 2) {
-      return "fulfillment" as const;
-    }
-
-    return "default" as const;
-  }, [isDemoMode, criticalShiftCount, coveragePct, unassigned]);
-
-  const activeDemoStory = useMemo(() => {
-    if (demoStorySource === "query") {
-      return demoStoryFromQuery;
-    }
-
-    return autoDemoStory;
-  }, [demoStorySource, demoStoryFromQuery, autoDemoStory]);
-
-  const demoPresentation = useMemo<DemoPresentation>(() => {
-    if (activeDemoStory === "coverage") {
-      return {
-        heroBadge: t("scheduler.demo.coverage.badge"),
-        heroTitle: t("scheduler.demo.coverage.title"),
-        heroSubtitle: t("scheduler.demo.coverage.subtitle"),
-        coverageLabel: t("scheduler.demo.coverage.cards.coverage.label"),
-        coverageHint: t("scheduler.demo.coverage.cards.coverage.hint"),
-        openShiftLabel: t("scheduler.demo.coverage.cards.openShift.label"),
-        openShiftHint: t("scheduler.demo.coverage.cards.openShift.hint"),
-        attentionLabel: t("scheduler.demo.coverage.cards.attention.label"),
-        attentionHint: t("scheduler.demo.coverage.cards.attention.hint"),
-        confidenceLabel: t("scheduler.demo.coverage.cards.confidence.label"),
-        confidenceHint: t("scheduler.demo.coverage.cards.confidence.hint"),
-      };
-    }
-
-    if (activeDemoStory === "dispatch") {
-      return {
-        heroBadge: t("scheduler.demo.dispatch.badge"),
-        heroTitle: t("scheduler.demo.dispatch.title"),
-        heroSubtitle: t("scheduler.demo.dispatch.subtitle"),
-        coverageLabel: t("scheduler.demo.dispatch.cards.coverage.label"),
-        coverageHint: t("scheduler.demo.dispatch.cards.coverage.hint"),
-        openShiftLabel: t("scheduler.demo.dispatch.cards.openShift.label"),
-        openShiftHint: t("scheduler.demo.dispatch.cards.openShift.hint"),
-        attentionLabel: t("scheduler.demo.dispatch.cards.attention.label"),
-        attentionHint: t("scheduler.demo.dispatch.cards.attention.hint"),
-        confidenceLabel: t("scheduler.demo.dispatch.cards.confidence.label"),
-        confidenceHint: t("scheduler.demo.dispatch.cards.confidence.hint"),
-      };
-    }
-
-    if (activeDemoStory === "fulfillment") {
-      return {
-        heroBadge: t("scheduler.demo.fulfillment.badge"),
-        heroTitle: t("scheduler.demo.fulfillment.title"),
-        heroSubtitle: t("scheduler.demo.fulfillment.subtitle"),
-        coverageLabel: t("scheduler.demo.fulfillment.cards.coverage.label"),
-        coverageHint: t("scheduler.demo.fulfillment.cards.coverage.hint"),
-        openShiftLabel: t("scheduler.demo.fulfillment.cards.openShift.label"),
-        openShiftHint: t("scheduler.demo.fulfillment.cards.openShift.hint"),
-        attentionLabel: t("scheduler.demo.fulfillment.cards.attention.label"),
-        attentionHint: t("scheduler.demo.fulfillment.cards.attention.hint"),
-        confidenceLabel: t("scheduler.demo.fulfillment.cards.confidence.label"),
-        confidenceHint: t("scheduler.demo.fulfillment.cards.confidence.hint"),
-      };
-    }
-
-    return {
-      heroBadge: t("scheduler.demo.default.badge"),
-      heroTitle: t("scheduler.demo.default.title"),
-      heroSubtitle: t("scheduler.demo.default.subtitle"),
-      coverageLabel: t("scheduler.demo.default.cards.coverage.label"),
-      coverageHint: t("scheduler.demo.default.cards.coverage.hint"),
-      openShiftLabel: t("scheduler.demo.default.cards.openShift.label"),
-      openShiftHint: t("scheduler.demo.default.cards.openShift.hint"),
-      attentionLabel: t("scheduler.demo.default.cards.attention.label"),
-      attentionHint: t("scheduler.demo.default.cards.attention.hint"),
-      confidenceLabel: t("scheduler.demo.default.cards.confidence.label"),
-      confidenceHint: t("scheduler.demo.default.cards.confidence.hint"),
-    };
-  }, [activeDemoStory, t]);
-
-  const demoKpiValues = useMemo<DemoKpiValues>(() => {
-    if (activeDemoStory === "dispatch") {
-      return {
-        coverageValue:
-          criticalShiftCount > 0 ? `${criticalShiftCount}` : `${coveragePct}%`,
-        openShiftValue: `${unassigned}`,
-        attentionValue: `${criticalShiftCount}`,
-        confidenceValue:
-          typeof confidence === "number" ? `${confidence}%` : "—",
-      };
-    }
-
-    if (activeDemoStory === "fulfillment") {
-      return {
-        coverageValue: `${assignedCount}/${totalSlots}`,
-        openShiftValue: `${unassigned}`,
-        attentionValue: criticalShiftCount === 0 ? "OK" : `${criticalShiftCount}`,
-        confidenceValue:
-          typeof confidence === "number" ? `${confidence}%` : "—",
-      };
-    }
-
-    if (activeDemoStory === "coverage") {
-      return {
-        coverageValue: `${coveragePct}%`,
-        openShiftValue: `${unassigned}`,
-        attentionValue: `${criticalShiftCount}`,
-        confidenceValue:
-          typeof confidence === "number" ? `${confidence}%` : "—",
-      };
-    }
-
-    return {
-      coverageValue: `${assignedCount}/${totalSlots}`,
-      openShiftValue: `${unassigned}`,
-      attentionValue: `${criticalShiftCount}`,
-      confidenceValue:
-        typeof confidence === "number" ? `${confidence}%` : "—",
-    };
-  }, [
+  const {
     activeDemoStory,
-    assignedCount,
-    totalSlots,
+    demoPresentation,
+    demoKpiValues,
+    actionStrip,
+    demoAccent,
+  } = useSchedulerDemoPresentation({
+    isDemoMode,
+    demoStorySource,
+    demoStoryFromQuery,
+    coveragePct,
     unassigned,
     criticalShiftCount,
-    coveragePct,
+    assignedCount,
+    totalSlots,
     confidence,
-  ]);
-
-  const actionStrip = useMemo(() => {
-    if (criticalShiftCount > 0) {
-      return {
-        tone: "red",
-        message: `${t("scheduler.workspace.messages.highRisk")}: ${criticalShiftCount}`,
-      };
-    }
-
-    if (unassigned > 0) {
-      return {
-        tone: "amber",
-        message: `${t("scheduler.workspace.messages.remaining")}: ${unassigned}`,
-      };
-    }
-
-    return {
-      tone: "green",
-      message: t("scheduler.workspace.messages.ready"),
-    };
-  }, [criticalShiftCount, unassigned, t]);
-
+    t,
+  });
   const coverageTone = getMetricTone(
     coveragePct,
     { good: 90, warn: 70 },
@@ -1209,10 +1047,6 @@ function SchedulerWorkspaceViewContent(props: {
   const drawerOpen = !!slot && !focusMode;
   const drawerTitle = t("scheduler.boardUI.drawerTitle");
   const drawerSubtitle = t("scheduler.boardUI.drawerSubtitle");
-
-  const demoAccent = useMemo(() => {
-    return getDemoAccentClasses(activeDemoStory);
-  }, [activeDemoStory]);
 
   function openNextUnassigned() {
     const targetSlotId = !pickerSlotId
