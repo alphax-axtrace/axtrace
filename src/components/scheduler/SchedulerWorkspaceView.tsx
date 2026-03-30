@@ -19,6 +19,8 @@
    - IMPROVE: smaller file, better maintainability, reduced merge conflicts
 
    ====================================================================== */
+import SchedulerAssignDrawer from "./workspace/sections/SchedulerAssignDrawer";
+import SchedulerNotifyConfirmModal from "./workspace/sections/SchedulerNotifyConfirmModal";
 import { useSchedulerDemoPresentation } from "./workspace/hooks/useSchedulerDemoPresentation";
 import {
   previewDispatchApi,
@@ -106,7 +108,6 @@ import SchedulerInspectorPanel, {
   type SchedulerAuditItem,
 } from "./ui/SchedulerInspectorPanel";
 import SchedulerConfigPanel from "./ui/SchedulerConfigPanel";
-import WorkerPicker from "./ui/WorkerPicker";
 import {
   SchedulerToastProvider,
   useSchedulerToast,
@@ -117,7 +118,6 @@ import SchedulerOpenShiftsContent, {
 } from "./ui/SchedulerOpenShiftsContent";
 import { runPrePublishCheck } from "@/lib/scheduler/prePublishCheck";
 import { getOpenShiftPriority } from "./ui/openShiftPriority";
-import SchedulerDrawer from "./ui/SchedulerDrawer";
 import { SchedulerMiniWeekPickerSheet } from "./ui/SchedulerMiniWeekPickerSheet";
 
 type Tab = "board" | "gaps" | "insights" | "config";
@@ -2031,193 +2031,101 @@ function SchedulerWorkspaceViewContent(props: {
       </div>
 
       <div className="hidden lg:block">
-        <SchedulerDrawer
+        <SchedulerAssignDrawer
           open={drawerOpen}
+          slot={slot}
           title={drawerTitle}
           subtitle={drawerSubtitle}
+          actions={assignDrawerActions}
+          workers={state.workers}
+          outlets={state.outlets}
+          policy={policy}
+          slots={state.slots}
           onClose={() => {
             setPickerSlotId(null);
             setFocusedSlotId(null);
             setHighlightedDayKey(null);
           }}
-          actions={assignDrawerActions}
-        >
-          {slot ? (
-            <WorkerPicker
-              showBulkTip={true}
-              mode="assign"
-              currentWorker={null}
-              slot={slot}
-              workers={state.workers}
-              outlets={state.outlets}
-              policy={policy}
-              slots={state.slots}
-              onAssign={(
-                workerId: string,
-                validation: ManualVsAutoValidationResult
-              ) => {
-                if (workerId) {
-                  if (validation.overrideLevel === "aligned") {
-                    toast.success({
-                      title: t("scheduler.toast.assignedRecommendedWorker"),
-                    });
-                  } else if (
-                    validation.overrideLevel === "low_risk_override"
-                  ) {
-                    toast.info({
-                      title: t("scheduler.toast.manualOverrideApplied"),
-                      description: validation.summary,
-                    });
-                  } else {
-                    toast.error({
-                      title: t("scheduler.toast.highRiskOverride"),
-                      description: validation.summary,
-                    });
-                  }
-                }
-                const nextSlots = buildAssignedSlots(state, slot.id, workerId);
-                const nextPickerSlotId = nextUnassignedSlotIdFromSlots(
-                  nextSlots,
-                  slot.id
-                );
-                const nextSlot =
-                  nextPickerSlotId !== null
-                    ? nextSlots.find((s) => s.id === nextPickerSlotId) ?? null
-                    : null;
-                const nextHighlightedDayKey = nextSlot
-                  ? getSlotDayKey(nextSlot)
-                  : null;
-
-                setState((prev) => ({
-                  ...prev,
-                  slots: nextSlots,
-                }));
-
-                setWorkflowStep("fix");
-                setWorkflowDirty(true);
-
-                appendAuditItem({
-                  title: workerId
-                    ? t("scheduler.audit.manualAssign")
-                    : t("scheduler.audit.manualUnassign"),
-                  detail: workerId
-                    ? `${t("scheduler.boardUI.shift")}: ${slot.id} • ${t("scheduler.boardUI.worker")}: ${workerId} • ${validation.summary}`
-                    : `${t("scheduler.boardUI.shift")}: ${slot.id}`,
+          onAssign={(
+            workerId: string,
+            validation: ManualVsAutoValidationResult
+          ) => {
+            if (workerId) {
+              if (validation.overrideLevel === "aligned") {
+                toast.success({
+                  title: t("scheduler.toast.assignedRecommendedWorker"),
                 });
+              } else if (validation.overrideLevel === "low_risk_override") {
+                toast.info({
+                  title: t("scheduler.toast.manualOverrideApplied"),
+                  description: validation.summary,
+                });
+              } else {
+                toast.error({
+                  title: t("scheduler.toast.highRiskOverride"),
+                  description: validation.summary,
+                });
+              }
+            }
 
-                setPickerSlotId(nextPickerSlotId);
-                setFocusedSlotId(nextPickerSlotId);
-                setHighlightedDayKey(nextHighlightedDayKey);
-              }}
-              onUnassign={() => {
-                setPickerSlotId(null);
-                setFocusedSlotId(null);
-                setHighlightedDayKey(null);
-              }}
-            />
-          ) : null}
-        </SchedulerDrawer>
+            if (!slot) {
+              return;
+            }
+
+            const nextSlots = buildAssignedSlots(state, slot.id, workerId);
+            const nextPickerSlotId = nextUnassignedSlotIdFromSlots(
+              nextSlots,
+              slot.id
+            );
+            const nextSlot =
+              nextPickerSlotId !== null
+                ? nextSlots.find((s) => s.id === nextPickerSlotId) ?? null
+                : null;
+            const nextHighlightedDayKey = nextSlot
+              ? getSlotDayKey(nextSlot)
+              : null;
+
+            setState((prev) => ({
+              ...prev,
+              slots: nextSlots,
+            }));
+
+            setWorkflowStep("fix");
+            setWorkflowDirty(true);
+
+            appendAuditItem({
+              title: workerId
+                ? t("scheduler.audit.manualAssign")
+                : t("scheduler.audit.manualUnassign"),
+              detail: workerId
+                ? `${t("scheduler.boardUI.shift")}: ${slot.id} • ${t("scheduler.boardUI.worker")}: ${workerId} • ${validation.summary}`
+                : `${t("scheduler.boardUI.shift")}: ${slot.id}`,
+            });
+
+            setPickerSlotId(nextPickerSlotId);
+            setFocusedSlotId(nextPickerSlotId);
+            setHighlightedDayKey(nextHighlightedDayKey);
+          }}
+          onUnassign={() => {
+            setPickerSlotId(null);
+            setFocusedSlotId(null);
+            setHighlightedDayKey(null);
+          }}
+        />
       </div>
 
-      {showNotifyConfirmModal ? (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40 px-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-950">
-            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {t("scheduler.confirmNotify")}
-            </div>
-
-            <div className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-              {t("scheduler.workspace.notify.description")}
-            </div>
-
-            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <div className="flex justify-between text-sm">
-                <span>{t("scheduler.workspace.notify.ready")}</span>
-                <span>{notifyPreviewResult?.ready_to_send ?? 0}</span>
-              </div>
-
-              <div className="mt-2 flex justify-between text-sm">
-                <span>{t("scheduler.workspace.notify.skipped")}</span>
-                <span>{notifyPreviewResult?.skipped ?? 0}</span>
-              </div>
-            </div>
-
-            <div className="mt-4 max-h-60 overflow-y-auto space-y-2">
-              {notifyPreviewResult?.preview_items?.map((item) => (
-                <div key={item.slot_id} className="border p-2 text-xs rounded-lg">
-                  <div className="font-medium">
-                    {item.worker_name} ({item.worker_phone})
-                  </div>
-                  <div className="text-slate-500">
-                    {item.restaurant_name} • {item.date} • {item.shift}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {(notifyPreviewResult?.skipped_items?.length ?? 0) > 0 && (
-              <div className="mt-4">
-                <div className="text-xs font-semibold text-slate-500 mb-1">
-                  {t("scheduler.workspace.notify.skipped")}
-                </div>
-
-                <div className="space-y-2">
-                  {notifyPreviewResult?.skipped_items?.map((item) => (
-                    <div
-                      key={item.slot_id}
-                      className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs"
-                    >
-                      <div className="font-medium">
-                        {item.worker_name} (
-                        {item.worker_phone ||
-                          t("scheduler.workspace.notify.noPhone")}
-                        )
-                      </div>
-                      <div className="text-amber-700">
-                        {t("scheduler.workspace.notify.reason")}:{" "}
-                        {formatSkipReason(item.skip_reason)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
-              {t("scheduler.workspace.notify.warning")}
-            </div>
-
-            <div className="mt-5 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                className={workspaceSecondaryButtonClass}
-                onClick={() => setShowNotifyConfirmModal(false)}
-                disabled={sendLoading}
-              >
-                {t("scheduler.admin.cancel")}
-              </button>
-
-              <button
-                type="button"
-                className={
-                  sendLoading || noSendableItems
-                    ? workspaceDisabledButtonClass
-                    : workspaceSuccessButtonClass
-                }
-                onClick={onSendNotifications}
-                disabled={sendLoading || noSendableItems}
-              >
-                <Send className="h-4 w-4" />
-                {sendLoading
-                  ? t("scheduler.status.sending")
-                  : noSendableItems
-                    ? t("scheduler.workspace.notify.none")
-                    : t("scheduler.confirmNotify")}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <SchedulerNotifyConfirmModal
+        open={showNotifyConfirmModal}
+        previewResult={notifyPreviewResult}
+        sendLoading={sendLoading}
+        noSendableItems={noSendableItems}
+        secondaryButtonClass={workspaceSecondaryButtonClass}
+        successButtonClass={workspaceSuccessButtonClass}
+        disabledButtonClass={workspaceDisabledButtonClass}
+        t={t}
+        onClose={() => setShowNotifyConfirmModal(false)}
+        onConfirm={onSendNotifications}
+      />
 
       <SchedulerMiniDetailSheet
         open={miniDetailOpen}
