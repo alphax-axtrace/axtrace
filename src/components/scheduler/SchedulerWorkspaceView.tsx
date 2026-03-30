@@ -19,11 +19,7 @@
    - IMPROVE: smaller file, better maintainability, reduced merge conflicts
 
    ====================================================================== */
-import {
-  useSchedulerDemoPresentation,
-  type DemoKpiValues,
-  type DemoPresentation,
-} from "./workspace/hooks/useSchedulerDemoPresentation";
+import { useSchedulerDemoPresentation } from "./workspace/hooks/useSchedulerDemoPresentation";
 import {
   previewDispatchApi,
   publishSchedulerApi,
