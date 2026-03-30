@@ -182,6 +182,9 @@
    - ✅ REMOVE: duplicated heavy mobile KPI dashboard feel
    - ✅ ADD: compact mobile summary strip with direct focus on coverage + action
    - ✅ KEEP: desktop workflow, board, filters, and scheduler behavior unchanged
+   - ✅ CLEANUP: desktop story switcher now appears only once
+   - ✅ CLEANUP: desktop summary strip simplified to board-first command strip
+   - ✅ REMOVE: detached desktop KPI wall on the right side of summary strip
    ====================================================================== */
 
 import {
@@ -987,7 +990,7 @@ function getDemoAccentClasses(story: string): DemoAccentClasses {
       "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
     actionBadge:
       "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
-      cardRing: "hover:ring-2 hover:ring-slate-200/60 dark:hover:ring-slate-800/60",
+    cardRing: "hover:ring-2 hover:ring-slate-200/60 dark:hover:ring-slate-800/60",
   };
 }
 
@@ -2444,123 +2447,53 @@ function SchedulerWorkspaceViewContent(props: {
 
               <div
                 className={[
-                  "rounded-2xl border px-3 py-3 shadow-sm transition-all duration-300",
+                  "rounded-2xl border px-4 py-3 shadow-sm transition-all duration-300",
                   "overflow-hidden",
                   demoAccent.heroShell,
                 ].join(" ")}
               >
-                <div className="flex flex-col gap-3 lg:gap-2">
-                  <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <div
-                          className={[
-                            "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em]",
-                            demoAccent.heroBadge,
-                          ].join(" ")}
-                        >
-                          {demoPresentation.heroBadge}
-                        </div>
-
-                        <div
-                          className={[
-                            "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]",
-                            workflowMeta.className,
-                          ].join(" ")}
-                        >
-                          {workflowMeta.label}
-                        </div>
-
-                        <div
-                          className={[
-                            "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]",
-                            getToneBadgeClass(actionStrip.tone),
-                          ].join(" ")}
-                        >
-                          {actionStrip.message}
-                        </div>
-                      </div>
-
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {demoPresentation.heroTitle}
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">
-                          {demoPresentation.heroSubtitle}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-3 lg:w-auto">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
                       <div
                         className={[
-                          "rounded-xl border px-3 py-2",
-                          getToneSoftPanelClass(coverageTone),
+                          "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em]",
+                          demoAccent.heroBadge,
                         ].join(" ")}
                       >
-                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                          {demoPresentation.coverageLabel}
-                        </div>
-                        <div
-                          className={`mt-1 text-lg font-semibold ${riskValueClass(
-                            coverageTone
-                          )}`}
-                        >
-                          {coveragePct}%
-                        </div>
+                        {demoPresentation.heroBadge}
                       </div>
 
                       <div
                         className={[
-                          "rounded-xl border px-3 py-2",
-                          getToneSoftPanelClass(confidenceTone),
+                          "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                          workflowMeta.className,
                         ].join(" ")}
                       >
-                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                          {demoPresentation.confidenceLabel}
-                        </div>
-                        <div
-                          className={`mt-1 text-lg font-semibold ${riskValueClass(
-                            confidenceTone
-                          )}`}
-                        >
-                          {demoKpiValues.confidenceValue}
-                        </div>
+                        {workflowMeta.label}
                       </div>
 
-                      <button
-                        type="button"
+                      <div
                         className={[
-                          "rounded-xl border px-3 py-2 text-left transition-all duration-300",
-                          getToneSoftPanelClass(criticalTone),
-                          criticalShiftCount > 0
-                            ? "hover:shadow-sm"
-                            : "cursor-default",
+                          "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                          getToneBadgeClass(actionStrip.tone),
                         ].join(" ")}
-                        onClick={handleCriticalIssuesClick}
-                        disabled={criticalShiftCount === 0}
-                        title={
-                          criticalShiftCount > 0
-                            ? t("scheduler.tooltips.jumpToFirstCriticalIssue")
-                            : t("scheduler.boardUI.status.noUrgentIssues")
-                        }
                       >
-                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                          {demoPresentation.attentionLabel}
-                        </div>
-                        <div
-                          className={`mt-1 text-lg font-semibold ${riskValueClass(
-                            criticalTone
-                          )}`}
-                        >
-                          {demoKpiValues.attentionValue}
-                        </div>
-                      </button>
+                        {actionStrip.message}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-                    <div className="min-w-0">
+                    <div className="mt-2 flex items-center gap-3">
+                      <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {demoPresentation.heroTitle}
+                      </div>
+
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        {demoPresentation.heroSubtitle}
+                      </div>
+                    </div>
+
+                    <div className="mt-3">
                       <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
                         <span>
                           {filledSlots}/{totalSlots} {t("scheduler.boardUI.assigned")}
@@ -2580,65 +2513,89 @@ function SchedulerWorkspaceViewContent(props: {
                         />
                       </div>
                     </div>
+                  </div>
 
-                    <div className="grid grid-cols-3 gap-2 lg:flex lg:items-center">
-                      <div
-                        className={[
-                          "rounded-xl border px-3 py-2",
-                          getToneSoftPanelClass(openShiftTone),
-                          demoAccent.cardRing,
-                        ].join(" ")}
-                      >
-                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                          {demoPresentation.openShiftLabel}
-                        </div>
-                        <div
-                          className={`mt-1 text-sm font-semibold ${riskValueClass(
-                            openShiftTone
-                          )}`}
-                        >
-                          {demoKpiValues.openShiftValue}
-                        </div>
+                  <div className="shrink-0 flex items-center gap-2">
+                    <div
+                      className={[
+                        "rounded-xl border px-3 py-2 min-w-[108px]",
+                        getToneSoftPanelClass(coverageTone),
+                      ].join(" ")}
+                    >
+                      <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        {demoPresentation.coverageLabel}
                       </div>
-
                       <div
-                        className={[
-                          "rounded-xl border px-3 py-2",
-                          getToneSoftPanelClass(criticalTone),
-                          demoAccent.cardRing,
-                        ].join(" ")}
+                        className={`mt-1 text-base font-semibold ${riskValueClass(
+                          coverageTone
+                        )}`}
                       >
-                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                          {demoPresentation.attentionLabel}
-                        </div>
-                        <div
-                          className={`mt-1 text-sm font-semibold ${riskValueClass(
-                            criticalTone
-                          )}`}
-                        >
-                          {criticalShiftCount === 0
-                            ? t("scheduler.boardUI.status.noUrgentIssues")
-                            : demoPresentation.attentionHint}
-                        </div>
+                        {coveragePct}%
                       </div>
+                    </div>
 
+                    <div
+                      className={[
+                        "rounded-xl border px-3 py-2 min-w-[108px]",
+                        getToneSoftPanelClass(openShiftTone),
+                      ].join(" ")}
+                    >
+                      <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        {demoPresentation.openShiftLabel}
+                      </div>
                       <div
-                        className={[
-                          "rounded-xl border px-3 py-2",
-                          getToneSoftPanelClass(actionStrip.tone),
-                          demoAccent.cardRing,
-                        ].join(" ")}
+                        className={`mt-1 text-base font-semibold ${riskValueClass(
+                          openShiftTone
+                        )}`}
                       >
-                        <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                          {t("scheduler.insights")}
-                        </div>
-                        <div
-                          className={`mt-1 text-sm font-semibold ${riskValueClass(
-                            actionStrip.tone
-                          )}`}
-                        >
-                          {actionStrip.message}
-                        </div>
+                        {demoKpiValues.openShiftValue}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className={[
+                        "rounded-xl border px-3 py-2 min-w-[108px] text-left transition-all duration-300",
+                        getToneSoftPanelClass(criticalTone),
+                        criticalShiftCount > 0
+                          ? "hover:shadow-sm"
+                          : "cursor-default",
+                      ].join(" ")}
+                      onClick={handleCriticalIssuesClick}
+                      disabled={criticalShiftCount === 0}
+                      title={
+                        criticalShiftCount > 0
+                          ? t("scheduler.tooltips.jumpToFirstCriticalIssue")
+                          : t("scheduler.boardUI.status.noUrgentIssues")
+                      }
+                    >
+                      <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        {demoPresentation.attentionLabel}
+                      </div>
+                      <div
+                        className={`mt-1 text-base font-semibold ${riskValueClass(
+                          criticalTone
+                        )}`}
+                      >
+                        {demoKpiValues.attentionValue}
+                      </div>
+                    </button>
+
+                    <div
+                      className={[
+                        "rounded-xl border px-3 py-2 min-w-[108px]",
+                        getToneSoftPanelClass(confidenceTone),
+                      ].join(" ")}
+                    >
+                      <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        {demoPresentation.confidenceLabel}
+                      </div>
+                      <div
+                        className={`mt-1 text-base font-semibold ${riskValueClass(
+                          confidenceTone
+                        )}`}
+                      >
+                        {demoKpiValues.confidenceValue}
                       </div>
                     </div>
                   </div>
@@ -3071,12 +3028,6 @@ function SchedulerWorkspaceViewContent(props: {
                 <div className="text-sm font-semibold">
                   {t("scheduler.weeklySchedule")}
                 </div>
-
-                {isDemoMode ? (
-                  <div className="min-w-0 max-w-full">
-                    <SchedulerDemoStorySwitcher value={activeDemoStory} />
-                  </div>
-                ) : null}
               </div>
 
               <div className="min-h-0 flex-1 overflow-hidden">
