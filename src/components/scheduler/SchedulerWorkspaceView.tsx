@@ -19,17 +19,12 @@
    - IMPROVE: smaller file, better maintainability, reduced merge conflicts
 
    ====================================================================== */
+import { useSchedulerWorkflow } from "./workspace/hooks/useSchedulerWorkflow";
 import SchedulerAssignDrawer from "./workspace/sections/SchedulerAssignDrawer";
 import SchedulerNotifyConfirmModal from "./workspace/sections/SchedulerNotifyConfirmModal";
 import { useSchedulerDemoPresentation } from "./workspace/hooks/useSchedulerDemoPresentation";
 import {
-  previewDispatchApi,
-  publishSchedulerApi,
-  runSchedulerApi,
-  sendDispatchApi,
   type NotificationCandidate,
-  type PublishResponse,
-  type SchedulerRunResponse,
   type WhatsAppDispatchPreviewResponse,
 } from "./workspace/api/schedulerWorkspaceApi";
 import {
@@ -42,7 +37,6 @@ import {
 import {
   buildAssignedSlots,
   buildAuditId,
-  buildAutoAssignSummary,
   buildInitialWorkspaceState,
   buildOpenShiftAggregateKey,
   buildSafePolicy,
@@ -101,7 +95,6 @@ import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
 import type { ManualVsAutoValidationResult } from "./application/validateManualVsAutoAssignment";
 import { resolveSchedulerDemoStory } from "./demo/resolveSchedulerDemoStory";
 import SchedulerDemoStorySwitcher from "./demo/SchedulerDemoStorySwitcher";
-
 import ScheduleBoardMobile from "./ui/SchedulerBoardMobile";
 import SchedulerWeeklyBoard from "./ui/SchedulerWeeklyBoard";
 import SchedulerInspectorPanel, {
@@ -116,7 +109,6 @@ import SchedulerOpenShiftsContent, {
   type OpenShiftGroup,
   type AggregatedOpenShiftCard,
 } from "./ui/SchedulerOpenShiftsContent";
-import { runPrePublishCheck } from "@/lib/scheduler/prePublishCheck";
 import { getOpenShiftPriority } from "./ui/openShiftPriority";
 import { SchedulerMiniWeekPickerSheet } from "./ui/SchedulerMiniWeekPickerSheet";
 
@@ -226,48 +218,6 @@ function SchedulerWorkspaceViewContent(props: {
     useState<SchedulerMiniDetailData | null>(null);
   const [miniWeekPickerOpen, setMiniWeekPickerOpen] = useState(false);
 
-  async function handleOpenNotifyPreview(): Promise<void> {
-    if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
-      toast.error({
-        title: t("scheduler.workspace.notify.missingTenantOrDate"),
-      });
-      return;
-    }
-
-    try {
-      setNotifyPreviewLoading(true);
-      setNotifyPreviewResult(null);
-
-      const json = await previewDispatchApi({
-        tenant_id: tenantId,
-        start_date: scheduleStartDate,
-        end_date: scheduleEndDate,
-        mode: "preview",
-      });
-
-      if (!json.ok) {
-        throw new Error(
-          json.error || t("scheduler.workspace.notify.previewFailed")
-        );
-      }
-
-      setNotifyPreviewResult(json);
-      setShowNotifyConfirmModal(true);
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : t("scheduler.workspace.notify.previewFailed");
-
-      toast.error({
-        title: t("scheduler.workspace.notify.previewFailed"),
-        description: message,
-      });
-    } finally {
-      setNotifyPreviewLoading(false);
-    }
-  }
-
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
     setPolicy(buildSafePolicy(outputJson.policy));
@@ -317,19 +267,6 @@ function SchedulerWorkspaceViewContent(props: {
       );
     };
   }, []);
-
-  const prePublishIssues = useMemo(() => {
-    return runPrePublishCheck({
-      slots: state.slots,
-      workers: state.workers,
-    });
-  }, [state.slots, state.workers]);
-
-  const blockingIssues = prePublishIssues.filter(
-    (i) => i.severity === "blocking"
-  );
-  const hasBlocking = blockingIssues.length > 0;
-
   const tenantId = useMemo(() => {
     return (
       tenantIdProp?.trim().toLowerCase() || resolveTenantIdFromUrl() || ""
@@ -666,275 +603,6 @@ function SchedulerWorkspaceViewContent(props: {
     [buildWorkerDisplayLabel, markScheduleChanged, t]
   );
 
-  async function onAutoAssign() {
-    if (autoAssignLoading) return;
-
-    try {
-      setAutoAssignLoading(true);
-
-      if (!tenantId) {
-        throw new Error(t("scheduler.errors.tenantRequiredForAutoAssign"));
-      }
-
-      const assignedBefore = state.slots.reduce(
-        (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
-        0
-      );
-
-      const json: SchedulerRunResponse = await runSchedulerApi({
-        tenant_id: tenantId,
-        tenant: tenantId,
-        schedule_date: scheduleStartDate,
-        date: scheduleStartDate,
-        start_date: scheduleStartDate,
-        end_date: scheduleEndDate,
-        week_label: weekLabel,
-        mode: "auto_assign",
-      });
-
-      if (!json.ok || !json.output_json) {
-        throw new Error(json.reason || t("scheduler.errors.autoAssignFailed"));
-      }
-
-      const nextWorkspaceState = buildInitialWorkspaceState(json.output_json);
-      const nextSlots = nextWorkspaceState.slots;
-      const nextInsights = nextWorkspaceState.insights ?? state.insights ?? null;
-      const nextAssignedHoursByWorker =
-        nextWorkspaceState.assignedHoursByWorker ??
-        state.assignedHoursByWorker ??
-        {};
-
-      const assignedAfter = nextSlots.reduce(
-        (acc, s) => acc + (s.status === "ASSIGNED" ? 1 : 0),
-        0
-      );
-
-      const nextTotalSlots = nextSlots.length;
-      const remainingUnassigned = nextTotalSlots - assignedAfter;
-
-      const resolvedWeekLabel =
-        nextWorkspaceState.week?.label ??
-        json.output_json.state.week?.label ??
-        json.output_json.meta?.weekLabel ??
-        weekLabel;
-
-      setState({
-        ...nextWorkspaceState,
-        slots: nextSlots,
-        insights: nextInsights,
-        assignedHoursByWorker: nextAssignedHoursByWorker,
-      });
-
-      setWorkflowStep("fix");
-      setWorkflowDirty(true);
-
-      setLastAutoSummary(
-        buildAutoAssignSummary({
-          assignedBefore,
-          assignedAfter,
-          remainingUnassigned,
-        })
-      );
-
-      toast.success({
-        title: `${t("scheduler.toast.autoAssignCompleted")} • ${t("scheduler.workspace.week")}: ${resolvedWeekLabel} • ${t("scheduler.boardUI.assigned")}: ${assignedAfter}/${nextTotalSlots} • ${t("scheduler.workspace.remaining")}: ${remainingUnassigned}`,
-      });
-
-      appendAuditItem({
-        title: t("scheduler.audit.autoAssign"),
-        detail: `${t("scheduler.workspace.week")}: ${resolvedWeekLabel} • ${t("scheduler.boardUI.assigned")}: ${assignedAfter}/${nextTotalSlots} • ${t("scheduler.workspace.remaining")}: ${remainingUnassigned}`,
-      });
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : t("scheduler.errors.autoAssignFailed");
-
-      toast.error({
-        title: t("scheduler.errors.autoAssignFailed"),
-        description: message,
-      });
-    } finally {
-      setAutoAssignLoading(false);
-    }
-  }
-
-  async function onPublish() {
-    try {
-      setPublishLoading(true);
-      setPublishError("");
-      setPublishMessage("");
-
-      const issues = runPrePublishCheck({
-        slots: state.slots,
-        workers: state.workers,
-      });
-
-      const currentBlockingIssues = issues.filter(
-        (issue) => issue.severity === "blocking"
-      );
-
-      if (issues.length > 0) {
-        toast.info({
-          title: t("scheduler.toast.prePublishCheck"),
-          description: issues.map((i) => i.message).join(" • "),
-        });
-
-        appendAuditItem({
-          title: t("scheduler.audit.prePublishCheck"),
-          detail: issues.map((i) => i.message).join(" • "),
-        });
-      }
-
-      if (ENABLE_PRE_PUBLISH_BLOCK && currentBlockingIssues.length > 0) {
-        toast.error({
-          title: t("scheduler.errors.cannotPublishSchedule"),
-          description: currentBlockingIssues.map((i) => i.message).join(" • "),
-        });
-
-        appendAuditItem({
-          title: t("scheduler.audit.publishBlocked"),
-          detail: currentBlockingIssues.map((i) => i.message).join(" • "),
-        });
-
-        return;
-      }
-
-      if (!tenantId) {
-        throw new Error(t("scheduler.errors.tenantRequiredForPublish"));
-      }
-
-      const payload: SchedulerDemoOutputJson = {
-        kind: outputJson.kind,
-        state,
-        policy,
-        insights: state.insights ?? null,
-        meta: {
-          ...(outputJson.meta ?? {}),
-          weekLabel,
-          confidencePct:
-            typeof confidence === "number"
-              ? confidence
-              : outputJson.meta?.confidencePct ?? 0,
-          unassignedSlots: unassigned,
-        },
-      };
-
-      const json: PublishResponse = await publishSchedulerApi({
-        appKey: "scheduler",
-        tenant_id: tenantId,
-        tenant: tenantId,
-        schedule_date: scheduleStartDate,
-        date: scheduleStartDate,
-        week_label: weekLabel,
-        outputJson: payload,
-      });
-
-      if (!json.ok) {
-        throw new Error(json.reason || t("scheduler.errors.publishFailed"));
-      }
-
-      const assigned = json.summary?.assignedSlots ?? 0;
-      const unassignedSlots = json.summary?.unassignedSlots ?? 0;
-      const nextTotal = json.summary?.totalSlots ?? 0;
-
-      setNotificationCandidates(
-        Array.isArray(json.notificationCandidates)
-          ? json.notificationCandidates
-          : []
-      );
-      setSendMessage("");
-      setSendError("");
-      setNotifyPreviewResult(null);
-      setShowConfirmStage(true);
-      setWorkflowStep("publish");
-      setWorkflowDirty(false);
-
-      setPublishMessage(
-        `${t("scheduler.toast.publishedSuccessfully")} • ${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`
-      );
-
-      toast.success({
-        title: `${t("scheduler.toast.publishedSuccessfully")} • ${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`,
-      });
-
-      appendAuditItem({
-        title: t("scheduler.audit.publishSchedule"),
-        detail: `${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`,
-      });
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : t("scheduler.errors.publishFailed");
-      setPublishError(message);
-      setShowConfirmStage(false);
-
-      toast.error({
-        title: t("scheduler.errors.publishFailed"),
-        description: message,
-      });
-    } finally {
-      setPublishLoading(false);
-    }
-  }
-
-  async function onSendNotifications() {
-    try {
-      setSendLoading(true);
-      setSendError("");
-
-      if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
-        throw new Error(t("scheduler.errors.tenantDateRequiredForWhatsApp"));
-      }
-
-      const json = await sendDispatchApi({
-        tenant_id: tenantId,
-        start_date: scheduleStartDate,
-        end_date: scheduleEndDate,
-        mode: "send",
-      });
-
-      if (!json.ok) {
-        throw new Error(
-          json.error || json.reason || t("scheduler.errors.whatsAppSendFailed")
-        );
-      }
-
-      const sentCount = json.sent ?? 0;
-      const failedCount = json.failed ?? 0;
-      const skippedCount = json.skipped ?? 0;
-
-      setSendMessage(
-        `${t("scheduler.toast.whatsAppDispatchCompleted")} • ${t("scheduler.workspace.notify.sent")}: ${sentCount} • ${t("scheduler.workspace.notify.failed")}: ${failedCount} • ${t("scheduler.workspace.notify.skipped")}: ${skippedCount}`
-      );
-
-      toast.success({
-        title: `${t("scheduler.toast.whatsAppDispatchCompleted")} • ${t("scheduler.workspace.notify.sent")}: ${sentCount} • ${t("scheduler.workspace.notify.failed")}: ${failedCount} • ${t("scheduler.workspace.notify.skipped")}: ${skippedCount}`,
-      });
-
-      appendAuditItem({
-        title: t("scheduler.audit.whatsAppDispatch"),
-        detail: `${t("scheduler.workspace.notify.sent")}: ${sentCount} • ${t("scheduler.workspace.notify.failed")}: ${failedCount} • ${t("scheduler.workspace.notify.skipped")}: ${skippedCount}`,
-      });
-
-      setWorkflowStep("confirm");
-      setWorkflowDirty(false);
-      setShowConfirmStage(false);
-      setShowNotifyConfirmModal(false);
-      setNotifyPreviewResult(null);
-      setNotifyPreviewLoading(false);
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : t("scheduler.errors.whatsAppSendFailed");
-
-      setSendError(message);
-
-      toast.error({
-        title: t("scheduler.errors.whatsAppDispatchFailed"),
-        description: message,
-      });
-    } finally {
-      setSendLoading(false);
-    }
-  }
-
   function handleOpenMiniDetail(detail: SchedulerMiniDetailData) {
     setMiniDetail(detail);
     setMiniDetailOpen(true);
@@ -958,10 +626,7 @@ function SchedulerWorkspaceViewContent(props: {
 
   const weekLabel = getWeekLabelSafe(outputJson, state);
   const canOpenPreview = workflowStep === "publish";
-  const isPublishDisabled =
-    publishLoading ||
-    !workflowDirty ||
-    (ENABLE_PRE_PUBLISH_BLOCK && hasBlocking);
+  const isPublishDisabled = publishLoading || !workflowDirty;
   const unassigned = countUnassignedSlots(state);
   const noSendableItems = (notifyPreviewResult?.ready_to_send ?? 0) === 0;
   const notifyReadyCount = notifyPreviewResult?.ready_to_send ?? 0;
@@ -978,6 +643,42 @@ function SchedulerWorkspaceViewContent(props: {
   const coveragePct = getCoveragePct(assignedCount, totalSlots);
   const criticalShiftCount = urgentOpenShiftCount;
   const filledSlots = Math.max(0, totalSlots - unassigned);
+  const {
+  onAutoAssign,
+  onPublish,
+  onSendNotifications,
+  handleOpenNotifyPreview,
+} = useSchedulerWorkflow({
+  tenantId,
+  scheduleStartDate,
+  scheduleEndDate,
+  weekLabel,
+  confidence,
+  unassigned,
+  ENABLE_PRE_PUBLISH_BLOCK,
+  outputJson,
+  state,
+  policy,
+  t,
+  toast,
+  appendAuditItem,
+  setState,
+  setLastAutoSummary,
+  setWorkflowStep,
+  setWorkflowDirty,
+  setAutoAssignLoading,
+  setPublishLoading,
+  setSendLoading,
+  setNotifyPreviewLoading,
+  setNotifyPreviewResult,
+  setShowNotifyConfirmModal,
+  setShowConfirmStage,
+  setNotificationCandidates,
+  setSendMessage,
+  setSendError,
+  setPublishMessage,
+  setPublishError,
+});
   const {
     activeDemoStory,
     demoPresentation,
@@ -1292,11 +993,7 @@ function SchedulerWorkspaceViewContent(props: {
             title={
               !workflowDirty
                 ? t("scheduler.tooltips.noScheduleChangesToPublish")
-                : hasBlocking
-                  ? blockingIssues.map((i) => i.message).join(" • ")
-                  : t(
-                      "scheduler.tooltips.publishBeforeNotificationConfirmation"
-                    )
+                : t("scheduler.tooltips.publishBeforeNotificationConfirmation")
             }
           >
             {publishLoading ? (
