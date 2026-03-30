@@ -157,42 +157,6 @@
        • improves UX by surfacing issues before user clicks Publish
 
    2026-03-18
-   - ✅ UPDATE: Auto Assign now calls backend API /api/scheduler/auto-assign
-       • replaces direct frontend execution of assignSchedulerV1
-       • enables backend-controlled scheduling flow (tenant-aware)
-       • prepares integration point for AI (Dify) fallback
-   - ✅ REMOVE: direct import and usage of assignSchedulerV1 in workspace
-       • avoids duplicate execution logic between frontend and backend
-   - ✅ KEEP: existing UI behavior, toast feedback, and audit trail unchanged
-       • no regression in workspace UX
-       • preserves assignment summary and workflow state updates
-   - ✅ SAFE: response contract matches previous local execution
-       • slots / insights / assignedHoursByWorker merged back into state
-       • no breaking changes to SchedulerState
-
-   2026-03-19
-   - ✅ REFACTOR: use shared openShiftPriority module for mobile Open Shifts priority tagging
-   - ✅ REMOVE: local duplicated priority classification helpers from workspace view
-   - ✅ FIX: align mobile Open Shifts urgency logic with shared scheduler-wide rules
-   - ✅ REFACTOR: extract shared SchedulerDrawer for scheduler side-panel workflows
-   - ✅ UPDATE: workspace assign flow now uses shared SchedulerDrawer component
-   - ✅ KEEP: existing assign drawer behavior and bulk-next workflow unchanged
-   - ✅ UPDATE: assign drawer now reuses aligned WorkerPicker content structure with replace flow
-   - ✅ UPDATE: keep shared Next Shift header action while WorkerPicker owns unified assign content layout
-   - ✅ FIX: Next Shift now skips the currently open slot during wraparound navigation
-   - ✅ UX: disable Next Shift action when no other unassigned slot is available
-   - ✅ FIX: manual assign now derives next slot state from latest workspace state to avoid stale writes
-   - ✅ FIX: Next Shift navigation now follows the same ordered open-shift sequence shown in workspace UI
-   - ✅ FIX: bulk assignment progression no longer depends on raw state.slots array order
-
-   2026-03-20
-   - ✅ RESTORE: desktop workspace layout controls in shell header via React portal
-    • Focus mode
-    • Config rail collapse / expand
-    • Open Shifts rail collapse / expand
-   - ✅ KEEP: layout control state remains owned by SchedulerWorkspaceView
-
-   2026-03-24
    - ✅ UPDATE: Auto Assign now calls /api/scheduler/run with mode="auto_assign"
    - ✅ REMOVE: legacy dependency on /api/scheduler/auto-assign request / response contract
    - ✅ UPDATE: workspace now consumes output_json from unified scheduler run route
@@ -207,10 +171,29 @@
    - ✅ UPDATE: i18n patch for SchedulerWorkspaceView
    - ✅ REPLACE: hardcoded visible UI strings with t("scheduler.*") keys
    - ✅ KEEP: no workflow logic change
+
+   2026-03-29
+   - ✅ ADD: demo story query wiring in workspace view
+   - ✅ ADD: auto story mode with query-first override
+   - ✅ ADD: story-driven KPI labels, values, narrative strip, and visual emphasis
+   - ✅ ADD: subtle premium demo switcher in workspace only
+   - ✅ KEEP: no scheduler workflow, API, or board logic change
+   - ✅ WOW: mobile cleanup for WeChat mini mode
+   - ✅ REMOVE: duplicated heavy mobile KPI dashboard feel
+   - ✅ ADD: compact mobile summary strip with direct focus on coverage + action
+   - ✅ KEEP: desktop workflow, board, filters, and scheduler behavior unchanged
+   - ✅ CLEANUP: desktop story switcher now appears only once
+   - ✅ CLEANUP: desktop summary strip simplified to board-first command strip
+   - ✅ REMOVE: detached desktop KPI wall on the right side of summary strip
    ====================================================================== */
 
+import {
+  SchedulerMiniDetailSheet,
+  type SchedulerMiniDetailData,
+} from "./ui/SchedulerMiniDetailSheet";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { useSearchParams } from "next/navigation";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
   Maximize2,
@@ -228,6 +211,8 @@ import {
 import type { SchedulerPolicy, SchedulerState, JobSlot } from "./types";
 import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
 import type { ManualVsAutoValidationResult } from "./application/validateManualVsAutoAssignment";
+import { resolveSchedulerDemoStory } from "./demo/resolveSchedulerDemoStory";
+import SchedulerDemoStorySwitcher from "./demo/SchedulerDemoStorySwitcher";
 
 import ScheduleBoardMobile from "./ui/SchedulerBoardMobile";
 import SchedulerWeeklyBoard from "./ui/SchedulerWeeklyBoard";
@@ -236,7 +221,6 @@ import SchedulerInspectorPanel, {
 } from "./ui/SchedulerInspectorPanel";
 import SchedulerConfigPanel from "./ui/SchedulerConfigPanel";
 import WorkerPicker from "./ui/WorkerPicker";
-import { durationHours } from "./engine/utils";
 import {
   SchedulerToastProvider,
   useSchedulerToast,
@@ -248,12 +232,41 @@ import SchedulerOpenShiftsContent, {
 import { runPrePublishCheck } from "@/lib/scheduler/prePublishCheck";
 import { getOpenShiftPriority } from "./ui/openShiftPriority";
 import SchedulerDrawer from "./ui/SchedulerDrawer";
+import { SchedulerMiniWeekPickerSheet } from "./ui/SchedulerMiniWeekPickerSheet";
 
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
 type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
 
 type TranslateFn = (key: string) => string;
+
+type DemoPresentation = {
+  heroBadge: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  coverageLabel: string;
+  coverageHint: string;
+  openShiftLabel: string;
+  openShiftHint: string;
+  attentionLabel: string;
+  attentionHint: string;
+  confidenceLabel: string;
+  confidenceHint: string;
+};
+
+type DemoKpiValues = {
+  coverageValue: string;
+  openShiftValue: string;
+  attentionValue: string;
+  confidenceValue: string;
+};
+
+type DemoAccentClasses = {
+  heroShell: string;
+  heroBadge: string;
+  actionBadge: string;
+  cardRing: string;
+};
 
 function getWorkflowStepMeta(
   step: WorkflowStep,
@@ -329,33 +342,6 @@ type SchedulerRunResponse = {
   schedule_date?: string;
   week_label?: string;
   output_json?: SchedulerDemoOutputJson;
-  reason?: string;
-};
-
-type SendNotificationsResponse = {
-  ok: boolean;
-  sent: boolean;
-  tenantId?: string | null;
-  weekLabel?: string;
-  result?: {
-    total: number;
-    queued: number;
-    failed: number;
-    items: Array<{
-      slotId: string;
-      workerId: string;
-      workerLabel: string;
-      ok: boolean;
-      channel: "mock_whatsapp" | "twilio_whatsapp";
-      status: "queued" | "sent" | "skipped" | "failed";
-      messagePreview: string;
-      mobile?: string;
-      providerMessageId?: string;
-      reason?: string;
-      slotCount?: number;
-      slotIds?: string[];
-    }>;
-  };
   reason?: string;
 };
 
@@ -665,7 +651,9 @@ function buildAssignedSlots(
     if (s.id !== slotId) return s;
 
     const assignedWorker =
-      workerId !== null ? prev.workers.find((w) => w.id === workerId) ?? null : null;
+      workerId !== null
+        ? prev.workers.find((w) => w.id === workerId) ?? null
+        : null;
 
     return {
       ...s,
@@ -745,17 +733,6 @@ function addDays(date: Date, days: number): Date {
   next.setDate(next.getDate() + days);
   next.setHours(0, 0, 0, 0);
   return next;
-}
-
-function formatHeaderDate(value: string): string {
-  const date = fromIsoDate(value);
-  if (!date) return value;
-
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
 }
 
 function resolveInitialDateRange(args: {
@@ -844,7 +821,7 @@ function getMetricTone(
 
 function riskCardClass(tone: string): string {
   const base =
-    "rounded-2xl border px-4 py-3 bg-white/80 dark:bg-slate-950/40";
+    "rounded-2xl border px-4 py-3 bg-white/80 dark:bg-slate-950/40 transition-all duration-300";
 
   switch (tone) {
     case "green":
@@ -870,6 +847,48 @@ function riskValueClass(tone: string): string {
     case "blue":
     default:
       return "text-slate-900 dark:text-slate-100";
+  }
+}
+
+function getToneBadgeClass(tone: string): string {
+  switch (tone) {
+    case "green":
+      return "border-green-200 bg-green-100 text-green-800 dark:border-green-900/40 dark:bg-green-950/30 dark:text-green-200";
+    case "amber":
+      return "border-amber-200 bg-amber-100 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200";
+    case "red":
+      return "border-red-200 bg-red-100 text-red-800 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200";
+    case "blue":
+    default:
+      return "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200";
+  }
+}
+
+function getToneSoftPanelClass(tone: string): string {
+  switch (tone) {
+    case "green":
+      return "border-green-200/80 bg-green-50/70 dark:border-green-900/40 dark:bg-green-950/10";
+    case "amber":
+      return "border-amber-200/80 bg-amber-50/70 dark:border-amber-900/40 dark:bg-amber-950/10";
+    case "red":
+      return "border-red-200/80 bg-red-50/70 dark:border-red-900/40 dark:bg-red-950/10";
+    case "blue":
+    default:
+      return "border-slate-200/80 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/40";
+  }
+}
+
+function getToneProgressFillClass(tone: string): string {
+  switch (tone) {
+    case "green":
+      return "bg-green-500";
+    case "amber":
+      return "bg-amber-500";
+    case "red":
+      return "bg-red-500";
+    case "blue":
+    default:
+      return "bg-slate-500";
   }
 }
 
@@ -926,6 +945,55 @@ function buildSafePolicy(
   };
 }
 
+function getDemoAccentClasses(story: string): DemoAccentClasses {
+  if (story === "dispatch") {
+    return {
+      heroShell:
+        "border-amber-200/80 bg-gradient-to-r from-amber-50 via-white to-white dark:border-amber-900/40 dark:from-amber-950/20 dark:via-slate-950 dark:to-slate-950",
+      heroBadge:
+        "border-amber-200 bg-amber-100 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200",
+      actionBadge:
+        "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200",
+      cardRing: "hover:ring-2 hover:ring-amber-200/60 dark:hover:ring-amber-900/30",
+    };
+  }
+
+  if (story === "fulfillment") {
+    return {
+      heroShell:
+        "border-emerald-200/80 bg-gradient-to-r from-emerald-50 via-white to-white dark:border-emerald-900/40 dark:from-emerald-950/20 dark:via-slate-950 dark:to-slate-950",
+      heroBadge:
+        "border-emerald-200 bg-emerald-100 text-emerald-800 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-200",
+      actionBadge:
+        "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-200",
+      cardRing:
+        "hover:ring-2 hover:ring-emerald-200/60 dark:hover:ring-emerald-900/30",
+    };
+  }
+
+  if (story === "coverage") {
+    return {
+      heroShell:
+        "border-blue-200/80 bg-gradient-to-r from-blue-50 via-white to-white dark:border-blue-900/40 dark:from-blue-950/20 dark:via-slate-950 dark:to-slate-950",
+      heroBadge:
+        "border-blue-200 bg-blue-100 text-blue-800 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-200",
+      actionBadge:
+        "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-200",
+      cardRing: "hover:ring-2 hover:ring-blue-200/60 dark:hover:ring-blue-900/30",
+    };
+  }
+
+  return {
+    heroShell:
+      "border-slate-200/80 bg-gradient-to-r from-slate-50 via-white to-white dark:border-slate-800 dark:from-slate-900/60 dark:via-slate-950 dark:to-slate-950",
+    heroBadge:
+      "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
+    actionBadge:
+      "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300",
+    cardRing: "hover:ring-2 hover:ring-slate-200/60 dark:hover:ring-slate-800/60",
+  };
+}
+
 const workspaceIconButtonClass =
   "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
 const workspacePrimaryButtonClass =
@@ -962,6 +1030,7 @@ function SchedulerWorkspaceViewContent(props: {
 
   const { t } = useI18n();
   const toast = useSchedulerToast();
+  const searchParams = useSearchParams();
   const ENABLE_PRE_PUBLISH_BLOCK =
     process.env.NEXT_PUBLIC_ENABLE_PRE_PUBLISH_BLOCK === "true";
 
@@ -990,7 +1059,9 @@ function SchedulerWorkspaceViewContent(props: {
   const [lastAutoSummary, setLastAutoSummary] = useState<string>("");
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
   const [focusedSlotId, setFocusedSlotId] = useState<string | null>(null);
-  const [highlightedDayKey, setHighlightedDayKey] = useState<string | null>(null);
+  const [highlightedDayKey, setHighlightedDayKey] = useState<string | null>(
+    null
+  );
   const [leftCollapsed, setLeftCollapsed] = useState<boolean>(true);
   const [rightCollapsed, setRightCollapsed] = useState<boolean>(true);
   const [focusMode, setFocusMode] = useState<boolean>(false);
@@ -1006,18 +1077,24 @@ function SchedulerWorkspaceViewContent(props: {
   const [sendMessage, setSendMessage] = useState<string>("");
   const [sendError, setSendError] = useState<string>("");
   const [showConfirmStage, setShowConfirmStage] = useState(false);
-  const [showNotifyConfirmModal, setShowNotifyConfirmModal] = useState<boolean>(false);
+  const [showNotifyConfirmModal, setShowNotifyConfirmModal] =
+    useState<boolean>(false);
   const [auditItems, setAuditItems] = useState<SchedulerAuditItem[]>([]);
   const [boardWorkerSearch, setBoardWorkerSearch] = useState<string>("");
   const [selectedWorkerType, setSelectedWorkerType] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<string>("all");
   const [selectedOutlet, setSelectedOutlet] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("all");
-  const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("generate");
+  const [workflowStep, setWorkflowStep] =
+    useState<WorkflowStep>("generate");
   const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
   const [notifyPreviewLoading, setNotifyPreviewLoading] = useState(false);
   const [notifyPreviewResult, setNotifyPreviewResult] =
     useState<WhatsAppDispatchPreviewResponse | null>(null);
+  const [miniDetailOpen, setMiniDetailOpen] = useState(false);
+  const [miniDetail, setMiniDetail] =
+    useState<SchedulerMiniDetailData | null>(null);
+  const [miniWeekPickerOpen, setMiniWeekPickerOpen] = useState(false);
 
   async function handleOpenNotifyPreview(): Promise<void> {
     if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
@@ -1047,14 +1124,18 @@ function SchedulerWorkspaceViewContent(props: {
       const json = (await resp.json()) as WhatsAppDispatchPreviewResponse;
 
       if (!resp.ok || !json.ok) {
-        throw new Error(json.error || t("scheduler.workspace.notify.previewFailed"));
+        throw new Error(
+          json.error || t("scheduler.workspace.notify.previewFailed")
+        );
       }
 
       setNotifyPreviewResult(json);
       setShowNotifyConfirmModal(true);
     } catch (err: unknown) {
       const message =
-        err instanceof Error ? err.message : t("scheduler.workspace.notify.previewFailed");
+        err instanceof Error
+          ? err.message
+          : t("scheduler.workspace.notify.previewFailed");
 
       toast.error({
         title: t("scheduler.workspace.notify.previewFailed"),
@@ -1097,6 +1178,24 @@ function SchedulerWorkspaceViewContent(props: {
     setScheduleEndDate(nextRange.end);
   }, [outputJson, startDateProp, endDateProp]);
 
+  useEffect(() => {
+    function handleOpenMiniWeekPicker() {
+      setMiniWeekPickerOpen(true);
+    }
+
+    window.addEventListener(
+      "ax:scheduler-mini-open-week-picker",
+      handleOpenMiniWeekPicker as EventListener
+    );
+
+    return () => {
+      window.removeEventListener(
+        "ax:scheduler-mini-open-week-picker",
+        handleOpenMiniWeekPicker as EventListener
+      );
+    };
+  }, []);
+
   const prePublishIssues = useMemo(() => {
     return runPrePublishCheck({
       slots: state.slots,
@@ -1114,6 +1213,26 @@ function SchedulerWorkspaceViewContent(props: {
       tenantIdProp?.trim().toLowerCase() || resolveTenantIdFromUrl() || ""
     ).trim();
   }, [tenantIdProp]);
+
+  const demoStoryResolution = useMemo(() => {
+    return resolveSchedulerDemoStory(searchParams);
+  }, [searchParams]);
+
+  const demoStoryFromQuery = demoStoryResolution.story;
+  const demoStorySource = demoStoryResolution.source;
+
+  const isDemoMode = useMemo(() => {
+    if (tenantId === "demo") {
+      return true;
+    }
+
+    if (typeof window === "undefined") {
+      return false;
+    }
+
+    const host = window.location.hostname.toLowerCase();
+    return host === "demo.axtrace.ai" || host === "staging-demo.axtrace.ai";
+  }, [tenantId]);
 
   const tenantLocked = Boolean(tenantId);
 
@@ -1476,8 +1595,8 @@ function SchedulerWorkspaceViewContent(props: {
         0
       );
 
-      const totalSlots = nextSlots.length;
-      const remainingUnassigned = totalSlots - assignedAfter;
+      const nextTotalSlots = nextSlots.length;
+      const remainingUnassigned = nextTotalSlots - assignedAfter;
 
       const resolvedWeekLabel =
         nextWorkspaceState.week?.label ??
@@ -1504,12 +1623,12 @@ function SchedulerWorkspaceViewContent(props: {
       );
 
       toast.success({
-        title: `${t("scheduler.toast.autoAssignCompleted")} • ${t("scheduler.workspace.week")}: ${resolvedWeekLabel} • ${t("scheduler.boardUI.assigned")}: ${assignedAfter}/${totalSlots} • ${t("scheduler.workspace.remaining")}: ${remainingUnassigned}`,
+        title: `${t("scheduler.toast.autoAssignCompleted")} • ${t("scheduler.workspace.week")}: ${resolvedWeekLabel} • ${t("scheduler.boardUI.assigned")}: ${assignedAfter}/${nextTotalSlots} • ${t("scheduler.workspace.remaining")}: ${remainingUnassigned}`,
       });
 
       appendAuditItem({
         title: t("scheduler.audit.autoAssign"),
-        detail: `${t("scheduler.workspace.week")}: ${resolvedWeekLabel} • ${t("scheduler.boardUI.assigned")}: ${assignedAfter}/${totalSlots} • ${t("scheduler.workspace.remaining")}: ${remainingUnassigned}`,
+        detail: `${t("scheduler.workspace.week")}: ${resolvedWeekLabel} • ${t("scheduler.boardUI.assigned")}: ${assignedAfter}/${nextTotalSlots} • ${t("scheduler.workspace.remaining")}: ${remainingUnassigned}`,
       });
     } catch (err: unknown) {
       const message =
@@ -1535,7 +1654,9 @@ function SchedulerWorkspaceViewContent(props: {
         workers: state.workers,
       });
 
-      const blockingIssues = issues.filter((issue) => issue.severity === "blocking");
+      const currentBlockingIssues = issues.filter(
+        (issue) => issue.severity === "blocking"
+      );
 
       if (issues.length > 0) {
         toast.info({
@@ -1549,15 +1670,15 @@ function SchedulerWorkspaceViewContent(props: {
         });
       }
 
-      if (ENABLE_PRE_PUBLISH_BLOCK && blockingIssues.length > 0) {
+      if (ENABLE_PRE_PUBLISH_BLOCK && currentBlockingIssues.length > 0) {
         toast.error({
           title: t("scheduler.errors.cannotPublishSchedule"),
-          description: blockingIssues.map((i) => i.message).join(" • "),
+          description: currentBlockingIssues.map((i) => i.message).join(" • "),
         });
 
         appendAuditItem({
           title: t("scheduler.audit.publishBlocked"),
-          detail: blockingIssues.map((i) => i.message).join(" • "),
+          detail: currentBlockingIssues.map((i) => i.message).join(" • "),
         });
 
         return;
@@ -1607,7 +1728,7 @@ function SchedulerWorkspaceViewContent(props: {
 
       const assigned = json.summary?.assignedSlots ?? 0;
       const unassignedSlots = json.summary?.unassignedSlots ?? 0;
-      const total = json.summary?.totalSlots ?? 0;
+      const nextTotal = json.summary?.totalSlots ?? 0;
 
       setNotificationCandidates(
         Array.isArray(json.notificationCandidates)
@@ -1622,16 +1743,16 @@ function SchedulerWorkspaceViewContent(props: {
       setWorkflowDirty(false);
 
       setPublishMessage(
-        `${t("scheduler.toast.publishedSuccessfully")} • ${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${total} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`
+        `${t("scheduler.toast.publishedSuccessfully")} • ${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`
       );
 
       toast.success({
-        title: `${t("scheduler.toast.publishedSuccessfully")} • ${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${total} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`,
+        title: `${t("scheduler.toast.publishedSuccessfully")} • ${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`,
       });
 
       appendAuditItem({
         title: t("scheduler.audit.publishSchedule"),
-        detail: `${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${total} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`,
+        detail: `${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`,
       });
     } catch (err: unknown) {
       const message =
@@ -1749,6 +1870,15 @@ function SchedulerWorkspaceViewContent(props: {
     }
   }
 
+  function handleOpenMiniDetail(detail: SchedulerMiniDetailData) {
+    setMiniDetail(detail);
+    setMiniDetailOpen(true);
+  }
+
+  function handleCloseMiniDetail() {
+    setMiniDetailOpen(false);
+  }
+
   function handleDateRangeChange(start: string, end: string) {
     setScheduleStartDate(start);
     setScheduleEndDate(end);
@@ -1762,7 +1892,6 @@ function SchedulerWorkspaceViewContent(props: {
   }
 
   const weekLabel = getWeekLabelSafe(outputJson, state);
-  const workflowMeta = getWorkflowStepMeta(workflowStep, t);
   const canOpenPreview = workflowStep === "publish";
   const isPublishDisabled =
     publishLoading ||
@@ -1783,6 +1912,148 @@ function SchedulerWorkspaceViewContent(props: {
   const assignedCount = countAssignedSlots(state);
   const coveragePct = getCoveragePct(assignedCount, totalSlots);
   const criticalShiftCount = urgentOpenShiftCount;
+  const filledSlots = Math.max(0, totalSlots - unassigned);
+
+  const autoDemoStory = useMemo(() => {
+    if (!isDemoMode) {
+      return "default" as const;
+    }
+
+    if (criticalShiftCount >= 3) {
+      return "dispatch" as const;
+    }
+
+    if (coveragePct < 85 || unassigned >= 6) {
+      return "coverage" as const;
+    }
+
+    if (coveragePct >= 92 && unassigned <= 2) {
+      return "fulfillment" as const;
+    }
+
+    return "default" as const;
+  }, [isDemoMode, criticalShiftCount, coveragePct, unassigned]);
+
+  const activeDemoStory = useMemo(() => {
+    if (demoStorySource === "query") {
+      return demoStoryFromQuery;
+    }
+
+    return autoDemoStory;
+  }, [demoStorySource, demoStoryFromQuery, autoDemoStory]);
+
+  const demoPresentation = useMemo<DemoPresentation>(() => {
+    if (activeDemoStory === "coverage") {
+      return {
+        heroBadge: t("scheduler.demo.coverage.badge"),
+        heroTitle: t("scheduler.demo.coverage.title"),
+        heroSubtitle: t("scheduler.demo.coverage.subtitle"),
+        coverageLabel: t("scheduler.demo.coverage.cards.coverage.label"),
+        coverageHint: t("scheduler.demo.coverage.cards.coverage.hint"),
+        openShiftLabel: t("scheduler.demo.coverage.cards.openShift.label"),
+        openShiftHint: t("scheduler.demo.coverage.cards.openShift.hint"),
+        attentionLabel: t("scheduler.demo.coverage.cards.attention.label"),
+        attentionHint: t("scheduler.demo.coverage.cards.attention.hint"),
+        confidenceLabel: t("scheduler.demo.coverage.cards.confidence.label"),
+        confidenceHint: t("scheduler.demo.coverage.cards.confidence.hint"),
+      };
+    }
+
+    if (activeDemoStory === "dispatch") {
+      return {
+        heroBadge: t("scheduler.demo.dispatch.badge"),
+        heroTitle: t("scheduler.demo.dispatch.title"),
+        heroSubtitle: t("scheduler.demo.dispatch.subtitle"),
+        coverageLabel: t("scheduler.demo.dispatch.cards.coverage.label"),
+        coverageHint: t("scheduler.demo.dispatch.cards.coverage.hint"),
+        openShiftLabel: t("scheduler.demo.dispatch.cards.openShift.label"),
+        openShiftHint: t("scheduler.demo.dispatch.cards.openShift.hint"),
+        attentionLabel: t("scheduler.demo.dispatch.cards.attention.label"),
+        attentionHint: t("scheduler.demo.dispatch.cards.attention.hint"),
+        confidenceLabel: t("scheduler.demo.dispatch.cards.confidence.label"),
+        confidenceHint: t("scheduler.demo.dispatch.cards.confidence.hint"),
+      };
+    }
+
+    if (activeDemoStory === "fulfillment") {
+      return {
+        heroBadge: t("scheduler.demo.fulfillment.badge"),
+        heroTitle: t("scheduler.demo.fulfillment.title"),
+        heroSubtitle: t("scheduler.demo.fulfillment.subtitle"),
+        coverageLabel: t("scheduler.demo.fulfillment.cards.coverage.label"),
+        coverageHint: t("scheduler.demo.fulfillment.cards.coverage.hint"),
+        openShiftLabel: t("scheduler.demo.fulfillment.cards.openShift.label"),
+        openShiftHint: t("scheduler.demo.fulfillment.cards.openShift.hint"),
+        attentionLabel: t("scheduler.demo.fulfillment.cards.attention.label"),
+        attentionHint: t("scheduler.demo.fulfillment.cards.attention.hint"),
+        confidenceLabel: t("scheduler.demo.fulfillment.cards.confidence.label"),
+        confidenceHint: t("scheduler.demo.fulfillment.cards.confidence.hint"),
+      };
+    }
+
+    return {
+      heroBadge: t("scheduler.demo.default.badge"),
+      heroTitle: t("scheduler.demo.default.title"),
+      heroSubtitle: t("scheduler.demo.default.subtitle"),
+      coverageLabel: t("scheduler.demo.default.cards.coverage.label"),
+      coverageHint: t("scheduler.demo.default.cards.coverage.hint"),
+      openShiftLabel: t("scheduler.demo.default.cards.openShift.label"),
+      openShiftHint: t("scheduler.demo.default.cards.openShift.hint"),
+      attentionLabel: t("scheduler.demo.default.cards.attention.label"),
+      attentionHint: t("scheduler.demo.default.cards.attention.hint"),
+      confidenceLabel: t("scheduler.demo.default.cards.confidence.label"),
+      confidenceHint: t("scheduler.demo.default.cards.confidence.hint"),
+    };
+  }, [activeDemoStory, t]);
+
+  const demoKpiValues = useMemo<DemoKpiValues>(() => {
+    if (activeDemoStory === "dispatch") {
+      return {
+        coverageValue:
+          criticalShiftCount > 0 ? `${criticalShiftCount}` : `${coveragePct}%`,
+        openShiftValue: `${unassigned}`,
+        attentionValue: `${criticalShiftCount}`,
+        confidenceValue:
+          typeof confidence === "number" ? `${confidence}%` : "—",
+      };
+    }
+
+    if (activeDemoStory === "fulfillment") {
+      return {
+        coverageValue: `${assignedCount}/${totalSlots}`,
+        openShiftValue: `${unassigned}`,
+        attentionValue: criticalShiftCount === 0 ? "OK" : `${criticalShiftCount}`,
+        confidenceValue:
+          typeof confidence === "number" ? `${confidence}%` : "—",
+      };
+    }
+
+    if (activeDemoStory === "coverage") {
+      return {
+        coverageValue: `${coveragePct}%`,
+        openShiftValue: `${unassigned}`,
+        attentionValue: `${criticalShiftCount}`,
+        confidenceValue:
+          typeof confidence === "number" ? `${confidence}%` : "—",
+      };
+    }
+
+    return {
+      coverageValue: `${assignedCount}/${totalSlots}`,
+      openShiftValue: `${unassigned}`,
+      attentionValue: `${criticalShiftCount}`,
+      confidenceValue:
+        typeof confidence === "number" ? `${confidence}%` : "—",
+    };
+  }, [
+    activeDemoStory,
+    assignedCount,
+    totalSlots,
+    unassigned,
+    criticalShiftCount,
+    coveragePct,
+    confidence,
+  ]);
 
   const actionStrip = useMemo(() => {
     if (criticalShiftCount > 0) {
@@ -1830,6 +2101,10 @@ function SchedulerWorkspaceViewContent(props: {
         : getMetricTone(confidence, { good: 80, warn: 60 }, false)
       : "blue";
 
+  const workflowMeta = useMemo(() => {
+    return getWorkflowStepMeta(workflowStep, t);
+  }, [workflowStep, t]);
+
   const mobileTabs: Array<{ key: Tab; label: string }> = [
     { key: "board", label: t("scheduler.board") },
     { key: "gaps", label: t("scheduler.boardUI.openShifts") },
@@ -1837,9 +2112,6 @@ function SchedulerWorkspaceViewContent(props: {
     { key: "config", label: t("scheduler.workspace.config") },
   ];
 
-  const showDesktopConfigRail = !focusMode;
-  const showInsightsPanel = false;
-  const leftW = leftCollapsed ? "56px" : "320px";
   const rightW = focusMode ? "0px" : rightCollapsed ? "56px" : "480px";
   const openShiftsPanelTargetId = "scheduler-open-shifts-panel";
 
@@ -1851,6 +2123,10 @@ function SchedulerWorkspaceViewContent(props: {
   const drawerOpen = !!slot && !focusMode;
   const drawerTitle = t("scheduler.boardUI.drawerTitle");
   const drawerSubtitle = t("scheduler.boardUI.drawerSubtitle");
+
+  const demoAccent = useMemo(() => {
+    return getDemoAccentClasses(activeDemoStory);
+  }, [activeDemoStory]);
 
   function openNextUnassigned() {
     const targetSlotId = !pickerSlotId
@@ -1869,7 +2145,9 @@ function SchedulerWorkspaceViewContent(props: {
 
     toast.info({
       title: nextSlot
-        ? `${t("scheduler.toast.movedToNextOpenShift")} • ${getOutletLabel(nextSlot)} • ${formatSlotTimeLabel(nextSlot)}`
+        ? `${t("scheduler.toast.movedToNextOpenShift")} • ${getOutletLabel(
+            nextSlot
+          )} • ${formatSlotTimeLabel(nextSlot)}`
         : t("scheduler.toast.movedToNextOpenShift"),
     });
   }
@@ -1928,8 +2206,43 @@ function SchedulerWorkspaceViewContent(props: {
     }
 
     toast.info({
-      title: `${t("scheduler.toast.jumpedToCriticalIssue")} • ${getOutletLabel(firstCriticalSlot)} • ${formatSlotTimeLabel(firstCriticalSlot)}`,
+      title: `${t("scheduler.toast.jumpedToCriticalIssue")} • ${getOutletLabel(
+        firstCriticalSlot
+      )} • ${formatSlotTimeLabel(firstCriticalSlot)}`,
     });
+  }
+
+  function buildMiniDetailFromSlot(slotItem: JobSlot): SchedulerMiniDetailData {
+    const record = slotItem as unknown as Record<string, unknown>;
+
+    const dayRaw =
+      record["dow"] ?? record["day"] ?? record["weekday"] ?? slotItem.dow;
+
+    const dayLabel = formatDayLabel(dayRaw);
+
+    const outletName = getOutletLabel(slotItem);
+    const shiftLabel = formatSlotTimeLabel(slotItem);
+    const duration = getSlotDurationHours(slotItem);
+
+    const dateLabel = getString(record["date"]) ?? "";
+
+    return {
+      dayLabel,
+      dateLabel,
+      outletName,
+      shiftLabel,
+      timeLabel: duration > 0 ? `${duration.toFixed(1)}h` : "",
+      priorityLabel: "Open Shift",
+      openShiftCountLabel: "1 open shift",
+      suggestedWorkerName: "",
+      suggestedWorkerId: "",
+      suggestedWorkerMeta: "",
+      confidenceValue: null,
+      recommendationReason:
+        "Manual review required. No auto recommendation available.",
+      insights: ["Shift requires coverage", "No worker assigned"],
+      constraints: ["Availability", "Distance", "Work hours"],
+    };
   }
 
   const desktopHeaderActions = headerActionsTarget
@@ -2011,14 +2324,20 @@ function SchedulerWorkspaceViewContent(props: {
           <button
             type="button"
             className={
-              rerunLoading ? workspaceDisabledButtonClass : workspaceSecondaryButtonClass
+              rerunLoading
+                ? workspaceDisabledButtonClass
+                : workspaceSecondaryButtonClass
             }
             onClick={handleRerun}
             disabled={rerunLoading}
             title={t("scheduler.actions.rerun")}
           >
-            <RefreshCw className={`h-4 w-4 ${rerunLoading ? "animate-spin" : ""}`} />
-            {rerunLoading ? t("scheduler.status.rerunning") : t("scheduler.actions.rerun")}
+            <RefreshCw
+              className={`h-4 w-4 ${rerunLoading ? "animate-spin" : ""}`}
+            />
+            {rerunLoading
+              ? t("scheduler.status.rerunning")
+              : t("scheduler.actions.rerun")}
           </button>
 
           <button
@@ -2059,7 +2378,9 @@ function SchedulerWorkspaceViewContent(props: {
                 ? t("scheduler.tooltips.noScheduleChangesToPublish")
                 : hasBlocking
                   ? blockingIssues.map((i) => i.message).join(" • ")
-                  : t("scheduler.tooltips.publishBeforeNotificationConfirmation")
+                  : t(
+                      "scheduler.tooltips.publishBeforeNotificationConfirmation"
+                    )
             }
           >
             {publishLoading ? (
@@ -2086,7 +2407,9 @@ function SchedulerWorkspaceViewContent(props: {
             disabled={notifyPreviewLoading || sendLoading || !canOpenPreview}
             title={
               !canOpenPreview
-                ? t("scheduler.tooltips.publishBeforeNotificationConfirmation")
+                ? t(
+                    "scheduler.tooltips.publishBeforeNotificationConfirmation"
+                  )
                 : noSendableItems
                   ? t("scheduler.tooltips.noWorkersEligibleToNotify")
                   : t("scheduler.tooltips.reviewAndConfirmWorkerNotifications")
@@ -2114,77 +2437,411 @@ function SchedulerWorkspaceViewContent(props: {
     <div className="h-full flex flex-col">
       {desktopHeaderActions}
 
-      <div className="px-3 py-2">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className={riskCardClass(coverageTone)}>
-            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
-              {t("scheduler.coverage")}
-            </div>
-            <div className={`mt-1 text-lg font-semibold ${riskValueClass(coverageTone)}`}>
-              {coveragePct}%
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-500">
-              {assignedCount} {t("scheduler.boardUI.assigned").toLowerCase()} / {totalSlots} {t("scheduler.boardUI.openShifts").toLowerCase()}
+      {isDemoMode ? (
+        <>
+          <div className="hidden lg:block px-3 py-2">
+            <div className="space-y-2">
+              <div className="flex items-center justify-end">
+                <SchedulerDemoStorySwitcher value={activeDemoStory} />
+              </div>
+
+              <div
+                className={[
+                  "rounded-2xl border px-4 py-3 shadow-sm transition-all duration-300",
+                  "overflow-hidden",
+                  demoAccent.heroShell,
+                ].join(" ")}
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div
+                        className={[
+                          "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em]",
+                          demoAccent.heroBadge,
+                        ].join(" ")}
+                      >
+                        {demoPresentation.heroBadge}
+                      </div>
+
+                      <div
+                        className={[
+                          "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                          workflowMeta.className,
+                        ].join(" ")}
+                      >
+                        {workflowMeta.label}
+                      </div>
+
+                      <div
+                        className={[
+                          "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                          getToneBadgeClass(actionStrip.tone),
+                        ].join(" ")}
+                      >
+                        {actionStrip.message}
+                      </div>
+                    </div>
+
+                    <div className="mt-2 flex items-center gap-3">
+                      <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {demoPresentation.heroTitle}
+                      </div>
+
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        {demoPresentation.heroSubtitle}
+                      </div>
+                    </div>
+
+                    <div className="mt-3">
+                      <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        <span>
+                          {filledSlots}/{totalSlots} {t("scheduler.boardUI.assigned")}
+                        </span>
+                        <span>{coveragePct}%</span>
+                      </div>
+
+                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                        <div
+                          className={[
+                            "h-full rounded-full transition-all duration-500",
+                            getToneProgressFillClass(coverageTone),
+                          ].join(" ")}
+                          style={{
+                            width: `${Math.max(0, Math.min(coveragePct, 100))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 flex items-center gap-2">
+                    <div
+                      className={[
+                        "rounded-xl border px-3 py-2 min-w-[108px]",
+                        getToneSoftPanelClass(coverageTone),
+                      ].join(" ")}
+                    >
+                      <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        {demoPresentation.coverageLabel}
+                      </div>
+                      <div
+                        className={`mt-1 text-base font-semibold ${riskValueClass(
+                          coverageTone
+                        )}`}
+                      >
+                        {coveragePct}%
+                      </div>
+                    </div>
+
+                    <div
+                      className={[
+                        "rounded-xl border px-3 py-2 min-w-[108px]",
+                        getToneSoftPanelClass(openShiftTone),
+                      ].join(" ")}
+                    >
+                      <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        {demoPresentation.openShiftLabel}
+                      </div>
+                      <div
+                        className={`mt-1 text-base font-semibold ${riskValueClass(
+                          openShiftTone
+                        )}`}
+                      >
+                        {demoKpiValues.openShiftValue}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className={[
+                        "rounded-xl border px-3 py-2 min-w-[108px] text-left transition-all duration-300",
+                        getToneSoftPanelClass(criticalTone),
+                        criticalShiftCount > 0
+                          ? "hover:shadow-sm"
+                          : "cursor-default",
+                      ].join(" ")}
+                      onClick={handleCriticalIssuesClick}
+                      disabled={criticalShiftCount === 0}
+                      title={
+                        criticalShiftCount > 0
+                          ? t("scheduler.tooltips.jumpToFirstCriticalIssue")
+                          : t("scheduler.boardUI.status.noUrgentIssues")
+                      }
+                    >
+                      <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        {demoPresentation.attentionLabel}
+                      </div>
+                      <div
+                        className={`mt-1 text-base font-semibold ${riskValueClass(
+                          criticalTone
+                        )}`}
+                      >
+                        {demoKpiValues.attentionValue}
+                      </div>
+                    </button>
+
+                    <div
+                      className={[
+                        "rounded-xl border px-3 py-2 min-w-[108px]",
+                        getToneSoftPanelClass(confidenceTone),
+                      ].join(" ")}
+                    >
+                      <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        {demoPresentation.confidenceLabel}
+                      </div>
+                      <div
+                        className={`mt-1 text-base font-semibold ${riskValueClass(
+                          confidenceTone
+                        )}`}
+                      >
+                        {demoKpiValues.confidenceValue}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className={riskCardClass(openShiftTone)}>
-            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
-              {t("scheduler.boardUI.openShifts")}
+          <div className="lg:hidden px-4 pt-3 pb-2 space-y-2">
+            <div className="overflow-x-auto no-scrollbar">
+              <div className="inline-flex min-w-full rounded-full bg-slate-100 p-1 dark:bg-slate-900/70">
+                <SchedulerDemoStorySwitcher value={activeDemoStory} />
+              </div>
             </div>
-            <div className={`mt-1 text-lg font-semibold ${riskValueClass(openShiftTone)}`}>
-              {unassigned}
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-500">
-              {unassigned === 0
-                ? t("scheduler.boardUI.status.allCovered")
-                : t("scheduler.boardUI.status.needAttention")}
+
+            <div
+              className={[
+                "rounded-2xl border px-3 py-3 shadow-sm",
+                "overflow-hidden",
+                demoAccent.heroShell,
+              ].join(" ")}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div
+                      className={[
+                        "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                        demoAccent.heroBadge,
+                      ].join(" ")}
+                    >
+                      {demoPresentation.heroBadge}
+                    </div>
+
+                    <div
+                      className={[
+                        "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                        getToneBadgeClass(actionStrip.tone),
+                      ].join(" ")}
+                    >
+                      {actionStrip.message}
+                    </div>
+                  </div>
+
+                  <div className="mt-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {demoPresentation.heroTitle}
+                  </div>
+
+                  <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    {filledSlots}/{totalSlots} {t("scheduler.boardUI.assigned")}
+                  </div>
+                </div>
+
+                <div className="shrink-0 text-right">
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                    {demoPresentation.coverageLabel}
+                  </div>
+                  <div
+                    className={`mt-1 text-xl font-semibold ${riskValueClass(
+                      coverageTone
+                    )}`}
+                  >
+                    {coveragePct}%
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                <div
+                  className={[
+                    "h-full rounded-full transition-all duration-500",
+                    getToneProgressFillClass(coverageTone),
+                  ].join(" ")}
+                  style={{
+                    width: `${Math.max(0, Math.min(coveragePct, 100))}%`,
+                  }}
+                />
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <div
+                  className={[
+                    "rounded-xl border px-3 py-2",
+                    getToneSoftPanelClass(openShiftTone),
+                  ].join(" ")}
+                >
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                    {demoPresentation.openShiftLabel}
+                  </div>
+                  <div
+                    className={`mt-1 text-sm font-semibold ${riskValueClass(
+                      openShiftTone
+                    )}`}
+                  >
+                    {demoKpiValues.openShiftValue}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className={[
+                    "rounded-xl border px-3 py-2 text-left",
+                    getToneSoftPanelClass(criticalTone),
+                    criticalShiftCount > 0 ? "active:scale-[0.99]" : "cursor-default",
+                  ].join(" ")}
+                  onClick={handleCriticalIssuesClick}
+                  disabled={criticalShiftCount === 0}
+                >
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                    {demoPresentation.attentionLabel}
+                  </div>
+                  <div
+                    className={`mt-1 text-sm font-semibold ${riskValueClass(
+                      criticalTone
+                    )}`}
+                  >
+                    {demoKpiValues.attentionValue}
+                  </div>
+                </button>
+
+                <div
+                  className={[
+                    "rounded-xl border px-3 py-2",
+                    getToneSoftPanelClass(confidenceTone),
+                  ].join(" ")}
+                >
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                    {demoPresentation.confidenceLabel}
+                  </div>
+                  <div
+                    className={`mt-1 text-sm font-semibold ${riskValueClass(
+                      confidenceTone
+                    )}`}
+                  >
+                    {demoKpiValues.confidenceValue}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
+        </>
+      ) : (
+        <div className="px-3 py-2">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div
+              className={[
+                riskCardClass(coverageTone),
+                demoAccent.cardRing,
+                "motion-safe:animate-[fadeIn_240ms_ease-out]",
+              ].join(" ")}
+            >
+              <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
+                {demoPresentation.coverageLabel}
+              </div>
+              <div
+                className={`mt-1 text-lg font-semibold ${riskValueClass(
+                  coverageTone
+                )} transition-all duration-300`}
+              >
+                {demoKpiValues.coverageValue}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
+                {demoPresentation.coverageHint}
+              </div>
+            </div>
 
-          <button
-            type="button"
-            className={[
-              riskCardClass(criticalTone),
-              "text-left transition hover:bg-slate-50/80 dark:hover:bg-slate-900/30",
-              criticalShiftCount > 0 ? "cursor-pointer" : "cursor-default",
-            ].join(" ")}
-            onClick={handleCriticalIssuesClick}
-            disabled={criticalShiftCount === 0}
-            title={
-              criticalShiftCount > 0
-                ? t("scheduler.tooltips.jumpToFirstCriticalIssue")
-                : t("scheduler.boardUI.status.noUrgentIssues")
-            }
-          >
-            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
-              {t("scheduler.boardUI.status.needAttention")}
+            <div
+              className={[
+                riskCardClass(openShiftTone),
+                demoAccent.cardRing,
+                "motion-safe:animate-[fadeIn_260ms_ease-out]",
+              ].join(" ")}
+            >
+              <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
+                {demoPresentation.openShiftLabel}
+              </div>
+              <div
+                className={`mt-1 text-lg font-semibold ${riskValueClass(
+                  openShiftTone
+                )} transition-all duration-300`}
+              >
+                {demoKpiValues.openShiftValue}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
+                {demoPresentation.openShiftHint}
+              </div>
             </div>
-            <div className={`mt-1 text-lg font-semibold ${riskValueClass(criticalTone)}`}>
-              {criticalShiftCount}
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-500">
-              {criticalShiftCount === 0 ? (
-                t("scheduler.boardUI.status.noUrgentIssues")
-              ) : (
-                <div>🤖 {actionStrip.message}</div>
-              )}
-            </div>
-          </button>
 
-          <div className={riskCardClass(confidenceTone)}>
-            <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
-              {t("scheduler.confidence")}
-            </div>
-            <div className={`mt-1 text-lg font-semibold ${riskValueClass(confidenceTone)}`}>
-              {typeof confidence === "number" ? `${confidence}%` : "—"}
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-500">
-              {t("scheduler.workspace.aiModelEstimate")}
+            <button
+              type="button"
+              className={[
+                riskCardClass(criticalTone),
+                demoAccent.cardRing,
+                "text-left transition-all duration-300 hover:bg-slate-50/80 dark:hover:bg-slate-900/30",
+                "motion-safe:animate-[fadeIn_280ms_ease-out]",
+                criticalShiftCount > 0 ? "cursor-pointer" : "cursor-default",
+              ].join(" ")}
+              onClick={handleCriticalIssuesClick}
+              disabled={criticalShiftCount === 0}
+              title={
+                criticalShiftCount > 0
+                  ? t("scheduler.tooltips.jumpToFirstCriticalIssue")
+                  : t("scheduler.boardUI.status.noUrgentIssues")
+              }
+            >
+              <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
+                {demoPresentation.attentionLabel}
+              </div>
+              <div
+                className={`mt-1 text-lg font-semibold ${riskValueClass(
+                  criticalTone
+                )} transition-all duration-300`}
+              >
+                {demoKpiValues.attentionValue}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
+                {criticalShiftCount === 0
+                  ? t("scheduler.boardUI.status.noUrgentIssues")
+                  : demoPresentation.attentionHint}
+              </div>
+            </button>
+
+            <div
+              className={[
+                riskCardClass(confidenceTone),
+                demoAccent.cardRing,
+                "motion-safe:animate-[fadeIn_300ms_ease-out]",
+              ].join(" ")}
+            >
+              <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">
+                {demoPresentation.confidenceLabel}
+              </div>
+              <div
+                className={`mt-1 text-lg font-semibold ${riskValueClass(
+                  confidenceTone
+                )} transition-all duration-300`}
+              >
+                {demoKpiValues.confidenceValue}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500 transition-all duration-300">
+                {demoPresentation.confidenceHint}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       <div className="flex-1 min-h-0">
         <div className="lg:hidden h-full min-h-0 overflow-auto">
@@ -2252,10 +2909,15 @@ function SchedulerWorkspaceViewContent(props: {
                 enableDrag={false}
                 showInstructionBanner={false}
                 emptyMessage={t("scheduler.boardUI.empty.noShifts")}
-                onAssignClick={(slotId, dayKey) => {
-                  setTab("board");
-                  setPickerSlotId(slotId);
-                  setHighlightedDayKey(dayKey);
+                onAssignClick={(slotId) => {
+                  const slotItem =
+                    state.slots.find((s) => s.id === slotId) ?? null;
+
+                  if (!slotItem) return;
+
+                  const detail = buildMiniDetailFromSlot(slotItem);
+
+                  handleOpenMiniDetail(detail);
                 }}
               />
             )}
@@ -2309,63 +2971,63 @@ function SchedulerWorkspaceViewContent(props: {
         </div>
 
         <div className="hidden lg:flex h-full min-h-0 items-stretch p-4 gap-4 overflow-hidden">
-          {true ? (
-            <section
-              className={workspaceRailShellClass}
-              style={{ width: leftCollapsed ? "56px" : "320px", flex: "0 0 auto" }}
-              aria-label={t("scheduler.workspace.config")}
-            >
-              {leftCollapsed ? (
-                <button
-                  type="button"
-                  className="flex h-full min-h-0 w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
-                  onClick={() => setLeftCollapsed(false)}
-                  title={t("scheduler.tooltips.openScheduleConfig")}
-                  aria-label={t("scheduler.tooltips.openScheduleConfig")}
-                >
-                  <div className="text-[10px] tracking-widest text-slate-500 rotate-90 select-none">
-                    {t("scheduler.workspace.config")}
-                  </div>
-                </button>
-              ) : (
-                <div className={`${workspaceRailBodyClass} flex flex-col p-3`}>
-                  <div className="flex-1 min-h-0">
-                    <SchedulerConfigPanel
-                      weekLabel={weekLabel}
-                      cutoffLabel="Wed 23:59"
-                      policy={policy}
-                      setPolicy={setPolicy}
-                      onLoadDemo={() => {}}
-                      onGenerateSlots={() => {}}
-                      onAutoAssign={onAutoAssign}
-                      onRerun={handleRerun}
-                      tenantId={tenantId}
-                      tenantLocked={tenantLocked}
-                      startDate={scheduleStartDate}
-                      endDate={scheduleEndDate}
-                      onDateRangeChange={handleDateRangeChange}
-                      workerTypeOptions={workerTypeOptions}
-                      zoneOptions={zoneOptions}
-                      outletOptions={outletOptions}
-                      selectedWorkerType={selectedWorkerType}
-                      setSelectedWorkerType={setSelectedWorkerType}
-                      selectedZone={selectedZone}
-                      setSelectedZone={setSelectedZone}
-                      selectedOutlet={selectedOutlet}
-                      setSelectedOutlet={setSelectedOutlet}
-                      selectedStatus={selectedStatus}
-                      setSelectedStatus={setSelectedStatus}
-                    />
-                  </div>
+          <section
+            className={workspaceRailShellClass}
+            style={{ width: leftCollapsed ? "56px" : "320px", flex: "0 0 auto" }}
+            aria-label={t("scheduler.workspace.config")}
+          >
+            {leftCollapsed ? (
+              <button
+                type="button"
+                className="flex h-full min-h-0 w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
+                onClick={() => setLeftCollapsed(false)}
+                title={t("scheduler.tooltips.openScheduleConfig")}
+                aria-label={t("scheduler.tooltips.openScheduleConfig")}
+              >
+                <div className="text-[10px] tracking-widest text-slate-500 rotate-90 select-none">
+                  {t("scheduler.workspace.config")}
                 </div>
-              )}
-            </section>
-          ) : null}
+              </button>
+            ) : (
+              <div className={`${workspaceRailBodyClass} flex flex-col p-3`}>
+                <div className="flex-1 min-h-0">
+                  <SchedulerConfigPanel
+                    weekLabel={weekLabel}
+                    cutoffLabel="Wed 23:59"
+                    policy={policy}
+                    setPolicy={setPolicy}
+                    onLoadDemo={() => {}}
+                    onGenerateSlots={() => {}}
+                    onAutoAssign={onAutoAssign}
+                    onRerun={handleRerun}
+                    tenantId={tenantId}
+                    tenantLocked={tenantLocked}
+                    startDate={scheduleStartDate}
+                    endDate={scheduleEndDate}
+                    onDateRangeChange={handleDateRangeChange}
+                    workerTypeOptions={workerTypeOptions}
+                    zoneOptions={zoneOptions}
+                    outletOptions={outletOptions}
+                    selectedWorkerType={selectedWorkerType}
+                    setSelectedWorkerType={setSelectedWorkerType}
+                    selectedZone={selectedZone}
+                    setSelectedZone={setSelectedZone}
+                    selectedOutlet={selectedOutlet}
+                    setSelectedOutlet={setSelectedOutlet}
+                    selectedStatus={selectedStatus}
+                    setSelectedStatus={setSelectedStatus}
+                  />
+                </div>
+              </div>
+            )}
+          </section>
 
           <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40">
             <div className="flex h-full min-h-0 flex-1 flex-col p-3">
               <div className="mb-2 shrink-0 flex items-center justify-between gap-3">
-                <div className="text-sm font-semibold">{t("scheduler.weeklySchedule")}</div>
+                <div className="text-sm font-semibold">
+                  {t("scheduler.weeklySchedule")}
+                </div>
               </div>
 
               <div className="min-h-0 flex-1 overflow-hidden">
@@ -2433,7 +3095,9 @@ function SchedulerWorkspaceViewContent(props: {
               ].join(" ")}
               aria-hidden={rightCollapsed || focusMode}
             >
-              <div className={`scheduler-scrollbar ${workspaceRailBodyClass} flex flex-col`}>
+              <div
+                className={`scheduler-scrollbar ${workspaceRailBodyClass} flex flex-col`}
+              >
                 <div className="flex flex-1 min-h-0 flex-col p-3">
                   <div className="mb-2 shrink-0 text-sm font-semibold">
                     {t("scheduler.boardUI.openShifts")}
@@ -2481,7 +3145,9 @@ function SchedulerWorkspaceViewContent(props: {
                     toast.success({
                       title: t("scheduler.toast.assignedRecommendedWorker"),
                     });
-                  } else if (validation.overrideLevel === "low_risk_override") {
+                  } else if (
+                    validation.overrideLevel === "low_risk_override"
+                  ) {
                     toast.info({
                       title: t("scheduler.toast.manualOverrideApplied"),
                       description: validation.summary,
@@ -2586,10 +3252,14 @@ function SchedulerWorkspaceViewContent(props: {
                       className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs"
                     >
                       <div className="font-medium">
-                        {item.worker_name} ({item.worker_phone || t("scheduler.workspace.notify.noPhone")})
+                        {item.worker_name} (
+                        {item.worker_phone ||
+                          t("scheduler.workspace.notify.noPhone")}
+                        )
                       </div>
                       <div className="text-amber-700">
-                        {t("scheduler.workspace.notify.reason")}: {formatSkipReason(item.skip_reason)}
+                        {t("scheduler.workspace.notify.reason")}:{" "}
+                        {formatSkipReason(item.skip_reason)}
                       </div>
                     </div>
                   ))}
@@ -2632,6 +3302,25 @@ function SchedulerWorkspaceViewContent(props: {
           </div>
         </div>
       ) : null}
+
+      <SchedulerMiniDetailSheet
+        open={miniDetailOpen}
+        detail={miniDetail}
+        onClose={handleCloseMiniDetail}
+        onAssign={() => {
+          if (!miniDetail) return;
+        }}
+        onSwap={() => {}}
+        onOverride={() => {}}
+      />
+
+      <SchedulerMiniWeekPickerSheet
+        open={miniWeekPickerOpen}
+        startDate={scheduleStartDate}
+        endDate={scheduleEndDate}
+        onClose={() => setMiniWeekPickerOpen(false)}
+        onChange={handleDateRangeChange}
+      />
     </div>
   );
 }

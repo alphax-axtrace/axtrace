@@ -248,6 +248,7 @@ const scheduler = {
 
       lastMonth: "上月",
       lastMonthHelper: "上一个月范围",
+      selectedWeek: "已选周",
     },
 
     admin: {
@@ -648,6 +649,250 @@ const scheduler = {
       status: {
         active: "启用",
         inactive: "停用",
+      },
+    },
+  },
+  /* ===== MINI (WECHAT / DOUBAO UI) ===== */
+  mini: {
+    title: "排班日历",
+    subtitle: "微信小程序体验",
+
+    back: "返回",
+    toggleLanguage: "切换语言",
+
+    tools: "工具",
+    close: "关闭",
+    closeToolsSheet: "关闭工具面板",
+
+    toolsTitle: "工具",
+    toolsSubtitle: "快捷操作与工作区入口",
+
+    chooseWeek: "选择排班周",
+    chooseWeekDescription: "切换当前排班周与日期范围",
+
+    filters: "筛选条件",
+    filtersDescription: "查看员工、门店与排班筛选",
+
+    masterData: "主数据",
+    masterDataDescription: "进入主数据工作区",
+
+    insights: "排班洞察",
+    insightsDescription: "查看覆盖率、风险与建议",
+
+    scheduleConfig: "排班配置",
+    scheduleConfigDescription: "查看当前排班规则与配置",
+
+    refresh: "刷新",
+    refreshDescription: "重新加载当前工作区视图",
+  },
+  /* ===== MINI DETAIL (WECHAT / DOUBAO UI) ===== */
+  miniDetail: {
+    title: "班次详情",
+    subtitle: "查看推荐、置信度与后续操作",
+
+    close: "关闭",
+    closeSheet: "关闭详情面板",
+
+    emptyTitle: "未选择详情",
+    emptyDescription: "请选择班次或卡片以查看详情",
+
+    shiftDetail: "班次详情",
+    outlet: "门店",
+    recommendedWorker: "推荐员工",
+
+    aiRecommendation: "AI 推荐",
+    confidence: "置信度",
+    remarks: "备注",
+
+    keyInsights: "关键信息",
+    constraints: "约束条件",
+
+    assign: "分配",
+    swap: "调换",
+    override: "人工覆盖",
+
+    noRecommendation: "暂无推荐",
+    noRecommendationReason: "暂无推荐说明",
+    noInsights: "暂无洞察",
+    noConstraints: "未发现约束条件",
+    notAvailable: "暂无",
+  },
+  week: {
+    this: "本周",
+    next: "下周",
+    last: "上周",
+  },
+/* ===== DEMO ===== */
+    demo: {
+    /* ===== 默认（无故事） ===== */
+    default: {
+      badge: "演示",
+      title: "每周排班总览",
+      subtitle: "查看并管理每周人力分配，获得完整可视化。",
+
+      kpi: {
+        primary: {
+          label: "覆盖率",
+          value: "平衡",
+        },
+        secondary: {
+          label: "可视性",
+          value: "整周",
+        },
+        highlight: {
+          label: "重点",
+          value: "运营清晰度",
+        },
+      },
+
+      /* 🔥 新增：用于 workspace */
+      microcopy: "",
+      cards: {
+        coverage: {
+          label: "覆盖率",
+          hint: "已分配 vs 总班次",
+        },
+        openShift: {
+          label: "待填班次",
+          hint: "未分配数量",
+        },
+        attention: {
+          label: "需关注",
+          hint: "紧急或风险班次",
+        },
+        confidence: {
+          label: "置信度",
+          hint: "AI 估算",
+        },
+      },
+    },
+
+    /* ===== 覆盖率故事 ===== */
+    coverage: {
+      badge: "覆盖率场景",
+      title: "平衡的每周人力覆盖",
+      subtitle: "展示排班如何帮助管理者快速识别人力缺口与过载情况。",
+
+      kpi: {
+        primary: {
+          label: "覆盖健康度",
+          value: "平衡",
+        },
+        secondary: {
+          label: "排班可视性",
+          value: "整周",
+        },
+        highlight: {
+          label: "重点",
+          value: "每周分配清晰",
+        },
+      },
+
+      /* 🔥 新增 */
+      microcopy: "一目了然掌握整周覆盖情况",
+      cards: {
+        coverage: {
+          label: "覆盖健康度",
+          hint: "人力是否均衡",
+        },
+        openShift: {
+          label: "覆盖缺口",
+          hint: "未填补班次",
+        },
+        attention: {
+          label: "风险",
+          hint: "过载或不足",
+        },
+        confidence: {
+          label: "稳定性",
+          hint: "排班可靠度",
+        },
+      },
+    },
+
+    /* ===== 调度故事 ===== */
+    dispatch: {
+      badge: "调度场景",
+      title: "更快的当日班次响应",
+      subtitle: "通过开放班次与快速分配，提高运营响应效率。",
+
+      kpi: {
+        primary: {
+          label: "响应速度",
+          value: "< 10 分钟",
+        },
+        secondary: {
+          label: "开放班次可见性",
+          value: "实时",
+        },
+        highlight: {
+          label: "重点",
+          value: "快速调度",
+        },
+      },
+
+      /* 🔥 新增 */
+      microcopy: "专注实时调度与快速填补",
+      cards: {
+        coverage: {
+          label: "响应速度",
+          hint: "分配耗时",
+        },
+        openShift: {
+          label: "当前缺口",
+          hint: "即时未填班次",
+        },
+        attention: {
+          label: "紧急",
+          hint: "需要立即处理",
+        },
+        confidence: {
+          label: "调度信心",
+          hint: "实时准备度",
+        },
+      },
+    },
+
+    /* ===== 履约故事 ===== */
+    fulfillment: {
+      badge: "履约场景",
+      title: "更高的班次履约信心",
+      subtitle: "通过结构化覆盖与可视化，提高整体履约稳定性。",
+
+      kpi: {
+        primary: {
+          label: "履约信心",
+          value: "高",
+        },
+        secondary: {
+          label: "覆盖稳定性",
+          value: "稳定",
+        },
+        highlight: {
+          label: "重点",
+          value: "确保完成",
+        },
+      },
+
+      /* 🔥 新增 */
+      microcopy: "确保所有班次顺利完成",
+      cards: {
+        coverage: {
+          label: "完成率",
+          hint: "已完成比例",
+        },
+        openShift: {
+          label: "未完成",
+          hint: "剩余班次",
+        },
+        attention: {
+          label: "缺口",
+          hint: "需补位",
+        },
+        confidence: {
+          label: "履约信心",
+          hint: "完成概率",
+        },
       },
     },
   },

@@ -103,7 +103,11 @@ function safePrettyJson(v: unknown): string {
   return "";
 }
 
-export default function WorkspaceRoot() {
+export default function WorkspaceRoot({
+  isMiniMode = false,
+}: {
+  isMiniMode?: boolean;
+}) {
   const { t } = useI18n();
   const { selectedAppKey: rawSelectedAppKey, setSelectedAppKey } = usePortalSession();
 
@@ -310,7 +314,8 @@ export default function WorkspaceRoot() {
 
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex bg-[var(--ax-bg)] text-[color:var(--ax-text)]">
-      {/* DESKTOP SIDEBAR */}
+    {/* DESKTOP SIDEBAR */}
+    {!isMiniMode && (
       <div
         className={[
           "hidden md:flex h-full shrink-0 border-r relative",
@@ -346,7 +351,8 @@ export default function WorkspaceRoot() {
             <PanelLeftClose size={16} />
           )}
         </button>
-      </div>
+        </div>
+      )}
 
       {/* CENTER */}
       <div
@@ -359,9 +365,10 @@ export default function WorkspaceRoot() {
           anyDrawerOpen ? "pointer-events-none" : "pointer-events-auto",
           "overflow-hidden",
         ].join(" ")}
-        style={{ background: "var(--ax-panel)" }}
+        style={{ background: isMiniMode ? "white" : "var(--ax-panel)" }}
       >
-        {/* Desktop top bar */}
+      {/* Desktop top bar */}
+      {!isMiniMode && (
         <div
           className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
           style={{ borderColor: "var(--ax-border-active)" }}
@@ -378,9 +385,11 @@ export default function WorkspaceRoot() {
           <div className="text-xs opacity-70" title={statusLabel}>
             {statusLabel}
           </div>
-        </div>
+          </div>
+        )}
 
-        {/* Mobile top bar */}
+      {/* Mobile top bar */}
+      {!isMiniMode && (
         <div
           className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
           style={{ borderColor: "var(--ax-border-active)" }}
@@ -411,7 +420,8 @@ export default function WorkspaceRoot() {
           >
             <Settings2 size={18} />
           </button>
-        </div>
+          </div>
+        )}
 
         {/* Canvas */}
         <div className="flex-1 min-h-0 min-w-0 overflow-y-auto">
@@ -456,7 +466,8 @@ export default function WorkspaceRoot() {
         ) : null}
       </div>
 
-      {/* DESKTOP INSPECTOR */}
+    {/* DESKTOP INSPECTOR */}
+    {!isMiniMode && (
       <div
         className={[
           "hidden lg:flex h-full shrink-0 border-l relative",
@@ -514,10 +525,11 @@ export default function WorkspaceRoot() {
             />
           </div>
         )}
-      </div>
+        </div>
+      )}
 
       {/* MOBILE SIDEBAR DRAWER */}
-      {sidebarMounted && (
+      {!isMiniMode && sidebarMounted && (
         <div className="fixed inset-0 z-50 md:hidden pointer-events-auto">
           <button
             type="button"
@@ -577,7 +589,7 @@ export default function WorkspaceRoot() {
       )}
 
       {/* MOBILE INSPECTOR DRAWER */}
-      {inspectorMounted && (
+      {!isMiniMode && inspectorMounted && (
         <div className="fixed inset-0 z-50 lg:hidden pointer-events-auto">
           <button
             type="button"
