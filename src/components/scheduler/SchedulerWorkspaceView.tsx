@@ -8,7 +8,7 @@
    PURPOSE
    ----------------------------------------------------------------------
    Main workspace container for Scheduler.
-   Handles state orchestration, workflow actions, and layout composition.
+   Handles state orchestration, workflow wiring, and layout composition.
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -17,6 +17,12 @@
    - MOVE: helper functions → workspace/utils (formatters, selectors, builders, tones)
    - KEEP: no change to scheduler logic, workflow, API, or UI behavior
    - IMPROVE: smaller file, better maintainability, reduced merge conflicts
+
+   2026-03-30 — Phase 5 (Workspace Refactor: Workflow Extraction)
+   - MOVE: async workflow actions → workspace/hooks/useSchedulerWorkflow
+   - REMOVE: inline auto assign / publish / notify workflow functions from main file
+   - KEEP: no change to scheduler behavior, payloads, or UI flow
+   - IMPROVE: cleaner workspace container and lower merge conflict risk
 
    ====================================================================== */
 import { useSchedulerWorkflow } from "./workspace/hooks/useSchedulerWorkflow";
