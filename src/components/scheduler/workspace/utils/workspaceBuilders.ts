@@ -1,0 +1,224 @@
+/* ======================================================================
+   FILE
+   ----------------------------------------------------------------------
+   src/components/scheduler/workspace/utils/workspaceBuilders.ts
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Builder and state transformation helpers for Scheduler workspace.
+   Handles slot assignment updates, initial state construction, and workflow utilities.
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+
+   2026-03-30 — Phase 1 (Workspace Refactor: Utils Extraction)
+   - ADD: extracted builder and state transformation helpers from SchedulerWorkspaceView
+   - KEEP: logic unchanged (refactor only)
+   - IMPROVE: centralize state mutation logic for safer maintenance
+
+   ====================================================================== */
+import type {
+  JobSlot,
+  SchedulerPolicy,
+  SchedulerState,
+} from "@/components/scheduler/types";
+import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSchedulerDemo";
+import {
+  addDays,
+  fromIsoDate,
+  getString,
+  toIsoDate,
+} from "./workspaceFormatters";
+import {
+  compareOpenShiftSlotsForNavigation,
+  getOutletLabel,
+  isSlotUnassigned,
+} from "./workspaceSelectors";
+
+export function buildOrderedOpenSlots(slots: JobSlot[]): JobSlot[] {
+  return slots
+    .filter((slot) => isSlotUnassigned(slot))
+    .slice()
+    .sort(compareOpenShiftSlotsForNavigation);
+}
+
+export function buildOpenShiftAggregateKey(slot: JobSlot): string {
+  const record = slot as unknown as Record<string, unknown>;
+
+  return [
+    String(record["dow"] ?? slot.dow),
+    getOutletLabel(slot),
+    getString(record["start"]) ?? getString(record["start_time"]) ?? "",
+    getString(record["end"]) ?? getString(record["end_time"]) ?? "",
+    getString(record["shift"]) ?? "",
+  ].join("||");
+}
+
+export function firstUnassignedSlotId(state: SchedulerState): string | null {
+  const orderedOpenSlots = buildOrderedOpenSlots(state.slots);
+  return orderedOpenSlots[0]?.id ?? null;
+}
+
+export function nextUnassignedSlotId(
+  state: SchedulerState,
+  afterId: string
+): string | null {
+  const orderedOpenSlots = buildOrderedOpenSlots(state.slots);
+  const index = orderedOpenSlots.findIndex((slot) => slot.id === afterId);
+
+  if (index === -1) {
+    return orderedOpenSlots[0]?.id ?? null;
+  }
+
+  if (index + 1 < orderedOpenSlots.length) {
+    return orderedOpenSlots[index + 1].id;
+  }
+
+  return null;
+}
+
+export function nextUnassignedSlotIdFromSlots(
+  slots: JobSlot[],
+  afterId: string
+): string | null {
+  const orderedOpenSlots = buildOrderedOpenSlots(slots);
+  const index = orderedOpenSlots.findIndex((slot) => slot.id === afterId);
+
+  if (index === -1) {
+    return orderedOpenSlots[0]?.id ?? null;
+  }
+
+  if (index + 1 < orderedOpenSlots.length) {
+    return orderedOpenSlots[index + 1].id;
+  }
+
+  return null;
+}
+
+export function buildAssignedSlots(
+  prev: SchedulerState,
+  slotId: string,
+  workerId: string | null
+): JobSlot[] {
+  return prev.slots.map((slot) => {
+    if (slot.id !== slotId) return slot;
+
+    const assignedWorker =
+      workerId !== null
+        ? prev.workers.find((worker) => worker.id === workerId) ?? null
+        : null;
+
+    return {
+      ...slot,
+      status: workerId ? ("ASSIGNED" as const) : ("UNASSIGNED" as const),
+      assigned_worker_id: workerId ?? undefined,
+      assigned_worker_label: assignedWorker
+        ? `${assignedWorker.id} — ${assignedWorker.name}`
+        : undefined,
+    };
+  });
+}
+
+export function buildAutoAssignSummary(args: {
+  assignedBefore: number;
+  assignedAfter: number;
+  remainingUnassigned: number;
+}): string {
+  const { assignedBefore, assignedAfter, remainingUnassigned } = args;
+  const newlyAssigned = Math.max(0, assignedAfter - assignedBefore);
+
+  return [
+    "✅ **Auto Assign completed**",
+    `- Assigned: **${newlyAssigned}**`,
+    `- Remaining unassigned: **${remainingUnassigned}**`,
+  ].join("\n");
+}
+
+export function buildInitialWorkspaceState(
+  outputJson: SchedulerDemoOutputJson
+): SchedulerState {
+  const safeState = outputJson.state ?? ({} as SchedulerState);
+  const safeSlots = Array.isArray(safeState.slots) ? safeState.slots : [];
+
+  const normalizedSlots: JobSlot[] = safeSlots.map((slot) => ({
+    ...slot,
+    flags: Array.isArray(slot.flags) ? slot.flags : [],
+  }));
+
+  return {
+    ...safeState,
+    workers: Array.isArray(safeState.workers) ? safeState.workers : [],
+    outlets: Array.isArray(safeState.outlets) ? safeState.outlets : [],
+    assignedHoursByWorker: safeState.assignedHoursByWorker ?? {},
+    insights: safeState.insights ?? null,
+    week: safeState.week ?? {
+      label: outputJson.meta?.weekLabel ?? "Schedule Week",
+      week_start: "",
+    },
+    slots: normalizedSlots,
+  };
+}
+
+export function resolveTenantIdFromUrl(): string {
+  if (typeof window === "undefined") {
+    return "";
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  return (params.get("tenant") || "").trim().toLowerCase();
+}
+
+export function resolveInitialDateRange(args: {
+  outputJson: SchedulerDemoOutputJson;
+  startDate?: string;
+  endDate?: string;
+}): { start: string; end: string } {
+  const propStart = (args.startDate || "").trim();
+  const propEnd = (args.endDate || "").trim();
+
+  if (propStart && propEnd) {
+    return propStart <= propEnd
+      ? { start: propStart, end: propEnd }
+      : { start: propEnd, end: propStart };
+  }
+
+  const safeWeek = args.outputJson.state?.week;
+  const weekStart =
+    safeWeek?.week_start ||
+    (safeWeek as { start_date?: string } | undefined)?.start_date ||
+    "";
+  const startDate = fromIsoDate(weekStart);
+
+  if (startDate) {
+    return {
+      start: toIsoDate(startDate),
+      end: toIsoDate(addDays(startDate, 6)),
+    };
+  }
+
+  return {
+    start: propStart,
+    end: propEnd || propStart,
+  };
+}
+
+export function buildAuditId(prefix: string): string {
+  const randomPart = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${randomPart}`;
+}
+
+export function buildSafePolicy(
+  policy: Partial<SchedulerPolicy> | null | undefined
+): SchedulerPolicy {
+  return {
+    min_rest_hours_between_shifts: policy?.min_rest_hours_between_shifts ?? 10,
+    max_consecutive_days: policy?.max_consecutive_days ?? 6,
+    enforce_trained_outlet: policy?.enforce_trained_outlet ?? true,
+    enforce_banned_outlet: policy?.enforce_banned_outlet ?? true,
+    enforce_halal_rule: policy?.enforce_halal_rule ?? false,
+    enforce_student_cap: policy?.enforce_student_cap ?? true,
+    fairness_weight: policy?.fairness_weight ?? 0.5,
+    distance_weight: policy?.distance_weight ?? 0.3,
+    discipline_weight: policy?.discipline_weight ?? 0.2,
+  };
+}

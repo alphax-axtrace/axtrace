@@ -6,16 +6,21 @@ import {
   GetCommand,
   PutCommand,
   UpdateCommand,
+  GetCommandOutput,
 } from "@aws-sdk/lib-dynamodb";
 
 const ddb = DynamoDBDocumentClient.from(
   new DynamoDBClient({
-    region: process.env.AX_AWS_REGION  || "ap-southeast-1",
+    region: process.env.AX_AWS_REGION || "ap-southeast-1",
   })
 );
 
 const CASE_TABLE = process.env.AX_CLAIMS_CASES_TABLE || "CLAIMS_CASES";
 const AUDIT_TABLE = process.env.AX_CLAIMS_AUDIT_TABLE || "CLAIMS_AUDIT";
+
+/* =========================================================
+   TYPES
+========================================================= */
 
 type Input = {
   id: string;
@@ -31,6 +36,12 @@ type ApprovalState = {
   rejectedAtStage?: ApprovalStage | null;
 };
 
+type RawItem = Record<string, unknown>;
+
+/* =========================================================
+   NORMALIZERS
+========================================================= */
+
 function norm(v: unknown): string {
   if (v === null || v === undefined) return "";
   return String(v).trim();
@@ -40,8 +51,13 @@ function normStatus(v: unknown): string {
   return norm(v).toUpperCase();
 }
 
-function uniqueStages(arr: string[]): ApprovalStage[] {
+/* =========================================================
+   STAGE HELPERS
+========================================================= */
+
+function uniqueStages(arr: unknown[]): ApprovalStage[] {
   const out: ApprovalStage[] = [];
+
   for (const item of arr) {
     const s = normStatus(item);
     if (
@@ -51,17 +67,22 @@ function uniqueStages(arr: string[]): ApprovalStage[] {
       out.push(s as ApprovalStage);
     }
   }
+
   return out;
 }
 
-function getRequiredStages(item: any): ApprovalStage[] {
-  const raw = item?.approvalSnapshot?.requiredStages;
+function getRequiredStages(item: RawItem): ApprovalStage[] {
+  const snapshot = item["approvalSnapshot"] as Record<string, unknown> | undefined;
+  const raw = snapshot?.["requiredStages"];
+
   if (!Array.isArray(raw)) return [];
   return uniqueStages(raw);
 }
 
-function getCompletedStages(item: any): ApprovalStage[] {
-  const raw = item?.approvalState?.completedStages;
+function getCompletedStages(item: RawItem): ApprovalStage[] {
+  const state = item["approvalState"] as Record<string, unknown> | undefined;
+  const raw = state?.["completedStages"];
+
   if (!Array.isArray(raw)) return [];
   return uniqueStages(raw);
 }
@@ -70,16 +91,24 @@ function hasStage(stages: ApprovalStage[], stage: ApprovalStage): boolean {
   return stages.includes(stage);
 }
 
-function addStage(stages: ApprovalStage[], stage: ApprovalStage): ApprovalStage[] {
+function addStage(
+  stages: ApprovalStage[],
+  stage: ApprovalStage
+): ApprovalStage[] {
   return stages.includes(stage) ? stages : [...stages, stage];
 }
+
+/* =========================================================
+   STAGE INFERENCE
+========================================================= */
 
 function inferCurrentStageFromStatus(
   status: string,
   requiredStages: ApprovalStage[],
-  storedStage?: string | null
+  storedStage?: unknown
 ): ApprovalStage | null {
   const s = normStatus(storedStage);
+
   if (s === "HOD" || s === "CEO" || s === "FINANCE") {
     return s as ApprovalStage;
   }
@@ -94,6 +123,10 @@ function inferCurrentStageFromStatus(
 
   return null;
 }
+
+/* =========================================================
+   AUDIT
+========================================================= */
 
 async function putAudit(params: {
   id: string;
@@ -120,12 +153,15 @@ async function putAudit(params: {
   );
 }
 
-function buildApproveTransition(item: any) {
-  const currentStatus = normStatus(item?.status);
+/* =========================================================
+   TRANSITIONS
+========================================================= */
+
+function buildApproveTransition(item: RawItem) {
+  const currentStatus = normStatus(item["status"]);
   const requiredStages = getRequiredStages(item);
   const completedStages = getCompletedStages(item);
 
-  // 兼容旧单：没有审批配置时，APPROVE 直接 APPROVED
   if (requiredStages.length === 0) {
     return {
       nextStatus: "APPROVED",
@@ -139,7 +175,6 @@ function buildApproveTransition(item: any) {
     };
   }
 
-  // SUBMITTED 兼容：视为等待 HOD 第一关
   if (currentStatus === "SUBMITTED" || currentStatus === "PENDING_HOD") {
     const afterHod = addStage(completedStages, "HOD");
 
@@ -196,19 +231,23 @@ function buildApproveTransition(item: any) {
     };
   }
 
-  throw new Error(`Cannot approve claim from status: ${currentStatus || "UNKNOWN"}`);
+  throw new Error(
+    `Cannot approve claim from status: ${currentStatus || "UNKNOWN"}`
+  );
 }
 
-function buildRejectTransition(item: any, reason?: string | null) {
-  const currentStatus = normStatus(item?.status);
+function buildRejectTransition(item: RawItem, reason?: string | null) {
+  const currentStatus = normStatus(item["status"]);
   const requiredStages = getRequiredStages(item);
   const completedStages = getCompletedStages(item);
+
+  const state = item["approvalState"] as Record<string, unknown> | undefined;
 
   const currentStage =
     inferCurrentStageFromStatus(
       currentStatus,
       requiredStages,
-      item?.approvalState?.currentStage
+      state?.["currentStage"]
     ) ?? null;
 
   return {
@@ -229,8 +268,8 @@ function buildRejectTransition(item: any, reason?: string | null) {
   };
 }
 
-function buildPaidTransition(item: any) {
-  const currentStatus = normStatus(item?.status);
+function buildPaidTransition(item: RawItem) {
+  const currentStatus = normStatus(item["status"]);
   const completedStages = getCompletedStages(item);
 
   if (currentStatus !== "APPROVED") {
@@ -249,51 +288,40 @@ function buildPaidTransition(item: any) {
   };
 }
 
+/* =========================================================
+   MAIN
+========================================================= */
+
 export async function updateClaimStatus(input: Input) {
   const id = norm(input.id);
   const action = input.action;
   const reason = norm(input.reason);
 
   if (!id) {
-    return {
-      ok: false,
-      id: "",
-      reason: "Missing claim id",
-    };
+    return { ok: false, id: "", reason: "Missing claim id" };
   }
 
   if (action !== "APPROVE" && action !== "REJECT" && action !== "PAID") {
-    return {
-      ok: false,
-      id,
-      reason: "Invalid action",
-    };
+    return { ok: false, id, reason: "Invalid action" };
   }
 
-  const existingResp = await ddb.send(
+  const existingResp: GetCommandOutput = await ddb.send(
     new GetCommand({
       TableName: CASE_TABLE,
       Key: { id },
     })
   );
 
-  const existing = existingResp.Item ?? null;
+  const existing = (existingResp.Item as RawItem | undefined) ?? null;
+
   if (!existing) {
-    return {
-      ok: false,
-      id,
-      reason: "Claim not found",
-    };
+    return { ok: false, id, reason: "Claim not found" };
   }
 
-  const currentStatus = normStatus(existing.status);
+  const currentStatus = normStatus(existing["status"]);
 
   if (currentStatus === "PAID") {
-    return {
-      ok: false,
-      id,
-      reason: "Claim is already PAID",
-    };
+    return { ok: false, id, reason: "Claim is already PAID" };
   }
 
   if (currentStatus === "REJECTED" && action !== "REJECT") {
@@ -320,6 +348,7 @@ export async function updateClaimStatus(input: Input) {
     auditAction = out.auditAction;
     approvalState = out.approvalState;
     message = out.message;
+
     auditData = {
       ...auditData,
       to_status: nextStatus,
@@ -339,6 +368,7 @@ export async function updateClaimStatus(input: Input) {
     auditAction = out.auditAction;
     approvalState = out.approvalState;
     message = out.message;
+
     auditData = {
       ...auditData,
       to_status: nextStatus,

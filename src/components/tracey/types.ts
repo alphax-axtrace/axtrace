@@ -151,12 +151,3 @@ export type AssetAgentReport = {
   // Always allow extra keys without breaking
   [k: string]: unknown;
 };
-
-type InventoryItem = {
-  sku: string;
-  country: string;
-  stock_qty: number;
-  aging_days: number;
-  unit_cost: number;
-  part_no?: string; // optional
-};
