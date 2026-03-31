@@ -43,13 +43,6 @@ type CacheGetApiResponse = {
   error?: unknown;
 };
 
-type CachePutApiResponse = {
-  ok?: boolean;
-  stored?: boolean;
-  ttl?: unknown;
-  error?: unknown;
-};
-
 /* =========================================================
    Constants
    ========================================================= */

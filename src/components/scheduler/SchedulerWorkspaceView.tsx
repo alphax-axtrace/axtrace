@@ -109,7 +109,6 @@ import {
   getToneProgressFillClass,
   getToneSoftPanelClass,
   getWorkflowStepMeta,
-  riskCardClass,
   riskValueClass,
 } from "./workspace/utils/workspaceTones";
 

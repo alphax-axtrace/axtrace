@@ -30,6 +30,14 @@
    - UPDATE: replace direct en / zh-CN imports with centralized DICTIONARIES registry
    - UPDATE: use shared Dictionary / DictionaryValue types from dictionaries registry
    - NOTE: first render uses server-passed language only to avoid hydration mismatch
+
+   2026-03-31
+   - KEEP: full backward compatibility for existing callers
+   - ADD: optional tenantId and translationOverrides support
+   - ADD: override-aware translation resolution
+   - ADD: languages list in context for future language switcher usage
+   - KEEP: existing lang / setLang / dict / t / get contract unchanged
+   - KEEP: strict typing only (no any)
    ====================================================================== */
 
 import React, {
@@ -54,6 +62,23 @@ import {
   normalizeLanguage,
 } from "./config";
 
+import {
+  LANGUAGE_CONFIGS,
+  getEnabledLanguages,
+  type LanguageConfig,
+} from "./languages";
+
+import {
+  buildTranslationOverrideMap,
+  type TranslationOverride,
+  type TranslationOverrideMap,
+} from "./overrides";
+
+import {
+  resolveTranslationString,
+  resolveTranslationValue,
+} from "./resolveTranslation";
+
 /* ================= TYPES ================= */
 
 type I18nContextValue = {
@@ -62,6 +87,15 @@ type I18nContextValue = {
   dict: Dictionary;
   t: (key: string) => string;
   get: <T = DictionaryValue>(key: string) => T | undefined;
+
+  /**
+   * ADDITIVE ONLY:
+   * Existing consumers do not need these fields,
+   * but future translation-admin / language-switcher flows can use them.
+   */
+  tenantId: string | null;
+  overrides: TranslationOverrideMap;
+  languages: LanguageConfig[];
 };
 
 /* ================= DATA ================= */
@@ -69,24 +103,6 @@ type I18nContextValue = {
 const I18nContext = createContext<I18nContextValue | null>(null);
 
 /* ================= HELPERS ================= */
-
-function getValueByPath(
-  obj: Dictionary,
-  path: string
-): DictionaryValue | undefined {
-  return path.split(".").reduce<DictionaryValue | undefined>((acc, part) => {
-    if (
-      acc &&
-      typeof acc === "object" &&
-      !Array.isArray(acc) &&
-      part in acc
-    ) {
-      return (acc as Record<string, DictionaryValue>)[part];
-    }
-
-    return undefined;
-  }, obj);
-}
 
 function persistLanguage(lang: AppLanguage): void {
   if (typeof window === "undefined") return;
@@ -103,9 +119,13 @@ function persistLanguage(lang: AppLanguage): void {
 export function LanguageProvider({
   children,
   initialLanguage,
+  tenantId = null,
+  translationOverrides = [],
 }: {
   children: React.ReactNode;
   initialLanguage?: AppLanguage;
+  tenantId?: string | null;
+  translationOverrides?: readonly TranslationOverride[];
 }) {
   /**
    * CRITICAL:
@@ -133,6 +153,16 @@ export function LanguageProvider({
   const setLang = useCallback((next: AppLanguage) => {
     const normalized = normalizeLanguage(next);
 
+    /**
+     * Backward compatible:
+     * if language exists in config and is disabled, ignore.
+     * existing en / zh-CN remain enabled by default.
+     */
+    const config = LANGUAGE_CONFIGS[normalized];
+    if (config && !config.enabled) {
+      return;
+    }
+
     setLangState((prev) => {
       if (prev === normalized) return prev;
       return normalized;
@@ -145,26 +175,48 @@ export function LanguageProvider({
   const dict = DICTIONARIES[lang] ?? DICTIONARIES[DEFAULT_LANGUAGE];
 
   /**
+   * Published runtime overrides for active tenant + language
+   */
+  const overrides = useMemo<TranslationOverrideMap>(() => {
+    return buildTranslationOverrideMap(translationOverrides, tenantId, lang);
+  }, [translationOverrides, tenantId, lang]);
+
+  /**
    * Generic getter for strings, arrays, nested objects, etc.
+   * Now override-aware, but still returns same shape as before.
    */
   const get = useCallback(
     <T = DictionaryValue,>(key: string): T | undefined => {
-      return getValueByPath(dict, key) as T | undefined;
+      return resolveTranslationValue({
+        key,
+        lang,
+        overrides,
+      }) as T | undefined;
     },
-    [dict]
+    [lang, overrides]
   );
 
   /**
    * String translator
-   * Falls back to the raw key if the value is not a string
+   * Falls back to the raw key if the resolved value is not a string
    */
   const t = useCallback(
     (key: string): string => {
-      const value = getValueByPath(dict, key);
-      return typeof value === "string" ? value : key;
+      return resolveTranslationString({
+        key,
+        lang,
+        overrides,
+      });
     },
-    [dict]
+    [lang, overrides]
   );
+
+  /**
+   * Enabled languages for future switcher usage
+   */
+  const languages = useMemo<LanguageConfig[]>(() => {
+    return getEnabledLanguages();
+  }, []);
 
   /**
    * Memoized context value
@@ -176,8 +228,11 @@ export function LanguageProvider({
       dict,
       t,
       get,
+      tenantId,
+      overrides,
+      languages,
     }),
-    [lang, setLang, dict, t, get]
+    [lang, setLang, dict, t, get, tenantId, overrides, languages]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
