@@ -75,3 +75,34 @@ export function getEndTimeOptionsAfter(startTime: string): string[] {
     return endMinutes !== null && endMinutes > startMinutes;
   });
 }
+
+export function addHoursToTimeOption(
+  startTime: string,
+  durationHours: number
+): string | null {
+  const startMinutes = toMinutes(startTime);
+
+  if (startMinutes === null) {
+    return null;
+  }
+
+  const targetMinutes = startMinutes + Math.round(durationHours * 60);
+
+  let bestMatch: string | null = null;
+  let bestDelta = Number.POSITIVE_INFINITY;
+
+  for (const option of QUICK_ADD_TIME_OPTIONS) {
+    const optionMinutes = toMinutes(option);
+    if (optionMinutes === null) continue;
+    if (optionMinutes <= startMinutes) continue;
+
+    const delta = Math.abs(optionMinutes - targetMinutes);
+
+    if (delta < bestDelta) {
+      bestDelta = delta;
+      bestMatch = option;
+    }
+  }
+
+  return bestMatch;
+}

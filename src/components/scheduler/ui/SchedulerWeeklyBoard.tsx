@@ -210,6 +210,7 @@ import { useI18n } from "@/i18n/LanguageProvider";
 import { quickAddSchedulerApi } from "../workspace/api/schedulerWorkspaceApi";
 import {
   QUICK_ADD_TIME_OPTIONS,
+  addHoursToTimeOption,
   formatTimeOptionLabel,
   getEndTimeOptionsAfter,
 } from "../workspace/utils/quickAddTime";
@@ -2427,7 +2428,27 @@ const [quickCreateDraft, setQuickCreateDraft] = useState({
 
     return `${y}-${m}-${d}`;
   }
+  function applyQuickAddDuration(durationHours: number) {
+    if (!quickCreateDraft.startTime) {
+      alert("Select a start time first.");
+      return;
+    }
 
+    const suggestedEndTime = addHoursToTimeOption(
+      quickCreateDraft.startTime,
+      durationHours
+    );
+
+    if (!suggestedEndTime) {
+      alert("No valid end time found for this duration.");
+      return;
+    }
+
+    setQuickCreateDraft((current) => ({
+      ...current,
+      endTime: suggestedEndTime,
+    }));
+  }
   const quickCreateDateIso = quickCreateTarget
     ? getBoardDateIso(weekStartIso, quickCreateTarget.dateKey)
     : "";
@@ -3162,6 +3183,22 @@ const [quickCreateDraft, setQuickCreateDraft] = useState({
                   </option>
                 ))}
               </select>
+<div className="mt-2 flex flex-wrap gap-2">
+  {[
+    { label: "+7.5h", hours: 7.5 },
+    { label: "+9h", hours: 9 },
+    { label: "+12h", hours: 12 },
+  ].map((preset) => (
+    <button
+      key={preset.label}
+      type="button"
+      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+      onClick={() => applyQuickAddDuration(preset.hours)}
+    >
+      {preset.label}
+    </button>
+  ))}
+</div>
             </div>
 
             <div>
