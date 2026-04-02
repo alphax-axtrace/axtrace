@@ -1,51 +1,28 @@
-import { NextRequest, NextResponse } from "next/server";
+/* ======================================================================
+   src/app/api/scheduler/recommendations/route.ts
+   ====================================================================== */
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
-  process.env.AXTRACE_API_BASE ||
-  "";
+export const runtime = "nodejs";
 
-export async function GET(request: NextRequest) {
+import { NextResponse } from "next/server";
+import { getSchedulerRecommendations } from "@/lib/scheduler/getSchedulerRecommendations";
+
+export async function GET(req: Request) {
   try {
-    if (!API_BASE) {
-      return NextResponse.json(
-        {
-          ok: false,
-          items: [],
-          reason: "Missing scheduler API base configuration",
-        },
-        { status: 500 }
-      );
-    }
+    const result = await getSchedulerRecommendations(req);
 
-    const { searchParams } = new URL(request.url);
-    const tenantId = searchParams.get("tenant_id") ?? "";
-    const workerId = searchParams.get("worker_id") ?? "";
-
-    const upstreamUrl = new URL(`${API_BASE}/scheduler/recommendations`);
-    upstreamUrl.searchParams.set("tenant_id", tenantId);
-    upstreamUrl.searchParams.set("worker_id", workerId);
-
-    const response = await fetch(upstreamUrl.toString(), {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
+    return NextResponse.json(result.body, {
+      status: result.status,
     });
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : "Scheduler recommendations failed";
 
-    const data = (await response.json()) as unknown;
-
-    return NextResponse.json(data, {
-      status: response.status,
-    });
-  } catch (error) {
     return NextResponse.json(
       {
         ok: false,
         items: [],
-        reason:
-          error instanceof Error ? error.message : "Recommendations failed",
+        reason: message,
       },
       { status: 500 }
     );

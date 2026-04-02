@@ -1,43 +1,46 @@
-import { NextRequest, NextResponse } from "next/server";
+/* ======================================================================
+   src/app/api/scheduler/quick-add/route.ts
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
-  process.env.AXTRACE_API_BASE ||
-  "";
+   PURPOSE
+   ----------------------------------------------------------------------
+   Thin Next.js route for Scheduler quick add.
 
-export async function POST(request: NextRequest) {
+   DESIGN
+   ----------------------------------------------------------------------
+   Gateway-first:
+   - route stays thin
+   - no direct DynamoDB access
+   - no AWS SDK usage
+   - all quick add proxy logic lives in lib
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-04-02
+   - ADD: thin quick add scheduler route
+   - KEEP: gateway-first design
+   - KEEP: no direct DynamoDB reads in Next.js route
+   ====================================================================== */
+
+export const runtime = "nodejs";
+
+import { NextResponse } from "next/server";
+import { quickAddScheduler } from "@/lib/scheduler/quickAddScheduler";
+
+export async function POST(req: Request) {
   try {
-    if (!API_BASE) {
-      return NextResponse.json(
-        {
-          ok: false,
-          reason: "Missing scheduler API base configuration",
-        },
-        { status: 500 }
-      );
-    }
+    const result = await quickAddScheduler(req);
 
-    const body = (await request.json()) as unknown;
-
-    const response = await fetch(`${API_BASE}/scheduler/quick-add`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      cache: "no-store",
+    return NextResponse.json(result.body, {
+      status: result.status,
     });
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : "Scheduler quick add failed";
 
-    const data = (await response.json()) as unknown;
-
-    return NextResponse.json(data, {
-      status: response.status,
-    });
-  } catch (error) {
     return NextResponse.json(
       {
         ok: false,
-        reason: error instanceof Error ? error.message : "Quick add failed",
+        reason: message,
       },
       { status: 500 }
     );

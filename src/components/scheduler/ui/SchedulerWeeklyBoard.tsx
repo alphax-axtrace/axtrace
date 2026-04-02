@@ -153,6 +153,11 @@
    - ✅ ADD: useI18n wiring across SchedulerWeeklyBoard and board subcomponents
    - ✅ REPLACE: visible hardcoded scheduler UI strings with scheduler/common dictionary lookups
    - ✅ KEEP: all scheduling, drag/drop, governance, pagination, and assignment logic unchanged
+
+   2026-04-02
+   - ✅ FIX: dedupe merged quick-add slots by slot id to avoid duplicate React keys
+   - ✅ IMPROVE: compact quick add modal with mode, outlet select, time select and clearer validation
+   - ✅ KEEP: quick add save stays API-first via scheduler workspace api helper
    ====================================================================== */
 
 import React, {
@@ -202,7 +207,11 @@ import {
   type SchedulerGovernanceEvent,
 } from "../application/logSchedulerGovernanceEvent";
 import { useI18n } from "@/i18n/LanguageProvider";
-
+import { quickAddSchedulerApi } from "../workspace/api/schedulerWorkspaceApi";
+import {
+  QUICK_ADD_TIME_OPTIONS,
+  formatTimeOptionLabel,
+} from "../workspace/utils/quickAddTime";
 type FilterStatus = "all" | "assigned" | "open";
 
 type DragUnassignedCardData = {
@@ -240,6 +249,16 @@ type BoardDay = {
 };
 
 const MAX_HOURS_PER_DAY = 12;
+
+function createEmptyQuickCreateDraft() {
+  return {
+    mode: "shift" as "shift" | "off" | "discipline_issue",
+    locationId: "",
+    startTime: "",
+    endTime: "",
+    remarks: "",
+  };
+}
 
 function isPastSchedulerDay(dayKey: string, weekStartIso: string): boolean {
   const base = parseIsoDateAsUtc(weekStartIso);
@@ -1497,12 +1516,7 @@ export default function SchedulerWeeklyBoard(props: {
     dateKey: string;
   } | null>(null);
 
-  const [quickCreateDraft, setQuickCreateDraft] = useState({
-    locationId: "",
-    startTime: "",
-    endTime: "",
-    remarks: "",
-  });
+  const [quickCreateDraft, setQuickCreateDraft] = useState(createEmptyQuickCreateDraft());
   const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -1612,7 +1626,17 @@ export default function SchedulerWeeklyBoard(props: {
   }, [quickCreatedSlots, weekStartIso]);
 
   const mergedSlots = useMemo(() => {
-    return [...state.slots, ...visibleQuickCreatedSlots];
+    const map = new Map<string, JobSlot>();
+
+    for (const slot of state.slots) {
+      map.set(slot.id, slot);
+    }
+
+    for (const slot of visibleQuickCreatedSlots) {
+      map.set(slot.id, slot);
+    }
+
+    return Array.from(map.values());
   }, [state.slots, visibleQuickCreatedSlots]);
 
   const baseAssignedSlots = useMemo(
@@ -2150,17 +2174,11 @@ export default function SchedulerWeeklyBoard(props: {
   ) {
     setQuickCreateTarget({
       workerId: worker.id,
-      workerName: getWorkerDisplayLabel(worker),
+      workerName: `${getWorkerDisplayLabel(worker)} — ${getWorkerPersonName(worker)}`,
       dateKey: dayKey,
     });
 
-    setQuickCreateDraft({
-      locationId: "",
-      startTime: "",
-      endTime: "",
-      remarks: "",
-    });
-
+    setQuickCreateDraft(createEmptyQuickCreateDraft());
     setQuickCreateOpen(true);
   }
   function handleDragStart(event: DragStartEvent) {
@@ -2177,16 +2195,44 @@ export default function SchedulerWeeklyBoard(props: {
     setActiveDragSlotId(null);
   }
   // 🔥 QUICK CREATE SAVE HANDLER (ADD HERE)
-  function handleQuickCreateSave() {
+  async function handleQuickCreateSave() {
     if (!quickCreateTarget) return;
 
+    const mode = quickCreateDraft.mode;
     const locationId = quickCreateDraft.locationId.trim();
     const startTime = quickCreateDraft.startTime.trim();
     const endTime = quickCreateDraft.endTime.trim();
     const remarks = quickCreateDraft.remarks.trim();
 
-    if (!locationId || !startTime || !endTime) {
-      return;
+    if (mode === "shift") {
+      if (!locationId) {
+        alert("Outlet is required.");
+        return;
+      }
+
+      if (!startTime || !endTime) {
+        alert("Start time and end time are required.");
+        return;
+      }
+    }
+
+    if (mode === "off") {
+      if (!startTime || !endTime) {
+        alert("Start time and end time are required.");
+        return;
+      }
+    }
+
+    if (mode === "discipline_issue") {
+      if (!startTime || !endTime) {
+        alert("Start time and end time are required.");
+        return;
+      }
+
+      if (!remarks) {
+        alert("Remarks are required for Discipline Issue.");
+        return;
+      }
     }
 
     const worker = state.workers.find(
@@ -2194,53 +2240,102 @@ export default function SchedulerWeeklyBoard(props: {
     );
     if (!worker) return;
 
+    const slotDate = getBoardDateIso(weekStartIso, quickCreateTarget.dateKey);
+    const isOffMode = mode === "off";
+    const isDisciplineIssue = mode === "discipline_issue";
+
+    const effectiveLocationId = isOffMode
+      ? "OFF"
+      : isDisciplineIssue
+        ? "DISCIPLINE_ISSUE"
+        : locationId;
+
     const outlet =
       state.outlets.find((item) => {
         const record = item as unknown as Record<string, unknown>;
         const id = getString(record["id"]).trim();
         const name = getString(record["name"]).trim();
 
-        return id === locationId || name === locationId;
+        return id === effectiveLocationId || name === effectiveLocationId;
       }) ?? null;
 
     const outletRecord = outlet as unknown as Record<string, unknown> | null;
 
-    const slotDate = getBoardDateIso(weekStartIso, quickCreateTarget.dateKey);
+    try {
+      const result = await quickAddSchedulerApi({
+        tenant_id:
+          getString((state as unknown as Record<string, unknown>)["tenant_id"]) ||
+          "infinix",
+        date: slotDate,
+        worker_id: quickCreateTarget.workerId,
+        worker_name: getWorkerPersonName(worker),
+        worker_label: `${getWorkerDisplayLabel(worker)} — ${getWorkerPersonName(worker)}`,
+        worker_phone: "",
+        mode: isOffMode ? "off" : "shift",
+        outlet_id: isOffMode
+          ? undefined
+          : isDisciplineIssue
+            ? "DISCIPLINE_ISSUE"
+            : outletRecord
+              ? getString(outletRecord["id"])
+              : effectiveLocationId,
+        outlet_name: isOffMode
+          ? undefined
+          : isDisciplineIssue
+            ? "DISCIPLINE ISSUE"
+            : outletRecord
+              ? getString(outletRecord["name"])
+              : effectiveLocationId,
+        start: startTime,
+        end: endTime,
+        remarks,
+      });
 
-const quickSlotId = [
-  "quick",
-  quickCreateTarget.workerId,
-  slotDate,
-  startTime.replace(":", ""),
-  endTime.replace(":", ""),
-  (outletRecord ? getString(outletRecord["id"]) : locationId).replace(/\s+/g, "_"),
-].join("_");
+      if (!result.ok || !result.item) {
+        console.error("[scheduler][quick-add] failed", result);
+        alert(
+          typeof result.reason === "string" && result.reason.trim()
+            ? result.reason
+            : "Quick add failed. Check browser network and API response."
+        );
+        return;
+      }
 
-const newSlot = {
-  id: quickSlotId,
-  date: slotDate,
-  dow: Number(quickCreateTarget.dateKey) as DayOfWeek,
-  start: startTime,
-  end: endTime,
-  shift: `${startTime}-${endTime}`,
-  status: "ASSIGNED",
-  assigned_worker_id: quickCreateTarget.workerId,
-  assigned_worker_name: getWorkerPersonName(worker),
-  outlet_id: outletRecord ? getString(outletRecord["id"]) : locationId,
-  outlet_name: outletRecord ? getString(outletRecord["name"]) : locationId,
-  remarks,
-} as unknown as JobSlot;
+      const newSlot = {
+        id: result.item.id,
+        slot_id: result.item.slot_id,
+        date: result.item.date,
+        dow: result.item.dow as DayOfWeek,
+        start: result.item.start,
+        end: result.item.end,
+        shift: result.item.shift,
+        status: result.item.status.toUpperCase(),
+        assigned_worker_id: result.item.worker_id,
+        assigned_worker_name: result.item.worker_name,
+        assigned_worker_label: result.item.worker_label,
+        outlet_id: result.item.outlet_id,
+        outlet_name: result.item.outlet_name,
+        remarks: result.item.remarks ?? "",
+        source: result.item.source ?? "QUICK_ADD",
+      } as unknown as JobSlot;
 
-    setQuickCreatedSlots((current) => [...current, newSlot]);
+      setQuickCreatedSlots((current) => {
+        const withoutSameId = current.filter((slot) => slot.id !== newSlot.id);
+        return [...withoutSameId, newSlot];
+      });
 
-    setQuickCreateOpen(false);
-    setQuickCreateTarget(null);
-    setQuickCreateDraft({
-      locationId: "",
-      startTime: "",
-      endTime: "",
-      remarks: "",
-    });
+      setQuickCreateOpen(false);
+      setQuickCreateTarget(null);
+      setQuickCreateDraft({
+        mode: "shift",
+        locationId: "",
+        startTime: "",
+        endTime: "",
+        remarks: "",
+      });
+    } catch (error) {
+      console.error("[scheduler][quick-add] request error", error);
+    }
   }
   function handleDragEnd(event: DragEndEvent) {
     const activeData = event.active.data.current as BoardDragData | undefined;
@@ -2324,6 +2419,32 @@ const newSlot = {
 
     return `${y}-${m}-${d}`;
   }
+
+  const quickCreateDateIso = quickCreateTarget
+    ? getBoardDateIso(weekStartIso, quickCreateTarget.dateKey)
+    : "";
+
+  const quickCreateOutletOptions = useMemo(() => {
+    const specialOptions = [
+      { id: "OFF", name: "OFF" },
+      { id: "DISCIPLINE_ISSUE", name: "DISCIPLINE ISSUE" },
+    ];
+
+    const outletOptions = state.outlets.map((item) => {
+      const record = item as unknown as Record<string, unknown>;
+      return {
+        id: getString(record["id"]).trim(),
+        name: getString(record["name"]).trim(),
+      };
+    });
+
+    return [...specialOptions, ...outletOptions].filter(
+      (item, index, array) =>
+        !!item.id &&
+        array.findIndex((candidate) => candidate.id === item.id) === index
+    );
+  }, [state.outlets]);
+
   return (
     <>
     <DndContext
@@ -2879,97 +3000,215 @@ const newSlot = {
 {quickCreateOpen && quickCreateTarget
   ? createPortal(
       <div
-        className="fixed inset-0 z-50 flex items-end bg-black/40"
+        className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-3 sm:items-center"
         onClick={() => {
           setQuickCreateOpen(false);
           setQuickCreateTarget(null);
-          setQuickCreateDraft({
-            locationId: "",
-            startTime: "",
-            endTime: "",
-            remarks: "",
-          });
+          setQuickCreateDraft(createEmptyQuickCreateDraft());
         }}
       >
         <div
-          className="w-full rounded-t-2xl bg-white p-4 dark:bg-slate-900"
+          className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-800 dark:bg-slate-950"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="mb-3 text-sm font-semibold">
-            Quick Add Shift
-          </div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                Quick Add Shift
+              </div>
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {quickCreateTarget.workerName}
+              </div>
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {quickCreateDateIso || quickCreateTarget.dateKey}
+              </div>
+            </div>
 
-          <div className="mb-2 text-xs text-slate-500">
-            {quickCreateTarget.workerName} · {quickCreateTarget.dateKey}
-          </div>
-
-          <input
-            placeholder="Outlet"
-            className="mb-2 w-full rounded border p-2 text-sm"
-            value={quickCreateDraft.locationId}
-            onChange={(e) =>
-              setQuickCreateDraft((d) => ({
-                ...d,
-                locationId: e.target.value,
-              }))
-            }
-          />
-
-          <div className="flex gap-2">
-            <input
-              placeholder="Start (10:30)"
-              className="w-1/2 rounded border p-2 text-sm"
-              value={quickCreateDraft.startTime}
-              onChange={(e) =>
-                setQuickCreateDraft((d) => ({
-                  ...d,
-                  startTime: e.target.value,
-                }))
-              }
-            />
-
-            <input
-              placeholder="End (22:30)"
-              className="w-1/2 rounded border p-2 text-sm"
-              value={quickCreateDraft.endTime}
-              onChange={(e) =>
-                setQuickCreateDraft((d) => ({
-                  ...d,
-                  endTime: e.target.value,
-                }))
-              }
-            />
-          </div>
-          <input
-            placeholder="Remarks (optional)"
-            className="mt-2 w-full rounded border p-2 text-sm"
-            value={quickCreateDraft.remarks}
-            onChange={(e) =>
-              setQuickCreateDraft((d) => ({
-                ...d,
-                remarks: e.target.value,
-              }))
-            }
-          />
-          <div className="mt-4 flex justify-end gap-2">
             <button
-              className="rounded border px-3 py-1 text-sm"
+              type="button"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-900"
               onClick={() => {
                 setQuickCreateOpen(false);
                 setQuickCreateTarget(null);
-                setQuickCreateDraft({
-                  locationId: "",
-                  startTime: "",
-                  endTime: "",
-                  remarks: "",
-                });
+                setQuickCreateDraft(createEmptyQuickCreateDraft());
+              }}
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="mt-4">
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Type *
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { key: "shift", label: "Shift" },
+                { key: "off", label: "OFF" },
+                { key: "discipline_issue", label: "Discipline Issue" },
+              ].map((item) => {
+                const active = quickCreateDraft.mode === item.key;
+
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={[
+                      "rounded-2xl border px-3 py-2 text-sm font-semibold transition-colors",
+                      active
+                        ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-900",
+                    ].join(" ")}
+                    onClick={() =>
+                      setQuickCreateDraft((current) => ({
+                        ...current,
+                        mode: item.key as "shift" | "off" | "discipline_issue",
+                        locationId:
+                          item.key === "off"
+                            ? "OFF"
+                            : item.key === "discipline_issue"
+                              ? "DISCIPLINE_ISSUE"
+                              : current.locationId === "OFF" ||
+                                  current.locationId === "DISCIPLINE_ISSUE"
+                                ? ""
+                                : current.locationId,
+                      }))
+                    }
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {quickCreateDraft.mode !== "off" ? (
+            <div className="mt-4">
+              <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Outlet {quickCreateDraft.mode === "shift" ? "*" : ""}
+              </label>
+              <select
+                className="h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                value={quickCreateDraft.locationId}
+                onChange={(e) =>
+                  setQuickCreateDraft((current) => ({
+                    ...current,
+                    locationId: e.target.value,
+                  }))
+                }
+              >
+                <option value="">
+                  {quickCreateDraft.mode === "discipline_issue"
+                    ? "Select issue type"
+                    : "Select outlet"}
+                </option>
+                {quickCreateOutletOptions
+                  .filter((item) =>
+                    quickCreateDraft.mode === "discipline_issue"
+                      ? item.id === "DISCIPLINE_ISSUE"
+                      : item.id !== "DISCIPLINE_ISSUE"
+                  )
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name || item.id}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          ) : null}
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Start time *
+              </label>
+              <select
+                className="h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                value={quickCreateDraft.startTime}
+                onChange={(e) =>
+                  setQuickCreateDraft((current) => ({
+                    ...current,
+                    startTime: e.target.value,
+                  }))
+                }
+              >
+                <option value="">Select start time</option>
+                {QUICK_ADD_TIME_OPTIONS.map((time) => (
+                  <option key={time} value={time}>
+                    {formatTimeOptionLabel(time)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                End time *
+              </label>
+              <select
+                className="h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                value={quickCreateDraft.endTime}
+                onChange={(e) =>
+                  setQuickCreateDraft((current) => ({
+                    ...current,
+                    endTime: e.target.value,
+                  }))
+                }
+              >
+                <option value="">Select end time</option>
+                {QUICK_ADD_TIME_OPTIONS.map((time) => (
+                  <option key={time} value={time}>
+                    {formatTimeOptionLabel(time)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Remarks {quickCreateDraft.mode === "discipline_issue" ? "*" : ""}
+            </label>
+            <textarea
+              rows={3}
+              placeholder={
+                quickCreateDraft.mode === "discipline_issue"
+                  ? "Required for discipline issue"
+                  : "Optional notes"
+              }
+              className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              value={quickCreateDraft.remarks}
+              onChange={(e) =>
+                setQuickCreateDraft((current) => ({
+                  ...current,
+                  remarks: e.target.value,
+                }))
+              }
+            />
+          </div>
+
+          <div className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
+            Required: type, start time, end time
+            {quickCreateDraft.mode === "shift" ? ", outlet" : ""}
+            {quickCreateDraft.mode === "discipline_issue" ? ", remarks" : ""}
+          </div>
+
+          <div className="mt-5 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              className="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900"
+              onClick={() => {
+                setQuickCreateOpen(false);
+                setQuickCreateTarget(null);
+                setQuickCreateDraft(createEmptyQuickCreateDraft());
               }}
             >
               Cancel
             </button>
 
             <button
-              className="rounded bg-blue-600 px-3 py-1 text-sm text-white"
+              type="button"
+              className="rounded-2xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
               onClick={handleQuickCreateSave}
             >
               Save
