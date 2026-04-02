@@ -2789,78 +2789,83 @@ export default function SchedulerWeeklyBoard(props: {
           })()
         : null}
     </DndContext>
-{/* 🔥 QUICK CREATE MODAL */}
-{quickCreateOpen && quickCreateTarget && (
-    <div
-      className="fixed inset-0 z-50 flex items-end bg-black/40"
-      onClick={() => setQuickCreateOpen(false)}
-    >
-    <div className="w-full rounded-t-2xl bg-white p-4 dark:bg-slate-900" onClick={(e) => e.stopPropagation()}>
-
-      <div className="mb-3 text-sm font-semibold">
-        Quick Add Shift
-      </div>
-
-      <div className="mb-2 text-xs text-slate-500">
-        {quickCreateTarget.workerName} · {quickCreateTarget.dateKey}
-      </div>
-
-      <input
-        placeholder="Outlet"
-        className="mb-2 w-full rounded border p-2 text-sm"
-        value={quickCreateDraft.locationId}
-        onChange={(e) =>
-          setQuickCreateDraft((d) => ({
-            ...d,
-            locationId: e.target.value,
-          }))
-        }
-      />
-
-      <div className="flex gap-2">
-        <input
-          placeholder="Start (10:30)"
-          className="w-1/2 rounded border p-2 text-sm"
-          value={quickCreateDraft.startTime}
-          onChange={(e) =>
-            setQuickCreateDraft((d) => ({
-              ...d,
-              startTime: e.target.value,
-            }))
-          }
-        />
-
-        <input
-          placeholder="End (22:30)"
-          className="w-1/2 rounded border p-2 text-sm"
-          value={quickCreateDraft.endTime}
-          onChange={(e) =>
-            setQuickCreateDraft((d) => ({
-              ...d,
-              endTime: e.target.value,
-            }))
-          }
-        />
-      </div>
-
-      <div className="mt-4 flex justify-end gap-2">
-        <button
-          className="rounded border px-3 py-1 text-sm"
-          onClick={() => setQuickCreateOpen(false)}
+{/* 🔥 QUICK CREATE MODAL (PORTAL VERSION) */}
+{quickCreateOpen && quickCreateTarget
+  ? createPortal(
+      <div
+        className="fixed inset-0 z-50 flex items-end bg-black/40"
+        onClick={() => setQuickCreateOpen(false)}
+      >
+        <div
+          className="w-full rounded-t-2xl bg-white p-4 dark:bg-slate-900"
+          onClick={(e) => e.stopPropagation()}
         >
-          Cancel
-        </button>
+          <div className="mb-3 text-sm font-semibold">
+            Quick Add Shift
+          </div>
 
-        <button
-          className="rounded bg-blue-600 px-3 py-1 text-sm text-white"
-          onClick={handleQuickCreateSave}
-        >
-          Save
-        </button>
-      </div>
-    </div>
-  </div>
-)}
+          <div className="mb-2 text-xs text-slate-500">
+            {quickCreateTarget.workerName} · {quickCreateTarget.dateKey}
+          </div>
+
+          <input
+            placeholder="Outlet"
+            className="mb-2 w-full rounded border p-2 text-sm"
+            value={quickCreateDraft.locationId}
+            onChange={(e) =>
+              setQuickCreateDraft((d) => ({
+                ...d,
+                locationId: e.target.value,
+              }))
+            }
+          />
+
+          <div className="flex gap-2">
+            <input
+              placeholder="Start (10:30)"
+              className="w-1/2 rounded border p-2 text-sm"
+              value={quickCreateDraft.startTime}
+              onChange={(e) =>
+                setQuickCreateDraft((d) => ({
+                  ...d,
+                  startTime: e.target.value,
+                }))
+              }
+            />
+
+            <input
+              placeholder="End (22:30)"
+              className="w-1/2 rounded border p-2 text-sm"
+              value={quickCreateDraft.endTime}
+              onChange={(e) =>
+                setQuickCreateDraft((d) => ({
+                  ...d,
+                  endTime: e.target.value,
+                }))
+              }
+            />
+          </div>
+
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              className="rounded border px-3 py-1 text-sm"
+              onClick={() => setQuickCreateOpen(false)}
+            >
+              Cancel
+            </button>
+
+            <button
+              className="rounded bg-blue-600 px-3 py-1 text-sm text-white"
+              onClick={handleQuickCreateSave}
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body
+    )
+  : null}
   </>
 );
 }
