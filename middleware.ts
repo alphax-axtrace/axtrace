@@ -80,6 +80,11 @@
      - skips login redirect in middleware
      - keeps x-ax-* header forwarding
      - preserves tenant resolution from query/session/default tenant
+
+   2026-04-01
+   - ✅ FIX: persist dev simulation cookies on redirects and pass-through responses
+   - ✅ ADD: applyDevSimulationCookies helper
+   - ✅ KEEP: existing lightweight host policy and auth flow unchanged
 ========================================================= */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -133,7 +138,6 @@ function normalizeHostValue(host: string): string {
 function normalizeHost(req: NextRequest): string {
   const devHost = req.nextUrl.searchParams.get("dev_host");
 
-  // local-only host simulation
   if (process.env.NODE_ENV !== "production" && devHost) {
     return normalizeHostValue(devHost);
   }
@@ -249,9 +253,50 @@ function parseAxSessionCookie(raw: string | undefined): AxSession | null {
   return null;
 }
 
+function applyDevSimulationCookies(
+  req: NextRequest,
+  res: NextResponse,
+  tenant: string | null
+): NextResponse {
+  if (process.env.NODE_ENV === "production") {
+    return res;
+  }
+
+  const devHost = req.nextUrl.searchParams.get("dev_host");
+
+  if (!devHost) {
+    return res;
+  }
+
+  res.cookies.set("ax_dev_host", normalizeHostValue(devHost), {
+    path: "/",
+    sameSite: "lax",
+  });
+
+  if (tenant) {
+    res.cookies.set("ax_dev_tenant", tenant, {
+      path: "/",
+      sameSite: "lax",
+    });
+  } else {
+    res.cookies.set("ax_dev_tenant", "", {
+      path: "/",
+      sameSite: "lax",
+      maxAge: 0,
+    });
+  }
+console.log("[middleware/dev-sim] set cookies", {
+  devHost: req.nextUrl.searchParams.get("dev_host"),
+  tenant,
+  path: req.nextUrl.pathname,
+});
+  return res;
+}
+
 function clearSessionAndRedirect(
   req: NextRequest,
-  target: URL
+  target: URL,
+  tenant: string | null
 ): NextResponse {
   const res = NextResponse.redirect(target);
 
@@ -263,7 +308,7 @@ function clearSessionAndRedirect(
     expires: new Date(0),
   });
 
-  return res;
+  return applyDevSimulationCookies(req, res, tenant);
 }
 
 /* =========================================================
@@ -287,17 +332,11 @@ function isAllowedTenant(slug: string): boolean {
 
 /* =========================================================
    Lightweight host policy
-   ---------------------------------------------------------
-   IMPORTANT:
-   - Keep this middleware policy lightweight and deterministic
-   - Do NOT query DynamoDB here
-   - Authoritative auth still happens later in server routes
 ========================================================= */
 
 function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
   const host = normalizeHostValue(hostname);
 
-  // private tenant - alphaxtec prod
   if (host === "alphaxtec.axtrace.ai") {
     return {
       host,
@@ -309,7 +348,6 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
     };
   }
 
-  // private tenant - alphaxtec staging
   if (host === "staging-alphaxtec.axtrace.ai") {
     return {
       host,
@@ -321,7 +359,6 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
     };
   }
 
-  // public demo
   if (host === "demo.axtrace.ai") {
     return {
       host,
@@ -333,7 +370,6 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
     };
   }
 
-  // public staging demo
   if (host === "staging-demo.axtrace.ai") {
     return {
       host,
@@ -345,7 +381,6 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
     };
   }
 
-  // shared authenticated portals
   if (host === "app.axtrace.ai") {
     return {
       host,
@@ -368,7 +403,6 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
     };
   }
 
-  // localhost fallback for local development
   if (host === "localhost" || host === "127.0.0.1") {
     return {
       host,
@@ -380,8 +414,6 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
     };
   }
 
-  // generic fallback:
-  // vanity host under axtrace.ai => private tenant by convention
   if (host.endsWith(".axtrace.ai") && !isEntryPortalHost(host)) {
     return {
       host,
@@ -393,7 +425,6 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
     };
   }
 
-  // final safe fallback
   return {
     host,
     env: inferEnvFromHost(host),
@@ -419,9 +450,6 @@ function resolveContext(
     const queryTenant = normalizeText(req.nextUrl.searchParams.get("tenant"));
     const sessionTenant = normalizeText(session?.tenantId ?? null);
 
-    // For shared portal mode, explicit query tenant should win.
-    // This supports URLs like:
-    // /?tenant=infinix&mode=operational&app=scheduler
     const resolvedTenant =
       queryTenant || sessionTenant || DEFAULT_TENANT || null;
 
@@ -467,7 +495,7 @@ function applyAxHeaders(
     res.headers.delete("x-ax-tenant");
   }
 
-  return res;
+  return applyDevSimulationCookies(req, res, ctx.tenant);
 }
 
 /* =========================================================
@@ -512,25 +540,21 @@ export function middleware(req: NextRequest): NextResponse {
     sessionTenantId: normalizeText(session?.tenantId ?? null),
   });
 
-  // lightweight tenant guard
   if (ctx.tenant && isReservedSlug(ctx.tenant)) {
     const loginUrl = withDevHost(req, new URL("/login", req.url));
     loginUrl.searchParams.set("error", "invalid_tenant");
     loginUrl.searchParams.set("next", "/");
-    return clearSessionAndRedirect(req, loginUrl);
+    return clearSessionAndRedirect(req, loginUrl, ctx.tenant);
   }
 
   if (ctx.tenant && !isAllowedTenant(ctx.tenant)) {
     const loginUrl = withDevHost(req, new URL("/login", req.url));
     loginUrl.searchParams.set("error", "tenant_not_allowed");
     loginUrl.searchParams.set("next", "/");
-    return clearSessionAndRedirect(req, loginUrl);
+    return clearSessionAndRedirect(req, loginUrl, ctx.tenant);
   }
 
-  // public paths
   if (isPublicPath(pathname)) {
-    // Only non-shared public hosts (e.g. demo) should be redirected away from /login.
-    // Shared portals (app / staging-app) must be allowed to render /login.
     if (
       pathname === "/login" &&
       !hostPolicy.requireLogin &&
@@ -542,15 +566,13 @@ export function middleware(req: NextRequest): NextResponse {
         homeUrl.searchParams.set("tenant", hostPolicy.tenantId);
       }
 
-      return NextResponse.redirect(homeUrl);
+      return applyDevSimulationCookies(
+        req,
+        NextResponse.redirect(homeUrl),
+        ctx.tenant
+      );
     }
 
-    // Allow /login even if session exists.
-    // This is needed for:
-    // - wrong account signed in
-    // - unprovisioned user
-    // - "Return to login" from access denied page
-    // - shared portal logout flow
     if (pathname === "/login") {
       return applyAxHeaders(req, ctx, hostname);
     }
@@ -558,19 +580,22 @@ export function middleware(req: NextRequest): NextResponse {
     return applyAxHeaders(req, ctx, hostname);
   }
 
-  // private or shared authenticated host requires session
   if (hostPolicy.requireLogin && !hasSession) {
     const loginUrl = withDevHost(req, new URL("/login", req.url));
     loginUrl.searchParams.set("next", pathname + req.nextUrl.search);
-    return NextResponse.redirect(loginUrl);
+
+    return applyDevSimulationCookies(
+      req,
+      NextResponse.redirect(loginUrl),
+      ctx.tenant
+    );
   }
 
-  // shared portal must not continue without tenant context
   if (hostPolicy.sharedPortal && pathname === "/" && !ctx.tenant) {
     const loginUrl = withDevHost(req, new URL("/login", req.url));
     loginUrl.searchParams.set("error", "tenant_required");
     loginUrl.searchParams.set("next", "/");
-    return clearSessionAndRedirect(req, loginUrl);
+    return clearSessionAndRedirect(req, loginUrl, ctx.tenant);
   }
 
   return applyAxHeaders(req, ctx, hostname);

@@ -8,6 +8,7 @@ import AmplifyBootstrap from "./amplify-bootstrap";
 import { LanguageProvider } from "@/i18n/LanguageProvider";
 import { normalizeLanguage } from "@/i18n/config";
 import { resolveTenant, resolveRequestHost } from "@/tenants/resolveTenant";
+import { resolveRequestContext } from "@/lib/auth/resolveRequestContext";
 
 /* ======================================================================
    src/app/layout.tsx
@@ -30,6 +31,13 @@ import { resolveTenant, resolveRequestHost } from "@/tenants/resolveTenant";
    2026-03-23 (mobile-safe update)
    - FIX: initialize language from cookie on server to avoid hydration mismatch
    - CHANGE: remove browser auto-detect dependency from first render
+
+   2026-04-01
+   - FIX: use resolveRequestContext as single source of truth for tenant resolution
+   - REMOVE: layout-local session parsing and host policy logic
+   - ADD: normalize shared tenant fallback (app/shared/public → null)
+   - KEEP: metadata host/title resolution unchanged
+   - KEEP: hydration-safe language initialization unchanged
    ====================================================================== */
 
 const geistSans = Geist({
@@ -46,6 +54,27 @@ function titleCaseTenant(s: string): string {
   const t = s.trim();
   if (!t) return "App";
   return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/**
+ * Prevent shared tenants from leaking overrides
+ */
+function normalizeEffectiveTenantId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) return null;
+
+  if (
+    normalized === "app" ||
+    normalized === "shared" ||
+    normalized === "public" ||
+    normalized === "default"
+  ) {
+    return null;
+  }
+
+  return normalized;
 }
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -84,6 +113,18 @@ export default async function RootLayout({
   const cookieLanguage = cookieStore.get("ax_lang")?.value;
   const initialLanguage = normalizeLanguage(cookieLanguage);
 
+  /**
+   * ✅ SINGLE SOURCE OF TRUTH
+   */
+  const requestContext = await resolveRequestContext();
+
+  /**
+   * ✅ Prevent shared tenant override leakage
+   */
+  const tenantId = normalizeEffectiveTenantId(
+    requestContext.resolvedTenantId
+  );
+
   return (
     <html lang={initialLanguage} suppressHydrationWarning>
       <body
@@ -91,7 +132,10 @@ export default async function RootLayout({
       >
         <AmplifyBootstrap />
         <ThemeBootstrap />
-        <LanguageProvider initialLanguage={initialLanguage}>
+        <LanguageProvider
+          initialLanguage={initialLanguage}
+          tenantId={tenantId}
+        >
           {children}
         </LanguageProvider>
       </body>

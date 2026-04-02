@@ -934,7 +934,14 @@ function InlineAddSlotButton(props: {
   disabled?: boolean;
 }) {
   const { onClick, compact = false, disabled = false } = props;
-  const { t } = useI18n();
+const { t, tenantId, lang, overrides } = useI18n();
+
+console.log("i18n debug", {
+  tenantId,
+  lang,
+  workerLabel: t("scheduler.boardUI.worker"),
+  overrides,
+});
 
   return (
     <button

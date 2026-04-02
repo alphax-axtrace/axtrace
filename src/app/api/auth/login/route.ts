@@ -86,6 +86,10 @@
    - ✅ REMOVE: local bcrypt verification from portal route
    - ✅ KEEP: session cookie contract remains ax_session
    - ✅ SAFETY: local and microsoft login both delegate authorization to auth gateway
+
+   2026-04-01
+   - ADD: persist dev simulation cookies on successful login response
+   - KEEP: existing login validation and gateway bootstrap logic unchanged
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -156,6 +160,23 @@ function normalizeHostValue(host: string): string {
   return (host || "").toLowerCase().trim().split(":")[0];
 }
 
+function parseCookieHeader(cookieHeader: string): Record<string, string> {
+  if (!cookieHeader.trim()) {
+    return {};
+  }
+
+  return Object.fromEntries(
+    cookieHeader
+      .split(";")
+      .map((chunk) => chunk.trim())
+      .filter((chunk) => chunk.length > 0)
+      .map((chunk) => {
+        const [key, ...rest] = chunk.split("=");
+        return [key, decodeURIComponent(rest.join("="))];
+      })
+  );
+}
+
 function isGenericTenantValue(value: string | null | undefined): boolean {
   const normalized = normalizeText(value || "");
   return (
@@ -170,10 +191,17 @@ function isGenericTenantValue(value: string | null | undefined): boolean {
 
 function resolveEffectiveHost(req: Request): string {
   const url = new URL(req.url);
-  const devHost = normalizeText(url.searchParams.get("dev_host"));
 
+  const devHost = normalizeText(url.searchParams.get("dev_host"));
   if (process.env.NODE_ENV !== "production" && devHost) {
     return normalizeHostValue(devHost);
+  }
+
+  const cookieHeader = req.headers.get("cookie") || "";
+  const parsedCookies = parseCookieHeader(cookieHeader);
+  const cookieDevHost = normalizeText(parsedCookies["ax_dev_host"] || "");
+  if (process.env.NODE_ENV !== "production" && cookieDevHost) {
+    return normalizeHostValue(cookieDevHost);
   }
 
   const forwardedHost = req.headers.get("x-forwarded-host") || "";
@@ -343,7 +371,11 @@ async function callGatewayBootstrap(args: {
   };
 }
 
-function buildSessionResponse(sessionPayload: SessionPayload, portalHost: string) {
+function buildSessionResponse(
+  sessionPayload: SessionPayload,
+  portalHost: string,
+  req: Request
+) {
   const res = NextResponse.json({
     ok: true,
     portalHost,
@@ -366,6 +398,47 @@ function buildSessionResponse(sessionPayload: SessionPayload, portalHost: string
     path: "/",
     maxAge: 60 * 60 * 8,
   });
+
+  /**
+   * ADDITIVE ONLY:
+   * Persist dev simulation context so subsequent SSR/root i18n resolution
+   * can reuse the same simulated host + tenant on localhost flows.
+   */
+if (process.env.NODE_ENV !== "production") {
+  const requestUrl = new URL(req.url);
+  const requestHost = normalizeHostValue(requestUrl.host);
+
+  const isLocalRequest =
+    requestHost === "localhost" || requestHost === "127.0.0.1";
+
+  const normalizedPortalHost = normalizeHostValue(portalHost);
+
+  const shouldPersistDevSimulation =
+    isLocalRequest &&
+    normalizedPortalHost !== "" &&
+    normalizedPortalHost !== "localhost" &&
+    normalizedPortalHost !== "127.0.0.1";
+
+  if (shouldPersistDevSimulation) {
+    res.cookies.set("ax_dev_host", normalizedPortalHost, {
+      path: "/",
+      sameSite: "lax",
+      secure: false,
+    });
+
+    res.cookies.set("ax_dev_tenant", sessionPayload.tenantId, {
+      path: "/",
+      sameSite: "lax",
+      secure: false,
+    });
+
+    console.log("[auth/login] persisted dev simulation", {
+      requestHost,
+      portalHost: normalizedPortalHost,
+      tenantId: sessionPayload.tenantId,
+    });
+  }
+}
 
   return res;
 }
@@ -597,5 +670,5 @@ export async function POST(req: Request) {
     status: provisionedStatus,
   };
 
-  return buildSessionResponse(sessionPayload, portalHost);
+  return buildSessionResponse(sessionPayload, portalHost, req);
 }

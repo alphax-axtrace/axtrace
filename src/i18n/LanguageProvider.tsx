@@ -38,6 +38,19 @@
    - ADD: languages list in context for future language switcher usage
    - KEEP: existing lang / setLang / dict / t / get contract unchanged
    - KEEP: strict typing only (no any)
+
+   2026-04-01
+   - UPDATE: switch Phase 2 MVP to tenant override merge layer
+   - REMOVE: translationOverrides runtime pipeline from provider
+   - ADD: final merged dictionary via getTenantOverrides + mergeDictionaries
+   - KEEP: tenantId support
+   - KEEP: strict typing only (no any)
+   - KEEP: backward compatibility for existing lang / setLang / dict / t / get contract
+
+   2026-04-01 (react warning fix)
+   - FIX: remove setState inside effect for client tenant sync
+   - ADD: useSyncExternalStore-based client tenant snapshot
+   - KEEP: browser tenant source aligned with tenantLabel parser
    ====================================================================== */
 
 import React, {
@@ -47,6 +60,7 @@ import React, {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import {
@@ -68,16 +82,13 @@ import {
   type LanguageConfig,
 } from "./languages";
 
+import { mergeDictionaries } from "./mergeDictionaries";
 import {
-  buildTranslationOverrideMap,
-  type TranslationOverride,
-  type TranslationOverrideMap,
-} from "./overrides";
+  getTenantOverrides,
+  type TenantOverrideMap,
+} from "./tenantOverrides";
 
-import {
-  resolveTranslationString,
-  resolveTranslationValue,
-} from "./resolveTranslation";
+import { parseTenantInfoFromBrowser } from "@/components/portal/tenantLabel";
 
 /* ================= TYPES ================= */
 
@@ -88,13 +99,8 @@ type I18nContextValue = {
   t: (key: string) => string;
   get: <T = DictionaryValue>(key: string) => T | undefined;
 
-  /**
-   * ADDITIVE ONLY:
-   * Existing consumers do not need these fields,
-   * but future translation-admin / language-switcher flows can use them.
-   */
   tenantId: string | null;
-  overrides: TranslationOverrideMap;
+  overrides: TenantOverrideMap;
   languages: LanguageConfig[];
 };
 
@@ -114,18 +120,85 @@ function persistLanguage(lang: AppLanguage): void {
   )}; path=/; max-age=31536000; samesite=lax`;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function getValueAtPath(source: unknown, key: string): unknown {
+  const normalizedKey = key.trim();
+
+  if (!normalizedKey) {
+    return undefined;
+  }
+
+  const segments = normalizedKey.split(".");
+  let current: unknown = source;
+
+  for (const segment of segments) {
+    if (!isRecord(current) || !(segment in current)) {
+      return undefined;
+    }
+
+    current = current[segment];
+  }
+
+  return current;
+}
+
+function toTranslationString(value: unknown): string | null {
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+
+  return null;
+}
+
+function readClientTenantId(): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  try {
+    const info = parseTenantInfoFromBrowser();
+    const tenant = String(info.tenant || "").trim().toLowerCase();
+    return tenant || null;
+  } catch {
+    return null;
+  }
+}
+
+function subscribeClientTenant(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+
+  const handler = () => {
+    onStoreChange();
+  };
+
+  window.addEventListener("popstate", handler);
+  window.addEventListener("hashchange", handler);
+
+  return () => {
+    window.removeEventListener("popstate", handler);
+    window.removeEventListener("hashchange", handler);
+  };
+}
+
 /* ================= PROVIDER ================= */
 
 export function LanguageProvider({
   children,
   initialLanguage,
-  tenantId = null,
-  translationOverrides = [],
+  tenantId: serverTenantId = null,
 }: {
   children: React.ReactNode;
   initialLanguage?: AppLanguage;
   tenantId?: string | null;
-  translationOverrides?: readonly TranslationOverride[];
 }) {
   /**
    * CRITICAL:
@@ -135,6 +208,23 @@ export function LanguageProvider({
   const [lang, setLangState] = useState<AppLanguage>(() =>
     normalizeLanguage(initialLanguage ?? DEFAULT_LANGUAGE)
   );
+
+  /**
+   * Client-side tenant truth, aligned with tenantLabel.ts
+   * SSR snapshot stays null and client snapshot updates after hydration
+   * without using setState inside an effect.
+   */
+  const clientTenantId = useSyncExternalStore(
+    subscribeClientTenant,
+    readClientTenantId,
+    () => null
+  );
+
+  /**
+   * Final tenant source:
+   * client browser truth wins over server hint
+   */
+  const effectiveTenantId = clientTenantId ?? serverTenantId ?? null;
 
   /**
    * Side effects only (safe)
@@ -170,45 +260,82 @@ export function LanguageProvider({
   }, []);
 
   /**
-   * Current dictionary
+   * Current base dictionary
    */
-  const dict = DICTIONARIES[lang] ?? DICTIONARIES[DEFAULT_LANGUAGE];
+  const baseDict = useMemo<Dictionary>(() => {
+    return DICTIONARIES[lang] ?? DICTIONARIES[DEFAULT_LANGUAGE];
+  }, [lang]);
 
   /**
-   * Published runtime overrides for active tenant + language
+   * Tenant overrides for active tenant + language
+   * MVP: in-memory mock source only
    */
-  const overrides = useMemo<TranslationOverrideMap>(() => {
-    return buildTranslationOverrideMap(translationOverrides, tenantId, lang);
-  }, [translationOverrides, tenantId, lang]);
+  const overrides = useMemo<TenantOverrideMap>(() => {
+    return getTenantOverrides(effectiveTenantId, lang) ?? {};
+  }, [effectiveTenantId, lang]);
+
+  /**
+   * Final merged dictionary
+   * Resolution:
+   * tenant override -> base dictionary
+   */
+  const dict = useMemo<Dictionary>(() => {
+    if (Object.keys(overrides).length === 0) {
+      return baseDict;
+    }
+
+    return mergeDictionaries(
+      baseDict as Record<string, unknown>,
+      overrides as Record<string, unknown>
+    ) as Dictionary;
+  }, [baseDict, overrides]);
 
   /**
    * Generic getter for strings, arrays, nested objects, etc.
-   * Now override-aware, but still returns same shape as before.
+   * Override-aware through merged dictionary, with base fallback safety.
    */
   const get = useCallback(
     <T = DictionaryValue,>(key: string): T | undefined => {
-      return resolveTranslationValue({
-        key,
-        lang,
-        overrides,
-      }) as T | undefined;
+      const mergedValue = getValueAtPath(dict, key);
+
+      if (mergedValue !== undefined) {
+        return mergedValue as T;
+      }
+
+      const baseValue = getValueAtPath(baseDict, key);
+
+      if (baseValue !== undefined) {
+        return baseValue as T;
+      }
+
+      return undefined;
     },
-    [lang, overrides]
+    [dict, baseDict]
   );
 
   /**
    * String translator
-   * Falls back to the raw key if the resolved value is not a string
+   * Falls back to base dictionary, then raw key
    */
   const t = useCallback(
     (key: string): string => {
-      return resolveTranslationString({
-        key,
-        lang,
-        overrides,
-      });
+      const mergedValue = getValueAtPath(dict, key);
+      const mergedText = toTranslationString(mergedValue);
+
+      if (mergedText !== null) {
+        return mergedText;
+      }
+
+      const baseValue = getValueAtPath(baseDict, key);
+      const baseText = toTranslationString(baseValue);
+
+      if (baseText !== null) {
+        return baseText;
+      }
+
+      return key;
     },
-    [lang, overrides]
+    [dict, baseDict]
   );
 
   /**
@@ -228,11 +355,11 @@ export function LanguageProvider({
       dict,
       t,
       get,
-      tenantId,
+      tenantId: effectiveTenantId,
       overrides,
       languages,
     }),
-    [lang, setLang, dict, t, get, tenantId, overrides, languages]
+    [lang, setLang, dict, t, get, effectiveTenantId, overrides, languages]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
