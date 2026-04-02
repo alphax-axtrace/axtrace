@@ -211,6 +211,7 @@ import { quickAddSchedulerApi } from "../workspace/api/schedulerWorkspaceApi";
 import {
   QUICK_ADD_TIME_OPTIONS,
   formatTimeOptionLabel,
+  getEndTimeOptionsAfter,
 } from "../workspace/utils/quickAddTime";
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -1516,7 +1517,14 @@ export default function SchedulerWeeklyBoard(props: {
     dateKey: string;
   } | null>(null);
 
-  const [quickCreateDraft, setQuickCreateDraft] = useState(createEmptyQuickCreateDraft());
+const [quickCreateDraft, setQuickCreateDraft] = useState({
+  mode: "shift" as "shift" | "off" | "discipline_issue",
+  locationId: "",
+  startTime: "",
+  endTime: "",
+  remarks: "",
+});
+
   const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -2424,6 +2432,10 @@ export default function SchedulerWeeklyBoard(props: {
     ? getBoardDateIso(weekStartIso, quickCreateTarget.dateKey)
     : "";
 
+  const quickAddEndTimeOptions = useMemo(() => {
+    return getEndTimeOptionsAfter(quickCreateDraft.startTime);
+  }, [quickCreateDraft.startTime]);
+
   const quickCreateOutletOptions = useMemo(() => {
     const specialOptions = [
       { id: "OFF", name: "OFF" },
@@ -3125,12 +3137,23 @@ export default function SchedulerWeeklyBoard(props: {
               <select
                 className="h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                 value={quickCreateDraft.startTime}
-                onChange={(e) =>
-                  setQuickCreateDraft((current) => ({
-                    ...current,
-                    startTime: e.target.value,
-                  }))
-                }
+                onChange={(e) => {
+                  const nextStartTime = e.target.value;
+
+                  setQuickCreateDraft((current) => {
+                    const nextValidOptions = getEndTimeOptionsAfter(nextStartTime);
+
+                    const shouldResetEndTime =
+                      !!current.endTime &&
+                      !nextValidOptions.includes(current.endTime);
+
+                    return {
+                      ...current,
+                      startTime: nextStartTime,
+                      endTime: shouldResetEndTime ? "" : current.endTime,
+                    };
+                  });
+                }}
               >
                 <option value="">Select start time</option>
                 {QUICK_ADD_TIME_OPTIONS.map((time) => (
@@ -3156,7 +3179,7 @@ export default function SchedulerWeeklyBoard(props: {
                 }
               >
                 <option value="">Select end time</option>
-                {QUICK_ADD_TIME_OPTIONS.map((time) => (
+                {quickAddEndTimeOptions.map((time) => (
                   <option key={time} value={time}>
                     {formatTimeOptionLabel(time)}
                   </option>
