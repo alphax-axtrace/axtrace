@@ -934,14 +934,7 @@ function InlineAddSlotButton(props: {
   disabled?: boolean;
 }) {
   const { onClick, compact = false, disabled = false } = props;
-const { t, tenantId, lang, overrides } = useI18n();
-
-console.log("i18n debug", {
-  tenantId,
-  lang,
-  workerLabel: t("scheduler.boardUI.worker"),
-  overrides,
-});
+  const { t } = useI18n();
 
   return (
     <button
@@ -1366,7 +1359,7 @@ const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
         <button
           type="button"
           onClick={onClickEmpty}
-          className="h-full w-full text-left"
+          className="h-full w-full cursor-pointer text-left"
         >
           <div
             className={[
@@ -1510,6 +1503,7 @@ export default function SchedulerWeeklyBoard(props: {
     endTime: "",
     remarks: "",
   });
+  const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -1598,14 +1592,37 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [state.week, t]);
 
+
+  const weekStartIso = useMemo(() => {
+    return getString(
+      (state.week as unknown as Record<string, unknown>)["week_start"]
+    );
+  }, [state.week]);
+
+  const visibleQuickCreatedSlots = useMemo(() => {
+    const base = parseIsoDateAsUtc(weekStartIso);
+    if (!base) return quickCreatedSlots;
+
+    const weekEndIso = getBoardDateIso(weekStartIso, "6");
+
+    return quickCreatedSlots.filter((slot) => {
+      const slotDate = getString((slot as unknown as Record<string, unknown>)["date"]);
+      return !!slotDate && slotDate >= weekStartIso && slotDate <= weekEndIso;
+    });
+  }, [quickCreatedSlots, weekStartIso]);
+
+  const mergedSlots = useMemo(() => {
+    return [...state.slots, ...visibleQuickCreatedSlots];
+  }, [state.slots, visibleQuickCreatedSlots]);
+
   const baseAssignedSlots = useMemo(
-    () => state.slots.filter((slot) => isAssignedSlot(slot)),
-    [state.slots]
+    () => mergedSlots.filter((slot) => isAssignedSlot(slot)),
+    [mergedSlots]
   );
 
   const baseUnassignedSlots = useMemo(
-    () => state.slots.filter((slot) => isUnassignedSlot(slot)),
-    [state.slots]
+    () => mergedSlots.filter((slot) => isUnassignedSlot(slot)),
+    [mergedSlots]
   );
 
   const visibleWorkers = useMemo(() => {
@@ -1665,11 +1682,11 @@ export default function SchedulerWeeklyBoard(props: {
 
   const slotById = useMemo(() => {
     const map = new Map<string, JobSlot>();
-    for (const s of state.slots) {
+    for (const s of mergedSlots) {
       map.set(s.id, s);
     }
     return map;
-  }, [state.slots]);
+  }, [mergedSlots]);
 
   const assignedSlots = useMemo(() => {
     return baseAssignedSlots.filter((slot) => {
@@ -1727,11 +1744,6 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [baseUnassignedSlots, selectedOutlet, selectedZone, state.outlets]);
 
-  const weekStartIso = useMemo(() => {
-    return getString(
-      (state.week as unknown as Record<string, unknown>)["week_start"]
-    );
-  }, [state.week]);
 
   const dayLabelMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -2168,15 +2180,67 @@ export default function SchedulerWeeklyBoard(props: {
   function handleQuickCreateSave() {
     if (!quickCreateTarget) return;
 
-    if (
-      !quickCreateDraft.locationId.trim() ||
-      !quickCreateDraft.startTime.trim() ||
-      !quickCreateDraft.endTime.trim()
-    ) {
+    const locationId = quickCreateDraft.locationId.trim();
+    const startTime = quickCreateDraft.startTime.trim();
+    const endTime = quickCreateDraft.endTime.trim();
+    const remarks = quickCreateDraft.remarks.trim();
+
+    if (!locationId || !startTime || !endTime) {
       return;
     }
 
+    const worker = state.workers.find(
+      (item) => item.id === quickCreateTarget.workerId
+    );
+    if (!worker) return;
+
+    const outlet =
+      state.outlets.find((item) => {
+        const record = item as unknown as Record<string, unknown>;
+        const id = getString(record["id"]).trim();
+        const name = getString(record["name"]).trim();
+
+        return id === locationId || name === locationId;
+      }) ?? null;
+
+    const outletRecord = outlet as unknown as Record<string, unknown> | null;
+
+    const slotDate = getBoardDateIso(weekStartIso, quickCreateTarget.dateKey);
+
+const quickSlotId = [
+  "quick",
+  quickCreateTarget.workerId,
+  slotDate,
+  startTime.replace(":", ""),
+  endTime.replace(":", ""),
+  (outletRecord ? getString(outletRecord["id"]) : locationId).replace(/\s+/g, "_"),
+].join("_");
+
+const newSlot = {
+  id: quickSlotId,
+  date: slotDate,
+  dow: Number(quickCreateTarget.dateKey) as DayOfWeek,
+  start: startTime,
+  end: endTime,
+  shift: `${startTime}-${endTime}`,
+  status: "ASSIGNED",
+  assigned_worker_id: quickCreateTarget.workerId,
+  assigned_worker_name: getWorkerPersonName(worker),
+  outlet_id: outletRecord ? getString(outletRecord["id"]) : locationId,
+  outlet_name: outletRecord ? getString(outletRecord["name"]) : locationId,
+  remarks,
+} as unknown as JobSlot;
+
+    setQuickCreatedSlots((current) => [...current, newSlot]);
+
     setQuickCreateOpen(false);
+    setQuickCreateTarget(null);
+    setQuickCreateDraft({
+      locationId: "",
+      startTime: "",
+      endTime: "",
+      remarks: "",
+    });
   }
   function handleDragEnd(event: DragEndEvent) {
     const activeData = event.active.data.current as BoardDragData | undefined;
@@ -2248,6 +2312,18 @@ export default function SchedulerWeeklyBoard(props: {
     return `${y}-${m}-${d}`;
   }
 
+  function getBoardDateIso(weekStartIso: string, dayKey: string): string {
+    const base = parseIsoDateAsUtc(weekStartIso);
+    if (!base) return "";
+
+    const next = addDaysUtc(base, Number(dayKey));
+
+    const y = next.getUTCFullYear();
+    const m = String(next.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(next.getUTCDate()).padStart(2, "0");
+
+    return `${y}-${m}-${d}`;
+  }
   return (
     <>
     <DndContext
@@ -2563,6 +2639,16 @@ export default function SchedulerWeeklyBoard(props: {
 
                               {cellSlots.length ? (
                                 <div>
+                                  <div className="mb-1 flex justify-end">
+                                    <button
+                                      type="button"
+                                      onClick={() => openQuickCreate(worker, day.key)}
+                                      className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                                    >
+                                      + Shift
+                                    </button>
+                                  </div>
+
                                   <div className="flex flex-col gap-1.5">
                                     {cellSlots.map((slot) => (
                                       <DraggableAssignmentCard
@@ -2794,7 +2880,16 @@ export default function SchedulerWeeklyBoard(props: {
   ? createPortal(
       <div
         className="fixed inset-0 z-50 flex items-end bg-black/40"
-        onClick={() => setQuickCreateOpen(false)}
+        onClick={() => {
+          setQuickCreateOpen(false);
+          setQuickCreateTarget(null);
+          setQuickCreateDraft({
+            locationId: "",
+            startTime: "",
+            endTime: "",
+            remarks: "",
+          });
+        }}
       >
         <div
           className="w-full rounded-t-2xl bg-white p-4 dark:bg-slate-900"
@@ -2845,11 +2940,30 @@ export default function SchedulerWeeklyBoard(props: {
               }
             />
           </div>
-
+          <input
+            placeholder="Remarks (optional)"
+            className="mt-2 w-full rounded border p-2 text-sm"
+            value={quickCreateDraft.remarks}
+            onChange={(e) =>
+              setQuickCreateDraft((d) => ({
+                ...d,
+                remarks: e.target.value,
+              }))
+            }
+          />
           <div className="mt-4 flex justify-end gap-2">
             <button
               className="rounded border px-3 py-1 text-sm"
-              onClick={() => setQuickCreateOpen(false)}
+              onClick={() => {
+                setQuickCreateOpen(false);
+                setQuickCreateTarget(null);
+                setQuickCreateDraft({
+                  locationId: "",
+                  startTime: "",
+                  endTime: "",
+                  remarks: "",
+                });
+              }}
             >
               Cancel
             </button>
