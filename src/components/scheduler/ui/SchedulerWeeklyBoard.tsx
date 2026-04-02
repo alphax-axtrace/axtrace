@@ -1298,6 +1298,7 @@ const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
   isDragActive: boolean;
   disableInlineAdd: boolean;
   onInlineAdd: () => void;
+  onClickEmpty?: () => void;
   children: React.ReactNode;
 }) {
   const {
@@ -1310,6 +1311,7 @@ const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
     isDragActive,
     disableInlineAdd,
     onInlineAdd,
+    onClickEmpty,
     children,
   } = props;
 
@@ -1332,7 +1334,7 @@ const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
     [setNodeRef]
   );
 
-  const hasChildren = React.Children.count(children) > 0;
+  const hasChildren = React.Children.toArray(children).some(Boolean);
 
   return (
     <div
@@ -1361,46 +1363,54 @@ const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
           <InlineAddSlotButton onClick={onInlineAdd} disabled={disableInlineAdd} />
         </div>
       ) : (
-        <div
-          className={[
-            "h-full rounded-xl border px-3 py-2 flex items-center justify-center text-center transition-colors",
-            isDragActive && !canDrop
-              ? "border-dashed border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/30"
-              : isHighlightedDay
-                ? "border-amber-200 bg-amber-50/60 dark:border-amber-900/40 dark:bg-amber-950/10"
-                : "border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/10",
-          ].join(" ")}
+        <button
+          type="button"
+          onClick={onClickEmpty}
+          className="h-full w-full text-left"
         >
-          {isDropHintVisible && canDrop ? (
-            <div>
-              <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                {t("scheduler.boardUI.dropHere")}
+          <div
+            className={[
+              "h-full rounded-xl border px-3 py-2 flex items-center justify-center text-center transition-colors",
+              isDragActive && !canDrop
+                ? "border-dashed border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/30"
+                : isHighlightedDay
+                  ? "border-amber-200 bg-amber-50/60 dark:border-amber-900/40 dark:bg-amber-950/10"
+                  : "border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/10",
+            ].join(" ")}
+          >
+            {isDropHintVisible && canDrop ? (
+              <div>
+                <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  {t("scheduler.boardUI.dropHere")}
+                </div>
+                <div className="mt-1 text-[10px] text-slate-500">
+                  {t("scheduler.boardUI.dragHint")}
+                </div>
               </div>
-              <div className="text-[10px] text-slate-500 mt-1">
-                {t("scheduler.boardUI.dragHint")}
+            ) : isDragActive && !canDrop ? (
+              <div>
+                <div className="text-[11px] text-slate-400">
+                  {t("scheduler.boardUI.noShift")}
+                </div>
               </div>
-            </div>
-          ) : isDragActive && !canDrop ? (
-            <div>
-              <div className="text-[11px] text-slate-400">
-                {t("scheduler.boardUI.noShift")}
+            ) : (
+              <div>
+                <div
+                  className={[
+                    "text-[11px]",
+                    isHighlightedDay
+                      ? "text-amber-600 dark:text-amber-300"
+                      : "text-slate-400",
+                  ].join(" ")}
+                >
+                  {isHighlightedDay
+                    ? t("scheduler.boardUI.status.needAttention")
+                    : t("scheduler.boardUI.noShift")}
+                </div>
               </div>
-            </div>
-          ) : (
-            <div>
-              <div
-                className={[
-                  "text-[11px]",
-                  isHighlightedDay ? "text-amber-600 dark:text-amber-300" : "text-slate-400",
-                ].join(" ")}
-              >
-                {isHighlightedDay
-                  ? t("scheduler.boardUI.status.needAttention")
-                  : t("scheduler.boardUI.noShift")}
-              </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        </button>
       )}
     </div>
   );
@@ -1485,7 +1495,21 @@ export default function SchedulerWeeklyBoard(props: {
       onConfirmAction: () => void;
     };
   }>({ open: false });
+  // 🔥 QUICK CREATE STATE (ADD HERE)
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
 
+  const [quickCreateTarget, setQuickCreateTarget] = useState<{
+    workerId: string;
+    workerName: string;
+    dateKey: string;
+  } | null>(null);
+
+  const [quickCreateDraft, setQuickCreateDraft] = useState({
+    locationId: "",
+    startTime: "",
+    endTime: "",
+    remarks: "",
+  });
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -2107,7 +2131,26 @@ export default function SchedulerWeeklyBoard(props: {
     onBoardMoveOrSwap(slotId, targetWorkerId, targetDayKey);
     return true;
   }
+  // 🔥 QUICK CREATE OPEN HANDLER (ADD HERE)
+  function openQuickCreate(
+    worker: SchedulerState["workers"][number],
+    dayKey: string
+  ) {
+    setQuickCreateTarget({
+      workerId: worker.id,
+      workerName: getWorkerDisplayLabel(worker),
+      dateKey: dayKey,
+    });
 
+    setQuickCreateDraft({
+      locationId: "",
+      startTime: "",
+      endTime: "",
+      remarks: "",
+    });
+
+    setQuickCreateOpen(true);
+  }
   function handleDragStart(event: DragStartEvent) {
     const data = event.active.data.current as BoardDragData | undefined;
     if (!data) return;
@@ -2121,7 +2164,20 @@ export default function SchedulerWeeklyBoard(props: {
     setActiveDragType(null);
     setActiveDragSlotId(null);
   }
+  // 🔥 QUICK CREATE SAVE HANDLER (ADD HERE)
+  function handleQuickCreateSave() {
+    if (!quickCreateTarget) return;
 
+    if (
+      !quickCreateDraft.locationId.trim() ||
+      !quickCreateDraft.startTime.trim() ||
+      !quickCreateDraft.endTime.trim()
+    ) {
+      return;
+    }
+
+    setQuickCreateOpen(false);
+  }
   function handleDragEnd(event: DragEndEvent) {
     const activeData = event.active.data.current as BoardDragData | undefined;
     const overData = event.over?.data.current as BoardDropData | undefined;
@@ -2193,6 +2249,7 @@ export default function SchedulerWeeklyBoard(props: {
   }
 
   return (
+    <>
     <DndContext
       onDragStart={handleDragStart}
       onDragCancel={handleDragCancel}
@@ -2474,6 +2531,7 @@ export default function SchedulerWeeklyBoard(props: {
 
                           return (
                             <DroppableBoardCell
+                              onClickEmpty={() => openQuickCreate(worker, day.key)}
                               key={`${worker.id}-${day.key}`}
                               workerId={worker.id}
                               dayKey={day.key}
@@ -2483,12 +2541,7 @@ export default function SchedulerWeeklyBoard(props: {
                               showInlineAdd={showInlineAdd}
                               isDragActive={activeDragDayKey !== null}
                               disableInlineAdd={disableInlineAdd}
-                              onInlineAdd={() => {
-                                setCellAssignTarget({
-                                  workerId: worker.id,
-                                  dayKey: day.key,
-                                });
-                              }}
+                              onInlineAdd={() => openQuickCreate(worker, day.key)}
                             >
                               {totalHoursForDay > 0 ? (
                                 <div className="mb-[2px] flex justify-end">
@@ -2736,5 +2789,78 @@ export default function SchedulerWeeklyBoard(props: {
           })()
         : null}
     </DndContext>
-  );
+{/* 🔥 QUICK CREATE MODAL */}
+{quickCreateOpen && quickCreateTarget && (
+    <div
+      className="fixed inset-0 z-50 flex items-end bg-black/40"
+      onClick={() => setQuickCreateOpen(false)}
+    >
+    <div className="w-full rounded-t-2xl bg-white p-4 dark:bg-slate-900" onClick={(e) => e.stopPropagation()}>
+
+      <div className="mb-3 text-sm font-semibold">
+        Quick Add Shift
+      </div>
+
+      <div className="mb-2 text-xs text-slate-500">
+        {quickCreateTarget.workerName} · {quickCreateTarget.dateKey}
+      </div>
+
+      <input
+        placeholder="Outlet"
+        className="mb-2 w-full rounded border p-2 text-sm"
+        value={quickCreateDraft.locationId}
+        onChange={(e) =>
+          setQuickCreateDraft((d) => ({
+            ...d,
+            locationId: e.target.value,
+          }))
+        }
+      />
+
+      <div className="flex gap-2">
+        <input
+          placeholder="Start (10:30)"
+          className="w-1/2 rounded border p-2 text-sm"
+          value={quickCreateDraft.startTime}
+          onChange={(e) =>
+            setQuickCreateDraft((d) => ({
+              ...d,
+              startTime: e.target.value,
+            }))
+          }
+        />
+
+        <input
+          placeholder="End (22:30)"
+          className="w-1/2 rounded border p-2 text-sm"
+          value={quickCreateDraft.endTime}
+          onChange={(e) =>
+            setQuickCreateDraft((d) => ({
+              ...d,
+              endTime: e.target.value,
+            }))
+          }
+        />
+      </div>
+
+      <div className="mt-4 flex justify-end gap-2">
+        <button
+          className="rounded border px-3 py-1 text-sm"
+          onClick={() => setQuickCreateOpen(false)}
+        >
+          Cancel
+        </button>
+
+        <button
+          className="rounded bg-blue-600 px-3 py-1 text-sm text-white"
+          onClick={handleQuickCreateSave}
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+  </>
+);
 }
