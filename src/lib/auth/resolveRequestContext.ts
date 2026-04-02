@@ -123,7 +123,7 @@
    - preserves real host / env / tenant resolution
    - forces request context into authenticated mode
    - disables login requirement only in non-production when enabled
-  
+
    2026-03-21
    - ✅ gateway-auth support
    - ✅ dev_host simulation
@@ -131,9 +131,17 @@
    - ✅ AUTH_BYPASS (dev)
    - ✅ shared portal login fix (effectiveAuthProvider)
    - ✅ additive-only (no breaking change)
+
+   2026-04-01
+   - FIX: use existing ui tenant hint/header in resolved tenant precedence
+   - FIX: prevent shared session tenant from overriding explicit UI tenant
+   - FIX: prefer plain localhost demo only when no simulation context exists
+   - ADD: read middleware-persisted dev simulation cookies for SSR reliability
+   - KEEP: layout contract unchanged
+   - KEEP: resolver signature unchanged
    ====================================================================== */
 import "server-only";
-import { headers } from "next/headers";
+import { headers, cookies } from "next/headers";
 import { getSessionUser, type SessionUser } from "./getSessionUser";
 import { resolveHostPolicy, type AuthProvider } from "./resolveHostPolicy";
 
@@ -151,7 +159,6 @@ export type ResolvedRequestContext = {
   loginEnabled: boolean;
   loginPath: string;
 
-  // additive fields
   effectiveAuthProvider: AuthProvider;
   allowLocalPasswordLogin: boolean;
   loginTenantRequired: boolean;
@@ -160,9 +167,9 @@ export type ResolvedRequestContext = {
 export type ResolveRequestContextInput = {
   req?: Request;
   searchParams?:
-  | Record<string, string | string[] | undefined>
-  | URLSearchParams
-  | null;
+    | Record<string, string | string[] | undefined>
+    | URLSearchParams
+    | null;
 };
 
 const AUTH_BYPASS_ENABLED =
@@ -234,13 +241,14 @@ export async function resolveRequestContext(
   input?: Request | ResolveRequestContextInput
 ): Promise<ResolvedRequestContext> {
   const h = await headers();
+  const cookieStore = await cookies();
 
   const req =
     input instanceof Request
       ? input
       : input && "req" in input
-        ? input.req
-        : undefined;
+      ? input.req
+      : undefined;
 
   const explicitSearchParams =
     input && !(input instanceof Request) && "searchParams" in input
@@ -250,11 +258,19 @@ export async function resolveRequestContext(
   const url = req ? new URL(req.url) : null;
   const urlSearchParams = url?.searchParams ?? null;
 
+  const cookieDevHost = normalizeHost(
+    cookieStore.get("ax_dev_host")?.value || ""
+  );
+  const cookieDevTenant = normalizeTenant(
+    cookieStore.get("ax_dev_tenant")?.value || null
+  );
+
   const devHost =
     normalizeHost(
       getSearchParamValue(explicitSearchParams, "dev_host") ||
-      getSearchParamValue(urlSearchParams, "dev_host") ||
-      ""
+        getSearchParamValue(urlSearchParams, "dev_host") ||
+        cookieDevHost ||
+        ""
     ) || "";
 
   const axHost = normalizeHost(h.get("x-ax-host") || "");
@@ -263,17 +279,26 @@ export async function resolveRequestContext(
 
   const requestedHost = axHost || forwardedHost || headerHost || "localhost";
 
+  const LOCAL_MACHINE_IP =
+    process.env.NEXT_PUBLIC_AX_LOCAL_MACHINE_IP?.trim().toLowerCase() || "";
+
+  const effectiveRequestedHost =
+    LOCAL_MACHINE_IP && requestedHost === LOCAL_MACHINE_IP
+      ? "demo.axtrace.ai"
+      : requestedHost;
+
   const queryTenantId = normalizeTenant(
     getSearchParamValue(explicitSearchParams, "tenant") ||
-    getSearchParamValue(explicitSearchParams, "tenantId") ||
-    getSearchParamValue(urlSearchParams, "tenant") ||
-    getSearchParamValue(urlSearchParams, "tenantId")
+      getSearchParamValue(explicitSearchParams, "tenantId") ||
+      getSearchParamValue(urlSearchParams, "tenant") ||
+      getSearchParamValue(urlSearchParams, "tenantId") ||
+      cookieDevTenant
   );
 
   const hostTenantHeader = normalizeTenant(h.get("x-ax-tenant"));
   const uiTenantHint = hostTenantHeader;
 
-  const hostPolicy = await resolveHostPolicy(requestedHost, {
+  const hostPolicy = await resolveHostPolicy(effectiveRequestedHost, {
     devHost: devHost || null,
   });
 
@@ -282,26 +307,59 @@ export async function resolveRequestContext(
   const hostTenantId = normalizeTenant(hostPolicy.tenantId);
   const sessionTenantId = normalizeTenant(realSessionUser?.tenantId);
 
-  const resolvedTenantId =
-    hostTenantId || sessionTenantId || queryTenantId || null;
+  const isPlainLocalhost =
+    (requestedHost === "localhost" ||
+      requestedHost === "127.0.0.1" ||
+      requestedHost === "0.0.0.0") &&
+    !devHost;
 
-  // ✅ DEV BYPASS SUPPORT
+  const hasExplicitSimulationContext =
+    Boolean(uiTenantHint) ||
+    Boolean(queryTenantId) ||
+    Boolean(cookieDevHost) ||
+    Boolean(cookieDevTenant);
+
+  let resolvedTenantId: string | null = null;
+
+  /**
+   * PRECEDENCE
+   * 1. host tenant
+   * 2. explicit ui tenant hint/header
+   * 3. explicit query tenant (includes cookieDevTenant fallback)
+   * 4. plain localhost with NO simulation context -> demo
+   * 5. shared portal session tenant
+   * 6. null
+   */
+  if (hostTenantId) {
+    resolvedTenantId = hostTenantId;
+  } else if (uiTenantHint) {
+    resolvedTenantId = uiTenantHint;
+  } else if (queryTenantId) {
+    resolvedTenantId = queryTenantId;
+  } else if (isPlainLocalhost && !hasExplicitSimulationContext) {
+    resolvedTenantId = "demo";
+  } else if (hostPolicy.sharedPortal && sessionTenantId) {
+    resolvedTenantId = sessionTenantId;
+  } else {
+    resolvedTenantId = null;
+  }
+
   const sessionUser = AUTH_BYPASS_ENABLED
     ? buildDevBypassSessionUser(resolvedTenantId)
     : realSessionUser;
 
-  // ✅ SHARED PORTAL FIX
   const isGenericSharedPortalWithoutTenant =
     hostPolicy.sharedPortal === true &&
     !hostTenantId &&
     !sessionTenantId &&
-    !queryTenantId;
+    !queryTenantId &&
+    !uiTenantHint;
 
   const effectiveAuthProvider: AuthProvider = AUTH_BYPASS_ENABLED
     ? "none"
     : isGenericSharedPortalWithoutTenant
-      ? "local"
-      : hostPolicy.authProvider;
+    ? "local"
+    : hostPolicy.authProvider;
 
   const allowLocalPasswordLogin =
     AUTH_BYPASS_ENABLED ||
@@ -327,8 +385,8 @@ export async function resolveRequestContext(
     loginEnabled: AUTH_BYPASS_ENABLED
       ? false
       : typeof hostPolicy.loginEnabled === "boolean"
-        ? hostPolicy.loginEnabled
-        : hostPolicy.requireLogin,
+      ? hostPolicy.loginEnabled
+      : hostPolicy.requireLogin,
     loginPath: normalizeLoginPath(hostPolicy.loginPath),
 
     effectiveAuthProvider,
@@ -339,6 +397,8 @@ export async function resolveRequestContext(
   console.log("[resolveRequestContext] resolving", {
     requestedHost,
     devHost: devHost || null,
+    cookieDevHost: cookieDevHost || null,
+    cookieDevTenant: cookieDevTenant || null,
     effectiveHost: hostPolicy.host,
     headerHost: headerHost || null,
     forwardedHost: forwardedHost || null,
@@ -346,12 +406,15 @@ export async function resolveRequestContext(
     queryTenantId,
     hostTenantHeader,
     authBypassEnabled: AUTH_BYPASS_ENABLED,
+    isPlainLocalhost,
+    hasExplicitSimulationContext,
   });
 
   console.log("[resolveRequestContext] resolved", {
     host: context.host,
     env: context.env,
     hostTenantId: context.hostTenantId,
+    uiTenantHint: context.uiTenantHint,
     queryTenantId,
     sessionTenantId,
     resolvedTenantId: context.resolvedTenantId,

@@ -276,9 +276,18 @@ function isSharedPortalHost(host: string): boolean {
 }
 
 function isLocalHost(host: string): boolean {
-  return host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0";
-}
+  const normalized = normalizeHost(host);
 
+  const localMachineIp =
+    process.env.NEXT_PUBLIC_AX_LOCAL_MACHINE_IP?.trim().toLowerCase() || "";
+
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "0.0.0.0" ||
+    (localMachineIp !== "" && normalized === localMachineIp)
+  );
+}
 function shouldUseDevHostOverride(args: {
   requestedHost: string;
   devHost?: string | null;

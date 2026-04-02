@@ -42,10 +42,16 @@
    2026-03-11
    - ✅ FIX: single-section detail mode now expands table viewport height to fill the right panel
    - ✅ KEEP: multi-section overview mode continues using compact 180px section tables
+
+   2026-03-27
+   - ✅ FIX: remove synchronous setState-in-effect pagination clamping pattern
+   - ✅ FIX: derive safe/clamped page values during render to avoid cascading renders
+   - ✅ ADD: translate visible labels with t(...)
    ====================================================================== */
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { workers, outlets, contract_requirements } from "../demo/schedulerDemoData";
+import { useI18n } from "@/i18n/LanguageProvider";
 
 type SchedulerMasterRestaurant = {
   restaurant_id: string;
@@ -222,40 +228,43 @@ function PaginationBar(props: {
   totalItems: number;
   onPrev: () => void;
   onNext: () => void;
+  t: (key: string) => string;
 }) {
-  const { page, totalItems, onPrev, onNext } = props;
+  const { page, totalItems, onPrev, onNext, t } = props;
 
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   const start = totalItems === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const end = totalItems === 0 ? 0 : Math.min(page * PAGE_SIZE, totalItems);
 
   return (
-    <div className="mt-3 flex items-center justify-between gap-3 flex-wrap">
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
       <div className="text-xs text-slate-500">
-        Showing {start}-{end} of {totalItems}
+        {t("scheduler.adminSummary.pagination.showing")} {start}-{end}{" "}
+        {t("scheduler.adminSummary.pagination.of")} {totalItems}
       </div>
 
       <div className="flex items-center gap-2">
         <div className="text-xs text-slate-500">
-          Page {page} of {totalPages}
+          {t("scheduler.adminSummary.pagination.page")} {page}{" "}
+          {t("scheduler.adminSummary.pagination.of")} {totalPages}
         </div>
 
         <button
           type="button"
-          className="rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs disabled:opacity-50"
+          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs disabled:opacity-50 dark:border-slate-800"
           onClick={onPrev}
           disabled={page <= 1}
         >
-          Prev
+          {t("scheduler.adminSummary.actions.prev")}
         </button>
 
         <button
           type="button"
-          className="rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs disabled:opacity-50"
+          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs disabled:opacity-50 dark:border-slate-800"
           onClick={onNext}
           disabled={page >= totalPages}
         >
-          Next
+          {t("scheduler.adminSummary.actions.next")}
         </button>
       </div>
     </div>
@@ -267,22 +276,26 @@ function WorkersSection(props: {
   page: number;
   setPage: React.Dispatch<React.SetStateAction<number>>;
   expanded?: boolean;
+  t: (key: string) => string;
 }) {
-  const { rows, page, setPage, expanded = false } = props;
+  const { rows, page, setPage, expanded = false, t } = props;
   const pagedRows = useMemo(() => paginateRows(rows, page), [rows, page]);
 
   return (
     <div className="rounded-2xl border p-4">
-      <div className="text-sm font-semibold mb-3">Workers</div>
+      <div className="mb-3 text-sm font-semibold">
+        {t("scheduler.adminSummary.sections.workers")}
+      </div>
+
       <div className={getTableViewportClass(expanded)}>
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-white dark:bg-slate-950">
-            <tr className="text-left border-b">
-              <th className="py-2 pr-3">ID</th>
-              <th className="py-2 pr-3">Name</th>
-              <th className="py-2 pr-3">Type</th>
-              <th className="py-2 pr-3">Zone</th>
-              <th className="py-2 pr-3">Max Hours</th>
+            <tr className="border-b text-left">
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.workers.id")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.workers.name")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.workers.type")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.workers.zone")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.workers.maxHours")}</th>
             </tr>
           </thead>
           <tbody>
@@ -299,7 +312,7 @@ function WorkersSection(props: {
             ) : (
               <tr>
                 <td className="py-3 pr-3 text-slate-500" colSpan={5}>
-                  No worker records available.
+                  {t("scheduler.adminSummary.empty.workers")}
                 </td>
               </tr>
             )}
@@ -310,12 +323,9 @@ function WorkersSection(props: {
       <PaginationBar
         page={page}
         totalItems={rows.length}
-        onPrev={() => setPage((prev) => Math.max(1, prev - 1))}
-        onNext={() =>
-          setPage((prev) =>
-            Math.min(Math.max(1, Math.ceil(rows.length / PAGE_SIZE)), prev + 1)
-          )
-        }
+        t={t}
+        onPrev={() => setPage((prev) => clampPage(prev - 1, rows.length))}
+        onNext={() => setPage((prev) => clampPage(prev + 1, rows.length))}
       />
     </div>
   );
@@ -326,21 +336,25 @@ function OutletsSection(props: {
   page: number;
   setPage: React.Dispatch<React.SetStateAction<number>>;
   expanded?: boolean;
+  t: (key: string) => string;
 }) {
-  const { rows, page, setPage, expanded = false } = props;
+  const { rows, page, setPage, expanded = false, t } = props;
   const pagedRows = useMemo(() => paginateRows(rows, page), [rows, page]);
 
   return (
     <div className="rounded-2xl border p-4">
-      <div className="text-sm font-semibold mb-3">Outlets</div>
+      <div className="mb-3 text-sm font-semibold">
+        {t("scheduler.adminSummary.sections.outlets")}
+      </div>
+
       <div className={getTableViewportClass(expanded)}>
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-white dark:bg-slate-950">
-            <tr className="text-left border-b">
-              <th className="py-2 pr-3">ID</th>
-              <th className="py-2 pr-3">Name</th>
-              <th className="py-2 pr-3">Zone</th>
-              <th className="py-2 pr-3">Halal</th>
+            <tr className="border-b text-left">
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.outlets.id")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.outlets.name")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.outlets.zone")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.outlets.halal")}</th>
             </tr>
           </thead>
           <tbody>
@@ -350,13 +364,17 @@ function OutletsSection(props: {
                   <td className="py-2 pr-3">{o.id}</td>
                   <td className="py-2 pr-3">{o.name}</td>
                   <td className="py-2 pr-3">{o.zone}</td>
-                  <td className="py-2 pr-3">{o.halal_site ? "Yes" : "No"}</td>
+                  <td className="py-2 pr-3">
+                    {o.halal_site
+                      ? t("scheduler.adminSummary.common.yes")
+                      : t("scheduler.adminSummary.common.no")}
+                  </td>
                 </tr>
               ))
             ) : (
               <tr>
                 <td className="py-3 pr-3 text-slate-500" colSpan={4}>
-                  No outlet records available.
+                  {t("scheduler.adminSummary.empty.outlets")}
                 </td>
               </tr>
             )}
@@ -367,12 +385,9 @@ function OutletsSection(props: {
       <PaginationBar
         page={page}
         totalItems={rows.length}
-        onPrev={() => setPage((prev) => Math.max(1, prev - 1))}
-        onNext={() =>
-          setPage((prev) =>
-            Math.min(Math.max(1, Math.ceil(rows.length / PAGE_SIZE)), prev + 1)
-          )
-        }
+        t={t}
+        onPrev={() => setPage((prev) => clampPage(prev - 1, rows.length))}
+        onNext={() => setPage((prev) => clampPage(prev + 1, rows.length))}
       />
     </div>
   );
@@ -383,23 +398,27 @@ function RequirementsSection(props: {
   page: number;
   setPage: React.Dispatch<React.SetStateAction<number>>;
   expanded?: boolean;
+  t: (key: string) => string;
 }) {
-  const { rows, page, setPage, expanded = false } = props;
+  const { rows, page, setPage, expanded = false, t } = props;
   const pagedRows = useMemo(() => paginateRows(rows, page), [rows, page]);
 
   return (
     <div className="rounded-2xl border p-4">
-      <div className="text-sm font-semibold mb-3">Contract Requirements</div>
+      <div className="mb-3 text-sm font-semibold">
+        {t("scheduler.adminSummary.sections.requirements")}
+      </div>
+
       <div className={getTableViewportClass(expanded)}>
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-white dark:bg-slate-950">
-            <tr className="text-left border-b">
-              <th className="py-2 pr-3">Outlet</th>
-              <th className="py-2 pr-3">DOW</th>
-              <th className="py-2 pr-3">Shift</th>
-              <th className="py-2 pr-3">Start</th>
-              <th className="py-2 pr-3">End</th>
-              <th className="py-2 pr-3">Headcount</th>
+            <tr className="border-b text-left">
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.requirements.outlet")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.requirements.dow")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.requirements.shift")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.requirements.start")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.requirements.end")}</th>
+              <th className="py-2 pr-3">{t("scheduler.adminSummary.requirements.headcount")}</th>
             </tr>
           </thead>
           <tbody>
@@ -420,7 +439,7 @@ function RequirementsSection(props: {
             ) : (
               <tr>
                 <td className="py-3 pr-3 text-slate-500" colSpan={6}>
-                  No contract requirement records available.
+                  {t("scheduler.adminSummary.empty.requirements")}
                 </td>
               </tr>
             )}
@@ -431,15 +450,9 @@ function RequirementsSection(props: {
       <PaginationBar
         page={page}
         totalItems={rows.length}
-        onPrev={() => setPage((prev) => Math.max(1, prev - 1))}
-        onNext={() =>
-          setPage((prev) =>
-            Math.min(
-              Math.max(1, Math.ceil(rows.length / PAGE_SIZE)),
-              prev + 1
-            )
-          )
-        }
+        t={t}
+        onPrev={() => setPage((prev) => clampPage(prev - 1, rows.length))}
+        onNext={() => setPage((prev) => clampPage(prev + 1, rows.length))}
       />
     </div>
   );
@@ -450,21 +463,33 @@ function AvailabilitySection(props: {
   page: number;
   setPage: React.Dispatch<React.SetStateAction<number>>;
   expanded?: boolean;
+  t: (key: string) => string;
 }) {
-  const { rows, page, setPage, expanded = false } = props;
+  const { rows, page, setPage, expanded = false, t } = props;
   const pagedRows = useMemo(() => paginateRows(rows, page), [rows, page]);
 
   return (
     <div className="rounded-2xl border p-4">
-      <div className="text-sm font-semibold mb-3">Availability</div>
+      <div className="mb-3 text-sm font-semibold">
+        {t("scheduler.adminSummary.sections.availability")}
+      </div>
+
       <div className={getTableViewportClass(expanded)}>
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-white dark:bg-slate-950">
-            <tr className="text-left border-b">
-              <th className="py-2 pr-3">Worker ID</th>
-              <th className="py-2 pr-3">Date</th>
-              <th className="py-2 pr-3">Available</th>
-              <th className="py-2 pr-3">Preferred Shift</th>
+            <tr className="border-b text-left">
+              <th className="py-2 pr-3">
+                {t("scheduler.adminSummary.availability.workerId")}
+              </th>
+              <th className="py-2 pr-3">
+                {t("scheduler.adminSummary.availability.date")}
+              </th>
+              <th className="py-2 pr-3">
+                {t("scheduler.adminSummary.availability.available")}
+              </th>
+              <th className="py-2 pr-3">
+                {t("scheduler.adminSummary.availability.preferredShift")}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -483,7 +508,7 @@ function AvailabilitySection(props: {
             ) : (
               <tr>
                 <td className="py-3 pr-3 text-slate-500" colSpan={4}>
-                  No availability records available.
+                  {t("scheduler.adminSummary.empty.availability")}
                 </td>
               </tr>
             )}
@@ -494,12 +519,9 @@ function AvailabilitySection(props: {
       <PaginationBar
         page={page}
         totalItems={rows.length}
-        onPrev={() => setPage((prev) => Math.max(1, prev - 1))}
-        onNext={() =>
-          setPage((prev) =>
-            Math.min(Math.max(1, Math.ceil(rows.length / PAGE_SIZE)), prev + 1)
-          )
-        }
+        t={t}
+        onPrev={() => setPage((prev) => clampPage(prev - 1, rows.length))}
+        onNext={() => setPage((prev) => clampPage(prev + 1, rows.length))}
       />
     </div>
   );
@@ -512,6 +534,8 @@ export default function SchedulerAdminSummary({
   shiftRequirements,
   detailView = "all",
 }: SchedulerAdminSummaryProps) {
+  const { t } = useI18n();
+
   const workerRows = useMemo(() => getWorkerRows(masterWorkers), [masterWorkers]);
   const outletRows = useMemo(() => getOutletRows(restaurants), [restaurants]);
   const requirementRows = useMemo(
@@ -528,57 +552,50 @@ export default function SchedulerAdminSummary({
   const [requirementsPage, setRequirementsPage] = useState<number>(1);
   const [availabilityPage, setAvailabilityPage] = useState<number>(1);
 
-  useEffect(() => {
-    setWorkersPage((prev) => clampPage(prev, workerRows.length));
-  }, [workerRows.length]);
-
-  useEffect(() => {
-    setOutletsPage((prev) => clampPage(prev, outletRows.length));
-  }, [outletRows.length]);
-
-  useEffect(() => {
-    setRequirementsPage((prev) => clampPage(prev, requirementRows.length));
-  }, [requirementRows.length]);
-
-  useEffect(() => {
-    setAvailabilityPage((prev) => clampPage(prev, availabilityRows.length));
-  }, [availabilityRows.length]);
+  const safeWorkersPage = clampPage(workersPage, workerRows.length);
+  const safeOutletsPage = clampPage(outletsPage, outletRows.length);
+  const safeRequirementsPage = clampPage(requirementsPage, requirementRows.length);
+  const safeAvailabilityPage = clampPage(availabilityPage, availabilityRows.length);
 
   return (
     <div className="space-y-4">
       {(detailView === "all" || detailView === "workers") && (
         <WorkersSection
           rows={workerRows}
-          page={workersPage}
+          page={safeWorkersPage}
           setPage={setWorkersPage}
           expanded={detailView === "workers"}
+          t={t}
         />
       )}
 
       {(detailView === "all" || detailView === "outlets") && (
         <OutletsSection
           rows={outletRows}
-          page={outletsPage}
+          page={safeOutletsPage}
           setPage={setOutletsPage}
           expanded={detailView === "outlets"}
+          t={t}
         />
       )}
 
       {(detailView === "all" || detailView === "requirements") && (
         <RequirementsSection
           rows={requirementRows}
-          page={requirementsPage}
+          page={safeRequirementsPage}
           setPage={setRequirementsPage}
           expanded={detailView === "requirements"}
+          t={t}
         />
       )}
 
       {(detailView === "all" || detailView === "availability") && (
         <AvailabilitySection
           rows={availabilityRows}
-          page={availabilityPage}
+          page={safeAvailabilityPage}
           setPage={setAvailabilityPage}
           expanded={detailView === "availability"}
+          t={t}
         />
       )}
     </div>

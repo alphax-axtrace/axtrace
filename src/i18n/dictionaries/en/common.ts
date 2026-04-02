@@ -28,6 +28,11 @@
    - KEEP: parity with zh-CN/common.ts
    - KEEP: reusable UI labels centralized here
    - NOTE: restored after accidental overwrite by zh-CN version
+
+   2026-03-26 (scheduler board alignment)
+   - KEEP: shared pagination / navigation keys used by SchedulerWeeklyBoard
+   - KEEP: generic wording for previous / next to support board paging
+   - RESULT: compatible with Claims + Scheduler shared UI
    ====================================================================== */
 
 const common = {
@@ -48,7 +53,7 @@ const common = {
   run: "Run",
   back: "Back",
   next: "Next",
-  prev: "Prev",
+  prev: "Previous",
   edit: "Edit",
   update: "Update",
 
@@ -111,6 +116,9 @@ const common = {
   page: "Page",
   total: "Total",
   of: "of",
+
+  /* ===== GENERIC META ===== */
+  by: "By",
 };
 
 export default common;

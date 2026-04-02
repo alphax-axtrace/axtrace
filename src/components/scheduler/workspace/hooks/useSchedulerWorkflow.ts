@@ -1,0 +1,459 @@
+/* ======================================================================
+   FILE
+   ----------------------------------------------------------------------
+   src/components/scheduler/workspace/hooks/useSchedulerWorkflow.ts
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Encapsulate workflow actions (auto assign, publish, notify, preview).
+   Keeps async logic out of workspace UI layer.
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+
+   2026-03-30 — Phase 5 (Workflow Extraction)
+   - ADD: extracted workflow actions from SchedulerWorkspaceView
+   - KEEP: no change to scheduler logic or behavior
+   - IMPROVE: reduce file size and isolate side effects
+
+   ====================================================================== */
+
+import type { Dispatch, SetStateAction } from "react";
+import { runPrePublishCheck } from "@/lib/scheduler/prePublishCheck";
+import type {
+  JobSlot,
+  SchedulerPolicy,
+  SchedulerState,
+} from "@/components/scheduler/types";
+import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSchedulerDemo";
+import type { SchedulerAuditItem } from "@/components/scheduler/ui/SchedulerInspectorPanel";
+import {
+  buildAutoAssignSummary,
+  buildInitialWorkspaceState,
+} from "../utils/workspaceBuilders";
+import {
+  previewDispatchApi,
+  publishSchedulerApi,
+  runSchedulerApi,
+  sendDispatchApi,
+  type NotificationCandidate,
+  type PublishResponse,
+  type SchedulerRunResponse,
+  type WhatsAppDispatchPreviewResponse,
+} from "../api/schedulerWorkspaceApi";
+
+type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
+
+type TranslateFn = (key: string) => string;
+
+type ToastPayload = {
+  title: string;
+  description?: string;
+};
+
+type ToastApi = {
+  success: (payload: ToastPayload) => void;
+  error: (payload: ToastPayload) => void;
+  info: (payload: ToastPayload) => void;
+};
+
+type AuditAppendItem = {
+  title: string;
+  detail?: string;
+};
+
+type UseSchedulerWorkflowDeps = {
+  tenantId: string;
+  scheduleStartDate: string;
+  scheduleEndDate: string;
+  weekLabel: string;
+  confidence: number | null;
+  unassigned: number;
+  ENABLE_PRE_PUBLISH_BLOCK: boolean;
+  outputJson: SchedulerDemoOutputJson;
+  state: SchedulerState;
+  policy: SchedulerPolicy;
+  t: TranslateFn;
+  toast: ToastApi;
+  appendAuditItem: (item: AuditAppendItem) => void;
+
+  setState: Dispatch<SetStateAction<SchedulerState>>;
+  setLastAutoSummary: Dispatch<SetStateAction<string>>;
+  setWorkflowStep: Dispatch<SetStateAction<WorkflowStep>>;
+  setWorkflowDirty: Dispatch<SetStateAction<boolean>>;
+  setAutoAssignLoading: Dispatch<SetStateAction<boolean>>;
+  setPublishLoading: Dispatch<SetStateAction<boolean>>;
+  setSendLoading: Dispatch<SetStateAction<boolean>>;
+  setNotifyPreviewLoading: Dispatch<SetStateAction<boolean>>;
+  setNotifyPreviewResult: Dispatch<
+    SetStateAction<WhatsAppDispatchPreviewResponse | null>
+  >;
+  setShowNotifyConfirmModal: Dispatch<SetStateAction<boolean>>;
+  setShowConfirmStage: Dispatch<SetStateAction<boolean>>;
+  setNotificationCandidates: Dispatch<SetStateAction<NotificationCandidate[]>>;
+  setSendMessage: Dispatch<SetStateAction<string>>;
+  setSendError: Dispatch<SetStateAction<string>>;
+  setPublishMessage: Dispatch<SetStateAction<string>>;
+  setPublishError: Dispatch<SetStateAction<string>>;
+};
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function countAssignedSlotsInList(slots: JobSlot[]): number {
+  return slots.reduce((acc, slot) => {
+    return acc + (slot.status === "ASSIGNED" ? 1 : 0);
+  }, 0);
+}
+
+export function useSchedulerWorkflow({
+  tenantId,
+  scheduleStartDate,
+  scheduleEndDate,
+  weekLabel,
+  confidence,
+  unassigned,
+  ENABLE_PRE_PUBLISH_BLOCK,
+  outputJson,
+  state,
+  policy,
+  t,
+  toast,
+  appendAuditItem,
+  setState,
+  setLastAutoSummary,
+  setWorkflowStep,
+  setWorkflowDirty,
+  setAutoAssignLoading,
+  setPublishLoading,
+  setSendLoading,
+  setNotifyPreviewLoading,
+  setNotifyPreviewResult,
+  setShowNotifyConfirmModal,
+  setShowConfirmStage,
+  setNotificationCandidates,
+  setSendMessage,
+  setSendError,
+  setPublishMessage,
+  setPublishError,
+}: UseSchedulerWorkflowDeps) {
+  async function handleOpenNotifyPreview(): Promise<void> {
+    if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
+      toast.error({
+        title: t("scheduler.workspace.notify.missingTenantOrDate"),
+      });
+      return;
+    }
+
+    try {
+      setNotifyPreviewLoading(true);
+      setNotifyPreviewResult(null);
+
+      const json: WhatsAppDispatchPreviewResponse = await previewDispatchApi({
+        tenant_id: tenantId,
+        start_date: scheduleStartDate,
+        end_date: scheduleEndDate,
+        mode: "preview",
+      });
+
+      if (!json.ok) {
+        throw new Error(
+          json.error || t("scheduler.workspace.notify.previewFailed")
+        );
+      }
+
+      setNotifyPreviewResult(json);
+      setShowNotifyConfirmModal(true);
+    } catch (error: unknown) {
+      toast.error({
+        title: t("scheduler.workspace.notify.previewFailed"),
+        description: getErrorMessage(
+          error,
+          t("scheduler.workspace.notify.previewFailed")
+        ),
+      });
+    } finally {
+      setNotifyPreviewLoading(false);
+    }
+  }
+
+  async function onAutoAssign(): Promise<void> {
+    if (!tenantId) {
+      toast.error({
+        title: t("scheduler.errors.tenantRequiredForAutoAssign"),
+      });
+      return;
+    }
+
+    try {
+      setAutoAssignLoading(true);
+
+      const assignedBefore = countAssignedSlotsInList(state.slots);
+
+      const json: SchedulerRunResponse = await runSchedulerApi({
+        tenant_id: tenantId,
+        tenant: tenantId,
+        schedule_date: scheduleStartDate,
+        date: scheduleStartDate,
+        start_date: scheduleStartDate,
+        end_date: scheduleEndDate,
+        week_label: weekLabel,
+        mode: "auto_assign",
+      });
+
+      if (!json.ok || !json.output_json) {
+        throw new Error(json.reason || t("scheduler.errors.autoAssignFailed"));
+      }
+
+      const nextWorkspaceState = buildInitialWorkspaceState(json.output_json);
+      const nextSlots = nextWorkspaceState.slots;
+      const nextInsights = nextWorkspaceState.insights ?? state.insights ?? null;
+      const nextAssignedHoursByWorker =
+        nextWorkspaceState.assignedHoursByWorker ??
+        state.assignedHoursByWorker ??
+        {};
+
+      const assignedAfter = countAssignedSlotsInList(nextSlots);
+      const nextTotalSlots = nextSlots.length;
+      const remainingUnassigned = nextTotalSlots - assignedAfter;
+
+      const resolvedWeekLabel =
+        nextWorkspaceState.week?.label ??
+        json.output_json.state.week?.label ??
+        json.output_json.meta?.weekLabel ??
+        weekLabel;
+
+      setState({
+        ...nextWorkspaceState,
+        slots: nextSlots,
+        insights: nextInsights,
+        assignedHoursByWorker: nextAssignedHoursByWorker,
+      });
+
+      setWorkflowStep("fix");
+      setWorkflowDirty(true);
+
+      setLastAutoSummary(
+        buildAutoAssignSummary({
+          assignedBefore,
+          assignedAfter,
+          remainingUnassigned,
+        })
+      );
+
+      toast.success({
+        title: `${t("scheduler.toast.autoAssignCompleted")} • ${t("scheduler.workspace.week")}: ${resolvedWeekLabel} • ${t("scheduler.boardUI.assigned")}: ${assignedAfter}/${nextTotalSlots} • ${t("scheduler.workspace.remaining")}: ${remainingUnassigned}`,
+      });
+
+      appendAuditItem({
+        title: t("scheduler.audit.autoAssign"),
+        detail: `${t("scheduler.workspace.week")}: ${resolvedWeekLabel} • ${t("scheduler.boardUI.assigned")}: ${assignedAfter}/${nextTotalSlots} • ${t("scheduler.workspace.remaining")}: ${remainingUnassigned}`,
+      });
+    } catch (error: unknown) {
+      toast.error({
+        title: t("scheduler.errors.autoAssignFailed"),
+        description: getErrorMessage(
+          error,
+          t("scheduler.errors.autoAssignFailed")
+        ),
+      });
+    } finally {
+      setAutoAssignLoading(false);
+    }
+  }
+
+  async function onPublish(): Promise<void> {
+    try {
+      setPublishLoading(true);
+      setPublishError("");
+      setPublishMessage("");
+
+      const issues = runPrePublishCheck({
+        slots: state.slots,
+        workers: state.workers,
+      });
+
+      const currentBlockingIssues = issues.filter(
+        (issue) => issue.severity === "blocking"
+      );
+
+      if (issues.length > 0) {
+        toast.info({
+          title: t("scheduler.toast.prePublishCheck"),
+          description: issues.map((issue) => issue.message).join(" • "),
+        });
+
+        appendAuditItem({
+          title: t("scheduler.audit.prePublishCheck"),
+          detail: issues.map((issue) => issue.message).join(" • "),
+        });
+      }
+
+      if (ENABLE_PRE_PUBLISH_BLOCK && currentBlockingIssues.length > 0) {
+        toast.error({
+          title: t("scheduler.errors.cannotPublishSchedule"),
+          description: currentBlockingIssues
+            .map((issue) => issue.message)
+            .join(" • "),
+        });
+
+        appendAuditItem({
+          title: t("scheduler.audit.publishBlocked"),
+          detail: currentBlockingIssues
+            .map((issue) => issue.message)
+            .join(" • "),
+        });
+
+        return;
+      }
+
+      if (!tenantId) {
+        throw new Error(t("scheduler.errors.tenantRequiredForPublish"));
+      }
+
+      const payload: SchedulerDemoOutputJson = {
+        kind: outputJson.kind,
+        state,
+        policy,
+        insights: state.insights ?? null,
+        meta: {
+          ...(outputJson.meta ?? {}),
+          weekLabel,
+          confidencePct:
+            typeof confidence === "number"
+              ? confidence
+              : outputJson.meta?.confidencePct ?? 0,
+          unassignedSlots: unassigned,
+        },
+      };
+
+      const json: PublishResponse = await publishSchedulerApi({
+        appKey: "scheduler",
+        tenant_id: tenantId,
+        tenant: tenantId,
+        schedule_date: scheduleStartDate,
+        date: scheduleStartDate,
+        week_label: weekLabel,
+        outputJson: payload,
+      });
+
+      if (!json.ok) {
+        throw new Error(json.reason || t("scheduler.errors.publishFailed"));
+      }
+
+      const assigned = json.summary?.assignedSlots ?? 0;
+      const unassignedSlots = json.summary?.unassignedSlots ?? 0;
+      const nextTotal = json.summary?.totalSlots ?? 0;
+
+      setNotificationCandidates(
+        Array.isArray(json.notificationCandidates)
+          ? json.notificationCandidates
+          : []
+      );
+      setSendMessage("");
+      setSendError("");
+      setNotifyPreviewResult(null);
+      setShowConfirmStage(true);
+      setWorkflowStep("publish");
+      setWorkflowDirty(false);
+
+      const successMessage = `${t("scheduler.toast.publishedSuccessfully")} • ${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`;
+
+      setPublishMessage(successMessage);
+
+      toast.success({
+        title: successMessage,
+      });
+
+      appendAuditItem({
+        title: t("scheduler.audit.publishSchedule"),
+        detail: `${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`,
+      });
+    } catch (error: unknown) {
+      const message = getErrorMessage(
+        error,
+        t("scheduler.errors.publishFailed")
+      );
+
+      setPublishError(message);
+      setShowConfirmStage(false);
+
+      toast.error({
+        title: t("scheduler.errors.publishFailed"),
+        description: message,
+      });
+    } finally {
+      setPublishLoading(false);
+    }
+  }
+
+  async function onSendNotifications(): Promise<void> {
+    try {
+      setSendLoading(true);
+      setSendError("");
+
+      if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
+        throw new Error(t("scheduler.errors.tenantDateRequiredForWhatsApp"));
+      }
+
+      const json = await sendDispatchApi({
+        tenant_id: tenantId,
+        start_date: scheduleStartDate,
+        end_date: scheduleEndDate,
+        mode: "send",
+      });
+
+      if (!json.ok) {
+        throw new Error(
+          json.error || json.reason || t("scheduler.errors.whatsAppSendFailed")
+        );
+      }
+
+      const sentCount = json.sent ?? 0;
+      const failedCount = json.failed ?? 0;
+      const skippedCount = json.skipped ?? 0;
+
+      const successMessage = `${t("scheduler.toast.whatsAppDispatchCompleted")} • ${t("scheduler.workspace.notify.sent")}: ${sentCount} • ${t("scheduler.workspace.notify.failed")}: ${failedCount} • ${t("scheduler.workspace.notify.skipped")}: ${skippedCount}`;
+
+      setSendMessage(successMessage);
+
+      toast.success({
+        title: successMessage,
+      });
+
+      appendAuditItem({
+        title: t("scheduler.audit.whatsAppDispatch"),
+        detail: `${t("scheduler.workspace.notify.sent")}: ${sentCount} • ${t("scheduler.workspace.notify.failed")}: ${failedCount} • ${t("scheduler.workspace.notify.skipped")}: ${skippedCount}`,
+      });
+
+      setWorkflowStep("confirm");
+      setWorkflowDirty(false);
+      setShowConfirmStage(false);
+      setShowNotifyConfirmModal(false);
+      setNotifyPreviewResult(null);
+      setNotifyPreviewLoading(false);
+    } catch (error: unknown) {
+      const message = getErrorMessage(
+        error,
+        t("scheduler.errors.whatsAppSendFailed")
+      );
+
+      setSendError(message);
+
+      toast.error({
+        title: t("scheduler.errors.whatsAppDispatchFailed"),
+        description: message,
+      });
+    } finally {
+      setSendLoading(false);
+    }
+  }
+
+  return {
+    onAutoAssign,
+    onPublish,
+    onSendNotifications,
+    handleOpenNotifyPreview,
+  };
+}

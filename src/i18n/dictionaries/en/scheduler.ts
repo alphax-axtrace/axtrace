@@ -1,18 +1,906 @@
+/* ======================================================================
+   src/i18n/dictionaries/en/scheduler.ts
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-28 (FULL EN 1-1 COVERAGE)
+   - ADD: full 1-1 mapping from zh-CN scheduler.ts
+   - FIX: all missing EN keys from i18n check
+   - KEEP: exact structure parity with zh-CN
+   - RESULT: 100% EN ↔ ZH parity target
+
+   2026-03-28 (TOP-LEVEL PARITY FIX)
+   - ADD: missing top-level datePicker block
+   - ADD: missing top-level admin block
+   - ADD: missing top-level adminSummary block
+   - ADD: missing top-level masterData block
+   - FIX: preserve existing workspace.datePicker and workspace.admin
+   - RESULT: resolves remaining missing EN keys reported by check:i18n
+
+   2026-03-29
+   - ADD: top-level demo story i18n block
+   - FIX: support default / coverage / dispatch / fulfillment story keys
+   - KEEP: no scheduler workflow logic change
+   ====================================================================== */
+
 const scheduler = {
-  title: "Scheduler Agent",
+  /* ===== LEGACY ===== */
+  title: "Scheduler",
   weeklySchedule: "Weekly Schedule",
   coverage: "Coverage",
   confidence: "Confidence",
-  rerun: "Re-run",
+  rerun: "Rerun",
   autoAssign: "Auto Assign",
   publish: "Publish",
   confirmNotify: "Confirm & Notify",
-  noShift: "No shift",
+  noShift: "No Shift",
   board: "Board",
   shifts: "Shifts",
   workers: "Workers",
   fairness: "Fairness",
   conflicts: "Conflicts",
+  insights: "Insights",
+
+  /* ===== SHELL / HEADER ===== */
+  calendar: "Scheduler Calendar",
+  masterDataLabel: "Master Data",
+  backToWorkspace: "Back to Workspace",
+  masterDataDescription: "Scheduler master data for current tenant:",
+  workspaceDescription: "Weekly scheduling workspace for current tenant:",
+  reloadData: "Reload Data",
+
+  /* ===== DEMO ===== */
+    demo: {
+    /* ===== DEFAULT (NO STORY SELECTED) ===== */
+    default: {
+      badge: "Demo",
+      title: "Weekly scheduling overview",
+      subtitle:
+        "View and manage weekly workforce allocation with full visibility.",
+      kpi: {
+        primary: {
+          label: "Coverage",
+          value: "Balanced",
+        },
+        secondary: {
+          label: "Visibility",
+          value: "Full Week",
+        },
+        highlight: {
+          label: "Focus",
+          value: "Operational clarity",
+        },
+      },
+
+      /* 🔥 ADD: cards + microcopy (used by new workspace) */
+      microcopy: "",
+      cards: {
+        coverage: {
+          label: "Coverage",
+          hint: "Assigned vs total shifts",
+        },
+        openShift: {
+          label: "Open Shifts",
+          hint: "Remaining unassigned",
+        },
+        attention: {
+          label: "Needs Attention",
+          hint: "Urgent or risky gaps",
+        },
+        confidence: {
+          label: "Confidence",
+          hint: "AI estimate",
+        },
+      },
+    },
+
+    /* ===== COVERAGE ===== */
+    coverage: {
+      badge: "Coverage Story",
+      title: "Balanced weekly workforce coverage",
+      subtitle:
+        "Show how the scheduler gives planners a clear weekly coverage view with easier identification of gaps and overload.",
+      kpi: {
+        primary: {
+          label: "Coverage Health",
+          value: "Balanced",
+        },
+        secondary: {
+          label: "Planner Visibility",
+          value: "Full Week",
+        },
+        highlight: {
+          label: "Focus",
+          value: "Weekly allocation clarity",
+        },
+      },
+
+      /* 🔥 ADD */
+      microcopy: "Understand weekly coverage at a glance",
+      cards: {
+        coverage: {
+          label: "Coverage Health",
+          hint: "Workforce balance",
+        },
+        openShift: {
+          label: "Open Gaps",
+          hint: "Coverage gaps",
+        },
+        attention: {
+          label: "Risk",
+          hint: "Under / over allocation",
+        },
+        confidence: {
+          label: "Stability",
+          hint: "Planning confidence",
+        },
+      },
+    },
+
+    /* ===== DISPATCH ===== */
+    dispatch: {
+      badge: "Dispatch",
+      title: "Faster same-day shift response",
+      subtitle:
+        "Show how open shifts, quick reassignment, and operator visibility reduce coordination delay.",
+      kpi: {
+        primary: {
+          label: "Response Speed",
+          value: "< 10 min",
+        },
+        secondary: {
+          label: "Open Shift Visibility",
+          value: "Live",
+        },
+        highlight: {
+          label: "Focus",
+          value: "Rapid reassignment",
+        },
+      },
+
+      /* 🔥 ADD */
+      microcopy: "Focus on real-time shift recovery",
+      cards: {
+        coverage: {
+          label: "Response Speed",
+          hint: "Time to assign",
+        },
+        openShift: {
+          label: "Open Now",
+          hint: "Immediate gaps",
+        },
+        attention: {
+          label: "Urgent",
+          hint: "Requires action",
+        },
+        confidence: {
+          label: "Dispatch Confidence",
+          hint: "Real-time readiness",
+        },
+      },
+    },
+
+    /* ===== FULFILLMENT ===== */
+    fulfillment: {
+      badge: "Fulfillment",
+      title: "Stronger shift fulfillment confidence",
+      subtitle:
+        "Show how planner visibility and structured worker coverage improve fill-rate confidence across the week.",
+      kpi: {
+        primary: {
+          label: "Fill Confidence",
+          value: "High",
+        },
+        secondary: {
+          label: "Coverage Consistency",
+          value: "Stable",
+        },
+        highlight: {
+          label: "Focus",
+          value: "Completion assurance",
+        },
+      },
+
+      /* 🔥 ADD */
+      microcopy: "Ensure all shifts are fulfilled",
+      cards: {
+        coverage: {
+          label: "Fill Rate",
+          hint: "Assigned completeness",
+        },
+        openShift: {
+          label: "Unfilled",
+          hint: "Remaining slots",
+        },
+        attention: {
+          label: "Gaps",
+          hint: "Needs fulfillment",
+        },
+        confidence: {
+          label: "Fulfillment Confidence",
+          hint: "Completion likelihood",
+        },
+      },
+    },
+  },
+  /* ===== WORKFLOW ===== */
+  workflow: {
+    generate: "Generate",
+    fix: "Adjust",
+    publish: "Publish",
+    confirm: "Confirm",
+  },
+
+  /* ===== BOARD ===== */
+  boardUI: {
+    shift: "Shift",
+    outlet: "Outlet",
+    worker: "Worker",
+    workers: "Workers",
+
+    assign: "Assign",
+    assigned: "Assigned",
+    unassigned: "Unassigned",
+
+    openShift: "Open Shift",
+    openShifts: "Open Shifts",
+
+    off: "OFF",
+    noShift: "No Shift",
+
+    dragHint: "Drag to move or swap (same day)",
+    dropHere: "Drop here to assign",
+    sameDayOnly: "Same day only",
+    differentDay: "Different day",
+
+    drawerTitle: "Assign Open Shift",
+    drawerSubtitle: "Select the best worker and continue to next shift.",
+    nextShift: "Next Shift",
+
+    focusedDay: "Focused Day",
+
+    empty: {
+      noWorkers: "No workers match current search",
+      noShifts: "No open shifts",
+      noMatch: "No matching shifts",
+      noWorkersFilter: "No workers match current filters",
+      tryAdjust: "Try adjusting search or filters",
+    },
+
+    status: {
+      allCovered: "All Covered",
+      needAttention: "Needs Attention",
+      noUrgentIssues: "No urgent issues",
+    },
+
+    today: "Today",
+    focused: "Focused",
+  },
+
+  /* ===== NAV ===== */
+  navigation: {
+    previousWeek: "Previous Week",
+    nextWeek: "Next Week",
+    thisWeek: "This Week",
+    today: "Today",
+  },
+
+  /* ===== HEADER / META ===== */
+  header: {
+    worker: "Worker",
+    assignedSlots: "Assigned Slots",
+    openShifts: "Open Shifts",
+    page: "Page",
+    of: "of",
+  },
+
+  /* ===== FILTER ===== */
+  filters: {
+    searchWorker: "Search worker name or ID",
+    searchShift: "Search outlet / shift",
+  },
+
+  /* ===== PAGINATION ===== */
+  pagination: {
+    previous: "Previous",
+    next: "Next",
+    showing: "Showing",
+  },
+
+  /* ===== ACTION LABELS ===== */
+  actions: {
+    assignOpenShift: "Assign Shift",
+    rerun: "Rerun",
+  },
+
+  /* ===== STATUS ===== */
+  status: {
+    ready: "Ready",
+    unavailable: "Unavailable",
+    assigning: "Assigning...",
+    publishing: "Publishing...",
+    sending: "Sending...",
+    rerunning: "Rerunning...",
+    loadingPreview: "Loading preview...",
+  },
+
+  /* ===== WORKSPACE ===== */
+  workspace: {
+    config: "Schedule Config",
+    week: "Week",
+    cutoff: "Cutoff",
+    remaining: "Remaining Unassigned",
+
+    dateRange: "Date Range",
+    dateRangeDescription: "Select scheduling week range",
+    range: "Range",
+    rangeHelper: "Select by week (Mon–Sun)",
+    displayOnlyMode: "Display Only Mode",
+
+    tenant: "Tenant",
+    locked: "Locked",
+
+    filters: "Filters",
+    filterDescription: "Filter board and open shifts",
+
+    workerType: "Worker Type",
+    zone: "Zone",
+    outlet: "Outlet",
+    status: "Status",
+    all: "All",
+
+    rules: "Rules",
+    rulesDescription: "Scheduling constraints",
+
+    enforceTrainedOutlet: "Trained Outlet Only",
+    enforceTrainedOutletHelper: "Only assign trained workers",
+
+    enforceBannedOutlet: "Banned Outlet Rule",
+    enforceBannedOutletHelper: "Avoid banned outlets",
+
+    enforceHalalRule: "Halal Rule",
+    enforceHalalRuleHelper: "Follow halal constraints",
+
+    enforceStudentCap: "Student Cap",
+    enforceStudentCapHelper: "Limit student assignments",
+
+    weights: "Weights",
+    weightsDescription: "Adjust scoring priority",
+
+    fairnessHelper: "Balance workload",
+    distance: "Distance",
+    distanceHelper: "Consider worker distance",
+    discipline: "Discipline",
+    disciplineHelper: "Prioritize discipline score",
+
+    actions: "Actions",
+    actionsDescription: "Execute scheduling actions",
+
+    loadDemo: "Load Demo Data",
+    generateSlots: "Generate Slots",
+
+    aiModelEstimate: "AI Estimate",
+    unassigned: "Unassigned",
+
+    messages: {
+      highRisk: "High risk unassigned shifts",
+      remaining: "Shifts still unassigned",
+      ready: "Schedule ready to publish",
+    },
+
+    notify: {
+      description: "You are about to notify workers.",
+      ready: "Ready",
+      skipped: "Skipped",
+      sent: "Sent",
+      failed: "Failed",
+      warning: "Notification will only send after confirmation.",
+      none: "No recipients",
+      noPhone: "No phone number",
+      reason: "Reason",
+      missingTenantOrDate: "Missing tenant or date",
+      previewFailed: "Preview failed",
+    },
+
+    datePicker: {
+      selectWeek: "Select Week",
+      selectedRange: "Selected Range",
+      quickSelect: "Quick Select",
+      clickDateToSelectWeek: "Click any date to select Mon–Sun",
+      openWeeklyDatePicker: "Open weekly picker",
+      weeklySelectionHelper: "Select by week",
+
+      thisWeek: "This Week",
+      thisWeekHelper: "Current Mon–Sun",
+
+      nextWeek: "Next Week",
+      nextWeekHelper: "Upcoming Mon–Sun",
+
+      previousWeek: "Previous Week",
+      previousWeekHelper: "Last full week",
+
+      thisMonth: "This Month",
+      thisMonthHelper: "Current month",
+
+      lastMonth: "Last Month",
+      lastMonthHelper: "Previous month",
+      selectedWeek: "Selected Week",
+    },
+
+    admin: {
+      title: "Scheduler Admin",
+      description: "View master data and generate schedule",
+      workspaceTitle: "Scheduler Workspace",
+      workspaceDescription: "Plan, view and adjust schedule",
+      backToAdmin: "Back to Admin",
+
+      loading: "Loading...",
+      generating: "Generating...",
+      generateSchedule: "Generate Schedule",
+
+      scheduleStatus: "Schedule Status",
+
+      masterData: "Master Data",
+      schedulesTable: "Schedules Table",
+
+      viewMasterData: "View Master Data",
+      viewSchedulesTable: "View Schedules",
+
+      searchMasterData: "Search Master Data",
+      searchWorkersOutlet: "Search Workers / Outlet",
+
+      pending: "Pending",
+      confirmed: "Confirmed",
+      declined: "Declined",
+      allResponse: "All Responses",
+
+      addWorker: "Add Worker",
+      editSelected: "Edit Selected",
+      delete: "Delete",
+
+      save: "Save",
+      cancel: "Cancel",
+
+      active: "Active",
+      inactive: "Inactive",
+
+      fullTime: "Full Time",
+      partTime: "Part Time",
+
+      na: "-",
+
+      workerLabel: "Worker Label",
+      workerLabelAutoGenerated: "Auto Generated",
+      workerNo: "Worker ID",
+      workerName: "Worker Name",
+
+      employer: "Employer",
+      permitType: "Permit Type",
+      paymentType: "Payment Type",
+      preferredLocation: "Preferred Location",
+
+      phone: "Phone",
+      remark: "Remark",
+
+      selectEmployer: "Select Employer",
+      selectPermitType: "Select Permit Type",
+      selectPaymentType: "Select Payment Type",
+      selectPreferredLocation: "Select Preferred Location",
+
+      workerNameRequired: "Worker name required",
+      workerTypeRequired: "Worker type required",
+
+      workerNoExists: "Worker ID exists: {code}",
+
+      deleteWorkerConfirm: "Delete {name}?",
+      failedToDeleteWorker: "Failed to delete worker",
+      failedToSaveWorker: "Failed to save worker",
+
+      failedToLoadMasterData: "Failed to load master data",
+      failedToLoadResults: "Failed to load schedule results",
+      failedToGenerateSchedule: "Failed to generate schedule",
+
+      noMasterDataMatch: "No master data match",
+      noAssignmentsMatch: "No assignments match",
+
+      defaultRangeHelper: "Default is current week (Mon–Sun)",
+
+      outlets: "Outlets",
+      requirements: "Requirements",
+      availability: "Availability",
+
+      schedules: "Schedules",
+
+      restaurant: "Restaurant",
+      response: "Response",
+
+      resend: "Resend",
+      change: "Change",
+
+      yes: "Yes",
+      no: "No",
+
+      date: "Date",
+      name: "Name",
+      id: "ID",
+      priority: "Priority",
+      headcount: "Headcount",
+      skill: "Skill",
+      available: "Available",
+      preferredShift: "Preferred Shift",
+      availabilityRecords: "records",
+
+      zone: "Zone",
+      type: "Type",
+    },
+  },
+
+  /* ===== DATE RANGE PICKER ===== */
+  datePicker: {
+    selectWeek: "Select Week",
+    selectedRange: "Selected Range",
+    quickSelect: "Quick Select",
+    clickDateToSelectWeek: "Click any date to select Mon–Sun",
+    openWeeklyDatePicker: "Open weekly picker",
+    weeklySelectionHelper: "Select by week (Mon–Sun)",
+
+    thisWeek: "This Week",
+    thisWeekHelper: "Current Mon–Sun",
+
+    nextWeek: "Next Week",
+    nextWeekHelper: "Upcoming Mon–Sun",
+
+    previousWeek: "Previous Week",
+    previousWeekHelper: "Last full week",
+
+    thisMonth: "This Month",
+    thisMonthHelper: "Current month",
+
+    lastMonth: "Last Month",
+    lastMonthHelper: "Previous month",
+  },
+
+  /* ===== ADMIN ===== */
+  admin: {
+    title: "Scheduler Admin",
+    description: "View master data and generate schedule",
+    workspaceTitle: "Scheduler Workspace",
+    workspaceDescription: "Plan, view and adjust schedule",
+    backToAdmin: "Back to Admin",
+
+    loading: "Loading...",
+    generating: "Generating...",
+    generateSchedule: "Generate Schedule",
+
+    scheduleStatus: "Schedule Status",
+
+    masterData: "Master Data",
+    schedulesTable: "Schedules Table",
+
+    viewMasterData: "View Master Data",
+    viewSchedulesTable: "View Schedules Table",
+
+    searchMasterData: "Search Master Data",
+    searchWorkersOutlet: "Search Workers / Outlet",
+
+    pending: "Pending",
+    confirmed: "Confirmed",
+    declined: "Declined",
+    allResponse: "All Responses",
+
+    addWorker: "Add Worker",
+    editSelected: "Edit Selected",
+    delete: "Delete",
+
+    save: "Save",
+    cancel: "Cancel",
+
+    active: "Active",
+    inactive: "Inactive",
+
+    fullTime: "Full Time",
+    partTime: "Part Time",
+
+    na: "-",
+
+    workerLabel: "Worker Label",
+    workerLabelAutoGenerated: "Auto Generated",
+    workerNo: "Worker ID",
+    workerName: "Worker Name",
+
+    employer: "Employer",
+    permitType: "Permit Type",
+    paymentType: "Payment Type",
+    preferredLocation: "Preferred Location",
+
+    phone: "Phone",
+    remark: "Remark",
+
+    selectEmployer: "Select Employer",
+    selectPermitType: "Select Permit Type",
+    selectPaymentType: "Select Payment Type",
+    selectPreferredLocation: "Select Preferred Location",
+
+    workerNameRequired: "Worker name required",
+    workerTypeRequired: "Worker type required",
+
+    workerNoExists: "Worker ID exists: {code}",
+
+    deleteWorkerConfirm: "Delete {name}?",
+    failedToDeleteWorker: "Failed to delete worker",
+    failedToSaveWorker: "Failed to save worker",
+
+    failedToLoadMasterData: "Failed to load master data",
+    failedToLoadResults: "Failed to load schedule results",
+    failedToGenerateSchedule: "Failed to generate schedule",
+
+    noMasterDataMatch: "No master data match",
+    noAssignmentsMatch: "No assignments match",
+
+    defaultRangeHelper: "Default is current week (Mon–Sun)",
+
+    outlets: "Outlets",
+    requirements: "Requirements",
+    availability: "Availability",
+
+    schedules: "Schedules",
+
+    restaurant: "Restaurant",
+    response: "Response",
+
+    resend: "Resend",
+    change: "Change",
+
+    yes: "Yes",
+    no: "No",
+
+    date: "Date",
+    name: "Name",
+    id: "ID",
+    priority: "Priority",
+    headcount: "Headcount",
+    skill: "Skill",
+    available: "Available",
+    preferredShift: "Preferred Shift",
+    availabilityRecords: "records",
+
+    zone: "Zone",
+    type: "Type",
+  },
+
+  /* ===== TOOLTIPS ===== */
+  tooltips: {
+    jumpToNextUnassigned: "Jump to next unassigned",
+    noOtherUnassignedSlot: "No other unassigned slot",
+    movedToNextOpenShift: "Moved to next open shift",
+    jumpedToCriticalIssue: "Jumped to critical issue",
+    focusMode: "Focus mode",
+    exitFocusMode: "Exit focus mode",
+    expandConfigPanel: "Expand config panel",
+    collapseConfigPanel: "Collapse config panel",
+    expandOpenShiftsPanel: "Expand open shifts panel",
+    collapseOpenShiftsPanel: "Collapse open shifts panel",
+    openScheduleConfig: "Open schedule config",
+    openShiftsPanel: "Open shifts panel",
+    noScheduleChangesToPublish: "No changes to publish",
+    publishBeforeNotificationConfirmation: "Publish before notify",
+    noWorkersEligibleToNotify: "No eligible workers",
+    reviewAndConfirmWorkerNotifications: "Review notifications",
+    jumpToFirstCriticalIssue: "Jump to first critical issue",
+  },
+
+  /* ===== TOAST ===== */
+  toast: {
+    autoAssignCompleted: "Auto assign completed",
+    publishedSuccessfully: "Published successfully",
+    prePublishCheck: "Pre-publish check",
+    whatsAppDispatchCompleted: "WhatsApp sent",
+    assignedRecommendedWorker: "Assigned recommended worker",
+    manualOverrideApplied: "Manual override applied",
+    highRiskOverride: "High risk override",
+    movedToNextOpenShift: "Moved to next open shift",
+    jumpedToCriticalIssue: "Jumped to critical issue",
+  },
+
+  /* ===== AUDIT ===== */
+  audit: {
+    scheduleUpdated: "Schedule updated",
+    manualAssignmentUpdated: "Manual assignment updated",
+    manualUnassignmentUpdated: "Manual unassignment updated",
+    boardMoveSwapUpdated: "Board move/swap updated",
+    sourceSlot: "Source Slot",
+    targetWorker: "Target Worker",
+    day: "Day",
+    autoAssign: "Auto Assign",
+    prePublishCheck: "Pre-publish check",
+    publishBlocked: "Publish blocked",
+    publishSchedule: "Publish schedule",
+    whatsAppDispatch: "WhatsApp dispatch",
+    manualAssign: "Manual assign",
+    manualUnassign: "Manual unassign",
+  },
+
+  /* ===== ERRORS ===== */
+  errors: {
+    tenantRequiredForAutoAssign: "Tenant required for auto assign",
+    autoAssignFailed: "Auto assign failed",
+    cannotPublishSchedule: "Cannot publish schedule",
+    tenantRequiredForPublish: "Tenant required for publish",
+    publishFailed: "Publish failed",
+    tenantDateRequiredForWhatsApp: "Tenant + date required",
+    whatsAppSendFailed: "WhatsApp send failed",
+    whatsAppDispatchFailed: "WhatsApp dispatch failed",
+    loadMasterFailed: "Failed to load master data",
+    loadScheduleFailed: "Failed to load schedule",
+    loadWorkspaceFailed: "Failed to load workspace",
+    tenantResolutionFailed: "Unable to resolve tenant",
+  },
+
+  /* ===== DAYS ===== */
+  days: {
+    mon: "Mon",
+    tue: "Tue",
+    wed: "Wed",
+    thu: "Thu",
+    fri: "Fri",
+    sat: "Sat",
+    sun: "Sun",
+  },
+
+  /* ===== COMMON ===== */
+  common: {
+    hours: "hours",
+    hourShort: "h",
+  },
+
+  /* ===== ADMIN SUMMARY ===== */
+  adminSummary: {
+    pagination: {
+      showing: "Showing",
+      of: "of",
+      page: "Page",
+    },
+    actions: {
+      prev: "Previous",
+      next: "Next",
+    },
+    common: {
+      yes: "Yes",
+      no: "No",
+    },
+    sections: {
+      workers: "Workers",
+      outlets: "Outlets",
+      requirements: "Requirements",
+      availability: "Availability",
+    },
+    workers: {
+      id: "ID",
+      name: "Name",
+      type: "Type",
+      zone: "Zone",
+      maxHours: "Max Hours",
+    },
+    outlets: {
+      id: "ID",
+      name: "Name",
+      zone: "Zone",
+      halal: "Halal",
+    },
+    requirements: {
+      outlet: "Outlet",
+      dow: "Day",
+      shift: "Shift",
+      start: "Start",
+      end: "End",
+      headcount: "Headcount",
+    },
+    availability: {
+      workerId: "Worker ID",
+      date: "Date",
+      available: "Available",
+      preferredShift: "Preferred Shift",
+    },
+    empty: {
+      workers: "No worker records.",
+      outlets: "No outlet records.",
+      requirements: "No requirement records.",
+      availability: "No availability records.",
+    },
+  },
+
+  /* ===== MASTER DATA ===== */
+  masterData: {
+    workers: {
+      title: "Workers",
+      subtitle: "Read-only worker master data for MVP shell validation.",
+      addWorker: "+ Add Worker",
+      empty: "No workers found.",
+      columns: {
+        workerName: "Worker Name",
+        workerId: "Worker ID",
+        employmentType: "Employment Type",
+        status: "Status",
+      },
+      status: {
+        active: "Active",
+        inactive: "Inactive",
+      },
+    },
+  },
+
+  /* ===== MINI (WECHAT / DOUBAO UI) ===== */
+  mini: {
+    title: "Scheduler Calendar",
+    subtitle: "WeChat mini experience",
+
+    back: "Back",
+    toggleLanguage: "Toggle language",
+
+    tools: "Tools",
+    close: "Close",
+    closeToolsSheet: "Close tools sheet",
+
+    toolsTitle: "Tools",
+    toolsSubtitle: "Quick actions and workspace entry points",
+
+    chooseWeek: "Choose Week",
+    chooseWeekDescription: "Switch current scheduling week and date range",
+
+    filters: "Filters",
+    filtersDescription: "Review worker, outlet, and schedule filters",
+
+    masterData: "Master Data",
+    masterDataDescription: "Open the master data workspace",
+
+    insights: "Insights",
+    insightsDescription: "Review coverage, risks, and recommendations",
+
+    scheduleConfig: "Schedule Config",
+    scheduleConfigDescription: "Review active scheduling rules and settings",
+
+    refresh: "Refresh",
+    refreshDescription: "Reload the current workspace view",
+  },
+
+  /* ===== MINI DETAIL (WECHAT / DOUBAO UI) ===== */
+  miniDetail: {
+    title: "Shift Details",
+    subtitle: "Review recommendation, confidence, and next actions",
+
+    close: "Close",
+    closeSheet: "Close detail sheet",
+
+    emptyTitle: "No detail selected",
+    emptyDescription: "Select a shift or card to review details",
+
+    shiftDetail: "Shift Detail",
+    outlet: "Outlet",
+    recommendedWorker: "Recommended Worker",
+
+    aiRecommendation: "AI Recommendation",
+    confidence: "Confidence",
+    remarks: "Remarks",
+
+    keyInsights: "Key Insights",
+    constraints: "Constraints",
+
+    assign: "Assign",
+    swap: "Swap",
+    override: "Override",
+
+    noRecommendation: "No recommendation available",
+    noRecommendationReason: "No recommendation reasoning available",
+    noInsights: "No insight available",
+    noConstraints: "No constraint found",
+    notAvailable: "N/A",
+  },
+
+  week: {
+    this: "This Week",
+    next: "Next Week",
+    last: "Last Week",
+  },
 };
 
 export default scheduler;

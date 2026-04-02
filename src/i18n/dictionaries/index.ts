@@ -8,6 +8,12 @@
    - REMOVE: direct language imports from multiple files
    - FIX: replace `any` with strongly typed Dictionary structure
    - RESULT: scalable multilingual architecture (add language in one place)
+
+   2026-03-31
+   - KEEP: full backward compatibility for en / zh-CN
+   - ADD: ms-MY and th-TH support (safe fallback to EN)
+   - KEEP: strict typing (no any)
+   - NOTE: future languages reuse EN until proper dictionaries are added
    ====================================================================== */
 
 import en from "./en";
@@ -35,9 +41,25 @@ export type Dictionary = {
   [key: string]: DictionaryValue;
 };
 
+/* ================= FALLBACK LANG ================= */
+
+/**
+ * IMPORTANT:
+ * ms-MY and th-TH fallback to EN for now
+ * → prevents runtime crash
+ * → ensures ZERO breaking change
+ * → allows gradual rollout
+ */
+const msMY: Dictionary = en;
+const thTH: Dictionary = en;
+
 /* ================= REGISTRY ================= */
 
 export const DICTIONARIES: Record<AppLanguage, Dictionary> = {
   en,
   "zh-CN": zhCN,
+
+  /* future-ready (safe fallback) */
+  "ms-MY": msMY,
+  "th-TH": thTH,
 };

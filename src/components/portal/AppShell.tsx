@@ -30,6 +30,11 @@
    - ✅ FIX: header / mobile title / ChatPanel / InspectorPanel now use translated app label
    - ✅ KEEP: existing app config name unchanged for backward compatibility
    - ✅ KEEP: no logic change to app selection, tasks, or session flow
+
+   2026-03-28
+   - ✅ ADD: mini mode support (WeChat / demo)
+   - ✅ HIDE: sidebar, desktop header, inspector in mini mode
+   - ✅ KEEP: all scheduler / chat / task logic unchanged
    ====================================================================== */
 
 import React, { useMemo, useRef, useState, useEffect, useSyncExternalStore } from "react";
@@ -179,7 +184,14 @@ function TaskLogMini() {
   );
 }
 
-export default function AppShell() {
+type AppShellProps = {
+  isMiniMode?: boolean;
+};
+
+export default function AppShell({
+  isMiniMode = false,
+}: AppShellProps) {
+
   const { t } = useI18n();
 
   const {
@@ -404,14 +416,15 @@ export default function AppShell() {
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex bg-[var(--ax-bg)] text-[color:var(--ax-text)]">
       {/* DESKTOP SIDEBAR */}
-      <div
-        className={[
-          "hidden md:flex h-full shrink-0 border-r relative",
-          "transition-[width] duration-200 ease-out",
-          sidebarCollapsed ? "w-[64px]" : "w-[280px]",
-        ].join(" ")}
-        style={{ borderColor: "var(--ax-border-active)" }}
-      >
+      {!isMiniMode && (
+        <div
+          className={[
+            "hidden md:flex h-full shrink-0 border-r relative",
+            "transition-[width] duration-200 ease-out",
+            sidebarCollapsed ? "w-[64px]" : "w-[280px]",
+          ].join(" ")}
+          style={{ borderColor: "var(--ax-border-active)" }}
+        >
         <div className="min-w-0 flex-1 h-full overflow-hidden">
           <Sidebar
             selectedKey={selectedAppKey}
@@ -434,11 +447,11 @@ export default function AppShell() {
             "flex items-center justify-center",
           ].join(" ")}
           style={{ borderColor: "var(--ax-border-active)" }}
-        >
+          >
           {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-        </button>
-      </div>
-
+          </button>
+        </div>
+      )}
       {/* CENTER */}
       <div
         ref={centerRef}
@@ -451,13 +464,14 @@ export default function AppShell() {
           anyDrawerOpen ? "pointer-events-none" : "pointer-events-auto",
           "overflow-hidden",
         ].join(" ")}
-        style={{ background: "var(--ax-panel)" }}
+        style={{ background: isMiniMode ? "white" : "var(--ax-panel)" }}
       >
         {/* Desktop top bar */}
-        <div
-          className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
-          style={{ borderColor: "var(--ax-border-active)" }}
-        >
+        {!isMiniMode && (
+          <div
+            className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
+            style={{ borderColor: "var(--ax-border-active)" }}
+          >
           <div className="min-w-0 flex items-center gap-2">
             <div className="font-semibold truncate">{appDisplayName}</div>
             <div className="text-xs opacity-60">• {modeLabel}</div>
@@ -468,9 +482,11 @@ export default function AppShell() {
           <div className="text-xs opacity-70" title={workspaceStatus.label}>
             {workspaceStatus.label}
           </div>
-        </div>
+          </div>
+        )}
 
-        {/* Mobile top bar */}
+      {/* Mobile top bar */}
+      {!isMiniMode && (
         <div
           className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
           style={{ borderColor: "var(--ax-border-active)" }}
@@ -500,7 +516,8 @@ export default function AppShell() {
           >
             <Settings2 size={18} />
           </button>
-        </div>
+          </div>
+        )}
 
         {mode === "operational" ? <TaskLogMini /> : null}
 
@@ -548,7 +565,8 @@ export default function AppShell() {
         </div>
       </div>
 
-      {/* DESKTOP INSPECTOR */}
+    {/* DESKTOP INSPECTOR */}
+    {!isMiniMode && (
       <div
         className={[
           "hidden lg:flex h-full shrink-0 border-l relative",
@@ -602,10 +620,11 @@ export default function AppShell() {
             />
           </div>
         )}
-      </div>
+        </div>
+      )}
 
       {/* MOBILE SIDEBAR DRAWER */}
-      {sidebarMounted && (
+      {!isMiniMode && sidebarMounted && (
         <div className="fixed inset-0 z-50 md:hidden pointer-events-auto">
           <button
             type="button"
@@ -662,7 +681,7 @@ export default function AppShell() {
       )}
 
       {/* MOBILE INSPECTOR DRAWER */}
-      {inspectorMounted && (
+      {!isMiniMode && inspectorMounted && (
         <div className="fixed inset-0 z-50 lg:hidden pointer-events-auto">
           <button
             type="button"

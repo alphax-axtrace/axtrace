@@ -18,7 +18,16 @@
    - no business logic
    - no API mutation
    - additive-only
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-03-27
+   - ✅ ADD: translate visible labels with t(...)
+   - ✅ KEEP: read-only workers master data table structure
+   - ✅ KEEP: existing worker status badge rendering
    ====================================================================== */
+
+import { useI18n } from "@/i18n/LanguageProvider";
 
 type SchedulerWorkerRow = {
   workerId: string;
@@ -42,15 +51,17 @@ function getStatusBadgeClass(status: string): string {
 export function SchedulerWorkersTab({
   workers,
 }: SchedulerWorkersTabProps) {
+  const { t } = useI18n();
+
   return (
     <div className="flex min-h-0 flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Workers
+            {t("scheduler.masterData.workers.title")}
           </h3>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Read-only worker master data for MVP shell validation.
+            {t("scheduler.masterData.workers.subtitle")}
           </p>
         </div>
 
@@ -59,7 +70,7 @@ export function SchedulerWorkersTab({
           disabled
           className="inline-flex cursor-not-allowed items-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500"
         >
-          + Add Worker
+          {t("scheduler.masterData.workers.addWorker")}
         </button>
       </div>
 
@@ -69,16 +80,16 @@ export function SchedulerWorkersTab({
             <thead className="bg-slate-50/80 dark:bg-slate-900/80">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Worker Name
+                  {t("scheduler.masterData.workers.columns.workerName")}
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Worker ID
+                  {t("scheduler.masterData.workers.columns.workerId")}
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Employment Type
+                  {t("scheduler.masterData.workers.columns.employmentType")}
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Status
+                  {t("scheduler.masterData.workers.columns.status")}
                 </th>
               </tr>
             </thead>
@@ -104,7 +115,9 @@ export function SchedulerWorkersTab({
                         worker.status
                       )}`}
                     >
-                      {worker.status}
+                      {t(
+                        `scheduler.masterData.workers.status.${worker.status.toLowerCase()}`
+                      )}
                     </span>
                   </td>
                 </tr>
@@ -116,7 +129,7 @@ export function SchedulerWorkersTab({
                     colSpan={4}
                     className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400"
                   >
-                    No workers found.
+                    {t("scheduler.masterData.workers.empty")}
                   </td>
                 </tr>
               ) : null}
