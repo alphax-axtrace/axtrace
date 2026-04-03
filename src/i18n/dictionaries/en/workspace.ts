@@ -106,6 +106,73 @@ const workspace = {
   buildsStakeholderTrust: "Builds stakeholder trust",
   acceleratesEnterpriseAdoption: "Accelerates enterprise adoption",
   strengthensGovernancePositioning: "Strengthens governance positioning",
+  /* ===== CONTROL TOWER ===== */
+  controlTower: "Control Tower",
+  live: "Live",
+  liveNetworkFeed: "Live Network Feed",
+  lastUpdated: "Last updated",
+  tenantDemo: "Tenant: Demo",
+
+  networkOee: "Network OEE",
+  outputPerDay: "Output / day",
+  downtime: "Downtime",
+  connectedPlants: "Connected Plants",
+  vsPrior: "vs prior",
+  throughput: "throughput",
+  loss: "loss",
+
+  globalPlantStatus: "Global Plant Status",
+  mapSubtitle: "Live mapping across China and Southeast Asia",
+  china: "CHINA",
+  southeastAsia: "SOUTHEAST\nASIA",
+  region: "East China and Southeast Asia",
+
+  factoryIntelligence: "Factory Intelligence",
+  priorityAction: "Priority Action",
+  factoryRanking: "Factory Ranking",
+
+  plant: "Plant",
+  status: "Status",
+  trend: "Trend",
+
+  stable: "Stable",
+  watch: "Watch",
+  attention: "Attention",
+
+  plantsAtRisk: "plants require attention",
+  largestImpact: "Largest impact",
+  recommendation: "Recommendation",
+  unitsPerDay: "units/day",
+  critical: "Critical",
+  atRisk: "At Risk",
+
+  johorRecommendation:
+    "Shift capacity to alternate line or escalate maintenance review.",
+  haiPhongRiskText:
+    "High downtime remains above network norm and should be reviewed before it affects downstream commitments.",
+  attentionRequired: "require attention",
+  overview: "Overview",
+  attentionView: "Attention",
+  feedInterval15m: "15 min interval",
+  liveRegionSubtitle: "Live: East China and Southeast Asia",
+  plantsRequireAttentionSummary:
+    "2 plants require attention · Largest impact: Johor (-1,300 units/day)",
+  issueTestingBottleneck: "Testing bottleneck limiting output",
+  issueHighDowntime: "High downtime",
+
+  insightJohor:
+    "Johor: Primary constraint in network, reducing output by -1,300 units/day",
+  insightHefei:
+    "Hefei: Operational stability improving over last 2 weeks",
+  insightNingbo:
+    "Ningbo: Sustained high performance, acting as network benchmark",
+  plantNingbo: "Ningbo",
+  plantWuxi: "Wuxi",
+  plantHefei: "Hefei",
+  plantChongqing: "Chongqing",
+  plantChonburi: "Chonburi",
+  plantJohor: "Johor",
+  plantHaiPhong: "Hai Phong",
 };
 
 export default workspace;

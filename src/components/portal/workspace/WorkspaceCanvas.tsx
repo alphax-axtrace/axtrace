@@ -91,6 +91,7 @@ import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSch
 import SchedulerWorkspaceShell from "@/components/scheduler/SchedulerWorkspaceShell";
 import { useI18n } from "@/i18n/LanguageProvider";
 
+import ControlTowerHQView from "@/components/portal/agents/controlTower/ControlTowerHQView";
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
 ========================================================= */
@@ -1392,6 +1393,10 @@ export default function WorkspaceCanvas({
 
   if (appKey === "claims") {
     return <ClaimsWorkspaceView statusLabel={effectiveStatusLabel} />;
+  }
+
+  if (appKey === "control_tower") {
+    return <ControlTowerHQView />;
   }
 
   return (

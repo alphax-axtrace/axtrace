@@ -310,7 +310,9 @@ export default function WorkspaceRoot({
   const taskLog = taskLogByApp[selectedApp.key] ?? [];
   const statusLabel = statusByApp[selectedApp.key]?.label ?? "Ready";
   const showChatPanel =
-    selectedApp.key !== "scheduler" || ENABLE_SCHEDULER_CHAT;
+    (selectedApp.key !== "scheduler" &&
+      selectedApp.key !== "control_tower") ||
+    ENABLE_SCHEDULER_CHAT;
 
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex bg-[var(--ax-bg)] text-[color:var(--ax-text)]">

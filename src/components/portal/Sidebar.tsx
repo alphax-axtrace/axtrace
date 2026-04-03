@@ -56,6 +56,7 @@ import {
   CalendarClock,
   LogOut,
   BadgeDollarSignIcon,
+  Radar,
 } from "lucide-react";
 
 import { APPS, type AppKey } from "./apps";
@@ -93,6 +94,8 @@ function iconFor(key: AppKey) {
       return CalendarClock;
     case "claims":
       return BadgeDollarSignIcon;
+    case "control_tower":
+      return Radar;
     default:
       return Bot;
   }
@@ -262,6 +265,8 @@ function getAppLabel(key: AppKey, t: (key: string) => string): string {
       return t("platform.schedulerAgent");
     case "claims":
       return t("platform.claimsAgent");
+    case "control_tower":
+      return t("platform.controlTowerAgent");
     default:
       return key;
   }

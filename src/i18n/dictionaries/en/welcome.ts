@@ -83,6 +83,18 @@ const welcome = {
     ],
     cta: "Tip: Use the quick prompts below to explore the claims demo.",
   },
+  control_tower: {
+    title: "Control Tower",
+    tagline:
+      "Network-level visibility across plants with prioritized operational signals and impact guidance.",
+    bullets: [
+      "Identify which plants require immediate attention across the network.",
+      "See where output risk and downtime are concentrated first.",
+      "Prioritize action based on operational impact, not raw data volume.",
+      "Use the control tower to move from network awareness to plant drill-down.",
+    ],
+    cta: "Tip: Start with the network view to see where attention is needed first.",
+  },  
 };
 
 export default welcome;

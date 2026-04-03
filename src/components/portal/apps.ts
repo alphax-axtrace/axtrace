@@ -48,7 +48,9 @@ export type AppKey =
   | "finance_flow"
   | "seo_flow"
   | "scheduler"
-  | "claims";
+  | "claims"
+  | "control_tower"
+  ;
 
 export type AppDef = {
   readonly key: AppKey;
@@ -142,7 +144,7 @@ export const APPS: readonly AppDef[] = [
     name: "Scheduler Agent",
     labelKey: "platform.schedulerAgent",
     shortLabelKey: "platform.scheduler",
-    type: "demo",
+    type: "workspace",
     envKey: "DIFY_APP_SCHEDULER_DEMO_UNUSED",
     prompts: [
       "Show unassigned shifts for next week",
@@ -164,6 +166,20 @@ export const APPS: readonly AppDef[] = [
       "List claims in MAIN workspace",
       "Show rejected claims with reason",
       "Open latest claim detail",
+    ],
+  },
+  {
+    key: "control_tower",
+    name: "Control Tower",
+    labelKey: "platform.controlTowerAgent",
+    shortLabelKey: "platform.controlTowerShort",
+    type: "workspace",
+    envKey: "DIFY_APP_CONTROL_TOWER_DEMO_UNUSED",
+    prompts: [
+      "Show network performance overview",
+      "Which plant requires attention?",
+      "Summarize network risks",
+      "Highlight output impact across plants",
     ],
   },
 ];
