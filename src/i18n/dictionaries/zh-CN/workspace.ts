@@ -159,11 +159,11 @@ const workspace = {
   issueHighDowntime: "停机时间偏高",
 
   insightJohor:
-    "Johor: 网络中的主要约束点，导致产出减少 -1,300 件/日",
+    "Johor: 工厂中的主要约束点，导致产出减少 -1,300 件/日",
   insightHefei:
     "Hefei: 过去 2 周运行稳定性正在改善",
   insightNingbo:
-    "Ningbo: 持续高表现，作为网络基准工厂",
+    "Ningbo: 持续高表现，作为工厂基准",
   plantNingbo: "宁波",
   plantWuxi: "无锡",
   plantHefei: "合肥",

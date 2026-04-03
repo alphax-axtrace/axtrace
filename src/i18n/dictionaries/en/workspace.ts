@@ -161,11 +161,11 @@ const workspace = {
   issueHighDowntime: "High downtime",
 
   insightJohor:
-    "Johor: Primary constraint in network, reducing output by -1,300 units/day",
+    "Johor: Primary constraint in factory, reducing output by -1,300 units/day",
   insightHefei:
     "Hefei: Operational stability improving over last 2 weeks",
   insightNingbo:
-    "Ningbo: Sustained high performance, acting as network benchmark",
+    "Ningbo: Sustained high performance, acting as factory benchmark",
   plantNingbo: "Ningbo",
   plantWuxi: "Wuxi",
   plantHefei: "Hefei",
