@@ -17,6 +17,12 @@
    - KEEP: request/response contracts unchanged
    - IMPROVE: separate backend integration from UI logic
 
+   2026-04-02 — Quick Add MVP
+   - ADD: quick add scheduler API helper
+   - ADD: scheduler recommendations API helper
+   - KEEP: thin frontend API-first integration pattern
+   - KEEP: request/response contracts explicit and typed
+
    ====================================================================== */
 
 import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSchedulerDemo";
@@ -120,6 +126,69 @@ export type WhatsAppDispatchSendResponse = {
   reason?: string;
 };
 
+export type SchedulerQuickAddMode = "shift" | "off";
+
+export type SchedulerQuickAddRequest = {
+  tenant_id: string;
+  date: string;
+  worker_id: string;
+  worker_name: string;
+  worker_label: string;
+  worker_phone?: string;
+  mode: SchedulerQuickAddMode;
+  outlet_id?: string;
+  outlet_name?: string;
+  start?: string;
+  end?: string;
+  remarks?: string;
+};
+
+export type SchedulerQuickAddResponseItem = {
+  id: string;
+  slot_id: string;
+  date: string;
+  dow: number;
+  start: string;
+  end: string;
+  shift: string;
+  status: string;
+  outlet_id: string;
+  outlet_name: string;
+  worker_id: string;
+  worker_name: string;
+  worker_label: string;
+  remarks?: string;
+  source?: string;
+};
+
+export type SchedulerQuickAddResponse = {
+  ok: boolean;
+  item?: SchedulerQuickAddResponseItem;
+  reason?: string;
+};
+
+export type SchedulerRecommendationItem = {
+  pattern_type: "shift" | "off";
+  outlet_id: string;
+  outlet_name: string;
+  start: string;
+  end: string;
+  shift: string;
+  usage_count: number;
+  last_used_at?: string;
+  last_used_date?: string;
+};
+
+export type SchedulerRecommendationsResponse = {
+  ok: boolean;
+  items: SchedulerRecommendationItem[];
+  reason?: string;
+};
+
+async function parseJsonResponse<T>(resp: Response): Promise<T> {
+  return (await resp.json()) as T;
+}
+
 export async function runSchedulerApi(body: {
   tenant_id: string;
   tenant: string;
@@ -138,7 +207,7 @@ export async function runSchedulerApi(body: {
     body: JSON.stringify(body),
   });
 
-  return (await resp.json()) as SchedulerRunResponse;
+  return parseJsonResponse<SchedulerRunResponse>(resp);
 }
 
 export async function publishSchedulerApi(body: {
@@ -158,7 +227,7 @@ export async function publishSchedulerApi(body: {
     body: JSON.stringify(body),
   });
 
-  return (await resp.json()) as PublishResponse;
+  return parseJsonResponse<PublishResponse>(resp);
 }
 
 export async function previewDispatchApi(body: {
@@ -175,7 +244,7 @@ export async function previewDispatchApi(body: {
     body: JSON.stringify(body),
   });
 
-  return (await resp.json()) as WhatsAppDispatchPreviewResponse;
+  return parseJsonResponse<WhatsAppDispatchPreviewResponse>(resp);
 }
 
 export async function sendDispatchApi(body: {
@@ -192,5 +261,38 @@ export async function sendDispatchApi(body: {
     body: JSON.stringify(body),
   });
 
-  return (await resp.json()) as WhatsAppDispatchSendResponse;
+  return parseJsonResponse<WhatsAppDispatchSendResponse>(resp);
+}
+
+export async function quickAddSchedulerApi(
+  body: SchedulerQuickAddRequest
+): Promise<SchedulerQuickAddResponse> {
+  const resp = await fetch("/api/scheduler/quick-add", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  return parseJsonResponse<SchedulerQuickAddResponse>(resp);
+}
+
+export async function getSchedulerRecommendationsApi(params: {
+  tenant_id: string;
+  worker_id: string;
+}): Promise<SchedulerRecommendationsResponse> {
+  const query = new URLSearchParams({
+    tenant_id: params.tenant_id,
+    worker_id: params.worker_id,
+  });
+
+  const resp = await fetch(`/api/scheduler/recommendations?${query.toString()}`, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
+
+  return parseJsonResponse<SchedulerRecommendationsResponse>(resp);
 }

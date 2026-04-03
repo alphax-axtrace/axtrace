@@ -105,6 +105,72 @@ const workspace = {
   buildsStakeholderTrust: "建立利益相关方信任",
   acceleratesEnterpriseAdoption: "加速企业采用",
   strengthensGovernancePositioning: "强化治理定位",
+  /* ===== 控制塔 ===== */
+  controlTower: "控制塔",
+  live: "实时",
+  liveNetworkFeed: "网络实时动态",
+  lastUpdated: "最后更新",
+  tenantDemo: "租户：演示",
+
+  networkOee: "网络 OEE",
+  outputPerDay: "日产出",
+  downtime: "停机率",
+  connectedPlants: "已连接工厂",
+  vsPrior: "较上期",
+  throughput: "产出提升",
+  loss: "损失",
+
+  globalPlantStatus: "全局工厂状态",
+  mapSubtitle: "中国与东南亚工厂实时映射",
+  china: "中国",
+  southeastAsia: "东南亚",
+  region: "华东和东南亚",
+
+  factoryIntelligence: "工厂洞察",
+  priorityAction: "优先行动",
+  factoryRanking: "工厂排名",
+
+  plant: "工厂",
+  status: "状态",
+  trend: "趋势",
+
+  stable: "稳定",
+  watch: "关注",
+  attention: "异常",
+
+  plantsAtRisk: "个工厂需重点关注",
+  largestImpact: "最大影响",
+  recommendation: "建议措施",
+  unitsPerDay: "件/日",
+  critical: "关键",
+  atRisk: "风险中",
+
+  johorRecommendation: "建议切换产能至替代产线，或升级维护评审。",
+  haiPhongRiskText:
+    "停机时间仍高于网络基准，建议尽快检查，以免影响下游交付。",
+  attentionRequired: "需重点关注",
+  overview: "总览",
+  attentionView: "重点关注",
+  feedInterval15m: "15 分钟间隔",
+  liveRegionSubtitle: "实时：华东与东南亚",
+  plantsRequireAttentionSummary:
+    "2 家工厂需重点关注 · 最大影响：Johor（-1,300 件/日）",
+  issueTestingBottleneck: "测试瓶颈限制产出",
+  issueHighDowntime: "停机时间偏高",
+
+  insightJohor:
+    "Johor: 工厂中的主要约束点，导致产出减少 -1,300 件/日",
+  insightHefei:
+    "Hefei: 过去 2 周运行稳定性正在改善",
+  insightNingbo:
+    "Ningbo: 持续高表现，作为工厂基准",
+  plantNingbo: "宁波",
+  plantWuxi: "无锡",
+  plantHefei: "合肥",
+  plantChongqing: "重庆",
+  plantChonburi: "春武里",
+  plantJohor: "柔佛",
+  plantHaiPhong: "海防",
 };
 
 export default workspace;

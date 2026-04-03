@@ -27,6 +27,7 @@ const platform = {
   /* ===== DOMAIN ===== */
   claims: "理赔",
   scheduler: "排班",
+  controlTower: "控制塔",
 
   /* ===== SHORT LABELS ===== */
   tracey: "TRACEY",
@@ -34,6 +35,7 @@ const platform = {
   hr: "人力资源",
   finance: "财务",
   seo: "AI SEO",
+  controlTowerShort: "控制塔",
 
   /* ===== AGENT LABELS (PRIMARY DISPLAY SOURCE) ===== */
   traceyAgent: "TRACEY 代理",
@@ -43,6 +45,7 @@ const platform = {
   aiSeoAgent: "AI SEO 代理",
   schedulerAgent: "排班代理",
   claimsAgent: "理赔代理",
+  controlTowerAgent: "控制塔",
 };
 
 export default platform;

@@ -35,6 +35,7 @@ const platform = {
   /* ===== DOMAIN ===== */
   claims: "Claims",
   scheduler: "Scheduler",
+  controlTower: "Control Tower",
 
   /* ===== SHORT LABELS ===== */
   tracey: "TRACEY",
@@ -42,6 +43,7 @@ const platform = {
   hr: "HR",
   finance: "Finance",
   seo: "AI SEO",
+  controlTowerShort: "Tower",
 
   /* ===== AGENT LABELS (PRIMARY DISPLAY SOURCE) ===== */
   traceyAgent: "TRACEY Agent",
@@ -51,6 +53,7 @@ const platform = {
   aiSeoAgent: "AI SEO Agent",
   schedulerAgent: "Scheduler Agent",
   claimsAgent: "Claims Agent",
+  controlTowerAgent: "Control Tower", 
 };
 
 export default platform;

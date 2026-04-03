@@ -139,4 +139,5 @@ export const WELCOME_BY_APP: Partial<Record<AppKey, WelcomeConfig>> = {
   seo_flow: getWelcomeConfig("seo_flow", "en"),
   scheduler: getWelcomeConfig("scheduler", "en"),
   claims: getWelcomeConfig("claims", "en"),
+  control_tower: getWelcomeConfig("control_tower", "en"),
 };
