@@ -9,6 +9,11 @@
    - KEEP: local deterministic demo source
    - KEEP: hybrid-ready adapter pattern (can swap to API later)
    - KEEP: no any
+
+   2026-04-04
+   - FIX: align ranking status with lowercase plant status typing
+   - FIX: add OEE into ranking rows for ranking panel display
+   - FIX: keep ranking data consistent with plant data
    ====================================================================== */
 
 export type ControlTowerTrendDirection = "up" | "down" | "flat";
@@ -25,8 +30,9 @@ export type ControlTowerPlantVm = {
 
 export type ControlTowerRankingVm = {
   name: string;
-  status: "Stable" | "Watch" | "Attention";
+  status: ControlTowerPlantStatus;
   trend: ControlTowerTrendDirection;
+  oee: number;
 };
 
 export type ControlTowerInsightVm = {
@@ -125,38 +131,45 @@ const CONTROL_TOWER_VM: ControlTowerVm = {
   ranking: [
     {
       name: "Ningbo",
-      status: "Stable",
+      status: "stable",
       trend: "up",
+      oee: 85.1,
     },
     {
       name: "Wuxi",
-      status: "Stable",
-      trend: "flat",
+      status: "stable",
+      trend: "up",
+      oee: 83.4,
     },
     {
       name: "Hefei",
-      status: "Watch",
-      trend: "up",
+      status: "watch",
+      trend: "flat",
+      oee: 80.2,
     },
     {
       name: "Chonburi",
-      status: "Watch",
-      trend: "up",
+      status: "watch",
+      trend: "flat",
+      oee: 79.0,
     },
     {
       name: "Chongqing",
-      status: "Watch",
+      status: "watch",
       trend: "flat",
+      oee: 77.3,
     },
     {
       name: "Johor",
-      status: "Attention",
+      status: "attention",
       trend: "down",
+      oee: 72.4,
     },
     {
       name: "Hai Phong",
-      status: "Attention",
+      status: "attention",
       trend: "down",
+      oee: 70.1,
     },
   ],
 

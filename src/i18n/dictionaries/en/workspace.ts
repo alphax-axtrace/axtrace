@@ -13,6 +13,10 @@
    - ADD: TRACEY fallback narrative labels for multilingual workspace shell
    - ADD: computing / execution / governance helper labels
    - KEEP: dictionary-only update, no logic impact
+
+   2026-04-04
+   - REFACTOR: split Control Tower domain strings into dedicated controlTower.ts
+   - KEEP: workspace dictionary focused on shared shell / cross-agent labels
    ====================================================================== */
 
 const workspace = {
@@ -106,73 +110,13 @@ const workspace = {
   buildsStakeholderTrust: "Builds stakeholder trust",
   acceleratesEnterpriseAdoption: "Accelerates enterprise adoption",
   strengthensGovernancePositioning: "Strengthens governance positioning",
-  /* ===== CONTROL TOWER ===== */
+
+  /* ===== SHARED WORKSPACE / SHELL ===== */
   controlTower: "Control Tower",
-  live: "Live",
-  liveNetworkFeed: "Live Network Feed",
-  lastUpdated: "Last updated",
-  tenantDemo: "Tenant: Demo",
-
-  networkOee: "Network OEE",
-  outputPerDay: "Output / day",
-  downtime: "Downtime",
-  connectedPlants: "Connected Plants",
-  vsPrior: "vs prior",
-  throughput: "throughput",
-  loss: "loss",
-
-  globalPlantStatus: "Global Plant Status",
-  mapSubtitle: "Live mapping across China and Southeast Asia",
-  china: "CHINA",
-  southeastAsia: "SOUTHEAST\nASIA",
-  region: "East China and Southeast Asia",
-
-  factoryIntelligence: "Factory Intelligence",
-  priorityAction: "Priority Action",
-  factoryRanking: "Factory Ranking",
-
-  plant: "Plant",
-  status: "Status",
-  trend: "Trend",
-
-  stable: "Stable",
-  watch: "Watch",
-  attention: "Attention",
-
-  plantsAtRisk: "plants require attention",
-  largestImpact: "Largest impact",
-  recommendation: "Recommendation",
-  unitsPerDay: "units/day",
-  critical: "Critical",
-  atRisk: "At Risk",
-
-  johorRecommendation:
-    "Shift capacity to alternate line or escalate maintenance review.",
-  haiPhongRiskText:
-    "High downtime remains above network norm and should be reviewed before it affects downstream commitments.",
-  attentionRequired: "require attention",
+  smartFactory: "Smart Factory",
   overview: "Overview",
   attentionView: "Attention",
-  feedInterval15m: "15 min interval",
-  liveRegionSubtitle: "Live: East China and Southeast Asia",
-  plantsRequireAttentionSummary:
-    "2 plants require attention · Largest impact: Johor (-1,300 units/day)",
-  issueTestingBottleneck: "Testing bottleneck limiting output",
-  issueHighDowntime: "High downtime",
-
-  insightJohor:
-    "Johor: Primary constraint in factory, reducing output by -1,300 units/day",
-  insightHefei:
-    "Hefei: Operational stability improving over last 2 weeks",
-  insightNingbo:
-    "Ningbo: Sustained high performance, acting as factory benchmark",
-  plantNingbo: "Ningbo",
-  plantWuxi: "Wuxi",
-  plantHefei: "Hefei",
-  plantChongqing: "Chongqing",
-  plantChonburi: "Chonburi",
-  plantJohor: "Johor",
-  plantHaiPhong: "Hai Phong",
+  lastUpdated: "Last updated",
 };
 
 export default workspace;

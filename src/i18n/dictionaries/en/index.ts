@@ -7,6 +7,7 @@ import claims from "./claims";
 import inspector from "./inspector";
 import workspace from "./workspace";
 import appShell from "./appShell";
+import controlTower from "./controlTower";
 
 const en = {
   common,
@@ -18,6 +19,7 @@ const en = {
   inspector,
   workspace,
   appShell,
+  controlTower,
 };
 
 export default en;
