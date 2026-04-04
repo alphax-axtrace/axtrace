@@ -3,76 +3,102 @@
 
    PURPOSE
    ----------------------------------------------------------------------
-   Scheduler worker list loader for Master Data Workers tab.
+   Gateway-first Scheduler worker list loader for Master Data Workers tab.
 
    This module:
-   - resolves tenant from query
-   - returns demo worker list for demo tenant
-   - reads worker list from DynamoDB for live tenants
-   - normalizes response into SchedulerWorkersTab contract
+   - resolves tenant from query / host
+   - returns demo worker list for demo tenant / demo hosts
+   - calls AxTrace API Gateway for live tenant worker list
+   - normalizes gateway response into SchedulerWorkersTab contract
 
    This module does NOT:
+   - read DynamoDB directly
+   - use AWS SDK
    - contain NextResponse logic
-   - depend on route-layer objects
    - change the existing frontend API contract
 
    DESIGN
    ----------------------------------------------------------------------
-   Thin-route compatible:
+   Gateway-first:
+   - AXTRACE_API_BASE / AUTH_GATEWAY_BASE_URL / NEXT_PUBLIC_AXTRACE_API_BASE
+     are the primary gateway source
+   - host mapping is fallback only
+   - supports staging/prod shared hosts and tenant subdomain hosts
    - route delegates all logic here
    - response shape stays stable
-   - demo tenant is supported explicitly
-   - additive-only change
+
+   Demo host rule:
+   - localhost:3000            -> demo payload
+   - 127.0.0.1:3000           -> demo payload
+   - staging-demo.axtrace.ai  -> demo payload
+   - demo.axtrace.ai          -> demo payload
 
    CHANGELOG
    ----------------------------------------------------------------------
    2026-04-05
-   - ADD: extract worker list logic from route into lib
-   - ADD: demo fallback for demo tenant
-   - KEEP: DynamoDB-backed live tenant reads
+   - REFACTOR: replace direct DynamoDB worker list read with gateway-first proxy
+   - REMOVE: AWS SDK / DynamoDB dependency from Next.js layer
+   - KEEP: demo tenant fallback
    - KEEP: normalized worker list response contract
+   - ALIGN: host/env gateway resolution pattern with getSchedulerMaster
    ====================================================================== */
 
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import {
-  DynamoDBDocumentClient,
-  QueryCommand,
-} from "@aws-sdk/lib-dynamodb";
-
-type RawWorkerItem = {
-  pk?: string;
-  sk?: string;
-  entity_type?: string;
-
+type GatewayWorker = {
   worker_id?: string;
+  workerId?: string;
+
   worker_code?: string;
+  workerCode?: string;
+
   name?: string;
+  workerName?: string;
   worker_person_name?: string;
+
   worker_type?: string;
+  employmentType?: string;
   employment_type?: string;
 
   preferred_location?: string;
+  preferredLocation?: string;
+
   preferred_locations?: string[];
+  preferredLocations?: string[];
+
   skills?: string[];
 
   phone?: string;
-  active?: boolean;
+  active?: boolean | string;
+
   employer?: string;
   permit_type?: string;
+  permitType?: string;
+
   payment_type?: string;
+  paymentType?: string;
+
   remark?: string;
   school?: string;
 
   planning_label?: string;
   worker_display_label?: string;
-
-  workerId?: string;
-  workerCode?: string;
-  workerName?: string;
-  employmentType?: string;
-  preferredLocation?: string;
-  preferredLocations?: string[];
   workerDisplayLabel?: string;
+};
+
+type GatewayWorkerListResponse = {
+  ok?: boolean;
+  tenant_id?: string;
+  tenant?: string;
+  count?: number;
+  items?: GatewayWorker[];
+  payload?: {
+    items?: GatewayWorker[];
+  };
+  data?: {
+    items?: GatewayWorker[];
+  };
+  reason?: string;
+  message?: string;
+  error?: string;
 };
 
 export type WorkerListResponseItem = {
@@ -109,31 +135,199 @@ export type WorkerListApiResponse = {
   reason?: string;
 };
 
-const dynamoClient = new DynamoDBClient({
-  region:
-    process.env.AWS_REGION ||
-    process.env.NEXT_AWS_REGION ||
-    process.env.AWS_DEFAULT_REGION ||
-    "ap-southeast-1",
-});
+type ParsedOuterBody = {
+  body?: unknown;
+};
 
-const docClient = DynamoDBDocumentClient.from(dynamoClient, {
-  marshallOptions: {
-    removeUndefinedValues: true,
-  },
-});
+function asString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
 
-function resolveMasterTableName(tenantId: string): string {
-  const normalizedTenant = tenantId.trim().toLowerCase();
+function trimTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, "");
+}
 
-  if (normalizedTenant === "infinix") {
-    return (
-      process.env.AX_SCHEDULER_MASTER_STAGING ||
-      "AX_SCHEDULER_MASTER_STAGING"
-    );
+function normalizeHost(host: string): string {
+  return host.trim().toLowerCase();
+}
+
+function getRequestHost(req: Request): string {
+  const forwardedHost = asString(req.headers.get("x-forwarded-host"));
+  const host = asString(req.headers.get("host"));
+  return normalizeHost(forwardedHost || host);
+}
+
+function isLocalHost(host: string): boolean {
+  return host === "localhost:3000" || host === "127.0.0.1:3000";
+}
+
+function getDevHostFromRequest(req: Request): string {
+  const requestUrl = new URL(req.url);
+  const directDevHost = normalizeHost(
+    asString(requestUrl.searchParams.get("dev_host"))
+  );
+
+  if (directDevHost) {
+    return directDevHost;
   }
 
-  return process.env.AX_SCHEDULER_MASTER || "AX_SCHEDULER_MASTER";
+  const referer = asString(req.headers.get("referer"));
+  if (!referer) {
+    return "";
+  }
+
+  try {
+    const refererUrl = new URL(referer);
+    return normalizeHost(asString(refererUrl.searchParams.get("dev_host")));
+  } catch {
+    return "";
+  }
+}
+
+function getEffectiveHost(req: Request): string {
+  const requestHost = getRequestHost(req);
+  const devHost = getDevHostFromRequest(req);
+
+  if (isLocalHost(requestHost) && devHost) {
+    return devHost;
+  }
+
+  return requestHost;
+}
+
+function isDemoHost(host: string): boolean {
+  return (
+    host === "localhost:3000" ||
+    host === "127.0.0.1:3000" ||
+    host === "staging-demo.axtrace.ai" ||
+    host === "demo.axtrace.ai"
+  );
+}
+
+function shouldUseDemoWorkers(req: Request, tenantId: string): boolean {
+  if (tenantId === "demo") {
+    return true;
+  }
+
+  const host = getEffectiveHost(req);
+  return isDemoHost(host);
+}
+
+function isTenantStagingHost(host: string): boolean {
+  return /^staging-[a-z0-9-]+\.axtrace\.ai$/.test(host);
+}
+
+function isTenantProdHost(host: string): boolean {
+  return /^[a-z0-9-]+\.axtrace\.ai$/.test(host);
+}
+
+function isSharedOrDemoHost(host: string): boolean {
+  return (
+    host === "staging-app.axtrace.ai" ||
+    host === "app.axtrace.ai" ||
+    host === "staging-demo.axtrace.ai" ||
+    host === "demo.axtrace.ai"
+  );
+}
+
+function resolveGatewayBaseFromRequest(req: Request): string {
+  const envOverride = trimTrailingSlash(
+    asString(
+      process.env.AXTRACE_API_BASE ||
+        process.env.AUTH_GATEWAY_BASE_URL ||
+        process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL
+    )
+  );
+
+  if (envOverride) {
+    return envOverride;
+  }
+
+  const host = getEffectiveHost(req);
+
+  if (!host) {
+    throw new Error("[scheduler/worker/list] Missing request host for API mapping");
+  }
+
+  if (host === "staging-app.axtrace.ai") {
+    return "https://staging-api.axtrace.ai";
+  }
+
+  if (host === "app.axtrace.ai") {
+    return "https://api.axtrace.ai";
+  }
+
+  if (host === "staging-demo.axtrace.ai") {
+    return "https://staging-api.axtrace.ai";
+  }
+
+  if (host === "demo.axtrace.ai") {
+    return "https://api.axtrace.ai";
+  }
+
+  if (isTenantStagingHost(host)) {
+    return "https://staging-api.axtrace.ai";
+  }
+
+  if (isTenantProdHost(host) && !isSharedOrDemoHost(host)) {
+    return "https://api.axtrace.ai";
+  }
+
+  throw new Error(
+    `[scheduler/worker/list] Unsupported host → API mapping: ${host}`
+  );
+}
+
+function parseJsonString(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function isParsedOuterBody(value: unknown): value is ParsedOuterBody {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function parseJsonSafe(res: Response): Promise<unknown> {
+  const text = await res.text();
+
+  if (!text) {
+    return null;
+  }
+
+  const parsed = parseJsonString(text);
+
+  if (isParsedOuterBody(parsed) && typeof parsed.body === "string") {
+    const bodyParsed = parseJsonString(parsed.body);
+    return bodyParsed ?? parsed;
+  }
+
+  return parsed;
+}
+
+function extractErrorMessage(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== "object") {
+    return fallback;
+  }
+
+  const obj = payload as Record<string, unknown>;
+
+  if (typeof obj.reason === "string" && obj.reason.trim()) {
+    return obj.reason;
+  }
+
+  if (typeof obj.message === "string" && obj.message.trim()) {
+    return obj.message;
+  }
+
+  if (typeof obj.error === "string" && obj.error.trim()) {
+    return obj.error;
+  }
+
+  return fallback;
 }
 
 function normalizeWorkerTypeForUi(value?: string): string {
@@ -147,73 +341,104 @@ function normalizeWorkerTypeForUi(value?: string): string {
 
 function toStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
+
   return value
     .map((item) => (typeof item === "string" ? item.trim() : ""))
     .filter(Boolean);
 }
 
-function normalizeWorkerItem(item: RawWorkerItem): WorkerListResponseItem | null {
-  const workerId = (item.worker_id || item.workerId || "").trim();
-  const workerCode = (item.worker_code || item.workerCode || "").trim();
-  const workerName = (
-    item.workerName ||
-    item.name ||
-    item.worker_person_name ||
-    ""
-  ).trim();
+function normalizeBoolean(value: unknown, fallback: boolean): boolean {
+  if (typeof value === "boolean") {
+    return value;
+  }
 
-  const workerType = (
-    item.worker_type ||
-    item.employmentType ||
-    item.employment_type ||
-    ""
-  ).trim();
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
 
-  if (!workerId) return null;
+    if (
+      normalized === "true" ||
+      normalized === "1" ||
+      normalized === "yes" ||
+      normalized === "y" ||
+      normalized === "active" ||
+      normalized === "eligible"
+    ) {
+      return true;
+    }
 
-  const preferredLocation = (
-    item.preferred_location ||
-    item.preferredLocation ||
-    ""
-  ).trim();
+    if (
+      normalized === "false" ||
+      normalized === "0" ||
+      normalized === "no" ||
+      normalized === "n" ||
+      normalized === "inactive" ||
+      normalized === "disabled"
+    ) {
+      return false;
+    }
+  }
 
-  const preferredLocations = toStringArray(
-    item.preferred_locations || item.preferredLocations || []
+  return fallback;
+}
+
+function normalizeWorkerItem(
+  item: GatewayWorker
+): WorkerListResponseItem | null {
+  const workerId = asString(item.worker_id) || asString(item.workerId);
+  const workerCode = asString(item.worker_code) || asString(item.workerCode);
+
+  const workerName =
+    asString(item.workerName) ||
+    asString(item.name) ||
+    asString(item.worker_person_name) ||
+    workerId;
+
+  const workerType =
+    asString(item.worker_type) ||
+    asString(item.employmentType) ||
+    asString(item.employment_type);
+
+  if (!workerId) {
+    return null;
+  }
+
+  const preferredLocation =
+    asString(item.preferred_location) || asString(item.preferredLocation);
+
+  const preferredLocations = Array.from(
+    new Set([
+      ...toStringArray(item.preferred_locations),
+      ...toStringArray(item.preferredLocations),
+      ...(preferredLocation ? [preferredLocation] : []),
+    ])
   );
 
-  const skills = toStringArray(item.skills || []);
+  const skills = toStringArray(item.skills);
+  const active = normalizeBoolean(item.active, true);
 
-  const active = typeof item.active === "boolean" ? item.active : true;
+  const employer = asString(item.employer);
+  const permitType = asString(item.permit_type) || asString(item.permitType);
+  const paymentType = asString(item.payment_type) || asString(item.paymentType);
+  const remark = asString(item.remark);
+  const school = asString(item.school);
+  const planningLabel = asString(item.planning_label);
 
-  const employer = (item.employer || "").trim();
-  const permitType = (item.permit_type || "").trim();
-  const paymentType = (item.payment_type || "").trim();
-  const remark = (item.remark || "").trim();
-  const school = (item.school || "").trim();
-  const planningLabel = (item.planning_label || "").trim();
-  const workerDisplayLabel = (
-    item.worker_display_label ||
-    item.workerDisplayLabel ||
-    item.planning_label ||
-    ""
-  ).trim();
+  const workerDisplayLabel =
+    asString(item.worker_display_label) ||
+    asString(item.workerDisplayLabel) ||
+    planningLabel ||
+    workerName ||
+    workerId;
 
-  const phone = (item.phone || "").trim();
-
-  const resolvedPreferredLocations =
-    preferredLocations.length > 0
-      ? preferredLocations
-      : preferredLocation
-        ? [preferredLocation]
-        : [];
+  const phone = asString(item.phone);
 
   return {
     worker_id: workerId,
     worker_code: workerCode,
-    name: workerName || workerId,
+    name: workerName,
     worker_type: workerType,
     preferred_location: preferredLocation,
-    preferred_locations: resolvedPreferredLocations,
+    preferred_locations: preferredLocations,
     skills,
     phone,
     active,
@@ -227,10 +452,10 @@ function normalizeWorkerItem(item: RawWorkerItem): WorkerListResponseItem | null
 
     workerId,
     workerCode: workerCode,
-    workerName: workerName || workerId,
+    workerName: workerName,
     employmentType: normalizeWorkerTypeForUi(workerType),
     preferredLocation: preferredLocation,
-    preferredLocations: resolvedPreferredLocations,
+    preferredLocations: preferredLocations,
     workerDisplayLabel: workerDisplayLabel,
   };
 }
@@ -352,11 +577,139 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
   ].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+async function fetchGatewayWorkerList(
+  gatewayBase: string,
+  tenantId: string
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: GatewayWorkerListResponse | null;
+  upstreamUrl: string;
+}> {
+  const attempts: Array<{
+    path: string;
+    params: URLSearchParams;
+  }> = [
+    {
+      path: "/scheduler/master/worker/list",
+      params: new URLSearchParams({
+        tenant_id: tenantId,
+      }),
+    },
+    {
+      path: "/scheduler/master/worker/list",
+      params: new URLSearchParams({
+        tenant: tenantId,
+      }),
+    },
+    {
+      path: "/scheduler/worker/list",
+      params: new URLSearchParams({
+        tenant_id: tenantId,
+      }),
+    },
+    {
+      path: "/scheduler/worker/list",
+      params: new URLSearchParams({
+        tenant: tenantId,
+      }),
+    },
+    {
+      path: "/worker/list",
+      params: new URLSearchParams({
+        tenant_id: tenantId,
+      }),
+    },
+    {
+      path: "/worker/list",
+      params: new URLSearchParams({
+        tenant: tenantId,
+      }),
+    },
+  ];
+
+  let lastStatus = 500;
+  let lastData: GatewayWorkerListResponse | null = null;
+  let lastUrl = "";
+
+  for (const attempt of attempts) {
+    const upstreamUrl = `${gatewayBase}${attempt.path}?${attempt.params.toString()}`;
+
+    const res = await fetch(upstreamUrl, {
+      method: "GET",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+      },
+    });
+
+    const parsed = await parseJsonSafe(res);
+    const data =
+      parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as GatewayWorkerListResponse)
+        : null;
+
+    lastStatus = res.status;
+    lastData = data;
+    lastUrl = upstreamUrl;
+
+    if (res.ok) {
+      return {
+        ok: true,
+        status: res.status,
+        data,
+        upstreamUrl,
+      };
+    }
+
+    if (res.status !== 404) {
+      return {
+        ok: false,
+        status: res.status,
+        data,
+        upstreamUrl,
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus,
+    data: lastData,
+    upstreamUrl: lastUrl,
+  };
+}
+
+function extractGatewayWorkerItems(
+  payload: GatewayWorkerListResponse | null
+): GatewayWorker[] {
+  if (!payload) {
+    return [];
+  }
+
+  if (Array.isArray(payload.items)) {
+    return payload.items;
+  }
+
+  if (Array.isArray(payload.payload?.items)) {
+    return payload.payload.items;
+  }
+
+  if (Array.isArray(payload.data?.items)) {
+    return payload.data.items;
+  }
+
+  return [];
+}
+
 export async function getSchedulerWorkerList(
   req: Request
 ): Promise<{ status: number; body: WorkerListApiResponse }> {
   const url = new URL(req.url);
-  const tenantId = (url.searchParams.get("tenant_id") || "").trim();
+
+  const tenantId = asString(
+    url.searchParams.get("tenant_id") || url.searchParams.get("tenant")
+  ).toLowerCase();
 
   if (!tenantId) {
     return {
@@ -368,43 +721,46 @@ export async function getSchedulerWorkerList(
     };
   }
 
-  if (tenantId.toLowerCase() === "demo") {
+  if (shouldUseDemoWorkers(req, tenantId)) {
     const items = buildDemoWorkerItems();
 
     return {
       status: 200,
       body: {
         ok: true,
-        tenant_id: tenantId,
+        tenant_id: "demo",
         count: items.length,
         items,
       },
     };
   }
 
-  const tableName = resolveMasterTableName(tenantId);
-  const pk = `TENANT#${tenantId.trim().toUpperCase()}`;
+  const gatewayBase = resolveGatewayBaseFromRequest(req);
+  const upstream = await fetchGatewayWorkerList(gatewayBase, tenantId);
 
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: tableName,
-      KeyConditionExpression: "pk = :pk AND begins_with(sk, :skPrefix)",
-      ExpressionAttributeValues: {
-        ":pk": pk,
-        ":skPrefix": "WORKER#",
+  if (!upstream.ok) {
+    return {
+      status: upstream.status || 500,
+      body: {
+        ok: false,
+        reason: extractErrorMessage(
+          upstream.data,
+          "Failed to load worker list."
+        ),
       },
-    })
-  );
+    };
+  }
 
-  const rawItems = Array.isArray(result.Items)
-    ? (result.Items as RawWorkerItem[])
-    : [];
+  const rawItems = extractGatewayWorkerItems(upstream.data);
 
   const dedupedMap = new Map<string, WorkerListResponseItem>();
 
   for (const raw of rawItems) {
     const normalized = normalizeWorkerItem(raw);
-    if (!normalized) continue;
+
+    if (!normalized) {
+      continue;
+    }
 
     const existing = dedupedMap.get(normalized.worker_id);
 
@@ -413,7 +769,9 @@ export async function getSchedulerWorkerList(
       continue;
     }
 
-    if (scoreWorkerCompleteness(normalized) >= scoreWorkerCompleteness(existing)) {
+    if (
+      scoreWorkerCompleteness(normalized) >= scoreWorkerCompleteness(existing)
+    ) {
       dedupedMap.set(normalized.worker_id, normalized);
     }
   }
