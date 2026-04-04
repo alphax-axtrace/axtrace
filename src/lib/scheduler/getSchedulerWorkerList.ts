@@ -41,6 +41,11 @@
    - KEEP: demo tenant fallback
    - KEEP: normalized worker list response contract
    - ALIGN: host/env gateway resolution pattern with getSchedulerMaster
+
+   2026-04-05 (route contract fix)
+   - FIX: align upstream worker list path with backend route contract
+   - FIX: use GET /workers instead of invalid /worker/list variants
+   - KEEP: tenant_id / tenant query fallback
    ====================================================================== */
 
 type GatewayWorker = {
@@ -247,7 +252,9 @@ function resolveGatewayBaseFromRequest(req: Request): string {
   const host = getEffectiveHost(req);
 
   if (!host) {
-    throw new Error("[scheduler/worker/list] Missing request host for API mapping");
+    throw new Error(
+      "[scheduler/worker/list] Missing request host for API mapping"
+    );
   }
 
   if (host === "staging-app.axtrace.ai") {
@@ -591,37 +598,13 @@ async function fetchGatewayWorkerList(
     params: URLSearchParams;
   }> = [
     {
-      path: "/scheduler/master/worker/list",
+      path: "/workers",
       params: new URLSearchParams({
         tenant_id: tenantId,
       }),
     },
     {
-      path: "/scheduler/master/worker/list",
-      params: new URLSearchParams({
-        tenant: tenantId,
-      }),
-    },
-    {
-      path: "/scheduler/worker/list",
-      params: new URLSearchParams({
-        tenant_id: tenantId,
-      }),
-    },
-    {
-      path: "/scheduler/worker/list",
-      params: new URLSearchParams({
-        tenant: tenantId,
-      }),
-    },
-    {
-      path: "/worker/list",
-      params: new URLSearchParams({
-        tenant_id: tenantId,
-      }),
-    },
-    {
-      path: "/worker/list",
+      path: "/workers",
       params: new URLSearchParams({
         tenant: tenantId,
       }),
