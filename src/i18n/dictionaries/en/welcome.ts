@@ -86,7 +86,7 @@ const welcome = {
   control_tower: {
     title: "Control Tower",
     tagline:
-      "Network-level visibility across plants with prioritized operational signals and impact guidance.",
+      "Executive view of plant performance, risk, and action priorities.",
     bullets: [
       "Identify which plants require immediate attention across the network.",
       "See where output risk and downtime are concentrated first.",
