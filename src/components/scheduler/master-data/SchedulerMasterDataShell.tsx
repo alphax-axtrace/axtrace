@@ -54,6 +54,7 @@ type SchedulerMasterRequirement = {
 };
 
 type SchedulerMasterDataShellProps = {
+  tenantId: string;
   workers: SchedulerMasterWorker[];
   restaurants?: SchedulerMasterRestaurant[];
   requirements?: SchedulerMasterRequirement[];
@@ -67,6 +68,7 @@ const masterDataTabClass =
   "inline-flex items-center rounded-xl border px-3 py-2 text-sm font-medium transition";
 
 export function SchedulerMasterDataShell({
+  tenantId,
   workers,
   restaurants = [],
   requirements = [],
@@ -146,7 +148,10 @@ export function SchedulerMasterDataShell({
         {/* Content */}
         <div className="flex-1 min-h-0 overflow-auto p-4">
           {activeTab === "workers" ? (
-            <SchedulerWorkersTab workers={workerRows} />
+            <SchedulerWorkersTab
+              tenantId={tenantId}
+              initialWorkers={workerRows}
+            />
           ) : activeTab === "restaurants" ? (
             <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
               Restaurants: {restaurants.length} records loaded
