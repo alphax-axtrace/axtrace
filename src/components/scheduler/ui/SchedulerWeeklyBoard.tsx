@@ -214,6 +214,48 @@ import {
   formatTimeOptionLabel,
   getEndTimeOptionsAfter,
 } from "../workspace/utils/quickAddTime";
+import {
+  addDaysUtc,
+  buildOpenShiftAggregateKey,
+  buildPaginationItems,
+  canAssignWorkerToSlot,
+  formatDurationHours,
+  formatHoursLabel,
+  formatShortDateUtc,
+  formatTimeRange,
+  getEligibleOpenSlotsForWorkerDay,
+  getOutletLabel,
+  getOutletZoneBySlot,
+  getShiftLabel,
+  getSlotDurationHours,
+  getSlotRemarks,
+  getSlotStatus,
+  getString,
+  getStringArray,
+  getWorkerDisplayLabel,
+  getWorkerId,
+  getWorkerLabel,
+  getWorkerLocationPreferences,
+  getWorkerPersonName,
+  getWorkerType,
+  isAssignedSlot,
+  isPastSchedulerDay,
+  isTodayBoardDay,
+  isUnassignedSlot,
+  parseHourMinutes,
+  parseIsoDateAsUtc,
+  rangesOverlap,
+  slotConflictsWithAssignedSlot,
+  sortAssignedSlots,
+  sortSlotsWithinDay,
+  type WeeklyBoardDay,
+  workerAllowsSlotLocation,
+} from "../workspace/utils/weeklyBoardHelpers";
+import SchedulerQuickAddModal from "./SchedulerQuickAddModal";
+import type {
+  QuickAddDraft,
+  QuickAddFieldErrors,
+} from "./SchedulerQuickAddModal";
 type FilterStatus = "all" | "assigned" | "open";
 
 type DragUnassignedCardData = {
@@ -242,19 +284,11 @@ type DropCellData = {
 type BoardDragData = DragCardData | DragUnassignedCardData;
 type BoardDropData = DropCellData | OpenShiftDropData;
 
-type BoardDay = {
-  key: string;
-  label: string;
-  raw: DayOfWeek;
-  sortValue: number;
-  dateLabel: string;
-};
-
 const MAX_HOURS_PER_DAY = 12;
 
-function createEmptyQuickCreateDraft() {
+function createEmptyQuickCreateDraft(): QuickAddDraft {
   return {
-    mode: "shift" as "shift" | "off" | "discipline_issue",
+    mode: "shift",
     locationId: "",
     startTime: "",
     endTime: "",
@@ -262,190 +296,10 @@ function createEmptyQuickCreateDraft() {
   };
 }
 
-function isPastSchedulerDay(dayKey: string, weekStartIso: string): boolean {
-  const base = parseIsoDateAsUtc(weekStartIso);
-  if (!base) return false;
-
-  const targetDate = addDaysUtc(base, Number(dayKey));
-
-  const today = new Date();
-  const todayUtc = new Date(
-    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
-  );
-
-  return targetDate < todayUtc;
-}
-
 type CellAssignTarget = {
   workerId: string;
   dayKey: string;
 };
-
-function isUnassignedSlot(slot: JobSlot): boolean {
-  const raw = (slot as unknown as Record<string, unknown>)["status"];
-  const status = String(raw ?? "").toUpperCase();
-  return !status || status === "UNASSIGNED" || status === "OPEN";
-}
-
-function getString(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function getStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((v): v is string => typeof v === "string");
-}
-
-function getSlotStatus(slot: JobSlot): string {
-  const raw = (slot as unknown as Record<string, unknown>)["status"];
-  return String(raw ?? "").toUpperCase();
-}
-
-function isAssignedSlot(slot: JobSlot): boolean {
-  const status = getSlotStatus(slot);
-  return status === "ASSIGNED" || status === "OFF";
-}
-
-function isTodayBoardDay(day: BoardDay, weekStartIso: string): boolean {
-  const weekStart = parseIsoDateAsUtc(weekStartIso);
-  if (!weekStart) return false;
-
-  const targetDate = addDaysUtc(weekStart, Number(day.raw));
-
-  const today = new Date();
-  const todayUtc = new Date(
-    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
-  );
-
-  return targetDate.getTime() === todayUtc.getTime();
-}
-
-function formatTimeRange(slot: JobSlot): string {
-  const start = getString((slot as unknown as Record<string, unknown>)["start"]);
-  const end = getString((slot as unknown as Record<string, unknown>)["end"]);
-
-  if (start && end) return `${start} - ${end}`;
-  if (start) return start;
-
-  const shift = getString((slot as unknown as Record<string, unknown>)["shift"]);
-  return shift || "Shift";
-}
-
-function formatDurationHours(slot: JobSlot): string {
-  const hours = getSlotDurationHours(slot);
-  if (!hours) return "";
-
-  const rounded = Math.round(hours * 10) / 10;
-
-  if (Number.isInteger(rounded)) {
-    return `${rounded}hrs`;
-  }
-
-  return `${rounded.toFixed(1)}hrs`;
-}
-
-function getSlotRemarks(slot: JobSlot): string {
-  const record = slot as unknown as Record<string, unknown>;
-
-  return (
-    getString(record["remarks"]) ||
-    getString(record["remark"]) ||
-    getString(record["notes"]) ||
-    ""
-  );
-}
-
-function getShiftLabel(slot: JobSlot): string {
-  const shift = getString((slot as unknown as Record<string, unknown>)["shift"]);
-  return shift || "Shift";
-}
-
-function getOutletLabel(slot: JobSlot): string {
-  const record = slot as unknown as Record<string, unknown>;
-  return (
-    getString(record["outlet_name"]) ||
-    getString(record["outlet"]) ||
-    getString(record["outlet_id"]) ||
-    "Outlet"
-  );
-}
-
-function getWorkerId(slot: JobSlot): string {
-  const record = slot as unknown as Record<string, unknown>;
-  return getString(record["assigned_worker_id"]);
-}
-
-function getWorkerDisplayLabel(
-  worker: SchedulerState["workers"][number]
-): string {
-  return getString(worker.id).trim() || "-";
-}
-
-function getWorkerPersonName(
-  worker: SchedulerState["workers"][number]
-): string {
-  const record = worker as unknown as Record<string, unknown>;
-
-  return (
-    getString(record["worker_person_name"]) ||
-    getString(record["name"]) ||
-    getString(worker.name) ||
-    "-"
-  ).trim();
-}
-
-function getWorkerLabel(worker: SchedulerState["workers"][number]): string {
-  return getWorkerDisplayLabel(worker);
-}
-
-function getWorkerType(worker: SchedulerState["workers"][number]): string {
-  const record = worker as unknown as Record<string, unknown>;
-  return getString(record["worker_type"]) || getString(record["type"]) || "";
-}
-
-function getWorkerLocationPreferences(
-  worker: SchedulerState["workers"][number]
-): string[] {
-  const record = worker as unknown as Record<string, unknown>;
-  return [
-    ...getStringArray(record["preferred_locations"]),
-    ...getStringArray(record["zones"]),
-    ...getStringArray(record["zone"]),
-    ...getStringArray(record["preferred_outlets"]),
-  ]
-    .map((v) => v.trim())
-    .filter(Boolean);
-}
-
-function getOutletZoneBySlot(
-  slot: JobSlot,
-  outlets: SchedulerState["outlets"]
-): string {
-  const record = slot as unknown as Record<string, unknown>;
-  const slotOutletId = getString(record["outlet_id"]);
-  const slotOutletName =
-    getString(record["outlet_name"]) || getString(record["outlet"]);
-
-  const outlet =
-    outlets.find((o) => {
-      const outletRecord = o as unknown as Record<string, unknown>;
-      const outletId = getString(outletRecord["id"]);
-      const outletName = getString(outletRecord["name"]);
-      return (
-        (slotOutletId && outletId === slotOutletId) ||
-        (slotOutletName && outletName === slotOutletName)
-      );
-    }) ?? null;
-
-  if (!outlet) return "";
-
-  const outletRecord = outlet as unknown as Record<string, unknown>;
-  return (
-    getString(outletRecord["zone"]) ||
-    getString(outletRecord["location"]) ||
-    ""
-  );
-}
 
 function getOutletLocationTokensBySlot(
   slot: JobSlot,
@@ -480,70 +334,10 @@ function getOutletLocationTokensBySlot(
   return tokens.filter(Boolean);
 }
 
-function workerAllowsSlotLocation(
-  worker: SchedulerState["workers"][number],
-  slot: JobSlot,
-  outlets: SchedulerState["outlets"]
-): boolean {
-  const preferences = getWorkerLocationPreferences(worker).map((v) =>
-    v.toLowerCase()
-  );
-  if (!preferences.length) return true;
-
-  const outletTokens = getOutletLocationTokensBySlot(slot, outlets).map((v) =>
-    v.toLowerCase()
-  );
-
-  return outletTokens.some((token) => preferences.includes(token));
-}
-
-function sortAssignedSlots(slots: JobSlot[]): JobSlot[] {
-  if (slots.length <= 1) return slots;
-
-  const next = [...slots];
-
-  next.sort((a, b) => {
-    const aStart = getString((a as unknown as Record<string, unknown>)["start"]);
-    const bStart = getString((b as unknown as Record<string, unknown>)["start"]);
-    return aStart.localeCompare(bStart) || a.id.localeCompare(b.id);
-  });
-
-  return next;
-}
-
-function sortSlotsWithinDay(slots: JobSlot[]): JobSlot[] {
-  const next = [...slots];
-
-  next.sort((a, b) => {
-    const aStart = getString((a as unknown as Record<string, unknown>)["start"]);
-    const bStart = getString((b as unknown as Record<string, unknown>)["start"]);
-
-    const timeCompare = aStart.localeCompare(bStart);
-    if (timeCompare !== 0) return timeCompare;
-
-    const outletCompare = getOutletLabel(a).localeCompare(getOutletLabel(b));
-    if (outletCompare !== 0) return outletCompare;
-
-    return a.id.localeCompare(b.id);
-  });
-
-  return next;
-}
-
-function buildOpenShiftAggregateKey(slot: JobSlot): string {
-  return [
-    String(slot.dow),
-    getOutletLabel(slot),
-    getString((slot as unknown as Record<string, unknown>)["start"]),
-    getString((slot as unknown as Record<string, unknown>)["end"]),
-    getShiftLabel(slot),
-  ].join("||");
-}
-
 function buildAggregatedOpenShiftGroups(args: {
   visibleAssignedSlots: JobSlot[];
   visibleUnassignedSlots: JobSlot[];
-  days: BoardDay[];
+  days: WeeklyBoardDay[];
   dayLabelMap: Map<string, string>;
   weekStartIso: string;
 }): OpenShiftGroup[] {
@@ -751,202 +545,6 @@ function buildAggregatedOpenShiftCardsForDay(args: {
   });
 
   return items;
-}
-
-function parseHourMinutes(value: string): number | null {
-  const match = value.trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return null;
-
-  const hh = Number(match[1]);
-  const mm = Number(match[2]);
-
-  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return null;
-  return hh * 60 + mm;
-}
-
-function getSlotDurationHours(slot: JobSlot): number {
-  const start = getString((slot as unknown as Record<string, unknown>)["start"]);
-  const end = getString((slot as unknown as Record<string, unknown>)["end"]);
-
-  const startMin = parseHourMinutes(start);
-  const endMin = parseHourMinutes(end);
-
-  if (startMin === null || endMin === null) return 0;
-  if (endMin <= startMin) return 0;
-
-  return (endMin - startMin) / 60;
-}
-
-function rangesOverlap(
-  aStart: string,
-  aEnd: string,
-  bStart: string,
-  bEnd: string
-): boolean {
-  const aStartMin = parseHourMinutes(aStart);
-  const aEndMin = parseHourMinutes(aEnd);
-  const bStartMin = parseHourMinutes(bStart);
-  const bEndMin = parseHourMinutes(bEnd);
-
-  if (
-    aStartMin === null ||
-    aEndMin === null ||
-    bStartMin === null ||
-    bEndMin === null
-  ) {
-    return false;
-  }
-
-  return aStartMin < bEndMin && bStartMin < aEndMin;
-}
-
-function slotConflictsWithAssignedSlot(
-  candidateSlot: JobSlot,
-  assignedSlot: JobSlot
-): boolean {
-  const candidateRecord = candidateSlot as unknown as Record<string, unknown>;
-  const assignedRecord = assignedSlot as unknown as Record<string, unknown>;
-
-  const candidateStart = getString(candidateRecord["start"]);
-  const candidateEnd = getString(candidateRecord["end"]);
-  const assignedStart = getString(assignedRecord["start"]);
-  const assignedEnd = getString(assignedRecord["end"]);
-
-  return rangesOverlap(candidateStart, candidateEnd, assignedStart, assignedEnd);
-}
-
-function canAssignWorkerToSlot(args: {
-  worker: SchedulerState["workers"][number];
-  dayKey: string;
-  candidateSlot: JobSlot;
-  assignedSlots: JobSlot[];
-  outlets: SchedulerState["outlets"];
-  maxHoursPerDay: number;
-}): boolean {
-  const { worker, dayKey, candidateSlot, assignedSlots, outlets, maxHoursPerDay } =
-    args;
-
-  if (!isUnassignedSlot(candidateSlot)) return false;
-  if (String(candidateSlot.dow) !== dayKey) return false;
-  if (!workerAllowsSlotLocation(worker, candidateSlot, outlets)) return false;
-
-  let assignedHours = 0;
-
-  for (const slot of assignedSlots) {
-    if (!isAssignedSlot(slot)) continue;
-    if (getWorkerId(slot) !== worker.id) continue;
-    if (String(slot.dow) !== dayKey) continue;
-
-    assignedHours += getSlotDurationHours(slot);
-  }
-
-  const candidateHours = getSlotDurationHours(candidateSlot);
-  const remainingHours = maxHoursPerDay - assignedHours;
-
-  if (candidateHours <= 0) return false;
-  if (candidateHours > remainingHours) return false;
-
-  for (const slot of assignedSlots) {
-    if (!isAssignedSlot(slot)) continue;
-    if (getWorkerId(slot) !== worker.id) continue;
-    if (String(slot.dow) !== dayKey) continue;
-    if (slot.id === candidateSlot.id) continue;
-
-    if (slotConflictsWithAssignedSlot(candidateSlot, slot)) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-function getEligibleOpenSlotsForWorkerDay(args: {
-  worker: SchedulerState["workers"][number];
-  dayKey: string;
-  unassignedSlots: JobSlot[];
-  assignedSlots: JobSlot[];
-  outlets: SchedulerState["outlets"];
-  maxHoursPerDay: number;
-}): JobSlot[] {
-  const { worker, dayKey, unassignedSlots, assignedSlots, outlets, maxHoursPerDay } =
-    args;
-
-  return unassignedSlots
-    .filter((slot) => String(slot.dow) === dayKey)
-    .filter((slot) =>
-      canAssignWorkerToSlot({
-        worker,
-        dayKey,
-        candidateSlot: slot,
-        assignedSlots,
-        outlets,
-        maxHoursPerDay,
-      })
-    );
-}
-
-function formatHoursLabel(hours: number): string {
-  const rounded = Math.round(hours * 10) / 10;
-  return Number.isInteger(rounded) ? `${rounded}h` : `${rounded.toFixed(1)}h`;
-}
-
-function parseIsoDateAsUtc(isoDate: string): Date | null {
-  const m = isoDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return null;
-
-  const year = Number(m[1]);
-  const monthIndex = Number(m[2]) - 1;
-  const day = Number(m[3]);
-
-  if (
-    !Number.isFinite(year) ||
-    !Number.isFinite(monthIndex) ||
-    !Number.isFinite(day)
-  ) {
-    return null;
-  }
-
-  return new Date(Date.UTC(year, monthIndex, day));
-}
-
-function addDaysUtc(date: Date, days: number): Date {
-  const next = new Date(date.getTime());
-  next.setUTCDate(next.getUTCDate() + days);
-  return next;
-}
-
-function formatShortDateUtc(date: Date): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(date);
-}
-
-function buildPaginationItems(
-  currentPage: number,
-  totalPages: number
-): Array<number | "..."> {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-
-  if (currentPage <= 4) {
-    return [1, 2, 3, 4, "...", totalPages];
-  }
-
-  if (currentPage >= totalPages - 3) {
-    return [
-      1,
-      "...",
-      totalPages - 3,
-      totalPages - 2,
-      totalPages - 1,
-      totalPages,
-    ];
-  }
-
-  return [1, "...", currentPage - 1, currentPage, currentPage + 1, "...", totalPages];
 }
 
 function InlineAddSlotButton(props: {
@@ -1518,14 +1116,13 @@ export default function SchedulerWeeklyBoard(props: {
     dateKey: string;
   } | null>(null);
 
-const [quickCreateDraft, setQuickCreateDraft] = useState({
-  mode: "shift" as "shift" | "off" | "discipline_issue",
-  locationId: "",
-  startTime: "",
-  endTime: "",
-  remarks: "",
-});
-
+const [quickCreateDraft, setQuickCreateDraft] =
+  useState<QuickAddDraft>(createEmptyQuickCreateDraft());
+const [quickAddOutletQuery, setQuickAddOutletQuery] = useState("");
+const [quickCreateSaving, setQuickCreateSaving] = useState(false);
+const [quickAddError, setQuickAddError] = useState("");
+const [quickAddFieldErrors, setQuickAddFieldErrors] =
+  useState<QuickAddFieldErrors>({});
   const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -1582,7 +1179,7 @@ const [quickCreateDraft, setQuickCreateDraft] = useState({
 
   const effectiveHighlightedDayKey = highlightedDayKey ?? activeDayKey ?? hoverDayKey;
 
-  const days = useMemo<BoardDay[]>(() => {
+  const days = useMemo<WeeklyBoardDay[]>(() => {
     const fullWeek: DayOfWeek[] = [0, 1, 2, 3, 4, 5, 6];
     const weekStartRaw = getString(
       (state.week as unknown as Record<string, unknown>)["week_start"]
@@ -2204,148 +1801,205 @@ const [quickCreateDraft, setQuickCreateDraft] = useState({
     setActiveDragSlotId(null);
   }
   // 🔥 QUICK CREATE SAVE HANDLER (ADD HERE)
-  async function handleQuickCreateSave() {
-    if (!quickCreateTarget) return;
+  function validateQuickCreateDraft(
+  draft: QuickAddDraft
+): {
+  valid: boolean;
+  fieldErrors: QuickAddFieldErrors;
+  summaryError: string;
+} {
+  const fieldErrors: QuickAddFieldErrors = {};
 
-    const mode = quickCreateDraft.mode;
-    const locationId = quickCreateDraft.locationId.trim();
-    const startTime = quickCreateDraft.startTime.trim();
-    const endTime = quickCreateDraft.endTime.trim();
-    const remarks = quickCreateDraft.remarks.trim();
-
-    if (mode === "shift") {
-      if (!locationId) {
-        alert("Outlet is required.");
-        return;
-      }
-
-      if (!startTime || !endTime) {
-        alert("Start time and end time are required.");
-        return;
-      }
-    }
-
-    if (mode === "off") {
-      if (!startTime || !endTime) {
-        alert("Start time and end time are required.");
-        return;
-      }
-    }
-
-    if (mode === "discipline_issue") {
-      if (!startTime || !endTime) {
-        alert("Start time and end time are required.");
-        return;
-      }
-
-      if (!remarks) {
-        alert("Remarks are required for Discipline Issue.");
-        return;
-      }
-    }
-
-    const worker = state.workers.find(
-      (item) => item.id === quickCreateTarget.workerId
-    );
-    if (!worker) return;
-
-    const slotDate = getBoardDateIso(weekStartIso, quickCreateTarget.dateKey);
-    const isOffMode = mode === "off";
-    const isDisciplineIssue = mode === "discipline_issue";
-
-    const effectiveLocationId = isOffMode
-      ? "OFF"
-      : isDisciplineIssue
-        ? "DISCIPLINE_ISSUE"
-        : locationId;
-
-    const outlet =
-      state.outlets.find((item) => {
-        const record = item as unknown as Record<string, unknown>;
-        const id = getString(record["id"]).trim();
-        const name = getString(record["name"]).trim();
-
-        return id === effectiveLocationId || name === effectiveLocationId;
-      }) ?? null;
-
-    const outletRecord = outlet as unknown as Record<string, unknown> | null;
-
-    try {
-      const result = await quickAddSchedulerApi({
-        tenant_id:
-          getString((state as unknown as Record<string, unknown>)["tenant_id"]) ||
-          "infinix",
-        date: slotDate,
-        worker_id: quickCreateTarget.workerId,
-        worker_name: getWorkerPersonName(worker),
-        worker_label: `${getWorkerDisplayLabel(worker)} — ${getWorkerPersonName(worker)}`,
-        worker_phone: "",
-        mode: isOffMode ? "off" : "shift",
-        outlet_id: isOffMode
-          ? undefined
-          : isDisciplineIssue
-            ? "DISCIPLINE_ISSUE"
-            : outletRecord
-              ? getString(outletRecord["id"])
-              : effectiveLocationId,
-        outlet_name: isOffMode
-          ? undefined
-          : isDisciplineIssue
-            ? "DISCIPLINE ISSUE"
-            : outletRecord
-              ? getString(outletRecord["name"])
-              : effectiveLocationId,
-        start: startTime,
-        end: endTime,
-        remarks,
-      });
-
-      if (!result.ok || !result.item) {
-        console.error("[scheduler][quick-add] failed", result);
-        alert(
-          typeof result.reason === "string" && result.reason.trim()
-            ? result.reason
-            : "Quick add failed. Check browser network and API response."
-        );
-        return;
-      }
-
-      const newSlot = {
-        id: result.item.id,
-        slot_id: result.item.slot_id,
-        date: result.item.date,
-        dow: result.item.dow as DayOfWeek,
-        start: result.item.start,
-        end: result.item.end,
-        shift: result.item.shift,
-        status: result.item.status.toUpperCase(),
-        assigned_worker_id: result.item.worker_id,
-        assigned_worker_name: result.item.worker_name,
-        assigned_worker_label: result.item.worker_label,
-        outlet_id: result.item.outlet_id,
-        outlet_name: result.item.outlet_name,
-        remarks: result.item.remarks ?? "",
-        source: result.item.source ?? "QUICK_ADD",
-      } as unknown as JobSlot;
-
-      setQuickCreatedSlots((current) => {
-        const withoutSameId = current.filter((slot) => slot.id !== newSlot.id);
-        return [...withoutSameId, newSlot];
-      });
-
-      setQuickCreateOpen(false);
-      setQuickCreateTarget(null);
-      setQuickCreateDraft({
-        mode: "shift",
-        locationId: "",
-        startTime: "",
-        endTime: "",
-        remarks: "",
-      });
-    } catch (error) {
-      console.error("[scheduler][quick-add] request error", error);
-    }
+  if (!draft.startTime) {
+    fieldErrors.start = t("scheduler.quickAdd.validationStartRequired");
   }
+
+  if (!draft.endTime) {
+    fieldErrors.end = t("scheduler.quickAdd.validationEndRequired");
+  }
+
+  if (
+    draft.startTime &&
+    draft.endTime &&
+    draft.startTime >= draft.endTime
+  ) {
+    fieldErrors.end = t("scheduler.quickAdd.validationEndAfterStart");
+  }
+
+  if (draft.mode === "shift" && !draft.locationId.trim()) {
+    fieldErrors.outlet = t("scheduler.quickAdd.validationOutletRequiredForShift");
+  }
+
+  const valid = Object.keys(fieldErrors).length === 0;
+
+  return {
+    valid,
+    fieldErrors,
+    summaryError: valid
+      ? ""
+      : t("scheduler.quickAdd.validationRequiredSummary"),
+  };
+}
+async function handleQuickCreateSave() {
+  if (!quickCreateTarget) return;
+
+  setQuickAddError("");
+
+  const validation = validateQuickCreateDraft(quickCreateDraft);
+  setQuickAddFieldErrors(validation.fieldErrors);
+
+  if (!validation.valid) {
+    setQuickAddError(validation.summaryError);
+    return;
+  }
+
+  const mode = quickCreateDraft.mode;
+  const locationId = quickCreateDraft.locationId.trim();
+  const startTime = quickCreateDraft.startTime.trim();
+  const endTime = quickCreateDraft.endTime.trim();
+  const remarks = quickCreateDraft.remarks.trim();
+
+  const worker = state.workers.find(
+    (item) => item.id === quickCreateTarget.workerId
+  );
+  if (!worker) return;
+
+  const slotDate = getBoardDateIso(weekStartIso, quickCreateTarget.dateKey);
+  const isOffMode = mode === "off";
+  const isDisciplineIssue = mode === "discipline_issue";
+
+  const effectiveLocationId = isOffMode
+    ? "OFF"
+    : isDisciplineIssue
+      ? "DISCIPLINE_ISSUE"
+      : locationId;
+
+  const outlet =
+    state.outlets.find((item) => {
+      const record = item as unknown as Record<string, unknown>;
+      const id = getString(record["id"]).trim();
+      const name = getString(record["name"]).trim();
+
+      return id === effectiveLocationId || name === effectiveLocationId;
+    }) ?? null;
+
+  const outletRecord = outlet as unknown as Record<string, unknown> | null;
+
+  try {
+    setQuickCreateSaving(true);
+
+    const result = await quickAddSchedulerApi({
+      tenant_id:
+        getString((state as unknown as Record<string, unknown>)["tenant_id"]) ||
+        "infinix",
+      date: slotDate,
+      worker_id: quickCreateTarget.workerId,
+      worker_name: getWorkerPersonName(worker),
+      worker_label: `${getWorkerDisplayLabel(worker)} — ${getWorkerPersonName(worker)}`,
+      worker_phone: "",
+      mode,
+      outlet_id:
+        mode === "shift"
+          ? outletRecord
+            ? getString(outletRecord["id"])
+            : effectiveLocationId
+          : undefined,
+      outlet_name:
+        mode === "shift"
+          ? outletRecord
+            ? getString(outletRecord["name"])
+            : effectiveLocationId
+          : undefined,
+      start: startTime,
+      end: endTime,
+      remarks: remarks || undefined,
+    });
+
+    if (!result.ok || !result.item) {
+      console.error("[scheduler][quick-add] failed", result);
+      setQuickAddError(
+        typeof result.reason === "string" && result.reason.trim()
+          ? result.reason
+          : t("scheduler.quickAdd.validationSaveFailed")
+      );
+      return;
+    }
+
+    const newSlot = {
+      id: result.item.id,
+      slot_id: result.item.slot_id,
+      date: result.item.date,
+      dow: result.item.dow as DayOfWeek,
+      start: result.item.start,
+      end: result.item.end,
+      shift: result.item.shift,
+      status: result.item.status.toUpperCase(),
+      assigned_worker_id: result.item.worker_id,
+      assigned_worker_name: result.item.worker_name,
+      assigned_worker_label: result.item.worker_label,
+      outlet_id: result.item.outlet_id,
+      outlet_name: result.item.outlet_name,
+      remarks: result.item.remarks ?? "",
+      source: result.item.source ?? "QUICK_ADD",
+    } as unknown as JobSlot;
+
+    setQuickCreatedSlots((current) => {
+      const withoutSameId = current.filter((slot) => slot.id !== newSlot.id);
+      return [...withoutSameId, newSlot];
+    });
+try {
+  const storageKey = "axtrace.scheduler.quickadd.recentPatterns";
+  const raw = window.localStorage.getItem(storageKey);
+  const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+  const list = Array.isArray(parsed) ? parsed : [];
+
+  const selectedOutletOption =
+    quickCreateOutletOptions.find(
+      (item) => item.id === quickCreateDraft.locationId
+    ) ?? null;
+
+  const nextItem = {
+    outletId: quickCreateDraft.locationId,
+    outletName:
+      selectedOutletOption?.name || quickCreateDraft.locationId,
+    startTime: quickCreateDraft.startTime,
+    endTime: quickCreateDraft.endTime,
+    mode: quickCreateDraft.mode,
+  };
+
+  const next = [
+    nextItem,
+    ...list.filter((item) => {
+      if (!item || typeof item !== "object") return true;
+
+      const record = item as Record<string, unknown>;
+
+      return !(
+        record["outletId"] === nextItem.outletId &&
+        record["startTime"] === nextItem.startTime &&
+        record["endTime"] === nextItem.endTime &&
+        record["mode"] === nextItem.mode
+      );
+    }),
+  ].slice(0, 3);
+
+  window.localStorage.setItem(storageKey, JSON.stringify(next));
+} catch {
+  // ignore storage failure
+}
+    setQuickCreateOpen(false);
+    setQuickCreateTarget(null);
+    setQuickCreateDraft(createEmptyQuickCreateDraft());
+    setQuickAddOutletQuery("");
+    setQuickAddError("");
+    setQuickAddFieldErrors({});
+  } catch (error) {
+    console.error("[scheduler][quick-add] request error", error);
+    setQuickAddError(t("scheduler.quickAdd.validationSaveFailed"));
+  } finally {
+    setQuickCreateSaving(false);
+  }
+}
   function handleDragEnd(event: DragEndEvent) {
     const activeData = event.active.data.current as BoardDragData | undefined;
     const overData = event.over?.data.current as BoardDropData | undefined;
@@ -2428,27 +2082,33 @@ const [quickCreateDraft, setQuickCreateDraft] = useState({
 
     return `${y}-${m}-${d}`;
   }
-  function applyQuickAddDuration(durationHours: number) {
-    if (!quickCreateDraft.startTime) {
-      alert("Select a start time first.");
-      return;
-    }
-
-    const suggestedEndTime = addHoursToTimeOption(
-      quickCreateDraft.startTime,
-      durationHours
-    );
-
-    if (!suggestedEndTime) {
-      alert("No valid end time found for this duration.");
-      return;
-    }
-
-    setQuickCreateDraft((current) => ({
-      ...current,
-      endTime: suggestedEndTime,
-    }));
+function applyQuickAddDuration(durationHours: number) {
+  if (!quickCreateDraft.startTime) {
+    setQuickAddError(t("scheduler.quickAdd.validationStartRequired"));
+    return;
   }
+
+  const suggestedEndTime = addHoursToTimeOption(
+    quickCreateDraft.startTime,
+    durationHours
+  );
+
+  if (!suggestedEndTime) {
+    setQuickAddError(t("scheduler.quickAdd.validationEndRequired"));
+    return;
+  }
+
+  setQuickAddError("");
+  setQuickAddFieldErrors((current) => ({
+    ...current,
+    end: undefined,
+  }));
+
+  setQuickCreateDraft((current) => ({
+    ...current,
+    endTime: suggestedEndTime,
+  }));
+}
   const quickCreateDateIso = quickCreateTarget
     ? getBoardDateIso(weekStartIso, quickCreateTarget.dateKey)
     : "";
@@ -2462,7 +2122,7 @@ const [quickCreateDraft, setQuickCreateDraft] = useState({
       { id: "OFF", name: "OFF" },
       { id: "DISCIPLINE_ISSUE", name: "DISCIPLINE ISSUE" },
     ];
-
+  
     const outletOptions = state.outlets.map((item) => {
       const record = item as unknown as Record<string, unknown>;
       return {
@@ -2477,7 +2137,15 @@ const [quickCreateDraft, setQuickCreateDraft] = useState({
         array.findIndex((candidate) => candidate.id === item.id) === index
     );
   }, [state.outlets]);
+  const filteredOutletOptions = useMemo(() => {
+    const keyword = quickAddOutletQuery.trim().toLowerCase();
+    if (!keyword) return quickCreateOutletOptions;
 
+    return quickCreateOutletOptions.filter((item) => {
+      const text = `${item.id} ${item.name}`.toLowerCase();
+      return text.includes(keyword);
+    });
+  }, [quickCreateOutletOptions, quickAddOutletQuery]);
   return (
     <>
     <DndContext
@@ -3030,255 +2698,39 @@ const [quickCreateDraft, setQuickCreateDraft] = useState({
         : null}
     </DndContext>
 {/* 🔥 QUICK CREATE MODAL (PORTAL VERSION) */}
-{quickCreateOpen && quickCreateTarget
-  ? createPortal(
-      <div
-        className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-3 sm:items-center"
-        onClick={() => {
-          setQuickCreateOpen(false);
-          setQuickCreateTarget(null);
-          setQuickCreateDraft(createEmptyQuickCreateDraft());
-        }}
-      >
-        <div
-          className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-800 dark:bg-slate-950"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Quick Add Shift
-              </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {quickCreateTarget.workerName}
-              </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {quickCreateDateIso || quickCreateTarget.dateKey}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-900"
-              onClick={() => {
-                setQuickCreateOpen(false);
-                setQuickCreateTarget(null);
-                setQuickCreateDraft(createEmptyQuickCreateDraft());
-              }}
-            >
-              ×
-            </button>
-          </div>
-
-          <div className="mt-4">
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Type *
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { key: "shift", label: "Shift" },
-                { key: "off", label: "OFF" },
-                { key: "discipline_issue", label: "Discipline Issue" },
-              ].map((item) => {
-                const active = quickCreateDraft.mode === item.key;
-
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className={[
-                      "rounded-2xl border px-3 py-2 text-sm font-semibold transition-colors",
-                      active
-                        ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-900",
-                    ].join(" ")}
-                    onClick={() =>
-                      setQuickCreateDraft((current) => ({
-                        ...current,
-                        mode: item.key as "shift" | "off" | "discipline_issue",
-                        locationId:
-                          item.key === "off"
-                            ? "OFF"
-                            : item.key === "discipline_issue"
-                              ? "DISCIPLINE_ISSUE"
-                              : current.locationId === "OFF" ||
-                                  current.locationId === "DISCIPLINE_ISSUE"
-                                ? ""
-                                : current.locationId,
-                      }))
-                    }
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {quickCreateDraft.mode !== "off" ? (
-            <div className="mt-4">
-              <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Outlet {quickCreateDraft.mode === "shift" ? "*" : ""}
-              </label>
-              <select
-                className="h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-                value={quickCreateDraft.locationId}
-                onChange={(e) =>
-                  setQuickCreateDraft((current) => ({
-                    ...current,
-                    locationId: e.target.value,
-                  }))
-                }
-              >
-                <option value="">
-                  {quickCreateDraft.mode === "discipline_issue"
-                    ? "Select issue type"
-                    : "Select outlet"}
-                </option>
-                {quickCreateOutletOptions
-                  .filter((item) =>
-                    quickCreateDraft.mode === "discipline_issue"
-                      ? item.id === "DISCIPLINE_ISSUE"
-                      : item.id !== "DISCIPLINE_ISSUE"
-                  )
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name || item.id}
-                    </option>
-                  ))}
-              </select>
-            </div>
-          ) : null}
-
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Start time *
-              </label>
-              <select
-                className="h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-                value={quickCreateDraft.startTime}
-                onChange={(e) => {
-                  const nextStartTime = e.target.value;
-
-                  setQuickCreateDraft((current) => {
-                    const nextValidOptions = getEndTimeOptionsAfter(nextStartTime);
-
-                    const shouldResetEndTime =
-                      !!current.endTime &&
-                      !nextValidOptions.includes(current.endTime);
-
-                    return {
-                      ...current,
-                      startTime: nextStartTime,
-                      endTime: shouldResetEndTime ? "" : current.endTime,
-                    };
-                  });
-                }}
-              >
-                <option value="">Select start time</option>
-                {QUICK_ADD_TIME_OPTIONS.map((time) => (
-                  <option key={time} value={time}>
-                    {formatTimeOptionLabel(time)}
-                  </option>
-                ))}
-              </select>
-<div className="mt-2 flex flex-wrap gap-2">
-  {[
-    { label: "+7.5h", hours: 7.5 },
-    { label: "+9h", hours: 9 },
-    { label: "+12h", hours: 12 },
-  ].map((preset) => (
-    <button
-      key={preset.label}
-      type="button"
-      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-      onClick={() => applyQuickAddDuration(preset.hours)}
-    >
-      {preset.label}
-    </button>
-  ))}
-</div>
-            </div>
-
-            <div>
-              <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                End time *
-              </label>
-              <select
-                className="h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-                value={quickCreateDraft.endTime}
-                onChange={(e) =>
-                  setQuickCreateDraft((current) => ({
-                    ...current,
-                    endTime: e.target.value,
-                  }))
-                }
-              >
-                <option value="">Select end time</option>
-                {quickAddEndTimeOptions.map((time) => (
-                  <option key={time} value={time}>
-                    {formatTimeOptionLabel(time)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Remarks {quickCreateDraft.mode === "discipline_issue" ? "*" : ""}
-            </label>
-            <textarea
-              rows={3}
-              placeholder={
-                quickCreateDraft.mode === "discipline_issue"
-                  ? "Required for discipline issue"
-                  : "Optional notes"
-              }
-              className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-              value={quickCreateDraft.remarks}
-              onChange={(e) =>
-                setQuickCreateDraft((current) => ({
-                  ...current,
-                  remarks: e.target.value,
-                }))
-              }
-            />
-          </div>
-
-          <div className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
-            Required: type, start time, end time
-            {quickCreateDraft.mode === "shift" ? ", outlet" : ""}
-            {quickCreateDraft.mode === "discipline_issue" ? ", remarks" : ""}
-          </div>
-
-          <div className="mt-5 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              className="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900"
-              onClick={() => {
-                setQuickCreateOpen(false);
-                setQuickCreateTarget(null);
-                setQuickCreateDraft(createEmptyQuickCreateDraft());
-              }}
-            >
-              Cancel
-            </button>
-
-            <button
-              type="button"
-              className="rounded-2xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-              onClick={handleQuickCreateSave}
-            >
-              Save
-            </button>
-          </div>
-        </div>
-      </div>,
-      document.body
-    )
-  : null}
+<SchedulerQuickAddModal
+  open={quickCreateOpen}
+  onClose={() => {
+    setQuickCreateOpen(false);
+    setQuickCreateTarget(null);
+    setQuickCreateDraft(createEmptyQuickCreateDraft());
+    setQuickAddOutletQuery("");
+    setQuickAddError("");
+    setQuickAddFieldErrors({});
+  }}
+  onSave={handleQuickCreateSave}
+  saving={quickCreateSaving}
+  draft={quickCreateDraft}
+  setDraft={setQuickCreateDraft}
+  outletQuery={quickAddOutletQuery}
+  setOutletQuery={(value) => {
+    setQuickAddOutletQuery(value);
+    setQuickAddError("");
+    setQuickAddFieldErrors((current) => ({
+      ...current,
+      outlet: undefined,
+    }));
+  }}
+  filteredOutletOptions={filteredOutletOptions}
+  allOutletOptions={quickCreateOutletOptions}
+  startOptions={QUICK_ADD_TIME_OPTIONS}
+  endOptions={quickAddEndTimeOptions}
+  applyDuration={applyQuickAddDuration}
+  error={quickAddError}
+  fieldErrors={quickAddFieldErrors}
+  workerLabel={quickCreateTarget?.workerName || ""}
+  dateLabel={quickCreateDateIso || ""}
+/>
   </>
 );
 }

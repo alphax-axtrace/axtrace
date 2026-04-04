@@ -896,6 +896,48 @@ const scheduler = {
       },
     },
   },
+quickAdd: {
+  title: "快速新增",
+  subtitle: "快速建立班次、休息或纪律事件",
+  workerSummaryMode: "快速新增模式",
+
+  modeLabel: "类型",
+  modeShift: "班次",
+  modeOff: "休息",
+  modeDisciplineIssue: "纪律事件",
+
+  outletLabel: "门店",
+  outletRequiredSuffix: "*",
+  outletSearchPlaceholder: "按门店名称或编码搜索",
+  outletNotRequired: "纪律事件无需选择门店",
+  outletDisabledPlaceholder: "无需门店",
+  outletSelected: "已选择",
+
+  startLabel: "开始时间",
+  endLabel: "结束时间",
+
+  durationLabel: "快捷时长",
+  durationHint: "点击自动填写结束时间",
+  duration75: "+7.5小时",
+  duration8: "+8小时",
+  duration9: "+9小时",
+  duration12: "+12小时",
+
+  remarksLabel: "备注",
+  remarksPlaceholder: "可选备注",
+
+  footerHint: "快速新增后会立即更新排班板",
+  cancelButton: "取消",
+  saveButton: "保存",
+  savingButton: "保存中...",
+
+  validationRequiredSummary: "请填写必填字段。",
+  validationStartRequired: "开始时间为必填项。",
+  validationEndRequired: "结束时间为必填项。",
+  validationEndAfterStart: "结束时间必须晚于开始时间。",
+  validationOutletRequiredForShift: "班次必须选择门店。",
+  validationSaveFailed: "暂时无法保存，请稍后再试。"
+},
 };
 
 export default scheduler;
