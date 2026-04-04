@@ -1947,7 +1947,46 @@ async function handleQuickCreateSave() {
       const withoutSameId = current.filter((slot) => slot.id !== newSlot.id);
       return [...withoutSameId, newSlot];
     });
+try {
+  const storageKey = "axtrace.scheduler.quickadd.recentPatterns";
+  const raw = window.localStorage.getItem(storageKey);
+  const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+  const list = Array.isArray(parsed) ? parsed : [];
 
+  const selectedOutletOption =
+    quickCreateOutletOptions.find(
+      (item) => item.id === quickCreateDraft.locationId
+    ) ?? null;
+
+  const nextItem = {
+    outletId: quickCreateDraft.locationId,
+    outletName:
+      selectedOutletOption?.name || quickCreateDraft.locationId,
+    startTime: quickCreateDraft.startTime,
+    endTime: quickCreateDraft.endTime,
+    mode: quickCreateDraft.mode,
+  };
+
+  const next = [
+    nextItem,
+    ...list.filter((item) => {
+      if (!item || typeof item !== "object") return true;
+
+      const record = item as Record<string, unknown>;
+
+      return !(
+        record["outletId"] === nextItem.outletId &&
+        record["startTime"] === nextItem.startTime &&
+        record["endTime"] === nextItem.endTime &&
+        record["mode"] === nextItem.mode
+      );
+    }),
+  ].slice(0, 3);
+
+  window.localStorage.setItem(storageKey, JSON.stringify(next));
+} catch {
+  // ignore storage failure
+}
     setQuickCreateOpen(false);
     setQuickCreateTarget(null);
     setQuickCreateDraft(createEmptyQuickCreateDraft());
@@ -2683,6 +2722,7 @@ function applyQuickAddDuration(durationHours: number) {
     }));
   }}
   filteredOutletOptions={filteredOutletOptions}
+  allOutletOptions={quickCreateOutletOptions}
   startOptions={QUICK_ADD_TIME_OPTIONS}
   endOptions={quickAddEndTimeOptions}
   applyDuration={applyQuickAddDuration}

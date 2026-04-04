@@ -5,6 +5,17 @@ import { createPortal } from "react-dom";
 import { useI18n } from "@/i18n/LanguageProvider";
 import type { SchedulerQuickAddMode } from "../workspace/api/schedulerWorkspaceApi";
 
+const RECENT_QUICK_ADD_STORAGE_KEY =
+  "axtrace.scheduler.quickadd.recentPatterns";
+
+export type RecentQuickAddItem = {
+  outletId: string;
+  outletName: string;
+  startTime: string;
+  endTime: string;
+  mode: SchedulerQuickAddMode;
+};
+
 export type QuickAddDraft = {
   mode: SchedulerQuickAddMode;
   locationId: string;
@@ -34,6 +45,7 @@ type SchedulerQuickAddModalProps = {
   outletQuery: string;
   setOutletQuery: (value: string) => void;
   filteredOutletOptions: SchedulerQuickAddOutletOption[];
+  allOutletOptions: SchedulerQuickAddOutletOption[];
   startOptions: string[];
   endOptions: string[];
   applyDuration: (hours: number) => void;
@@ -42,6 +54,34 @@ type SchedulerQuickAddModalProps = {
   workerLabel: string;
   dateLabel: string;
 };
+
+function loadRecentQuickAddItems(): RecentQuickAddItem[] {
+  if (typeof window === "undefined") return [];
+
+  try {
+    const raw = window.localStorage.getItem(RECENT_QUICK_ADD_STORAGE_KEY);
+    if (!raw) return [];
+
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.filter((item): item is RecentQuickAddItem => {
+      if (!item || typeof item !== "object") return false;
+
+      const record = item as Record<string, unknown>;
+
+      return (
+        typeof record["outletId"] === "string" &&
+        typeof record["outletName"] === "string" &&
+        typeof record["startTime"] === "string" &&
+        typeof record["endTime"] === "string" &&
+        typeof record["mode"] === "string"
+      );
+    });
+  } catch {
+    return [];
+  }
+}
 
 export default function SchedulerQuickAddModal(
   props: SchedulerQuickAddModalProps
@@ -56,6 +96,7 @@ export default function SchedulerQuickAddModal(
     outletQuery,
     setOutletQuery,
     filteredOutletOptions,
+    allOutletOptions,
     startOptions,
     endOptions,
     applyDuration,
@@ -66,24 +107,27 @@ export default function SchedulerQuickAddModal(
   } = props;
 
   const { t } = useI18n();
+
   const [isOutletOpen, setIsOutletOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(0);
-
-  // ✅ ADD THIS LINE HERE
-  const containerRef = useRef<HTMLDivElement | null>(null);
   const [isOutletFocused, setIsOutletFocused] = useState(false);
-  
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const recentQuickAddItems = useMemo(() => {
+    return loadRecentQuickAddItems();
+  }, [open]);
+
   const selectedOutlet = useMemo(() => {
     return (
-      filteredOutletOptions.find((item) => item.id === draft.locationId) ?? null
+      allOutletOptions.find((item) => item.id === draft.locationId) ?? null
     );
-  }, [draft.locationId, filteredOutletOptions]);
+  }, [allOutletOptions, draft.locationId]);
 
-  const showOutletSuggestions =
-    draft.mode !== "discipline_issue" &&
-    !draft.locationId &&
-    outletQuery.trim().length > 0 &&
-    filteredOutletOptions.length > 0;
+  const recentQuickAddOptions = useMemo(() => {
+    return recentQuickAddItems
+      .filter((item) => item.mode === draft.mode || draft.mode === "shift")
+      .slice(0, 3);
+  }, [draft.mode, recentQuickAddItems]);
 
   const isValid = useMemo(() => {
     if (!draft.startTime || !draft.endTime) return false;
@@ -91,6 +135,32 @@ export default function SchedulerQuickAddModal(
     if (draft.mode === "shift" && !draft.locationId.trim()) return false;
     return true;
   }, [draft]);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (!containerRef.current) return;
+
+      if (!containerRef.current.contains(event.target as Node)) {
+        setIsOutletOpen(false);
+        setIsOutletFocused(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  function commitOutletSelection(item: SchedulerQuickAddOutletOption) {
+    setDraft((prev) => ({
+      ...prev,
+      locationId: item.id,
+    }));
+    setOutletQuery(item.name);
+    setIsOutletOpen(false);
+    setIsOutletFocused(false);
+  }
 
   if (!open) return null;
 
@@ -181,192 +251,216 @@ export default function SchedulerQuickAddModal(
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-{draft.mode !== "discipline_issue" ? (
-  <div className="space-y-1.5 md:col-span-2">
-    <label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
-      {t("scheduler.quickAdd.outletLabel")}
-      {draft.mode === "shift"
-        ? ` ${t("scheduler.quickAdd.outletRequiredSuffix")}`
-        : ""}
-    </label>
+              {draft.mode !== "discipline_issue" ? (
+                <div className="space-y-1.5 md:col-span-2">
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                    {t("scheduler.quickAdd.outletLabel")}
+                    {draft.mode === "shift"
+                      ? ` ${t("scheduler.quickAdd.outletRequiredSuffix")}`
+                      : ""}
+                  </label>
 
-    <div ref={containerRef} className="relative">
-<div
-  className={[
-    "relative overflow-hidden rounded-2xl border bg-white transition-all duration-200",
-    isOutletFocused
-      ? "border-slate-400 shadow-[0_10px_30px_rgba(15,23,42,0.10)] ring-4 ring-slate-200/60 dark:border-slate-600 dark:ring-slate-800"
-      : "border-slate-200 dark:border-slate-800",
-    "dark:bg-slate-950",
-  ].join(" ")}
->
-  <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-    ⌕
-  </div>
+                  <div ref={containerRef} className="relative">
+                    <div
+                      className={[
+                        "relative overflow-hidden rounded-2xl border bg-white transition-all duration-200",
+                        isOutletFocused
+                          ? "border-slate-400 shadow-[0_10px_30px_rgba(15,23,42,0.10)] ring-4 ring-slate-200/60 dark:border-slate-600 dark:ring-slate-800"
+                          : "border-slate-200 dark:border-slate-800",
+                        "dark:bg-slate-950",
+                      ].join(" ")}
+                    >
+                      <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                        ⌕
+                      </div>
 
-  <input
-    value={selectedOutlet ? selectedOutlet.name : outletQuery}
-    onFocus={() => {
-      setIsOutletFocused(true);
-      setIsOutletOpen(true);
+                      <input
+                        value={selectedOutlet ? selectedOutlet.name : outletQuery}
+                        onFocus={() => {
+                          setIsOutletFocused(true);
+                          setIsOutletOpen(true);
 
-      if (selectedOutlet) {
-        setOutletQuery(selectedOutlet.name);
-        setDraft((prev) => ({
-          ...prev,
-          locationId: "",
-        }));
-      }
-    }}
-    onChange={(e) => {
-      const value = e.target.value;
-      setOutletQuery(value);
-      setHighlightIndex(0);
+                          if (selectedOutlet) {
+                            setOutletQuery(selectedOutlet.name);
+                            setDraft((prev) => ({
+                              ...prev,
+                              locationId: "",
+                            }));
+                          }
+                        }}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setOutletQuery(value);
+                          setHighlightIndex(0);
 
-      if (draft.locationId) {
-        setDraft((prev) => ({
-          ...prev,
-          locationId: "",
-        }));
-      }
+                          if (draft.locationId) {
+                            setDraft((prev) => ({
+                              ...prev,
+                              locationId: "",
+                            }));
+                          }
 
-      setIsOutletOpen(true);
-    }}
-    onKeyDown={(e) => {
-      if (!filteredOutletOptions.length) return;
+                          setIsOutletOpen(true);
+                        }}
+                        onKeyDown={(e) => {
+                          if (!filteredOutletOptions.length) return;
 
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setHighlightIndex((prev) =>
-          prev + 1 >= filteredOutletOptions.length ? 0 : prev + 1
-        );
-      }
+                          if (e.key === "ArrowDown") {
+                            e.preventDefault();
+                            setHighlightIndex((prev) =>
+                              prev + 1 >= filteredOutletOptions.length ? 0 : prev + 1
+                            );
+                          }
 
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setHighlightIndex((prev) =>
-          prev - 1 < 0 ? filteredOutletOptions.length - 1 : prev - 1
-        );
-      }
+                          if (e.key === "ArrowUp") {
+                            e.preventDefault();
+                            setHighlightIndex((prev) =>
+                              prev - 1 < 0 ? filteredOutletOptions.length - 1 : prev - 1
+                            );
+                          }
 
-      if (e.key === "Enter") {
-        e.preventDefault();
+                          if (e.key === "Enter") {
+                            e.preventDefault();
 
-        const selected = filteredOutletOptions[highlightIndex];
-        if (!selected) return;
+                            const selected = filteredOutletOptions[highlightIndex];
+                            if (!selected) return;
 
-        setDraft((prev) => ({
-          ...prev,
-          locationId: selected.id,
-        }));
-        setOutletQuery(selected.name);
-        setIsOutletOpen(false);
-        setIsOutletFocused(false);
-      }
+                            commitOutletSelection(selected);
+                          }
 
-      if (e.key === "Escape") {
-        setIsOutletOpen(false);
-        setIsOutletFocused(false);
-      }
-    }}
-    placeholder={t("scheduler.quickAdd.outletSearchPlaceholder")}
-    className="h-11 w-full bg-transparent pl-10 pr-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
-  />
-</div>
+                          if (e.key === "Escape") {
+                            setIsOutletOpen(false);
+                            setIsOutletFocused(false);
+                          }
+                        }}
+                        placeholder={t("scheduler.quickAdd.outletSearchPlaceholder")}
+                        className="h-11 w-full bg-transparent pl-10 pr-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
+                      />
+                    </div>
 
-{isOutletOpen &&
-outletQuery.trim().length > 0 &&
-filteredOutletOptions.length > 0 ? (
-  <div className="absolute left-0 right-0 top-[calc(100%+10px)] z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.14)] dark:border-slate-800 dark:bg-slate-950">
-    <div className="border-b border-slate-100 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:border-slate-900 dark:text-slate-500">
-      Best matches
-    </div>
+                    {isOutletOpen &&
+                    outletQuery.trim().length > 0 &&
+                    filteredOutletOptions.length > 0 ? (
+                      <div className="absolute left-0 right-0 top-[calc(100%+10px)] z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.14)] dark:border-slate-800 dark:bg-slate-950">
+                        <div className="border-b border-slate-100 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:border-slate-900 dark:text-slate-500">
+                          Best matches
+                        </div>
 
-    <div className="max-h-64 overflow-auto py-1">
-      {filteredOutletOptions.slice(0, 5).map((item, index) => {
-        const highlighted = index === highlightIndex;
+                        <div className="max-h-64 overflow-auto py-1">
+                          {filteredOutletOptions.slice(0, 5).map((item, index) => {
+                            const highlighted = index === highlightIndex;
 
-        return (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => {
-              setDraft((prev) => ({
-                ...prev,
-                locationId: item.id,
-              }));
-              setOutletQuery(item.name);
-              setIsOutletOpen(false);
-              setIsOutletFocused(false);
-            }}
-            className={[
-              "block w-full px-3 py-3 text-left transition",
-              highlighted
-                ? "bg-slate-100 dark:bg-slate-900"
-                : "hover:bg-slate-50 dark:hover:bg-slate-900/70",
-            ].join(" ")}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div
-                  className={[
-                    "truncate text-sm",
-                    highlighted
-                      ? "font-semibold text-slate-900 dark:text-slate-100"
-                      : "font-medium text-slate-800 dark:text-slate-200",
-                  ].join(" ")}
-                >
-                  {item.name}
-                </div>
-                <div className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
-                  {item.id}
-                </div>
-              </div>
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => commitOutletSelection(item)}
+                                className={[
+                                  "block w-full px-3 py-3 text-left transition",
+                                  highlighted
+                                    ? "bg-slate-100 dark:bg-slate-900"
+                                    : "hover:bg-slate-50 dark:hover:bg-slate-900/70",
+                                ].join(" ")}
+                              >
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <div
+                                      className={[
+                                        "truncate text-sm",
+                                        highlighted
+                                          ? "font-semibold text-slate-900 dark:text-slate-100"
+                                          : "font-medium text-slate-800 dark:text-slate-200",
+                                      ].join(" ")}
+                                    >
+                                      {item.name}
+                                    </div>
+                                    <div className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                                      {item.id}
+                                    </div>
+                                  </div>
 
-              {highlighted ? (
-                <div className="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white dark:bg-white dark:text-slate-900">
-                  Enter
+                                  {highlighted ? (
+                                    <div className="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white dark:bg-white dark:text-slate-900">
+                                      Enter
+                                    </div>
+                                  ) : null}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {!draft.locationId &&
+                  outletQuery.trim().length === 0 &&
+                  recentQuickAddOptions.length > 0 ? (
+                    <div className="mt-2">
+                      <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+                        Recent
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {recentQuickAddOptions.map((item) => (
+                          <button
+                            key={`${item.outletId}-${item.startTime}-${item.endTime}-${item.mode}`}
+                            type="button"
+                            onClick={() => {
+                              setDraft((prev) => ({
+                                ...prev,
+                                mode: item.mode,
+                                locationId: item.outletId,
+                                startTime: item.startTime,
+                                endTime: item.endTime,
+                              }));
+                              setOutletQuery(item.outletName);
+                              setIsOutletOpen(false);
+                              setIsOutletFocused(false);
+                            }}
+                            className="inline-flex max-w-full items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                          >
+                            <span className="truncate">
+                              {item.outletName} • {item.startTime}–{item.endTime}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {selectedOutlet ? (
+                    <div className="mt-2">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
+                        <span className="max-w-[260px] truncate">
+                          {selectedOutlet.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDraft((prev) => ({
+                              ...prev,
+                              locationId: "",
+                            }));
+                            setOutletQuery("");
+                            setIsOutletOpen(true);
+                            setIsOutletFocused(true);
+                          }}
+                          className="text-slate-400 transition hover:text-slate-700 dark:hover:text-slate-200"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {fieldErrors.outlet ? (
+                    <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                      {fieldErrors.outlet}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
-            </div>
-          </button>
-        );
-      })}
-    </div>
-  </div>
-) : null}
-    </div>
-
-{selectedOutlet ? (
-  <div className="mt-2">
-    <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
-      <span className="max-w-[260px] truncate">{selectedOutlet.name}</span>
-      <button
-        type="button"
-        onClick={() => {
-          setDraft((prev) => ({
-            ...prev,
-            locationId: "",
-          }));
-          setOutletQuery("");
-          setIsOutletOpen(true);
-          setIsOutletFocused(true);
-        }}
-        className="text-slate-400 transition hover:text-slate-700 dark:hover:text-slate-200"
-      >
-        ✕
-      </button>
-    </div>
-  </div>
-) : null}
-
-    {fieldErrors.outlet ? (
-      <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-        {fieldErrors.outlet}
-      </p>
-    ) : null}
-  </div>
-) : null}
 
               <div className="space-y-1.5">
                 <label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
