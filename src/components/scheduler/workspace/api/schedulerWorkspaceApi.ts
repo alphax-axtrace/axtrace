@@ -44,8 +44,8 @@ export type NotificationCandidate = {
   outlet: string;
   shift: string;
   day: string;
-  start?: string;
-  end?: string;
+  start: string;
+  end: string;
   timeLabel?: string;
 };
 
@@ -126,7 +126,7 @@ export type WhatsAppDispatchSendResponse = {
   reason?: string;
 };
 
-export type SchedulerQuickAddMode = "shift" | "off";
+export type SchedulerQuickAddMode = "shift" | "off" | "discipline_issue";
 
 export type SchedulerQuickAddRequest = {
   tenant_id: string;
@@ -138,8 +138,8 @@ export type SchedulerQuickAddRequest = {
   mode: SchedulerQuickAddMode;
   outlet_id?: string;
   outlet_name?: string;
-  start?: string;
-  end?: string;
+  start: string;
+  end: string;
   remarks?: string;
 };
 
