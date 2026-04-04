@@ -46,6 +46,10 @@
    - FIX: align upstream worker list path with backend route contract
    - FIX: use GET /workers instead of invalid /worker/list variants
    - KEEP: tenant_id / tenant query fallback
+
+   2026-04-05 (tenant propagation fix)
+   - FIX: remove unsupported tenant header forwarding
+   - KEEP: tenant propagated via query param only, matching backend contract
    ====================================================================== */
 
 type GatewayWorker = {
