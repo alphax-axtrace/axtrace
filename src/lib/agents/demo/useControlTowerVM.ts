@@ -11,52 +11,24 @@
    - KEEP: no any
 
    2026-04-04
-   - FIX: align ranking status with lowercase plant status typing
-   - FIX: add OEE into ranking rows for ranking panel display
-   - FIX: keep ranking data consistent with plant data
+   - REFACTOR: reuse shared Control Tower types instead of duplicating
+   - FIX: keep ranking data aligned with shared oee-enabled type
    ====================================================================== */
 
-export type ControlTowerTrendDirection = "up" | "down" | "flat";
-export type ControlTowerPlantStatus = "stable" | "watch" | "attention";
+import type { PlantVm, TrendDirection } from "@/components/portal/agents/controlTower/map/types";
+import type {
+  ControlTowerStatus,
+  ControlTowerVm,
+  RankingVm,
+  InsightVm,
+  PriorityVm,
+} from "@/components/portal/agents/controlTower/types";
 
-export type ControlTowerPlantVm = {
-  name: string;
-  oee: number;
-  status: ControlTowerPlantStatus;
-  x: number;
-  y: number;
-  issue?: string;
-};
-
-export type ControlTowerRankingVm = {
-  name: string;
-  status: ControlTowerPlantStatus;
-  trend: ControlTowerTrendDirection;
-  oee: number;
-};
-
-export type ControlTowerInsightVm = {
-  text: string;
-};
-
-export type ControlTowerVm = {
-  kpis: {
-    oee: number;
-    output: number;
-    downtime: number;
-    plants: number;
-    atRisk: number;
-  };
-  plants: ControlTowerPlantVm[];
-  priority: {
-    name: string;
-    oee: number;
-    issue: string;
-    impact: number;
-  };
-  ranking: ControlTowerRankingVm[];
-  insights: ControlTowerInsightVm[];
-};
+export type ControlTowerTrendDirection = TrendDirection;
+export type ControlTowerPlantStatus = ControlTowerStatus;
+export type ControlTowerPlantVm = PlantVm;
+export type ControlTowerRankingVm = RankingVm;
+export type ControlTowerInsightVm = InsightVm;
 
 const CONTROL_TOWER_VM: ControlTowerVm = {
   kpis: {
@@ -126,7 +98,7 @@ const CONTROL_TOWER_VM: ControlTowerVm = {
     oee: 72.4,
     issue: "Testing bottleneck limiting output",
     impact: -1300,
-  },
+  } satisfies PriorityVm,
 
   ranking: [
     {
@@ -171,7 +143,7 @@ const CONTROL_TOWER_VM: ControlTowerVm = {
       trend: "down",
       oee: 70.1,
     },
-  ],
+  ] satisfies RankingVm[],
 
   insights: [
     {
@@ -183,7 +155,7 @@ const CONTROL_TOWER_VM: ControlTowerVm = {
     {
       text: "Ningbo: Sustained high performance, acting as network benchmark",
     },
-  ],
+  ] satisfies InsightVm[],
 };
 
 export function useControlTowerVM(): ControlTowerVm {
