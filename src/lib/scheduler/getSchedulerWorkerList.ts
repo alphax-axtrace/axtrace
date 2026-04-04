@@ -44,7 +44,7 @@
 
    2026-04-05 (route contract fix)
    - FIX: align upstream worker list path with backend route contract
-   - FIX: use GET /workers instead of invalid /worker/list variants
+   - FIX: support both custom-domain /scheduler base path and direct /workers fallback
    - KEEP: tenant_id / tenant query fallback
 
    2026-04-05 (tenant propagation fix)
@@ -602,6 +602,18 @@ async function fetchGatewayWorkerList(
     params: URLSearchParams;
   }> = [
     {
+      path: "/scheduler/workers",
+      params: new URLSearchParams({
+        tenant_id: tenantId,
+      }),
+    },
+    {
+      path: "/scheduler/workers",
+      params: new URLSearchParams({
+        tenant: tenantId,
+      }),
+    },
+    {
       path: "/workers",
       params: new URLSearchParams({
         tenant_id: tenantId,
@@ -649,7 +661,7 @@ async function fetchGatewayWorkerList(
       };
     }
 
-    if (res.status !== 404) {
+    if (res.status !== 404 && res.status !== 403) {
       return {
         ok: false,
         status: res.status,
