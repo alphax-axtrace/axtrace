@@ -6,8 +6,8 @@
    CHANGELOG
    ----------------------------------------------------------------------
    2026-04-04
-   - FIX: selected priority now derives hovered plant status correctly
-   - FIX: prevent non-risk plants from appearing as Critical
+   - ADD: live ranking reorder for WOW demo
+   - FIX: priority and ranking use live-simulated ordering
    - KEEP: compact single-monitor layout
    - KEEP: extracted sections and hooks
    - KEEP: no any
@@ -27,11 +27,21 @@ import ControlTowerPriorityPanel from "./sections/ControlTowerPriorityPanel";
 
 import { useControlTowerClock } from "./hooks/useControlTowerClock";
 import { useActivePlant } from "./hooks/useActivePlant";
+import { useLiveRanking } from "./hooks/useLiveRanking";
 
 import { getAttentionPlants } from "./selectors";
 
 import type { ViewMode } from "./map/types";
 import type { ControlTowerVm } from "./types";
+
+type SelectedPriorityVm = {
+  name: string;
+  oee: number;
+  issue: string;
+  impact: number;
+  status: "stable" | "watch" | "attention";
+  recommendationKey: string;
+};
 
 export default function ControlTowerHQView() {
   const vm = useControlTowerVM() as ControlTowerVm;
@@ -47,11 +57,16 @@ export default function ControlTowerHQView() {
     [vm.plants]
   );
 
-  const selectedPriority = useMemo(() => {
+  const liveRanking = useLiveRanking(vm.ranking, 3200);
+
+  const selectedPriority = useMemo<SelectedPriorityVm>(() => {
     if (!activePlantName) {
       return {
-        ...vm.priority,
-        status: "attention" as const,
+        name: vm.priority.name,
+        oee: vm.priority.oee,
+        issue: vm.priority.issue,
+        impact: vm.priority.impact,
+        status: "attention",
         recommendationKey: "controlTower.johorRecommendation",
       };
     }
@@ -62,11 +77,20 @@ export default function ControlTowerHQView() {
 
     if (!activePlant) {
       return {
-        ...vm.priority,
-        status: "attention" as const,
+        name: vm.priority.name,
+        oee: vm.priority.oee,
+        issue: vm.priority.issue,
+        impact: vm.priority.impact,
+        status: "attention",
         recommendationKey: "controlTower.johorRecommendation",
       };
     }
+
+    const liveMatch = liveRanking.find(
+      (item) => item.name === activePlant.name
+    );
+
+    const liveOee = liveMatch?.oee ?? activePlant.oee;
 
     const recommendationKey =
       activePlant.name === "Johor"
@@ -95,13 +119,13 @@ export default function ControlTowerHQView() {
 
     return {
       name: activePlant.name,
-      oee: activePlant.oee,
+      oee: liveOee,
       issue: activePlant.issue ?? fallbackIssue,
       impact,
       status: activePlant.status,
       recommendationKey,
     };
-  }, [activePlantName, vm.plants, vm.priority]);
+  }, [activePlantName, liveRanking, vm.plants, vm.priority]);
 
   return (
     <div className="h-full w-full min-h-0 overflow-auto bg-[#f6f8fc] text-[#0f172a]">
@@ -127,6 +151,15 @@ export default function ControlTowerHQView() {
                 value: `${vm.kpis.oee.toFixed(1)}%`,
                 signal: `▲ +2.1% ${t("controlTower.vsPrior")}`,
                 signalClassName: "text-[#16a34a]",
+                live: {
+                  mode: "fluctuate",
+                  minDelta: -0.8,
+                  maxDelta: 0.8,
+                  intervalMs: 2800,
+                  decimals: 1,
+                  suffix: "%",
+                  useGrouping: false,
+                },
               }}
               items={[
                 {
@@ -134,12 +167,29 @@ export default function ControlTowerHQView() {
                   value: vm.kpis.output.toLocaleString(),
                   signal: `▲ +4.8% ${t("controlTower.throughput")}`,
                   signalClassName: "text-[#16a34a]",
+                  live: {
+                    mode: "daily_incremental_reset",
+                    intervalMs: 2500,
+                    decimals: 0,
+                    useGrouping: true,
+                    resetHour: 18,
+                    stepPerTick: 18,
+                  },
                 },
                 {
                   label: t("controlTower.downtime"),
                   value: `${vm.kpis.downtime.toFixed(1)}%`,
                   signal: `▲ +1.0% ${t("controlTower.loss")}`,
                   signalClassName: "text-[#dc2626]",
+                  live: {
+                    mode: "fluctuate",
+                    minDelta: -0.5,
+                    maxDelta: 0.5,
+                    intervalMs: 3000,
+                    decimals: 1,
+                    suffix: "%",
+                    useGrouping: false,
+                  },
                 },
                 {
                   label: t("controlTower.activePlants"),
@@ -189,7 +239,7 @@ export default function ControlTowerHQView() {
             />
 
             <ControlTowerRankingPanel
-              ranking={vm.ranking}
+              ranking={liveRanking}
               activePlantName={activePlantName}
               onPlantHover={activatePlant}
               onPlantLeave={clearActivePlant}

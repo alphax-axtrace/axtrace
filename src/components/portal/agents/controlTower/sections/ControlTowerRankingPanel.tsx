@@ -203,7 +203,6 @@ function TrendBadge({
   status: string;
 }) {
   const normalizedStatus = status.trim().toLowerCase();
-  const textColor = getStatusColor(status);
 
   const toneClassName =
     normalizedStatus === "stable"
