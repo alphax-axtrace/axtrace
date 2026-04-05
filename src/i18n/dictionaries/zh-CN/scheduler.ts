@@ -918,9 +918,13 @@ quickAdd: {
 
   durationLabel: "快捷时长",
   durationHint: "点击自动填写结束时间",
+  duration3: "+3小时",
+  duration5: "+5小时",
+  duration7: "+7小时",
   duration75: "+7.5小时",
   duration8: "+8小时",
   duration9: "+9小时",
+  duration11: "+11小时",
   duration12: "+12小时",
 
   remarksLabel: "备注",
