@@ -337,3 +337,28 @@ export async function copyPreviousWeekSchedulerApi(body: {
 
   return parseJsonResponse<CopyPreviousWeekApiResponse>(resp);
 }
+export type DeleteSlotApiResponse = {
+  ok: boolean;
+  slot_id?: string;
+  deleted?: boolean;
+  reason?: string;
+};
+
+export async function deleteSlotSchedulerApi(body: {
+  tenant_id: string;
+  slot_id: string;
+  actor?: string;
+  delete_reason?: string;
+  start_date?: string;
+  end_date?: string;
+}): Promise<DeleteSlotApiResponse> {
+  const resp = await fetch("/api/scheduler/delete-slot", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  return parseJsonResponse<DeleteSlotApiResponse>(resp);
+}

@@ -78,6 +78,7 @@ import { useI18n } from "@/i18n/LanguageProvider";
 import {
   quickAddSchedulerApi,
   copyPreviousWeekSchedulerApi,
+  deleteSlotSchedulerApi,
 } from "../workspace/api/schedulerWorkspaceApi";
 import {
   QUICK_ADD_TIME_OPTIONS,
@@ -459,8 +460,10 @@ function InlineAddSlotButton(props: {
 function DraggableAssignmentCard(props: {
   slot: JobSlot;
   onEdit: (slotId: string) => void;
+  onDelete: (slotId: string) => void;
+  deleting?: boolean;
 }) {
-  const { slot, onEdit } = props;
+  const { slot, onEdit, onDelete, deleting = false } = props;
   const { t } = useI18n();
 
   const workerId = getWorkerId(slot);
@@ -526,136 +529,181 @@ function DraggableAssignmentCard(props: {
   const secondaryOutlet =
     outletParts.length > 2 ? outletParts.slice(2).join(" · ") : "";
 
-  return (
+return (
+  <div
+    ref={setNodeRef}
+    style={style}
+    className={[
+      "group relative w-full overflow-hidden rounded-2xl border",
+      isOff
+        ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
+        : isDiscipline
+          ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
+          : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
+      "backdrop-blur-sm px-3 py-2",
+      (slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK"
+        ? "animate-[fadeIn_0.25s_ease-out]"
+        : "",
+      deleting
+        ? "scale-[0.98] opacity-40 blur-[1px] pointer-events-none"
+        : "",
+      isDragging
+        ? "opacity-90 shadow-lg"
+        : "shadow-[0_4px_14px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)] hover:-translate-y-[1px] transition-all duration-200",
+    ].join(" ")}
+    title={t("scheduler.boardUI.assign")}
+  >
     <div
-      ref={setNodeRef}
-      style={style}
-className={[
-  "group relative w-full overflow-hidden rounded-2xl border",
-  isOff
-    ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
-    : isDiscipline
-      ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
-      : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
-  "backdrop-blur-sm px-3 py-2",
-  (slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK"
-    ? "animate-[fadeIn_0.25s_ease-out]"
-    : "",
-  isDragging
-    ? "opacity-90 shadow-lg"
-    : "shadow-[0_4px_14px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)] hover:-translate-y-[1px] transition-shadow duration-150",
-].join(" ")}
-      title={t("scheduler.boardUI.assign")}
-    >
-      <div
-        className={["absolute left-0 top-0 bottom-0 w-1", accentClass].join(
-          " "
-        )}
-      />
+      className={["absolute left-0 top-0 bottom-0 w-1", accentClass].join(" ")}
+    />
 
-      {!isOff ? (
-        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-slate-200/80 to-transparent opacity-70 dark:via-slate-700/60" />
-      ) : null}
+    {!isOff ? (
+      <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-slate-200/80 to-transparent opacity-70 dark:via-slate-700/60" />
+    ) : null}
 
-      <div className="flex items-start gap-2">
-        <button
-          type="button"
-          className="min-w-0 flex-1 text-left cursor-pointer"
-          onClick={() => onEdit(slot.id)}
-          title={t("scheduler.boardUI.assign")}
-        >
-          {isOff ? (
-            <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2">
-                <span className="rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  {t("scheduler.boardUI.off")}
-                </span>
-                <span className="text-[11px] font-medium text-slate-400">
-                  {formatDurationHours(slot)?.replace("hrs", "h")}
-                </span>
-              </div>
+    <div className="flex items-start gap-2">
+      <button
+        type="button"
+        className="min-w-0 flex-1 text-left cursor-pointer"
+        onClick={() => onEdit(slot.id)}
+        title={t("scheduler.boardUI.assign")}
+      >
+        {isOff ? (
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2">
+              <span className="rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                {t("scheduler.boardUI.off")}
+              </span>
+              <span className="text-[11px] font-medium text-slate-400">
+                {formatDurationHours(slot)?.replace("hrs", "h")}
+              </span>
             </div>
-          ) : (
-            <>
-              <div className="space-y-1">
-                <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                  {formatTimeOptionLabel(slot.start)} → {formatTimeOptionLabel(slot.end)}
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-[10px] font-bold tracking-[0.08em] text-slate-400 dark:text-slate-500">
-                    {formatDurationHours(slot)?.replace("hrs", "h")}
-                  </div>
-
-                  <div
-                    className={[
-                      "shrink-0 select-none rounded-xl border border-slate-200 bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate-400",
-                      "hover:border-slate-300 hover:text-slate-600 cursor-grab active:cursor-grabbing",
-                      "dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-500 dark:hover:text-slate-300",
-                      isDragging ? "shadow-sm" : "",
-                    ].join(" ")}
-                    {...attributes}
-                    {...listeners}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }}
-                  >
-                    ⋮
-                  </div>
-                </div>
+          </div>
+        ) : (
+          <>
+            <div className="space-y-1">
+              <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                {formatTimeOptionLabel(slot.start)} → {formatTimeOptionLabel(slot.end)}
               </div>
 
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-bold tracking-[0.08em] text-slate-400 dark:text-slate-500">
+                  {formatDurationHours(slot)?.replace("hrs", "h")}
+                </div>
+
                 <div
                   className={[
-                    "h-full rounded-full",
-                    progressClass,
+                    "shrink-0 select-none rounded-xl border border-slate-200 bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate-400",
+                    "hover:border-slate-300 hover:text-slate-600 cursor-grab active:cursor-grabbing",
+                    "dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-500 dark:hover:text-slate-300",
+                    isDragging ? "shadow-sm" : "",
                   ].join(" ")}
-                  style={{ width: progressWidth }}
-                />
+                  {...attributes}
+                  {...listeners}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                >
+                  ⋮
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
+              <div
+                className={["h-full rounded-full", progressClass].join(" ")}
+                style={{ width: progressWidth }}
+              />
+            </div>
+
+            <div className="mt-2.5">
+              <div className="flex flex-col items-start gap-1">
+                <div
+                  className={[
+                    "w-full truncate text-[12px] font-semibold",
+                    isDiscipline
+                      ? "text-red-700 dark:text-red-300"
+                      : "text-emerald-800 dark:text-emerald-300",
+                  ].join(" ")}
+                >
+                  {primaryOutlet}
+                </div>
               </div>
 
-<div className="mt-2.5">
-  <div className="flex flex-col items-start gap-1">
-    <div
-      className={[
-        "w-full truncate text-[12px] font-semibold",
-        isDiscipline
-          ? "text-red-700 dark:text-red-300"
-          : "text-emerald-800 dark:text-emerald-300",
-      ].join(" ")}
-    >
-      {primaryOutlet}
-    </div>
+              {secondaryOutlet ? (
+                <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                  {secondaryOutlet}
+                </div>
+              ) : null}
 
-  </div>
-
-  {secondaryOutlet ? (
-    <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-      {secondaryOutlet}
-    </div>
-  ) : null}
-
-    {(slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK" ? (
-      <span className="inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
-        Copied
-      </span>
-    ) : null}
-</div>
-            </>
-          )}
-
-          {remarks ? (
-            <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-1 text-[10px] leading-4 text-amber-700 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-200">
-              <span className="mt-[1px]">⚠</span>
-              <span className="line-clamp-2">{remarks}</span>
+              {(slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK" ? (
+                <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
+                  Copied
+                </span>
+              ) : null}
             </div>
-          ) : null}
-        </button>
-      </div>
+          </>
+        )}
+
+        {remarks ? (
+          <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-1 text-[10px] leading-4 text-amber-700 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-200">
+            <span className="mt-[1px]">⚠</span>
+            <span className="line-clamp-2">{remarks}</span>
+          </div>
+        ) : null}
+      </button>
     </div>
-  );
+
+<button
+  type="button"
+  onClick={(e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onDelete(slot.id);
+  }}
+  disabled={deleting}
+  className={[
+    "absolute bottom-2 right-2 z-10",
+    "h-7 w-7 rounded-full flex items-center justify-center",
+    "transition-all duration-200",
+    deleting
+      ? "bg-slate-200 text-slate-400 cursor-not-allowed dark:bg-slate-800 dark:text-slate-500"
+      : [
+          "opacity-0 scale-90 translate-y-1",
+          "group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0",
+          "bg-white/95 backdrop-blur",
+          "text-red-500",
+          "hover:bg-red-50 hover:text-red-600",
+          "shadow-sm hover:shadow-md",
+          "dark:bg-slate-950/90 dark:text-red-400 dark:hover:bg-red-950/30",
+        ].join(" "),
+  ].join(" ")}
+  title={deleting ? "Deleting..." : "Delete"}
+>
+  {deleting ? (
+    <span className="animate-spin text-[12px]">⏳</span>
+  ) : (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-3.5 w-3.5"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="M19 6l-1 14H6L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+    </svg>
+  )}
+</button>
+  </div>
+);
 }
 
 function SchedulerAssignOpenShiftContent(props: {
@@ -1037,8 +1085,10 @@ export default function SchedulerWeeklyBoard(props: {
   const [quickAddError, setQuickAddError] = useState("");
   const [quickAddFieldErrors, setQuickAddFieldErrors] =
     useState<QuickAddFieldErrors>({});
-  const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
-  const [copyingWorkerId, setCopyingWorkerId] = useState<string | null>(null);
+const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
+const [deletingSlotIds, setDeletingSlotIds] = useState<string[]>([]);
+const [hiddenDeletedSlotIds, setHiddenDeletedSlotIds] = useState<string[]>([]);
+const [copyingWorkerId, setCopyingWorkerId] = useState<string | null>(null);
   const [copyWeekMessage, setCopyWeekMessage] = useState("");
   const [copyWeekMessageTone, setCopyWeekMessageTone] = useState<
     "success" | "warning" | "error"
@@ -1148,19 +1198,30 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [quickCreatedSlots, weekStartIso]);
 
-  const mergedSlots = useMemo(() => {
-    const map = new Map<string, JobSlot>();
+const mergedSlots = useMemo(() => {
+  const hiddenSet = new Set(hiddenDeletedSlotIds);
+  const map = new Map<string, JobSlot>();
 
-    for (const slot of state.slots) {
-      map.set(slot.id, slot);
-    }
+  function isHidden(slot: JobSlot) {
+    const record = slot as unknown as Record<string, unknown>;
+    const id = getString(record["id"]);
+    const slotId = getString(record["slot_id"]);
 
-    for (const slot of visibleQuickCreatedSlots) {
-      map.set(slot.id, slot);
-    }
+    return hiddenSet.has(id) || hiddenSet.has(slotId);
+  }
 
-    return Array.from(map.values());
-  }, [state.slots, visibleQuickCreatedSlots]);
+  for (const slot of state.slots) {
+    if (isHidden(slot)) continue;
+    map.set(slot.id, slot);
+  }
+
+  for (const slot of visibleQuickCreatedSlots) {
+    if (isHidden(slot)) continue;
+    map.set(slot.id, slot);
+  }
+
+  return Array.from(map.values());
+}, [state.slots, visibleQuickCreatedSlots, hiddenDeletedSlotIds]);
 
   const baseAssignedSlots = useMemo(
     () => mergedSlots.filter((slot) => isAssignedSlot(slot)),
@@ -2029,7 +2090,69 @@ export default function SchedulerWeeklyBoard(props: {
       source: item.source ?? "COPY_WEEK",
     } as unknown as JobSlot;
   }
+async function handleDeleteSlot(slotId: string) {
+  const confirmed =
+    typeof window === "undefined"
+      ? true
+      : window.confirm("Soft delete this slot?");
 
+  if (!confirmed) {
+    return;
+  }
+
+  try {
+    setDeletingSlotIds((current) =>
+      current.includes(slotId) ? current : [...current, slotId]
+    );
+
+    const tenantId =
+      getString((state as unknown as Record<string, unknown>)["tenant_id"]) ||
+      "infinix";
+
+    const result = await deleteSlotSchedulerApi({
+      tenant_id: tenantId,
+      slot_id: slotId,
+      actor: "user",
+      delete_reason: "manual_delete",
+      start_date: weekStartIso,
+      end_date: getBoardDateIso(weekStartIso, "6"),
+    });
+
+    if (!result.ok) {
+      setCopyWeekMessage(
+        typeof result.reason === "string" && result.reason.trim()
+          ? result.reason
+          : "Delete slot failed."
+      );
+      setCopyWeekMessageTone("error");
+      return;
+    }
+
+setHiddenDeletedSlotIds((current) => {
+  const next = new Set(current);
+  next.add(slotId);
+  return Array.from(next);
+});
+
+setQuickCreatedSlots((current) =>
+  current.filter((slot) => {
+    const record = slot as unknown as Record<string, unknown>;
+    const id = getString(record["id"]);
+    const sid = getString(record["slot_id"]);
+    return id !== slotId && sid !== slotId;
+  })
+);
+
+setCopyWeekMessage("Slot deleted");
+setCopyWeekMessageTone("success");
+  } catch (error) {
+    console.error("[scheduler][delete-slot] request error", error);
+    setCopyWeekMessage("Delete slot failed.");
+    setCopyWeekMessageTone("error");
+  } finally {
+    setDeletingSlotIds((current) => current.filter((id) => id !== slotId));
+  }
+}
   async function handleCopyPreviousWeek(
     worker: SchedulerState["workers"][number]
   ) {
@@ -2631,11 +2754,13 @@ export default function SchedulerWeeklyBoard(props: {
 
                                     <div className="flex flex-col gap-1.5">
                                       {cellSlots.map((slot) => (
-                                        <DraggableAssignmentCard
-                                          key={slot.id}
-                                          slot={slot}
-                                          onEdit={(slotId) => setPickerSlotId(slotId)}
-                                        />
+<DraggableAssignmentCard
+  key={slot.id}
+  slot={slot}
+  onEdit={(slotId) => setPickerSlotId(slotId)}
+  onDelete={(slotId) => handleDeleteSlot(slotId)}
+  deleting={deletingSlotIds.includes(slot.id)}
+/>
                                       ))}
                                     </div>
                                   </div>
