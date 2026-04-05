@@ -4,17 +4,38 @@ import React, { useMemo, useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/i18n/LanguageProvider";
 import type { SchedulerQuickAddMode } from "../workspace/api/schedulerWorkspaceApi";
+import { formatTimeOptionLabel } from "@/components/scheduler/workspace/utils/quickAddTime";
+/* ======================================================================
+   src/components/scheduler/ui/SchedulerQuickAddModal.tsx
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-04-05
+   - ADD: recent quick add patterns scoped by workerId
+   - ADD: max 5 recent patterns per worker
+   - ADD: dedupe by workerId + outletId + startTime + endTime + mode
+   - ADD: recent item autofill for mode / outlet / start / end
+   - FIX: show recent only when outlet query is empty
+   - FIX: avoid setState synchronously inside effect by deriving recent list with useMemo
+   - FIX: keep recent refresh after save using recentVersion trigger
+   - FIX: guard workerId before trim to avoid runtime crash
+   - KEEP: additive only, MVP-safe, no architecture refactor
+   ====================================================================== */
 
 const RECENT_QUICK_ADD_STORAGE_KEY =
-  "axtrace.scheduler.quickadd.recentPatterns";
+  "axtrace.scheduler.quickadd.recent.v1";
 
-export type RecentQuickAddItem = {
+type RecentQuickAddItem = {
+  workerId: string;
   outletId: string;
   outletName: string;
   startTime: string;
   endTime: string;
   mode: SchedulerQuickAddMode;
+  updatedAt: number;
 };
+
+type RecentQuickAddStore = Record<string, RecentQuickAddItem[]>;
 
 export type QuickAddDraft = {
   mode: SchedulerQuickAddMode;
@@ -38,7 +59,7 @@ export type SchedulerQuickAddOutletOption = {
 type SchedulerQuickAddModalProps = {
   open: boolean;
   onClose: () => void;
-  onSave: () => void;
+  onSave: () => void | Promise<void>;
   saving: boolean;
   draft: QuickAddDraft;
   setDraft: React.Dispatch<React.SetStateAction<QuickAddDraft>>;
@@ -52,35 +73,101 @@ type SchedulerQuickAddModalProps = {
   error: string;
   fieldErrors: QuickAddFieldErrors;
   workerLabel: string;
+  workerId: string;
   dateLabel: string;
 };
 
-function loadRecentQuickAddItems(): RecentQuickAddItem[] {
-  if (typeof window === "undefined") return [];
+function loadRecentQuickAddStore(): RecentQuickAddStore {
+  if (typeof window === "undefined") return {};
 
   try {
     const raw = window.localStorage.getItem(RECENT_QUICK_ADD_STORAGE_KEY);
-    if (!raw) return [];
+    if (!raw) return {};
 
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
 
-    return parsed.filter((item): item is RecentQuickAddItem => {
-      if (!item || typeof item !== "object") return false;
+    const store: RecentQuickAddStore = {};
 
-      const record = item as Record<string, unknown>;
+    for (const [workerId, value] of Object.entries(
+      parsed as Record<string, unknown>
+    )) {
+      if (!Array.isArray(value)) continue;
 
-      return (
-        typeof record["outletId"] === "string" &&
-        typeof record["outletName"] === "string" &&
-        typeof record["startTime"] === "string" &&
-        typeof record["endTime"] === "string" &&
-        typeof record["mode"] === "string"
+      const validItems = value.filter(
+        (item): item is RecentQuickAddItem => {
+          if (!item || typeof item !== "object") return false;
+
+          const record = item as Record<string, unknown>;
+
+          return (
+            typeof record["workerId"] === "string" &&
+            typeof record["outletId"] === "string" &&
+            typeof record["outletName"] === "string" &&
+            typeof record["startTime"] === "string" &&
+            typeof record["endTime"] === "string" &&
+            typeof record["mode"] === "string" &&
+            typeof record["updatedAt"] === "number"
+          );
+        }
       );
-    });
+
+      store[workerId] = validItems;
+    }
+
+    return store;
   } catch {
-    return [];
+    return {};
   }
+}
+
+function saveRecentQuickAddStore(store: RecentQuickAddStore) {
+  if (typeof window === "undefined") return;
+
+  window.localStorage.setItem(
+    RECENT_QUICK_ADD_STORAGE_KEY,
+    JSON.stringify(store)
+  );
+}
+
+function isSameRecentQuickAddItem(
+  a: RecentQuickAddItem,
+  b: RecentQuickAddItem
+): boolean {
+  return (
+    a.workerId === b.workerId &&
+    a.outletId === b.outletId &&
+    a.startTime === b.startTime &&
+    a.endTime === b.endTime &&
+    a.mode === b.mode
+  );
+}
+
+function getRecentQuickAddItemsByWorker(workerId: string): RecentQuickAddItem[] {
+  if (!workerId.trim()) return [];
+
+  const store = loadRecentQuickAddStore();
+  return store[workerId] ?? [];
+}
+
+function pushRecentQuickAddItem(item: RecentQuickAddItem) {
+  if (!item.workerId.trim()) return;
+
+  const store = loadRecentQuickAddStore();
+  const currentItems = store[item.workerId] ?? [];
+
+  const dedupedItems = currentItems.filter(
+    (existingItem) => !isSameRecentQuickAddItem(existingItem, item)
+  );
+
+  const nextItems = [item, ...dedupedItems]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 5);
+
+  store[item.workerId] = nextItems;
+  saveRecentQuickAddStore(store);
 }
 
 export default function SchedulerQuickAddModal(
@@ -103,6 +190,7 @@ export default function SchedulerQuickAddModal(
     error,
     fieldErrors,
     workerLabel,
+    workerId,
     dateLabel,
   } = props;
 
@@ -111,11 +199,11 @@ export default function SchedulerQuickAddModal(
   const [isOutletOpen, setIsOutletOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(0);
   const [isOutletFocused, setIsOutletFocused] = useState(false);
+  const [recentVersion, setRecentVersion] = useState(0);
+
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const recentQuickAddItems = useMemo(() => {
-    return loadRecentQuickAddItems();
-  }, [open]);
+  const safeWorkerId = typeof workerId === "string" ? workerId.trim() : "";
 
   const selectedOutlet = useMemo(() => {
     return (
@@ -123,11 +211,17 @@ export default function SchedulerQuickAddModal(
     );
   }, [allOutletOptions, draft.locationId]);
 
-  const recentQuickAddOptions = useMemo(() => {
-    return recentQuickAddItems
-      .filter((item) => item.mode === draft.mode || draft.mode === "shift")
-      .slice(0, 3);
-  }, [draft.mode, recentQuickAddItems]);
+  const recentQuickAddItems = useMemo(() => {
+    if (!open || !safeWorkerId) return [];
+
+    void recentVersion;
+
+    return getRecentQuickAddItemsByWorker(safeWorkerId);
+  }, [open, safeWorkerId, recentVersion]);
+
+const recentQuickAddOptions = useMemo(() => {
+  return recentQuickAddItems.slice(0, 5);
+}, [recentQuickAddItems]);
 
   const isValid = useMemo(() => {
     if (!draft.startTime || !draft.endTime) return false;
@@ -147,10 +241,37 @@ export default function SchedulerQuickAddModal(
     }
 
     document.addEventListener("mousedown", handleClickOutside);
+
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
+useEffect(() => {
+  function handleRecentUpdated(event: Event) {
+    const customEvent = event as CustomEvent<{ workerId?: string }>;
+    const updatedWorkerId =
+      typeof customEvent.detail?.workerId === "string"
+        ? customEvent.detail.workerId.trim()
+        : "";
+
+    if (!updatedWorkerId) return;
+    if (updatedWorkerId !== safeWorkerId) return;
+
+    setRecentVersion((prev) => prev + 1);
+  }
+
+  window.addEventListener(
+    "axtrace.quickadd.recent.updated",
+    handleRecentUpdated
+  );
+
+  return () => {
+    window.removeEventListener(
+      "axtrace.quickadd.recent.updated",
+      handleRecentUpdated
+    );
+  };
+}, [safeWorkerId]);
 
   function commitOutletSelection(item: SchedulerQuickAddOutletOption) {
     setDraft((prev) => ({
@@ -160,7 +281,69 @@ export default function SchedulerQuickAddModal(
     setOutletQuery(item.name);
     setIsOutletOpen(false);
     setIsOutletFocused(false);
+    setHighlightIndex(0);
   }
+
+  function applyRecentQuickAddItem(item: RecentQuickAddItem) {
+    setDraft((prev) => ({
+      ...prev,
+      mode: item.mode,
+      locationId: item.outletId,
+      startTime: item.startTime,
+      endTime: item.endTime,
+    }));
+    setOutletQuery(item.outletName);
+    setIsOutletOpen(false);
+    setIsOutletFocused(false);
+    setHighlightIndex(0);
+  }
+
+async function handleSave() {
+  const savedWorkerId = safeWorkerId;
+  const savedLocationId = draft.locationId;
+  const savedStartTime = draft.startTime.trim();
+  const savedEndTime = draft.endTime.trim();
+  const savedMode = draft.mode;
+
+  const savedOutlet =
+    allOutletOptions.find((item) => item.id === savedLocationId) ?? null;
+
+  await Promise.resolve(onSave());
+
+if (!savedWorkerId) return;
+if (!savedStartTime || !savedEndTime) return;
+
+const normalizedOutletId =
+  savedMode === "off"
+    ? "OFF"
+    : savedMode === "discipline_issue"
+      ? "DISCIPLINE_ISSUE"
+      : savedOutlet?.id || savedLocationId;
+
+const normalizedOutletName =
+  savedMode === "off"
+    ? "OFF"
+    : savedMode === "discipline_issue"
+      ? "DISCIPLINE ISSUE"
+      : savedOutlet?.name || savedLocationId;
+
+if (!normalizedOutletId || !normalizedOutletName) return;
+
+pushRecentQuickAddItem({
+  workerId: savedWorkerId,
+  outletId: normalizedOutletId,
+  outletName: normalizedOutletName,
+  startTime: savedStartTime,
+  endTime: savedEndTime,
+  mode: savedMode,
+  updatedAt: Date.now(),
+});
+
+  setRecentVersion((prev) => prev + 1);
+setIsOutletOpen(false);
+setIsOutletFocused(false);
+setHighlightIndex(0);  
+}
 
   if (!open) return null;
 
@@ -404,24 +587,13 @@ export default function SchedulerQuickAddModal(
                       <div className="flex flex-wrap gap-2">
                         {recentQuickAddOptions.map((item) => (
                           <button
-                            key={`${item.outletId}-${item.startTime}-${item.endTime}-${item.mode}`}
+                            key={`${item.workerId}-${item.outletId}-${item.startTime}-${item.endTime}-${item.mode}`}
                             type="button"
-                            onClick={() => {
-                              setDraft((prev) => ({
-                                ...prev,
-                                mode: item.mode,
-                                locationId: item.outletId,
-                                startTime: item.startTime,
-                                endTime: item.endTime,
-                              }));
-                              setOutletQuery(item.outletName);
-                              setIsOutletOpen(false);
-                              setIsOutletFocused(false);
-                            }}
+                            onClick={() => applyRecentQuickAddItem(item)}
                             className="inline-flex max-w-full items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
                           >
                             <span className="truncate">
-                              {item.outletName} • {item.startTime}–{item.endTime}
+                              {item.outletName} • {formatTimeOptionLabel(item.startTime)}–{formatTimeOptionLabel(item.endTime)}
                             </span>
                           </button>
                         ))}
@@ -480,7 +652,7 @@ export default function SchedulerQuickAddModal(
                   <option value="">{t("scheduler.quickAdd.startLabel")}</option>
                   {startOptions.map((time) => (
                     <option key={time} value={time}>
-                      {time}
+                      {formatTimeOptionLabel(time)}
                     </option>
                   ))}
                 </select>
@@ -510,7 +682,7 @@ export default function SchedulerQuickAddModal(
                   <option value="">{t("scheduler.quickAdd.endLabel")}</option>
                   {endOptions.map((time) => (
                     <option key={time} value={time}>
-                      {time}
+                      {formatTimeOptionLabel(time)}
                     </option>
                   ))}
                 </select>
@@ -529,9 +701,13 @@ export default function SchedulerQuickAddModal(
 
                 <div className="flex flex-wrap gap-2">
                   {[
+                    { label: t("scheduler.quickAdd.duration3"), hours: 3 },
+                    { label: t("scheduler.quickAdd.duration5"), hours: 5 },
+                    { label: t("scheduler.quickAdd.duration7"), hours: 7 },
                     { label: t("scheduler.quickAdd.duration75"), hours: 7.5 },
                     { label: t("scheduler.quickAdd.duration8"), hours: 8 },
                     { label: t("scheduler.quickAdd.duration9"), hours: 9 },
+                    { label: t("scheduler.quickAdd.duration11"), hours: 11 },
                     { label: t("scheduler.quickAdd.duration12"), hours: 12 },
                   ].map((item) => (
                     <button
@@ -585,7 +761,9 @@ export default function SchedulerQuickAddModal(
 
           <button
             type="button"
-            onClick={onSave}
+            onClick={() => {
+              void handleSave();
+            }}
             disabled={!isValid || saving}
             className={[
               "rounded-xl px-5 py-2 text-sm font-semibold transition",
