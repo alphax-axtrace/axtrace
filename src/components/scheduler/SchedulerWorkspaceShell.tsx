@@ -578,6 +578,7 @@ export default function SchedulerWorkspaceShell() {
                         <SchedulerWorkspaceSkeleton />
                     ) : (
                         <SchedulerMasterDataShell
+                            tenantId={tenantId}
                             workers={masterPayload?.workers ?? []}
                             restaurants={masterPayload?.restaurants ?? []}
                             requirements={masterPayload?.shift_requirements ?? []}
