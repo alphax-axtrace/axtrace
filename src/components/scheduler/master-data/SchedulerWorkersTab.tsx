@@ -15,6 +15,7 @@
    - wow-style worker detail drawer
    - real API integration for worker upsert / soft delete
    - worker list source-of-truth loading via /api/scheduler/master/worker/list
+   - search / filter / pagination for workforce operations usability
 
    DESIGN PRINCIPLES
    ----------------------------------------------------------------------
@@ -23,6 +24,7 @@
    - summary table + richer detail drawer pattern
    - keep current visual language while enabling true CRUD behavior
    - source of truth = worker list API, not local optimistic-only state
+   - operational usability first for manager workflows
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -37,10 +39,40 @@
    - ✅ UPGRADE: summary metrics strip for manager scanning
    - ✅ UPGRADE: section accent rails + cleaner governance styling
    - ✅ UPGRADE: sticky action footer feel for production-grade UX
+
+   2026-04-05 (append)
+   - ✅ ADD: operational search across worker name / id / code / phone / location / skills
+   - ✅ ADD: filter bar for employment type / status / reliability / location
+   - ✅ ADD: client-side pagination with page size control
+   - ✅ ADD: summary cards for workforce scanning
+   - ✅ ADD: empty state for no-data and no-match conditions
+   - ✅ ADD: result count + clear filters usability pattern
+   - ✅ REFINE: remove duplicate workforce KPI layer below readiness header
+   - ✅ REFINE: add governance cue beneath readiness overview
+   - ✅ REFINE: flatten worker control bar container hierarchy
+   - ✅ FIX: remove duplicate result-count display from filter panel
+   - ✅ UPGRADE: add active-state quick filters for status / risk scanning
+   - ✅ REFINE: move primary add-worker action closer to worker records table
+   - ✅ REFINE: compress readiness header to reduce top-of-page height
+   - ✅ REFINE: align worker control bar structure closer to approved UI mock
+   - ✅ UPGRADE: restyle quick filters to match enterprise SaaS treatment
+   - ✅ UPGRADE: strengthen worker records header as the primary work area
+   - ✅ UPGRADE: add avatar-style worker identity cell to better match enterprise SaaS table treatment
+   - ✅ UPGRADE: refine quick filters with signal dots and add-filter affordance
+   - ✅ UPGRADE: strengthen worker records actions area with overflow control
+   - ✅ UPGRADE: add sortable-header affordance styling for table scanability
+   - ✅ UPGRADE: replace simple pagination label with numeric enterprise pagination
+   - ✅ REFINE: strengthen destructive action styling for clearer worker disable control
+   - ✅ REFINE: align workers table visual rhythm closer to approved mock
+   - ✅ UPGRADE: merge search and filters into a unified workspace toolbar
+   - ✅ ADD: collapse / expand behavior for advanced worker filters
+   - ✅ REFINE: align indexed count and clear action with search control baseline
+   - ✅ REFINE: promote quick filters into toolbar footer treatment
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
+import { ChevronDown } from "lucide-react";
 import {
   WorkerFormModal,
   type SchedulerWorkerReliability,
@@ -52,6 +84,8 @@ import {
   toFormState,
 } from "./WorkerFormModal";
 import { DisableWorkerDialog } from "./DisableWorkerDialog";
+
+import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
 
 type SchedulerWorkersTabProps = {
   tenantId: string;
@@ -160,6 +194,10 @@ type DeleteApiResponse = {
   reason?: string;
 };
 
+type WorkerStatusFilter = "all" | "active" | "inactive";
+type WorkerEmploymentFilter = "all" | "full-time" | "part-time";
+type WorkerReliabilityFilter = "all" | "good" | "warning" | "risk";
+
 function getStatusBadgeClass(status: string): string {
   if (status === "active") {
     return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300";
@@ -184,27 +222,35 @@ function getEmploymentTypeBadgeClass(employmentType: string): string {
 
 function getReliabilityBadge(
   reliability?: SchedulerWorkerReliability
-): { label: string; className: string } {
+): { label: string; className: string; pillClassName: string } {
   switch (reliability) {
     case "good":
       return {
         label: "🟢 Reliable",
         className: "text-emerald-700 dark:text-emerald-300",
+        pillClassName:
+          "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300",
       };
     case "warning":
       return {
         label: "🟡 Watch",
         className: "text-amber-700 dark:text-amber-300",
+        pillClassName:
+          "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300",
       };
     case "risk":
       return {
         label: "🔴 Risk",
         className: "text-rose-700 dark:text-rose-300",
+        pillClassName:
+          "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300",
       };
     default:
       return {
         label: "—",
         className: "text-slate-400 dark:text-slate-500",
+        pillClassName:
+          "border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400",
       };
   }
 }
@@ -501,7 +547,68 @@ function getWorkerInitials(worker: SchedulerWorkerRow): string {
     return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
   }
 
-  return base.slice(0, 2).toUpperCase();
+  return base.slice(0, 1).toUpperCase();
+}
+
+function getWorkerAvatarToneClass(workerId: string): string {
+  const tones = [
+    "bg-rose-100 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300",
+    "bg-blue-100 text-blue-600 dark:bg-blue-950/30 dark:text-blue-300",
+    "bg-emerald-100 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-300",
+    "bg-amber-100 text-amber-600 dark:bg-amber-950/30 dark:text-amber-300",
+    "bg-violet-100 text-violet-600 dark:bg-violet-950/30 dark:text-violet-300",
+    "bg-cyan-100 text-cyan-600 dark:bg-cyan-950/30 dark:text-cyan-300",
+  ];
+
+  let hash = 0;
+  for (let index = 0; index < workerId.length; index += 1) {
+    hash = (hash + workerId.charCodeAt(index)) % tones.length;
+  }
+
+  return tones[hash];
+}
+
+function getQuickFilterClass(
+  isActive: boolean,
+  tone: "green" | "slate" | "red"
+): string {
+  if (isActive) {
+    if (tone === "green") {
+      return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300";
+    }
+
+    if (tone === "red") {
+      return "border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300";
+    }
+
+    return "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300";
+  }
+
+  return "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800";
+}
+
+function getQuickFilterDotClass(
+  tone: "green" | "slate" | "red"
+): string {
+  if (tone === "green") return "bg-emerald-500";
+  if (tone === "red") return "bg-rose-500";
+  return "bg-slate-400";
+}
+
+function buildPageNumbers(currentPage: number, totalPages: number): Array<number | "..."> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+
+  if (currentPage <= 3) {
+    return [1, 2, 3, "...", totalPages];
+  }
+
+  if (currentPage >= totalPages - 2) {
+    return [1, "...", totalPages - 2, totalPages - 1, totalPages];
+  }
+
+  return [1, "...", currentPage - 1, currentPage, currentPage + 1, "...", totalPages];
 }
 
 function getDrawerMetricToneClass(
@@ -536,6 +643,67 @@ function getDrawerSectionAccentClass(
     default:
       return "before:bg-slate-400";
   }
+}
+
+function getMasterDataHealthToneClass(
+  activeRatio: number,
+  riskCount: number
+): string {
+  if (riskCount > 0 || activeRatio < 0.7) {
+    return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300";
+  }
+
+  return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300";
+}
+
+function getMasterDataHealthLabel(
+  activeRatio: number,
+  riskCount: number
+): string {
+  if (riskCount > 0 || activeRatio < 0.7) {
+    return "Requires Review";
+  }
+
+  return "Workers Ready";
+}
+
+function getNormalizedEmploymentFilterValue(
+  employmentType: string
+): WorkerEmploymentFilter {
+  const normalized = employmentType.trim().toLowerCase();
+
+  if (normalized.includes("full")) return "full-time";
+  return "part-time";
+}
+
+function matchesWorkerSearch(worker: SchedulerWorkerRow, searchTerm: string): boolean {
+  const query = searchTerm.trim().toLowerCase();
+
+  if (!query) return true;
+
+  const searchBlob = [
+    worker.workerName,
+    worker.workerId,
+    worker.workerCode,
+    worker.phone,
+    worker.preferredLocation,
+    ...(worker.preferredLocations ?? []),
+    ...(worker.skills ?? []),
+    worker.employer,
+    worker.permitType,
+    worker.paymentType,
+    worker.school,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  return searchBlob.includes(query);
+}
+
+function formatRangeLabel(startIndex: number, endIndex: number, total: number): string {
+  if (total === 0) return "Showing 0 results";
+  return `Showing ${startIndex + 1}-${endIndex} of ${total}`;
 }
 
 function WorkerDetailDrawer({
@@ -647,7 +815,7 @@ function WorkerDetailDrawer({
               </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
               <div
                 className={`rounded-2xl border p-3 shadow-sm ${getDrawerMetricToneClass(
                   isActive ? "success" : "danger"
@@ -730,15 +898,6 @@ function WorkerDetailDrawer({
                       {worker.workerId}
                     </div>
                   </div>
-
-                  {/* <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Worker Code
-                    </div>
-                    <div className="mt-1 break-all text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {formatLabel(worker.workerCode)}
-                    </div>
-                  </div> */}
 
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -1069,6 +1228,103 @@ function WorkerDetailDrawer({
   );
 }
 
+function LoadingSkeletonRows() {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950/20">
+      <div className="animate-pulse divide-y divide-slate-200 dark:divide-slate-800">
+        {Array.from({ length: 8 }).map((_, index) => (
+          <div
+            key={`worker-skeleton-${index}`}
+            className="grid grid-cols-12 gap-4 px-4 py-4"
+          >
+            <div className="col-span-4 space-y-2">
+              <div className="h-4 w-40 rounded bg-slate-200 dark:bg-slate-800" />
+              <div className="h-3 w-56 rounded bg-slate-100 dark:bg-slate-900" />
+            </div>
+            <div className="col-span-2">
+              <div className="h-7 w-24 rounded-full bg-slate-100 dark:bg-slate-900" />
+            </div>
+            <div className="col-span-2">
+              <div className="h-7 w-20 rounded-full bg-slate-100 dark:bg-slate-900" />
+            </div>
+            <div className="col-span-2">
+              <div className="h-7 w-24 rounded-full bg-slate-100 dark:bg-slate-900" />
+            </div>
+            <div className="col-span-2 flex justify-end gap-2">
+              <div className="h-8 w-16 rounded-lg bg-slate-100 dark:bg-slate-900" />
+              <div className="h-8 w-20 rounded-lg bg-slate-100 dark:bg-slate-900" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function EmptyWorkersState({
+  hasWorkers,
+  hasActiveFilters,
+  onAddWorker,
+  onClearFilters,
+}: {
+  hasWorkers: boolean;
+  hasActiveFilters: boolean;
+  onAddWorker: () => void;
+  onClearFilters: () => void;
+}) {
+  if (!hasWorkers) {
+    return (
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-950/20">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-xl dark:border-slate-800 dark:bg-slate-900">
+          👥
+        </div>
+        <h4 className="mt-4 text-base font-semibold text-slate-900 dark:text-slate-100">
+          No workers yet
+        </h4>
+        <p className="mx-auto mt-2 max-w-xl text-sm text-slate-500 dark:text-slate-400">
+          No worker master data is currently available for this tenant. Add the
+          first worker to start building your workforce base.
+        </p>
+        <div className="mt-5">
+          <button
+            type="button"
+            onClick={onAddWorker}
+            className="inline-flex items-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 shadow-sm transition hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
+          >
+            + Add Worker
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-950/20">
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-xl dark:border-slate-800 dark:bg-slate-900">
+        🔎
+      </div>
+      <h4 className="mt-4 text-base font-semibold text-slate-900 dark:text-slate-100">
+        No matching workers
+      </h4>
+      <p className="mx-auto mt-2 max-w-xl text-sm text-slate-500 dark:text-slate-400">
+        No workers match the current search and filter criteria. Try broadening
+        the search or clearing the active filters.
+      </p>
+      {hasActiveFilters ? (
+        <div className="mt-5">
+          <button
+            type="button"
+            onClick={onClearFilters}
+            className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            Clear Filters
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function SchedulerWorkersTab({
   tenantId,
   initialWorkers = [],
@@ -1089,15 +1345,216 @@ export function SchedulerWorkersTab({
   const [isLoadingWorkers, setIsLoadingWorkers] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const [searchQuery, setSearchQuery] = useState("");
+  const [employmentFilter, setEmploymentFilter] =
+    useState<WorkerEmploymentFilter>("all");
+  const [isToolbarExpanded, setIsToolbarExpanded] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<WorkerStatusFilter>("all");
+  const [reliabilityFilter, setReliabilityFilter] =
+    useState<WorkerReliabilityFilter>("all");
+  const [locationFilter, setLocationFilter] = useState("all");
+  const [pageSize, setPageSize] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
+
   useEffect(() => {
     setLocalWorkers(initialWorkers);
   }, [initialWorkers]);
+
+  const locationOptions = useMemo(() => {
+    const uniqueLocations = new Set<string>();
+
+    for (const worker of localWorkers) {
+      if (worker.preferredLocation?.trim()) {
+        uniqueLocations.add(worker.preferredLocation.trim());
+      }
+
+      for (const location of worker.preferredLocations ?? []) {
+        if (location.trim()) {
+          uniqueLocations.add(location.trim());
+        }
+      }
+    }
+
+    return Array.from(uniqueLocations).sort((a, b) => a.localeCompare(b));
+  }, [localWorkers]);
+
+  const totalWorkers = localWorkers.length;
+  const activeWorkers = localWorkers.filter(
+    (worker) => worker.status.toLowerCase() === "active"
+  ).length;
+  const inactiveWorkers = totalWorkers - activeWorkers;
+  const activeRatio = totalWorkers > 0 ? activeWorkers / totalWorkers : 0;
+  const riskWorkers = localWorkers.filter(
+    (worker) => worker.reliability === "risk"
+  ).length;
+  const warningWorkers = localWorkers.filter(
+    (worker) => worker.reliability === "warning"
+  ).length;
+  const masterDataHealthLabel = getMasterDataHealthLabel(activeRatio, riskWorkers);
+  const masterDataHealthToneClass = getMasterDataHealthToneClass(
+    activeRatio,
+    riskWorkers
+  );
 
   const sortedWorkers = useMemo(() => {
     return [...localWorkers].sort((a, b) =>
       a.workerName.localeCompare(b.workerName)
     );
   }, [localWorkers]);
+
+  const filteredWorkers = useMemo(() => {
+    return sortedWorkers.filter((worker) => {
+      if (!matchesWorkerSearch(worker, searchQuery)) {
+        return false;
+      }
+
+      if (
+        employmentFilter !== "all" &&
+        getNormalizedEmploymentFilterValue(worker.employmentType) !== employmentFilter
+      ) {
+        return false;
+      }
+
+      if (
+        statusFilter !== "all" &&
+        worker.status.trim().toLowerCase() !== statusFilter
+      ) {
+        return false;
+      }
+
+      if (
+        reliabilityFilter !== "all" &&
+        (worker.reliability ?? "good") !== reliabilityFilter
+      ) {
+        return false;
+      }
+
+      if (locationFilter !== "all") {
+        const locationMatches =
+          worker.preferredLocation?.trim() === locationFilter ||
+          (worker.preferredLocations ?? []).some(
+            (location) => location.trim() === locationFilter
+          );
+
+        if (!locationMatches) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [
+    sortedWorkers,
+    searchQuery,
+    employmentFilter,
+    statusFilter,
+    reliabilityFilter,
+    locationFilter,
+  ]);
+
+  const totalPages = useMemo(() => {
+    return Math.max(1, Math.ceil(filteredWorkers.length / pageSize));
+  }, [filteredWorkers.length, pageSize]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, employmentFilter, statusFilter, reliabilityFilter, locationFilter, pageSize]);
+
+  useEffect(() => {
+    setCurrentPage((prev) => Math.min(prev, totalPages));
+  }, [totalPages]);
+
+  const paginatedWorkers = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    return filteredWorkers.slice(startIndex, startIndex + pageSize);
+  }, [filteredWorkers, currentPage, pageSize]);
+
+  const pageStartIndex = useMemo(() => {
+    if (filteredWorkers.length === 0) return 0;
+    return (currentPage - 1) * pageSize;
+  }, [filteredWorkers.length, currentPage, pageSize]);
+
+  const pageEndIndex = useMemo(() => {
+    if (filteredWorkers.length === 0) return 0;
+    return Math.min(currentPage * pageSize, filteredWorkers.length);
+  }, [filteredWorkers.length, currentPage, pageSize]);
+
+  const pageNumbers = useMemo(() => {
+    return buildPageNumbers(currentPage, totalPages);
+  }, [currentPage, totalPages]);
+
+  const hasActiveFilters = useMemo(() => {
+    return (
+      searchQuery.trim().length > 0 ||
+      employmentFilter !== "all" ||
+      statusFilter !== "all" ||
+      reliabilityFilter !== "all" ||
+      locationFilter !== "all"
+    );
+  }, [
+    searchQuery,
+    employmentFilter,
+    statusFilter,
+    reliabilityFilter,
+    locationFilter,
+  ]);
+
+  const activeFilterPills = useMemo(() => {
+    const pills: Array<{ key: string; label: string }> = [];
+
+    if (searchQuery.trim()) {
+      pills.push({
+        key: "search",
+        label: `Search: ${searchQuery.trim()}`,
+      });
+    }
+
+    if (employmentFilter !== "all") {
+      pills.push({
+        key: "employment",
+        label:
+          employmentFilter === "full-time" ? "Employment: Full-time" : "Employment: Part-time",
+      });
+    }
+
+    if (statusFilter !== "all") {
+      pills.push({
+        key: "status",
+        label: `Status: ${statusFilter === "active" ? "Active" : "Inactive"}`,
+      });
+    }
+
+    if (reliabilityFilter !== "all") {
+      const reliabilityLabel =
+        reliabilityFilter === "good"
+          ? "Reliable"
+          : reliabilityFilter === "warning"
+            ? "Watch"
+            : "Risk";
+
+      pills.push({
+        key: "reliability",
+        label: `Reliability: ${reliabilityLabel}`,
+      });
+    }
+
+    if (locationFilter !== "all") {
+      pills.push({
+        key: "location",
+        label: `Location: ${locationFilter}`,
+      });
+    }
+
+    return pills;
+  }, [
+    searchQuery,
+    employmentFilter,
+    statusFilter,
+    reliabilityFilter,
+    locationFilter,
+  ]);
+
+  const activeFilterCount = activeFilterPills.length;
 
   async function reloadWorkers(): Promise<void> {
     if (!tenantId.trim()) return;
@@ -1189,6 +1646,15 @@ export function SchedulerWorkersTab({
     if (isSavingWorker) return;
     setIsWorkerModalOpen(false);
     setWorkerForm(EMPTY_WORKER_FORM);
+  }
+
+  function clearAllFilters(): void {
+    setSearchQuery("");
+    setEmploymentFilter("all");
+    setStatusFilter("all");
+    setReliabilityFilter("all");
+    setLocationFilter("all");
+    setCurrentPage(1);
   }
 
   function handleFormChange<K extends keyof WorkerFormState>(
@@ -1325,30 +1791,290 @@ export function SchedulerWorkersTab({
   return (
     <>
       <div className="flex min-h-0 flex-col gap-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              {t("scheduler.masterData.workers.title")}
-            </h3>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              {t("scheduler.masterData.workers.subtitle")}
-            </p>
-          </div>
+        {/* <div>
+          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            {t("scheduler.masterData.workers.title")}
+          </h3>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            {t("scheduler.masterData.workers.subtitle")}
+          </p>
+        </div> */}
 
-          <button
-            type="button"
-            onClick={openAddWorkerModal}
-            className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
-          >
-            {t("scheduler.masterData.workers.addWorker")}
-          </button>
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950/20">
+          <div className="flex flex-col gap-4 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                  {tenantId || "Tenant"}
+                </span>
+                <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
+                  Master Data
+                </span>
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${masterDataHealthToneClass}`}
+                >
+                  {masterDataHealthLabel}
+                </span>
+              </div>
+
+              <div className="mt-3 flex flex-col gap-2">
+                <div className="text-xl font-semibold text-slate-900 dark:text-slate-100">
+                  Active {activeWorkers} of {totalWorkers} workers
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all"
+                      style={{ width: `${Math.round(activeRatio * 100)}%` }}
+                    />
+                  </div>
+                  <div className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                    {Math.round(activeRatio * 100)}%
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                  <span className="font-medium text-amber-600 dark:text-amber-300">
+                    ⚠ {riskWorkers} workers require review before scheduling.
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReliabilityFilter("risk");
+                      setCurrentPage(1);
+                    }}
+                    className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/30"
+                  >
+                    Filter risk workers →
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 dark:border-emerald-900/40 dark:bg-emerald-950/20">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                  Active
+                </div>
+                <div className="mt-1 text-2xl font-semibold text-emerald-700 dark:text-emerald-300">
+                  {activeWorkers}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Inactive
+                </div>
+                <div className="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                  {inactiveWorkers}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/60 px-4 py-3 dark:border-amber-900/40 dark:bg-amber-950/20">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                  Watch
+                </div>
+                <div className="mt-1 text-2xl font-semibold text-amber-700 dark:text-amber-300">
+                  {warningWorkers}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/60 px-4 py-3 dark:border-rose-900/40 dark:bg-rose-950/20">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">
+                  Risk
+                </div>
+                <div className="mt-1 text-2xl font-semibold text-rose-700 dark:text-rose-300">
+                  {riskWorkers}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        {isLoadingWorkers ? (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-            Loading workers...
+        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950/20">
+          <div className="flex flex-col gap-4 p-3">
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+              <SchedulerSearchBar
+                value={searchQuery}
+                onChange={setSearchQuery}
+                onReset={() => setSearchQuery("")}
+                placeholder="Search by worker name, ID, phone, location, or skills..."
+                wrapperClassName="flex-1"
+                inputClassName="rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+              />
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                  {totalWorkers} workers indexed
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsToolbarExpanded((prev) => !prev)}
+                  className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                  title={isToolbarExpanded ? "Collapse filters" : "Expand filters"}
+                >
+                  <ChevronDown
+                    className={`h-4 w-4 transition-transform duration-200 ${isToolbarExpanded ? "rotate-180" : ""
+                      }`}
+                  />
+
+                  {activeFilterCount > 0 && !isToolbarExpanded && (
+                    <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-blue-500" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {isToolbarExpanded ? (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-5">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Employment
+                    </label>
+                    <select
+                      value={employmentFilter}
+                      onChange={(event) =>
+                        setEmploymentFilter(event.target.value as WorkerEmploymentFilter)
+                      }
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+                    >
+                      <option value="all">All Types</option>
+                      <option value="full-time">Full-time</option>
+                      <option value="part-time">Part-time</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Status
+                    </label>
+                    <select
+                      value={statusFilter}
+                      onChange={(event) =>
+                        setStatusFilter(event.target.value as WorkerStatusFilter)
+                      }
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+                    >
+                      <option value="all">All Statuses</option>
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Reliability
+                    </label>
+                    <select
+                      value={reliabilityFilter}
+                      onChange={(event) =>
+                        setReliabilityFilter(event.target.value as WorkerReliabilityFilter)
+                      }
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+                    >
+                      <option value="all">All Signals</option>
+                      <option value="good">Reliable</option>
+                      <option value="warning">Watch</option>
+                      <option value="risk">Risk</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Preferred Location
+                    </label>
+                    <select
+                      value={locationFilter}
+                      onChange={(event) => setLocationFilter(event.target.value)}
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+                    >
+                      <option value="all">All Locations</option>
+                      {locationOptions.map((location) => (
+                        <option key={location} value={location}>
+                          {location}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Page Size
+                    </label>
+                    <select
+                      value={pageSize}
+                      onChange={(event) => setPageSize(Number(event.target.value))}
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+                    >
+                      <option value={10}>10 / page</option>
+                      <option value={20}>20 / page</option>
+                      <option value={50}>50 / page</option>
+                      <option value={100}>100 / page</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-3 border-t border-slate-200 pt-3 md:flex-row md:items-center md:justify-between dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("active")}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
+                    statusFilter === "active",
+                    "green"
+                  )}`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("green")}`} />
+                  Active Only
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("inactive")}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
+                    statusFilter === "inactive",
+                    "slate"
+                  )}`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("slate")}`} />
+                  Inactive Only
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setReliabilityFilter("risk")}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
+                    reliabilityFilter === "risk",
+                    "red"
+                  )}`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("red")}`} />
+                  Risk Only
+                </button>
+
+              </div>
+
+              {activeFilterPills.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {activeFilterPills.map((pill) => (
+                    <span
+                      key={pill.key}
+                      className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    >
+                      {pill.label}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </div>
-        ) : null}
+        </div>
 
         {errorMessage ? (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300">
@@ -1356,137 +2082,297 @@ export function SchedulerWorkersTab({
           </div>
         ) : null}
 
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950/20">
-          <div className="overflow-auto">
-            <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
-              <thead className="bg-slate-50/80 dark:bg-slate-900/80">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    {t("scheduler.masterData.workers.columns.workerName")}
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    {t("scheduler.masterData.workers.columns.employmentType")}
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    {t("scheduler.masterData.workers.columns.status")}
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Reliability
-                  </th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
+        {isLoadingWorkers ? (
+          <LoadingSkeletonRows />
+        ) : filteredWorkers.length === 0 ? (
+          <EmptyWorkersState
+            hasWorkers={localWorkers.length > 0}
+            hasActiveFilters={hasActiveFilters}
+            onAddWorker={openAddWorkerModal}
+            onClearFilters={clearAllFilters}
+          />
+        ) : (
+          <>
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950/20">
+              <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Worker Records
+                    </div>
+                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      Review workforce records, eligibility, and governance signals.
+                    </div>
+                  </div>
 
-              <tbody className="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-950/20">
-                {sortedWorkers.map((worker) => {
-                  const reliabilityBadge = getReliabilityBadge(worker.reliability);
-                  const isSelected = selectedWorker?.workerId === worker.workerId;
-
-                  return (
-                    <tr
-                      key={worker.workerId}
-                      onClick={() => setSelectedWorker(worker)}
-                      className={`group cursor-pointer transition hover:bg-blue-50/60 dark:hover:bg-blue-950/20 ${isSelected ? "bg-blue-50/70 dark:bg-blue-950/20" : ""
-                        }`}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={openAddWorkerModal}
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
                     >
-                      <td className="px-4 py-3 text-sm">
-                        <div className="flex flex-col">
-                          <span className="font-medium text-slate-900 dark:text-slate-100">
-                            {worker.workerName}
-                          </span>
-                          <span className="text-xs text-slate-500 dark:text-slate-400">
-                            {worker.workerId}
-                          </span>
-                        </div>
-                      </td>
+                      {t("scheduler.masterData.workers.addWorker")}
+                    </button>
 
-                      <td className="px-4 py-3 text-sm">
-                        <span
-                          className={`inline-flex items-center rounded-lg px-2 py-1 text-xs font-medium ${getEmploymentTypeBadgeClass(
-                            worker.employmentType
-                          )}`}
-                        >
-                          {worker.employmentType}
+                    <button
+                      type="button"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50 hover:text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                      aria-label="More actions"
+                    >
+                      ⋮
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-auto">
+                <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
+                  <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur dark:bg-slate-900/95">
+                    <tr>
+                      <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          Worker
+                          <span className="text-slate-300 dark:text-slate-600">↕</span>
                         </span>
-                      </td>
-
-                      <td className="px-4 py-3 text-sm">
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusBadgeClass(
-                            worker.status
-                          )}`}
-                        >
-                          {t(
-                            `scheduler.masterData.workers.status.${worker.status.toLowerCase()}`
-                          )}
+                      </th>
+                      <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          Preferred Location
                         </span>
-                      </td>
-
-                      <td className="px-4 py-3 text-sm">
-                        <span className={`font-medium ${reliabilityBadge.className}`}>
-                          {reliabilityBadge.label}
+                      </th>
+                      <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          {t("scheduler.masterData.workers.columns.employmentType")}
+                          <span className="text-slate-300 dark:text-slate-600">↕</span>
                         </span>
-                      </td>
-
-                      <td className="px-4 py-3 text-right text-sm">
-                        <div className="flex justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              openEditWorkerModal(worker);
-                            }}
-                            className="inline-flex items-center rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-                          >
-                            Edit
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setWorkerToDisable(worker);
-                            }}
-                            disabled={
-                              worker.status.toLowerCase() !== "active" ||
-                              isDisablingWorker
-                            }
-                            className="inline-flex items-center rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900/40 dark:text-rose-400 dark:hover:bg-rose-950/30 dark:hover:text-rose-300"
-                          >
-                            Disable
-                          </button>
-                        </div>
-                      </td>
+                      </th>
+                      <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          {t("scheduler.masterData.workers.columns.status")}
+                          <span className="text-slate-300 dark:text-slate-600">↕</span>
+                        </span>
+                      </th>
+                      <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          Reliability
+                          <span className="text-slate-300 dark:text-slate-600">↕</span>
+                        </span>
+                      </th>
+                      <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          Skills
+                          <span className="text-slate-300 dark:text-slate-600">↕</span>
+                        </span>
+                      </th>
+                      <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        Actions
+                      </th>
                     </tr>
-                  );
-                })}
+                  </thead>
 
-                {sortedWorkers.length === 0 && !isLoadingWorkers ? (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400"
-                    >
-                      <div className="flex flex-col items-center gap-2">
-                        <span>{t("scheduler.masterData.workers.empty")}</span>
-                        <button
-                          type="button"
-                          onClick={openAddWorkerModal}
-                          className="text-sm font-medium text-blue-600 transition hover:text-blue-700 hover:underline dark:text-blue-400 dark:hover:text-blue-300"
+                  <tbody className="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-950/20">
+                    {paginatedWorkers.map((worker) => {
+                      const reliabilityBadge = getReliabilityBadge(worker.reliability);
+                      const isSelected = selectedWorker?.workerId === worker.workerId;
+                      const topSkills = (worker.skills ?? []).slice(0, 2);
+                      const remainingSkillCount = Math.max(
+                        0,
+                        (worker.skills ?? []).length - topSkills.length
+                      );
+
+                      return (
+                        <tr
+                          key={worker.workerId}
+                          onClick={() => setSelectedWorker(worker)}
+                          className={`group relative cursor-pointer transition hover:bg-blue-50/50 dark:hover:bg-blue-950/20 ${isSelected ? "bg-blue-50/70 dark:bg-blue-950/20" : ""
+                            }`}
                         >
-                          {t("scheduler.masterData.workers.addWorker")}
+                          <td className="relative px-4 py-3 text-sm">
+                            {isSelected ? (
+                              <span className="absolute bottom-0 left-0 top-0 w-1 rounded-r-full bg-blue-500" />
+                            ) : null}
+
+                            <div className="flex items-center gap-3 pl-2">
+                              <div
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${getWorkerAvatarToneClass(
+                                  worker.workerId
+                                )}`}
+                              >
+                                {getWorkerInitials(worker)}
+                              </div>
+
+                              <div className="min-w-0 flex flex-col">
+                                <span className="truncate font-semibold text-slate-900 dark:text-slate-100">
+                                  {worker.workerName}
+                                </span>
+                                <span className="truncate text-xs text-slate-500 dark:text-slate-400">
+                                  {worker.workerId}
+                                </span>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3 text-sm">
+                            <div className="flex flex-col">
+                              <span className="font-medium text-slate-700 dark:text-slate-200">
+                                {formatLabel(worker.preferredLocation)}
+                              </span>
+                              {(worker.preferredLocations ?? []).length > 1 ? (
+                                <span className="text-xs text-slate-500 dark:text-slate-400">
+                                  +{(worker.preferredLocations ?? []).length - 1} more
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3 text-sm">
+                            <span
+                              className={`inline-flex items-center rounded-lg px-2 py-1 text-xs font-medium ${getEmploymentTypeBadgeClass(
+                                worker.employmentType
+                              )}`}
+                            >
+                              {worker.employmentType}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3 text-sm">
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusBadgeClass(
+                                worker.status
+                              )}`}
+                            >
+                              {t(
+                                `scheduler.masterData.workers.status.${worker.status.toLowerCase()}`
+                              )}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3 text-sm">
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${reliabilityBadge.pillClassName}`}
+                            >
+                              {reliabilityBadge.label}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3 text-sm">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {topSkills.length > 0 ? (
+                                <>
+                                  {topSkills.map((skill) => (
+                                    <span
+                                      key={skill}
+                                      className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                                    >
+                                      {skill}
+                                    </span>
+                                  ))}
+                                  {remainingSkillCount > 0 ? (
+                                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                      +{remainingSkillCount}
+                                    </span>
+                                  ) : null}
+                                </>
+                              ) : (
+                                <span className="text-xs text-slate-400 dark:text-slate-500">
+                                  —
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3 text-right text-sm">
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  openEditWorkerModal(worker);
+                                }}
+                                className="inline-flex items-center rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                              >
+                                Edit
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setWorkerToDisable(worker);
+                                }}
+                                disabled={
+                                  worker.status.toLowerCase() !== "active" ||
+                                  isDisablingWorker
+                                }
+                                className="inline-flex items-center rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300 dark:hover:bg-rose-950/30"
+                              >
+                                Disable
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div className="text-sm text-slate-600 dark:text-slate-300">
+                    {formatRangeLabel(pageStartIndex, pageEndIndex, filteredWorkers.length)}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                      disabled={currentPage <= 1}
+                      className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      Previous
+                    </button>
+
+                    {pageNumbers.map((pageNumber, index) =>
+                      pageNumber === "..." ? (
+                        <span
+                          key={`ellipsis-${index}`}
+                          className="px-2 text-sm text-slate-400 dark:text-slate-500"
+                        >
+                          ...
+                        </span>
+                      ) : (
+                        <button
+                          key={pageNumber}
+                          type="button"
+                          onClick={() => setCurrentPage(pageNumber)}
+                          className={`inline-flex h-9 min-w-[36px] items-center justify-center rounded-lg border px-3 text-sm font-medium transition ${currentPage === pageNumber
+                            ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-300"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                            }`}
+                        >
+                          {pageNumber}
                         </button>
-                      </div>
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+                      )
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCurrentPage((prev) => Math.min(totalPages, prev + 1))
+                      }
+                      disabled={currentPage >= totalPages}
+                      className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+      </div >
 
       <WorkerDetailDrawer
         worker={selectedWorker}
