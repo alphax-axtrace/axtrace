@@ -596,40 +596,52 @@ function DraggableAssignmentCard(props: {
   const remarks = getSlotRemarks(slot);
   const outletLabel = getOutletLabel(slot);
 
-  const isOff =
-    getSlotStatus(slot) === "OFF" ||
-    outletLabel.toUpperCase() === "OFF" ||
-    getShiftLabel(slot).toUpperCase() === "OFF";
+const shiftLabel = getShiftLabel(slot).toUpperCase();
 
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: `slot:${slot.id}`,
-    data: {
-      type: "slot-card",
-      slotId: slot.id,
-      sourceWorkerId: workerId,
-      dayKey,
-    } satisfies DragCardData,
-  });
+const isOff =
+  getSlotStatus(slot) === "OFF" ||
+  outletLabel.toUpperCase() === "OFF" ||
+  shiftLabel === "OFF";
+
+const isDiscipline =
+  getSlotStatus(slot) === "DISCIPLINE_ISSUE" ||
+  outletLabel.toUpperCase() === "DISCIPLINE ISSUE" ||
+  outletLabel.toUpperCase() === "DISCIPLINE_ISSUE" ||
+  shiftLabel === "DISCIPLINE_ISSUE";
+
+  const { attributes, listeners, setNodeRef, transform, isDragging } =
+    useDraggable({
+      id: `slot:${slot.id}`,
+      data: {
+        type: "slot-card",
+        slotId: slot.id,
+        sourceWorkerId: workerId,
+        dayKey,
+      } satisfies DragCardData,
+    });
 
   const style = transform
     ? {
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0) rotate(${
-          isDragging ? 1 : 0
-        }deg)`,
+        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+        zIndex: 30,
       }
     : undefined;
 
   const duration = getSlotDurationHours(slot);
   const progressWidth = `${Math.min(100, (duration / 12) * 100)}%`;
 
-  const accentClass = isOff
-    ? "bg-slate-300 dark:bg-slate-700"
+const accentClass = isOff
+  ? "bg-slate-300 dark:bg-slate-700"
+  : isDiscipline
+    ? "bg-red-500 dark:bg-red-500"
     : duration >= 8
       ? "bg-emerald-500"
       : "bg-blue-500";
 
-  const progressClass = isOff
-    ? "bg-slate-300 dark:bg-slate-700"
+const progressClass = isOff
+  ? "bg-slate-300 dark:bg-slate-700"
+  : isDiscipline
+    ? "bg-red-400 dark:bg-red-400"
     : duration >= 8
       ? "bg-emerald-400"
       : "bg-blue-400";
@@ -647,26 +659,30 @@ function DraggableAssignmentCard(props: {
       ref={setNodeRef}
       style={style}
       className={[
-        "group w-full rounded-2xl border relative overflow-hidden",
-        isOff
-          ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
-          : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
-        "backdrop-blur-sm",
-        "px-3 py-2",
-        "shadow-[0_4px_14px_rgba(15,23,42,0.08)]",
-        "hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)] hover:-translate-y-[1px]",
-        "transition-all duration-200",
-        isDragging ? "opacity-75 shadow-xl z-10 scale-[1.01]" : "",
+        "group relative w-full overflow-hidden rounded-2xl border",
+isOff
+  ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
+  : isDiscipline
+    ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
+    : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
+        "backdrop-blur-sm px-3 py-2",
+        isDragging
+          ? "opacity-90 shadow-lg"
+          : "shadow-[0_4px_14px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)] hover:-translate-y-[1px] transition-shadow duration-150",
       ].join(" ")}
       title={t("scheduler.boardUI.assign")}
     >
-      <div className={["absolute left-0 top-0 bottom-0 w-1", accentClass].join(" ")} />
+      <div
+        className={["absolute left-0 top-0 bottom-0 w-1", accentClass].join(
+          " "
+        )}
+      />
 
       {!isOff ? (
-        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-slate-200/80 to-transparent dark:via-slate-700/60 opacity-70" />
+        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-slate-200/80 to-transparent opacity-70 dark:via-slate-700/60" />
       ) : null}
 
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start gap-2">
         <button
           type="button"
           className="min-w-0 flex-1 text-left cursor-pointer"
@@ -676,7 +692,7 @@ function DraggableAssignmentCard(props: {
           {isOff ? (
             <div className="flex items-center justify-between gap-2">
               <div className="inline-flex items-center gap-2">
-                <span className="rounded-full bg-slate-200 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                <span className="rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                   {t("scheduler.boardUI.off")}
                 </span>
                 <span className="text-[11px] font-medium text-slate-400">
@@ -686,26 +702,56 @@ function DraggableAssignmentCard(props: {
             </div>
           ) : (
             <>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-100">
-                    {slot.start} – {slot.end}
-                  </div>
-                  <div className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    {formatDurationHours(slot)?.replace("hrs", "h")}
-                  </div>
-                </div>
-              </div>
+<div className="space-y-1">
+  {/* TIME (no box padding) */}
+  <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+    {formatTimeOptionLabel(slot.start)} → {formatTimeOptionLabel(slot.end)}
+  </div>
 
-              <div className="mt-2 h-1.5 w-full rounded-full bg-slate-200/90 dark:bg-slate-800 overflow-hidden">
+  {/* DURATION + DRAG */}
+  <div className="flex items-center justify-between gap-2">
+    <div className="text-[10px] font-bold tracking-[0.08em] text-slate-400 dark:text-slate-500">
+      {formatDurationHours(slot)?.replace("hrs", "h")}
+    </div>
+
+    <div
+      className={[
+        "shrink-0 select-none rounded-xl border border-slate-200 bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate-400",
+        "hover:border-slate-300 hover:text-slate-600 cursor-grab active:cursor-grabbing",
+        "dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-500 dark:hover:text-slate-300",
+        isDragging ? "shadow-sm" : "",
+      ].join(" ")}
+      {...attributes}
+      {...listeners}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      ⋮
+    </div>
+  </div>
+</div>
+
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
                 <div
-                  className={["h-full rounded-full transition-all duration-300", progressClass].join(" ")}
+                  className={[
+                    "h-full rounded-full",
+                    progressClass,
+                  ].join(" ")}
                   style={{ width: progressWidth }}
                 />
               </div>
 
               <div className="mt-2.5">
-                <div className="truncate text-[12px] font-semibold text-emerald-800 dark:text-emerald-300">
+<div
+  className={[
+    "truncate text-[12px] font-semibold",
+    isDiscipline
+      ? "text-red-700 dark:text-red-300"
+      : "text-emerald-800 dark:text-emerald-300",
+  ].join(" ")}
+>
                   {primaryOutlet}
                 </div>
                 {secondaryOutlet ? (
@@ -723,21 +769,6 @@ function DraggableAssignmentCard(props: {
               <span className="line-clamp-2">{remarks}</span>
             </div>
           ) : null}
-        </button>
-
-        <button
-          type="button"
-          className="shrink-0 rounded-xl border border-slate-200 bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate-400 hover:text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-500 dark:hover:text-slate-300 cursor-grab active:cursor-grabbing transition-colors"
-          title={t("scheduler.boardUI.dragHint")}
-          aria-label={t("scheduler.boardUI.dragHint")}
-          {...attributes}
-          {...listeners}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-        >
-          ⋮
         </button>
       </div>
     </div>
@@ -1774,19 +1805,22 @@ const [quickAddFieldErrors, setQuickAddFieldErrors] =
     return true;
   }
   // 🔥 QUICK CREATE OPEN HANDLER (ADD HERE)
-  function openQuickCreate(
-    worker: SchedulerState["workers"][number],
-    dayKey: string
-  ) {
-    setQuickCreateTarget({
-      workerId: worker.id,
-      workerName: `${getWorkerDisplayLabel(worker)} — ${getWorkerPersonName(worker)}`,
-      dateKey: dayKey,
-    });
+function openQuickCreate(
+  worker: SchedulerState["workers"][number],
+  dayKey: string
+) {
+  setQuickCreateTarget({
+    workerId: worker.id,
+    workerName: `${getWorkerDisplayLabel(worker)} — ${getWorkerPersonName(worker)}`,
+    dateKey: dayKey,
+  });
 
-    setQuickCreateDraft(createEmptyQuickCreateDraft());
-    setQuickCreateOpen(true);
-  }
+  setQuickCreateDraft(createEmptyQuickCreateDraft());
+  setQuickAddOutletQuery("");
+  setQuickAddError("");
+  setQuickAddFieldErrors({});
+  setQuickCreateOpen(true);
+}
   function handleDragStart(event: DragStartEvent) {
     const data = event.active.data.current as BoardDragData | undefined;
     if (!data) return;
@@ -1925,68 +1959,135 @@ async function handleQuickCreateSave() {
       return;
     }
 
-    const newSlot = {
-      id: result.item.id,
-      slot_id: result.item.slot_id,
-      date: result.item.date,
-      dow: result.item.dow as DayOfWeek,
-      start: result.item.start,
-      end: result.item.end,
-      shift: result.item.shift,
-      status: result.item.status.toUpperCase(),
-      assigned_worker_id: result.item.worker_id,
-      assigned_worker_name: result.item.worker_name,
-      assigned_worker_label: result.item.worker_label,
-      outlet_id: result.item.outlet_id,
-      outlet_name: result.item.outlet_name,
-      remarks: result.item.remarks ?? "",
-      source: result.item.source ?? "QUICK_ADD",
-    } as unknown as JobSlot;
+const normalizedBoardStatus =
+  result.item.status === "discipline_issue"
+    ? "ASSIGNED"
+    : result.item.status.toUpperCase();
+
+const newSlot = {
+  id: result.item.id,
+  slot_id: result.item.slot_id,
+  date: result.item.date,
+  dow: result.item.dow as DayOfWeek,
+  start: result.item.start,
+  end: result.item.end,
+  shift: result.item.shift,
+  status: normalizedBoardStatus,
+  assigned_worker_id: result.item.worker_id,
+  assigned_worker_name: result.item.worker_name,
+  assigned_worker_label: result.item.worker_label,
+  outlet_id: result.item.outlet_id,
+  outlet_name: result.item.outlet_name,
+  remarks: result.item.remarks ?? "",
+  source: result.item.source ?? "QUICK_ADD",
+} as unknown as JobSlot;
 
     setQuickCreatedSlots((current) => {
       const withoutSameId = current.filter((slot) => slot.id !== newSlot.id);
       return [...withoutSameId, newSlot];
     });
+
 try {
-  const storageKey = "axtrace.scheduler.quickadd.recentPatterns";
-  const raw = window.localStorage.getItem(storageKey);
-  const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-  const list = Array.isArray(parsed) ? parsed : [];
+  const workerId = quickCreateTarget.workerId;
+
+  type RecentQuickAddItem = {
+    workerId: string;
+    outletId: string;
+    outletName: string;
+    startTime: string;
+    endTime: string;
+    mode: QuickAddDraft["mode"];
+    updatedAt: number;
+  };
+
+  type RecentQuickAddStore = Record<string, RecentQuickAddItem[]>;
 
   const selectedOutletOption =
     quickCreateOutletOptions.find(
       (item) => item.id === quickCreateDraft.locationId
     ) ?? null;
 
-  const nextItem = {
-    outletId: quickCreateDraft.locationId,
-    outletName:
-      selectedOutletOption?.name || quickCreateDraft.locationId,
-    startTime: quickCreateDraft.startTime,
-    endTime: quickCreateDraft.endTime,
-    mode: quickCreateDraft.mode,
-  };
+  const raw = window.localStorage.getItem(
+    "axtrace.scheduler.quickadd.recent.v1"
+  );
 
-  const next = [
-    nextItem,
-    ...list.filter((item) => {
-      if (!item || typeof item !== "object") return true;
+  let store: RecentQuickAddStore = {};
 
-      const record = item as Record<string, unknown>;
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
 
-      return !(
-        record["outletId"] === nextItem.outletId &&
-        record["startTime"] === nextItem.startTime &&
-        record["endTime"] === nextItem.endTime &&
-        record["mode"] === nextItem.mode
-      );
-    }),
-  ].slice(0, 3);
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        !Array.isArray(parsed)
+      ) {
+        store = parsed as RecentQuickAddStore;
+      }
+    } catch {
+      // ignore parse error
+    }
+  }
 
-  window.localStorage.setItem(storageKey, JSON.stringify(next));
+  const currentItems = Array.isArray(store[workerId])
+    ? store[workerId]
+    : [];
+
+const normalizedOutletId =
+  quickCreateDraft.mode === "off"
+    ? "OFF"
+    : quickCreateDraft.mode === "discipline_issue"
+      ? "DISCIPLINE_ISSUE"
+      : quickCreateDraft.locationId;
+
+const normalizedOutletName =
+  quickCreateDraft.mode === "off"
+    ? "OFF"
+    : quickCreateDraft.mode === "discipline_issue"
+      ? "DISCIPLINE ISSUE"
+      : selectedOutletOption?.name || quickCreateDraft.locationId;
+
+const nextItem: RecentQuickAddItem = {
+  workerId,
+  outletId: normalizedOutletId,
+  outletName: normalizedOutletName,
+  startTime: quickCreateDraft.startTime,
+  endTime: quickCreateDraft.endTime,
+  mode: quickCreateDraft.mode,
+  updatedAt: Date.now(),
+};
+
+  const deduped = currentItems.filter((item) => {
+    return !(
+      item.workerId === nextItem.workerId &&
+      item.outletId === nextItem.outletId &&
+      item.startTime === nextItem.startTime &&
+      item.endTime === nextItem.endTime &&
+      item.mode === nextItem.mode
+    );
+  });
+
+  store[workerId] = [nextItem, ...deduped]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 5);
+
+  window.localStorage.setItem(
+    "axtrace.scheduler.quickadd.recent.v1",
+    JSON.stringify(store)
+  );
+
+  window.dispatchEvent(
+    new CustomEvent<{ workerId: string }>(
+      "axtrace.quickadd.recent.updated",
+      {
+        detail: { workerId },
+      }
+    )
+  );
 } catch {
   // ignore storage failure
 }
+
     setQuickCreateOpen(false);
     setQuickCreateTarget(null);
     setQuickCreateDraft(createEmptyQuickCreateDraft());
@@ -2000,6 +2101,7 @@ try {
     setQuickCreateSaving(false);
   }
 }
+
   function handleDragEnd(event: DragEndEvent) {
     const activeData = event.active.data.current as BoardDragData | undefined;
     const overData = event.over?.data.current as BoardDropData | undefined;
@@ -2699,6 +2801,7 @@ function applyQuickAddDuration(durationHours: number) {
     </DndContext>
 {/* 🔥 QUICK CREATE MODAL (PORTAL VERSION) */}
 <SchedulerQuickAddModal
+  key={`${quickCreateTarget?.workerId || "no-worker"}-${quickCreateDateIso || "no-date"}`}
   open={quickCreateOpen}
   onClose={() => {
     setQuickCreateOpen(false);
@@ -2729,6 +2832,7 @@ function applyQuickAddDuration(durationHours: number) {
   error={quickAddError}
   fieldErrors={quickAddFieldErrors}
   workerLabel={quickCreateTarget?.workerName || ""}
+  workerId={quickCreateTarget?.workerId || ""}
   dateLabel={quickCreateDateIso || ""}
 />
   </>

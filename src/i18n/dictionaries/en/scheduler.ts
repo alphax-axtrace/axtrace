@@ -923,9 +923,13 @@ quickAdd: {
 
   durationLabel: "Quick duration",
   durationHint: "Tap to auto-fill end time",
+  duration3: "+3h",
+  duration5: "+5h",
+  duration7: "+7h",
   duration75: "+7.5h",
   duration8: "+8h",
   duration9: "+9h",
+  duration11: "+11h",
   duration12: "+12h",
 
   remarksLabel: "Remarks",
