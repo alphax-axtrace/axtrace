@@ -184,7 +184,31 @@ export type SchedulerRecommendationsResponse = {
   items: SchedulerRecommendationItem[];
   reason?: string;
 };
+export type CopyPreviousWeekApiItem = {
+  id: string;
+  slot_id: string;
+  date: string;
+  dow: number;
+  start: string;
+  end: string;
+  shift: string;
+  status: string;
+  outlet_id: string;
+  outlet_name: string;
+  worker_id: string;
+  worker_name: string;
+  worker_label: string;
+  remarks?: string;
+  source?: string;
+};
 
+export type CopyPreviousWeekApiResponse = {
+  ok: boolean;
+  copied: number;
+  skipped: number;
+  items?: CopyPreviousWeekApiItem[];
+  reason?: string;
+};
 async function parseJsonResponse<T>(resp: Response): Promise<T> {
   return (await resp.json()) as T;
 }
@@ -295,4 +319,21 @@ export async function getSchedulerRecommendationsApi(params: {
   });
 
   return parseJsonResponse<SchedulerRecommendationsResponse>(resp);
+}
+
+export async function copyPreviousWeekSchedulerApi(body: {
+  tenant_id: string;
+  worker_id: string;
+  target_week_start: string;
+  source_week_start?: string;
+}): Promise<CopyPreviousWeekApiResponse> {
+  const resp = await fetch("/api/scheduler/copy-previous-week", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  return parseJsonResponse<CopyPreviousWeekApiResponse>(resp);
 }
