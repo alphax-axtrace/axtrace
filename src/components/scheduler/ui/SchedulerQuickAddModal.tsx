@@ -3,7 +3,11 @@
 import React, { useMemo, useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/i18n/LanguageProvider";
-import type { SchedulerQuickAddMode } from "../workspace/api/schedulerWorkspaceApi";
+import {
+  getSchedulerRecommendationsApi,
+  type SchedulerQuickAddMode,
+  type SchedulerRecommendationItem,
+} from "../workspace/api/schedulerWorkspaceApi";
 import { formatTimeOptionLabel } from "@/components/scheduler/workspace/utils/quickAddTime";
 /* ======================================================================
    src/components/scheduler/ui/SchedulerQuickAddModal.tsx
@@ -132,6 +136,39 @@ function saveRecentQuickAddStore(store: RecentQuickAddStore) {
   );
 }
 
+function getTenantId(): string {
+  if (typeof window === "undefined") return "infinix";
+
+  const params = new URLSearchParams(window.location.search);
+  const fromQuery = params.get("tenant");
+
+  if (fromQuery && fromQuery.trim()) {
+    return fromQuery.trim().toLowerCase();
+  }
+
+  return "infinix";
+}
+
+function mapRecommendationToRecentItem(
+  workerId: string,
+  item: SchedulerRecommendationItem
+): RecentQuickAddItem {
+  return {
+    workerId,
+    outletId: item.outlet_id,
+    outletName: item.outlet_name,
+    startTime: item.start,
+    endTime: item.end,
+    mode:
+      item.pattern_type === "off"
+        ? "off"
+        : item.pattern_type === "discipline_issue"
+          ? "discipline_issue"
+          : "shift",
+    updatedAt: Date.now(),
+  };
+}
+
 function isSameRecentQuickAddItem(
   a: RecentQuickAddItem,
   b: RecentQuickAddItem
@@ -196,10 +233,12 @@ export default function SchedulerQuickAddModal(
 
   const { t } = useI18n();
 
-  const [isOutletOpen, setIsOutletOpen] = useState(false);
-  const [highlightIndex, setHighlightIndex] = useState(0);
-  const [isOutletFocused, setIsOutletFocused] = useState(false);
-  const [recentVersion, setRecentVersion] = useState(0);
+const [isOutletOpen, setIsOutletOpen] = useState(false);
+const [highlightIndex, setHighlightIndex] = useState(0);
+const [isOutletFocused, setIsOutletFocused] = useState(false);
+const [recentVersion, setRecentVersion] = useState(0);
+const [recentQuickAddItems, setRecentQuickAddItems] = useState<RecentQuickAddItem[]>([]);
+const [recentQuickAddLoading, setRecentQuickAddLoading] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -211,13 +250,42 @@ export default function SchedulerQuickAddModal(
     );
   }, [allOutletOptions, draft.locationId]);
 
-  const recentQuickAddItems = useMemo(() => {
-    if (!open || !safeWorkerId) return [];
+useEffect(() => {
+  async function loadRecentQuickAdd() {
+    if (!open || !safeWorkerId) {
+      setRecentQuickAddItems([]);
+      return;
+    }
 
-    void recentVersion;
+    try {
+      setRecentQuickAddLoading(true);
 
-    return getRecentQuickAddItemsByWorker(safeWorkerId);
-  }, [open, safeWorkerId, recentVersion]);
+      const result = await getSchedulerRecommendationsApi({
+        tenant_id: getTenantId(),
+        worker_id: safeWorkerId,
+      });
+
+      if (result.ok) {
+        setRecentQuickAddItems(
+          result.items.map((item) =>
+            mapRecommendationToRecentItem(safeWorkerId, item)
+          )
+        );
+        return;
+      }
+
+      setRecentQuickAddItems(getRecentQuickAddItemsByWorker(safeWorkerId));
+    } catch (error) {
+      console.error("[scheduler][recent-quick-add] load failed", error);
+      setRecentQuickAddItems(getRecentQuickAddItemsByWorker(safeWorkerId));
+    } finally {
+      setRecentQuickAddLoading(false);
+    }
+  }
+
+  void recentVersion;
+  void loadRecentQuickAdd();
+}, [open, safeWorkerId, recentVersion]);
 
 const recentQuickAddOptions = useMemo(() => {
   return recentQuickAddItems.slice(0, 5);
@@ -329,20 +397,13 @@ const normalizedOutletName =
 
 if (!normalizedOutletId || !normalizedOutletName) return;
 
-pushRecentQuickAddItem({
-  workerId: savedWorkerId,
-  outletId: normalizedOutletId,
-  outletName: normalizedOutletName,
-  startTime: savedStartTime,
-  endTime: savedEndTime,
-  mode: savedMode,
-  updatedAt: Date.now(),
-});
+  void normalizedOutletId;
+  void normalizedOutletName;
 
   setRecentVersion((prev) => prev + 1);
-setIsOutletOpen(false);
-setIsOutletFocused(false);
-setHighlightIndex(0);  
+  setIsOutletOpen(false);
+  setIsOutletFocused(false);
+  setHighlightIndex(0);
 }
 
   if (!open) return null;
@@ -575,7 +636,13 @@ setHighlightIndex(0);
                       </div>
                     ) : null}
                   </div>
-
+{!draft.locationId &&
+outletQuery.trim().length === 0 &&
+recentQuickAddLoading ? (
+  <div className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+    Loading recent...
+  </div>
+) : null}
                   {!draft.locationId &&
                   outletQuery.trim().length === 0 &&
                   recentQuickAddOptions.length > 0 ? (

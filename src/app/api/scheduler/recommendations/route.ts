@@ -1,5 +1,24 @@
 /* ======================================================================
    src/app/api/scheduler/recommendations/route.ts
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Thin Next.js route for Scheduler recommendations.
+
+   DESIGN
+   ----------------------------------------------------------------------
+   Gateway-first:
+   - route stays thin
+   - no direct DynamoDB access
+   - no AWS SDK usage
+   - all recommendations proxy logic lives in lib
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-04-06
+   - ADD: thin scheduler recommendations route
+   - KEEP: gateway-first design
+   - KEEP: no direct DynamoDB reads in Next.js route
    ====================================================================== */
 
 export const runtime = "nodejs";

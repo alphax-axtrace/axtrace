@@ -168,7 +168,7 @@ export type SchedulerQuickAddResponse = {
 };
 
 export type SchedulerRecommendationItem = {
-  pattern_type: "shift" | "off";
+  pattern_type: "shift" | "off" | "discipline_issue";
   outlet_id: string;
   outlet_name: string;
   start: string;
