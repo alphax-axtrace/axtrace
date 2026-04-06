@@ -940,9 +940,17 @@ const scheduler = {
     validationEndRequired: "结束时间为必填项。",
     validationEndAfterStart: "结束时间必须晚于开始时间。",
     validationOutletRequiredForShift: "班次必须选择门店。",
-    validationSaveFailed: "暂时无法保存，请稍后再试。"
+    validationSaveFailed: "暂时无法保存，请稍后再试。",
+
+    quickBadge: "快速",
+    recentLabel: "最近",
+    recentLoading: "正在加载最近记录...",
+    bestMatches: "最佳匹配",
+    enterBadge: "回车",
+    aiBadge: "智能"
   },
   copiedBadge: "已复制",
+  recentUsage: "已使用 {count} 次",
 
   deleteSlotConfirm: "确认软删除此班次？",
   deleteSlotSuccess: "班次已删除",

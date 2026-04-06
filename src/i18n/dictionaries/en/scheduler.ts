@@ -945,9 +945,17 @@ const scheduler = {
     validationEndRequired: "End time is required.",
     validationEndAfterStart: "End time must be later than start time.",
     validationOutletRequiredForShift: "Outlet is required for shift.",
-    validationSaveFailed: "Unable to save right now. Please try again."
+    validationSaveFailed: "Unable to save right now. Please try again.",
+  
+    quickBadge: "Quick",
+    recentLabel: "Recent",
+    recentLoading: "Loading recent...",
+    bestMatches: "Best matches",
+    enterBadge: "Enter",
+    aiBadge: "AI"
   },
   copiedBadge: "Copied",
+  recentUsage: "Used {count}×",
 
   deleteSlotConfirm: "Soft delete this slot?",
   deleteSlotSuccess: "Slot deleted",
@@ -984,6 +992,7 @@ const scheduler = {
   copyPrevWeekAllLoading: "Copying...",
   copyPrevWeekAllProgress: "Copying previous week... {current} / {total} workers",
   copyPrevWeekAllSuccess: "Previous week copied • {copied} slots • {skipped} skipped",
+
   undoCopy: "Undo",
   undoCopyLoading: "Undoing..."
 };
