@@ -214,8 +214,8 @@ const scheduler = {
 
     notify: {
       description: "您即将通知员工最新已发布的排班。",
-      ready: "可发送",
-      skipped: "已跳过",
+      ready: "可通知（按员工）",
+      skipped: "已跳过（按员工）",
       sent: "已发送",
       failed: "失败",
       warning: "只有在您确认后，通知才会真正发送。",

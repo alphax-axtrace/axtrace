@@ -50,7 +50,7 @@ const scheduler = {
   reloadData: "Reload Data",
 
   /* ===== DEMO ===== */
-    demo: {
+  demo: {
     /* ===== DEFAULT (NO STORY SELECTED) ===== */
     default: {
       badge: "Demo",
@@ -390,8 +390,8 @@ const scheduler = {
 
     notify: {
       description: "You are about to notify workers.",
-      ready: "Ready",
-      skipped: "Skipped",
+      ready: "Ready (workers)",
+      skipped: "Skipped (workers)",
       sent: "Sent",
       failed: "Failed",
       warning: "Notification will only send after confirmation.",
@@ -946,7 +946,7 @@ const scheduler = {
     validationEndAfterStart: "End time must be later than start time.",
     validationOutletRequiredForShift: "Outlet is required for shift.",
     validationSaveFailed: "Unable to save right now. Please try again.",
-  
+
     quickBadge: "Quick",
     recentLabel: "Recent",
     recentLoading: "Loading recent...",
