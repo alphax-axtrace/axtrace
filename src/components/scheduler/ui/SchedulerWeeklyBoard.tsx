@@ -49,7 +49,7 @@ import React, {
 } from "react";
 
 import { createPortal } from "react-dom";
-import { Send } from "lucide-react";
+import { Send, Hourglass } from "lucide-react";
 import {
   DndContext,
   type DragEndEvent,
@@ -688,22 +688,12 @@ function DraggableAssignmentCard(props: {
 
               {showWhatsappControls ? (
                 <>
-                  {whatsappUiState === "idle" ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onNotify(slot.id);
-                      }}
-                      title="Send WhatsApp for this worker and assignment"
-                      aria-label="Send WhatsApp for this worker and assignment"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-300 bg-white text-emerald-600 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700 active:translate-y-0 dark:border-emerald-800/60 dark:bg-slate-950 dark:text-emerald-300 dark:hover:bg-emerald-950/20"
+                  {whatsappUiState === "pending" && (
+                    <div
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700"
                     >
-                      <Send className="h-4 w-4" />
-                    </button>
-                  ) : (
-                    <div className="h-8 w-8 shrink-0" />
+                      <Hourglass className="h-3.5 w-3.5" />
+                    </div>
                   )}
                 </>
               ) : null}
@@ -1658,6 +1648,11 @@ export default function SchedulerWeeklyBoard(props: {
     return state.workers.find((worker) => worker.id === assignedWorkerId) ?? null;
   }, [pickerSlot, state.workers]);
 
+  const pickerWhatsappUiState = useMemo<SlotWhatsappUiState>(() => {
+    if (!pickerSlot) return "idle";
+    return getSlotWhatsappUiState(pickerSlot);
+  }, [pickerSlot, whatsappUiStateBySlotId]);
+
   const cellAssignWorker = useMemo(() => {
     if (!cellAssignTarget) return null;
     return visibleWorkers.find((worker) => worker.id === cellAssignTarget.workerId) ?? null;
@@ -2595,6 +2590,22 @@ export default function SchedulerWeeklyBoard(props: {
     }));
   }
 
+  function getWhatsappDrawerSubtitle(state: SlotWhatsappUiState): string {
+    switch (state) {
+      case "pending":
+        return "Current assignment • Pending worker response";
+      case "accepted":
+        return "Current assignment • Worker confirmed";
+      case "rejected":
+        return "Current assignment • Worker rejected";
+      case "no_response":
+        return "Current assignment • No worker response";
+      case "idle":
+      default:
+        return "Current assignment • Ready to notify";
+    }
+  }
+
   function handleNotifySlot(slotId: string) {
     setSlotWhatsappUiState(slotId, "pending");
     setCopyWeekMessage("WhatsApp sent");
@@ -3084,7 +3095,11 @@ export default function SchedulerWeeklyBoard(props: {
           <SchedulerDrawer
             open={!!pickerSlot}
             title={t("scheduler.boardUI.assign")}
-            subtitle={t("scheduler.boardUI.drawerSubtitle")}
+            subtitle={
+              pickerSlot
+                ? getWhatsappDrawerSubtitle(pickerWhatsappUiState)
+                : t("scheduler.boardUI.drawerSubtitle")
+            }
             onClose={() => setPickerSlotId(null)}
           >
             {pickerSlot ? (
@@ -3097,6 +3112,8 @@ export default function SchedulerWeeklyBoard(props: {
                 outlets={state.outlets}
                 policy={effectivePolicy}
                 slots={state.slots}
+                whatsappUiState={pickerWhatsappUiState}
+                onNotifyCurrentAssignment={() => handleNotifySlot(pickerSlot.id)}
                 onAssign={(workerId, validation) => {
                   const applied = handleGovernedManualAssign({
                     slotId: pickerSlot.id,
