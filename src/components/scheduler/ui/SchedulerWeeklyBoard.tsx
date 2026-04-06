@@ -49,7 +49,7 @@ import React, {
 } from "react";
 
 import { createPortal } from "react-dom";
-import { Send, Hourglass } from "lucide-react";
+import { Send, Hourglass, CircleCheck, CircleX, AlertCircle } from "lucide-react";
 import {
   DndContext,
   type DragEndEvent,
@@ -646,11 +646,18 @@ function DraggableAssignmentCard(props: {
       ) : null}
 
       <div className="flex items-start gap-2">
-        <button
-          type="button"
-          className="min-w-0 flex-1 text-left cursor-pointer"
+        <div
+          className="min-w-0 flex-1 cursor-pointer"
           onClick={() => onEdit(slot.id)}
           title={t("scheduler.boardUI.assign")}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onEdit(slot.id);
+            }
+          }}
         >
           {!isOff && !isDiscipline ? (
             <div className="mb-2 flex items-center justify-between gap-2">
@@ -687,15 +694,47 @@ function DraggableAssignmentCard(props: {
               </div>
 
               {showWhatsappControls ? (
-                <>
-                  {whatsappUiState === "pending" && (
-                    <div
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700"
+                <div
+                  className="shrink-0"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                >
+                  {whatsappUiState === "idle" ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onNotify(slot.id);
+                      }}
+                      title="Send WhatsApp"
+                      aria-label="Send WhatsApp"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500 text-white shadow-[0_4px_12px_rgba(16,185,129,0.18)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-600 active:translate-y-0"
                     >
-                      <Hourglass className="h-3.5 w-3.5" />
+                      <Send className="h-3.5 w-3.5" />
+                    </button>
+                  ) : whatsappUiState === "pending" ? (
+                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                      <Hourglass className="h-4 w-4" />
                     </div>
+                  ) : whatsappUiState === "accepted" ? (
+                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                      <CircleCheck className="h-4 w-4" />
+                    </div>
+                  ) : whatsappUiState === "rejected" ? (
+                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-700">
+                      <CircleX className="h-4 w-4" />
+                    </div>
+                  ) : whatsappUiState === "no_response" ? (
+                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-700">
+                      <AlertCircle className="h-4 w-4" />
+                    </div>
+                  ) : (
+                    <div className="h-9 w-9" />
                   )}
-                </>
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -787,7 +826,6 @@ function DraggableAssignmentCard(props: {
 
           {showWhatsappControls ? (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-
               {isWhatsappRejected || isWhatsappNoResponse ? (
                 <button
                   type="button"
@@ -801,10 +839,9 @@ function DraggableAssignmentCard(props: {
                   Reassign
                 </button>
               ) : null}
-
             </div>
           ) : null}
-        </button>
+        </div>
       </div>
 
       <button
