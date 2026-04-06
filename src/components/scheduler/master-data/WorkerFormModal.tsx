@@ -377,7 +377,10 @@ function PreferredLocationsTagInput({
         ...parseCommaSeparatedList(draft),
       ]);
       onChange(nextValues.join(", "), nextValues[0] ?? "");
-      setDraft("");
+
+      setTimeout(() => {
+        setDraft("");
+      }, 0);
     }
   }, [draft, disabled, locations, onChange]);
 
@@ -398,11 +401,10 @@ function PreferredLocationsTagInput({
   return (
     <div className="space-y-3">
       <div
-        className={`rounded-2xl border px-3.5 py-3 transition ${
-          disabled
-            ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
-            : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
-        }`}
+        className={`rounded-2xl border px-3.5 py-3 transition ${disabled
+          ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
+          : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
+          }`}
       >
         <div className="flex flex-wrap gap-2">
           {locations.map((location, index) => (
@@ -522,7 +524,10 @@ function SkillsTagInput({
         ...parseCommaSeparatedList(draft),
       ]);
       onChange(nextValues.join(", "));
-      setDraft("");
+
+      setTimeout(() => {
+        setDraft("");
+      }, 0);
     }
   }, [draft, disabled, skills, onChange]);
 
@@ -543,11 +548,10 @@ function SkillsTagInput({
   return (
     <div className="space-y-3">
       <div
-        className={`rounded-2xl border px-3.5 py-3 transition ${
-          disabled
-            ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
-            : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
-        }`}
+        className={`rounded-2xl border px-3.5 py-3 transition ${disabled
+          ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
+          : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
+          }`}
       >
         <div className="flex flex-wrap gap-2">
           {skills.map((skill) => (
