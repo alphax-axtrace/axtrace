@@ -48,13 +48,21 @@ function asString(value: unknown): string {
 }
 
 function resolveGatewayBase(): string {
-  const envBase = process.env.AXTRACE_API_BASE?.trim();
+  const envBase =
+    process.env.AXTRACE_API_BASE ||
+    process.env.AUTH_GATEWAY_BASE_URL ||
+    process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+    process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL;
 
-  if (!envBase) {
-    throw new Error("AXTRACE_API_BASE is not configured");
+  const normalized = typeof envBase === "string" ? envBase.trim() : "";
+
+  if (!normalized) {
+    throw new Error(
+      "No API gateway base configured (AXTRACE_API_BASE / AUTH_GATEWAY_BASE_URL)"
+    );
   }
 
-  return envBase.replace(/\/+$/, "");
+  return normalized.replace(/\/+$/, "");
 }
 
 function extractErrorMessage(payload: unknown, fallback: string): string {
