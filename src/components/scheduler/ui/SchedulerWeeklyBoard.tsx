@@ -478,11 +478,13 @@ function DraggableAssignmentCard(props: {
     outletLabel.toUpperCase() === "OFF" ||
     shiftLabel === "OFF";
 
-  const isDiscipline =
-    getSlotStatus(slot) === "DISCIPLINE_ISSUE" ||
-    outletLabel.toUpperCase() === "DISCIPLINE ISSUE" ||
-    outletLabel.toUpperCase() === "DISCIPLINE_ISSUE" ||
-    shiftLabel === "DISCIPLINE_ISSUE";
+const slotRecord = slot as unknown as Record<string, unknown>;
+const outletId = getString(slotRecord["outlet_id"]).toUpperCase();
+
+const isDiscipline =
+  getSlotStatus(slot) === "DISCIPLINE_ISSUE" ||
+  outletId === "DISCIPLINE_ISSUE" ||
+  shiftLabel === "DISCIPLINE_ISSUE";
 
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({
@@ -637,11 +639,11 @@ return (
                 </div>
               ) : null}
 
-              {(slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK" ? (
-                <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
-                  Copied
-                </span>
-              ) : null}
+{(slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK" ? (
+  <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
+    {t("scheduler.copiedBadge")}
+  </span>
+) : null}
             </div>
           </>
         )}
@@ -679,7 +681,11 @@ return (
           "dark:bg-slate-950/90 dark:text-red-400 dark:hover:bg-red-950/30",
         ].join(" "),
   ].join(" ")}
-  title={deleting ? "Deleting..." : "Delete"}
+title={
+  deleting
+    ? t("scheduler.deletingAction")
+    : t("scheduler.deleteAction")
+}
 >
   {deleting ? (
     <span className="animate-spin text-[12px]">⏳</span>
@@ -1089,10 +1095,30 @@ const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
 const [deletingSlotIds, setDeletingSlotIds] = useState<string[]>([]);
 const [hiddenDeletedSlotIds, setHiddenDeletedSlotIds] = useState<string[]>([]);
 const [copyingWorkerId, setCopyingWorkerId] = useState<string | null>(null);
-  const [copyWeekMessage, setCopyWeekMessage] = useState("");
-  const [copyWeekMessageTone, setCopyWeekMessageTone] = useState<
-    "success" | "warning" | "error"
-  >("success");
+const [workerCopyProgress, setWorkerCopyProgress] = useState<{
+  workerId: string;
+  workerLabel: string;
+  current: number;
+  total: number;
+} | null>(null);
+const [bulkCopying, setBulkCopying] = useState(false);
+const [bulkCopyProgress, setBulkCopyProgress] = useState<{
+  current: number;
+  total: number;
+} | null>(null);
+const [copyWeekMessage, setCopyWeekMessage] = useState("");
+const [copyWeekMessageKind, setCopyWeekMessageKind] = useState<
+  "copy" | "delete" | "undo" | "other"
+>("other");
+const [lastCopiedSlotIds, setLastCopiedSlotIds] = useState<string[]>([]);
+const [undoCopyLoading, setUndoCopyLoading] = useState(false);
+const [undoProgress, setUndoProgress] = useState<{
+  current: number;
+  total: number;
+} | null>(null);
+const [copyWeekMessageTone, setCopyWeekMessageTone] = useState<
+  "success" | "warning" | "error"
+>("success");
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -1988,12 +2014,12 @@ const mergedSlots = useMemo(() => {
               ? "DISCIPLINE_ISSUE"
               : quickCreateDraft.locationId;
 
-        const normalizedOutletName =
-          quickCreateDraft.mode === "off"
-            ? "OFF"
-            : quickCreateDraft.mode === "discipline_issue"
-              ? "DISCIPLINE ISSUE"
-              : selectedOutletOption?.name || quickCreateDraft.locationId;
+const normalizedOutletName =
+  quickCreateDraft.mode === "off"
+    ? t("scheduler.quickAddSpecialOff")
+    : quickCreateDraft.mode === "discipline_issue"
+      ? t("scheduler.quickAddSpecialDisciplineIssue")
+      : selectedOutletOption?.name || quickCreateDraft.locationId;
 
         const nextItem: RecentQuickAddItem = {
           workerId,
@@ -2090,11 +2116,93 @@ const mergedSlots = useMemo(() => {
       source: item.source ?? "COPY_WEEK",
     } as unknown as JobSlot;
   }
+
+  function getTenantId(): string {
+    return (
+      getString((state as unknown as Record<string, unknown>)["tenant_id"]) ||
+      "infinix"
+    );
+  }
+
+function showCopyFeedback(
+  message: string,
+  tone: "success" | "warning" | "error" = "success",
+  kind: "copy" | "delete" | "undo" | "other" = "other"
+) {
+  setCopyWeekMessage(message);
+  setCopyWeekMessageTone(tone);
+  setCopyWeekMessageKind(kind);
+}
+
+function mergeInjectedSlots(slots: JobSlot[]) {
+  if (!slots.length) return;
+
+  const restoredIds = new Set<string>();
+
+  for (const slot of slots) {
+    const record = slot as unknown as Record<string, unknown>;
+    const id = getString(record["id"]);
+    const slotId = getString(record["slot_id"]);
+
+    if (id) restoredIds.add(id);
+    if (slotId) restoredIds.add(slotId);
+  }
+
+  setHiddenDeletedSlotIds((current) =>
+    current.filter((id) => !restoredIds.has(id))
+  );
+
+  setQuickCreatedSlots((current) => {
+    const map = new Map<string, JobSlot>();
+
+    for (const slot of current) {
+      map.set(slot.id, slot);
+    }
+
+    for (const slot of slots) {
+      map.set(slot.id, slot);
+    }
+
+    return Array.from(map.values());
+  });
+}
+
+  async function runCopyPreviousWeek(workerId: string) {
+    const result = await copyPreviousWeekSchedulerApi({
+      tenant_id: getTenantId(),
+      worker_id: workerId,
+      target_week_start: weekStartIso,
+    });
+
+    if (!result.ok) {
+      return {
+        ok: false as const,
+        copied: 0,
+        skipped: 0,
+        slots: [] as JobSlot[],
+        reason:
+          typeof result.reason === "string" && result.reason.trim()
+            ? result.reason
+: t("scheduler.copyPrevWeekFailed"),
+      };
+    }
+
+    const copiedItems = Array.isArray(result.items) ? result.items : [];
+    const slots = copiedItems.map(normalizeCopiedApiItemToBoardSlot);
+
+    return {
+      ok: true as const,
+      copied: result.copied ?? 0,
+      skipped: result.skipped ?? 0,
+      slots,
+      reason: "",
+    };
+  }
 async function handleDeleteSlot(slotId: string) {
   const confirmed =
     typeof window === "undefined"
       ? true
-      : window.confirm("Soft delete this slot?");
+      : window.confirm(t("scheduler.deleteSlotConfirm"));
 
   if (!confirmed) {
     return;
@@ -2105,9 +2213,7 @@ async function handleDeleteSlot(slotId: string) {
       current.includes(slotId) ? current : [...current, slotId]
     );
 
-    const tenantId =
-      getString((state as unknown as Record<string, unknown>)["tenant_id"]) ||
-      "infinix";
+const tenantId = getTenantId();
 
     const result = await deleteSlotSchedulerApi({
       tenant_id: tenantId,
@@ -2118,15 +2224,16 @@ async function handleDeleteSlot(slotId: string) {
       end_date: getBoardDateIso(weekStartIso, "6"),
     });
 
-    if (!result.ok) {
-      setCopyWeekMessage(
-        typeof result.reason === "string" && result.reason.trim()
-          ? result.reason
-          : "Delete slot failed."
-      );
-      setCopyWeekMessageTone("error");
-      return;
-    }
+if (!result.ok) {
+  showCopyFeedback(
+    typeof result.reason === "string" && result.reason.trim()
+      ? result.reason
+      : t("scheduler.deleteSlotFailed"),
+    "error",
+    "delete"
+  );
+  return;
+}
 
 setHiddenDeletedSlotIds((current) => {
   const next = new Set(current);
@@ -2143,12 +2250,11 @@ setQuickCreatedSlots((current) =>
   })
 );
 
-setCopyWeekMessage("Slot deleted");
-setCopyWeekMessageTone("success");
+showCopyFeedback(t("scheduler.deleteSlotSuccess"), "success", "delete");
+setLastCopiedSlotIds([]);
   } catch (error) {
     console.error("[scheduler][delete-slot] request error", error);
-    setCopyWeekMessage("Delete slot failed.");
-    setCopyWeekMessageTone("error");
+showCopyFeedback(t("scheduler.deleteSlotFailed"), "error", "delete");
   } finally {
     setDeletingSlotIds((current) => current.filter((id) => id !== slotId));
   }
@@ -2157,78 +2263,240 @@ setCopyWeekMessageTone("success");
     worker: SchedulerState["workers"][number]
   ) {
     try {
-      setCopyingWorkerId(worker.id);
-      setCopyWeekMessage("");
-      setCopyWeekMessageTone("success");
+setCopyingWorkerId(worker.id);
+setWorkerCopyProgress({
+  workerId: worker.id,
+  workerLabel: getWorkerDisplayLabel(worker),
+  current: 0,
+  total: 1,
+});
+setLastCopiedSlotIds([]);
+showCopyFeedback("", "success", "copy");
 
-      const tenantId =
-        getString((state as unknown as Record<string, unknown>)["tenant_id"]) ||
-        "infinix";
-
-      const result = await copyPreviousWeekSchedulerApi({
-        tenant_id: tenantId,
-        worker_id: worker.id,
-        target_week_start: weekStartIso,
-      });
-
+      const result = await runCopyPreviousWeek(worker.id);
+setWorkerCopyProgress({
+  workerId: worker.id,
+  workerLabel: getWorkerDisplayLabel(worker),
+  current: 1,
+  total: 1,
+});
       if (!result.ok) {
-        setCopyWeekMessage(
-          typeof result.reason === "string" && result.reason.trim()
-            ? result.reason
-            : "Copy previous week failed."
-        );
-        setCopyWeekMessageTone("error");
+        showCopyFeedback(result.reason, "error", "copy");
         return;
       }
 
-      const copiedItems = Array.isArray(result.items) ? result.items : [];
-      const normalizedSlots = copiedItems.map(normalizeCopiedApiItemToBoardSlot);
+      mergeInjectedSlots(result.slots);
+      setLastCopiedSlotIds(result.slots.map((slot) => slot.id));
+if (result.copied > 0) {
+showCopyFeedback(
+  `${getWorkerDisplayLabel(worker)} • ${result.copied} ${t("scheduler.copyWorkerSuccess")}${
+    result.skipped > 0
+      ? ` • ${result.skipped} ${t("scheduler.copyWorkerSkippedCount")}`
+      : ""
+  }`,
+  "success",
+  "copy"
+);
+  return;
+}
 
-      if (normalizedSlots.length > 0) {
-        setQuickCreatedSlots((current) => {
-          const map = new Map<string, JobSlot>();
+if (result.skipped > 0) {
+showCopyFeedback(
+  `${getWorkerDisplayLabel(worker)} • ${t("scheduler.copyWorkerSkipped")} (${result.skipped})`,
+  "warning",
+  "copy"
+);
+  return;
+}
 
-          for (const slot of current) {
-            map.set(slot.id, slot);
-          }
-
-          for (const slot of normalizedSlots) {
-            map.set(slot.id, slot);
-          }
-
-          return Array.from(map.values());
-        });
-      }
-
-      if (result.copied > 0) {
-        setCopyWeekMessage(
-          `${getWorkerDisplayLabel(worker)} • ${result.copied} copied${
-            result.skipped > 0 ? ` • ${result.skipped} skipped` : ""
-          }`
-        );
-        setCopyWeekMessageTone("success");
-        return;
-      }
-
-      if (result.skipped > 0) {
-        setCopyWeekMessage(
-          `${getWorkerDisplayLabel(worker)} • all skipped (${result.skipped})`
-        );
-        setCopyWeekMessageTone("warning");
-        return;
-      }
-
-      setCopyWeekMessage(`${getWorkerDisplayLabel(worker)} • nothing to copy`);
-      setCopyWeekMessageTone("warning");
+showCopyFeedback(
+  `${getWorkerDisplayLabel(worker)} • ${t("scheduler.copyWorkerNothing")}`,
+  "warning",
+  "copy"
+);
     } catch (error) {
       console.error("[scheduler][copy-previous-week] request error", error);
-      setCopyWeekMessage("Copy previous week failed.");
-      setCopyWeekMessageTone("error");
+showCopyFeedback(t("scheduler.copyPrevWeekFailed"), "error", "copy");
     } finally {
       setCopyingWorkerId(null);
+      setWorkerCopyProgress(null);
     }
   }
+  async function handleCopyAllWorkers() {
+    if (bulkCopying) return;
 
+    const workersToCopy = visibleWorkers;
+    if (!workersToCopy.length) {
+showCopyFeedback(t("scheduler.copyAllNoWorkers"), "warning", "copy");
+      return;
+    }
+
+    try {
+setBulkCopying(true);
+setBulkCopyProgress({ current: 0, total: workersToCopy.length });
+setLastCopiedSlotIds([]);
+showCopyFeedback("", "success", "copy");
+
+      let copied = 0;
+      let skipped = 0;
+      let failed = 0;
+      const collectedSlots: JobSlot[] = [];
+
+      for (let index = 0; index < workersToCopy.length; index += 1) {
+        const worker = workersToCopy[index];
+
+        setBulkCopyProgress({
+          current: index + 1,
+          total: workersToCopy.length,
+        });
+
+        try {
+          const result = await runCopyPreviousWeek(worker.id);
+
+          if (!result.ok) {
+            failed += 1;
+            continue;
+          }
+
+          copied += result.copied;
+          skipped += result.skipped;
+          collectedSlots.push(...result.slots);
+        } catch (error) {
+          console.error("[scheduler][bulk-copy] worker failed", {
+            workerId: worker.id,
+            error,
+          });
+          failed += 1;
+        }
+      }
+
+      mergeInjectedSlots(collectedSlots);
+      setLastCopiedSlotIds(collectedSlots.map((slot) => slot.id));
+      if (copied > 0) {
+showCopyFeedback(
+  `${t("scheduler.copyAllSuccess")} • ${copied} • ${skipped}${
+    failed > 0 ? ` • ${failed}` : ""
+  }`,
+  failed > 0 ? "warning" : "success",
+  "copy"
+);
+        return;
+      }
+
+      if (skipped > 0) {
+showCopyFeedback(
+  `${t("scheduler.copyAllSkipped")} • ${skipped}`,
+  "warning",
+  "copy"
+);
+        return;
+      }
+
+      if (failed > 0) {
+showCopyFeedback(
+  `${t("scheduler.copyAllPartial")} • ${failed}`,
+  "error",
+  "copy"
+);
+        return;
+      }
+
+showCopyFeedback(t("scheduler.copyAllNothing"), "warning", "copy");
+    } catch (error) {
+      console.error("[scheduler][bulk-copy] request error", error);
+showCopyFeedback(t("scheduler.copyAllFailed"), "error", "copy");
+    } finally {
+      setBulkCopying(false);
+      setBulkCopyProgress(null);
+    }
+  }
+async function handleUndoLastCopy() {
+  if (undoCopyLoading) return;
+  if (!lastCopiedSlotIds.length) return;
+
+  try {
+    setUndoCopyLoading(true);
+    setUndoProgress({
+      current: 0,
+      total: lastCopiedSlotIds.length,
+    });
+
+    const tenantId = getTenantId();
+    const nextHiddenIds = new Set<string>();
+
+    for (let index = 0; index < lastCopiedSlotIds.length; index += 1) {
+      const slotId = lastCopiedSlotIds[index];
+
+      setUndoProgress({
+        current: index + 1,
+        total: lastCopiedSlotIds.length,
+      });
+
+      try {
+        const result = await deleteSlotSchedulerApi({
+          tenant_id: tenantId,
+          slot_id: slotId,
+          actor: "user",
+          delete_reason: "undo_copy_previous_week",
+          start_date: weekStartIso,
+          end_date: getBoardDateIso(weekStartIso, "6"),
+        });
+
+        if (result.ok) {
+          nextHiddenIds.add(slotId);
+        }
+      } catch (error) {
+        console.error("[scheduler][undo-copy] slot rollback failed", {
+          slotId,
+          error,
+        });
+      }
+    }
+
+    if (nextHiddenIds.size > 0) {
+      setHiddenDeletedSlotIds((current) => {
+        const merged = new Set(current);
+        for (const id of nextHiddenIds) {
+          merged.add(id);
+        }
+        return Array.from(merged);
+      });
+
+      setQuickCreatedSlots((current) =>
+        current.filter((slot) => {
+          const record = slot as unknown as Record<string, unknown>;
+          const id = getString(record["id"]);
+          const sid = getString(record["slot_id"]);
+          return !nextHiddenIds.has(id) && !nextHiddenIds.has(sid);
+        })
+      );
+    }
+
+    const failedIds = lastCopiedSlotIds.filter(
+      (slotId) => !nextHiddenIds.has(slotId)
+    );
+
+    if (nextHiddenIds.size > 0 && failedIds.length === 0) {
+      showCopyFeedback(t("scheduler.undoSuccess"), "success", "undo");
+    } else if (nextHiddenIds.size > 0 && failedIds.length > 0) {
+      showCopyFeedback(
+        `${t("scheduler.undoPartial")} • ${nextHiddenIds.size} • ${failedIds.length}`,
+        "warning",
+        "undo"
+      );
+    } else {
+      showCopyFeedback(t("scheduler.undoFailed"), "error", "undo");
+    }
+
+    setLastCopiedSlotIds(failedIds);
+  } catch (error) {
+    console.error("[scheduler][undo-copy] request error", error);
+    showCopyFeedback(t("scheduler.undoFailed"), "error", "undo");
+  } finally {
+    setUndoCopyLoading(false);
+    setUndoProgress(null);
+  }
+}
   function handleDragEnd(event: DragEndEvent) {
     const activeData = event.active.data.current as BoardDragData | undefined;
     const overData = event.over?.data.current as BoardDropData | undefined;
@@ -2349,10 +2617,13 @@ setCopyWeekMessageTone("success");
   }, [quickCreateDraft.startTime]);
 
   const quickCreateOutletOptions = useMemo(() => {
-    const specialOptions = [
-      { id: "OFF", name: "OFF" },
-      { id: "DISCIPLINE_ISSUE", name: "DISCIPLINE ISSUE" },
-    ];
+const specialOptions = [
+  { id: "OFF", name: t("scheduler.quickAddSpecialOff") },
+  {
+    id: "DISCIPLINE_ISSUE",
+    name: t("scheduler.quickAddSpecialDisciplineIssue"),
+  },
+];
 
     const outletOptions = state.outlets.map((item) => {
       const record = item as unknown as Record<string, unknown>;
@@ -2367,7 +2638,7 @@ setCopyWeekMessageTone("success");
         !!item.id &&
         array.findIndex((candidate) => candidate.id === item.id) === index
     );
-  }, [state.outlets]);
+  }, [state.outlets,t]);
 
   const filteredOutletOptions = useMemo(() => {
     const keyword = quickAddOutletQuery.trim().toLowerCase();
@@ -2479,13 +2750,18 @@ setCopyWeekMessageTone("success");
                     </button>
 <button
   type="button"
-  onClick={() => {
-    setCopyWeekMessage("Bulk copy all workers can be added next.");
-    setCopyWeekMessageTone("warning");
-  }}
-  className="inline-flex h-8 items-center rounded-xl bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-100 active:translate-y-0 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
+  onClick={handleCopyAllWorkers}
+  disabled={bulkCopying || copyingWorkerId !== null}
+  className={[
+    "inline-flex h-8 items-center rounded-xl px-3 text-xs font-semibold transition-all duration-150",
+    bulkCopying || copyingWorkerId !== null
+      ? "cursor-not-allowed bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
+      : "bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 active:translate-y-0 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50",
+  ].join(" ")}
 >
-  📋 Copy All Workers
+{bulkCopying
+  ? `⏳ ${t("scheduler.copyPrevWeekAllLoading")}`
+  : `📋 ${t("scheduler.copyPrevWeekAll")}`}
 </button>
                   </div>
                 </div>
@@ -2523,9 +2799,105 @@ setCopyWeekMessageTone("success");
                       : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300",
                 ].join(" ")}
               >
-                {copyWeekMessage}
+<div className="flex flex-wrap items-center justify-between gap-2">
+  <span>{copyWeekMessage}</span>
+
+{lastCopiedSlotIds.length > 0 &&
+ copyWeekMessage !== "" &&
+ copyWeekMessageKind === "copy" ? (
+    <button
+      type="button"
+      onClick={handleUndoLastCopy}
+      disabled={undoCopyLoading || bulkCopying || copyingWorkerId !== null}
+      className={[
+        "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150",
+        undoCopyLoading || bulkCopying || copyingWorkerId !== null
+          ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
+      ].join(" ")}
+    >
+      {undoCopyLoading
+  ? t("scheduler.undoCopyLoading")
+  : t("scheduler.undoCopy")}
+    </button>
+  ) : null}
+</div>
               </div>
             ) : null}
+{bulkCopyProgress ? (
+  <div className="mt-2 space-y-1">
+    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+      <span>⚡ {t("scheduler.copyProgressLabel")}</span>
+      <span>
+        {bulkCopyProgress.current} / {bulkCopyProgress.total}
+      </span>
+    </div>
+
+    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+<div
+  className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
+  style={{
+    width: `${
+      (bulkCopyProgress.current / bulkCopyProgress.total) * 100
+    }%`,
+  }}
+>
+  <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
+</div>
+    </div>
+  </div>
+) : null}
+{workerCopyProgress ? (
+  <div className="mt-2 space-y-1">
+    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+<span>
+  📋 {t("scheduler.copyPrevWeekLoading")}
+  {workerCopyProgress.workerLabel
+    ? ` • ${workerCopyProgress.workerLabel}`
+    : ""}
+</span>
+      <span>
+        {workerCopyProgress.current} / {workerCopyProgress.total}
+      </span>
+    </div>
+
+    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+      <div
+        className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
+        style={{
+          width: `${
+            (workerCopyProgress.current / workerCopyProgress.total) * 100
+          }%`,
+        }}
+      >
+        <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
+      </div>
+    </div>
+  </div>
+) : null}
+{undoProgress ? (
+  <div className="mt-2 space-y-1">
+    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+      <span>↩️ {t("scheduler.undoProgressLabel")}</span>
+      <span>
+        {undoProgress.current} / {undoProgress.total}
+      </span>
+    </div>
+
+    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+<div
+  className="relative h-full overflow-hidden rounded-full bg-amber-500 transition-all duration-300"
+  style={{
+    width: `${
+      (undoProgress.current / undoProgress.total) * 100
+    }%`,
+  }}
+>
+  <div className="absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
+</div>
+    </div>
+  </div>
+) : null}
           </div>
 
           {!openShiftsPortalTargetId && (
@@ -2640,30 +3012,34 @@ setCopyWeekMessageTone("success");
                               {getWorkerPersonName(worker)}
                             </div>
 
-                            <div className="mt-2 flex items-center gap-2">
-                              <div className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)}{" "}
-                                {t("scheduler.boardUI.assigned").toLowerCase()}
-                              </div>
+<div className="mt-2 flex flex-col items-start gap-2">
+  <div className="flex items-center gap-2">
+    <div className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+      {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)}{" "}
+      {t("scheduler.boardUI.assigned").toLowerCase()}
+    </div>
 
-                              <button
-                                type="button"
-                                onClick={() => handleCopyPreviousWeek(worker)}
-                                disabled={copyingWorkerId === worker.id}
-                                className={[
-                                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
-                                  copyingWorkerId === worker.id
-                                    ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
-                                    : "border-blue-200 bg-blue-50 text-blue-700 hover:-translate-y-0.5 hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/40",
-                                ].join(" ")}
-                                title="Copy previous week"
-                              >
-                                <span>{copyingWorkerId === worker.id ? "⏳" : "📋"}</span>
-                                <span>
-                                  {copyingWorkerId === worker.id ? "Copying..." : "Copy Prev Week"}
-                                </span>
-                              </button>
-                            </div>
+    <button
+      type="button"
+      onClick={() => handleCopyPreviousWeek(worker)}
+      disabled={copyingWorkerId === worker.id || bulkCopying}
+      className={[
+        "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
+        copyingWorkerId === worker.id || bulkCopying
+          ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+          : "border-blue-200 bg-blue-50 text-blue-700 hover:-translate-y-0.5 hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/40",
+      ].join(" ")}
+      title={t("scheduler.copyPrevWeek")}
+    >
+      <span>{copyingWorkerId === worker.id ? "⏳" : "📋"}</span>
+      <span>
+        {copyingWorkerId === worker.id
+          ? t("scheduler.copyPrevWeekLoading")
+          : t("scheduler.copyPrevWeek")}
+      </span>
+    </button>
+  </div>
+</div>
                           </div>
 
                           {days.map((day) => {
@@ -2748,7 +3124,7 @@ setCopyWeekMessageTone("success");
                                         onClick={() => openQuickCreate(worker, day.key)}
                                         className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                                       >
-                                        + Shift
+                                        {t("scheduler.addShift")}
                                       </button>
                                     </div>
 
