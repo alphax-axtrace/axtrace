@@ -18,23 +18,19 @@ import { formatTimeOptionLabel } from "@/components/scheduler/workspace/utils/qu
    2026-04-05
    - ADD: recent quick add patterns scoped by workerId
    - ADD: max 5 recent patterns per worker
-   - ADD: dedupe by workerId + outletId + startTime + endTime + mode
    - ADD: recent item autofill for mode / outlet / start / end
-   - FIX: show recent only when outlet query is empty
-   - FIX: avoid setState synchronously inside effect by deriving recent list with useMemo
+   - FIX: avoid workerId trim crash with safe guard
    - FIX: keep recent refresh after save using recentVersion trigger
-   - FIX: guard workerId before trim to avoid runtime crash
    - KEEP: additive only, MVP-safe, no architecture refactor
 
    2026-04-06
-   - REFINE: compact modal spacing for faster scan and lower visual height
-   - REFINE: upgrade recent chips into premium compact suggestion pills
-   - REFINE: stronger visual hierarchy for type / suggestions / time
-   - KEEP: save, autofill, and backend recommendation logic unchanged
+   - REFACTOR: remove legacy localStorage-based recent quick add logic
+   - REFACTOR: recommendations are now API/DynamoDB only
+   - REFACTOR: remove dead recent update window event listener
+   - REFACTOR: simplify save flow to backend refresh only
+   - REFINE: keep premium compact suggestion pills and pulse highlight
+   - KEEP: save, autofill, recommendation rendering, and backend logic unchanged
    ====================================================================== */
-
-const RECENT_QUICK_ADD_STORAGE_KEY =
-  "axtrace.scheduler.quickadd.recent.v1";
 
 type RecentQuickAddItem = {
   workerId: string;
@@ -43,11 +39,8 @@ type RecentQuickAddItem = {
   startTime: string;
   endTime: string;
   mode: SchedulerQuickAddMode;
-  updatedAt: number;
   usageCount?: number;
 };
-
-type RecentQuickAddStore = Record<string, RecentQuickAddItem[]>;
 
 export type QuickAddDraft = {
   mode: SchedulerQuickAddMode;
@@ -89,61 +82,6 @@ type SchedulerQuickAddModalProps = {
   dateLabel: string;
 };
 
-function loadRecentQuickAddStore(): RecentQuickAddStore {
-  if (typeof window === "undefined") return {};
-
-  try {
-    const raw = window.localStorage.getItem(RECENT_QUICK_ADD_STORAGE_KEY);
-    if (!raw) return {};
-
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return {};
-    }
-
-    const store: RecentQuickAddStore = {};
-
-    for (const [workerId, value] of Object.entries(
-      parsed as Record<string, unknown>
-    )) {
-      if (!Array.isArray(value)) continue;
-
-      const validItems = value.filter(
-        (item): item is RecentQuickAddItem => {
-          if (!item || typeof item !== "object") return false;
-
-          const record = item as Record<string, unknown>;
-
-          return (
-            typeof record["workerId"] === "string" &&
-            typeof record["outletId"] === "string" &&
-            typeof record["outletName"] === "string" &&
-            typeof record["startTime"] === "string" &&
-            typeof record["endTime"] === "string" &&
-            typeof record["mode"] === "string" &&
-            typeof record["updatedAt"] === "number"
-          );
-        }
-      );
-
-      store[workerId] = validItems;
-    }
-
-    return store;
-  } catch {
-    return {};
-  }
-}
-
-function saveRecentQuickAddStore(store: RecentQuickAddStore) {
-  if (typeof window === "undefined") return;
-
-  window.localStorage.setItem(
-    RECENT_QUICK_ADD_STORAGE_KEY,
-    JSON.stringify(store)
-  );
-}
-
 function getTenantId(): string {
   if (typeof window === "undefined") return "infinix";
 
@@ -173,47 +111,8 @@ function mapRecommendationToRecentItem(
         : item.pattern_type === "discipline_issue"
           ? "discipline_issue"
           : "shift",
-    updatedAt: Date.now(),
     usageCount: item.usage_count ?? 0,
   };
-}
-
-function isSameRecentQuickAddItem(
-  a: RecentQuickAddItem,
-  b: RecentQuickAddItem
-): boolean {
-  return (
-    a.workerId === b.workerId &&
-    a.outletId === b.outletId &&
-    a.startTime === b.startTime &&
-    a.endTime === b.endTime &&
-    a.mode === b.mode
-  );
-}
-
-function getRecentQuickAddItemsByWorker(workerId: string): RecentQuickAddItem[] {
-  if (!workerId.trim()) return [];
-
-  const store = loadRecentQuickAddStore();
-  return store[workerId] ?? [];
-}
-
-function pushRecentQuickAddItem(item: RecentQuickAddItem) {
-  if (!item.workerId.trim()) return;
-
-  const store = loadRecentQuickAddStore();
-  const currentItems = store[item.workerId] ?? [];
-
-  const dedupedItems = currentItems.filter(
-    (existingItem) => !isSameRecentQuickAddItem(existingItem, item)
-  );
-
-  const nextItems = [item, ...dedupedItems]
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, 5);
-
-  store[item.workerId] = nextItems;
-  saveRecentQuickAddStore(store);
 }
 
 function getRecentChipTone(mode: SchedulerQuickAddMode): string {
@@ -297,7 +196,7 @@ export default function SchedulerQuickAddModal(
     RecentQuickAddItem[]
   >([]);
   const [recentQuickAddLoading, setRecentQuickAddLoading] = useState(false);
-const [pulseTopRecent, setPulseTopRecent] = useState(false);
+  const [pulseTopRecent, setPulseTopRecent] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -324,25 +223,24 @@ const [pulseTopRecent, setPulseTopRecent] = useState(false);
           worker_id: safeWorkerId,
         });
 
-        if (result.ok) {
-          setRecentQuickAddItems(
-            result.items.map((item) =>
-              mapRecommendationToRecentItem(safeWorkerId, item)
-            )
-          );
+        if (!result.ok) {
+          setRecentQuickAddItems([]);
           return;
         }
 
-        setRecentQuickAddItems(getRecentQuickAddItemsByWorker(safeWorkerId));
-      } catch (error) {
-        console.error("[scheduler][recent-quick-add] load failed", error);
-        setRecentQuickAddItems(getRecentQuickAddItemsByWorker(safeWorkerId));
+        setRecentQuickAddItems(
+          result.items.map((item) =>
+            mapRecommendationToRecentItem(safeWorkerId, item)
+          )
+        );
+      } catch (loadError) {
+        console.error("[scheduler][recent-quick-add] load failed", loadError);
+        setRecentQuickAddItems([]);
       } finally {
         setRecentQuickAddLoading(false);
       }
     }
 
-    void recentVersion;
     void loadRecentQuickAdd();
   }, [open, safeWorkerId, recentVersion]);
 
@@ -350,24 +248,26 @@ const [pulseTopRecent, setPulseTopRecent] = useState(false);
     return recentQuickAddItems.slice(0, 5);
   }, [recentQuickAddItems]);
 
-const showRecentQuickAddOptions = recentQuickAddOptions.length > 0;
-const isSearchActive = isOutletOpen || outletQuery.trim().length > 0;
-useEffect(() => {
-  if (!open || recentQuickAddOptions.length === 0) {
-    setPulseTopRecent(false);
-    return;
-  }
+  const showRecentQuickAddOptions = recentQuickAddOptions.length > 0;
+  const isSearchActive = isOutletOpen || outletQuery.trim().length > 0;
 
-  setPulseTopRecent(true);
+  useEffect(() => {
+    if (!open || recentQuickAddOptions.length === 0) {
+      setPulseTopRecent(false);
+      return;
+    }
 
-  const timeout = window.setTimeout(() => {
-    setPulseTopRecent(false);
-  }, 1400);
+    setPulseTopRecent(true);
 
-  return () => {
-    window.clearTimeout(timeout);
-  };
-}, [open, recentQuickAddOptions.length]);
+    const timeout = window.setTimeout(() => {
+      setPulseTopRecent(false);
+    }, 1400);
+
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [open, recentQuickAddOptions.length]);
+
   const isValid = useMemo(() => {
     if (!draft.startTime || !draft.endTime) return false;
     if (draft.startTime >= draft.endTime) return false;
@@ -391,33 +291,6 @@ useEffect(() => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
-
-  useEffect(() => {
-    function handleRecentUpdated(event: Event) {
-      const customEvent = event as CustomEvent<{ workerId?: string }>;
-      const updatedWorkerId =
-        typeof customEvent.detail?.workerId === "string"
-          ? customEvent.detail.workerId.trim()
-          : "";
-
-      if (!updatedWorkerId) return;
-      if (updatedWorkerId !== safeWorkerId) return;
-
-      setRecentVersion((prev) => prev + 1);
-    }
-
-    window.addEventListener(
-      "axtrace.quickadd.recent.updated",
-      handleRecentUpdated
-    );
-
-    return () => {
-      window.removeEventListener(
-        "axtrace.quickadd.recent.updated",
-        handleRecentUpdated
-      );
-    };
-  }, [safeWorkerId]);
 
   function commitOutletSelection(item: SchedulerQuickAddOutletOption) {
     setDraft((prev) => ({
@@ -445,38 +318,7 @@ useEffect(() => {
   }
 
   async function handleSave() {
-    const savedWorkerId = safeWorkerId;
-    const savedLocationId = draft.locationId;
-    const savedStartTime = draft.startTime.trim();
-    const savedEndTime = draft.endTime.trim();
-    const savedMode = draft.mode;
-
-    const savedOutlet =
-      allOutletOptions.find((item) => item.id === savedLocationId) ?? null;
-
     await Promise.resolve(onSave());
-
-    if (!savedWorkerId) return;
-    if (!savedStartTime || !savedEndTime) return;
-
-    const normalizedOutletId =
-      savedMode === "off"
-        ? "OFF"
-        : savedMode === "discipline_issue"
-          ? "DISCIPLINE_ISSUE"
-          : savedOutlet?.id || savedLocationId;
-
-    const normalizedOutletName =
-      savedMode === "off"
-        ? "OFF"
-        : savedMode === "discipline_issue"
-          ? "DISCIPLINE ISSUE"
-          : savedOutlet?.name || savedLocationId;
-
-    if (!normalizedOutletId || !normalizedOutletName) return;
-
-    void normalizedOutletId;
-    void normalizedOutletName;
 
     setRecentVersion((prev) => prev + 1);
     setIsOutletOpen(false);
@@ -502,9 +344,9 @@ useEffect(() => {
                 <div className="text-[22px] font-semibold leading-none text-slate-900 dark:text-slate-100">
                   {t("scheduler.quickAdd.title")}
                 </div>
-<div className="hidden rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-  {t("scheduler.quickAdd.quickBadge")}
-</div>
+                <div className="hidden rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                  {t("scheduler.quickAdd.quickBadge")}
+                </div>
               </div>
               <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {t("scheduler.quickAdd.subtitle")}
@@ -587,36 +429,38 @@ useEffect(() => {
             {draft.mode !== "discipline_issue" ? (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-<label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-  {t("scheduler.quickAdd.recentLabel")}
-</label>
-{recentQuickAddLoading ? (
-  <div className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
-    {t("scheduler.quickAdd.recentLoading")}
-  </div>
-) : null}
+                  <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+                    {t("scheduler.quickAdd.recentLabel")}
+                  </label>
+                  {recentQuickAddLoading ? (
+                    <div className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                      {t("scheduler.quickAdd.recentLoading")}
+                    </div>
+                  ) : null}
                 </div>
 
-{showRecentQuickAddOptions ? (
-  <div
-    className={[
-      "flex flex-wrap gap-1.5 transition-all duration-200",
-      isSearchActive ? "opacity-50 scale-[0.98]" : "opacity-100 scale-100",
-    ].join(" ")}
-  >
+                {showRecentQuickAddOptions ? (
+                  <div
+                    className={[
+                      "flex flex-wrap gap-1.5 transition-all duration-200",
+                      isSearchActive
+                        ? "opacity-50 scale-[0.98]"
+                        : "opacity-100 scale-100",
+                    ].join(" ")}
+                  >
                     {recentQuickAddOptions.map((item, index) => (
                       <button
                         key={`${item.workerId}-${item.outletId}-${item.startTime}-${item.endTime}-${item.mode}`}
                         type="button"
                         onClick={() => applyRecentQuickAddItem(item)}
-className={[
-  "group inline-flex max-w-full items-center gap-2 rounded-full border px-2.5 py-1.5 text-left transition-all duration-150",
-  "hover:-translate-y-0.5 hover:shadow-[0_10px_22px_rgba(15,23,42,0.08)]",
-  index === 0 && pulseTopRecent
-    ? "ring-2 ring-slate-300 shadow-[0_0_0_6px_rgba(148,163,184,0.12)] dark:ring-slate-600 dark:shadow-[0_0_0_6px_rgba(71,85,105,0.18)] animate-pulse"
-    : "",
-  getRecentChipTone(item.mode),
-].join(" ")}
+                        className={[
+                          "group inline-flex max-w-full items-center gap-2 rounded-full border px-2.5 py-1.5 text-left transition-all duration-150",
+                          "hover:-translate-y-0.5 hover:shadow-[0_10px_22px_rgba(15,23,42,0.08)]",
+                          index === 0 && pulseTopRecent
+                            ? "ring-2 ring-slate-300 shadow-[0_0_0_6px_rgba(148,163,184,0.12)] dark:ring-slate-600 dark:shadow-[0_0_0_6px_rgba(71,85,105,0.18)] animate-pulse"
+                            : "",
+                          getRecentChipTone(item.mode),
+                        ].join(" ")}
                       >
                         <span
                           className={[
@@ -643,9 +487,9 @@ className={[
                         ) : null}
 
                         {index === 0 ? (
-<span className="shrink-0 rounded-full bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-white dark:text-slate-900">
-  {t("scheduler.quickAdd.aiBadge")}
-</span>
+                          <span className="shrink-0 rounded-full bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-white dark:text-slate-900">
+                            {t("scheduler.quickAdd.aiBadge")}
+                          </span>
                         ) : null}
                       </button>
                     ))}
@@ -753,52 +597,54 @@ className={[
                     outletQuery.trim().length > 0 &&
                     filteredOutletOptions.length > 0 ? (
                       <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.14)] dark:border-slate-800 dark:bg-slate-950">
-<div className="border-b border-slate-100 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400 dark:border-slate-900 dark:text-slate-500">
-  {t("scheduler.quickAdd.bestMatches")}
-</div>
+                        <div className="border-b border-slate-100 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400 dark:border-slate-900 dark:text-slate-500">
+                          {t("scheduler.quickAdd.bestMatches")}
+                        </div>
 
                         <div className="max-h-56 overflow-auto py-1">
-                          {filteredOutletOptions.slice(0, 5).map((item, index) => {
-                            const highlighted = index === highlightIndex;
+                          {filteredOutletOptions
+                            .slice(0, 5)
+                            .map((item, index) => {
+                              const highlighted = index === highlightIndex;
 
-                            return (
-                              <button
-                                key={item.id}
-                                type="button"
-                                onClick={() => commitOutletSelection(item)}
-                                className={[
-                                  "block w-full px-3 py-2.5 text-left transition",
-                                  highlighted
-                                    ? "bg-slate-100 dark:bg-slate-900"
-                                    : "hover:bg-slate-50 dark:hover:bg-slate-900/70",
-                                ].join(" ")}
-                              >
-                                <div className="flex items-start justify-between gap-3">
-                                  <div className="min-w-0">
-                                    <div
-                                      className={[
-                                        "truncate text-sm",
-                                        highlighted
-                                          ? "font-semibold text-slate-900 dark:text-slate-100"
-                                          : "font-medium text-slate-800 dark:text-slate-200",
-                                      ].join(" ")}
-                                    >
-                                      {item.name}
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => commitOutletSelection(item)}
+                                  className={[
+                                    "block w-full px-3 py-2.5 text-left transition",
+                                    highlighted
+                                      ? "bg-slate-100 dark:bg-slate-900"
+                                      : "hover:bg-slate-50 dark:hover:bg-slate-900/70",
+                                  ].join(" ")}
+                                >
+                                  <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                      <div
+                                        className={[
+                                          "truncate text-sm",
+                                          highlighted
+                                            ? "font-semibold text-slate-900 dark:text-slate-100"
+                                            : "font-medium text-slate-800 dark:text-slate-200",
+                                        ].join(" ")}
+                                      >
+                                        {item.name}
+                                      </div>
+                                      <div className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                                        {item.id}
+                                      </div>
                                     </div>
-                                    <div className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
-                                      {item.id}
-                                    </div>
+
+                                    {highlighted ? (
+                                      <div className="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white dark:bg-white dark:text-slate-900">
+                                        {t("scheduler.quickAdd.enterBadge")}
+                                      </div>
+                                    ) : null}
                                   </div>
-
-                                  {highlighted ? (
-<div className="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white dark:bg-white dark:text-slate-900">
-  {t("scheduler.quickAdd.enterBadge")}
-</div>
-                                  ) : null}
-                                </div>
-                              </button>
-                            );
-                          })}
+                                </button>
+                              );
+                            })}
                         </div>
                       </div>
                     ) : null}
