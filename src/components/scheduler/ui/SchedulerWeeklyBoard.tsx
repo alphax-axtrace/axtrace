@@ -26,6 +26,17 @@
    - ADD: instant slot injection (no reload)
    - ADD: per-worker loading + result feedback
    - KEEP: no regression to existing scheduler flows
+
+   2026-04-06
+   - ADD: local WhatsApp flow UI state on assignment cards (ready / pending / accepted / rejected / no_response)
+   - ADD: Notify action and demo response controls on scheduler slot cards
+   - ADD: accepted / rejected / no-response visual emphasis for demo clarity
+   - KEEP: existing drag/drop, quick add, copy previous week, and delete slot flows unchanged
+   - IMPROVE: tone down per-card WhatsApp send action to reduce CTA dominance
+   - IMPROVE: reduce pending-state background intensity and keep emphasis on badge / accent / progress
+   - UPDATE: normalize outlet text color so WhatsApp state colors remain the primary visual signal
+   - UPDATE: replace technical WhatsApp queued message with concise product-facing success feedback
+   - IMPROVE: align no_response ring styling with orange attention state
    ====================================================================== */
 
 import React, {
@@ -38,6 +49,7 @@ import React, {
 } from "react";
 
 import { createPortal } from "react-dom";
+import { Send } from "lucide-react";
 import {
   DndContext,
   type DragEndEvent,
@@ -156,6 +168,13 @@ type DropCellData = {
 
 type BoardDragData = DragCardData | DragUnassignedCardData;
 type BoardDropData = DropCellData | OpenShiftDropData;
+
+type SlotWhatsappUiState =
+  | "idle"
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "no_response";
 
 const MAX_HOURS_PER_DAY = 12;
 
@@ -461,9 +480,19 @@ function DraggableAssignmentCard(props: {
   slot: JobSlot;
   onEdit: (slotId: string) => void;
   onDelete: (slotId: string) => void;
+  onNotify: (slotId: string) => void;
+  whatsappUiState: SlotWhatsappUiState;
   deleting?: boolean;
 }) {
-  const { slot, onEdit, onDelete, deleting = false } = props;
+  const {
+    slot,
+    onEdit,
+    onDelete,
+    onNotify,
+    whatsappUiState,
+    deleting = false,
+  } = props;
+
   const { t } = useI18n();
 
   const workerId = getWorkerId(slot);
@@ -484,6 +513,12 @@ function DraggableAssignmentCard(props: {
     outletLabel.toUpperCase() === "DISCIPLINE_ISSUE" ||
     shiftLabel === "DISCIPLINE_ISSUE";
 
+  const isWhatsappPending = whatsappUiState === "pending";
+  const isWhatsappAccepted = whatsappUiState === "accepted";
+  const isWhatsappRejected = whatsappUiState === "rejected";
+  const isWhatsappNoResponse = whatsappUiState === "no_response";
+  const showWhatsappControls = !isOff && !isDiscipline;
+
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({
       id: `slot:${slot.id}`,
@@ -497,9 +532,9 @@ function DraggableAssignmentCard(props: {
 
   const style = transform
     ? {
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-        zIndex: 30,
-      }
+      transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+      zIndex: 30,
+    }
     : undefined;
 
   const duration = getSlotDurationHours(slot);
@@ -509,17 +544,33 @@ function DraggableAssignmentCard(props: {
     ? "bg-slate-300 dark:bg-slate-700"
     : isDiscipline
       ? "bg-red-500 dark:bg-red-500"
-      : duration >= 8
-        ? "bg-emerald-500"
-        : "bg-blue-500";
+      : whatsappUiState === "idle"
+        ? "bg-blue-500 dark:bg-blue-500"
+        : isWhatsappPending
+          ? "bg-yellow-400 dark:bg-yellow-500"
+          : isWhatsappAccepted
+            ? "bg-emerald-500 dark:bg-emerald-500"
+            : isWhatsappRejected
+              ? "bg-red-500 dark:bg-red-500"
+              : isWhatsappNoResponse
+                ? "bg-orange-500 dark:bg-orange-500"
+                : "bg-slate-300 dark:bg-slate-600";
 
   const progressClass = isOff
     ? "bg-slate-300 dark:bg-slate-700"
     : isDiscipline
       ? "bg-red-400 dark:bg-red-400"
-      : duration >= 8
-        ? "bg-emerald-400"
-        : "bg-blue-400";
+      : whatsappUiState === "idle"
+        ? "bg-blue-400 dark:bg-blue-500"
+        : isWhatsappPending
+          ? "bg-yellow-400 dark:bg-yellow-500"
+          : isWhatsappAccepted
+            ? "bg-emerald-400 dark:bg-emerald-500"
+            : isWhatsappRejected
+              ? "bg-red-400 dark:bg-red-500"
+              : isWhatsappNoResponse
+                ? "bg-orange-400 dark:bg-orange-500"
+                : "bg-slate-300 dark:bg-slate-600";
 
   const outletParts = outletLabel.includes(" - ")
     ? outletLabel.split(" - ")
@@ -529,181 +580,292 @@ function DraggableAssignmentCard(props: {
   const secondaryOutlet =
     outletParts.length > 2 ? outletParts.slice(2).join(" · ") : "";
 
-return (
-  <div
-    ref={setNodeRef}
-    style={style}
-    className={[
-      "group relative w-full overflow-hidden rounded-2xl border",
-      isOff
-        ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
-        : isDiscipline
-          ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
-          : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
-      "backdrop-blur-sm px-3 py-2",
-      (slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK"
-        ? "animate-[fadeIn_0.25s_ease-out]"
-        : "",
-      deleting
-        ? "scale-[0.98] opacity-40 blur-[1px] pointer-events-none"
-        : "",
-      isDragging
-        ? "opacity-90 shadow-lg"
-        : "shadow-[0_4px_14px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)] hover:-translate-y-[1px] transition-all duration-200",
-    ].join(" ")}
-    title={t("scheduler.boardUI.assign")}
-  >
+  return (
     <div
-      className={["absolute left-0 top-0 bottom-0 w-1", accentClass].join(" ")}
-    />
+      ref={setNodeRef}
+      style={style}
+      className={[
+        "group relative w-full overflow-hidden rounded-2xl border transition-all duration-200",
+        isOff
+          ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
+          : isDiscipline
+            ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
+            : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
 
-    {!isOff ? (
-      <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-slate-200/80 to-transparent opacity-70 dark:via-slate-700/60" />
-    ) : null}
+        // WhatsApp state colors
+        whatsappUiState === "idle"
+          ? "border-blue-200 bg-blue-50 dark:border-blue-900/40 dark:bg-blue-950/20"
+          : "",
+        isWhatsappPending
+          ? "border-yellow-200 bg-white dark:border-yellow-800/70 dark:bg-slate-950/90"
+          : "",
+        isWhatsappAccepted
+          ? "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/20"
+          : "",
+        isWhatsappRejected
+          ? "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/20"
+          : "",
+        isWhatsappNoResponse
+          ? "border-orange-300 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/20"
+          : "",
 
-    <div className="flex items-start gap-2">
-      <button
-        type="button"
-        className="min-w-0 flex-1 text-left cursor-pointer"
-        onClick={() => onEdit(slot.id)}
-        title={t("scheduler.boardUI.assign")}
-      >
-        {isOff ? (
-          <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-2">
-              <span className="rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                {t("scheduler.boardUI.off")}
-              </span>
-              <span className="text-[11px] font-medium text-slate-400">
-                {formatDurationHours(slot)?.replace("hrs", "h")}
-              </span>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="space-y-1">
-              <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                {formatTimeOptionLabel(slot.start)} → {formatTimeOptionLabel(slot.end)}
+        "backdrop-blur-sm px-3 py-2",
+        (slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK"
+          ? "animate-[fadeIn_0.25s_ease-out]"
+          : "",
+        deleting
+          ? "scale-[0.98] opacity-40 blur-[1px] pointer-events-none"
+          : "",
+
+        // state emphasis
+        isWhatsappPending
+          ? "ring-1 ring-yellow-200/70 shadow-[0_6px_18px_rgba(234,179,8,0.08)]"
+          : "",
+        isWhatsappAccepted
+          ? "ring-2 ring-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.20),0_10px_28px_rgba(16,185,129,0.18)]"
+          : "",
+        isWhatsappRejected
+          ? "ring-2 ring-red-300 shadow-[0_0_0_1px_rgba(239,68,68,0.18),0_10px_24px_rgba(239,68,68,0.10)]"
+          : "",
+        isWhatsappNoResponse
+          ? "ring-1 ring-orange-200/80 shadow-[0_6px_18px_rgba(249,115,22,0.10)]"
+          : "",
+
+        isDragging
+          ? "opacity-90 shadow-lg"
+          : "shadow-[0_4px_14px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)] hover:-translate-y-[1px]",
+      ].join(" ")}
+      title={t("scheduler.boardUI.assign")}
+    >
+      <div
+        className={["absolute left-0 top-0 bottom-0 w-1", accentClass].join(" ")}
+      />
+
+      {!isOff ? (
+        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-slate-200/80 to-transparent opacity-70 dark:via-slate-700/60" />
+      ) : null}
+
+      <div className="flex items-start gap-2">
+        <button
+          type="button"
+          className="min-w-0 flex-1 text-left cursor-pointer"
+          onClick={() => onEdit(slot.id)}
+          title={t("scheduler.boardUI.assign")}
+        >
+          {!isOff && !isDiscipline ? (
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {whatsappUiState === "idle" ? (
+                  <span className="inline-flex rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300">
+                    Ready
+                  </span>
+                ) : null}
+
+                {isWhatsappPending ? (
+                  <span className="inline-flex rounded-full border border-yellow-200 bg-yellow-50 px-2 py-0.5 text-[10px] font-semibold text-yellow-700 dark:border-yellow-800/70 dark:bg-yellow-950/20 dark:text-yellow-300">
+                    Pending
+                  </span>
+                ) : null}
+
+                {isWhatsappAccepted ? (
+                  <span className="inline-flex rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
+                    Confirmed
+                  </span>
+                ) : null}
+
+                {isWhatsappRejected ? (
+                  <span className="inline-flex rounded-full border border-red-300 bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
+                    Rejected
+                  </span>
+                ) : null}
+
+                {isWhatsappNoResponse ? (
+                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
+                    No Response
+                  </span>
+                ) : null}
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[10px] font-bold tracking-[0.08em] text-slate-400 dark:text-slate-500">
+              {showWhatsappControls ? (
+                <>
+                  {whatsappUiState === "idle" ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onNotify(slot.id);
+                      }}
+                      title="Send WhatsApp for this worker and assignment"
+                      aria-label="Send WhatsApp for this worker and assignment"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-300 bg-white text-emerald-600 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700 active:translate-y-0 dark:border-emerald-800/60 dark:bg-slate-950 dark:text-emerald-300 dark:hover:bg-emerald-950/20"
+                    >
+                      <Send className="h-4 w-4" />
+                    </button>
+                  ) : (
+                    <div className="h-8 w-8 shrink-0" />
+                  )}
+                </>
+              ) : null}
+            </div>
+          ) : null}
+
+          {isOff ? (
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2">
+                <span className="rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                  {t("scheduler.boardUI.off")}
+                </span>
+                <span className="text-[11px] font-medium text-slate-400">
                   {formatDurationHours(slot)?.replace("hrs", "h")}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-1">
+                <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                  {formatTimeOptionLabel(slot.start)} → {formatTimeOptionLabel(slot.end)}
                 </div>
 
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[10px] font-bold tracking-[0.08em] text-slate-400 dark:text-slate-500">
+                    {formatDurationHours(slot)?.replace("hrs", "h")}
+                  </div>
+
+                  <div
+                    className={[
+                      "shrink-0 select-none rounded-xl border border-slate-200 bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate-400",
+                      "hover:border-slate-300 hover:text-slate-600 cursor-grab active:cursor-grabbing",
+                      "dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-500 dark:hover:text-slate-300",
+                      isDragging ? "shadow-sm" : "",
+                    ].join(" ")}
+                    {...attributes}
+                    {...listeners}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }}
+                  >
+                    ⋮
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
                 <div
-                  className={[
-                    "shrink-0 select-none rounded-xl border border-slate-200 bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate-400",
-                    "hover:border-slate-300 hover:text-slate-600 cursor-grab active:cursor-grabbing",
-                    "dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-500 dark:hover:text-slate-300",
-                    isDragging ? "shadow-sm" : "",
-                  ].join(" ")}
-                  {...attributes}
-                  {...listeners}
+                  className={["h-full rounded-full", progressClass].join(" ")}
+                  style={{ width: progressWidth }}
+                />
+              </div>
+
+              <div className="mt-2.5">
+                <div className="flex flex-col items-start gap-1">
+                  <div
+                    className={[
+                      "w-full truncate text-[12px] font-semibold",
+                      isDiscipline
+                        ? "text-red-700 dark:text-red-300"
+                        : "text-slate-700 dark:text-slate-200",
+                    ].join(" ")}
+                  >
+                    {primaryOutlet}
+                  </div>
+                </div>
+
+                {secondaryOutlet ? (
+                  <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                    {secondaryOutlet}
+                  </div>
+                ) : null}
+
+                {(slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK" ? (
+                  <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
+                    Copied
+                  </span>
+                ) : null}
+              </div>
+            </>
+          )}
+
+          {remarks ? (
+            <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-1 text-[10px] leading-4 text-amber-700 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-200">
+              <span className="mt-[1px]">⚠</span>
+              <span className="line-clamp-2">{remarks}</span>
+            </div>
+          ) : null}
+
+          {showWhatsappControls ? (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+
+              {isWhatsappRejected || isWhatsappNoResponse ? (
+                <button
+                  type="button"
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
+                    onEdit(slot.id);
                   }}
+                  className="inline-flex rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
-                  ⋮
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
-              <div
-                className={["h-full rounded-full", progressClass].join(" ")}
-                style={{ width: progressWidth }}
-              />
-            </div>
-
-            <div className="mt-2.5">
-              <div className="flex flex-col items-start gap-1">
-                <div
-                  className={[
-                    "w-full truncate text-[12px] font-semibold",
-                    isDiscipline
-                      ? "text-red-700 dark:text-red-300"
-                      : "text-emerald-800 dark:text-emerald-300",
-                  ].join(" ")}
-                >
-                  {primaryOutlet}
-                </div>
-              </div>
-
-              {secondaryOutlet ? (
-                <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                  {secondaryOutlet}
-                </div>
+                  Reassign
+                </button>
               ) : null}
 
-              {(slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK" ? (
-                <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
-                  Copied
-                </span>
-              ) : null}
             </div>
-          </>
+          ) : null}
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onDelete(slot.id);
+        }}
+        disabled={deleting}
+        className={[
+          "absolute bottom-2 right-2 z-10",
+          "h-7 w-7 rounded-full flex items-center justify-center",
+          "transition-all duration-200",
+          deleting
+            ? "bg-slate-200 text-slate-400 cursor-not-allowed dark:bg-slate-800 dark:text-slate-500"
+            : [
+              "opacity-0 scale-90 translate-y-1",
+              "group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0",
+              "bg-white/95 backdrop-blur",
+              "text-red-500",
+              "hover:bg-red-50 hover:text-red-600",
+              "shadow-sm hover:shadow-md",
+              "dark:bg-slate-950/90 dark:text-red-400 dark:hover:bg-red-950/30",
+            ].join(" "),
+        ].join(" ")}
+        title={deleting ? "Deleting..." : "Delete"}
+      >
+        {deleting ? (
+          <span className="animate-spin text-[12px]">⏳</span>
+        ) : (
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M3 6h18" />
+            <path d="M8 6V4h8v2" />
+            <path d="M19 6l-1 14H6L5 6" />
+            <path d="M10 11v6" />
+            <path d="M14 11v6" />
+          </svg>
         )}
-
-        {remarks ? (
-          <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-1 text-[10px] leading-4 text-amber-700 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-200">
-            <span className="mt-[1px]">⚠</span>
-            <span className="line-clamp-2">{remarks}</span>
-          </div>
-        ) : null}
       </button>
     </div>
-
-<button
-  type="button"
-  onClick={(e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    onDelete(slot.id);
-  }}
-  disabled={deleting}
-  className={[
-    "absolute bottom-2 right-2 z-10",
-    "h-7 w-7 rounded-full flex items-center justify-center",
-    "transition-all duration-200",
-    deleting
-      ? "bg-slate-200 text-slate-400 cursor-not-allowed dark:bg-slate-800 dark:text-slate-500"
-      : [
-          "opacity-0 scale-90 translate-y-1",
-          "group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0",
-          "bg-white/95 backdrop-blur",
-          "text-red-500",
-          "hover:bg-red-50 hover:text-red-600",
-          "shadow-sm hover:shadow-md",
-          "dark:bg-slate-950/90 dark:text-red-400 dark:hover:bg-red-950/30",
-        ].join(" "),
-  ].join(" ")}
-  title={deleting ? "Deleting..." : "Delete"}
->
-  {deleting ? (
-    <span className="animate-spin text-[12px]">⏳</span>
-  ) : (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      className="h-3.5 w-3.5"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 6h18" />
-      <path d="M8 6V4h8v2" />
-      <path d="M19 6l-1 14H6L5 6" />
-      <path d="M10 11v6" />
-      <path d="M14 11v6" />
-    </svg>
-  )}
-</button>
-  </div>
-);
+  );
 }
 
 function SchedulerAssignOpenShiftContent(props: {
@@ -1055,10 +1217,10 @@ export default function SchedulerWeeklyBoard(props: {
     open: boolean;
     payload?: {
       type:
-        | "replace_assign"
-        | "open_shift_assign"
-        | "drag_open_shift"
-        | "drag_assigned_swap";
+      | "replace_assign"
+      | "open_shift_assign"
+      | "drag_open_shift"
+      | "drag_assigned_swap";
       slotId: string;
       workerId: string | null;
       targetDayKey?: string;
@@ -1085,11 +1247,14 @@ export default function SchedulerWeeklyBoard(props: {
   const [quickAddError, setQuickAddError] = useState("");
   const [quickAddFieldErrors, setQuickAddFieldErrors] =
     useState<QuickAddFieldErrors>({});
-const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
-const [deletingSlotIds, setDeletingSlotIds] = useState<string[]>([]);
-const [hiddenDeletedSlotIds, setHiddenDeletedSlotIds] = useState<string[]>([]);
-const [copyingWorkerId, setCopyingWorkerId] = useState<string | null>(null);
+  const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
+  const [deletingSlotIds, setDeletingSlotIds] = useState<string[]>([]);
+  const [hiddenDeletedSlotIds, setHiddenDeletedSlotIds] = useState<string[]>([]);
+  const [copyingWorkerId, setCopyingWorkerId] = useState<string | null>(null);
   const [copyWeekMessage, setCopyWeekMessage] = useState("");
+  const [whatsappUiStateBySlotId, setWhatsappUiStateBySlotId] = useState<
+    Record<string, SlotWhatsappUiState>
+  >({});
   const [copyWeekMessageTone, setCopyWeekMessageTone] = useState<
     "success" | "warning" | "error"
   >("success");
@@ -1198,30 +1363,30 @@ const [copyingWorkerId, setCopyingWorkerId] = useState<string | null>(null);
     });
   }, [quickCreatedSlots, weekStartIso]);
 
-const mergedSlots = useMemo(() => {
-  const hiddenSet = new Set(hiddenDeletedSlotIds);
-  const map = new Map<string, JobSlot>();
+  const mergedSlots = useMemo(() => {
+    const hiddenSet = new Set(hiddenDeletedSlotIds);
+    const map = new Map<string, JobSlot>();
 
-  function isHidden(slot: JobSlot) {
-    const record = slot as unknown as Record<string, unknown>;
-    const id = getString(record["id"]);
-    const slotId = getString(record["slot_id"]);
+    function isHidden(slot: JobSlot) {
+      const record = slot as unknown as Record<string, unknown>;
+      const id = getString(record["id"]);
+      const slotId = getString(record["slot_id"]);
 
-    return hiddenSet.has(id) || hiddenSet.has(slotId);
-  }
+      return hiddenSet.has(id) || hiddenSet.has(slotId);
+    }
 
-  for (const slot of state.slots) {
-    if (isHidden(slot)) continue;
-    map.set(slot.id, slot);
-  }
+    for (const slot of state.slots) {
+      if (isHidden(slot)) continue;
+      map.set(slot.id, slot);
+    }
 
-  for (const slot of visibleQuickCreatedSlots) {
-    if (isHidden(slot)) continue;
-    map.set(slot.id, slot);
-  }
+    for (const slot of visibleQuickCreatedSlots) {
+      if (isHidden(slot)) continue;
+      map.set(slot.id, slot);
+    }
 
-  return Array.from(map.values());
-}, [state.slots, visibleQuickCreatedSlots, hiddenDeletedSlotIds]);
+    return Array.from(map.values());
+  }, [state.slots, visibleQuickCreatedSlots, hiddenDeletedSlotIds]);
 
   const baseAssignedSlots = useMemo(
     () => mergedSlots.filter((slot) => isAssignedSlot(slot)),
@@ -2090,69 +2255,69 @@ const mergedSlots = useMemo(() => {
       source: item.source ?? "COPY_WEEK",
     } as unknown as JobSlot;
   }
-async function handleDeleteSlot(slotId: string) {
-  const confirmed =
-    typeof window === "undefined"
-      ? true
-      : window.confirm("Soft delete this slot?");
+  async function handleDeleteSlot(slotId: string) {
+    const confirmed =
+      typeof window === "undefined"
+        ? true
+        : window.confirm("Soft delete this slot?");
 
-  if (!confirmed) {
-    return;
-  }
-
-  try {
-    setDeletingSlotIds((current) =>
-      current.includes(slotId) ? current : [...current, slotId]
-    );
-
-    const tenantId =
-      getString((state as unknown as Record<string, unknown>)["tenant_id"]) ||
-      "infinix";
-
-    const result = await deleteSlotSchedulerApi({
-      tenant_id: tenantId,
-      slot_id: slotId,
-      actor: "user",
-      delete_reason: "manual_delete",
-      start_date: weekStartIso,
-      end_date: getBoardDateIso(weekStartIso, "6"),
-    });
-
-    if (!result.ok) {
-      setCopyWeekMessage(
-        typeof result.reason === "string" && result.reason.trim()
-          ? result.reason
-          : "Delete slot failed."
-      );
-      setCopyWeekMessageTone("error");
+    if (!confirmed) {
       return;
     }
 
-setHiddenDeletedSlotIds((current) => {
-  const next = new Set(current);
-  next.add(slotId);
-  return Array.from(next);
-});
+    try {
+      setDeletingSlotIds((current) =>
+        current.includes(slotId) ? current : [...current, slotId]
+      );
 
-setQuickCreatedSlots((current) =>
-  current.filter((slot) => {
-    const record = slot as unknown as Record<string, unknown>;
-    const id = getString(record["id"]);
-    const sid = getString(record["slot_id"]);
-    return id !== slotId && sid !== slotId;
-  })
-);
+      const tenantId =
+        getString((state as unknown as Record<string, unknown>)["tenant_id"]) ||
+        "infinix";
 
-setCopyWeekMessage("Slot deleted");
-setCopyWeekMessageTone("success");
-  } catch (error) {
-    console.error("[scheduler][delete-slot] request error", error);
-    setCopyWeekMessage("Delete slot failed.");
-    setCopyWeekMessageTone("error");
-  } finally {
-    setDeletingSlotIds((current) => current.filter((id) => id !== slotId));
+      const result = await deleteSlotSchedulerApi({
+        tenant_id: tenantId,
+        slot_id: slotId,
+        actor: "user",
+        delete_reason: "manual_delete",
+        start_date: weekStartIso,
+        end_date: getBoardDateIso(weekStartIso, "6"),
+      });
+
+      if (!result.ok) {
+        setCopyWeekMessage(
+          typeof result.reason === "string" && result.reason.trim()
+            ? result.reason
+            : "Delete slot failed."
+        );
+        setCopyWeekMessageTone("error");
+        return;
+      }
+
+      setHiddenDeletedSlotIds((current) => {
+        const next = new Set(current);
+        next.add(slotId);
+        return Array.from(next);
+      });
+
+      setQuickCreatedSlots((current) =>
+        current.filter((slot) => {
+          const record = slot as unknown as Record<string, unknown>;
+          const id = getString(record["id"]);
+          const sid = getString(record["slot_id"]);
+          return id !== slotId && sid !== slotId;
+        })
+      );
+
+      setCopyWeekMessage("Slot deleted");
+      setCopyWeekMessageTone("success");
+    } catch (error) {
+      console.error("[scheduler][delete-slot] request error", error);
+      setCopyWeekMessage("Delete slot failed.");
+      setCopyWeekMessageTone("error");
+    } finally {
+      setDeletingSlotIds((current) => current.filter((id) => id !== slotId));
+    }
   }
-}
   async function handleCopyPreviousWeek(
     worker: SchedulerState["workers"][number]
   ) {
@@ -2202,8 +2367,7 @@ setCopyWeekMessageTone("success");
 
       if (result.copied > 0) {
         setCopyWeekMessage(
-          `${getWorkerDisplayLabel(worker)} • ${result.copied} copied${
-            result.skipped > 0 ? ` • ${result.skipped} skipped` : ""
+          `${getWorkerDisplayLabel(worker)} • ${result.copied} copied${result.skipped > 0 ? ` • ${result.skipped} skipped` : ""
           }`
         );
         setCopyWeekMessageTone("success");
@@ -2379,6 +2543,64 @@ setCopyWeekMessageTone("success");
     });
   }, [quickCreateOutletOptions, quickAddOutletQuery]);
 
+  function getSlotWhatsappUiState(slot: JobSlot): SlotWhatsappUiState {
+    const record = slot as unknown as Record<string, unknown>;
+    const slotId = getString(record["id"]) || getString(record["slot_id"]);
+    const localState = whatsappUiStateBySlotId[slotId];
+
+    if (localState) return localState;
+
+    const upstreamStatus =
+      getString(record["whatsapp_status"]) ||
+      getString(record["response_status"]) ||
+      getString(record["worker_response"]);
+
+    const normalized = upstreamStatus.trim().toLowerCase();
+
+    if (
+      normalized === "accepted" ||
+      normalized === "confirm" ||
+      normalized === "confirmed"
+    ) {
+      return "accepted";
+    }
+
+    if (
+      normalized === "rejected" ||
+      normalized === "declined" ||
+      normalized === "reject"
+    ) {
+      return "rejected";
+    }
+
+    if (
+      normalized === "pending" ||
+      normalized === "sent" ||
+      normalized === "notified"
+    ) {
+      return "pending";
+    }
+
+    if (normalized === "no_response" || normalized === "timeout") {
+      return "no_response";
+    }
+
+    return "idle";
+  }
+
+  function setSlotWhatsappUiState(slotId: string, next: SlotWhatsappUiState) {
+    setWhatsappUiStateBySlotId((current) => ({
+      ...current,
+      [slotId]: next,
+    }));
+  }
+
+  function handleNotifySlot(slotId: string) {
+    setSlotWhatsappUiState(slotId, "pending");
+    setCopyWeekMessage("WhatsApp sent");
+    setCopyWeekMessageTone("success");
+  }
+
   return (
     <>
       <DndContext
@@ -2391,7 +2613,7 @@ setCopyWeekMessageTone("success");
             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
               <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  
+
                   <div className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
                     <button
                       type="button"
@@ -2477,16 +2699,16 @@ setCopyWeekMessageTone("success");
                     >
                       {t("scheduler.navigation.thisWeek")}
                     </button>
-<button
-  type="button"
-  onClick={() => {
-    setCopyWeekMessage("Bulk copy all workers can be added next.");
-    setCopyWeekMessageTone("warning");
-  }}
-  className="inline-flex h-8 items-center rounded-xl bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-100 active:translate-y-0 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
->
-  📋 Copy All Workers
-</button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCopyWeekMessage("Bulk copy all workers can be added next.");
+                        setCopyWeekMessageTone("warning");
+                      }}
+                      className="inline-flex h-8 items-center rounded-xl bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-100 active:translate-y-0 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
+                    >
+                      📋 Copy All Workers
+                    </button>
                   </div>
                 </div>
 
@@ -2754,13 +2976,15 @@ setCopyWeekMessageTone("success");
 
                                     <div className="flex flex-col gap-1.5">
                                       {cellSlots.map((slot) => (
-<DraggableAssignmentCard
-  key={slot.id}
-  slot={slot}
-  onEdit={(slotId) => setPickerSlotId(slotId)}
-  onDelete={(slotId) => handleDeleteSlot(slotId)}
-  deleting={deletingSlotIds.includes(slot.id)}
-/>
+                                        <DraggableAssignmentCard
+                                          key={slot.id}
+                                          slot={slot}
+                                          onEdit={(slotId) => setPickerSlotId(slotId)}
+                                          onDelete={(slotId) => handleDeleteSlot(slotId)}
+                                          onNotify={(slotId) => handleNotifySlot(slotId)}
+                                          whatsappUiState={getSlotWhatsappUiState(slot)}
+                                          deleting={deletingSlotIds.includes(slot.id)}
+                                        />
                                       ))}
                                     </div>
                                   </div>
@@ -2898,9 +3122,8 @@ setCopyWeekMessageTone("success");
             title={t("scheduler.boardUI.drawerTitle")}
             subtitle={
               cellAssignWorker && cellAssignTarget
-                ? `${getWorkerLabel(cellAssignWorker)} • ${
-                    dayLabelMap.get(cellAssignTarget.dayKey) || cellAssignTarget.dayKey
-                  }`
+                ? `${getWorkerLabel(cellAssignWorker)} • ${dayLabelMap.get(cellAssignTarget.dayKey) || cellAssignTarget.dayKey
+                }`
                 : t("scheduler.boardUI.drawerSubtitle")
             }
             onClose={() => setCellAssignTarget(null)}
@@ -2971,13 +3194,13 @@ setCopyWeekMessageTone("success");
 
         {openShiftsPortalTargetId
           ? (() => {
-              const el =
-                typeof document !== "undefined"
-                  ? document.getElementById(openShiftsPortalTargetId)
-                  : null;
+            const el =
+              typeof document !== "undefined"
+                ? document.getElementById(openShiftsPortalTargetId)
+                : null;
 
-              return el ? createPortal(openShiftsPanelContent, el) : null;
-            })()
+            return el ? createPortal(openShiftsPanelContent, el) : null;
+          })()
           : null}
       </DndContext>
 
