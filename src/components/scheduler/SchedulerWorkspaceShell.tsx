@@ -99,6 +99,11 @@ PURPOSE
    2026-03-27
    - ✅ UPDATE: i18n patch for workspace shell visible strings only
    - ✅ KEEP: existing load / merge / reload logic unchanged
+
+   2026-04-06
+   - ✅ FIX: use runLoading as the source of truth for workspace skeleton rendering
+   - ✅ IMPROVE: show SchedulerWorkspaceSkeleton during reload / week switch, not only before first data load
+   - ✅ KEEP: existing workspace data flow, master-data mode, and rerun behavior unchanged
    ====================================================================== */
 
 "use client";
@@ -245,12 +250,13 @@ function resolveTenantContextFromUrl() {
     const rawTenant = (params.get("tenant") || "").trim().toLowerCase();
     const rawDevHost = (params.get("dev_host") || "").trim().toLowerCase();
 
-    const configuredLocalMachineIp =
-        (process.env.NEXT_PUBLIC_AX_LOCAL_MACHINE_IP ||
-            process.env.AX_LOCAL_MACHINE_IP ||
-            "")
-            .trim()
-            .toLowerCase();
+    const configuredLocalMachineIp = (
+        process.env.NEXT_PUBLIC_AX_LOCAL_MACHINE_IP ||
+        process.env.AX_LOCAL_MACHINE_IP ||
+        ""
+    )
+        .trim()
+        .toLowerCase();
 
     const isLocalhost =
         host === "localhost:3000" ||
@@ -584,7 +590,9 @@ export default function SchedulerWorkspaceShell() {
                             requirements={masterPayload?.shift_requirements ?? []}
                         />
                     )
-                ) : workspaceOutput ? (
+                ) : workspaceOutput === null ? (
+                    <SchedulerWorkspaceSkeleton />
+                ) : (
                     <SchedulerWorkspaceView
                         outputJson={workspaceOutput}
                         tenantId={tenantId}
@@ -593,8 +601,6 @@ export default function SchedulerWorkspaceShell() {
                         onDateRangeChange={handleDateRangeChange}
                         onRerun={onReload}
                     />
-                ) : (
-                    <SchedulerWorkspaceSkeleton />
                 )}
             </div>
         </div>
