@@ -135,6 +135,42 @@ function makeSkippedWorkerKey(item: SkippedItem): string {
   return `slot:${normalizeText(item.slot_id)}`;
 }
 
+function groupSkippedItems(items: SkippedItem[]) {
+  const map = new Map<
+    string,
+    {
+      key: string;
+      workerName: string;
+      workerPhone: string;
+      count: number;
+      reasons: Record<string, number>;
+    }
+  >();
+
+  for (const item of items) {
+    const key = makeSkippedWorkerKey(item);
+    const workerName = normalizeText(item.worker_name) || "Unknown worker";
+    const workerPhone = normalizeText(item.worker_phone);
+
+    const reason = normalizeText(item.skip_reason) || "Unknown";
+
+    const existing = map.get(key) ?? {
+      key,
+      workerName,
+      workerPhone,
+      count: 0,
+      reasons: {},
+    };
+
+    existing.count += 1;
+    existing.reasons[reason] = (existing.reasons[reason] ?? 0) + 1;
+
+    map.set(key, existing);
+  }
+
+  return Array.from(map.values());
+}
+
 function toDateSortKey(value: string): number {
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? Number.MAX_SAFE_INTEGER : parsed;
@@ -547,14 +583,20 @@ export default function SchedulerNotifyConfirmModal(props: {
   );
 
   const readyCount = workerGroups.length;
-  const skippedCount = previewResult?.skipped ?? 0;
-  const issuesCount = getIssueCount(previewResult);
   const totalCount = getUniqueTotalWorkers(workerGroups, previewResult);
   const scheduleRangeText = formatHeaderRange(workerGroups, previewResult);
 
   const skippedItems = Array.isArray(previewResult?.skipped_items)
-    ? previewResult.skipped_items
+    ? previewResult?.skipped_items
     : [];
+
+  const groupedSkippedWorkers = useMemo(
+    () => groupSkippedItems(skippedItems),
+    [skippedItems]
+  );
+
+  const skippedCount = groupedSkippedWorkers.length;
+  const issuesCount = groupedSkippedWorkers.length;
 
   useEffect(() => {
     if (open) {
@@ -653,7 +695,6 @@ export default function SchedulerNotifyConfirmModal(props: {
                 <StatCard label="Ready" value={readyCount} tone="ready" />
                 <StatCard label="Skipped" value={skippedCount} tone="skipped" />
                 <StatCard label="Total" value={totalCount} tone="total" />
-                <StatCard label="Issues" value={issuesCount} tone="issues" />
               </div>
 
               <button
@@ -993,37 +1034,50 @@ export default function SchedulerNotifyConfirmModal(props: {
               </div>
 
               <div className="space-y-3 px-5 py-4">
-                {skippedItems.map((item) => (
+                {groupedSkippedWorkers.map((worker) => (
                   <div
-                    key={item.slot_id}
+                    key={worker.key}
                     className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-white px-4 py-4 md:flex-row md:items-center md:justify-between"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-[14px] font-semibold text-amber-700">
-                        {getWorkerInitials(item.worker_name || "NP")}
+                        {getWorkerInitials(worker.workerName)}
                       </div>
 
                       <div className="min-w-0">
                         <div className="truncate text-[14px] font-semibold text-slate-900">
-                          {item.worker_name || "Unknown worker"}
+                          {worker.workerName}
                         </div>
 
                         <div className="mt-1 flex items-center gap-1.5 text-[12px] text-slate-500">
                           <Phone className="h-3.5 w-3.5" />
                           <span>
-                            {item.worker_phone ||
+                            {worker.workerPhone ||
                               t("scheduler.workspace.notify.noPhone")}
                           </span>
+                        </div>
+
+                        <div className="mt-1 text-[12px] font-medium text-amber-700">
+                          {worker.count} assignment{worker.count > 1 ? "s" : ""} skipped
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-start gap-2 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 md:max-w-[340px]">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                      <div className="text-[12px] leading-5 text-amber-900">
-                        <span className="font-semibold">Reason:</span>{" "}
-                        {formatSkipReason(item.skip_reason)}
-                      </div>
+                    <div className="flex flex-col gap-1 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 md:max-w-[340px]">
+                      {Object.entries(worker.reasons).map(([reason, count]) => (
+                        <div
+                          key={reason}
+                          className="flex items-start gap-2 text-[12px] text-amber-900"
+                        >
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                          <span>
+                            <span className="font-semibold">
+                              {formatSkipReason(reason)}
+                            </span>
+                            {count > 1 ? ` × ${count}` : ""}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 ))}
