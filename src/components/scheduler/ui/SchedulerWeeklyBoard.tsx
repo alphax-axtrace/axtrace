@@ -49,6 +49,10 @@
    - FIX: only transition scheduler card to pending after notify API success
    - IMPROVE: validate worker phone / assignment payload before dispatch notify request
    - IMPROVE: extend backend status normalization for queued and expired states
+   - REFACTOR: remove board-owned direct notify API call for single-slot WhatsApp actions
+   - ALIGN: delegate slot-level notify handling to workspace container
+   - KEEP: local WhatsApp pending override only for immediate UI transition
+   - IMPROVE: use workspace-owned per-slot notify loading state for board and drawer consistency
    ====================================================================== */
 
 import React, {
@@ -1219,6 +1223,10 @@ export default function SchedulerWeeklyBoard(props: {
     targetWorkerId: string,
     targetDayKey: string
   ) => void;
+  onNotifySlot: (
+    slotId: string
+  ) => Promise<{ ok: boolean; reason?: string }>;
+  notifyingSlotIds: string[];
   openShiftsPortalTargetId?: string;
   boardWorkerSearch?: string;
   setBoardWorkerSearch?: (value: string) => void;
@@ -1238,6 +1246,8 @@ export default function SchedulerWeeklyBoard(props: {
     policy,
     onManualAssign,
     onBoardMoveOrSwap,
+    onNotifySlot,
+    notifyingSlotIds,
     openShiftsPortalTargetId,
     boardWorkerSearch,
     setBoardWorkerSearch,
@@ -1333,7 +1343,6 @@ export default function SchedulerWeeklyBoard(props: {
     "success" | "warning" | "error"
   >("success");
 
-  const [notifyingSlotIds, setNotifyingSlotIds] = useState<string[]>([]);
   const [whatsappUiStateBySlotId, setWhatsappUiStateBySlotId] = useState<
     Record<string, SlotWhatsappUiState>
   >({});
@@ -2874,18 +2883,12 @@ export default function SchedulerWeeklyBoard(props: {
 
   function getSlotWhatsappUiState(slot: JobSlot): SlotWhatsappUiState {
     const record = slot as unknown as Record<string, unknown>;
-    const slotId = getString(record["id"]) || getString(record["slot_id"]);
-    const localState = whatsappUiStateBySlotId[slotId];
-
-    if (localState === "pending") {
-      return "pending";
-    }
 
     const upstreamStatus =
+      getString(record["dispatch_status"]) ||
       getString(record["worker_response"]) ||
       getString(record["response_status"]) ||
-      getString(record["whatsapp_status"]) ||
-      getString(record["dispatch_status"]);
+      getString(record["whatsapp_status"]);
 
     const normalized = upstreamStatus.trim().toLowerCase();
 
@@ -2949,107 +2952,7 @@ export default function SchedulerWeeklyBoard(props: {
   }
 
   async function handleNotifySlot(slotId: string) {
-    const slot = slotById.get(slotId) ?? null;
-
-    if (!slot) {
-      showCopyFeedback("Unable to locate assignment for WhatsApp notify.", "error", "other");
-      return;
-    }
-
-    const record = slot as unknown as Record<string, unknown>;
-    const tenantId = getTenantId();
-    const workerId = getWorkerId(slot);
-    const workerName =
-      getString(record["assigned_worker_name"]) ||
-      getString(record["worker_name"]) ||
-      "";
-    const workerPhone =
-      getString(record["assigned_worker_phone"]) ||
-      getString(record["worker_phone"]) ||
-      getString(record["phone"]) ||
-      "";
-    const assignmentId =
-      getString(record["assignment_id"]) ||
-      getString(record["id"]) ||
-      getString(record["slot_id"]) ||
-      "";
-    const scheduleDate =
-      getString(record["date"]) || getBoardDateIso(weekStartIso, String(slot.dow));
-    const restaurantId =
-      getString(record["restaurant_id"]) ||
-      getString(record["location_id"]) ||
-      getString(record["outlet_id"]) ||
-      "";
-    const restaurantName =
-      getString(record["restaurant_name"]) ||
-      getString(record["location_name"]) ||
-      getString(record["outlet_name"]) ||
-      "";
-
-    if (!workerId) {
-      showCopyFeedback("Missing worker_id for WhatsApp notify.", "error", "other");
-      return;
-    }
-
-    if (!workerPhone) {
-      showCopyFeedback("Worker phone is missing. Cannot send WhatsApp.", "error", "other");
-      return;
-    }
-
-    try {
-      setNotifyingSlotIds((current) =>
-        current.includes(slotId) ? current : [...current, slotId]
-      );
-
-      const response = await fetch("/api/scheduler/dispatch/notify", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          tenant_id: tenantId,
-          slot_id: slotId,
-          assignment_id: assignmentId,
-          worker_id: workerId,
-          worker_name: workerName,
-          worker_phone: workerPhone,
-          schedule_date: scheduleDate,
-          restaurant_id: restaurantId,
-          restaurant_name: restaurantName,
-          start: slot.start,
-          end: slot.end,
-        }),
-      });
-
-      const result = (await response.json().catch(() => null)) as
-        | {
-          ok?: boolean;
-          reason?: string;
-          dispatch_status?: string;
-          worker_response?: string;
-        }
-        | null;
-
-      if (!response.ok || !result?.ok) {
-        showCopyFeedback(
-          result?.reason?.trim() || "Failed to send WhatsApp notification.",
-          "error",
-          "other"
-        );
-        return;
-      }
-
-      setSlotWhatsappUiState(slotId, "pending");
-      showCopyFeedback("WhatsApp notification queued.", "success", "other");
-    } catch (error) {
-      console.error("[scheduler][dispatch-notify] request error", {
-        slotId,
-        error,
-      });
-      showCopyFeedback("Failed to send WhatsApp notification.", "error", "other");
-    } finally {
-      setNotifyingSlotIds((current) => current.filter((id) => id !== slotId));
-    }
+    await onNotifySlot(slotId);
   }
 
   return (
