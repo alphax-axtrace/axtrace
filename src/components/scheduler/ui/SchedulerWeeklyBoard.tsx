@@ -54,6 +54,7 @@
    - KEEP: local WhatsApp pending override only for immediate UI transition
    - IMPROVE: use workspace-owned per-slot notify loading state for board and drawer consistency
    - FIX: dedupe assigned scheduler cards by worker/date/outlet/time business key to prevent duplicate board rendering
+   - ADD: require single-assignment confirmation modal before slot-level WhatsApp notify
    ====================================================================== */
 
 import React, {
@@ -157,6 +158,7 @@ import type {
   QuickAddDraft,
   QuickAddFieldErrors,
 } from "./SchedulerQuickAddModal";
+import SchedulerSingleNotifyConfirmModal from "@/components/scheduler/workspace/sections/SchedulerSingleNotifyConfirmModal";
 
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -1347,6 +1349,7 @@ export default function SchedulerWeeklyBoard(props: {
   const [whatsappUiStateBySlotId, setWhatsappUiStateBySlotId] = useState<
     Record<string, SlotWhatsappUiState>
   >({});
+  const [confirmSlot, setConfirmSlot] = useState<JobSlot | null>(null);
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -3471,7 +3474,10 @@ export default function SchedulerWeeklyBoard(props: {
                                             slot={slot}
                                             onEdit={(slotId) => setPickerSlotId(slotId)}
                                             onDelete={(slotId) => handleDeleteSlot(slotId)}
-                                            onNotify={(slotId) => handleNotifySlot(slotId)}
+                                            onNotify={(slotId) => {
+                                              const slot = slotById.get(slotId);
+                                              if (slot) setConfirmSlot(slot);
+                                            }}
                                             whatsappUiState={getSlotWhatsappUiState(slot)}
                                             deleting={deletingSlotIds.includes(slot.id)}
                                             notifying={notifyingSlotIds.includes(slot.id)}
@@ -3737,6 +3743,69 @@ export default function SchedulerWeeklyBoard(props: {
         workerLabel={quickCreateTarget?.workerName || ""}
         workerId={quickCreateTarget?.workerId || ""}
         dateLabel={quickCreateDateIso || ""}
+      />
+      <SchedulerSingleNotifyConfirmModal
+        open={!!confirmSlot}
+        onClose={() => setConfirmSlot(null)}
+        onConfirm={async () => {
+          if (!confirmSlot) return;
+
+          await onNotifySlot(confirmSlot.id);
+          setConfirmSlot(null);
+        }}
+        workerName={
+          confirmSlot
+            ? getString(
+              (confirmSlot as unknown as Record<string, unknown>)["assigned_worker_name"]
+            ) ||
+            getString(
+              (confirmSlot as unknown as Record<string, unknown>)["worker_name"]
+            ) ||
+            getString(
+              (confirmSlot as unknown as Record<string, unknown>)["assigned_worker_label"]
+            ) ||
+            getWorkerId(confirmSlot)
+            : ""
+        }
+        phone={
+          confirmSlot
+            ? getString(
+              (confirmSlot as unknown as Record<string, unknown>)["worker_phone"]
+            ) ||
+            getString(
+              (confirmSlot as unknown as Record<string, unknown>)["assigned_worker_phone"]
+            )
+            : ""
+        }
+        date={
+          confirmSlot
+            ? getString((confirmSlot as unknown as Record<string, unknown>)["date"])
+            : ""
+        }
+        shift={
+          confirmSlot
+            ? `${formatTimeOptionLabel(confirmSlot.start)} → ${formatTimeOptionLabel(
+              confirmSlot.end
+            )}`
+            : ""
+        }
+        outletName={confirmSlot ? getOutletLabel(confirmSlot) : ""}
+        dispatchStatus={
+          confirmSlot
+            ? getString(
+              (confirmSlot as unknown as Record<string, unknown>)["dispatch_status"]
+            ) ||
+            getString(
+              (confirmSlot as unknown as Record<string, unknown>)["worker_response"]
+            ) ||
+            getString(
+              (confirmSlot as unknown as Record<string, unknown>)["response_status"]
+            ) ||
+            getString(
+              (confirmSlot as unknown as Record<string, unknown>)["whatsapp_status"]
+            )
+            : ""
+        }
       />
     </>
   );
