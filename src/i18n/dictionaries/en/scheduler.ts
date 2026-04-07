@@ -326,7 +326,7 @@ const scheduler = {
 
   /* ===== WORKSPACE ===== */
   workspace: {
-    config: "Schedule Config",
+    config: "Config",
     week: "Week",
     cutoff: "Cutoff",
     remaining: "Remaining Unassigned",
@@ -856,7 +856,7 @@ const scheduler = {
     insights: "Insights",
     insightsDescription: "Review coverage, risks, and recommendations",
 
-    scheduleConfig: "Schedule Config",
+    scheduleConfig: "Config",
     scheduleConfigDescription: "Review active scheduling rules and settings",
 
     refresh: "Refresh",

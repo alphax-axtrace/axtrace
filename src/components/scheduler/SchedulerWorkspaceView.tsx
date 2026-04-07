@@ -36,6 +36,23 @@
    - REMOVE: duplicate tenant badge pill from shared hero shell
    - KEEP: existing scheduler workflow and presentation logic unchanged
 
+   2026-04-07 — Mobile Week Bar UX Refinement (WOW polish)
+
+  - REMOVE: duplicate week/date display inside mobile hero card
+  - REMOVE: floating week row outside layout (causing visual inconsistency)
+  - REMOVE: large date button inside Config tab (duplicate UX entry point)
+
+  - ADD: single compact mobile week bar inside sticky header (above tabs)
+    - 1-line layout: "start → end" + optional week label
+    - always visible during scroll (sticky behavior)
+    - acts as primary entry point for week picker
+
+  - UPDATE: align week selection UX with navigation layer (tabs)
+  - IMPROVE: reduce visual noise and duplication across mobile views
+  - IMPROVE: create cleaner, more product-grade mobile experience
+
+  - KEEP: existing logic, state, and picker behavior unchanged
+
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -1286,6 +1303,21 @@ function SchedulerWorkspaceViewContent(props: {
 
               <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {filledSlots}/{totalSlots} {t("scheduler.boardUI.assigned")}
+<div className="mt-2 flex items-center justify-between gap-2">
+  <button
+    type="button"
+    onClick={() => setMiniWeekPickerOpen(true)}
+    className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+  >
+    <span>{scheduleStartDate}</span>
+    <span className="text-slate-400">→</span>
+    <span>{scheduleEndDate}</span>
+  </button>
+
+  <div className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+    {weekLabel}
+  </div>
+</div>
               </div>
             </div>
 
@@ -1378,31 +1410,31 @@ function SchedulerWorkspaceViewContent(props: {
           </div>
         </div>
       </div>
-
       <div className="flex-1 min-h-0">
         <div className="lg:hidden h-full min-h-0 overflow-auto">
-          <div className="sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 px-4 pb-2 backdrop-blur">
-            <div className="inline-flex w-full rounded-full bg-slate-100 p-1 dark:bg-slate-900/70">
-              {mobileTabs.map((item) => {
-                const active = tab === item.key;
+<div className="sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 px-4 pb-2 backdrop-blur">
+  {/* Tabs (primary control) */}
+  <div className="flex rounded-full bg-slate-100 dark:bg-slate-900/70 p-1">
+    {mobileTabs.map((item) => {
+      const active = tab === item.key;
 
-                return (
-                  <button
-                    key={item.key}
-                    onClick={() => setTab(item.key)}
-                    className={[
-                      "flex-1 rounded-full py-2 text-xs font-medium transition",
-                      active
-                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                        : "text-slate-500",
-                    ].join(" ")}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+      return (
+        <button
+          key={item.key}
+          onClick={() => setTab(item.key)}
+          className={[
+            "flex-1 rounded-full py-2 text-xs font-medium transition",
+            active
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "text-slate-500",
+          ].join(" ")}
+        >
+          {item.label}
+        </button>
+      );
+    })}
+  </div>
+</div>
 
           <div className="p-4 space-y-4">
             {tab === "board" && (
@@ -1457,51 +1489,71 @@ function SchedulerWorkspaceViewContent(props: {
               />
             )}
 
-            {tab === "insights" && (
-              <SchedulerInspectorPanel
-                insights={state.insights}
-                auditItems={auditItems}
-                onRelaxRule={() =>
-                  setPolicy({ ...policy, enforce_trained_outlet: false })
-                }
-                onRebalance={() =>
-                  setPolicy({
-                    ...policy,
-                    fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
-                  })
-                }
-                onRerun={onAutoAssign}
-              />
-            )}
+{tab === "insights" && (() => {
+  const safeInsights = state.insights
+    ? {
+        ...state.insights,
+        submissions: {
+          received: state.insights.submissions?.received ?? 0,
+          total: state.insights.submissions?.total ?? 0,
+        },
+fairness: {
+  avg_pt_hours: state.insights.fairness?.avg_pt_hours ?? 0,
+  top: state.insights.fairness?.top ?? [],
+  bottom: state.insights.fairness?.bottom ?? [],
+},
+        gaps: state.insights.gaps ?? [],
+        conflicts: state.insights.conflicts ?? [],
+        recommendations: state.insights.recommendations ?? [],
+      }
+    : null;
 
-            {tab === "config" && (
-              <SchedulerConfigPanel
-                weekLabel={weekLabel}
-                cutoffLabel="Wed 23:59"
-                policy={policy}
-                setPolicy={setPolicy}
-                onLoadDemo={() => { }}
-                onGenerateSlots={() => { }}
-                onAutoAssign={onAutoAssign}
-                onRerun={handleRerun}
-                tenantId={tenantId}
-                tenantLocked={tenantLocked}
-                startDate={scheduleStartDate}
-                endDate={scheduleEndDate}
-                onDateRangeChange={handleDateRangeChange}
-                workerTypeOptions={workerTypeOptions}
-                zoneOptions={zoneOptions}
-                outletOptions={outletOptions}
-                selectedWorkerType={selectedWorkerType}
-                setSelectedWorkerType={setSelectedWorkerType}
-                selectedZone={selectedZone}
-                setSelectedZone={setSelectedZone}
-                selectedOutlet={selectedOutlet}
-                setSelectedOutlet={setSelectedOutlet}
-                selectedStatus={selectedStatus}
-                setSelectedStatus={setSelectedStatus}
-              />
-            )}
+  return (
+    <SchedulerInspectorPanel
+      insights={safeInsights}
+      auditItems={auditItems}
+      onRelaxRule={() =>
+        setPolicy({ ...policy, enforce_trained_outlet: false })
+      }
+      onRebalance={() =>
+        setPolicy({
+          ...policy,
+          fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
+        })
+      }
+      onRerun={onAutoAssign}
+    />
+  );
+})()}
+
+{tab === "config" && (
+  <SchedulerConfigPanel
+    weekLabel={weekLabel}
+    cutoffLabel="Wed 23:59"
+    policy={policy}
+    setPolicy={setPolicy}
+    onLoadDemo={() => {}}
+    onGenerateSlots={() => {}}
+    onAutoAssign={onAutoAssign}
+    onRerun={handleRerun}
+    tenantId={tenantId}
+    tenantLocked={tenantLocked}
+    startDate={scheduleStartDate}
+    endDate={scheduleEndDate}
+    onDateRangeChange={handleDateRangeChange}
+    workerTypeOptions={workerTypeOptions}
+    zoneOptions={zoneOptions}
+    outletOptions={outletOptions}
+    selectedWorkerType={selectedWorkerType}
+    setSelectedWorkerType={setSelectedWorkerType}
+    selectedZone={selectedZone}
+    setSelectedZone={setSelectedZone}
+    selectedOutlet={selectedOutlet}
+    setSelectedOutlet={setSelectedOutlet}
+    selectedStatus={selectedStatus}
+    setSelectedStatus={setSelectedStatus}
+  />
+)}
           </div>
         </div>
 

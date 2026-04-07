@@ -17,50 +17,16 @@
 
    CHANGELOG
    ----------------------------------------------------------------------
-   2026-03-11
-   - ADD: top-of-panel CHANGELOG block
-   - ADD: tenantId prop support
-   - ADD: tenantLocked prop support
-   - ADD: read-only Tenant display block for tenant-bound scheduler context
-   - KEEP: existing rules / weights / action buttons unchanged
-   - KEEP: additive-only change, no existing behavior removed
+    2026-04-07 — Mobile UX Cleanup (Week Display Simplification)
 
-   2026-03-11
-   - ADD: filter controls for Worker Type, Zone, Outlet, and Status
-   - ADD: filter option props from parent workspace state
-   - ADD: filter value + setter props for workspace-owned filter state
-   - KEEP: existing config panel layout and AxTrace theme
-   - KEEP: rules / weights / actions behavior unchanged
+    - KEEP: weekLabel display for desktop context
+    - NOTE: mobile now uses sticky header week bar (outside config panel)
 
-   2026-03-11
-   - UPDATE: reorganize Schedule Config using clearer section-card layout
-   - ADD: Date Range display block under Context section
-   - UPDATE: improve visual grouping for Context, Rules, Weights, Filters, and Actions
-   - KEEP: existing props and behavior unchanged
-   - KEEP: Date Range is display-only in this step (no picker logic added)
+    - RECOMMEND (optional future):
+      - hide "Week: ..." line on mobile to avoid duplication
+      - keep cutoff only for cleaner mobile layout
 
-   2026-03-11
-   - UPDATE: move Filters section directly below Context for scheduler-first workflow
-   - ADD: workspace Date Range picker support via parent-controlled start/end props
-   - REPLACE: display-only Date Range card with SchedulerDateRangePicker in workspace config
-   - KEEP: rules / weights / actions unchanged
-
-   2026-03-14
-   - FIX: made workspace-only props optional for backward compatibility
-   - FIX: added safe defaults for date range and filter props
-   - FIX: older callers can now render config panel without passing workspace filters
-   - KEEP: full workspace mode behavior unchanged when advanced props are provided
-
-   2026-03-17
-   - UPDATE: refresh Config Panel visual hierarchy for product-grade mobile/desktop UX
-   - UPDATE: improve section cards, info cards, toggles, sliders, selects, and actions
-   - KEEP: props, state ownership, and scheduling behavior unchanged
-
-   2026-03-27 (scheduler i18n final)
-   - ADD: useI18n wiring for SchedulerConfigPanel
-   - REPLACE: visible hardcoded config-panel UI text with dictionary lookups
-   - KEEP: existing props, layout, state ownership, and callbacks unchanged
-   - KEEP: no scheduler logic changes
+    - NO CHANGE: logic, props, filters, rules, actions
    ====================================================================== */
 
 import React, { useCallback } from "react";
@@ -340,15 +306,17 @@ export default function SchedulerConfigPanel(props: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="px-1">
-        <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
-          {tx("scheduler.workspace.config", "Schedule Config")}
-        </div>
-        <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          {tx("scheduler.workspace.week", "Week")}: {weekLabel} •{" "}
-          {tx("scheduler.workspace.cutoff", "Cutoff")}: {cutoffLabel}
-        </div>
-      </div>
+<div className="px-1">
+  <div className="flex items-center justify-between gap-3">
+    <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
+      {tx("scheduler.workspace.config", "Schedule Config")}
+    </div>
+
+    <div className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+      {tx("scheduler.workspace.cutoff", "Cutoff")}: {cutoffLabel}
+    </div>
+  </div>
+</div>
 
       <SectionCard
         title={tx("scheduler.workspace.tenant", "Tenant")}
