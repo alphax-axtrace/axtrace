@@ -104,17 +104,6 @@ export default function SchedulerAssignDrawer(props: {
   }, [slot, workers]);
 
   const pickerMode: "assign" | "replace" = currentWorker ? "replace" : "assign";
-
-  console.log("[SchedulerAssignDrawer DEBUG]", {
-    slotId: slot?.id ?? null,
-    hasRespondHandler: !!onRespondWorkerSlots,
-    hasNotifyHandler: !!onNotifyCurrentAssignment,
-    whatsappUiState,
-    notifyLoading,
-    currentWorkerId: currentWorker?.id ?? null,
-    pickerMode,
-  });
-
   return (
     <SchedulerDrawer
       open={open}

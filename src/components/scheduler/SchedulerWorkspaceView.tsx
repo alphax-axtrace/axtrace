@@ -1213,11 +1213,6 @@ function SchedulerWorkspaceViewContent(props: {
     slotIds: string[],
     action: "accepted" | "rejected"
   ) {
-    console.log("[Workspace RESPOND START]", {
-      slotIds,
-      action,
-      tenantId,
-    });
 
     const normalizedSlotIds = Array.from(
       new Set(slotIds.map((id) => id.trim()).filter(Boolean))
