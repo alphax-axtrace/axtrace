@@ -1432,6 +1432,19 @@ function SchedulerWorkspaceViewContent(props: {
   const drawerTitle = t("scheduler.boardUI.drawerTitle");
   const drawerSubtitle = t("scheduler.boardUI.drawerSubtitle");
 
+  const drawerSlotRecord = (slot ?? null) as Record<string, unknown> | null;
+
+  const drawerWhatsappUiState: "idle" | "pending" | "accepted" | "rejected" | "no_response" =
+    getString(drawerSlotRecord?.["dispatch_status"]) === "pending"
+      ? "pending"
+      : getString(drawerSlotRecord?.["worker_response"]) === "accepted"
+        ? "accepted"
+        : getString(drawerSlotRecord?.["worker_response"]) === "rejected"
+          ? "rejected"
+          : getString(drawerSlotRecord?.["worker_response"]) === "no_response"
+            ? "no_response"
+            : "idle";
+
   function openNextUnassigned() {
     const targetSlotId = !pickerSlotId
       ? firstUnassignedSlotId(state)
@@ -2365,6 +2378,14 @@ function SchedulerWorkspaceViewContent(props: {
           outlets={state.outlets}
           policy={policy}
           slots={state.slots}
+          whatsappUiState={drawerWhatsappUiState}
+          notifyLoading={notifyingSlotIds.includes(slot?.id || "")}
+          onNotifyCurrentAssignment={() => {
+            if (slot) {
+              void handleNotifySingleSlot(slot.id);
+            }
+          }}
+          onRespondWorkerSlots={handleRespondWorkerSlots}
           onClose={() => {
             setPickerSlotId(null);
             setFocusedSlotId(null);

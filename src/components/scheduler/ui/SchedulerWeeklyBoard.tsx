@@ -3691,6 +3691,7 @@ export default function SchedulerWeeklyBoard(props: {
                 slots={state.slots}
                 whatsappUiState={pickerWhatsappUiState}
                 onNotifyCurrentAssignment={() => handleNotifySlot(pickerSlot.id)}
+                onRespondWorkerSlots={onRespondWorkerSlots}  // ✅ ADD THIS
                 onAssign={(workerId, validation) => {
                   const applied = handleGovernedManualAssign({
                     slotId: pickerSlot.id,
