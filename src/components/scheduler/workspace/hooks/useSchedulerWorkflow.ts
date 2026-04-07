@@ -139,6 +139,7 @@ export function useSchedulerWorkflow({
   setPublishError,
 }: UseSchedulerWorkflowDeps) {
   async function handleOpenNotifyPreview(): Promise<void> {
+    console.log("PREVIEW CALLED")
     if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
       toast.error({
         title: t("scheduler.workspace.notify.missingTenantOrDate"),
