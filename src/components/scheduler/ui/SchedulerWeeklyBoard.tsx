@@ -53,6 +53,7 @@
    - ALIGN: delegate slot-level notify handling to workspace container
    - KEEP: local WhatsApp pending override only for immediate UI transition
    - IMPROVE: use workspace-owned per-slot notify loading state for board and drawer consistency
+   - FIX: align Quick Add worker_name / worker_label payload with publish naming format
    ====================================================================== */
 
 import React, {
@@ -2135,7 +2136,7 @@ export default function SchedulerWeeklyBoard(props: {
         date: slotDate,
         worker_id: quickCreateTarget.workerId,
         worker_name: getWorkerPersonName(worker),
-        worker_label: `${getWorkerDisplayLabel(worker)} — ${getWorkerPersonName(worker)}`,
+        worker_label: `${quickCreateTarget.workerId} — ${getWorkerPersonName(worker)}`,
         worker_phone: "",
         mode,
         outlet_id:
