@@ -1099,7 +1099,9 @@ function SchedulerWorkspaceViewContent(props: {
       };
     }
 
-    const candidateSlotIdSet = new Set(candidates.map((candidate) => candidate.slotId));
+    const candidateSlotIdSet = new Set(
+      candidates.map((candidate) => candidate.slotId)
+    );
 
     try {
       setNotifyingSlotIds((current) => {
@@ -1184,7 +1186,8 @@ function SchedulerWorkspaceViewContent(props: {
 
       appendAuditItem({
         title: "Weekly worker notification sent",
-        detail: `${candidates.length} assignments • ${candidates[0]?.workerId ?? ""}`,
+        detail: `${candidates.length} assignments • ${candidates[0]?.workerId ?? ""
+          }`,
       });
 
       toast.success({
@@ -1192,7 +1195,7 @@ function SchedulerWorkspaceViewContent(props: {
         description: `${candidates.length} assignments queued for WhatsApp`,
       });
 
-      return { ok: true as const };
+      return { ok: true as const, reason: undefined };
     } catch (error) {
       console.error("[scheduler][batch-notify] request error", {
         slotIds: normalizedSlotIds,
@@ -1215,6 +1218,163 @@ function SchedulerWorkspaceViewContent(props: {
         current.filter((id) => !candidateSlotIdSet.has(id))
       );
     }
+  }
+
+  function buildRespondSourceKeys(slotItem: JobSlot): {
+    sourcePk: string;
+    sourceSk: string;
+  } | null {
+    const record = slotItem as unknown as Record<string, unknown>;
+
+    const directPk = (getString(record["pk"]) || "").trim();
+    const directSk = (getString(record["sk"]) || "").trim();
+
+    if (directPk && directSk) {
+      return {
+        sourcePk: directPk,
+        sourceSk: directSk,
+      };
+    }
+
+    const resolvedTenantId = (tenantId || "infinix").trim();
+    const date = (getString(record["date"]) || "").trim();
+    const outletId =
+      (getString(record["outlet_id"]) || "").trim() ||
+      (getString(record["restaurant_id"]) || "").trim();
+    const shift = (getString(record["shift"]) || "").trim();
+    const workerId =
+      (getString(record["assigned_worker_id"]) || "").trim() ||
+      (getString(record["worker_id"]) || "").trim();
+    const slotId =
+      (getString(record["slot_id"]) || "").trim() ||
+      (getString(record["id"]) || "").trim() ||
+      slotItem.id;
+
+    if (
+      !resolvedTenantId ||
+      !date ||
+      !outletId ||
+      !shift ||
+      !workerId ||
+      !slotId
+    ) {
+      return null;
+    }
+
+    return {
+      sourcePk: `TENANT#${resolvedTenantId}#DATE#${date}`,
+      sourceSk: `RESTAURANT#${outletId}#SHIFT#${shift}#WORKER#${workerId}#SLOT#${slotId}`,
+    };
+  }
+
+  async function handleRespondWorkerSlots(
+    slotIds: string[],
+    action: "accepted" | "rejected"
+  ) {
+    const normalizedSlotIds = Array.from(
+      new Set(slotIds.map((id) => id.trim()).filter(Boolean))
+    );
+
+    if (!normalizedSlotIds.length) {
+      toast.error({
+        title: "Response failed",
+        description: "No assignments selected.",
+      });
+      return { ok: false as const, reason: "No slot ids provided" };
+    }
+
+    let successCount = 0;
+    let failedCount = 0;
+
+    for (const slotId of normalizedSlotIds) {
+      const slotItem = state.slots.find((s) => s.id === slotId) ?? null;
+
+      if (!slotItem) {
+        failedCount += 1;
+        continue;
+      }
+
+      const keys = buildRespondSourceKeys(slotItem);
+
+      if (!keys) {
+        failedCount += 1;
+        continue;
+      }
+
+      try {
+        const response = await fetch("/api/scheduler/dispatch/respond", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            source_pk: keys.sourcePk,
+            source_sk: keys.sourceSk,
+            dispatch_status: action,
+          }),
+        });
+
+        const result = (await response.json().catch(() => null)) as
+          | {
+            ok?: boolean;
+            reason?: string;
+          }
+          | null;
+
+        if (!response.ok || !result?.ok) {
+          failedCount += 1;
+          continue;
+        }
+
+        successCount += 1;
+      } catch (error) {
+        console.error("[scheduler][batch-respond] request error", {
+          slotId,
+          action,
+          error,
+        });
+        failedCount += 1;
+      }
+    }
+
+    if (successCount <= 0) {
+      toast.error({
+        title: "Response failed",
+        description: "No assignments were updated.",
+      });
+
+      appendAuditItem({
+        title: "Weekly worker response failed",
+        detail: `${normalizedSlotIds.length} assignments • ${action}`,
+      });
+
+      return { ok: false as const, reason: "No assignments updated" };
+    }
+
+    await refreshDispatchStatuses("manual");
+
+    appendAuditItem({
+      title:
+        action === "accepted"
+          ? "Weekly worker accepted"
+          : "Weekly worker rejected",
+      detail: `${successCount} updated${failedCount > 0 ? ` • ${failedCount} failed` : ""
+        }`,
+    });
+
+    toast.success({
+      title:
+        action === "accepted"
+          ? "Worker accepted schedule"
+          : "Worker rejected schedule",
+      description: `${successCount} assignments updated`,
+    });
+
+    return {
+      ok: true as const,
+      reason:
+        failedCount > 0 ? `${failedCount} assignments failed` : undefined,
+    };
   }
 
   function handleOpenShiftFocus(slotId: string, dayKey: string) {
@@ -1706,52 +1866,52 @@ function SchedulerWorkspaceViewContent(props: {
             </div>
           ) : null}
 
-<div
-  className={[
-    "rounded-xl border border-slate-200/70 dark:border-slate-800/70 px-3 py-2 transition-all duration-300",
-    "bg-white/70 dark:bg-slate-950/50 backdrop-blur-sm overflow-hidden",
-    demoAccent.heroShell,
-  ].join(" ")}
->
-<div className="flex items-center justify-between gap-3 text-sm">
+          <div
+            className={[
+              "rounded-xl border border-slate-200/70 dark:border-slate-800/70 px-3 py-2 transition-all duration-300",
+              "bg-white/70 dark:bg-slate-950/50 backdrop-blur-sm overflow-hidden",
+              demoAccent.heroShell,
+            ].join(" ")}
+          >
+            <div className="flex items-center justify-between gap-3 text-sm">
 
-  {/* BADGES */}
-  <div className="flex min-w-0 flex-1 items-center gap-3">
-    <div className={[
-      "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
-      demoAccent.heroBadge,
-    ].join(" ")}>
-      {primaryHeroBadgeLabel}
-    </div>
+              {/* BADGES */}
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div className={[
+                  "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                  demoAccent.heroBadge,
+                ].join(" ")}>
+                  {primaryHeroBadgeLabel}
+                </div>
 
-    <div className={[
-      "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
-      workflowMeta.className,
-    ].join(" ")}>
-      {workflowMeta.label}
-    </div>
+                <div className={[
+                  "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                  workflowMeta.className,
+                ].join(" ")}>
+                  {workflowMeta.label}
+                </div>
 
-    <span className="text-xs text-slate-500">
-      {filledSlots}/{totalSlots}
-    </span>
+                <span className="text-xs text-slate-500">
+                  {filledSlots}/{totalSlots}
+                </span>
 
-    <div className="h-1.5 w-24 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-      <div
-        className={`h-full ${getToneProgressFillClass(coverageTone)}`}
-        style={{ width: `${coveragePct}%` }}
-      />
-    </div>
+                <div className="h-1.5 w-24 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full ${getToneProgressFillClass(coverageTone)}`}
+                    style={{ width: `${coveragePct}%` }}
+                  />
+                </div>
 
-    <span className={`text-xs font-semibold ${riskValueClass(coverageTone)}`}>
-      {coveragePct}%
-    </span>
-  </div>
+                <span className={`text-xs font-semibold ${riskValueClass(coverageTone)}`}>
+                  {coveragePct}%
+                </span>
+              </div>
 
-  {/* KPI INLINE */}
+              {/* KPI INLINE */}
 
 
-<div className="shrink-0">
-  <div className="
+              <div className="shrink-0">
+                <div className="
     flex items-center gap-3
     rounded-2xl
     border border-slate-200/70 dark:border-slate-800/70
@@ -1761,59 +1921,58 @@ function SchedulerWorkspaceViewContent(props: {
     backdrop-blur-md
   ">
 
-    {/* OPEN SHIFTS */}
-    <div className="flex flex-col items-start leading-tight px-1  transition-all duration-300 hover:shadow-md">
-      <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
-        {demoPresentation.openShiftLabel}
-      </span>
-      <span className={`text-sm font-semibold ${riskValueClass(openShiftTone)}`}>
-        {demoKpiValues.openShiftValue}
-      </span>
-    </div>
+                  {/* OPEN SHIFTS */}
+                  <div className="flex flex-col items-start leading-tight px-1  transition-all duration-300 hover:shadow-md">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
+                      {demoPresentation.openShiftLabel}
+                    </span>
+                    <span className={`text-sm font-semibold ${riskValueClass(openShiftTone)}`}>
+                      {demoKpiValues.openShiftValue}
+                    </span>
+                  </div>
 
-    <div className="h-5 w-px bg-slate-200 dark:bg-slate-800" />
+                  <div className="h-5 w-px bg-slate-200 dark:bg-slate-800" />
 
-    {/* NEEDS ATTENTION (clickable) */}
-    <button
-      type="button"
-      onClick={handleCriticalIssuesClick}
-      disabled={criticalShiftCount === 0}
-      className={`
+                  {/* NEEDS ATTENTION (clickable) */}
+                  <button
+                    type="button"
+                    onClick={handleCriticalIssuesClick}
+                    disabled={criticalShiftCount === 0}
+                    className={`
         flex flex-col items-start leading-tight px-1 rounded-lg
         transition-all duration-150
         ${criticalShiftCount > 0
-          ? "hover:bg-slate-50 dark:hover:bg-slate-900/60 active:scale-[0.97]"
-          : "cursor-default"}
+                        ? "hover:bg-slate-50 dark:hover:bg-slate-900/60 active:scale-[0.97]"
+                        : "cursor-default"}
       `}
-    >
-      <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
-        {demoPresentation.attentionLabel}
-      </span>
-      <span className={`text-sm font-semibold ${
-        criticalShiftCount > 0
-          ? riskValueClass(criticalTone)
-          : "text-slate-400 dark:text-slate-500"
-      }`}>
-        {demoKpiValues.attentionValue}
-      </span>
-    </button>
+                  >
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
+                      {demoPresentation.attentionLabel}
+                    </span>
+                    <span className={`text-sm font-semibold ${criticalShiftCount > 0
+                      ? riskValueClass(criticalTone)
+                      : "text-slate-400 dark:text-slate-500"
+                      }`}>
+                      {demoKpiValues.attentionValue}
+                    </span>
+                  </button>
 
-    <div className="h-5 w-px bg-slate-200 dark:bg-slate-800" />
+                  <div className="h-5 w-px bg-slate-200 dark:bg-slate-800" />
 
-    {/* CONFIDENCE */}
-    <div className="flex flex-col items-start leading-tight px-1 transition-all duration-300 hover:shadow-md">
-      <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
-        {demoPresentation.confidenceLabel}
-      </span>
-      <span className={`text-sm font-semibold ${riskValueClass(confidenceTone)}`}>
-        {demoKpiValues.confidenceValue}
-      </span>
-    </div>
+                  {/* CONFIDENCE */}
+                  <div className="flex flex-col items-start leading-tight px-1 transition-all duration-300 hover:shadow-md">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
+                      {demoPresentation.confidenceLabel}
+                    </span>
+                    <span className={`text-sm font-semibold ${riskValueClass(confidenceTone)}`}>
+                      {demoKpiValues.confidenceValue}
+                    </span>
+                  </div>
 
-  </div>
-</div>
+                </div>
+              </div>
 
-</div>
+            </div>
           </div>
         </div>
       </div>
@@ -1862,21 +2021,21 @@ function SchedulerWorkspaceViewContent(props: {
 
               <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {filledSlots}/{totalSlots} {t("scheduler.boardUI.assigned")}
-<div className="mt-2 flex items-center justify-between gap-2">
-  <button
-    type="button"
-    onClick={() => setMiniWeekPickerOpen(true)}
-    className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
-  >
-    <span>{scheduleStartDate}</span>
-    <span className="text-slate-400">→</span>
-    <span>{scheduleEndDate}</span>
-  </button>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMiniWeekPickerOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+                  >
+                    <span>{scheduleStartDate}</span>
+                    <span className="text-slate-400">→</span>
+                    <span>{scheduleEndDate}</span>
+                  </button>
 
-  <div className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:bg-slate-800 dark:text-slate-300">
-    {weekLabel}
-  </div>
-</div>
+                  <div className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+                    {weekLabel}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1971,29 +2130,29 @@ function SchedulerWorkspaceViewContent(props: {
       </div>
       <div className="flex-1 min-h-0">
         <div className="lg:hidden h-full min-h-0 overflow-auto">
-<div className="sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 px-4 pb-2 backdrop-blur">
-  {/* Tabs (primary control) */}
-  <div className="flex rounded-full bg-slate-100 dark:bg-slate-900/70 p-1">
-    {mobileTabs.map((item) => {
-      const active = tab === item.key;
+          <div className="sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 px-4 pb-2 backdrop-blur">
+            {/* Tabs (primary control) */}
+            <div className="flex rounded-full bg-slate-100 dark:bg-slate-900/70 p-1">
+              {mobileTabs.map((item) => {
+                const active = tab === item.key;
 
-      return (
-        <button
-          key={item.key}
-          onClick={() => setTab(item.key)}
-          className={[
-            "flex-1 rounded-full py-2 text-xs font-medium transition",
-            active
-              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-              : "text-slate-500",
-          ].join(" ")}
-        >
-          {item.label}
-        </button>
-      );
-    })}
-  </div>
-</div>
+                return (
+                  <button
+                    key={item.key}
+                    onClick={() => setTab(item.key)}
+                    className={[
+                      "flex-1 rounded-full py-2 text-xs font-medium transition",
+                      active
+                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                        : "text-slate-500",
+                    ].join(" ")}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="p-4 space-y-4">
             {tab === "board" && (
@@ -2048,71 +2207,71 @@ function SchedulerWorkspaceViewContent(props: {
               />
             )}
 
-{tab === "insights" && (() => {
-  const safeInsights = state.insights
-    ? {
-        ...state.insights,
-        submissions: {
-          received: state.insights.submissions?.received ?? 0,
-          total: state.insights.submissions?.total ?? 0,
-        },
-fairness: {
-  avg_pt_hours: state.insights.fairness?.avg_pt_hours ?? 0,
-  top: state.insights.fairness?.top ?? [],
-  bottom: state.insights.fairness?.bottom ?? [],
-},
-        gaps: state.insights.gaps ?? [],
-        conflicts: state.insights.conflicts ?? [],
-        recommendations: state.insights.recommendations ?? [],
-      }
-    : null;
+            {tab === "insights" && (() => {
+              const safeInsights = state.insights
+                ? {
+                  ...state.insights,
+                  submissions: {
+                    received: state.insights.submissions?.received ?? 0,
+                    total: state.insights.submissions?.total ?? 0,
+                  },
+                  fairness: {
+                    avg_pt_hours: state.insights.fairness?.avg_pt_hours ?? 0,
+                    top: state.insights.fairness?.top ?? [],
+                    bottom: state.insights.fairness?.bottom ?? [],
+                  },
+                  gaps: state.insights.gaps ?? [],
+                  conflicts: state.insights.conflicts ?? [],
+                  recommendations: state.insights.recommendations ?? [],
+                }
+                : null;
 
-  return (
-    <SchedulerInspectorPanel
-      insights={safeInsights}
-      auditItems={auditItems}
-      onRelaxRule={() =>
-        setPolicy({ ...policy, enforce_trained_outlet: false })
-      }
-      onRebalance={() =>
-        setPolicy({
-          ...policy,
-          fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
-        })
-      }
-      onRerun={onAutoAssign}
-    />
-  );
-})()}
+              return (
+                <SchedulerInspectorPanel
+                  insights={safeInsights}
+                  auditItems={auditItems}
+                  onRelaxRule={() =>
+                    setPolicy({ ...policy, enforce_trained_outlet: false })
+                  }
+                  onRebalance={() =>
+                    setPolicy({
+                      ...policy,
+                      fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
+                    })
+                  }
+                  onRerun={onAutoAssign}
+                />
+              );
+            })()}
 
-{tab === "config" && (
-  <SchedulerConfigPanel
-    weekLabel={weekLabel}
-    cutoffLabel="Wed 23:59"
-    policy={policy}
-    setPolicy={setPolicy}
-    onLoadDemo={() => {}}
-    onGenerateSlots={() => {}}
-    onAutoAssign={onAutoAssign}
-    onRerun={handleRerun}
-    tenantId={tenantId}
-    tenantLocked={tenantLocked}
-    startDate={scheduleStartDate}
-    endDate={scheduleEndDate}
-    onDateRangeChange={handleDateRangeChange}
-    workerTypeOptions={workerTypeOptions}
-    zoneOptions={zoneOptions}
-    outletOptions={outletOptions}
-    selectedWorkerType={selectedWorkerType}
-    setSelectedWorkerType={setSelectedWorkerType}
-    selectedZone={selectedZone}
-    setSelectedZone={setSelectedZone}
-    selectedOutlet={selectedOutlet}
-    setSelectedOutlet={setSelectedOutlet}
-    selectedStatus={selectedStatus}
-    setSelectedStatus={setSelectedStatus}
-  />
-)}
+            {tab === "config" && (
+              <SchedulerConfigPanel
+                weekLabel={weekLabel}
+                cutoffLabel="Wed 23:59"
+                policy={policy}
+                setPolicy={setPolicy}
+                onLoadDemo={() => { }}
+                onGenerateSlots={() => { }}
+                onAutoAssign={onAutoAssign}
+                onRerun={handleRerun}
+                tenantId={tenantId}
+                tenantLocked={tenantLocked}
+                startDate={scheduleStartDate}
+                endDate={scheduleEndDate}
+                onDateRangeChange={handleDateRangeChange}
+                workerTypeOptions={workerTypeOptions}
+                zoneOptions={zoneOptions}
+                outletOptions={outletOptions}
+                selectedWorkerType={selectedWorkerType}
+                setSelectedWorkerType={setSelectedWorkerType}
+                selectedZone={selectedZone}
+                setSelectedZone={setSelectedZone}
+                selectedOutlet={selectedOutlet}
+                setSelectedOutlet={setSelectedOutlet}
+                selectedStatus={selectedStatus}
+                setSelectedStatus={setSelectedStatus}
+              />
+            )}
           </div>
         </div>
 
@@ -2184,6 +2343,7 @@ fairness: {
                   onBoardMoveOrSwap={onBoardMoveOrSwap}
                   onNotifySlot={handleNotifySingleSlot}
                   onNotifyWorkerSlots={handleNotifyMultipleSlots}
+                  onRespondWorkerSlots={handleRespondWorkerSlots}
                   notifyingSlotIds={notifyingSlotIds}
                   openShiftsPortalTargetId={openShiftsPanelTargetId}
                   boardWorkerSearch={boardWorkerSearch}

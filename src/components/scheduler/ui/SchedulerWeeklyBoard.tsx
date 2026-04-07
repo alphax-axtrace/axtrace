@@ -57,6 +57,8 @@
    - ADD: require single-assignment confirmation modal before slot-level WhatsApp notify
    - FIX: worker weekly notify modal now sends all selected worker assignments instead of only the first slot
    - ADD: board support for workspace-owned worker-level batch notify action
+   - ADD: board support for workspace-owned worker-level batch respond action
+   - ALIGN: weekly worker confirm now follows notify + per-assignment respond loop using existing backend contracts
    - KEEP: existing single-slot notify behavior unchanged for slot cards and drawer
    ====================================================================== */
 
@@ -1235,6 +1237,10 @@ export default function SchedulerWeeklyBoard(props: {
   onNotifyWorkerSlots: (
     slotIds: string[]
   ) => Promise<{ ok: boolean; reason?: string }>;
+  onRespondWorkerSlots: (
+    slotIds: string[],
+    action: "accepted" | "rejected"
+  ) => Promise<{ ok: boolean; reason?: string }>;
   notifyingSlotIds: string[];
   openShiftsPortalTargetId?: string;
   boardWorkerSearch?: string;
@@ -1257,6 +1263,7 @@ export default function SchedulerWeeklyBoard(props: {
     onBoardMoveOrSwap,
     onNotifySlot,
     onNotifyWorkerSlots,
+    onRespondWorkerSlots,
     notifyingSlotIds,
     openShiftsPortalTargetId,
     boardWorkerSearch,
@@ -3000,7 +3007,7 @@ export default function SchedulerWeeklyBoard(props: {
         onDragEnd={handleDragEnd}
       >
         <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
-<div className="
+          <div className="
 shrink-0
 mb-3
 px-4 py-3
@@ -3298,7 +3305,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                           gridTemplateColumns: `240px repeat(${days.length}, minmax(140px, 1fr))`,
                         }}
                       >
-<div className="sticky left-0 top-0 z-[90] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-sm">
+                        <div className="sticky left-0 top-0 z-[90] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-sm">
                           {t("scheduler.boardUI.worker")}
                         </div>
 
@@ -3322,9 +3329,9 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                               onClick={() => {
                                 setActiveDayKey((current) => (current === day.key ? null : day.key));
                               }}
-className={[
-  "sticky top-0 z-[80] border-b border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center backdrop-blur-md shadow-sm transition-all duration-200 cursor-pointer select-none",
-  "bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-900/70",
+                              className={[
+                                "sticky top-0 z-[80] border-b border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center backdrop-blur-md shadow-sm transition-all duration-200 cursor-pointer select-none",
+                                "bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-900/70",
                                 isTodayColumn
                                   ? "bg-blue-50/80 dark:bg-blue-950/20 ring-1 ring-inset ring-blue-200 dark:ring-blue-900/40 shadow-[inset_0_-2px_0_rgba(59,130,246,0.25)]"
                                   : "",
@@ -3369,7 +3376,7 @@ className={[
 
                         {pagedWorkers.map((worker) => (
                           <WorkerRow key={worker.id}>
-<div className="sticky left-0 z-[70] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
+                            <div className="sticky left-0 z-[70] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
                               <div className="text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-4">
                                 {getWorkerDisplayLabel(worker)}
                               </div>
@@ -3841,11 +3848,17 @@ className={[
         onConfirm={async () => {
           if (!confirmWorkerNotify?.slots.length) return;
 
-          const result = await onNotifyWorkerSlots(
-            confirmWorkerNotify.slots.map((slot) => slot.id)
+          const slotIds = confirmWorkerNotify.slots.map((slot) => slot.id);
+
+          const notifyResult = await onNotifyWorkerSlots(slotIds);
+          if (!notifyResult.ok) return;
+
+          const respondResult = await onRespondWorkerSlots(
+            slotIds,
+            "accepted"
           );
 
-          if (result.ok) {
+          if (respondResult.ok) {
             setConfirmWorkerNotify(null);
           }
         }}
