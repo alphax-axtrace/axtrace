@@ -60,6 +60,13 @@
    - ADD: board support for workspace-owned worker-level batch respond action
    - ALIGN: weekly worker confirm now follows notify + per-assignment respond loop using existing backend contracts
    - KEEP: existing single-slot notify behavior unchanged for slot cards and drawer
+
+   2026-04-08
+  - ADD: required onRespondWorkerSlots prop to SchedulerWeeklyBoard contract
+  - ALIGN: board props contract with upcoming worker response flow
+  - KEEP: no UI trigger changes yet for accept / reject actions
+  - KEEP: no change to notify, drag/drop, quick add, or assignment behavior
+  - PREP: safe placeholder contract for backend-driven response flow
    ====================================================================== */
 
 import React, {
@@ -1278,6 +1285,8 @@ export default function SchedulerWeeklyBoard(props: {
     endDate,
     onDateRangeChange,
   } = props;
+
+  void onRespondWorkerSlots;
 
   const { t } = useI18n();
 
@@ -3699,6 +3708,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                 slots={state.slots}
                 whatsappUiState={pickerWhatsappUiState}
                 onNotifyCurrentAssignment={() => handleNotifySlot(pickerSlot.id)}
+                onRespondWorkerSlots={onRespondWorkerSlots}  // ✅ ADD THIS
                 onAssign={(workerId, validation) => {
                   const applied = handleGovernedManualAssign({
                     slotId: pickerSlot.id,

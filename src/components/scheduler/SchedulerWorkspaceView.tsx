@@ -68,6 +68,15 @@
    - ADD: workspace-owned weekly worker notify handler using existing /api/scheduler/notify batch candidate payload
    - KEEP: single-slot notify flow unchanged for board card and drawer actions
    - IMPROVE: batch-mark selected worker assignments as pending before dispatch refresh
+  
+   2026-04-08
+    - REPLACE: handleRespondWorkerSlots placeholder with real backend integration
+    - ADD: call /api/scheduler/dispatch/respond using source_pk / source_sk contract
+    - ADD: support accepted / rejected worker response actions
+    - ADD: trigger refreshDispatchStatuses after response update
+    - KEEP: no local state mutation; UI fully driven by backend (/results)
+    - ALIGN: response flow with existing notify → pending → respond lifecycle
+    - IMPROVE: enable end-to-end response loop (notify → respond → UI update)
 
    ====================================================================== */
 
@@ -1220,53 +1229,6 @@ function SchedulerWorkspaceViewContent(props: {
     }
   }
 
-  function buildRespondSourceKeys(slotItem: JobSlot): {
-    sourcePk: string;
-    sourceSk: string;
-  } | null {
-    const record = slotItem as unknown as Record<string, unknown>;
-
-    const directPk = (getString(record["pk"]) || "").trim();
-    const directSk = (getString(record["sk"]) || "").trim();
-
-    if (directPk && directSk) {
-      return {
-        sourcePk: directPk,
-        sourceSk: directSk,
-      };
-    }
-
-    const resolvedTenantId = (tenantId || "infinix").trim();
-    const date = (getString(record["date"]) || "").trim();
-    const outletId =
-      (getString(record["outlet_id"]) || "").trim() ||
-      (getString(record["restaurant_id"]) || "").trim();
-    const shift = (getString(record["shift"]) || "").trim();
-    const workerId =
-      (getString(record["assigned_worker_id"]) || "").trim() ||
-      (getString(record["worker_id"]) || "").trim();
-    const slotId =
-      (getString(record["slot_id"]) || "").trim() ||
-      (getString(record["id"]) || "").trim() ||
-      slotItem.id;
-
-    if (
-      !resolvedTenantId ||
-      !date ||
-      !outletId ||
-      !shift ||
-      !workerId ||
-      !slotId
-    ) {
-      return null;
-    }
-
-    return {
-      sourcePk: `TENANT#${resolvedTenantId}#DATE#${date}`,
-      sourceSk: `RESTAURANT#${outletId}#SHIFT#${shift}#WORKER#${workerId}#SLOT#${slotId}`,
-    };
-  }
-
   async function handleRespondWorkerSlots(
     slotIds: string[],
     action: "accepted" | "rejected"
@@ -1276,105 +1238,190 @@ function SchedulerWorkspaceViewContent(props: {
     );
 
     if (!normalizedSlotIds.length) {
-      toast.error({
-        title: "Response failed",
-        description: "No assignments selected.",
-      });
-      return { ok: false as const, reason: "No slot ids provided" };
+      return {
+        ok: false as const,
+        reason: "No slot ids provided",
+      };
     }
 
-    let successCount = 0;
-    let failedCount = 0;
+    const dispatchStatus = action === "accepted" ? "accepted" : "rejected";
 
-    for (const slotId of normalizedSlotIds) {
-      const slotItem = state.slots.find((s) => s.id === slotId) ?? null;
+    const targetSlots = normalizedSlotIds
+      .map((slotId) => state.slots.find((slotItem) => slotItem.id === slotId) ?? null)
+      .filter((slotItem): slotItem is JobSlot => !!slotItem);
 
-      if (!slotItem) {
-        failedCount += 1;
-        continue;
-      }
+    if (!targetSlots.length) {
+      return {
+        ok: false as const,
+        reason: "No matching slots found",
+      };
+    }
 
-      const keys = buildRespondSourceKeys(slotItem);
+    const slotPayloads = targetSlots
+      .map((slotItem) => {
+        const record = slotItem as unknown as Record<string, unknown>;
 
-      if (!keys) {
-        failedCount += 1;
-        continue;
-      }
+        const sourcePk =
+          getString(record["source_pk"]) ||
+          getString(record["sourcePk"]) ||
+          getString(record["pk"]) ||
+          "";
 
-      try {
-        const response = await fetch("/api/scheduler/dispatch/respond", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            source_pk: keys.sourcePk,
-            source_sk: keys.sourceSk,
-            dispatch_status: action,
-          }),
+        const sourceSk =
+          getString(record["source_sk"]) ||
+          getString(record["sourceSk"]) ||
+          getString(record["sk"]) ||
+          "";
+
+        if (!sourcePk || !sourceSk) {
+          return null;
+        }
+
+        return {
+          slotId: slotItem.id,
+          source_pk: sourcePk,
+          source_sk: sourceSk,
+        };
+      })
+      .filter(
+        (
+          item
+        ): item is {
+          slotId: string;
+          source_pk: string;
+          source_sk: string;
+        } => !!item
+      );
+
+    if (!slotPayloads.length) {
+      const reason = "Missing source_pk/source_sk on selected slots.";
+
+      toast.error({
+        title: "Response update failed",
+        description: reason,
+      });
+
+      appendAuditItem({
+        title: "Worker response failed",
+        detail: `${action} • ${normalizedSlotIds.length} slots • ${reason}`,
+      });
+
+      return {
+        ok: false as const,
+        reason,
+      };
+    }
+
+    const failedSlots: Array<{ slotId: string; reason: string }> = [];
+
+    try {
+      for (const payload of slotPayloads) {
+        console.log("[Workspace RESPOND FETCH]", {
+          slotId: payload.slotId,
+          source_pk: payload.source_pk,
+          source_sk: payload.source_sk,
+          dispatch_status: dispatchStatus,
         });
+
+        const response = await fetch(
+          "https://staging-api.axtrace.ai/scheduler/dispatch/respond",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              source_pk: payload.source_pk,
+              source_sk: payload.source_sk,
+              dispatch_status: dispatchStatus,
+            }),
+          }
+        );
 
         const result = (await response.json().catch(() => null)) as
           | {
             ok?: boolean;
             reason?: string;
+            message?: string;
           }
           | null;
 
         if (!response.ok || !result?.ok) {
-          failedCount += 1;
-          continue;
+          failedSlots.push({
+            slotId: payload.slotId,
+            reason:
+              result?.reason?.trim() ||
+              result?.message?.trim() ||
+              "Failed to update worker response.",
+          });
         }
-
-        successCount += 1;
-      } catch (error) {
-        console.error("[scheduler][batch-respond] request error", {
-          slotId,
-          action,
-          error,
-        });
-        failedCount += 1;
       }
-    }
 
-    if (successCount <= 0) {
+      if (failedSlots.length > 0) {
+        const reason =
+          failedSlots.length === slotPayloads.length
+            ? failedSlots[0]?.reason || "Failed to update worker response."
+            : `${failedSlots.length} of ${slotPayloads.length} assignment(s) failed`;
+
+        toast.error({
+          title: "Response update failed",
+          description: reason,
+        });
+
+        appendAuditItem({
+          title: "Worker response failed",
+          detail: `${action} • ${failedSlots.length}/${slotPayloads.length} failed`,
+        });
+
+        await refreshDispatchStatuses("manual");
+
+        return {
+          ok: false as const,
+          reason,
+        };
+      }
+
+      await refreshDispatchStatuses("manual");
+
+      appendAuditItem({
+        title:
+          action === "accepted"
+            ? "Worker accepted assignment"
+            : "Worker rejected assignment",
+        detail: `${slotPayloads.length} slots`,
+      });
+
+      toast.success({
+        title:
+          action === "accepted"
+            ? "Worker confirmed"
+            : "Worker rejected",
+        description: `${slotPayloads.length} assignment(s) updated`,
+      });
+
+      return { ok: true as const };
+    } catch (error) {
+      console.error("[scheduler][respond] request error", {
+        slotIds: normalizedSlotIds,
+        action,
+        error,
+      });
+
       toast.error({
-        title: "Response failed",
-        description: "No assignments were updated.",
+        title: "Response update failed",
+        description: "Request error",
       });
 
       appendAuditItem({
-        title: "Weekly worker response failed",
-        detail: `${normalizedSlotIds.length} assignments • ${action}`,
+        title: "Worker response failed",
+        detail: `${action} • ${normalizedSlotIds.length} slots • request error`,
       });
 
-      return { ok: false as const, reason: "No assignments updated" };
+      return {
+        ok: false as const,
+        reason: "Request error",
+      };
     }
-
-    await refreshDispatchStatuses("manual");
-
-    appendAuditItem({
-      title:
-        action === "accepted"
-          ? "Weekly worker accepted"
-          : "Weekly worker rejected",
-      detail: `${successCount} updated${failedCount > 0 ? ` • ${failedCount} failed` : ""
-        }`,
-    });
-
-    toast.success({
-      title:
-        action === "accepted"
-          ? "Worker accepted schedule"
-          : "Worker rejected schedule",
-      description: `${successCount} assignments updated`,
-    });
-
-    return {
-      ok: true as const,
-      reason:
-        failedCount > 0 ? `${failedCount} assignments failed` : undefined,
-    };
   }
 
   function handleOpenShiftFocus(slotId: string, dayKey: string) {
@@ -1514,6 +1561,19 @@ function SchedulerWorkspaceViewContent(props: {
   const drawerTitle = t("scheduler.boardUI.drawerTitle");
   const drawerSubtitle = t("scheduler.boardUI.drawerSubtitle");
 
+  const drawerSlotRecord = (slot ?? null) as Record<string, unknown> | null;
+
+  const drawerWhatsappUiState: "idle" | "pending" | "accepted" | "rejected" | "no_response" =
+    getString(drawerSlotRecord?.["dispatch_status"]) === "pending"
+      ? "pending"
+      : getString(drawerSlotRecord?.["dispatch_status"]) === "accepted"
+        ? "accepted"
+        : getString(drawerSlotRecord?.["dispatch_status"]) === "rejected"
+          ? "rejected"
+          : getString(drawerSlotRecord?.["worker_response"]) === "no_response"
+            ? "no_response"
+            : "idle";
+
   function openNextUnassigned() {
     const targetSlotId = !pickerSlotId
       ? firstUnassignedSlotId(state)
@@ -1642,6 +1702,7 @@ function SchedulerWorkspaceViewContent(props: {
     const root = payload as Record<string, unknown>;
 
     const directCandidates: unknown[] = [
+      root["schedule_rows"],
       root["rows"],
       root["items"],
       root["results"],
@@ -1659,6 +1720,7 @@ function SchedulerWorkspaceViewContent(props: {
       if (candidate && typeof candidate === "object") {
         const nested = candidate as Record<string, unknown>;
         const nestedCandidates: unknown[] = [
+          nested["schedule_rows"],
           nested["rows"],
           nested["items"],
           nested["results"],
@@ -2434,6 +2496,14 @@ function SchedulerWorkspaceViewContent(props: {
           outlets={state.outlets}
           policy={policy}
           slots={state.slots}
+          whatsappUiState={drawerWhatsappUiState}
+          notifyLoading={notifyingSlotIds.includes(slot?.id || "")}
+          onNotifyCurrentAssignment={() => {
+            if (slot) {
+              void handleNotifySingleSlot(slot.id);
+            }
+          }}
+          onRespondWorkerSlots={handleRespondWorkerSlots}
           onClose={() => {
             setPickerSlotId(null);
             setFocusedSlotId(null);

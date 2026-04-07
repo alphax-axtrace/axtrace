@@ -510,6 +510,10 @@ export default function WorkerPicker(props: {
   whatsappUiState?: WhatsappUiState;
   notifyLoading?: boolean;
   onNotifyCurrentAssignment?: () => void;
+  onRespondWorkerSlots?: (
+    slotIds: string[],
+    action: "accepted" | "rejected"
+  ) => Promise<{ ok: boolean; reason?: string }>;
 }) {
   const {
     slot,
@@ -525,6 +529,7 @@ export default function WorkerPicker(props: {
     whatsappUiState = "idle",
     notifyLoading = false,
     onNotifyCurrentAssignment,
+    onRespondWorkerSlots,
   } = props;
 
   const effectivePolicy = useMemo(
@@ -940,7 +945,7 @@ export default function WorkerPicker(props: {
   const currentAssignmentStatusLine = getWhatsappStatusLine(whatsappUiState);
 
   return (
-    <div className="flex max-h-[calc(100vh-140px)] min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+    <div className="relative flex max-h-[calc(100vh-140px)] min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-2 pb-20 shadow-sm dark:border-slate-800 dark:bg-slate-950">
       <div className="shrink-0 space-y-4">
         <section
           key={slot.id}
@@ -1582,6 +1587,54 @@ export default function WorkerPicker(props: {
           </section>
         </div>
       </div>
+
+      {mode === "replace" && currentWorker && onRespondWorkerSlots ? (
+        <div className="absolute bottom-0 left-0 right-0 border-t border-slate-200 bg-white px-3 py-3 dark:border-slate-800 dark:bg-slate-950">
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                console.log("[WorkerPicker RESPOND CLICK]", {
+                  slotId: slot.id,
+                  action: "accepted",
+                  hasHandler: !!onRespondWorkerSlots,
+                });
+
+                if (!onRespondWorkerSlots) return;
+
+                const result = await onRespondWorkerSlots([slot.id], "accepted");
+
+                console.log("[WorkerPicker RESPOND RESULT]", result);
+              }}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-700 active:translate-y-0"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              Accept
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                console.log("[WorkerPicker RESPOND CLICK]", {
+                  slotId: slot.id,
+                  action: "rejected",
+                  hasHandler: !!onRespondWorkerSlots,
+                });
+
+                if (!onRespondWorkerSlots) return;
+
+                const result = await onRespondWorkerSlots([slot.id], "rejected");
+
+                console.log("[WorkerPicker RESPOND RESULT]", result);
+              }}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:bg-red-700 active:translate-y-0"
+            >
+              <span className="text-base leading-none">×</span>
+              Reject
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <ConfirmModal
         open={confirmState.open}
