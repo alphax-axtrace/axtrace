@@ -55,6 +55,9 @@
    - IMPROVE: use workspace-owned per-slot notify loading state for board and drawer consistency
    - FIX: dedupe assigned scheduler cards by worker/date/outlet/time business key to prevent duplicate board rendering
    - ADD: require single-assignment confirmation modal before slot-level WhatsApp notify
+   - FIX: worker weekly notify modal now sends all selected worker assignments instead of only the first slot
+   - ADD: board support for workspace-owned worker-level batch notify action
+   - KEEP: existing single-slot notify behavior unchanged for slot cards and drawer
    ====================================================================== */
 
 import React, {
@@ -1229,6 +1232,9 @@ export default function SchedulerWeeklyBoard(props: {
   onNotifySlot: (
     slotId: string
   ) => Promise<{ ok: boolean; reason?: string }>;
+  onNotifyWorkerSlots: (
+    slotIds: string[]
+  ) => Promise<{ ok: boolean; reason?: string }>;
   notifyingSlotIds: string[];
   openShiftsPortalTargetId?: string;
   boardWorkerSearch?: string;
@@ -1250,6 +1256,7 @@ export default function SchedulerWeeklyBoard(props: {
     onManualAssign,
     onBoardMoveOrSwap,
     onNotifySlot,
+    onNotifyWorkerSlots,
     notifyingSlotIds,
     openShiftsPortalTargetId,
     boardWorkerSearch,
@@ -3545,8 +3552,7 @@ export default function SchedulerWeeklyBoard(props: {
                                             onEdit={(slotId) => setPickerSlotId(slotId)}
                                             onDelete={(slotId) => handleDeleteSlot(slotId)}
                                             onNotify={(slotId) => {
-                                              const slot = slotById.get(slotId);
-                                              if (slot) setConfirmSlot(slot);
+                                              handleNotifySlot(slotId);
                                             }}
                                             whatsappUiState={getSlotWhatsappUiState(slot)}
                                             deleting={deletingSlotIds.includes(slot.id)}
@@ -3820,8 +3826,13 @@ export default function SchedulerWeeklyBoard(props: {
         onConfirm={async () => {
           if (!confirmWorkerNotify?.slots.length) return;
 
-          await onNotifySlot(confirmWorkerNotify.slots[0].id);
-          setConfirmWorkerNotify(null);
+          const result = await onNotifyWorkerSlots(
+            confirmWorkerNotify.slots.map((slot) => slot.id)
+          );
+
+          if (result.ok) {
+            setConfirmWorkerNotify(null);
+          }
         }}
         workerName={confirmWorkerNotify?.workerName || ""}
         phone={confirmWorkerNotify?.phone || ""}
