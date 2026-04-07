@@ -20,6 +20,11 @@
    - MOVE: proxy and validation logic into lib/messaging/sendMessagingDispatch
    - KEEP: gateway-first design
    - KEEP: no logic in route besides request-to-lib and error response
+
+   2026-04-07
+   - HARDEN: preserve upstream status/body when available
+   - HARDEN: return safer structured error payload for unexpected exceptions
+   - IMPROVE: keep thin-route pattern while improving observability
    ====================================================================== */
 
 export const runtime = "nodejs";
@@ -42,6 +47,7 @@ export async function POST(req: Request) {
       {
         ok: false,
         reason,
+        error: reason,
       },
       { status: 500 }
     );
