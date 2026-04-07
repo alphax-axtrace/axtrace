@@ -37,6 +37,13 @@
    - UPDATE: normalize outlet text color so WhatsApp state colors remain the primary visual signal
    - UPDATE: replace technical WhatsApp queued message with concise product-facing success feedback
    - IMPROVE: align no_response ring styling with orange attention state
+   
+   2026-04-07
+   - FIX: stop using local WhatsApp UI state as primary assignment status source
+   - FIX: derive scheduler WhatsApp status primarily from backend response fields
+   - IMPROVE: normalize backend response mapping for accepted / rejected / pending / no_response states
+   - FIX: restrict local WhatsApp override to temporary pending-only UI state
+   - PREP: remove fake success assumptions before real dispatch notify API wiring
    ====================================================================== */
 
 import React, {
@@ -2857,12 +2864,15 @@ export default function SchedulerWeeklyBoard(props: {
     const slotId = getString(record["id"]) || getString(record["slot_id"]);
     const localState = whatsappUiStateBySlotId[slotId];
 
-    if (localState) return localState;
+    if (localState === "pending") {
+      return "pending";
+    }
 
     const upstreamStatus =
-      getString(record["whatsapp_status"]) ||
+      getString(record["worker_response"]) ||
       getString(record["response_status"]) ||
-      getString(record["worker_response"]);
+      getString(record["whatsapp_status"]) ||
+      getString(record["dispatch_status"]);
 
     const normalized = upstreamStatus.trim().toLowerCase();
 
@@ -2885,12 +2895,17 @@ export default function SchedulerWeeklyBoard(props: {
     if (
       normalized === "pending" ||
       normalized === "sent" ||
-      normalized === "notified"
+      normalized === "notified" ||
+      normalized === "queued"
     ) {
       return "pending";
     }
 
-    if (normalized === "no_response" || normalized === "timeout") {
+    if (
+      normalized === "no_response" ||
+      normalized === "timeout" ||
+      normalized === "expired"
+    ) {
       return "no_response";
     }
 
@@ -2922,8 +2937,6 @@ export default function SchedulerWeeklyBoard(props: {
 
   function handleNotifySlot(slotId: string) {
     setSlotWhatsappUiState(slotId, "pending");
-    setCopyWeekMessage("WhatsApp sent");
-    setCopyWeekMessageTone("success");
   }
 
   return (
