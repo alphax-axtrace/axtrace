@@ -1200,6 +1200,19 @@ function SchedulerWorkspaceViewContent(props: {
     }
   }
 
+  async function handleRespondWorkerSlots(
+    slotIds: string[],
+    action: "accepted" | "rejected"
+  ) {
+    void slotIds;
+    void action;
+
+    return {
+      ok: false as const,
+      reason: "Respond flow not wired yet",
+    };
+  }
+
   function handleOpenShiftFocus(slotId: string, dayKey: string) {
     setPickerSlotId(slotId);
     setFocusedSlotId(slotId);
@@ -2179,6 +2192,7 @@ function SchedulerWorkspaceViewContent(props: {
                   onBoardMoveOrSwap={onBoardMoveOrSwap}
                   onNotifySlot={handleNotifySingleSlot}
                   onNotifyWorkerSlots={handleNotifyMultipleSlots}
+                  onRespondWorkerSlots={handleRespondWorkerSlots}
                   notifyingSlotIds={notifyingSlotIds}
                   openShiftsPortalTargetId={openShiftsPanelTargetId}
                   boardWorkerSearch={boardWorkerSearch}

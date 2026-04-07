@@ -58,6 +58,13 @@
    - FIX: worker weekly notify modal now sends all selected worker assignments instead of only the first slot
    - ADD: board support for workspace-owned worker-level batch notify action
    - KEEP: existing single-slot notify behavior unchanged for slot cards and drawer
+
+   2026-04-08
+  - ADD: required onRespondWorkerSlots prop to SchedulerWeeklyBoard contract
+  - ALIGN: board props contract with upcoming worker response flow
+  - KEEP: no UI trigger changes yet for accept / reject actions
+  - KEEP: no change to notify, drag/drop, quick add, or assignment behavior
+  - PREP: safe placeholder contract for backend-driven response flow
    ====================================================================== */
 
 import React, {
@@ -1235,6 +1242,10 @@ export default function SchedulerWeeklyBoard(props: {
   onNotifyWorkerSlots: (
     slotIds: string[]
   ) => Promise<{ ok: boolean; reason?: string }>;
+  onRespondWorkerSlots: (
+    slotIds: string[],
+    action: "accepted" | "rejected"
+  ) => Promise<{ ok: boolean; reason?: string }>;
   notifyingSlotIds: string[];
   openShiftsPortalTargetId?: string;
   boardWorkerSearch?: string;
@@ -1257,6 +1268,7 @@ export default function SchedulerWeeklyBoard(props: {
     onBoardMoveOrSwap,
     onNotifySlot,
     onNotifyWorkerSlots,
+    onRespondWorkerSlots,
     notifyingSlotIds,
     openShiftsPortalTargetId,
     boardWorkerSearch,
@@ -1271,6 +1283,8 @@ export default function SchedulerWeeklyBoard(props: {
     endDate,
     onDateRangeChange,
   } = props;
+
+  void onRespondWorkerSlots;
 
   const { t } = useI18n();
 

@@ -19,6 +19,13 @@
    - FIX: remove stale onRespondWorkerSlots prop passed to SchedulerWeeklyBoard
   - FIX: align SchedulerWorkspaceDesktopLayout with current SchedulerWeeklyBoard contract
   - KEEP: notify slot / notify worker batch flow unchanged
+
+  2026-04-08
+  - ADD: workspace-owned handleRespondWorkerSlots placeholder handler
+  - FIX: pass required onRespondWorkerSlots prop to SchedulerWeeklyBoard
+  - KEEP: no new API introduced for respond flow
+  - KEEP: no existing notify, publish, drag/drop, or quick add behavior changed
+  - PREP: unblock TS build before wiring real accepted / rejected backend flow
    ====================================================================== */
 
 import { useI18n } from "@/i18n/LanguageProvider";
@@ -74,6 +81,10 @@ export default function SchedulerWorkspaceDesktopLayout(props: {
   onOpenShiftFocus: (slotId: string, dayKey: string) => void;
   onNotifySlot: (slotId: string) => Promise<{ ok: boolean; reason?: string }>;
   onNotifyWorkerSlots: (slotIds: string[]) => Promise<{ ok: boolean; reason?: string }>;
+  onRespondWorkerSlots: (
+    slotIds: string[],
+    action: "accepted" | "rejected"
+  ) => Promise<{ ok: boolean; reason?: string }>;
   notifyingSlotIds: string[];
 }) {
   const { t } = useI18n();
@@ -119,6 +130,7 @@ export default function SchedulerWorkspaceDesktopLayout(props: {
     onOpenShiftFocus,
     onNotifySlot,
     onNotifyWorkerSlots,
+    onRespondWorkerSlots,
     notifyingSlotIds,
   } = props;
 
@@ -189,6 +201,7 @@ export default function SchedulerWorkspaceDesktopLayout(props: {
 
               onNotifySlot={onNotifySlot}
               onNotifyWorkerSlots={onNotifyWorkerSlots}
+              onRespondWorkerSlots={onRespondWorkerSlots}
               notifyingSlotIds={notifyingSlotIds}
 
               openShiftsPortalTargetId={openShiftsPanelTargetId}
