@@ -1842,7 +1842,7 @@ export function SchedulerWorkersTab({
                   <button
                     type="button"
                     onClick={() => {
-                      setReliabilityFilter("risk");
+                      setReliabilityFilter((prev) => (prev === "risk" ? "all" : "risk"));
                       setCurrentPage(1);
                     }}
                     className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/30"
@@ -2061,7 +2061,7 @@ export function SchedulerWorkersTab({
               </div>
 
               {activeFilterPills.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {activeFilterPills.map((pill) => (
                     <span
                       key={pill.key}
@@ -2070,6 +2070,14 @@ export function SchedulerWorkersTab({
                       {pill.label}
                     </span>
                   ))}
+
+                  <button
+                    type="button"
+                    onClick={clearAllFilters}
+                    className="ml-1 inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/30"
+                  >
+                    Clear Filters
+                  </button>
                 </div>
               ) : null}
             </div>

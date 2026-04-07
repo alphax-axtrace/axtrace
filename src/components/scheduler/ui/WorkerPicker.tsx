@@ -120,6 +120,11 @@
    - ✅ REPLACE: eligible pagination and blocked panel reset effects with key-scoped UI state
    - ✅ REPLACE: slot change pulse effect with key-based remount animation
    - ✅ KEEP: existing UX, loading behavior, candidate evaluation flow, and props unchanged
+
+   2026-04-07
+  - ADD: notifyLoading support for current assignment WhatsApp action
+  - IMPROVE: show loading state for drawer-level single notify CTA
+  - ALIGN: drawer current assignment notify action with board-level single notify behavior
    ====================================================================== */
 
 "use client";
@@ -503,6 +508,7 @@ export default function WorkerPicker(props: {
   currentWorker?: Worker | null;
   mode?: "assign" | "replace";
   whatsappUiState?: WhatsappUiState;
+  notifyLoading?: boolean;
   onNotifyCurrentAssignment?: () => void;
 }) {
   const {
@@ -517,6 +523,7 @@ export default function WorkerPicker(props: {
     currentWorker = null,
     mode = "assign",
     whatsappUiState = "idle",
+    notifyLoading = false,
     onNotifyCurrentAssignment,
   } = props;
 
@@ -1079,21 +1086,33 @@ export default function WorkerPicker(props: {
                     <button
                       type="button"
                       onClick={onNotifyCurrentAssignment}
-                      disabled={whatsappUiState !== "idle"}
-                      title="Send WhatsApp for this worker and assignment"
-                      aria-label="Send WhatsApp for this worker and assignment"
+                      disabled={notifyLoading || whatsappUiState !== "idle"}
+                      title={
+                        notifyLoading
+                          ? "Sending WhatsApp..."
+                          : "Send WhatsApp for this worker and assignment"
+                      }
+                      aria-label={
+                        notifyLoading
+                          ? "Sending WhatsApp..."
+                          : "Send WhatsApp for this worker and assignment"
+                      }
                       className={[
                         "inline-flex h-9 w-9 items-center justify-center rounded-full transition-all duration-150",
-                        whatsappUiState === "idle"
-                          ? "bg-emerald-500 text-white shadow-[0_6px_16px_rgba(16,185,129,0.22)] hover:-translate-y-0.5 hover:bg-emerald-600 active:translate-y-0"
-                          : "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none dark:bg-slate-800 dark:text-slate-500",
+                        notifyLoading || whatsappUiState !== "idle"
+                          ? "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none dark:bg-slate-800 dark:text-slate-500"
+                          : "bg-emerald-500 text-white shadow-[0_6px_16px_rgba(16,185,129,0.22)] hover:-translate-y-0.5 hover:bg-emerald-600 active:translate-y-0",
                       ].join(" ")}
                     >
-                      <Send className="h-3.5 w-3.5" />
+                      {notifyLoading ? (
+                        <Hourglass className="h-4 w-4" />
+                      ) : (
+                        <Send className="h-3.5 w-3.5" />
+                      )}
                     </button>
 
                     <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                      Send WhatsApp
+                      {notifyLoading ? "Sending..." : "Send WhatsApp"}
                     </span>
                   </div>
                 ) : null}

@@ -52,10 +52,26 @@
   - IMPROVE: create cleaner, more product-grade mobile experience
 
   - KEEP: existing logic, state, and picker behavior unchanged
+  
+   2026-04-07
+   - ADD: centralize single-slot WhatsApp notify handling in workspace container
+   - ADD: workspace-owned per-slot notify loading state for board and drawer
+   - ALIGN: board and drawer single notify actions now use the same /api/scheduler/notify contract
+   - IMPROVE: unify single-slot notify toast, audit, and DB-state update behavior
+   - FIX: keep JobSlot.status as assignment state while using dispatch_status for WhatsApp pending state
+   - FIX: avoid invalid pending assignment status in single-slot notify UI update
+   - FIX: stop using /api/scheduler/run for dispatch status refresh
+   - CHANGE: switch dispatch refresh to GET /api/scheduler/results
+   - REMOVE: interval, focus, and visibility-based dispatch polling
+   - ADD: event-driven dispatch refresh after init, notify, publish, and rerun
+   - IMPROVE: patch slot-level dispatch fields without rebuilding workspace state
+   - ADD: workspace-owned weekly worker notify handler using existing /api/scheduler/notify batch candidate payload
+   - KEEP: single-slot notify flow unchanged for board card and drawer actions
+   - IMPROVE: batch-mark selected worker assignments as pending before dispatch refresh
 
    ====================================================================== */
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { useI18n } from "@/i18n/LanguageProvider";
@@ -242,6 +258,7 @@ function SchedulerWorkspaceViewContent(props: {
   const [sendLoading, setSendLoading] = useState<boolean>(false);
   const [sendMessage, setSendMessage] = useState<string>("");
   const [sendError, setSendError] = useState<string>("");
+  const [notifyingSlotIds, setNotifyingSlotIds] = useState<string[]>([]);
   const [showConfirmStage, setShowConfirmStage] = useState(false);
   const [showNotifyConfirmModal, setShowNotifyConfirmModal] =
     useState<boolean>(false);
@@ -262,6 +279,8 @@ function SchedulerWorkspaceViewContent(props: {
     useState<SchedulerMiniDetailData | null>(null);
   const [miniWeekPickerOpen, setMiniWeekPickerOpen] = useState(false);
 
+  const dispatchRefreshInFlightRef = useRef(false);
+
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
     setPolicy(buildSafePolicy(outputJson.policy));
@@ -273,6 +292,7 @@ function SchedulerWorkspaceViewContent(props: {
     setSendError("");
     setShowConfirmStage(false);
     setShowNotifyConfirmModal(false);
+    setNotifyingSlotIds([]);
     setNotifyPreviewResult(null);
     setNotifyPreviewLoading(false);
     setPickerSlotId(null);
@@ -670,13 +690,539 @@ function SchedulerWorkspaceViewContent(props: {
     onDateRangeChange?.(start, end);
   }
 
+  const weekLabel = getWeekLabelSafe(outputJson, state);
+
+  const refreshDispatchStatuses = useCallback(
+    async (
+      reason: "init" | "notify" | "publish" | "rerun" | "manual" = "manual"
+    ) => {
+      if (dispatchRefreshInFlightRef.current) return;
+      if (!tenantId || !scheduleStartDate || !scheduleEndDate) return;
+
+      try {
+        dispatchRefreshInFlightRef.current = true;
+
+        const params = new URLSearchParams({
+          tenant_id: tenantId,
+          start_date: scheduleStartDate,
+          end_date: scheduleEndDate,
+        });
+
+        const response = await fetch(
+          `/api/scheduler/results?${params.toString()}`,
+          {
+            method: "GET",
+            cache: "no-store",
+          }
+        );
+
+        const json = (await response.json().catch(() => null)) as
+          | {
+            ok?: boolean;
+            reason?: string;
+            rows?: Array<Record<string, unknown>>;
+            items?: Array<Record<string, unknown>>;
+            results?: Array<Record<string, unknown>>;
+            data?: unknown;
+          }
+          | null;
+
+        if (!response.ok || !json?.ok) {
+          return;
+        }
+
+        const rows = extractResultsRows(json);
+        if (!rows.length) {
+          return;
+        }
+
+        const resultRowMap = new Map<string, Record<string, unknown>>();
+
+        for (const row of rows) {
+          const slotId = getResultRowSlotId(row);
+          if (!slotId) continue;
+          resultRowMap.set(slotId, row);
+        }
+
+        if (!resultRowMap.size) {
+          return;
+        }
+
+        setState((prev) => {
+          let changed = false;
+
+          const nextSlots = prev.slots.map((slotItem) => {
+            const resultRow = resultRowMap.get(slotItem.id);
+            if (!resultRow) return slotItem;
+
+            const currentRecord = slotItem as unknown as Record<string, unknown>;
+
+            const nextDispatchStatus =
+              getString(resultRow["dispatch_status"]) ??
+              getString(currentRecord["dispatch_status"]) ??
+              "";
+
+            const nextWorkerResponse =
+              getString(resultRow["worker_response"]) ??
+              getString(resultRow["response_status"]) ??
+              getString(currentRecord["worker_response"]) ??
+              "";
+
+            const nextResponseStatus =
+              getString(resultRow["response_status"]) ??
+              getString(currentRecord["response_status"]) ??
+              "";
+
+            const nextWhatsappStatus =
+              getString(resultRow["whatsapp_status"]) ??
+              getString(currentRecord["whatsapp_status"]) ??
+              "";
+
+            const nextDispatchRespondedAt =
+              getString(resultRow["dispatch_responded_at"]) ??
+              getString(currentRecord["dispatch_responded_at"]) ??
+              "";
+
+            const nextNotifySentAt =
+              getString(resultRow["notify_sent_at"]) ??
+              getString(currentRecord["notify_sent_at"]) ??
+              "";
+
+            const nextUpdatedAt =
+              getString(resultRow["updated_at"]) ??
+              getString(currentRecord["updated_at"]) ??
+              "";
+
+            const hasChanged =
+              getString(currentRecord["dispatch_status"]) !== nextDispatchStatus ||
+              getString(currentRecord["worker_response"]) !== nextWorkerResponse ||
+              getString(currentRecord["response_status"]) !== nextResponseStatus ||
+              getString(currentRecord["whatsapp_status"]) !== nextWhatsappStatus ||
+              getString(currentRecord["dispatch_responded_at"]) !==
+              nextDispatchRespondedAt ||
+              getString(currentRecord["notify_sent_at"]) !== nextNotifySentAt ||
+              getString(currentRecord["updated_at"]) !== nextUpdatedAt;
+
+            if (!hasChanged) {
+              return slotItem;
+            }
+
+            changed = true;
+
+            return {
+              ...slotItem,
+              dispatch_status: nextDispatchStatus || undefined,
+              worker_response: nextWorkerResponse || undefined,
+              response_status: nextResponseStatus || undefined,
+              whatsapp_status: nextWhatsappStatus || undefined,
+              dispatch_responded_at: nextDispatchRespondedAt || undefined,
+              notify_sent_at: nextNotifySentAt || undefined,
+              updated_at: nextUpdatedAt || undefined,
+            } as JobSlot;
+          });
+
+          if (!changed) {
+            return prev;
+          }
+
+          return {
+            ...prev,
+            slots: nextSlots,
+          };
+        });
+
+        if (reason !== "init") {
+          appendAuditItem({
+            title: "Dispatch status refreshed",
+            detail: `${tenantId} • ${scheduleStartDate} → ${scheduleEndDate} • ${reason}`,
+          });
+        }
+      } catch (error) {
+        console.error("[scheduler][dispatch-refresh] failed", {
+          tenantId,
+          scheduleStartDate,
+          scheduleEndDate,
+          reason,
+          error,
+        });
+      } finally {
+        dispatchRefreshInFlightRef.current = false;
+      }
+    },
+    [tenantId, scheduleStartDate, scheduleEndDate, appendAuditItem]
+  );
+
+  useEffect(() => {
+    if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
+      return;
+    }
+
+    void refreshDispatchStatuses("manual");
+  }, [tenantId, scheduleStartDate, scheduleEndDate, refreshDispatchStatuses]);
+
+  function buildSingleNotificationCandidate(
+    slotItem: JobSlot
+  ): NotificationCandidate | null {
+    const record = slotItem as unknown as Record<string, unknown>;
+
+    const workerId =
+      getString(record["assigned_worker_id"]) ||
+      getString(record["worker_id"]) ||
+      "";
+
+    const workerLabel =
+      getString(record["assigned_worker_label"]) ||
+      getString(record["worker_label"]) ||
+      workerId;
+
+    const workerPhone =
+      getString(record["assigned_worker_phone"]) ||
+      getString(record["worker_phone"]) ||
+      getString(record["phone"]) ||
+      "";
+
+    const date = getString(record["date"]) || "";
+
+    const outlet =
+      getString(record["outlet_name"]) ||
+      getString(record["restaurant_name"]) ||
+      getOutletLabel(slotItem);
+
+    const shift = getString(record["shift"]) || "";
+
+    const day =
+      formatDayLabel(
+        record["dow"] ?? record["day"] ?? record["weekday"] ?? slotItem.dow
+      ) || "";
+
+    const start = getString(record["start"]) || slotItem.start || "";
+    const end = getString(record["end"]) || slotItem.end || "";
+
+    const slotId =
+      getString(record["id"]) ||
+      getString(record["slot_id"]) ||
+      slotItem.id;
+
+    if (!workerId || !workerPhone || !date || !slotId) {
+      return null;
+    }
+
+    return {
+      slotId,
+      workerId,
+      workerLabel,
+      weekLabel,
+      date,
+      outlet,
+      shift,
+      day,
+      start,
+      end,
+      timeLabel: formatSlotTimeLabel(slotItem),
+      phone: workerPhone,
+    } as NotificationCandidate;
+  }
+
+  async function handleNotifySingleSlot(slotId: string) {
+    const slotItem = state.slots.find((s) => s.id === slotId) ?? null;
+
+    if (!slotItem) {
+      toast.error({
+        title: t("scheduler.toast.notifyFailed"),
+        description: "Unable to locate assignment for notification.",
+      });
+      return { ok: false as const, reason: "Slot not found" };
+    }
+
+    const candidate = buildSingleNotificationCandidate(slotItem);
+
+    if (!candidate) {
+      toast.error({
+        title: t("scheduler.toast.notifyFailed"),
+        description: "Worker phone or assignment details are missing.",
+      });
+      return {
+        ok: false as const,
+        reason: "Missing notification candidate fields",
+      };
+    }
+
+    try {
+      setNotifyingSlotIds((current) =>
+        current.includes(slotId) ? current : [...current, slotId]
+      );
+
+      const response = await fetch("/api/scheduler/notify", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          tenant_id: tenantId || "infinix",
+          week_label: weekLabel,
+          notificationCandidates: [candidate],
+        }),
+      });
+
+      const result = (await response.json().catch(() => null)) as
+        | {
+          ok?: boolean;
+          reason?: string;
+          sent?: number;
+          failed?: number;
+          skipped?: number;
+        }
+        | null;
+
+      if (!response.ok || !result?.ok) {
+        const reason =
+          result?.reason?.trim() || "Failed to send WhatsApp notification.";
+
+        toast.error({
+          title: t("scheduler.toast.notifyFailed"),
+          description: reason,
+        });
+
+        appendAuditItem({
+          title: "Single notification failed",
+          detail: `${slotId} • ${reason}`,
+        });
+
+        return { ok: false as const, reason };
+      }
+
+      if (Number(result.sent ?? 0) <= 0) {
+        const reason =
+          Number(result.skipped ?? 0) > 0
+            ? "Notification skipped."
+            : "Notification was not sent.";
+
+        toast.info({
+          title: t("scheduler.toast.notificationPreviewReady"),
+          description: reason,
+        });
+
+        appendAuditItem({
+          title: "Single notification skipped",
+          detail: `${slotId} • ${reason}`,
+        });
+
+        return { ok: false as const, reason };
+      }
+
+      setState((prev) => ({
+        ...prev,
+        slots: prev.slots.map((slotEntry) => {
+          if (slotEntry.id !== slotId) return slotEntry;
+
+          return {
+            ...slotEntry,
+            dispatch_status: "pending",
+          };
+        }),
+      }));
+
+      await refreshDispatchStatuses("notify");
+
+      appendAuditItem({
+        title: "Single notification sent",
+        detail: `${slotId} • ${candidate.workerId}`,
+      });
+
+      toast.success({
+        title: t("scheduler.toast.notificationSent"),
+        description: `${getOutletLabel(slotItem)} • ${formatSlotTimeLabel(
+          slotItem
+        )}`,
+      });
+
+      return { ok: true as const };
+    } catch (error) {
+      console.error("[scheduler][single-notify] request error", {
+        slotId,
+        error,
+      });
+
+      toast.error({
+        title: t("scheduler.toast.notifyFailed"),
+        description: "Failed to send WhatsApp notification.",
+      });
+
+      appendAuditItem({
+        title: "Single notification failed",
+        detail: `${slotId} • request error`,
+      });
+
+      return { ok: false as const, reason: "Request error" };
+    } finally {
+      setNotifyingSlotIds((current) => current.filter((id) => id !== slotId));
+    }
+  }
+
+  async function handleNotifyMultipleSlots(slotIds: string[]) {
+    const normalizedSlotIds = Array.from(
+      new Set(slotIds.map((id) => id.trim()).filter(Boolean))
+    );
+
+    if (!normalizedSlotIds.length) {
+      toast.error({
+        title: t("scheduler.toast.notifyFailed"),
+        description: "No assignments selected for notification.",
+      });
+      return { ok: false as const, reason: "No slot ids provided" };
+    }
+
+    const slotItems = normalizedSlotIds
+      .map((slotId) => state.slots.find((s) => s.id === slotId) ?? null)
+      .filter((slotItem): slotItem is JobSlot => !!slotItem);
+
+    if (!slotItems.length) {
+      toast.error({
+        title: t("scheduler.toast.notifyFailed"),
+        description: "Unable to locate assignments for notification.",
+      });
+      return { ok: false as const, reason: "Slots not found" };
+    }
+
+    const candidates = slotItems
+      .map((slotItem) => buildSingleNotificationCandidate(slotItem))
+      .filter((candidate): candidate is NotificationCandidate => !!candidate);
+
+    if (!candidates.length) {
+      toast.error({
+        title: t("scheduler.toast.notifyFailed"),
+        description: "Worker phone or assignment details are missing.",
+      });
+      return {
+        ok: false as const,
+        reason: "Missing notification candidate fields",
+      };
+    }
+
+    const candidateSlotIdSet = new Set(candidates.map((candidate) => candidate.slotId));
+
+    try {
+      setNotifyingSlotIds((current) => {
+        const merged = new Set(current);
+        for (const slotId of candidateSlotIdSet) {
+          merged.add(slotId);
+        }
+        return Array.from(merged);
+      });
+
+      const response = await fetch("/api/scheduler/notify", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          tenant_id: tenantId || "infinix",
+          week_label: weekLabel,
+          notificationCandidates: candidates,
+        }),
+      });
+
+      const result = (await response.json().catch(() => null)) as
+        | {
+          ok?: boolean;
+          reason?: string;
+          sent?: number;
+          failed?: number;
+          skipped?: number;
+        }
+        | null;
+
+      if (!response.ok || !result?.ok) {
+        const reason =
+          result?.reason?.trim() || "Failed to send WhatsApp notifications.";
+
+        toast.error({
+          title: t("scheduler.toast.notifyFailed"),
+          description: reason,
+        });
+
+        appendAuditItem({
+          title: "Weekly worker notification failed",
+          detail: `${candidates.length} assignments • ${reason}`,
+        });
+
+        return { ok: false as const, reason };
+      }
+
+      if (Number(result.sent ?? 0) <= 0) {
+        const reason =
+          Number(result.skipped ?? 0) > 0
+            ? "Notifications skipped."
+            : "Notifications were not sent.";
+
+        toast.info({
+          title: t("scheduler.toast.notificationPreviewReady"),
+          description: reason,
+        });
+
+        appendAuditItem({
+          title: "Weekly worker notification skipped",
+          detail: `${candidates.length} assignments • ${reason}`,
+        });
+
+        return { ok: false as const, reason };
+      }
+
+      setState((prev) => ({
+        ...prev,
+        slots: prev.slots.map((slotEntry) => {
+          if (!candidateSlotIdSet.has(slotEntry.id)) return slotEntry;
+
+          return {
+            ...slotEntry,
+            dispatch_status: "pending",
+          };
+        }),
+      }));
+
+      await refreshDispatchStatuses("notify");
+
+      appendAuditItem({
+        title: "Weekly worker notification sent",
+        detail: `${candidates.length} assignments • ${candidates[0]?.workerId ?? ""}`,
+      });
+
+      toast.success({
+        title: t("scheduler.toast.notificationSent"),
+        description: `${candidates.length} assignments queued for WhatsApp`,
+      });
+
+      return { ok: true as const };
+    } catch (error) {
+      console.error("[scheduler][batch-notify] request error", {
+        slotIds: normalizedSlotIds,
+        error,
+      });
+
+      toast.error({
+        title: t("scheduler.toast.notifyFailed"),
+        description: "Failed to send WhatsApp notifications.",
+      });
+
+      appendAuditItem({
+        title: "Weekly worker notification failed",
+        detail: `${normalizedSlotIds.length} assignments • request error`,
+      });
+
+      return { ok: false as const, reason: "Request error" };
+    } finally {
+      setNotifyingSlotIds((current) =>
+        current.filter((id) => !candidateSlotIdSet.has(id))
+      );
+    }
+  }
+
   function handleOpenShiftFocus(slotId: string, dayKey: string) {
     setPickerSlotId(slotId);
     setFocusedSlotId(slotId);
     setHighlightedDayKey(dayKey);
   }
 
-  const weekLabel = getWeekLabelSafe(outputJson, state);
   const canOpenPreview = true;
   const isPublishDisabled = publishLoading || !workflowDirty;
   const unassigned = countUnassignedSlots(state);
@@ -846,6 +1392,7 @@ function SchedulerWorkspaceViewContent(props: {
       setNotifyPreviewLoading(false);
 
       await Promise.resolve(onRerun?.());
+      await refreshDispatchStatuses("rerun");
     } finally {
       setRerunLoading(false);
     }
@@ -924,6 +1471,64 @@ function SchedulerWorkspaceViewContent(props: {
       constraints: ["Availability", "Distance", "Work hours"],
     };
   }
+
+  function extractResultsRows(
+    payload: unknown
+  ): Array<Record<string, unknown>> {
+    if (!payload || typeof payload !== "object") {
+      return [];
+    }
+
+    const root = payload as Record<string, unknown>;
+
+    const directCandidates: unknown[] = [
+      root["rows"],
+      root["items"],
+      root["results"],
+      root["data"],
+    ];
+
+    for (const candidate of directCandidates) {
+      if (Array.isArray(candidate)) {
+        return candidate.filter(
+          (item): item is Record<string, unknown> =>
+            !!item && typeof item === "object"
+        );
+      }
+
+      if (candidate && typeof candidate === "object") {
+        const nested = candidate as Record<string, unknown>;
+        const nestedCandidates: unknown[] = [
+          nested["rows"],
+          nested["items"],
+          nested["results"],
+        ];
+
+        for (const nestedCandidate of nestedCandidates) {
+          if (Array.isArray(nestedCandidate)) {
+            return nestedCandidate.filter(
+              (item): item is Record<string, unknown> =>
+                !!item && typeof item === "object"
+            );
+          }
+        }
+      }
+    }
+
+    return [];
+  }
+
+  function getResultRowSlotId(row: Record<string, unknown>): string {
+    return (
+      getString(row["slot_id"]) ||
+      getString(row["slotId"]) ||
+      getString(row["assignment_slot_id"]) ||
+      getString(row["job_slot_id"]) ||
+      getString(row["id"]) ||
+      ""
+    ).trim();
+  }
+
 
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(
@@ -1054,6 +1659,7 @@ function SchedulerWorkspaceViewContent(props: {
           onClick={async () => {
             try {
               await onPublish();
+              await refreshDispatchStatuses("publish");
               await handleOpenNotifyPreview();
             } catch (err) {
               console.error("Confirm flow failed:", err);
@@ -1576,6 +2182,9 @@ fairness: {
                   policy={policy}
                   onManualAssign={onManualAssign}
                   onBoardMoveOrSwap={onBoardMoveOrSwap}
+                  onNotifySlot={handleNotifySingleSlot}
+                  onNotifyWorkerSlots={handleNotifyMultipleSlots}
+                  notifyingSlotIds={notifyingSlotIds}
                   openShiftsPortalTargetId={openShiftsPanelTargetId}
                   boardWorkerSearch={boardWorkerSearch}
                   setBoardWorkerSearch={setBoardWorkerSearch}

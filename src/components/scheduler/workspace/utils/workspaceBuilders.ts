@@ -140,10 +140,30 @@ export function buildInitialWorkspaceState(
   const safeState = outputJson.state ?? ({} as SchedulerState);
   const safeSlots = Array.isArray(safeState.slots) ? safeState.slots : [];
 
-  const normalizedSlots: JobSlot[] = safeSlots.map((slot) => ({
-    ...slot,
-    flags: Array.isArray(slot.flags) ? slot.flags : [],
-  }));
+  const normalizedSlots: JobSlot[] = safeSlots.map((slot) => {
+    const record = slot as unknown as Record<string, unknown>;
+
+    return {
+      ...slot,
+
+      flags: Array.isArray(slot.flags) ? slot.flags : [],
+
+      source_pk:
+        getString(record["pk"]) ??
+        getString(record["source_pk"]) ??
+        undefined,
+
+      source_sk:
+        getString(record["sk"]) ??
+        getString(record["source_sk"]) ??
+        undefined,
+
+      worker_phone:
+        getString(record["worker_phone"]) ??
+        getString(record["phone"]) ??
+        undefined,
+    };
+  });
 
   return {
     ...safeState,

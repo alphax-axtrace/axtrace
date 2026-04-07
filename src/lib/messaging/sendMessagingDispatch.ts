@@ -27,6 +27,13 @@
    - ALIGN: thin-route pattern with scheduler/master route
    - KEEP: gateway-first architecture
    - KEEP: existing preview/send request contract
+
+   2026-04-07
+   - HARDEN: validate request body shape safely
+   - HARDEN: improve upstream error propagation for send/preview failures
+   - HARDEN: return debug-safe upstream metadata for easier troubleshooting
+   - IMPROVE: handle non-JSON upstream responses without throwing
+   - KEEP: request / response contract unchanged for callers
    ====================================================================== */
 
 export type DispatchMode = "preview" | "send";
@@ -45,6 +52,10 @@ export type MessagingDispatchProxyResult = {
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 function resolveGatewayBase(): string {
@@ -66,15 +77,21 @@ function resolveGatewayBase(): string {
 }
 
 function extractErrorMessage(payload: unknown, fallback: string): string {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+  if (!isRecord(payload)) {
     return fallback;
   }
 
-  const obj = payload as Record<string, unknown>;
+  if (typeof payload.reason === "string" && payload.reason.trim()) {
+    return payload.reason.trim();
+  }
 
-  if (typeof obj.reason === "string" && obj.reason.trim()) return obj.reason;
-  if (typeof obj.message === "string" && obj.message.trim()) return obj.message;
-  if (typeof obj.error === "string" && obj.error.trim()) return obj.error;
+  if (typeof payload.message === "string" && payload.message.trim()) {
+    return payload.message.trim();
+  }
+
+  if (typeof payload.error === "string" && payload.error.trim()) {
+    return payload.error.trim();
+  }
 
   return fallback;
 }
@@ -87,16 +104,39 @@ function parseJsonString(text: string): unknown {
   }
 }
 
-async function parseJsonSafe(res: Response): Promise<unknown> {
+async function parseJsonSafe(res: Response): Promise<{
+  parsed: unknown;
+  rawText: string;
+}> {
   const text = await res.text();
-  if (!text) return null;
-  return parseJsonString(text);
+  if (!text) {
+    return { parsed: null, rawText: "" };
+  }
+
+  return {
+    parsed: parseJsonString(text),
+    rawText: text,
+  };
+}
+
+async function parseRequestBody(req: Request): Promise<DispatchRequestBody> {
+  try {
+    const body = (await req.json()) as unknown;
+
+    if (!isRecord(body)) {
+      return {};
+    }
+
+    return body as DispatchRequestBody;
+  } catch {
+    return {};
+  }
 }
 
 export async function sendMessagingDispatch(
   req: Request
 ): Promise<MessagingDispatchProxyResult> {
-  const body = (await req.json()) as DispatchRequestBody;
+  const body = await parseRequestBody(req);
 
   const tenantId = asString(body.tenant_id);
   const startDate = asString(body.start_date);
@@ -126,22 +166,44 @@ export async function sendMessagingDispatch(
   const gatewayBase = resolveGatewayBase();
   const upstreamUrl = `${gatewayBase}/messaging/dispatch/send`;
 
-  const upstreamRes = await fetch(upstreamUrl, {
-    method: "POST",
-    cache: "no-store",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      tenant_id: tenantId,
-      start_date: startDate,
-      end_date: endDate,
-      mode,
-    }),
-  });
+  let upstreamRes: Response;
 
-  const parsed = await parseJsonSafe(upstreamRes);
+  try {
+    upstreamRes = await fetch(upstreamUrl, {
+      method: "POST",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        tenant_id: tenantId,
+        start_date: startDate,
+        end_date: endDate,
+        mode,
+      }),
+    });
+  } catch (error: unknown) {
+    const reason =
+      error instanceof Error
+        ? error.message
+        : "Failed to reach upstream messaging dispatch service";
+
+    return {
+      status: 502,
+      body: {
+        ok: false,
+        reason,
+        mode,
+        tenant_id: tenantId,
+        start_date: startDate,
+        end_date: endDate,
+        upstream_url: upstreamUrl,
+      },
+    };
+  }
+
+  const { parsed, rawText } = await parseJsonSafe(upstreamRes);
 
   if (!upstreamRes.ok) {
     return {
@@ -150,24 +212,38 @@ export async function sendMessagingDispatch(
         ok: false,
         reason: extractErrorMessage(
           parsed,
-          "Failed to dispatch WhatsApp messages"
+          rawText || "Failed to dispatch WhatsApp messages"
         ),
+        mode,
+        tenant_id: tenantId,
+        start_date: startDate,
+        end_date: endDate,
+        upstream_status: upstreamRes.status,
+        upstream_url: upstreamUrl,
+        ...(isRecord(parsed) ? parsed : {}),
       },
     };
   }
 
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     return {
       status: 502,
       body: {
         ok: false,
         reason: "Upstream did not return a valid JSON object",
+        mode,
+        tenant_id: tenantId,
+        start_date: startDate,
+        end_date: endDate,
+        upstream_status: upstreamRes.status,
+        upstream_url: upstreamUrl,
+        raw_response: rawText || "",
       },
     };
   }
 
   return {
     status: upstreamRes.status,
-    body: parsed as Record<string, unknown>,
+    body: parsed,
   };
 }
