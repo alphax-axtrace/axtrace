@@ -2934,7 +2934,22 @@ export default function SchedulerWeeklyBoard(props: {
         onDragEnd={handleDragEnd}
       >
         <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
-          <div className="shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/20 px-3 py-3 flex flex-col gap-3">
+<div className="
+shrink-0
+mb-3
+px-4 py-3
+flex flex-col gap-3
+
+rounded-2xl
+border border-slate-200/60 dark:border-slate-800/60
+
+bg-white/85 dark:bg-slate-950/80
+backdrop-blur-2xl
+
+shadow-[0_12px_40px_rgba(15,23,42,0.12)]
+supports-[backdrop-filter]:bg-white/70
+dark:supports-[backdrop-filter]:bg-slate-950/70
+">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
               <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -3195,7 +3210,7 @@ export default function SchedulerWeeklyBoard(props: {
 
           {
             showAssignedBoard ? (
-              <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+              <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-[22px] border border-slate-200/70 dark:border-slate-800/80 bg-white/92 dark:bg-slate-950/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm">
                 {visibleWorkers.length === 0 ? (
                   <div className="px-6 py-12 text-center">
                     <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
@@ -3217,7 +3232,7 @@ export default function SchedulerWeeklyBoard(props: {
                           gridTemplateColumns: `240px repeat(${days.length}, minmax(140px, 1fr))`,
                         }}
                       >
-                        <div className="sticky left-0 top-0 z-40 bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-sm">
+<div className="sticky left-0 top-0 z-[90] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-sm">
                           {t("scheduler.boardUI.worker")}
                         </div>
 
@@ -3241,9 +3256,9 @@ export default function SchedulerWeeklyBoard(props: {
                               onClick={() => {
                                 setActiveDayKey((current) => (current === day.key ? null : day.key));
                               }}
-                              className={[
-                                "sticky top-0 z-30 border-b-2 border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center backdrop-blur-sm shadow-sm transition-all duration-200 cursor-pointer select-none",
-                                "bg-white/95 dark:bg-slate-950/95 hover:bg-slate-50 dark:hover:bg-slate-900/70",
+className={[
+  "sticky top-0 z-[80] border-b border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center backdrop-blur-md shadow-sm transition-all duration-200 cursor-pointer select-none",
+  "bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-900/70",
                                 isTodayColumn
                                   ? "bg-blue-50/80 dark:bg-blue-950/20 ring-1 ring-inset ring-blue-200 dark:ring-blue-900/40 shadow-[inset_0_-2px_0_rgba(59,130,246,0.25)]"
                                   : "",
@@ -3288,7 +3303,7 @@ export default function SchedulerWeeklyBoard(props: {
 
                         {pagedWorkers.map((worker) => (
                           <WorkerRow key={worker.id}>
-                            <div className="sticky left-0 z-20 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
+<div className="sticky left-0 z-[70] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
                               <div className="text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-4">
                                 {getWorkerDisplayLabel(worker)}
                               </div>

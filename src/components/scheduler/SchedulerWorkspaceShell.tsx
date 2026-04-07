@@ -507,8 +507,8 @@ export default function SchedulerWorkspaceShell() {
     const workspaceIconButtonClass =
         "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
 
-    return (
-        <div className="h-full flex flex-col">
+return (
+    <div className="h-full min-h-0 flex flex-col overflow-hidden">
             <div className="px-4 py-3 border-b flex items-center justify-between">
                 <div>
                     <div className="text-sm font-semibold">
@@ -578,7 +578,7 @@ export default function SchedulerWorkspaceShell() {
                 </div>
             ) : null}
 
-            <div className="flex-1">
+<div className="flex-1 min-h-0 overflow-hidden">
                 {isMasterDataUi ? (
                     runLoading && !masterPayload ? (
                         <SchedulerWorkspaceSkeleton />
