@@ -540,7 +540,7 @@ function DraggableAssignmentCard(props: {
   const isWhatsappAccepted = whatsappUiState === "accepted";
   const isWhatsappRejected = whatsappUiState === "rejected";
   const isWhatsappNoResponse = whatsappUiState === "no_response";
-  const showWhatsappControls = !isOff && !isDiscipline;
+  const showWhatsappControls = false;
 
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({
@@ -3352,11 +3352,63 @@ export default function SchedulerWeeklyBoard(props: {
                               </div>
 
                               <div className="mt-2 flex flex-col items-start gap-2">
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                   <div className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                                     {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)}{" "}
                                     {t("scheduler.boardUI.assigned").toLowerCase()}
                                   </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const workerAssignedSlots = assignedSlots
+                                        .filter((slot) => getWorkerId(slot) === worker.id)
+                                        .sort((a, b) => {
+                                          const aDate = getString((a as unknown as Record<string, unknown>)["date"]);
+                                          const bDate = getString((b as unknown as Record<string, unknown>)["date"]);
+                                          if (aDate !== bDate) return aDate.localeCompare(bDate);
+
+                                          const aStart = getString((a as unknown as Record<string, unknown>)["start"]);
+                                          const bStart = getString((b as unknown as Record<string, unknown>)["start"]);
+                                          return aStart.localeCompare(bStart);
+                                        });
+
+                                      const firstSlot = workerAssignedSlots[0] ?? null;
+                                      if (!firstSlot) return;
+
+                                      setConfirmSlot(firstSlot);
+                                    }}
+                                    disabled={
+                                      copyingWorkerId === worker.id ||
+                                      bulkCopying ||
+                                      !assignedSlots.some((slot) => getWorkerId(slot) === worker.id)
+                                    }
+                                    className={[
+                                      "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
+                                      copyingWorkerId === worker.id ||
+                                        bulkCopying ||
+                                        !assignedSlots.some((slot) => getWorkerId(slot) === worker.id)
+                                        ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+                                        : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
+                                    ].join(" ")}
+                                    title="Send WhatsApp"
+                                    aria-label="Send WhatsApp"
+                                  >
+                                    <span
+                                      className={[
+                                        "inline-flex h-5 w-5 items-center justify-center rounded-full",
+                                        copyingWorkerId === worker.id ||
+                                          bulkCopying ||
+                                          !assignedSlots.some((slot) => getWorkerId(slot) === worker.id)
+                                          ? "bg-slate-300 text-white dark:bg-slate-700"
+                                          : "bg-emerald-500 text-white",
+                                      ].join(" ")}
+                                    >
+                                      <Send className="h-3 w-3" />
+                                    </span>
+
+                                    <span>Send WhatsApp</span>
+                                  </button>
 
                                   <button
                                     type="button"
