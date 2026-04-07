@@ -51,6 +51,15 @@
    - ADD: workspace-owned weekly worker notify handler using existing /api/scheduler/notify batch candidate payload
    - KEEP: single-slot notify flow unchanged for board card and drawer actions
    - IMPROVE: batch-mark selected worker assignments as pending before dispatch refresh
+  
+   2026-04-08
+    - REPLACE: handleRespondWorkerSlots placeholder with real backend integration
+    - ADD: call /api/scheduler/dispatch/respond using source_pk / source_sk contract
+    - ADD: support accepted / rejected worker response actions
+    - ADD: trigger refreshDispatchStatuses after response update
+    - KEEP: no local state mutation; UI fully driven by backend (/results)
+    - ALIGN: response flow with existing notify → pending → respond lifecycle
+    - IMPROVE: enable end-to-end response loop (notify → respond → UI update)
 
    ====================================================================== */
 
@@ -1204,13 +1213,86 @@ function SchedulerWorkspaceViewContent(props: {
     slotIds: string[],
     action: "accepted" | "rejected"
   ) {
-    void slotIds;
-    void action;
+    const normalizedSlotIds = Array.from(
+      new Set(slotIds.map((id) => id.trim()).filter(Boolean))
+    );
 
-    return {
-      ok: false as const,
-      reason: "Respond flow not wired yet",
-    };
+    if (!normalizedSlotIds.length) {
+      return {
+        ok: false as const,
+        reason: "No slot ids provided",
+      };
+    }
+
+    try {
+      const response = await fetch("/api/scheduler/dispatch/respond", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          tenant_id: tenantId || "infinix",
+          slot_ids: normalizedSlotIds,
+          action,
+        }),
+      });
+
+      const result = (await response.json().catch(() => null)) as
+        | {
+          ok?: boolean;
+          reason?: string;
+        }
+        | null;
+
+      if (!response.ok || !result?.ok) {
+        const reason =
+          result?.reason?.trim() || "Failed to update worker response.";
+
+        toast.error({
+          title: "Response update failed",
+          description: reason,
+        });
+
+        appendAuditItem({
+          title: "Worker response failed",
+          detail: `${action} • ${normalizedSlotIds.length} slots • ${reason}`,
+        });
+
+        return { ok: false as const, reason };
+      }
+
+      // 🔥 核心：刷新 backend 状态
+      await refreshDispatchStatuses("manual");
+
+      appendAuditItem({
+        title:
+          action === "accepted"
+            ? "Worker accepted assignment"
+            : "Worker rejected assignment",
+        detail: `${normalizedSlotIds.length} slots`,
+      });
+
+      toast.success({
+        title:
+          action === "accepted"
+            ? "Worker confirmed"
+            : "Worker rejected",
+        description: `${normalizedSlotIds.length} assignment(s) updated`,
+      });
+
+      return { ok: true as const };
+    } catch (error) {
+      console.error("[scheduler][respond] request error", {
+        slotIds: normalizedSlotIds,
+        action,
+        error,
+      });
+
+      return {
+        ok: false as const,
+        reason: "Request error",
+      };
+    }
   }
 
   function handleOpenShiftFocus(slotId: string, dayKey: string) {
