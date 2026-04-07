@@ -13,6 +13,12 @@
    - pass onNotifySlot, onNotifyWorkerSlots, notifyingSlotIds to SchedulerWeeklyBoard
    - align DesktopLayout with updated board contract
    - fix TS build error for missing notify props
+   - pass onNotifySlot, onNotifyWorkerSlots, notifyingSlotIds to SchedulerWeeklyBoard
+   - align DesktopLayout with updated board contract
+   - fix TS build error for missing notify props
+   - FIX: remove stale onRespondWorkerSlots prop passed to SchedulerWeeklyBoard
+  - FIX: align SchedulerWorkspaceDesktopLayout with current SchedulerWeeklyBoard contract
+  - KEEP: notify slot / notify worker batch flow unchanged
    ====================================================================== */
 
 import { useI18n } from "@/i18n/LanguageProvider";
