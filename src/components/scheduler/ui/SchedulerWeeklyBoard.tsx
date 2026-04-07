@@ -53,6 +53,7 @@
    - ALIGN: delegate slot-level notify handling to workspace container
    - KEEP: local WhatsApp pending override only for immediate UI transition
    - IMPROVE: use workspace-owned per-slot notify loading state for board and drawer consistency
+   - FIX: dedupe assigned scheduler cards by worker/date/outlet/time business key to prevent duplicate board rendering
    ====================================================================== */
 
 import React, {
@@ -1550,7 +1551,7 @@ export default function SchedulerWeeklyBoard(props: {
   }, [mergedSlots]);
 
   const assignedSlots = useMemo(() => {
-    return baseAssignedSlots.filter((slot) => {
+    const filtered = baseAssignedSlots.filter((slot) => {
       if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
         return false;
       }
@@ -1564,6 +1565,27 @@ export default function SchedulerWeeklyBoard(props: {
 
       return true;
     });
+
+    const dedupedByBusinessKey = new Map<string, JobSlot>();
+
+    for (const slot of filtered) {
+      const record = slot as unknown as Record<string, unknown>;
+
+      const workerId =
+        getString(record["assigned_worker_id"]).trim() || getWorkerId(slot);
+      const date = getString(record["date"]).trim();
+      const outletId =
+        getString(record["outlet_id"]).trim() ||
+        getString(record["restaurant_id"]).trim();
+      const start = getString(record["start"]).trim();
+      const end = getString(record["end"]).trim();
+
+      const businessKey = [workerId, date, outletId, start, end].join("__");
+
+      dedupedByBusinessKey.set(businessKey, slot);
+    }
+
+    return Array.from(dedupedByBusinessKey.values());
   }, [baseAssignedSlots, selectedOutlet, selectedZone, state.outlets]);
 
   const assignedSlotsIndex = useMemo(() => {
