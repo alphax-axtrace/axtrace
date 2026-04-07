@@ -1,68 +1,59 @@
-// src/lib/claims/listClaims.ts
+/* ======================================================================
+   src/lib/claims/listClaims.ts
 
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import {
-  DynamoDBDocumentClient,
-  QueryCommand,
-  QueryCommandOutput,
-} from "@aws-sdk/lib-dynamodb";
+   PURPOSE
+   ----------------------------------------------------------------------
+   Gateway-first Claims list proxy (STRICT TYPES, NO any)
+
+   - NO AWS SDK
+   - NO DynamoDB access
+   - Fully typed
+   ====================================================================== */
+
 import type { ClaimCase } from "@/components/claims/types";
-import { resolveEmployeeByPhone } from "@/lib/claims/employeeDirectory";
 
-const ddb = DynamoDBDocumentClient.from(
-  new DynamoDBClient({
-    region: process.env.AX_AWS_REGION || "ap-southeast-1",
-  })
-);
+type AxEnv = "prod" | "staging";
 
-const TABLE = process.env.AX_CLAIMS_CASES_TABLE || "CLAIMS_CASES";
-const GSI = process.env.AX_CLAIMS_CASES_GSI || "byWorkspaceSubmittedAt";
-const WORKSPACE_DEFAULT = process.env.AX_CLAIMS_WORKSPACE || "MAIN";
+type RawRecord = Record<string, unknown>;
 
-/* =========================================================
-   TYPES (REMOVE ANY)
-========================================================= */
+type RuntimeContext = {
+  requestHost: string;
+  devHost: string;
+  effectiveHost: string;
+  isLocal: boolean;
+  isDemo: boolean;
+  isStaging: boolean;
+  isSimulatedHost: boolean;
+};
 
-type DynamoKey = Record<string, unknown>;
+type ParsedOuterBody = {
+  body?: unknown;
+};
 
-type RawClaimItem = Record<string, unknown>;
+type GatewayListClaimsResponse = {
+  ok?: boolean;
+  items?: unknown[];
+  nextToken?: unknown;
+  reason?: unknown;
+  message?: unknown;
+  error?: unknown;
+};
 
-/* =========================================================
-   TOKEN HELPERS
-========================================================= */
-
-function decodeNextToken(nextToken?: string): DynamoKey | undefined {
-  if (!nextToken) return undefined;
-
-  try {
-    const decoded = Buffer.from(nextToken, "base64").toString("utf-8");
-    return JSON.parse(decoded) as DynamoKey;
-  } catch {
-    try {
-      return JSON.parse(nextToken) as DynamoKey;
-    } catch {
-      return undefined;
+type ListClaimsRouteResponse =
+  | {
+      ok: true;
+      items: ClaimCase[];
+      nextToken: string;
     }
-  }
-}
+  | {
+      ok: false;
+      items: ClaimCase[];
+      nextToken: string;
+      reason: string;
+    };
 
-function encodeNextToken(lek?: DynamoKey): string {
-  if (!lek) return "";
-  try {
-    return Buffer.from(JSON.stringify(lek), "utf-8").toString("base64");
-  } catch {
-    return "";
-  }
-}
-
-/* =========================================================
-   SAFE PARSERS
-========================================================= */
-
-function asString(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  const s = String(value).trim();
-  return s || null;
+function asString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
 }
 
 function asNumber(value: unknown): number | null {
@@ -78,174 +69,355 @@ function asNumber(value: unknown): number | null {
   return null;
 }
 
-function asStringArray(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null;
-
-  const arr = value
-    .map((v) => asString(v))
-    .filter((v): v is string => !!v);
-
-  return arr;
+function isRecord(value: unknown): value is RawRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/* =========================================================
-   MAPPER (NO ANY)
-========================================================= */
+function normalizeHost(host: string): string {
+  return host.trim().toLowerCase();
+}
 
-function toClaimCaseSummary(x: RawClaimItem): ClaimCase {
-  const submittedBy =
-    asString(x["submittedBy"]) ?? asString(x["whatsappFrom"]);
+function getRequestHost(req: Request): string {
+  const forwardedHost = asString(req.headers.get("x-forwarded-host"));
+  const host = asString(req.headers.get("host"));
+  return normalizeHost(forwardedHost || host);
+}
 
-  const employee = resolveEmployeeByPhone(submittedBy);
+function isLocalHost(host: string): boolean {
+  return host === "localhost:3000" || host === "127.0.0.1:3000";
+}
+
+function getDevHostFromRequest(req: Request): string {
+  const requestUrl = new URL(req.url);
+  const directDevHost = normalizeHost(
+    asString(requestUrl.searchParams.get("dev_host"))
+  );
+
+  if (directDevHost) {
+    return directDevHost;
+  }
+
+  const referer = asString(req.headers.get("referer"));
+  if (!referer) {
+    return "";
+  }
+
+  try {
+    const refererUrl = new URL(referer);
+    return normalizeHost(asString(refererUrl.searchParams.get("dev_host")));
+  } catch {
+    return "";
+  }
+}
+
+function isDemoHost(host: string): boolean {
+  return (
+    host === "localhost:3000" ||
+    host === "127.0.0.1:3000" ||
+    host === "staging-demo.axtrace.ai" ||
+    host === "demo.axtrace.ai"
+  );
+}
+
+function isStagingHost(host: string): boolean {
+  return (
+    host === "staging-api.axtrace.ai" ||
+    host === "staging-demo.axtrace.ai" ||
+    host.startsWith("staging-") ||
+    /^staging\./.test(host)
+  );
+}
+
+function resolveRuntimeContext(req: Request): RuntimeContext {
+  const requestHost = getRequestHost(req);
+  const devHost = getDevHostFromRequest(req);
+
+  const isLocal = isLocalHost(requestHost);
+  const isSimulatedHost = isLocal && !!devHost;
+  const effectiveHost = isSimulatedHost ? devHost : requestHost;
 
   return {
-    id: asString(x["id"]) ?? "",
-    workspace: asString(x["workspace"]),
-    status: asString(x["status"]) as ClaimCase["status"],
-
-    employeeId:
-      asString(x["employeeId"]) ?? employee?.employeeId ?? null,
-    employeeName:
-      asString(x["employeeName"]) ?? employee?.employeeName ?? null,
-    submittedBy,
-
-    submittedAt: asNumber(x["submittedAt"]),
-    submittedAtLocalIso: asString(x["submittedAtLocalIso"]),
-    tz: asString(x["tz"]),
-
-    categoryId: asString(x["categoryId"]),
-    categoryLabel: asString(x["categoryLabel"]),
-    categoryRemark: asString(x["categoryRemark"]),
-
-    clientName: asString(x["clientName"]),
-    description: asString(x["description"]),
-
-    amount: asNumber(x["amount"]),
-    currency: asString(x["currency"]),
-
-    receiptBucket: asString(x["receiptBucket"]),
-    receiptS3Key: asString(x["receiptS3Key"]),
-
-    approvalSnapshot: x["approvalSnapshot"]
-      ? {
-          ruleId: asString(
-            (x["approvalSnapshot"] as Record<string, unknown>)["ruleId"]
-          ),
-          requiredStages: asStringArray(
-            (x["approvalSnapshot"] as Record<string, unknown>)[
-              "requiredStages"
-            ]
-          ) as ClaimCase["approvalSnapshot"] extends infer T
-            ? T extends { requiredStages?: infer R }
-              ? R
-              : never
-            : never,
-          amountThresholdPath: asString(
-            (x["approvalSnapshot"] as Record<string, unknown>)[
-              "amountThresholdPath"
-            ]
-          ),
-        }
-      : null,
-
-    approvalState: x["approvalState"]
-      ? {
-          currentStage: asString(
-            (x["approvalState"] as Record<string, unknown>)[
-              "currentStage"
-            ]
-          ) as ClaimCase["approvalState"] extends infer T
-            ? T extends { currentStage?: infer R }
-              ? R
-              : never
-            : never,
-          completedStages: asStringArray(
-            (x["approvalState"] as Record<string, unknown>)[
-              "completedStages"
-            ]
-          ) as ClaimCase["approvalState"] extends infer T
-            ? T extends { completedStages?: infer R }
-              ? R
-              : never
-            : never,
-          rejectedAtStage: asString(
-            (x["approvalState"] as Record<string, unknown>)[
-              "rejectedAtStage"
-            ]
-          ) as ClaimCase["approvalState"] extends infer T
-            ? T extends { rejectedAtStage?: infer R }
-              ? R
-              : never
-            : never,
-        }
-      : null,
-
-    updatedAt: asNumber(x["updatedAt"]),
+    requestHost,
+    devHost,
+    effectiveHost,
+    isLocal,
+    isDemo: isDemoHost(effectiveHost),
+    isStaging: isStagingHost(effectiveHost),
+    isSimulatedHost,
   };
 }
 
-/* =========================================================
-   INPUT / OUTPUT
-========================================================= */
+function resolveEnv(req: Request, runtime: RuntimeContext): AxEnv {
+  const headerEnv = asString(req.headers.get("x-ax-env")).toLowerCase();
+  if (headerEnv === "staging") return "staging";
+  return runtime.isStaging ? "staging" : "prod";
+}
 
-export type ListClaimsInput = {
-  workspace?: string;
-  limit?: number;
-  nextToken?: string;
-};
+function resolveTenantId(req: Request, runtime: RuntimeContext): string {
+  const url = new URL(req.url);
 
-export type ListClaimsOutput = {
-  items: ClaimCase[];
-  nextToken: string;
-};
+  const headerTenant = asString(req.headers.get("x-ax-tenant")).toLowerCase();
+  const queryTenant = asString(
+    url.searchParams.get("tenant_id") ||
+      url.searchParams.get("tenant") ||
+      url.searchParams.get("workspace")
+  ).toLowerCase();
 
-/* =========================================================
-   MAIN FUNCTION
-========================================================= */
+  if (headerTenant) return headerTenant;
+  if (queryTenant) return queryTenant;
+  if (runtime.isLocal || runtime.isDemo) return "demo";
+
+  return "";
+}
+
+function trimTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, "");
+}
+
+function resolveGatewayBaseFromRuntime(runtime: RuntimeContext): string {
+  const envOverride = trimTrailingSlash(
+    asString(
+      process.env.AXTRACE_API_BASE ||
+        process.env.AUTH_GATEWAY_BASE_URL ||
+        process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL
+    )
+  );
+
+  if (envOverride) {
+    return envOverride;
+  }
+
+  const host = normalizeHost(runtime.effectiveHost);
+
+  if (host === "staging-app.axtrace.ai") {
+    return "https://staging-api.axtrace.ai";
+  }
+
+  if (host === "app.axtrace.ai") {
+    return "https://api.axtrace.ai";
+  }
+
+  if (host === "staging-demo.axtrace.ai") {
+    return "https://staging-api.axtrace.ai";
+  }
+
+  if (host === "demo.axtrace.ai") {
+    return "https://api.axtrace.ai";
+  }
+
+  if (host.startsWith("staging-")) {
+    return "https://staging-api.axtrace.ai";
+  }
+
+  if (host.endsWith(".axtrace.ai")) {
+    return "https://api.axtrace.ai";
+  }
+
+  throw new Error(`[claims/list] Unsupported host → API mapping: ${host}`);
+}
+
+function isParsedOuterBody(value: unknown): value is ParsedOuterBody {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseJsonString(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+async function parseJsonSafe(res: Response): Promise<unknown> {
+  const text = await res.text();
+
+  if (!text) return null;
+
+  const parsed = parseJsonString(text);
+
+  if (!isParsedOuterBody(parsed)) {
+    return parsed;
+  }
+
+  if (typeof parsed.body === "string") {
+    const parsedBody = parseJsonString(parsed.body);
+    return parsedBody ?? parsed;
+  }
+
+  return parsed;
+}
+
+function extractErrorMessage(payload: unknown): string {
+  if (!isRecord(payload)) return "Failed to list claims";
+
+  const reason = asString(payload.reason);
+  if (reason) return reason;
+
+  const message = asString(payload.message);
+  if (message) return message;
+
+  const error = asString(payload.error);
+  if (error) return error;
+
+  return "Failed to list claims";
+}
+
+function mapClaim(raw: unknown): ClaimCase | null {
+  if (!isRecord(raw)) return null;
+
+  const submittedBy =
+    asString(raw["submittedBy"]) || asString(raw["whatsappFrom"]);
+
+  return {
+    id: asString(raw["id"]),
+    workspace: asString(raw["workspace"]) || null,
+    status: asString(raw["status"]) as ClaimCase["status"],
+
+    employeeId: asString(raw["employeeId"]) || null,
+    employeeName: asString(raw["employeeName"]) || null,
+    submittedBy,
+
+    submittedAt: asNumber(raw["submittedAt"]),
+    submittedAtLocalIso: asString(raw["submittedAtLocalIso"]) || null,
+    tz: asString(raw["tz"]) || null,
+
+    categoryId: asString(raw["categoryId"]) || null,
+    categoryLabel: asString(raw["categoryLabel"]) || null,
+    categoryRemark: asString(raw["categoryRemark"]) || null,
+
+    clientName: asString(raw["clientName"]) || null,
+    description: asString(raw["description"]) || null,
+
+    amount: asNumber(raw["amount"]),
+    currency: asString(raw["currency"]) || null,
+
+    receiptBucket: asString(raw["receiptBucket"]) || null,
+    receiptS3Key: asString(raw["receiptS3Key"]) || null,
+
+    approvalSnapshot: isRecord(raw["approvalSnapshot"])
+      ? {
+          ruleId: asString(raw["approvalSnapshot"]["ruleId"]) || null,
+          requiredStages: Array.isArray(
+            raw["approvalSnapshot"]["requiredStages"]
+          )
+            ? (raw["approvalSnapshot"]["requiredStages"]
+                .map((x) => asString(x))
+                .filter(Boolean) as NonNullable<
+                NonNullable<ClaimCase["approvalSnapshot"]>["requiredStages"]
+              >)
+            : null,
+          amountThresholdPath:
+            asString(raw["approvalSnapshot"]["amountThresholdPath"]) || null,
+        }
+      : null,
+
+    approvalState: isRecord(raw["approvalState"])
+      ? {
+          currentStage: (asString(
+            raw["approvalState"]["currentStage"]
+          ) || null) as NonNullable<
+            NonNullable<ClaimCase["approvalState"]>["currentStage"]
+          >,
+          completedStages: Array.isArray(
+            raw["approvalState"]["completedStages"]
+          )
+            ? (raw["approvalState"]["completedStages"]
+                .map((x) => asString(x))
+                .filter(Boolean) as NonNullable<
+                NonNullable<ClaimCase["approvalState"]>["completedStages"]
+              >)
+            : null,
+          rejectedAtStage: (asString(
+            raw["approvalState"]["rejectedAtStage"]
+          ) || null) as NonNullable<
+            NonNullable<ClaimCase["approvalState"]>["rejectedAtStage"]
+          >,
+        }
+      : null,
+
+    updatedAt: asNumber(raw["updatedAt"]),
+  };
+}
 
 export async function listClaims(
-  input: ListClaimsInput = {}
-): Promise<ListClaimsOutput> {
-  const limitRaw = Number(input.limit ?? 20);
+  req: Request
+): Promise<{ status: number; body: ListClaimsRouteResponse }> {
+  const runtime = resolveRuntimeContext(req);
+  const tenantId = resolveTenantId(req, runtime);
+  const env = resolveEnv(req, runtime);
+
+  if (!tenantId) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        items: [],
+        nextToken: "",
+        reason: "tenant_id missing",
+      },
+    };
+  }
+
+  const url = new URL(req.url);
+
+  const limitRaw = Number(url.searchParams.get("limit") ?? 20);
   const limit = Math.max(
     1,
     Math.min(Number.isFinite(limitRaw) ? limitRaw : 20, 50)
   );
 
-  const workspace =
-    String(input.workspace ?? WORKSPACE_DEFAULT).trim() ||
-    WORKSPACE_DEFAULT;
+  const nextToken = asString(url.searchParams.get("nextToken"));
 
-  const nextToken = String(input.nextToken ?? "").trim();
-  const exclusiveStartKey = decodeNextToken(nextToken);
-
-  const cmd = new QueryCommand({
-    TableName: TABLE,
-    IndexName: GSI,
-    KeyConditionExpression: "#ws = :ws",
-    ExpressionAttributeNames: {
-      "#ws": "workspace",
-    },
-    ExpressionAttributeValues: {
-      ":ws": workspace,
-    },
-    ScanIndexForward: false,
-    Limit: limit,
-    ExclusiveStartKey: exclusiveStartKey,
+  const params = new URLSearchParams({
+    tenant_id: tenantId,
+    workspace: tenantId,
+    limit: String(limit),
   });
 
-  const resp: QueryCommandOutput = await ddb.send(cmd);
+  if (nextToken) {
+    params.set("nextToken", nextToken);
+  }
 
-  const itemsRaw: RawClaimItem[] = Array.isArray(resp.Items)
-    ? (resp.Items as RawClaimItem[])
-    : [];
+  const gatewayBase = resolveGatewayBaseFromRuntime(runtime);
+  const upstreamUrl = `${gatewayBase}/claims/list?${params.toString()}`;
 
-  const items = itemsRaw.map(toClaimCaseSummary).filter((x) => x.id);
+  const res = await fetch(upstreamUrl, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      "x-ax-tenant": tenantId,
+      "x-ax-env": env,
+    },
+    cache: "no-store",
+  });
+
+  const parsed = await parseJsonSafe(res);
+  const data: GatewayListClaimsResponse =
+    isRecord(parsed) ? (parsed as GatewayListClaimsResponse) : {};
+
+  if (!res.ok) {
+    return {
+      status: res.status,
+      body: {
+        ok: false,
+        items: [],
+        nextToken: "",
+        reason: extractErrorMessage(data),
+      },
+    };
+  }
+
+  const itemsRaw = Array.isArray(data.items) ? data.items : [];
 
   return {
-    items,
-    nextToken: encodeNextToken(
-      resp.LastEvaluatedKey as DynamoKey | undefined
-    ),
+    status: 200,
+    body: {
+      ok: true,
+      items: itemsRaw
+        .map((item) => mapClaim(item))
+        .filter((x): x is ClaimCase => !!x && !!x.id),
+      nextToken: asString(data.nextToken),
+    },
   };
 }

@@ -83,22 +83,7 @@ async function parseJsonSafe(res: Response): Promise<unknown> {
   if (!text) return null;
 
   try {
-    const parsed = JSON.parse(text);
-
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      "body" in parsed &&
-      typeof parsed.body === "string"
-    ) {
-      try {
-        return JSON.parse(parsed.body);
-      } catch {
-        return parsed.body;
-      }
-    }
-
-    return parsed;
+    return JSON.parse(text);
   } catch {
     return null;
   }
@@ -206,36 +191,64 @@ function normalizeClaimDetailPayload(payload: unknown): ClaimDetail | null {
   return null;
 }
 
-export async function listClaims(
-  input: ListClaimsInput = {}
-): Promise<ListClaimsResult> {
+export async function listClaims(input: {
+  workspace?: string;
+  limit?: number;
+  nextToken?: string;
+}) {
   const params = new URLSearchParams();
 
   if (input.workspace) params.set("workspace", input.workspace);
-  if (input.limit != null) params.set("limit", String(input.limit));
+  if (input.limit) params.set("limit", String(input.limit));
   if (input.nextToken) params.set("nextToken", input.nextToken);
 
-  const qs = params.toString();
-  const url = qs ? `/api/claims/list?${qs}` : "/api/claims/list";
-
-  const res = await fetch(url, {
+  const res = await fetch(`/api/claims/list?${params.toString()}`, {
     method: "GET",
+    headers: {
+      Accept: "application/json",
+    },
     cache: "no-store",
   });
 
-  const data = await parseJsonSafe(res);
-  const obj = isRecord(data) ? data : null;
+  const text = await res.text();
 
-  if (!res.ok) {
-    throw new Error(extractErrorMessage(data, "Failed to list claims"));
+  let data: unknown = null;
+
+  try {
+    const parsed = JSON.parse(text);
+
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "body" in parsed &&
+      typeof (parsed as { body?: unknown }).body === "string"
+    ) {
+      data = JSON.parse((parsed as { body: string }).body);
+    } else {
+      data = parsed;
+    }
+  } catch {
+    data = null;
   }
 
+  if (!res.ok) {
+    const err =
+      (data as { reason?: string })?.reason ||
+      (data as { message?: string })?.message ||
+      "Failed to list claims";
+
+    throw new Error(err);
+  }
+
+  const result = data as {
+    ok?: boolean;
+    items?: unknown[];
+    nextToken?: string;
+  };
+
   return {
-    ok: Boolean(obj?.ok),
-    items: Array.isArray(obj?.items)
-      ? (obj.items as ListClaimsResult["items"])
-      : [],
-    nextToken: typeof obj?.nextToken === "string" ? obj.nextToken : "",
+    items: Array.isArray(result.items) ? result.items : [],
+    nextToken: result.nextToken ?? "",
   };
 }
 
