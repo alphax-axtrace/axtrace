@@ -1349,7 +1349,12 @@ export default function SchedulerWeeklyBoard(props: {
   const [whatsappUiStateBySlotId, setWhatsappUiStateBySlotId] = useState<
     Record<string, SlotWhatsappUiState>
   >({});
-  const [confirmSlot, setConfirmSlot] = useState<JobSlot | null>(null);
+  const [confirmWorkerNotify, setConfirmWorkerNotify] = useState<{
+    workerId: string;
+    workerName: string;
+    phone?: string;
+    slots: JobSlot[];
+  } | null>(null);
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -3373,10 +3378,23 @@ export default function SchedulerWeeklyBoard(props: {
                                           return aStart.localeCompare(bStart);
                                         });
 
-                                      const firstSlot = workerAssignedSlots[0] ?? null;
-                                      if (!firstSlot) return;
+                                      if (!workerAssignedSlots.length) return;
 
-                                      setConfirmSlot(firstSlot);
+                                      const firstSlot = workerAssignedSlots[0];
+                                      const firstRecord = firstSlot as unknown as Record<string, unknown>;
+
+                                      setConfirmWorkerNotify({
+                                        workerId: worker.id,
+                                        workerName:
+                                          getString(firstRecord["assigned_worker_name"]) ||
+                                          getString(firstRecord["worker_name"]) ||
+                                          getString(firstRecord["assigned_worker_label"]) ||
+                                          getWorkerDisplayLabel(worker),
+                                        phone:
+                                          getString(firstRecord["worker_phone"]) ||
+                                          getString(firstRecord["assigned_worker_phone"]),
+                                        slots: workerAssignedSlots,
+                                      });
                                     }}
                                     disabled={
                                       copyingWorkerId === worker.id ||
@@ -3797,67 +3815,17 @@ export default function SchedulerWeeklyBoard(props: {
         dateLabel={quickCreateDateIso || ""}
       />
       <SchedulerSingleNotifyConfirmModal
-        open={!!confirmSlot}
-        onClose={() => setConfirmSlot(null)}
+        open={!!confirmWorkerNotify}
+        onClose={() => setConfirmWorkerNotify(null)}
         onConfirm={async () => {
-          if (!confirmSlot) return;
+          if (!confirmWorkerNotify?.slots.length) return;
 
-          await onNotifySlot(confirmSlot.id);
-          setConfirmSlot(null);
+          await onNotifySlot(confirmWorkerNotify.slots[0].id);
+          setConfirmWorkerNotify(null);
         }}
-        workerName={
-          confirmSlot
-            ? getString(
-              (confirmSlot as unknown as Record<string, unknown>)["assigned_worker_name"]
-            ) ||
-            getString(
-              (confirmSlot as unknown as Record<string, unknown>)["worker_name"]
-            ) ||
-            getString(
-              (confirmSlot as unknown as Record<string, unknown>)["assigned_worker_label"]
-            ) ||
-            getWorkerId(confirmSlot)
-            : ""
-        }
-        phone={
-          confirmSlot
-            ? getString(
-              (confirmSlot as unknown as Record<string, unknown>)["worker_phone"]
-            ) ||
-            getString(
-              (confirmSlot as unknown as Record<string, unknown>)["assigned_worker_phone"]
-            )
-            : ""
-        }
-        date={
-          confirmSlot
-            ? getString((confirmSlot as unknown as Record<string, unknown>)["date"])
-            : ""
-        }
-        shift={
-          confirmSlot
-            ? `${formatTimeOptionLabel(confirmSlot.start)} → ${formatTimeOptionLabel(
-              confirmSlot.end
-            )}`
-            : ""
-        }
-        outletName={confirmSlot ? getOutletLabel(confirmSlot) : ""}
-        dispatchStatus={
-          confirmSlot
-            ? getString(
-              (confirmSlot as unknown as Record<string, unknown>)["dispatch_status"]
-            ) ||
-            getString(
-              (confirmSlot as unknown as Record<string, unknown>)["worker_response"]
-            ) ||
-            getString(
-              (confirmSlot as unknown as Record<string, unknown>)["response_status"]
-            ) ||
-            getString(
-              (confirmSlot as unknown as Record<string, unknown>)["whatsapp_status"]
-            )
-            : ""
-        }
+        workerName={confirmWorkerNotify?.workerName || ""}
+        phone={confirmWorkerNotify?.phone || ""}
+        slots={confirmWorkerNotify?.slots || []}
       />
     </>
   );
