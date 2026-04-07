@@ -1213,6 +1213,12 @@ function SchedulerWorkspaceViewContent(props: {
     slotIds: string[],
     action: "accepted" | "rejected"
   ) {
+    console.log("[Workspace RESPOND START]", {
+      slotIds,
+      action,
+      tenantId,
+    });
+
     const normalizedSlotIds = Array.from(
       new Set(slotIds.map((id) => id.trim()).filter(Boolean))
     );
@@ -1224,29 +1230,124 @@ function SchedulerWorkspaceViewContent(props: {
       };
     }
 
-    try {
-      const response = await fetch("/api/scheduler/dispatch/respond", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          tenant_id: tenantId || "infinix",
-          slot_ids: normalizedSlotIds,
-          action,
-        }),
+    const dispatchStatus = action === "accepted" ? "accepted" : "rejected";
+
+    const targetSlots = normalizedSlotIds
+      .map((slotId) => state.slots.find((slotItem) => slotItem.id === slotId) ?? null)
+      .filter((slotItem): slotItem is JobSlot => !!slotItem);
+
+    if (!targetSlots.length) {
+      return {
+        ok: false as const,
+        reason: "No matching slots found",
+      };
+    }
+
+    const slotPayloads = targetSlots
+      .map((slotItem) => {
+        const record = slotItem as unknown as Record<string, unknown>;
+
+        const sourcePk =
+          getString(record["source_pk"]) ||
+          getString(record["sourcePk"]) ||
+          getString(record["pk"]) ||
+          "";
+
+        const sourceSk =
+          getString(record["source_sk"]) ||
+          getString(record["sourceSk"]) ||
+          getString(record["sk"]) ||
+          "";
+
+        if (!sourcePk || !sourceSk) {
+          return null;
+        }
+
+        return {
+          slotId: slotItem.id,
+          source_pk: sourcePk,
+          source_sk: sourceSk,
+        };
+      })
+      .filter(
+        (
+          item
+        ): item is {
+          slotId: string;
+          source_pk: string;
+          source_sk: string;
+        } => !!item
+      );
+
+    if (!slotPayloads.length) {
+      const reason = "Missing source_pk/source_sk on selected slots.";
+
+      toast.error({
+        title: "Response update failed",
+        description: reason,
       });
 
-      const result = (await response.json().catch(() => null)) as
-        | {
-          ok?: boolean;
-          reason?: string;
-        }
-        | null;
+      appendAuditItem({
+        title: "Worker response failed",
+        detail: `${action} • ${normalizedSlotIds.length} slots • ${reason}`,
+      });
 
-      if (!response.ok || !result?.ok) {
+      return {
+        ok: false as const,
+        reason,
+      };
+    }
+
+    const failedSlots: Array<{ slotId: string; reason: string }> = [];
+
+    try {
+      for (const payload of slotPayloads) {
+        console.log("[Workspace RESPOND FETCH]", {
+          slotId: payload.slotId,
+          source_pk: payload.source_pk,
+          source_sk: payload.source_sk,
+          dispatch_status: dispatchStatus,
+        });
+
+        const response = await fetch(
+          "https://staging-api.axtrace.ai/scheduler/dispatch/respond",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              source_pk: payload.source_pk,
+              source_sk: payload.source_sk,
+              dispatch_status: dispatchStatus,
+            }),
+          }
+        );
+
+        const result = (await response.json().catch(() => null)) as
+          | {
+            ok?: boolean;
+            reason?: string;
+            message?: string;
+          }
+          | null;
+
+        if (!response.ok || !result?.ok) {
+          failedSlots.push({
+            slotId: payload.slotId,
+            reason:
+              result?.reason?.trim() ||
+              result?.message?.trim() ||
+              "Failed to update worker response.",
+          });
+        }
+      }
+
+      if (failedSlots.length > 0) {
         const reason =
-          result?.reason?.trim() || "Failed to update worker response.";
+          failedSlots.length === slotPayloads.length
+            ? failedSlots[0]?.reason || "Failed to update worker response."
+            : `${failedSlots.length} of ${slotPayloads.length} assignment(s) failed`;
 
         toast.error({
           title: "Response update failed",
@@ -1255,13 +1356,17 @@ function SchedulerWorkspaceViewContent(props: {
 
         appendAuditItem({
           title: "Worker response failed",
-          detail: `${action} • ${normalizedSlotIds.length} slots • ${reason}`,
+          detail: `${action} • ${failedSlots.length}/${slotPayloads.length} failed`,
         });
 
-        return { ok: false as const, reason };
+        await refreshDispatchStatuses("manual");
+
+        return {
+          ok: false as const,
+          reason,
+        };
       }
 
-      // 🔥 核心：刷新 backend 状态
       await refreshDispatchStatuses("manual");
 
       appendAuditItem({
@@ -1269,7 +1374,7 @@ function SchedulerWorkspaceViewContent(props: {
           action === "accepted"
             ? "Worker accepted assignment"
             : "Worker rejected assignment",
-        detail: `${normalizedSlotIds.length} slots`,
+        detail: `${slotPayloads.length} slots`,
       });
 
       toast.success({
@@ -1277,7 +1382,7 @@ function SchedulerWorkspaceViewContent(props: {
           action === "accepted"
             ? "Worker confirmed"
             : "Worker rejected",
-        description: `${normalizedSlotIds.length} assignment(s) updated`,
+        description: `${slotPayloads.length} assignment(s) updated`,
       });
 
       return { ok: true as const };
@@ -1286,6 +1391,16 @@ function SchedulerWorkspaceViewContent(props: {
         slotIds: normalizedSlotIds,
         action,
         error,
+      });
+
+      toast.error({
+        title: "Response update failed",
+        description: "Request error",
+      });
+
+      appendAuditItem({
+        title: "Worker response failed",
+        detail: `${action} • ${normalizedSlotIds.length} slots • request error`,
       });
 
       return {
@@ -1437,9 +1552,9 @@ function SchedulerWorkspaceViewContent(props: {
   const drawerWhatsappUiState: "idle" | "pending" | "accepted" | "rejected" | "no_response" =
     getString(drawerSlotRecord?.["dispatch_status"]) === "pending"
       ? "pending"
-      : getString(drawerSlotRecord?.["worker_response"]) === "accepted"
+      : getString(drawerSlotRecord?.["dispatch_status"]) === "accepted"
         ? "accepted"
-        : getString(drawerSlotRecord?.["worker_response"]) === "rejected"
+        : getString(drawerSlotRecord?.["dispatch_status"]) === "rejected"
           ? "rejected"
           : getString(drawerSlotRecord?.["worker_response"]) === "no_response"
             ? "no_response"
@@ -1573,6 +1688,7 @@ function SchedulerWorkspaceViewContent(props: {
     const root = payload as Record<string, unknown>;
 
     const directCandidates: unknown[] = [
+      root["schedule_rows"],
       root["rows"],
       root["items"],
       root["results"],
@@ -1590,6 +1706,7 @@ function SchedulerWorkspaceViewContent(props: {
       if (candidate && typeof candidate === "object") {
         const nested = candidate as Record<string, unknown>;
         const nestedCandidates: unknown[] = [
+          nested["schedule_rows"],
           nested["rows"],
           nested["items"],
           nested["results"],

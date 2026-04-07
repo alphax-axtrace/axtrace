@@ -1588,12 +1588,24 @@ export default function WorkerPicker(props: {
         </div>
       </div>
 
-            {mode === "replace" && currentWorker && onRespondWorkerSlots ? (
-        <div className="mt-3 shrink-0 border-t border-slate-200 px-1 pt-3 dark:border-slate-800">
+      {mode === "replace" && currentWorker && onRespondWorkerSlots ? (
+        <div className="absolute bottom-0 left-0 right-0 border-t border-slate-200 bg-white px-3 py-3 dark:border-slate-800 dark:bg-slate-950">
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
-              onClick={() => onRespondWorkerSlots([slot.id], "accepted")}
+              onClick={async () => {
+                console.log("[WorkerPicker RESPOND CLICK]", {
+                  slotId: slot.id,
+                  action: "accepted",
+                  hasHandler: !!onRespondWorkerSlots,
+                });
+
+                if (!onRespondWorkerSlots) return;
+
+                const result = await onRespondWorkerSlots([slot.id], "accepted");
+
+                console.log("[WorkerPicker RESPOND RESULT]", result);
+              }}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-700 active:translate-y-0"
             >
               <CheckCircle2 className="h-4 w-4" />
@@ -1602,7 +1614,19 @@ export default function WorkerPicker(props: {
 
             <button
               type="button"
-              onClick={() => onRespondWorkerSlots([slot.id], "rejected")}
+              onClick={async () => {
+                console.log("[WorkerPicker RESPOND CLICK]", {
+                  slotId: slot.id,
+                  action: "rejected",
+                  hasHandler: !!onRespondWorkerSlots,
+                });
+
+                if (!onRespondWorkerSlots) return;
+
+                const result = await onRespondWorkerSlots([slot.id], "rejected");
+
+                console.log("[WorkerPicker RESPOND RESULT]", result);
+              }}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:bg-red-700 active:translate-y-0"
             >
               <span className="text-base leading-none">×</span>
