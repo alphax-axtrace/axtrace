@@ -108,7 +108,7 @@ PURPOSE
 
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { ArrowLeft, Database, RefreshCw } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
@@ -222,21 +222,6 @@ function normalizeDateRange(start: string, end: string) {
     if (!end) return { start, end: start };
 
     return start <= end ? { start, end } : { start: end, end: start };
-}
-
-function deriveWeekLabel(dateStr: string): string {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return "";
-
-    const [year, month, day] = dateStr.split("-").map(Number);
-    const date = new Date(Date.UTC(year, month - 1, day));
-
-    const utcDay = date.getUTCDay();
-    const daysFromMonday = utcDay === 0 ? 6 : utcDay - 1;
-
-    date.setUTCDate(date.getUTCDate() - daysFromMonday);
-
-    const mondayIso = date.toISOString().slice(0, 10);
-    return `Schedule ${mondayIso}`;
 }
 
 function resolveTenantContextFromUrl() {
@@ -354,10 +339,8 @@ export default function SchedulerWorkspaceShell() {
         return normalizeDateRange(scheduleStartDate, scheduleEndDate);
     }, [scheduleStartDate, scheduleEndDate]);
 
-    async function loadWorkspaceSchedule(
-        weekStartDate: string,
-        _weekEndDate: string
-    ) {
+const loadWorkspaceSchedule = useCallback(
+  async (weekStartDate: string, _weekEndDate: string) => {
         try {
             setRunLoading(true);
             setRunError("");
@@ -454,7 +437,9 @@ export default function SchedulerWorkspaceShell() {
         } finally {
             setRunLoading(false);
         }
-    }
+  },
+  [tenantId, t] // ✅ IMPORTANT
+);
 
     useEffect(() => {
         if (!tenantId.trim()) {
@@ -474,7 +459,13 @@ export default function SchedulerWorkspaceShell() {
             normalizedDateRange.start,
             normalizedDateRange.end
         );
-    }, [tenantId, normalizedDateRange.start, normalizedDateRange.end, t]);
+}, [
+  tenantId,
+  normalizedDateRange.start,
+  normalizedDateRange.end,
+  t,
+  loadWorkspaceSchedule, // ✅ add this
+]);
 
     function handleDateRangeChange(start: string, end: string) {
         if (!start || !end) return;
