@@ -984,6 +984,11 @@ export default function WorkerPicker(props: {
     : "W";
   const currentAssignmentStatusLine = getWhatsappStatusLine(whatsappUiState);
   const isAssignmentLocked = whatsappUiState === "accepted";
+  const hasBottomRespondBar =
+    mode === "replace" &&
+    !!currentWorker &&
+    !!onRespondWorkerSlots &&
+    (whatsappUiState === "pending" || whatsappUiState === "no_response");
 
   return (
     <div className="relative flex h-[calc(100vh-140px)] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-950">
@@ -1189,517 +1194,522 @@ export default function WorkerPicker(props: {
           ) : null}
         </div>
       </div>
-
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-        <div className="mt-4 space-y-3 pb-24">
-          <section
+      <div className="flex-1 min-h-0 overflow-hidden">
+        <div className="h-full min-h-0 overflow-y-auto pr-1">
+          <div
             className={[
-              "rounded-2xl border p-3",
-              bestMatch
-                ? "border-emerald-200 bg-emerald-50/25 dark:border-emerald-900/40 dark:bg-emerald-950/5"
-                : "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/40",
+              "mt-4 space-y-3",
+              hasBottomRespondBar ? "pb-24" : "pb-4",
             ].join(" ")}
           >
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div
-                  className={[
-                    "text-[11px] font-semibold uppercase tracking-wide",
-                    bestMatch
-                      ? "text-emerald-700 dark:text-emerald-300"
-                      : "text-slate-500 dark:text-slate-400",
-                  ].join(" ")}
-                >
-                  Best Match
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {!isComputing ? (
+            <section
+              className={[
+                "rounded-2xl border p-3",
+                bestMatch
+                  ? "border-emerald-200 bg-emerald-50/25 dark:border-emerald-900/40 dark:bg-emerald-950/5"
+                  : "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/40",
+              ].join(" ")}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
                   <div
                     className={[
-                      "rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase",
-                      decisionSummary.risk === "high"
-                        ? "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300"
-                        : decisionSummary.risk === "medium"
-                          ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                          : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+                      "text-[11px] font-semibold uppercase tracking-wide",
+                      bestMatch
+                        ? "text-emerald-700 dark:text-emerald-300"
+                        : "text-slate-500 dark:text-slate-400",
                     ].join(" ")}
                   >
-                    Risk {decisionSummary.risk}
+                    Best Match
                   </div>
-                ) : null}
-
-                <div
-                  className={buildPillClassName(
-                    isComputing
-                      ? "loading"
-                      : bestMatch
-                        ? "ready"
-                        : "unavailable"
-                  )}
-                >
-                  {isComputing ? "Loading" : bestMatch ? "Ready" : "Unavailable"}
                 </div>
-              </div>
-            </div>
 
-            {isComputing ? (
-              <div className="mt-3 rounded-xl border border-dashed border-emerald-200 px-3 py-5 text-sm text-slate-500 dark:border-emerald-900/40 dark:text-slate-400">
-                Finding best match...
-              </div>
-            ) : bestMatch ? (
-              <button
-                type="button"
-                className={[
-                  "mt-3 w-full rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-left transition dark:border-emerald-900/40 dark:bg-slate-950",
-                  isAssignmentLocked
-                    ? "opacity-50 cursor-not-allowed"
-                    : "hover:bg-emerald-50/50 active:scale-[0.995] dark:hover:bg-slate-900/40",
-                ].join(" ")}
-                onClick={() => {
-                  if (isAssignmentLocked) return;
-                  handleAssign(bestMatch.w.id);
-                }}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
-                      {bestMatch.w.name}
-                    </div>
-
-                    <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                      {buildWorkerSubMeta(bestMatch.w)}
-                    </div>
-
-                    <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      {buildWorkerHoursMeta({
-                        worker: bestMatch.w,
-                        slot,
-                        slotIndex,
-                      })}
-                    </div>
-
-                    {decisionView.explanation.summaryText ? (
-                      <div className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-300">
-                        {decisionView.explanation.summaryText}
-                      </div>
-                    ) : null}
-
-                    {decisionView.explanation.reasons.length ? (
-                      <div className="mt-3">
-                        <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                          Decision factors
-                        </div>
-
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {decisionView.explanation.reasons
-                            .slice(0, 3)
-                            .map((reason) => (
-                              <span
-                                key={`${bestMatch.w.id}-${reason}`}
-                                className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                              >
-                                {reason}
-                              </span>
-                            ))}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {renderGovernancePreview(
-                      validateManualVsAutoAssignment({
-                        slot,
-                        slots,
-                        workers,
-                        outlets,
-                        policy: effectivePolicy,
-                        selectedWorkerId: bestMatch.w.id,
-                      })
-                    )}
-                  </div>
-
-                  <div className="shrink-0 flex flex-col items-end gap-2">
-                    {decisionView.explanation.confidenceLabel !== "none" ? (
-                      <div
-                        className={[
-                          "rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide",
-                          decisionView.explanation.confidenceLabel === "high"
-                            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                            : decisionView.explanation.confidenceLabel === "medium"
-                              ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                              : "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300",
-                        ].join(" ")}
-                      >
-                        {decisionView.explanation.confidenceLabel} confidence
-                      </div>
-                    ) : null}
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (isAssignmentLocked) return;
-                        handleAssign(bestMatch.w.id);
-                      }}
+                <div className="flex items-center gap-2">
+                  {!isComputing ? (
+                    <div
                       className={[
-                        "rounded-full px-3 py-1 text-[11px] font-semibold text-white",
-                        isAssignmentLocked
-                          ? "bg-slate-300 cursor-not-allowed"
-                          : "bg-emerald-600 hover:bg-emerald-700",
+                        "rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase",
+                        decisionSummary.risk === "high"
+                          ? "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+                          : decisionSummary.risk === "medium"
+                            ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                            : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
                       ].join(" ")}
                     >
-                      Assign Best Match
-                    </button>
-                  </div>
-                </div>
-              </button>
-            ) : (
-              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/40 px-3 py-4 dark:border-amber-900/40 dark:bg-amber-950/10">
-                <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  {decisionSummary.title}
-                </div>
+                      Risk {decisionSummary.risk}
+                    </div>
+                  ) : null}
 
-                <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  {decisionSummary.description}
-                </div>
-
-                <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  {decisionSummary.sub}
-                </div>
-
-                {blockedSummary.length > 0 ? (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {blockedSummary.slice(0, 2).map((item) => (
-                      <span
-                        key={item.label}
-                        className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
-                      >
-                        {item.label} ({item.count})
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            )}
-          </section>
-
-          {!isNoEligibleState ? (
-            <section className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={handleToggleAlternative}
-                className="flex w-full items-start justify-between gap-3 text-left"
-                aria-expanded={alternativeExpanded}
-              >
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Alternative Options
-                  </div>
-                  <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    {isComputing
-                      ? "Loading..."
-                      : bestMatch
-                        ? otherEligible.length
-                        : eligible.length}
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
                   <div
                     className={buildPillClassName(
                       isComputing
                         ? "loading"
-                        : alternativeCount > 0
+                        : bestMatch
                           ? "ready"
                           : "unavailable"
                     )}
                   >
-                    {isComputing ? "Loading" : alternativeCount > 0 ? "Ready" : "Unavailable"}
+                    {isComputing ? "Loading" : bestMatch ? "Ready" : "Unavailable"}
+                  </div>
+                </div>
+              </div>
+
+              {isComputing ? (
+                <div className="mt-3 rounded-xl border border-dashed border-emerald-200 px-3 py-5 text-sm text-slate-500 dark:border-emerald-900/40 dark:text-slate-400">
+                  Finding best match...
+                </div>
+              ) : bestMatch ? (
+                <button
+                  type="button"
+                  className={[
+                    "mt-3 w-full rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-left transition dark:border-emerald-900/40 dark:bg-slate-950",
+                    isAssignmentLocked
+                      ? "opacity-50 cursor-not-allowed"
+                      : "hover:bg-emerald-50/50 active:scale-[0.995] dark:hover:bg-slate-900/40",
+                  ].join(" ")}
+                  onClick={() => {
+                    if (isAssignmentLocked) return;
+                    handleAssign(bestMatch.w.id);
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
+                        {bestMatch.w.name}
+                      </div>
+
+                      <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                        {buildWorkerSubMeta(bestMatch.w)}
+                      </div>
+
+                      <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        {buildWorkerHoursMeta({
+                          worker: bestMatch.w,
+                          slot,
+                          slotIndex,
+                        })}
+                      </div>
+
+                      {decisionView.explanation.summaryText ? (
+                        <div className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-300">
+                          {decisionView.explanation.summaryText}
+                        </div>
+                      ) : null}
+
+                      {decisionView.explanation.reasons.length ? (
+                        <div className="mt-3">
+                          <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            Decision factors
+                          </div>
+
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {decisionView.explanation.reasons
+                              .slice(0, 3)
+                              .map((reason) => (
+                                <span
+                                  key={`${bestMatch.w.id}-${reason}`}
+                                  className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                                >
+                                  {reason}
+                                </span>
+                              ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {renderGovernancePreview(
+                        validateManualVsAutoAssignment({
+                          slot,
+                          slots,
+                          workers,
+                          outlets,
+                          policy: effectivePolicy,
+                          selectedWorkerId: bestMatch.w.id,
+                        })
+                      )}
+                    </div>
+
+                    <div className="shrink-0 flex flex-col items-end gap-2">
+                      {decisionView.explanation.confidenceLabel !== "none" ? (
+                        <div
+                          className={[
+                            "rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide",
+                            decisionView.explanation.confidenceLabel === "high"
+                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                              : decisionView.explanation.confidenceLabel === "medium"
+                                ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                                : "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300",
+                          ].join(" ")}
+                        >
+                          {decisionView.explanation.confidenceLabel} confidence
+                        </div>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isAssignmentLocked) return;
+                          handleAssign(bestMatch.w.id);
+                        }}
+                        className={[
+                          "rounded-full px-3 py-1 text-[11px] font-semibold text-white",
+                          isAssignmentLocked
+                            ? "bg-slate-300 cursor-not-allowed"
+                            : "bg-emerald-600 hover:bg-emerald-700",
+                        ].join(" ")}
+                      >
+                        Assign Best Match
+                      </button>
+                    </div>
+                  </div>
+                </button>
+              ) : (
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/40 px-3 py-4 dark:border-amber-900/40 dark:bg-amber-950/10">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {decisionSummary.title}
                   </div>
 
+                  <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    {decisionSummary.description}
+                  </div>
+
+                  <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    {decisionSummary.sub}
+                  </div>
+
+                  {blockedSummary.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {blockedSummary.slice(0, 2).map((item) => (
+                        <span
+                          key={item.label}
+                          className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
+                        >
+                          {item.label} ({item.count})
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              )}
+            </section>
+
+            {!isNoEligibleState ? (
+              <section className="flex min-h-0 flex-col rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={handleToggleAlternative}
+                  className="flex w-full items-start justify-between gap-3 text-left"
+                  aria-expanded={alternativeExpanded}
+                >
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Alternative Options
+                    </div>
+                    <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {isComputing
+                        ? "Loading..."
+                        : bestMatch
+                          ? otherEligible.length
+                          : eligible.length}
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <div
+                      className={buildPillClassName(
+                        isComputing
+                          ? "loading"
+                          : alternativeCount > 0
+                            ? "ready"
+                            : "unavailable"
+                      )}
+                    >
+                      {isComputing ? "Loading" : alternativeCount > 0 ? "Ready" : "Unavailable"}
+                    </div>
+
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      {alternativeExpanded ? "Hide" : "Show"}
+                    </span>
+                  </div>
+                </button>
+
+                {alternativeExpanded ? (
+                  <div className="mt-3 min-h-0">
+                    <div className="max-h-[290px] min-h-0 overflow-y-auto pr-1">
+                      <div className="space-y-2">
+                        {isComputing ? (
+                          <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                            Loading eligible workers...
+                          </div>
+                        ) : (
+                          <>
+                            {!bestMatch && eligible.length > 0
+                              ? eligible
+                                .slice(0, visibleEligibleCount)
+                                .map(({ w, recommendedReasons }) => (
+                                  <button
+                                    key={w.id}
+                                    type="button"
+                                    className={[
+                                      "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
+                                      isAssignmentLocked
+                                        ? "opacity-50 cursor-not-allowed"
+                                        : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
+                                    ].join(" ")}
+                                    onClick={() => {
+                                      if (isAssignmentLocked) return;
+                                      handleAssign(w.id);
+                                    }}
+                                  >
+                                    <div className="flex items-start justify-between gap-3">
+                                      <div className="min-w-0 flex-1">
+                                        <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                          {w.name}
+                                        </div>
+
+                                        <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                                          {buildWorkerSubMeta(w)}
+                                        </div>
+
+                                        <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                          {buildWorkerHoursMeta({
+                                            worker: w,
+                                            slot,
+                                            slotIndex,
+                                          })}
+                                        </div>
+
+                                        {recommendedReasons.length > 0 ? (
+                                          <div className="mt-2 flex flex-wrap gap-1.5">
+                                            {recommendedReasons.slice(0, 2).map((reason) => (
+                                              <span
+                                                key={`${w.id}-${reason}`}
+                                                className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                                              >
+                                                {reason}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        ) : null}
+
+                                        {renderGovernancePreview(
+                                          validateManualVsAutoAssignment({
+                                            slot,
+                                            slots,
+                                            workers,
+                                            outlets,
+                                            policy: effectivePolicy,
+                                            selectedWorkerId: w.id,
+                                          })
+                                        )}
+                                      </div>
+
+                                      <div
+                                        className={[
+                                          "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                                          isAssignmentLocked
+                                            ? "bg-slate-200 text-slate-400"
+                                            : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
+                                        ].join(" ")}
+                                      >
+                                        Assign
+                                      </div>
+                                    </div>
+                                  </button>
+                                ))
+                              : otherEligible
+                                .slice(0, visibleEligibleCount)
+                                .map(({ w, recommendedReasons }) => (
+                                  <button
+                                    key={w.id}
+                                    type="button"
+                                    className={[
+                                      "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
+                                      isAssignmentLocked
+                                        ? "opacity-50 cursor-not-allowed"
+                                        : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
+                                    ].join(" ")}
+                                    onClick={() => {
+                                      if (isAssignmentLocked) return;
+                                      handleAssign(w.id);
+                                    }}
+                                  >
+                                    <div className="flex items-start justify-between gap-3">
+                                      <div className="min-w-0 flex-1">
+                                        <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                          {w.name}
+                                        </div>
+
+                                        <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                                          {buildWorkerSubMeta(w)}
+                                        </div>
+
+                                        <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                          {buildWorkerHoursMeta({
+                                            worker: w,
+                                            slot,
+                                            slotIndex,
+                                          })}
+                                        </div>
+
+                                        {recommendedReasons.length > 0 ? (
+                                          <div className="mt-2 flex flex-wrap gap-1.5">
+                                            {recommendedReasons.slice(0, 2).map((reason) => (
+                                              <span
+                                                key={`${w.id}-${reason}`}
+                                                className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                                              >
+                                                {reason}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        ) : null}
+
+                                        {renderGovernancePreview(
+                                          validateManualVsAutoAssignment({
+                                            slot,
+                                            slots,
+                                            workers,
+                                            outlets,
+                                            policy: effectivePolicy,
+                                            selectedWorkerId: w.id,
+                                          })
+                                        )}
+                                      </div>
+
+                                      <div
+                                        className={[
+                                          "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                                          isAssignmentLocked
+                                            ? "bg-slate-200 text-slate-400"
+                                            : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
+                                        ].join(" ")}
+                                      >
+                                        Assign
+                                      </div>
+                                    </div>
+                                  </button>
+                                ))}
+
+                            {((!bestMatch && eligible.length > visibleEligibleCount) ||
+                              (bestMatch && otherEligible.length > visibleEligibleCount)) ? (
+                              <button
+                                type="button"
+                                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40"
+                                onClick={handleShowMore}
+                              >
+                                Show more (
+                                {(bestMatch ? otherEligible.length : eligible.length) -
+                                  visibleEligibleCount}{" "}
+                                remaining)
+                              </button>
+                            ) : null}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+
+            <section className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={handleToggleBlocked}
+                className="flex w-full items-start justify-between gap-3 text-left"
+                aria-expanded={blockedExpanded}
+              >
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Blocked Candidates
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {isComputing ? "Loading..." : blocked.length}
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  <div className={buildPillClassName(isComputing ? "loading" : "review")}>
+                    {isComputing ? "Loading" : "Review"}
+                  </div>
                   <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    {alternativeExpanded ? "Hide" : "Show"}
+                    {blockedExpanded ? "Hide" : "Show"}
                   </span>
                 </div>
               </button>
 
-              {alternativeExpanded ? (
-                <div className="mt-3 max-h-[320px] overflow-y-auto pr-1">
-                  <div className="space-y-2">
-                    {isComputing ? (
-                      <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                        Loading eligible workers...
-                      </div>
-                    ) : (
-                      <>
-                        {!bestMatch && eligible.length > 0
-                          ? eligible
-                            .slice(0, visibleEligibleCount)
-                            .map(({ w, recommendedReasons }) => (
-                              <button
-                                key={w.id}
-                                type="button"
-                                className={[
-                                  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
-                                  isAssignmentLocked
-                                    ? "opacity-50 cursor-not-allowed"
-                                    : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
-                                ].join(" ")}
-                                onClick={() => {
-                                  if (isAssignmentLocked) return;
-                                  handleAssign(w.id);
-                                }}
-                              >
-                                <div className="flex items-start justify-between gap-3">
-                                  <div className="min-w-0 flex-1">
-                                    <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                      {w.name}
-                                    </div>
+              {!isComputing && blockedSummary.length > 0 ? (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {blockedSummary.map((item) => (
+                    <span
+                      key={item.label}
+                      className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
+                    >
+                      {item.label} ({item.count})
+                    </span>
+                  ))}
+                </div>
+              ) : null}
 
-                                    <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                                      {buildWorkerSubMeta(w)}
-                                    </div>
+              {!isComputing && blocked.length > 0 ? (
+                <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  These workers were excluded by scheduling rules.
+                </div>
+              ) : null}
 
-                                    <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                      {buildWorkerHoursMeta({
-                                        worker: w,
-                                        slot,
-                                        slotIndex,
-                                      })}
-                                    </div>
+              {blockedExpanded ? (
+                <div className="mt-3 space-y-2">
+                  {isComputing ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                      Loading blocked candidates...
+                    </div>
+                  ) : (
+                    <>
+                      {blocked.map(({ w, reasons }) => (
+                        <div
+                          key={w.id}
+                          className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-950"
+                        >
+                          <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {w.name}
+                          </div>
 
-                                    {recommendedReasons.length > 0 ? (
-                                      <div className="mt-2 flex flex-wrap gap-1.5">
-                                        {recommendedReasons.slice(0, 2).map((reason) => (
-                                          <span
-                                            key={`${w.id}-${reason}`}
-                                            className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                                          >
-                                            {reason}
-                                          </span>
-                                        ))}
-                                      </div>
-                                    ) : null}
+                          <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                            {buildWorkerSubMeta(w)}
+                          </div>
 
-                                    {renderGovernancePreview(
-                                      validateManualVsAutoAssignment({
-                                        slot,
-                                        slots,
-                                        workers,
-                                        outlets,
-                                        policy: effectivePolicy,
-                                        selectedWorkerId: w.id,
-                                      })
-                                    )}
-                                  </div>
+                          <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            {buildWorkerHoursMeta({
+                              worker: w,
+                              slot,
+                              slotIndex,
+                            })}
+                          </div>
 
-                                  <div
-                                    className={[
-                                      "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                                      isAssignmentLocked
-                                        ? "bg-slate-200 text-slate-400"
-                                        : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
-                                    ].join(" ")}
-                                  >
-                                    Assign
-                                  </div>
-                                </div>
-                              </button>
-                            ))
-                          : otherEligible
-                            .slice(0, visibleEligibleCount)
-                            .map(({ w, recommendedReasons }) => (
-                              <button
-                                key={w.id}
-                                type="button"
-                                className={[
-                                  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
-                                  isAssignmentLocked
-                                    ? "opacity-50 cursor-not-allowed"
-                                    : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
-                                ].join(" ")}
-                                onClick={() => {
-                                  if (isAssignmentLocked) return;
-                                  handleAssign(w.id);
-                                }}
-                              >
-                                <div className="flex items-start justify-between gap-3">
-                                  <div className="min-w-0 flex-1">
-                                    <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                      {w.name}
-                                    </div>
+                          <div className="mt-2 text-xs leading-5 text-amber-700 dark:text-amber-300">
+                            {reasons.join(" • ")}
+                          </div>
+                        </div>
+                      ))}
 
-                                    <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                                      {buildWorkerSubMeta(w)}
-                                    </div>
-
-                                    <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                      {buildWorkerHoursMeta({
-                                        worker: w,
-                                        slot,
-                                        slotIndex,
-                                      })}
-                                    </div>
-
-                                    {recommendedReasons.length > 0 ? (
-                                      <div className="mt-2 flex flex-wrap gap-1.5">
-                                        {recommendedReasons.slice(0, 2).map((reason) => (
-                                          <span
-                                            key={`${w.id}-${reason}`}
-                                            className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                                          >
-                                            {reason}
-                                          </span>
-                                        ))}
-                                      </div>
-                                    ) : null}
-
-                                    {renderGovernancePreview(
-                                      validateManualVsAutoAssignment({
-                                        slot,
-                                        slots,
-                                        workers,
-                                        outlets,
-                                        policy: effectivePolicy,
-                                        selectedWorkerId: w.id,
-                                      })
-                                    )}
-                                  </div>
-
-                                  <div
-                                    className={[
-                                      "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                                      isAssignmentLocked
-                                        ? "bg-slate-200 text-slate-400"
-                                        : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
-                                    ].join(" ")}
-                                  >
-                                    Assign
-                                  </div>
-                                </div>
-                              </button>
-                            ))}
-
-                        {((!bestMatch && eligible.length > visibleEligibleCount) ||
-                          (bestMatch && otherEligible.length > visibleEligibleCount)) ? (
-                          <button
-                            type="button"
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40"
-                            onClick={handleShowMore}
-                          >
-                            Show more (
-                            {(bestMatch ? otherEligible.length : eligible.length) -
-                              visibleEligibleCount}{" "}
-                            remaining)
-                          </button>
-                        ) : null}
-                      </>
-                    )}
-                  </div>
+                      {!blocked.length ? (
+                        <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                          No blocked workers.
+                        </div>
+                      ) : null}
+                    </>
+                  )}
                 </div>
               ) : null}
             </section>
-          ) : null}
-
-          <section className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={handleToggleBlocked}
-              className="flex w-full items-start justify-between gap-3 text-left"
-              aria-expanded={blockedExpanded}
-            >
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Blocked Candidates
-                </div>
-                <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  {isComputing ? "Loading..." : blocked.length}
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                <div className={buildPillClassName(isComputing ? "loading" : "review")}>
-                  {isComputing ? "Loading" : "Review"}
-                </div>
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  {blockedExpanded ? "Hide" : "Show"}
-                </span>
-              </div>
-            </button>
-
-            {!isComputing && blockedSummary.length > 0 ? (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {blockedSummary.map((item) => (
-                  <span
-                    key={item.label}
-                    className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
-                  >
-                    {item.label} ({item.count})
-                  </span>
-                ))}
-              </div>
-            ) : null}
-
-            {!isComputing && blocked.length > 0 ? (
-              <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-                These workers were excluded by scheduling rules.
-              </div>
-            ) : null}
-
-            {blockedExpanded ? (
-              <div className="mt-3 space-y-2">
-                {isComputing ? (
-                  <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    Loading blocked candidates...
-                  </div>
-                ) : (
-                  <>
-                    {blocked.map(({ w, reasons }) => (
-                      <div
-                        key={w.id}
-                        className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-950"
-                      >
-                        <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {w.name}
-                        </div>
-
-                        <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                          {buildWorkerSubMeta(w)}
-                        </div>
-
-                        <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                          {buildWorkerHoursMeta({
-                            worker: w,
-                            slot,
-                            slotIndex,
-                          })}
-                        </div>
-
-                        <div className="mt-2 text-xs leading-5 text-amber-700 dark:text-amber-300">
-                          {reasons.join(" • ")}
-                        </div>
-                      </div>
-                    ))}
-
-                    {!blocked.length ? (
-                      <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                        No blocked workers.
-                      </div>
-                    ) : null}
-                  </>
-                )}
-              </div>
-            ) : null}
-          </section>
+          </div>
         </div>
       </div>
 
-      {mode === "replace" &&
-        currentWorker &&
-        onRespondWorkerSlots &&
-        (whatsappUiState === "pending" ||
-          whatsappUiState === "no_response") ? (
+
+      {hasBottomRespondBar ? (
         <div className="absolute bottom-0 left-0 right-0 border-t border-slate-200 bg-white px-3 py-3 dark:border-slate-800 dark:bg-slate-950">
           <div className="flex items-center justify-end gap-2">
             <button
