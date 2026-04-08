@@ -1,7 +1,7 @@
 "use client";
 
 /* ======================================================================
-   SchedulerSingleNotifyConfirmModal.tsx
+   src/components/scheduler/workspace/sections/SchedulerSingleNotifyConfirmModal.tsx
 
    PURPOSE
    ----------------------------------------------------------------------
