@@ -1377,6 +1377,7 @@ export default function SchedulerWeeklyBoard(props: {
     workerName: string;
     phone?: string;
     slots: JobSlot[];
+    sendableSlots: JobSlot[];
   } | null>(null);
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -2981,6 +2982,26 @@ export default function SchedulerWeeklyBoard(props: {
     return "idle";
   }
 
+  function isWorkerWeeklySendableSlot(slot: JobSlot): boolean {
+    const record = slot as unknown as Record<string, unknown>;
+
+    const slotStatus =
+      getString(record["status"]).trim().toLowerCase() ||
+      getString(record["assignment_status"]).trim().toLowerCase();
+
+    const outletName = getString(record["outlet_name"]).trim().toUpperCase();
+    const shift = getString(record["shift"]).trim().toUpperCase();
+
+    const isOff =
+      slotStatus === "off" ||
+      outletName === "OFF" ||
+      shift === "OFF";
+
+    if (isOff) return false;
+
+    return getSlotWhatsappUiState(slot) === "idle";
+  }
+
   function setSlotWhatsappUiState(slotId: string, next: SlotWhatsappUiState) {
     setWhatsappUiStateBySlotId((current) => ({
       ...current,
@@ -3418,6 +3439,10 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
 
                                       if (!workerAssignedSlots.length) return;
 
+                                      const sendableSlots = workerAssignedSlots.filter((slot) =>
+                                        isWorkerWeeklySendableSlot(slot)
+                                      );
+
                                       const firstSlot = workerAssignedSlots[0];
                                       const firstRecord = firstSlot as unknown as Record<string, unknown>;
 
@@ -3432,6 +3457,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                           getString(firstRecord["worker_phone"]) ||
                                           getString(firstRecord["assigned_worker_phone"]),
                                         slots: workerAssignedSlots,
+                                        sendableSlots,
                                       });
                                     }}
                                     disabled={
@@ -3856,9 +3882,9 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
         open={!!confirmWorkerNotify}
         onClose={() => setConfirmWorkerNotify(null)}
         onConfirm={async () => {
-          if (!confirmWorkerNotify?.slots.length) return;
+          if (!confirmWorkerNotify?.sendableSlots.length) return;
 
-          const slotIds = confirmWorkerNotify.slots.map((slot) => slot.id);
+          const slotIds = confirmWorkerNotify.sendableSlots.map((slot) => slot.id);
 
           const notifyResult = await onNotifyWorkerSlots(slotIds);
           if (!notifyResult.ok) return;
@@ -3868,6 +3894,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
         workerName={confirmWorkerNotify?.workerName || ""}
         phone={confirmWorkerNotify?.phone || ""}
         slots={confirmWorkerNotify?.slots || []}
+        sendableSlots={confirmWorkerNotify?.sendableSlots || []}
       />
     </>
   );
