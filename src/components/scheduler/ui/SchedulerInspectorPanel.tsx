@@ -203,20 +203,20 @@ export default function SchedulerInspectorPanel(props: {
             description="Operational snapshot for the current scheduling week."
           >
             <div className="grid grid-cols-2 gap-3">
-              <MetricCard label="Full-time" value={String(insights.ft_count)} />
-              <MetricCard label="Part-time" value={String(insights.pt_count)} />
+              <MetricCard label="Full-time" value={String(insights.ft_count ?? 0)} />
+              <MetricCard label="Part-time" value={String(insights.pt_count ?? 0)} />
               <MetricCard
                 label="Availability"
-                value={`${insights.submissions.received}/${insights.submissions.total}`}
+                value={`${insights.submissions?.received ?? 0}/${insights.submissions?.total ?? 0}`}
               />
               <MetricCard
                 label="Confidence"
-                value={`${(insights.confidence * 100).toFixed(0)}%`}
+                value={`${((insights.confidence ?? 0) * 100).toFixed(0)}%`}
               />
               <div className="col-span-2">
                 <MetricCard
                   label="Avg PT Hours"
-                  value={String(insights.fairness.avg_pt_hours)}
+                  value={String(insights.fairness?.avg_pt_hours ?? 0)}
                 />
               </div>
             </div>

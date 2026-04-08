@@ -36,6 +36,23 @@
    - REMOVE: duplicate tenant badge pill from shared hero shell
    - KEEP: existing scheduler workflow and presentation logic unchanged
 
+   2026-04-07 — Mobile Week Bar UX Refinement (WOW polish)
+
+  - REMOVE: duplicate week/date display inside mobile hero card
+  - REMOVE: floating week row outside layout (causing visual inconsistency)
+  - REMOVE: large date button inside Config tab (duplicate UX entry point)
+
+  - ADD: single compact mobile week bar inside sticky header (above tabs)
+    - 1-line layout: "start → end" + optional week label
+    - always visible during scroll (sticky behavior)
+    - acts as primary entry point for week picker
+
+  - UPDATE: align week selection UX with navigation layer (tabs)
+  - IMPROVE: reduce visual noise and duplication across mobile views
+  - IMPROVE: create cleaner, more product-grade mobile experience
+
+  - KEEP: existing logic, state, and picker behavior unchanged
+  
    2026-04-07
    - ADD: centralize single-slot WhatsApp notify handling in workspace container
    - ADD: workspace-owned per-slot notify loading state for board and drawer
@@ -1091,7 +1108,9 @@ function SchedulerWorkspaceViewContent(props: {
       };
     }
 
-    const candidateSlotIdSet = new Set(candidates.map((candidate) => candidate.slotId));
+    const candidateSlotIdSet = new Set(
+      candidates.map((candidate) => candidate.slotId)
+    );
 
     try {
       setNotifyingSlotIds((current) => {
@@ -1176,7 +1195,8 @@ function SchedulerWorkspaceViewContent(props: {
 
       appendAuditItem({
         title: "Weekly worker notification sent",
-        detail: `${candidates.length} assignments • ${candidates[0]?.workerId ?? ""}`,
+        detail: `${candidates.length} assignments • ${candidates[0]?.workerId ?? ""
+          }`,
       });
 
       toast.success({
@@ -1184,7 +1204,7 @@ function SchedulerWorkspaceViewContent(props: {
         description: `${candidates.length} assignments queued for WhatsApp`,
       });
 
-      return { ok: true as const };
+      return { ok: true as const, reason: undefined };
     } catch (error) {
       console.error("[scheduler][batch-notify] request error", {
         slotIds: normalizedSlotIds,
@@ -1213,7 +1233,6 @@ function SchedulerWorkspaceViewContent(props: {
     slotIds: string[],
     action: "accepted" | "rejected"
   ) {
-
     const normalizedSlotIds = Array.from(
       new Set(slotIds.map((id) => id.trim()).filter(Boolean))
     );
@@ -1898,7 +1917,7 @@ function SchedulerWorkspaceViewContent(props: {
     <div className="h-full flex flex-col">
       {desktopHeaderActions}
 
-      <div className="hidden lg:block px-3 py-2">
+      <div className="hidden lg:block sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 backdrop-blur px-3 py-1 border-b border-slate-200/60 dark:border-slate-800/60">
         <div className="space-y-2">
           {workspaceUiVariant.showStorySwitcher ? (
             <div className="flex items-center justify-end">
@@ -1908,158 +1927,110 @@ function SchedulerWorkspaceViewContent(props: {
 
           <div
             className={[
-              "rounded-2xl border px-4 py-3 shadow-sm transition-all duration-300",
-              "overflow-hidden",
+              "rounded-xl border border-slate-200/70 dark:border-slate-800/70 px-3 py-2 transition-all duration-300",
+              "bg-white/70 dark:bg-slate-950/50 backdrop-blur-sm overflow-hidden",
               demoAccent.heroShell,
             ].join(" ")}
           >
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div
-                    className={[
-                      "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em]",
-                      demoAccent.heroBadge,
-                    ].join(" ")}
-                  >
-                    {primaryHeroBadgeLabel}
-                  </div>
+            <div className="flex items-center justify-between gap-3 text-sm">
 
-                  <div
-                    className={[
-                      "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]",
-                      workflowMeta.className,
-                    ].join(" ")}
-                  >
-                    {workflowMeta.label}
-                  </div>
-
-                  <div
-                    className={[
-                      "inline-flex rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]",
-                      getToneBadgeClass(actionStrip.tone),
-                    ].join(" ")}
-                  >
-                    {actionStrip.message}
-                  </div>
+              {/* BADGES */}
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div className={[
+                  "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                  demoAccent.heroBadge,
+                ].join(" ")}>
+                  {primaryHeroBadgeLabel}
                 </div>
 
-                <div className="mt-2 flex items-center gap-3">
-                  <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    {demoPresentation.heroTitle}
-                  </div>
-
-                  <div className="text-xs text-slate-500 dark:text-slate-400">
-                    {demoPresentation.heroSubtitle}
-                  </div>
+                <div className={[
+                  "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                  workflowMeta.className,
+                ].join(" ")}>
+                  {workflowMeta.label}
                 </div>
 
-                <div className="mt-3">
-                  <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                    <span>
-                      {filledSlots}/{totalSlots} {t("scheduler.boardUI.assigned")}
+                <span className="text-xs text-slate-500">
+                  {filledSlots}/{totalSlots}
+                </span>
+
+                <div className="h-1.5 w-24 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full ${getToneProgressFillClass(coverageTone)}`}
+                    style={{ width: `${coveragePct}%` }}
+                  />
+                </div>
+
+                <span className={`text-xs font-semibold ${riskValueClass(coverageTone)}`}>
+                  {coveragePct}%
+                </span>
+              </div>
+
+              {/* KPI INLINE */}
+
+
+              <div className="shrink-0">
+                <div className="
+    flex items-center gap-3
+    rounded-2xl
+    border border-slate-200/70 dark:border-slate-800/70
+    bg-white/90 dark:bg-slate-950/80
+    px-3 py-1.5
+    shadow-[0_2px_8px_rgba(0,0,0,0.06)]
+    backdrop-blur-md
+  ">
+
+                  {/* OPEN SHIFTS */}
+                  <div className="flex flex-col items-start leading-tight px-1  transition-all duration-300 hover:shadow-md">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
+                      {demoPresentation.openShiftLabel}
                     </span>
-                    <span>{coveragePct}%</span>
+                    <span className={`text-sm font-semibold ${riskValueClass(openShiftTone)}`}>
+                      {demoKpiValues.openShiftValue}
+                    </span>
                   </div>
 
-                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
-                    <div
-                      className={[
-                        "h-full rounded-full transition-all duration-500",
-                        getToneProgressFillClass(coverageTone),
-                      ].join(" ")}
-                      style={{
-                        width: `${Math.max(0, Math.min(coveragePct, 100))}%`,
-                      }}
-                    />
+                  <div className="h-5 w-px bg-slate-200 dark:bg-slate-800" />
+
+                  {/* NEEDS ATTENTION (clickable) */}
+                  <button
+                    type="button"
+                    onClick={handleCriticalIssuesClick}
+                    disabled={criticalShiftCount === 0}
+                    className={`
+        flex flex-col items-start leading-tight px-1 rounded-lg
+        transition-all duration-150
+        ${criticalShiftCount > 0
+                        ? "hover:bg-slate-50 dark:hover:bg-slate-900/60 active:scale-[0.97]"
+                        : "cursor-default"}
+      `}
+                  >
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
+                      {demoPresentation.attentionLabel}
+                    </span>
+                    <span className={`text-sm font-semibold ${criticalShiftCount > 0
+                      ? riskValueClass(criticalTone)
+                      : "text-slate-400 dark:text-slate-500"
+                      }`}>
+                      {demoKpiValues.attentionValue}
+                    </span>
+                  </button>
+
+                  <div className="h-5 w-px bg-slate-200 dark:bg-slate-800" />
+
+                  {/* CONFIDENCE */}
+                  <div className="flex flex-col items-start leading-tight px-1 transition-all duration-300 hover:shadow-md">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
+                      {demoPresentation.confidenceLabel}
+                    </span>
+                    <span className={`text-sm font-semibold ${riskValueClass(confidenceTone)}`}>
+                      {demoKpiValues.confidenceValue}
+                    </span>
                   </div>
+
                 </div>
               </div>
 
-              <div className="shrink-0 flex items-center gap-2">
-                <div
-                  className={[
-                    "rounded-xl border px-3 py-2 min-w-[108px]",
-                    getToneSoftPanelClass(coverageTone),
-                  ].join(" ")}
-                >
-                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                    {demoPresentation.coverageLabel}
-                  </div>
-                  <div
-                    className={`mt-1 text-base font-semibold ${riskValueClass(
-                      coverageTone
-                    )}`}
-                  >
-                    {coveragePct}%
-                  </div>
-                </div>
-
-                <div
-                  className={[
-                    "rounded-xl border px-3 py-2 min-w-[108px]",
-                    getToneSoftPanelClass(openShiftTone),
-                  ].join(" ")}
-                >
-                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                    {demoPresentation.openShiftLabel}
-                  </div>
-                  <div
-                    className={`mt-1 text-base font-semibold ${riskValueClass(
-                      openShiftTone
-                    )}`}
-                  >
-                    {demoKpiValues.openShiftValue}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className={[
-                    "rounded-xl border px-3 py-2 min-w-[108px] text-left transition-all duration-300",
-                    getToneSoftPanelClass(criticalTone),
-                    criticalShiftCount > 0
-                      ? "hover:shadow-sm"
-                      : "cursor-default",
-                  ].join(" ")}
-                  onClick={handleCriticalIssuesClick}
-                  disabled={criticalShiftCount === 0}
-                  title={
-                    criticalShiftCount > 0
-                      ? t("scheduler.tooltips.jumpToFirstCriticalIssue")
-                      : t("scheduler.boardUI.status.noUrgentIssues")
-                  }
-                >
-                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                    {demoPresentation.attentionLabel}
-                  </div>
-                  <div
-                    className={`mt-1 text-base font-semibold ${riskValueClass(
-                      criticalTone
-                    )}`}
-                  >
-                    {demoKpiValues.attentionValue}
-                  </div>
-                </button>
-
-                <div
-                  className={[
-                    "rounded-xl border px-3 py-2 min-w-[108px]",
-                    getToneSoftPanelClass(confidenceTone),
-                  ].join(" ")}
-                >
-                  <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                    {demoPresentation.confidenceLabel}
-                  </div>
-                  <div
-                    className={`mt-1 text-base font-semibold ${riskValueClass(
-                      confidenceTone
-                    )}`}
-                  >
-                    {demoKpiValues.confidenceValue}
-                  </div>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -2081,7 +2052,7 @@ function SchedulerWorkspaceViewContent(props: {
             demoAccent.heroShell,
           ].join(" ")}
         >
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <div
@@ -2109,6 +2080,21 @@ function SchedulerWorkspaceViewContent(props: {
 
               <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {filledSlots}/{totalSlots} {t("scheduler.boardUI.assigned")}
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMiniWeekPickerOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+                  >
+                    <span>{scheduleStartDate}</span>
+                    <span className="text-slate-400">→</span>
+                    <span>{scheduleEndDate}</span>
+                  </button>
+
+                  <div className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+                    {weekLabel}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2201,11 +2187,11 @@ function SchedulerWorkspaceViewContent(props: {
           </div>
         </div>
       </div>
-
       <div className="flex-1 min-h-0">
         <div className="lg:hidden h-full min-h-0 overflow-auto">
           <div className="sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 px-4 pb-2 backdrop-blur">
-            <div className="inline-flex w-full rounded-full bg-slate-100 p-1 dark:bg-slate-900/70">
+            {/* Tabs (primary control) */}
+            <div className="flex rounded-full bg-slate-100 dark:bg-slate-900/70 p-1">
               {mobileTabs.map((item) => {
                 const active = tab === item.key;
 
@@ -2280,22 +2266,42 @@ function SchedulerWorkspaceViewContent(props: {
               />
             )}
 
-            {tab === "insights" && (
-              <SchedulerInspectorPanel
-                insights={state.insights}
-                auditItems={auditItems}
-                onRelaxRule={() =>
-                  setPolicy({ ...policy, enforce_trained_outlet: false })
+            {tab === "insights" && (() => {
+              const safeInsights = state.insights
+                ? {
+                  ...state.insights,
+                  submissions: {
+                    received: state.insights.submissions?.received ?? 0,
+                    total: state.insights.submissions?.total ?? 0,
+                  },
+                  fairness: {
+                    avg_pt_hours: state.insights.fairness?.avg_pt_hours ?? 0,
+                    top: state.insights.fairness?.top ?? [],
+                    bottom: state.insights.fairness?.bottom ?? [],
+                  },
+                  gaps: state.insights.gaps ?? [],
+                  conflicts: state.insights.conflicts ?? [],
+                  recommendations: state.insights.recommendations ?? [],
                 }
-                onRebalance={() =>
-                  setPolicy({
-                    ...policy,
-                    fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
-                  })
-                }
-                onRerun={onAutoAssign}
-              />
-            )}
+                : null;
+
+              return (
+                <SchedulerInspectorPanel
+                  insights={safeInsights}
+                  auditItems={auditItems}
+                  onRelaxRule={() =>
+                    setPolicy({ ...policy, enforce_trained_outlet: false })
+                  }
+                  onRebalance={() =>
+                    setPolicy({
+                      ...policy,
+                      fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
+                    })
+                  }
+                  onRerun={onAutoAssign}
+                />
+              );
+            })()}
 
             {tab === "config" && (
               <SchedulerConfigPanel
@@ -2328,7 +2334,7 @@ function SchedulerWorkspaceViewContent(props: {
           </div>
         </div>
 
-        <div className="hidden lg:flex h-full min-h-0 items-stretch p-4 gap-4 overflow-hidden">
+        <div className="hidden lg:flex h-full min-h-0 items-stretch p-2 gap-3 overflow-hidden">
           <section
             className={workspaceRailShellClass}
             style={{ width: leftCollapsed ? "56px" : "320px", flex: "0 0 auto" }}

@@ -15,6 +15,13 @@
    2026-03-24 (type safety)
    - ✅ FIX: remove `any` usage from reject reason extraction
    - ✅ KEEP: same reject reason fallback behavior
+
+   2026-04-07
+   - ✅ FIX: narrow listClaims response items to ClaimCase[] before sorting
+   - ✅ FIX: add typed sort callback parameters
+   - ✅ FIX: avoid unknown[] → ClaimCase[] setState mismatch
+   - ✅ FIX: mark unused statusLabel prop intentionally unused
+   - ✅ KEEP: existing loading, sorting, KPI, and drawer logic unchanged
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -67,6 +74,15 @@ function getRecord(v: unknown): Record<string, unknown> | null {
     : null;
 }
 
+function isClaimCase(v: unknown): v is ClaimCase {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) {
+    return false;
+  }
+
+  const record = v as Record<string, unknown>;
+  return typeof record.id === "string";
+}
+
 function extractRejectReasonFromDetail(detail: ClaimDetail): string {
   const detailRecord = getRecord(detail);
   const claimRecord = getRecord(detailRecord?.claim);
@@ -82,7 +98,7 @@ function extractRejectReasonFromDetail(detail: ClaimDetail): string {
   return getRejectedReasonFromAudit(detail.audit ?? []);
 }
 
-export default function ClaimsWorkspace({ statusLabel }: Props) {
+export default function ClaimsWorkspace({ statusLabel: _statusLabel }: Props) {
   const { t } = useI18n();
 
   const tx = useCallback(
@@ -112,7 +128,6 @@ export default function ClaimsWorkspace({ statusLabel }: Props) {
 
     try {
       const r = await listClaims({
-        workspace,
         limit: 50,
       });
 
@@ -128,37 +143,45 @@ export default function ClaimsWorkspace({ statusLabel }: Props) {
         return n;
       }
 
-      const sorted = [...(r.items ?? [])].sort((a, b) => {
-        const aTs = normalizeTs(a.submittedAt);
-        const bTs = normalizeTs(b.submittedAt);
+      const claimItems: ClaimCase[] = Array.isArray(r.items)
+        ? r.items.filter(isClaimCase)
+        : [];
 
-        if (bTs !== aTs) {
-          return bTs - aTs;
+      const sorted: ClaimCase[] = [...claimItems].sort(
+        (a: ClaimCase, b: ClaimCase) => {
+          const aTs = normalizeTs(a.submittedAt);
+          const bTs = normalizeTs(b.submittedAt);
+
+          if (bTs !== aTs) {
+            return bTs - aTs;
+          }
+
+          const aIso = String(a.submittedAtLocalIso ?? "");
+          const bIso = String(b.submittedAtLocalIso ?? "");
+
+          if (aIso && bIso) {
+            return bIso.localeCompare(aIso);
+          }
+
+          return 0;
         }
-
-        const aIso = String(a.submittedAtLocalIso ?? "");
-        const bIso = String(b.submittedAtLocalIso ?? "");
-
-        if (aIso && bIso) {
-          return bIso.localeCompare(aIso);
-        }
-
-        return 0;
-      });
+      );
 
       setRows(sorted);
     } catch (e: unknown) {
       const msg =
         e instanceof Error
           ? e.message
-          : String(e || tx("claims.failedToLoadClaims", "Failed to load claims."));
+          : String(
+              e || tx("claims.failedToLoadClaims", "Failed to load claims.")
+            );
 
       setError(msg);
       setRows([]);
     } finally {
       setLoading(false);
     }
-  }, [tx, workspace]);
+  }, [tx]);
 
   useEffect(() => {
     void loadClaims();

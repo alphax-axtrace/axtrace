@@ -314,6 +314,12 @@ export default function WorkspaceRoot({
       selectedApp.key !== "control_tower") ||
     ENABLE_SCHEDULER_CHAT;
 
+const isSchedulerApp = selectedApp.key === "scheduler";
+
+const workspaceCanvasScrollClass = isSchedulerApp
+  ? "flex-1 min-h-0 min-w-0 overflow-hidden"
+  : "flex-1 min-h-0 min-w-0 overflow-y-auto";
+
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex bg-[var(--ax-bg)] text-[color:var(--ax-text)]">
     {/* DESKTOP SIDEBAR */}
@@ -426,15 +432,15 @@ export default function WorkspaceRoot({
         )}
 
         {/* Canvas */}
-        <div className="flex-1 min-h-0 min-w-0 overflow-y-auto">
-          <WorkspaceCanvas
-            appKey={selectedApp.key}
-            appName={resolvedAppName}
-            lastAnswer={lastAnswer}
-            lastPrompt={lastPrompt}
-            statusLabel={statusLabel}
-          />
-        </div>
+<div className={workspaceCanvasScrollClass}>
+  <WorkspaceCanvas
+    appKey={selectedApp.key}
+    appName={resolvedAppName}
+    lastAnswer={lastAnswer}
+    lastPrompt={lastPrompt}
+    statusLabel={statusLabel}
+  />
+</div>
 
         {/* Composer */}
         {showChatPanel ? (

@@ -150,7 +150,7 @@ const scheduler = {
 
   /* ===== WORKSPACE (CONFIG PANEL) ===== */
   workspace: {
-    config: "排班配置",
+    config: "配置",
     week: "周",
     cutoff: "截止",
     remaining: "剩余未分配",
@@ -679,7 +679,7 @@ const scheduler = {
     insights: "排班洞察",
     insightsDescription: "查看覆盖率、风险与建议",
 
-    scheduleConfig: "排班配置",
+    scheduleConfig: "配置",
     scheduleConfigDescription: "查看当前排班规则与配置",
 
     refresh: "刷新",

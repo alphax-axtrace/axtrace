@@ -1,361 +1,266 @@
-// src/lib/claims/getClaimDetail.ts
+/* ======================================================================
+   src/lib/claims/getClaimDetail.ts
 
-/**
- * CHANGELOG
- * ----------------------------------------------------------------------
- * 2026-03-16
- * - Refined claim detail loader for stricter TypeScript compatibility
- * - Removed all explicit `any` usage
- * - Added safe object guards for audit and claim mapping
- * - Preserved existing return shape: { claim, receipt, audit }
- * - Kept S3 signed URL generation for receipt preview
- * - Kept employee directory enrichment by submittedBy / whatsappFrom
- * - Improved null-safe handling for approvalSnapshot / approvalState
- */
+   PURPOSE
+   ----------------------------------------------------------------------
+   Gateway-first Claims detail proxy and response normalizer.
 
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import {
-  DynamoDBDocumentClient,
-  GetCommand,
-  QueryCommand,
-} from "@aws-sdk/lib-dynamodb";
-import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { resolveEmployeeByPhone } from "@/lib/claims/employeeDirectory";
+   - NO DynamoDB access
+   - NO S3 access
+   - Forward to API Gateway
+   - Preserve route contract: { status, body }
 
-const ddb = DynamoDBDocumentClient.from(
-  new DynamoDBClient({
-    region: process.env.AX_AWS_REGION || "ap-southeast-1",
-  })
-);
-
-const s3 = new S3Client({});
-
-const CASES_TABLE = process.env.AX_CLAIMS_CASES_TABLE || "CLAIMS_CASES";
-const AUDIT_TABLE = process.env.AX_CLAIMS_AUDIT_TABLE || "CLAIMS_AUDIT";
-const DEFAULT_BUCKET = (process.env.AX_CLAIMS_BUCKET || "").trim();
-const SIGNED_URL_EXPIRES_SEC = parseInt(
-  (process.env.SIGNED_URL_EXPIRES_SEC || "900").trim(),
-  10
-);
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-04-07
+   - FIX: use path-based gateway detail route /claims/{id}
+   - FIX: normalize wrapped Lambda response shape { ok, data: { ... } }
+   - KEEP: tenant/env resolution in lib
+   - KEEP: thin route compatibility
+   ====================================================================== */
 
 type UnknownRecord = Record<string, unknown>;
 
-type ClaimRecord = {
-  id?: unknown;
-  workspace?: unknown;
-  status?: unknown;
-  employeeId?: unknown;
-  employeeName?: unknown;
-  submittedBy?: unknown;
-  whatsappFrom?: unknown;
-  categoryId?: unknown;
-  categoryLabel?: unknown;
-  categoryRemark?: unknown;
-  remark?: unknown;
-  clientName?: unknown;
-  description?: unknown;
-  amount?: unknown;
-  currency?: unknown;
-  submittedAt?: unknown;
-  submittedAtLocalIso?: unknown;
-  submittedAtUtcIso?: unknown;
-  updatedAt?: unknown;
-  tz?: unknown;
-  receiptBucket?: unknown;
-  receiptS3Key?: unknown;
-  receiptContentType?: unknown;
-  approvalSnapshot?: unknown;
-  approvalState?: unknown;
+type RuntimeContext = {
+  requestHost: string;
+  effectiveHost: string;
+  isLocal: boolean;
+  isDemo: boolean;
+  isStaging: boolean;
 };
 
-type AuditRecord = {
-  at?: unknown;
-  ts?: unknown;
-  event_name?: unknown;
-  action?: unknown;
-  actor_name?: unknown;
-  from_user?: unknown;
-  by?: unknown;
-  message?: unknown;
-  remark?: unknown;
-  reason?: unknown;
-  data?: unknown;
-  meta?: unknown;
+type ParsedOuterBody = {
+  body?: unknown;
 };
 
-type ApprovalSnapshotRecord = {
-  ruleId?: unknown;
-  requiredStages?: unknown;
-  amountThresholdPath?: unknown;
+type ClaimDetailData = {
+  claim: unknown;
+  receipt: unknown;
+  audit: unknown[];
 };
 
-type ApprovalStateRecord = {
-  currentStage?: unknown;
-  completedStages?: unknown;
-  rejectedAtStage?: unknown;
-};
+type ClaimDetailRouteResponse =
+  | {
+      ok: true;
+      data: ClaimDetailData;
+    }
+  | {
+      ok: false;
+      data: null;
+      reason: string;
+    };
 
-function isRecord(value: unknown): value is UnknownRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+function asString(v: unknown): string {
+  return typeof v === "string" ? v.trim() : "";
 }
 
-function _s(v: unknown, d = ""): string {
-  if (v === null || v === undefined) return d;
-  return String(v);
+function isRecord(v: unknown): v is UnknownRecord {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function _trim(v: unknown, d = ""): string {
-  return _s(v, d).trim();
+function normalizeHost(host: string): string {
+  return host.trim().toLowerCase();
 }
 
-function _n(v: unknown): number | null {
-  if (typeof v === "number" && Number.isFinite(v)) return v;
+function getRequestHost(req: Request): string {
+  const forwardedHost = asString(req.headers.get("x-forwarded-host"));
+  const host = asString(req.headers.get("host"));
+  return normalizeHost(forwardedHost || host);
+}
 
-  if (typeof v === "string") {
-    const s = v.trim();
-    if (!s) return null;
-    const n = Number(s);
-    return Number.isFinite(n) ? n : null;
+function isLocalHost(host: string): boolean {
+  return host === "localhost:3000" || host === "127.0.0.1:3000";
+}
+
+function isDemoHost(host: string): boolean {
+  return (
+    host === "localhost:3000" ||
+    host === "127.0.0.1:3000" ||
+    host === "staging-demo.axtrace.ai" ||
+    host === "demo.axtrace.ai"
+  );
+}
+
+function isStagingHost(host: string): boolean {
+  return (
+    host === "staging-api.axtrace.ai" ||
+    host === "staging-demo.axtrace.ai" ||
+    host.startsWith("staging-") ||
+    /^staging\./.test(host)
+  );
+}
+
+function resolveRuntimeContext(req: Request): RuntimeContext {
+  const requestHost = getRequestHost(req);
+  const effectiveHost = requestHost;
+
+  return {
+    requestHost,
+    effectiveHost,
+    isLocal: isLocalHost(requestHost),
+    isDemo: isDemoHost(effectiveHost),
+    isStaging: isStagingHost(effectiveHost),
+  };
+}
+
+function resolveGatewayBase(runtime: RuntimeContext): string {
+  const override = asString(
+    process.env.AXTRACE_API_BASE ||
+      process.env.AUTH_GATEWAY_BASE_URL ||
+      process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+      process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL
+  ).replace(/\/+$/, "");
+
+  if (override) return override;
+
+  if (runtime.isStaging) {
+    return "https://staging-api.axtrace.ai";
   }
 
-  return null;
+  return "https://api.axtrace.ai";
 }
 
-function _strArr(v: unknown): string[] | null {
-  if (!Array.isArray(v)) return null;
-  const arr = v.map((x) => _trim(x)).filter(Boolean);
-  return arr.length ? arr : null;
-}
+function resolveTenant(req: Request, runtime: RuntimeContext): string {
+  const url = new URL(req.url);
 
-/**
- * 统一生成 audit message
- * 兼容旧 schema:
- * - event_name / data.reason / data.old / data.new / data.field
- * 兼容新 schema:
- * - message / remark
- */
-function buildAuditMessage(audit: AuditRecord): string {
-  const direct = _trim(audit.message ?? audit.remark ?? "");
-  if (direct) return direct;
+  const header = asString(req.headers.get("x-ax-tenant")).toLowerCase();
+  const query = asString(
+    url.searchParams.get("tenant_id") ||
+      url.searchParams.get("tenant") ||
+      url.searchParams.get("workspace")
+  ).toLowerCase();
 
-  const eventName = _trim(audit.event_name ?? audit.action).toUpperCase();
-  const data = isRecord(audit.data) ? audit.data : {};
-
-  if (
-    eventName === "REJECTED" ||
-    eventName === "STATUS_REJECTED" ||
-    eventName === "REJECT"
-  ) {
-    const reason = _trim(data.reason ?? audit.reason ?? "");
-    if (reason) return `Reason: ${reason}`;
-    return "";
-  }
-
-  const oldVal = _trim(data.old ?? "");
-  const newVal = _trim(data.new ?? "");
-  const field = _trim(data.field ?? "");
-
-  if (oldVal || newVal) {
-    let label = "";
-    if (field === "clientName") label = "Client";
-    else if (field === "categoryRemark") label = "Description";
-    else if (field === "categoryLabel") label = "Category";
-    else if (field === "description") label = "Description";
-    else if (field === "amount") label = "Amount";
-    else if (field === "currency") label = "Currency";
-    else if (field === "employeeName") label = "Employee";
-
-    const change = `${oldVal || "-"} → ${newVal || "-"}`;
-    return label ? `${label}: ${change}` : change;
-  }
-
-  const fromStatus = _trim(data.from_status ?? "");
-  const toStatus = _trim(data.to_status ?? "");
-  if (fromStatus || toStatus) {
-    return `Status: ${fromStatus || "-"} → ${toStatus || "-"}`;
-  }
+  if (header) return header;
+  if (query) return query;
+  if (runtime.isLocal || runtime.isDemo) return "demo";
 
   return "";
 }
 
-function mapAuditItem(audit: AuditRecord) {
-  const by =
-    _trim(audit.actor_name) ||
-    _trim(audit.from_user) ||
-    _trim(audit.by) ||
-    "unknown";
+function isParsedOuterBody(value: unknown): value is ParsedOuterBody {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
-  const meta = isRecord(audit.meta)
-    ? audit.meta
-    : isRecord(audit.data)
-    ? audit.data
-    : null;
+function parseJsonString(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+async function parseJsonSafe(res: Response): Promise<unknown> {
+  const text = await res.text();
+  if (!text) return null;
+
+  const parsed = parseJsonString(text);
+
+  if (!isParsedOuterBody(parsed)) {
+    return parsed;
+  }
+
+  if (typeof parsed.body === "string") {
+    const parsedBody = parseJsonString(parsed.body);
+    return parsedBody ?? parsed;
+  }
+
+  return parsed;
+}
+
+function extractErrorMessage(payload: unknown): string {
+  if (!isRecord(payload)) return "Failed to get claim detail";
+
+  return (
+    asString(payload.reason) ||
+    asString(payload.message) ||
+    asString(payload.error) ||
+    "Failed to get claim detail"
+  );
+}
+
+function normalizeClaimDetailData(payload: unknown): ClaimDetailData {
+  if (!isRecord(payload)) {
+    return {
+      claim: null,
+      receipt: null,
+      audit: [],
+    };
+  }
+
+  const wrappedData = isRecord(payload.data) ? payload.data : null;
+  const source = wrappedData ?? payload;
 
   return {
-    ts:
-      audit.at != null
-        ? Number(audit.at)
-        : audit.ts != null
-        ? Number(audit.ts)
-        : null,
-    action: _s(audit.event_name) || _s(audit.action) || null,
-    by,
-    message: buildAuditMessage(audit),
-    meta,
+    claim: source.claim ?? null,
+    receipt: source.receipt ?? null,
+    audit: Array.isArray(source.audit) ? source.audit : [],
   };
 }
 
-export async function getClaimDetail(id: string) {
-  const cleanId = _trim(id);
+export async function getClaimDetail(
+  req: Request
+): Promise<{ status: number; body: ClaimDetailRouteResponse }> {
+  const url = new URL(req.url);
+  const id = asString(url.searchParams.get("id"));
 
-  if (!cleanId) {
-    return { claim: null, receipt: null, audit: [] };
-  }
-
-  console.log("getClaimDetail: claimId =", cleanId);
-  console.log("getClaimDetail: CASES_TABLE =", CASES_TABLE);
-  console.log("getClaimDetail: AUDIT_TABLE =", AUDIT_TABLE);
-
-  const caseResp = await ddb.send(
-    new GetCommand({
-      TableName: CASES_TABLE,
-      Key: { id: cleanId },
-    })
-  );
-
-  const rawItem = caseResp.Item;
-  const item: ClaimRecord | null = isRecord(rawItem)
-    ? (rawItem as ClaimRecord)
-    : null;
-
-  if (!item) {
-    console.log("getClaimDetail: claim not found");
-    return { claim: null, receipt: null, audit: [] };
-  }
-
-  const pk = `CLAIM#${cleanId}`;
-
-  const auditResp = await ddb.send(
-    new QueryCommand({
-      TableName: AUDIT_TABLE,
-      KeyConditionExpression: "#pk = :pk",
-      ExpressionAttributeNames: {
-        "#pk": "pk",
+  if (!id) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        data: null,
+        reason: "Missing claim id",
       },
-      ExpressionAttributeValues: {
-        ":pk": pk,
-      },
-      ScanIndexForward: false,
-      Limit: 50,
-    })
-  );
-
-  const auditItems = Array.isArray(auditResp.Items)
-    ? auditResp.Items.filter(isRecord).map((x) => x as AuditRecord)
-    : [];
-
-  console.log("getClaimDetail: audit pk =", pk);
-  console.log("getClaimDetail: audit count =", auditItems.length);
-  console.log(
-    "getClaimDetail: audit raw sample =",
-    JSON.stringify(auditItems.slice(0, 3), null, 2)
-  );
-
-  const receiptKey = _trim(item.receiptS3Key);
-  const receiptBucket = _trim(item.receiptBucket, DEFAULT_BUCKET);
-  const receiptContentType = _trim(item.receiptContentType);
-
-  let previewUrl = "";
-  if (receiptBucket && receiptKey) {
-    previewUrl = await getSignedUrl(
-      s3,
-      new GetObjectCommand({
-        Bucket: receiptBucket,
-        Key: receiptKey,
-      }),
-      { expiresIn: SIGNED_URL_EXPIRES_SEC }
-    );
+    };
   }
 
-  const submittedBy =
-    _trim(item.submittedBy) || _trim(item.whatsappFrom) || null;
+  const runtime = resolveRuntimeContext(req);
+  const tenant = resolveTenant(req, runtime);
 
-  const employee = resolveEmployeeByPhone(submittedBy);
+  if (!tenant) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        data: null,
+        reason: "tenant_id missing",
+      },
+    };
+  }
 
-  const rawApprovalSnapshot = isRecord(item.approvalSnapshot)
-    ? (item.approvalSnapshot as ApprovalSnapshotRecord)
-    : null;
+  const gateway = resolveGatewayBase(runtime);
+  const upstreamUrl = `${gateway}/claims/${encodeURIComponent(
+    id
+  )}?tenant_id=${encodeURIComponent(tenant)}`;
 
-  const rawApprovalState = isRecord(item.approvalState)
-    ? (item.approvalState as ApprovalStateRecord)
-    : null;
+  const res = await fetch(upstreamUrl, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      "x-ax-tenant": tenant,
+      "x-ax-env": runtime.isStaging ? "staging" : "prod",
+    },
+    cache: "no-store",
+  });
 
-  const claim = {
-    id: _s(item.id),
-    workspace: _s(item.workspace) || null,
-    status: _s(item.status) || null,
+  const parsed = await parseJsonSafe(res);
 
-    employeeId: _trim(item.employeeId) || employee?.employeeId || null,
+  if (!res.ok) {
+    return {
+      status: res.status,
+      body: {
+        ok: false,
+        data: null,
+        reason: extractErrorMessage(parsed),
+      },
+    };
+  }
 
-    employeeName:
-      _trim(item.employeeName) || employee?.employeeName || null,
-
-    submittedBy,
-
-    categoryId: _s(item.categoryId) || null,
-    categoryLabel: _s(item.categoryLabel) || null,
-
-    categoryRemark: _s(item.categoryRemark) || _s(item.remark) || null,
-
-    clientName: _s(item.clientName) || null,
-    description: _s(item.description) || null,
-
-    amount: _n(item.amount),
-    currency: _s(item.currency) || null,
-
-    submittedAt: _n(item.submittedAt),
-    submittedAtLocalIso: _s(item.submittedAtLocalIso) || null,
-    submittedAtUtcIso: _s(item.submittedAtUtcIso) || null,
-
-    updatedAt: _n(item.updatedAt),
-
-    tz: _s(item.tz) || null,
-    whatsappFrom: _s(item.whatsappFrom) || null,
-
-    receiptBucket: receiptBucket || null,
-    receiptS3Key: receiptKey || null,
-    receiptContentType: receiptContentType || null,
-
-    approvalSnapshot: rawApprovalSnapshot
-      ? {
-          ruleId: _s(rawApprovalSnapshot.ruleId) || null,
-          requiredStages: _strArr(rawApprovalSnapshot.requiredStages) || null,
-          amountThresholdPath:
-            _s(rawApprovalSnapshot.amountThresholdPath) || null,
-        }
-      : null,
-
-    approvalState: rawApprovalState
-      ? {
-          currentStage: _s(rawApprovalState.currentStage) || null,
-          completedStages: _strArr(rawApprovalState.completedStages) || null,
-          rejectedAtStage: _s(rawApprovalState.rejectedAtStage) || null,
-        }
-      : null,
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      data: normalizeClaimDetailData(parsed),
+    },
   };
-
-  const receipt =
-    receiptBucket && receiptKey
-      ? {
-          bucket: receiptBucket,
-          key: receiptKey,
-          contentType: receiptContentType || null,
-          previewUrl,
-        }
-      : null;
-
-  const audit = auditItems.map(mapAuditItem);
-
-  return { claim, receipt, audit };
 }

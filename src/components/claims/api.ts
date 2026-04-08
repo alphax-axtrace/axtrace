@@ -48,6 +48,12 @@
  *   directly and receives wrapped detail payload
  * - ✅ KEEP: getClaimDetail() return contract unchanged for UI consumers
  * - ✅ ADD: safe normalization helpers for claim detail payload parsing
+ *
+ * 2026-04-07
+ * - ✅ FIX: restore missing listClaims export
+ * - ✅ FIX: route claims list/detail/status through local /api/claims/*
+ * - ✅ KEEP: employee directory uses /api/claims/employee-directory
+ * - ✅ KEEP: update-info remains legacy local route
  */
 
 import type {
@@ -77,22 +83,7 @@ async function parseJsonSafe(res: Response): Promise<unknown> {
   if (!text) return null;
 
   try {
-    const parsed = JSON.parse(text);
-
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      "body" in parsed &&
-      typeof parsed.body === "string"
-    ) {
-      try {
-        return JSON.parse(parsed.body);
-      } catch {
-        return parsed.body;
-      }
-    }
-
-    return parsed;
+    return JSON.parse(text);
   } catch {
     return null;
   }
@@ -111,6 +102,17 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
   if (typeof error === "string" && error.trim()) return error;
 
   return fallback;
+}
+
+function normalizeWhatsappPhone(phone: string): string {
+  const raw = String(phone ?? "").trim();
+
+  if (!raw) return "";
+
+  if (raw.startsWith("whatsapp:")) return raw;
+  if (raw.startsWith("+")) return `whatsapp:${raw}`;
+
+  return `whatsapp:+${raw}`;
 }
 
 export type EmployeeDirectoryItem = {
@@ -189,46 +191,64 @@ function normalizeClaimDetailPayload(payload: unknown): ClaimDetail | null {
   return null;
 }
 
-export async function listClaims(
-  input: ListClaimsInput = {}
-): Promise<ListClaimsResult> {
-  const mode = getMode();
-
+export async function listClaims(input: {
+  workspace?: string;
+  limit?: number;
+  nextToken?: string;
+}) {
   const params = new URLSearchParams();
 
   if (input.workspace) params.set("workspace", input.workspace);
-  if (input.limit != null) params.set("limit", String(input.limit));
+  if (input.limit) params.set("limit", String(input.limit));
   if (input.nextToken) params.set("nextToken", input.nextToken);
 
-  const qs = params.toString();
-
-  const url =
-    mode === "gateway"
-      ? qs
-        ? buildUrl("gateway", `/list?${qs}`)
-        : buildUrl("gateway", "/list")
-      : qs
-        ? buildUrl("legacy", `/list?${qs}`)
-        : buildUrl("legacy", "/list");
-
-  const res = await fetch(url, {
+  const res = await fetch(`/api/claims/list?${params.toString()}`, {
     method: "GET",
+    headers: {
+      Accept: "application/json",
+    },
     cache: "no-store",
   });
 
-  const data = await parseJsonSafe(res);
-  const obj = isRecord(data) ? data : null;
+  const text = await res.text();
 
-  if (!res.ok) {
-    throw new Error(extractErrorMessage(data, "Failed to list claims"));
+  let data: unknown = null;
+
+  try {
+    const parsed = JSON.parse(text);
+
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "body" in parsed &&
+      typeof (parsed as { body?: unknown }).body === "string"
+    ) {
+      data = JSON.parse((parsed as { body: string }).body);
+    } else {
+      data = parsed;
+    }
+  } catch {
+    data = null;
   }
 
+  if (!res.ok) {
+    const err =
+      (data as { reason?: string })?.reason ||
+      (data as { message?: string })?.message ||
+      "Failed to list claims";
+
+    throw new Error(err);
+  }
+
+  const result = data as {
+    ok?: boolean;
+    items?: unknown[];
+    nextToken?: string;
+  };
+
   return {
-    ok: Boolean(obj?.ok),
-    items: Array.isArray(obj?.items)
-      ? (obj.items as ListClaimsResult["items"])
-      : [],
-    nextToken: typeof obj?.nextToken === "string" ? obj.nextToken : "",
+    items: Array.isArray(result.items) ? result.items : [],
+    nextToken: result.nextToken ?? "",
   };
 }
 
@@ -239,17 +259,13 @@ export async function getClaimDetail(id: string): Promise<ClaimDetail> {
     throw new Error("Claim id is required");
   }
 
-  const mode = getMode();
-
-  const url =
-    mode === "gateway"
-      ? buildUrl("gateway", `/${encodeURIComponent(cleanId)}`)
-      : buildUrl("legacy", `/detail?id=${encodeURIComponent(cleanId)}`);
-
-  const res = await fetch(url, {
-    method: "GET",
-    cache: "no-store",
-  });
+  const res = await fetch(
+    `/api/claims/detail?id=${encodeURIComponent(cleanId)}`,
+    {
+      method: "GET",
+      cache: "no-store",
+    }
+  );
 
   const payload = await parseJsonSafe(res);
 
@@ -269,46 +285,13 @@ export async function getClaimDetail(id: string): Promise<ClaimDetail> {
 export async function updateClaimStatus(
   input: UpdateClaimStatusInput
 ): Promise<UpdateClaimStatusResult> {
-  const mode = getMode();
-
-  let res: Response;
-
-  if (mode === "gateway") {
-    const cleanId = String(input.id ?? "").trim();
-
-    if (!cleanId) {
-      throw new Error("Claim id is required");
-    }
-
-    const nextStatus =
-      input.action === "APPROVE"
-        ? "APPROVED"
-        : input.action === "REJECT"
-          ? "REJECTED"
-          : "PAID";
-
-    res = await fetch(
-      buildUrl("gateway", `/${encodeURIComponent(cleanId)}/status`),
-      {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          status: nextStatus,
-          reason: input.reason ?? undefined,
-        }),
-      }
-    );
-  } else {
-    res = await fetch(buildUrl("legacy", "/update-status"), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(input),
-    });
-  }
+  const res = await fetch("/api/claims/update-status", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(input),
+  });
 
   const data = (await parseJsonSafe(res)) as UpdateClaimStatusResult | null;
 
@@ -356,17 +339,10 @@ export async function updateClaimInfo(
 }
 
 export async function listEmployeeDirectory(): Promise<EmployeeDirectoryItem[]> {
-  const mode = getMode();
-
-  const res = await fetch(
-    mode === "gateway"
-      ? buildUrl("gateway", "/employees")
-      : buildUrl("legacy", "/employee-directory"),
-    {
-      method: "GET",
-      cache: "no-store",
-    }
-  );
+  const res = await fetch("/api/claims/employee-directory", {
+    method: "GET",
+    cache: "no-store",
+  });
 
   const data = await parseJsonSafe(res);
   const obj = isRecord(data) ? data : null;
@@ -388,20 +364,16 @@ export async function upsertEmployeeDirectory(input: {
   employeeName?: string | null;
   active?: boolean | null;
 }): Promise<EmployeeDirectoryItem> {
-  const mode = getMode();
-
-  const res = await fetch(
-    mode === "gateway"
-      ? buildUrl("gateway", "/employees")
-      : buildUrl("legacy", "/employee-directory"),
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(input),
-    }
-  );
+  const res = await fetch("/api/claims/employee-directory", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+body: JSON.stringify({
+  ...input,
+  phone: normalizeWhatsappPhone(input.phone),
+}),
+  });
 
   const data = await parseJsonSafe(res);
   const obj = isRecord(data) ? data : null;

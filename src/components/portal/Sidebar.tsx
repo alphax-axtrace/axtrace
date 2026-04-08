@@ -55,7 +55,7 @@ import {
   BriefcaseConveyorBelt,
   CalendarClock,
   LogOut,
-  BadgeDollarSignIcon,
+  CreditCard,
   Radar,
 } from "lucide-react";
 
@@ -93,7 +93,7 @@ function iconFor(key: AppKey) {
     case "scheduler":
       return CalendarClock;
     case "claims":
-      return BadgeDollarSignIcon;
+      return CreditCard;
     case "control_tower":
       return Radar;
     default:
