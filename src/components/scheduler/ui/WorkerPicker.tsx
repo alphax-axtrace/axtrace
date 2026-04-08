@@ -130,7 +130,14 @@
   - FIX: show bottom respond actions only for pending and no_response assignment states
   - FIX: hide Accept / Reject actions after accepted or rejected responses
   - IMPROVE: keep rejected flow focused on reassignment instead of repeated response actions
-  - ALIGN: WorkerPicker response CTA visibility with scheduler dispatch lifecycle 
+  - ALIGN: WorkerPicker response CTA visibility with scheduler dispatch lifecycle
+  - ADD: strict assignment locking when dispatch_status = accepted
+  - FIX: prevent reassignment via Best Match card when assignment is confirmed
+  - FIX: prevent reassignment via Assign Best Match CTA when assignment is confirmed
+  - FIX: prevent reassignment via Alternative Options when assignment is confirmed
+  - IMPROVE: apply disabled styling (opacity + cursor) to Best Match and Alternative Options in locked state
+  - IMPROVE: align visual and interaction behavior across all reassignment entry points
+  - ALIGN: UI behavior with coordination system lifecycle (accepted = locked) 
   ====================================================================== */
 
 "use client";
@@ -949,6 +956,7 @@ export default function WorkerPicker(props: {
     ? buildWorkerAvatarLabel(currentWorker)
     : "W";
   const currentAssignmentStatusLine = getWhatsappStatusLine(whatsappUiState);
+  const isAssignmentLocked = whatsappUiState === "accepted";
 
   return (
     <div className="relative flex max-h-[calc(100vh-140px)] min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-2 pb-20 shadow-sm dark:border-slate-800 dark:bg-slate-950">
@@ -1216,8 +1224,16 @@ export default function WorkerPicker(props: {
             ) : bestMatch ? (
               <button
                 type="button"
-                className="mt-3 w-full rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-left transition hover:bg-emerald-50/50 active:scale-[0.995] dark:border-emerald-900/40 dark:bg-slate-950 dark:hover:bg-slate-900/40"
-                onClick={() => handleAssign(bestMatch.w.id)}
+                className={[
+                  "mt-3 w-full rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-left transition dark:border-emerald-900/40 dark:bg-slate-950",
+                  isAssignmentLocked
+                    ? "opacity-50 cursor-not-allowed"
+                    : "hover:bg-emerald-50/50 active:scale-[0.995] dark:hover:bg-slate-900/40",
+                ].join(" ")}
+                onClick={() => {
+                  if (isAssignmentLocked) return;
+                  handleAssign(bestMatch.w.id);
+                }}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
@@ -1292,9 +1308,22 @@ export default function WorkerPicker(props: {
                       </div>
                     ) : null}
 
-                    <div className="rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isAssignmentLocked) return;
+                        handleAssign(bestMatch.w.id);
+                      }}
+                      className={[
+                        "rounded-full px-3 py-1 text-[11px] font-semibold text-white",
+                        isAssignmentLocked
+                          ? "bg-slate-300 cursor-not-allowed"
+                          : "bg-emerald-600 hover:bg-emerald-700",
+                      ].join(" ")}
+                    >
                       Assign Best Match
-                    </div>
+                    </button>
                   </div>
                 </div>
               </button>
@@ -1371,8 +1400,16 @@ export default function WorkerPicker(props: {
                           <button
                             key={w.id}
                             type="button"
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:bg-slate-50 active:scale-[0.995] dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40"
-                            onClick={() => handleAssign(w.id)}
+                            className={[
+                              "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
+                              isAssignmentLocked
+                                ? "opacity-50 cursor-not-allowed"
+                                : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
+                            ].join(" ")}
+                            onClick={() => {
+                              if (isAssignmentLocked) return;
+                              handleAssign(w.id);
+                            }}
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0 flex-1">
@@ -1417,7 +1454,14 @@ export default function WorkerPicker(props: {
                                 )}
                               </div>
 
-                              <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+                              <div
+                                className={[
+                                  "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                                  isAssignmentLocked
+                                    ? "bg-slate-200 text-slate-400"
+                                    : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
+                                ].join(" ")}
+                              >
                                 Assign
                               </div>
                             </div>
@@ -1429,8 +1473,16 @@ export default function WorkerPicker(props: {
                           <button
                             key={w.id}
                             type="button"
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition hover:bg-slate-50 active:scale-[0.995] dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40"
-                            onClick={() => handleAssign(w.id)}
+                            className={[
+                              "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
+                              isAssignmentLocked
+                                ? "opacity-50 cursor-not-allowed"
+                                : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
+                            ].join(" ")}
+                            onClick={() => {
+                              if (isAssignmentLocked) return;
+                              handleAssign(w.id);
+                            }}
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0 flex-1">
@@ -1475,7 +1527,14 @@ export default function WorkerPicker(props: {
                                 )}
                               </div>
 
-                              <div className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+                              <div
+                                className={[
+                                  "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                                  isAssignmentLocked
+                                    ? "bg-slate-200 text-slate-400"
+                                    : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
+                                ].join(" ")}
+                              >
                                 Assign
                               </div>
                             </div>
