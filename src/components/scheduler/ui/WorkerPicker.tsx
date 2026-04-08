@@ -125,7 +125,13 @@
   - ADD: notifyLoading support for current assignment WhatsApp action
   - IMPROVE: show loading state for drawer-level single notify CTA
   - ALIGN: drawer current assignment notify action with board-level single notify behavior
-   ====================================================================== */
+  
+  2026-04-08
+  - FIX: show bottom respond actions only for pending and no_response assignment states
+  - FIX: hide Accept / Reject actions after accepted or rejected responses
+  - IMPROVE: keep rejected flow focused on reassignment instead of repeated response actions
+  - ALIGN: WorkerPicker response CTA visibility with scheduler dispatch lifecycle 
+  ====================================================================== */
 
 "use client";
 
@@ -1588,7 +1594,11 @@ export default function WorkerPicker(props: {
         </div>
       </div>
 
-      {mode === "replace" && currentWorker && onRespondWorkerSlots ? (
+      {mode === "replace" &&
+        currentWorker &&
+        onRespondWorkerSlots &&
+        (whatsappUiState === "pending" ||
+          whatsappUiState === "no_response") ? (
         <div className="absolute bottom-0 left-0 right-0 border-t border-slate-200 bg-white px-3 py-3 dark:border-slate-800 dark:bg-slate-950">
           <div className="flex items-center justify-end gap-2">
             <button
