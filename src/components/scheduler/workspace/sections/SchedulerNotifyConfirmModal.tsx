@@ -51,6 +51,9 @@
    - FIX: treat skipped_items with missing skip_reason as already_notified in batch notify modal
    - FIX: prevent missing skip_reason rows from being misclassified as skipped days in weekly overview
    - KEEP: existing modal API contract and frontend-only patch approach
+   - FIX: exclude already_notified assignments from Skipped Workers section in batch notify modal
+   - FIX: keep missing skip_reason rows as already_notified fallback for frontend preview
+   - KEEP: true worker-level skips such as missing_phone visible in skipped workers list
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
@@ -341,10 +344,27 @@ function groupSkippedItems(items: SkippedItem[]): SkippedWorkerGroup[] {
   const map = new Map<string, SkippedWorkerGroup>();
 
   for (const item of items) {
+    let reason = normalizeText(item.skip_reason);
+
+    // ------------------------------------------------------------------
+    // FRONTEND PATCH
+    // ------------------------------------------------------------------
+    // Some skipped_items currently arrive without skip_reason, but observed
+    // data shows these rows are already-notified / already-dispatched items.
+    // Those rows should contribute to worker summary + weekly overview,
+    // but should NOT appear in the Skipped Workers section.
+    // ------------------------------------------------------------------
+    if (!reason) {
+      reason = "already_notified";
+    }
+
+    if (isAlreadyNotifiedReason(reason)) {
+      continue;
+    }
+
     const key = makeWorkerGroupKey(item);
     const workerName = normalizeText(item.worker_name) || "Unknown worker";
     const workerPhone = normalizeText(item.worker_phone);
-    const reason = normalizeText(item.skip_reason) || "Unknown";
 
     const existing = map.get(key) ?? {
       key,
