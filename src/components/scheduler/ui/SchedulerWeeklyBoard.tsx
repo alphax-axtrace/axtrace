@@ -3863,14 +3863,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
           const notifyResult = await onNotifyWorkerSlots(slotIds);
           if (!notifyResult.ok) return;
 
-          const respondResult = await onRespondWorkerSlots(
-            slotIds,
-            "accepted"
-          );
-
-          if (respondResult.ok) {
-            setConfirmWorkerNotify(null);
-          }
+          setConfirmWorkerNotify(null);
         }}
         workerName={confirmWorkerNotify?.workerName || ""}
         phone={confirmWorkerNotify?.phone || ""}
