@@ -35,6 +35,7 @@ import {
     XCircle,
 } from "lucide-react";
 import type { JobSlot } from "@/components/scheduler/types";
+import { getSlotDisplay } from "@/components/scheduler/workspace/utils/slotDisplay";
 
 type Props = {
     open: boolean;
@@ -50,10 +51,6 @@ type DayState = "sendable" | "off" | "working" | "none";
 
 function normalizeText(value: unknown): string {
     return typeof value === "string" ? value.trim() : "";
-}
-
-function normalizeLower(value: unknown): string {
-    return normalizeText(value).toLowerCase();
 }
 
 function toDateSortKey(value: string): number {
@@ -166,28 +163,6 @@ function formatDayMonthShort(value: string): string {
             month: "short",
         })
         .toUpperCase();
-}
-
-function formatTimeValue(value: string): string {
-    if (!value) return "";
-
-    const normalized = value.trim();
-    const parsed = new Date(`1970-01-01T${normalized}`);
-
-    if (Number.isNaN(parsed.getTime())) {
-        return normalized;
-    }
-
-    return parsed.toLocaleTimeString("en-US", {
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-    });
-}
-
-function formatTimeRange(start?: string, end?: string): string {
-    if (!start || !end) return "";
-    return `${formatTimeValue(start)} – ${formatTimeValue(end)}`;
 }
 
 function addDays(date: Date, days: number): Date {
@@ -443,64 +418,19 @@ export default function SchedulerSingleNotifyConfirmModal({
 
                                                         <div className="mt-2 space-y-3">
                                                             {day.sendableSlots.map((slot) => {
-                                                                const record =
-                                                                    toRecord(slot);
-                                                                const outletName =
-                                                                    normalizeText(
-                                                                        record["outlet_name"]
-                                                                    ) ||
-                                                                    normalizeText(
-                                                                        record["restaurant_name"]
-                                                                    ) ||
-                                                                    normalizeText(
-                                                                        record["outlet_id"]
-                                                                    ) ||
-                                                                    "-";
-
-                                                                const outletSubline =
-                                                                    normalizeText(
-                                                                        record["zone"]
-                                                                    ) ||
-                                                                    normalizeText(
-                                                                        record["location_name"]
-                                                                    ) ||
-                                                                    "";
-
-                                                                const start =
-                                                                    normalizeText(
-                                                                        record["start"]
-                                                                    );
-                                                                const end =
-                                                                    normalizeText(
-                                                                        record["end"]
-                                                                    );
+                                                                const display = getSlotDisplay(slot);
 
                                                                 return (
-                                                                    <div
-                                                                        key={slot.id}
-                                                                        className="min-w-0"
-                                                                    >
+                                                                    <div key={slot.id} className="min-w-0">
                                                                         <div className="flex flex-wrap items-center gap-2">
                                                                             <div className="text-[14px] font-semibold text-slate-900">
-                                                                                {outletName}
+                                                                                {display.outletLabel}
                                                                             </div>
 
-                                                                            {start &&
-                                                                                end ? (
-                                                                                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
-                                                                                    {formatTimeRange(
-                                                                                        start,
-                                                                                        end
-                                                                                    )}
-                                                                                </span>
-                                                                            ) : null}
+                                                                            <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                                                                                {display.timeLabel}
+                                                                            </span>
                                                                         </div>
-
-                                                                        {outletSubline ? (
-                                                                            <div className="mt-0.5 text-[14px] text-slate-500">
-                                                                                {outletSubline}
-                                                                            </div>
-                                                                        ) : null}
                                                                     </div>
                                                                 );
                                                             })}
