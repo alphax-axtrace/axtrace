@@ -988,7 +988,9 @@ const scheduler = {
   copyPrevWeekAllProgress: "正在复制上周... {current} / {total} 员工",
   copyPrevWeekAllSuccess: "已复制上周 • {copied} 个班次 • 跳过 {skipped}",
   undoCopy: "撤销",
-  undoCopyLoading: "撤销中..."
+  undoCopyLoading: "撤销中...",
+
+  sendWhatsapp: "发送 WhatsApp"
 };
 
 export default scheduler;

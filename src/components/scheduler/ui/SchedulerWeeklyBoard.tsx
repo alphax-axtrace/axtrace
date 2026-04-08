@@ -3463,7 +3463,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                       <Send className="h-3 w-3" />
                                     </span>
 
-                                    <span>Send WhatsApp</span>
+                                    <span>{t("scheduler.sendWhatsapp")}</span>
                                   </button>
 
                                   <button

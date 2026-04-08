@@ -994,7 +994,9 @@ const scheduler = {
   copyPrevWeekAllSuccess: "Previous week copied • {copied} slots • {skipped} skipped",
 
   undoCopy: "Undo",
-  undoCopyLoading: "Undoing..."
+  undoCopyLoading: "Undoing...",
+
+  sendWhatsapp: "Send Whatsapp"
 };
 
 export default scheduler;
