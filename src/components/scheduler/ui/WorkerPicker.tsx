@@ -137,7 +137,14 @@
   - FIX: prevent reassignment via Alternative Options when assignment is confirmed
   - IMPROVE: apply disabled styling (opacity + cursor) to Best Match and Alternative Options in locked state
   - IMPROVE: align visual and interaction behavior across all reassignment entry points
-  - ALIGN: UI behavior with coordination system lifecycle (accepted = locked) 
+  - ALIGN: UI behavior with coordination system lifecycle (accepted = locked)
+  - ADD: collapsible behavior for Alternative Options (default collapsed)
+  - ADD: local UI state to control Alternative Options expand/collapse
+  - ADD: fixed max height for Alternative Options panel
+  - ADD: internal scroll for long candidate lists to prevent layout overflow
+  - IMPROVE: stabilize assign drawer layout by preventing content from expanding outer container
+  - IMPROVE: enhance usability by reducing visual noise and prioritizing Best Match
+  - ALIGN: Alternative Options behavior with enterprise drawer patterns (progressive disclosure)
   ====================================================================== */
 
 "use client";
@@ -581,6 +588,14 @@ export default function WorkerPicker(props: {
     expanded: false,
   });
 
+  const [alternativeUiState, setAlternativeUiState] = useState<{
+    key: string;
+    expanded: boolean;
+  }>({
+    key: "",
+    expanded: false,
+  });
+
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
     payload?: {
@@ -686,6 +701,11 @@ export default function WorkerPicker(props: {
   const blockedExpanded =
     blockedUiState.key === blockedPanelKey ? blockedUiState.expanded : false;
 
+  const alternativeExpanded =
+    alternativeUiState.key === blockedPanelKey
+      ? alternativeUiState.expanded
+      : false;
+
   const isComputing = !ready || settledEvaluationKey !== evaluationKey;
 
   const {
@@ -753,6 +773,13 @@ export default function WorkerPicker(props: {
     setBlockedUiState({
       key: blockedPanelKey,
       expanded: !blockedExpanded,
+    });
+  }
+
+  function handleToggleAlternative() {
+    setAlternativeUiState({
+      key: blockedPanelKey,
+      expanded: !alternativeExpanded,
     });
   }
 
@@ -959,7 +986,7 @@ export default function WorkerPicker(props: {
   const isAssignmentLocked = whatsappUiState === "accepted";
 
   return (
-    <div className="relative flex max-h-[calc(100vh-140px)] min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-2 pb-20 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+    <div className="relative flex h-[calc(100vh-140px)] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-950">
       <div className="shrink-0 space-y-4">
         <section
           key={slot.id}
@@ -1164,7 +1191,7 @@ export default function WorkerPicker(props: {
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-3 pb-24">
           <section
             className={[
               "rounded-2xl border p-3",
@@ -1359,7 +1386,12 @@ export default function WorkerPicker(props: {
 
           {!isNoEligibleState ? (
             <section className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
-              <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={handleToggleAlternative}
+                className="flex w-full items-start justify-between gap-3 text-left"
+                aria-expanded={alternativeExpanded}
+              >
                 <div>
                   <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     Alternative Options
@@ -1373,190 +1405,200 @@ export default function WorkerPicker(props: {
                   </div>
                 </div>
 
-                <div
-                  className={buildPillClassName(
-                    isComputing
-                      ? "loading"
-                      : alternativeCount > 0
-                        ? "ready"
-                        : "unavailable"
-                  )}
-                >
-                  {isComputing ? "Loading" : alternativeCount > 0 ? "Ready" : "Unavailable"}
-                </div>
-              </div>
-
-              <div className="mt-3 space-y-2">
-                {isComputing ? (
-                  <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    Loading eligible workers...
+                <div className="flex shrink-0 items-center gap-2">
+                  <div
+                    className={buildPillClassName(
+                      isComputing
+                        ? "loading"
+                        : alternativeCount > 0
+                          ? "ready"
+                          : "unavailable"
+                    )}
+                  >
+                    {isComputing ? "Loading" : alternativeCount > 0 ? "Ready" : "Unavailable"}
                   </div>
-                ) : (
-                  <>
-                    {!bestMatch && eligible.length > 0
-                      ? eligible
-                        .slice(0, visibleEligibleCount)
-                        .map(({ w, recommendedReasons }) => (
-                          <button
-                            key={w.id}
-                            type="button"
-                            className={[
-                              "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
-                              isAssignmentLocked
-                                ? "opacity-50 cursor-not-allowed"
-                                : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
-                            ].join(" ")}
-                            onClick={() => {
-                              if (isAssignmentLocked) return;
-                              handleAssign(w.id);
-                            }}
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                  {w.name}
-                                </div>
 
-                                <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                                  {buildWorkerSubMeta(w)}
-                                </div>
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    {alternativeExpanded ? "Hide" : "Show"}
+                  </span>
+                </div>
+              </button>
 
-                                <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                  {buildWorkerHoursMeta({
-                                    worker: w,
-                                    slot,
-                                    slotIndex,
-                                  })}
-                                </div>
-
-                                {recommendedReasons.length > 0 ? (
-                                  <div className="mt-2 flex flex-wrap gap-1.5">
-                                    {recommendedReasons.slice(0, 2).map((reason) => (
-                                      <span
-                                        key={`${w.id}-${reason}`}
-                                        className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                                      >
-                                        {reason}
-                                      </span>
-                                    ))}
-                                  </div>
-                                ) : null}
-
-                                {renderGovernancePreview(
-                                  validateManualVsAutoAssignment({
-                                    slot,
-                                    slots,
-                                    workers,
-                                    outlets,
-                                    policy: effectivePolicy,
-                                    selectedWorkerId: w.id,
-                                  })
-                                )}
-                              </div>
-
-                              <div
+              {alternativeExpanded ? (
+                <div className="mt-3 max-h-[320px] overflow-y-auto pr-1">
+                  <div className="space-y-2">
+                    {isComputing ? (
+                      <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                        Loading eligible workers...
+                      </div>
+                    ) : (
+                      <>
+                        {!bestMatch && eligible.length > 0
+                          ? eligible
+                            .slice(0, visibleEligibleCount)
+                            .map(({ w, recommendedReasons }) => (
+                              <button
+                                key={w.id}
+                                type="button"
                                 className={[
-                                  "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                                  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
                                   isAssignmentLocked
-                                    ? "bg-slate-200 text-slate-400"
-                                    : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
+                                    ? "opacity-50 cursor-not-allowed"
+                                    : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
                                 ].join(" ")}
+                                onClick={() => {
+                                  if (isAssignmentLocked) return;
+                                  handleAssign(w.id);
+                                }}
                               >
-                                Assign
-                              </div>
-                            </div>
-                          </button>
-                        ))
-                      : otherEligible
-                        .slice(0, visibleEligibleCount)
-                        .map(({ w, recommendedReasons }) => (
-                          <button
-                            key={w.id}
-                            type="button"
-                            className={[
-                              "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
-                              isAssignmentLocked
-                                ? "opacity-50 cursor-not-allowed"
-                                : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
-                            ].join(" ")}
-                            onClick={() => {
-                              if (isAssignmentLocked) return;
-                              handleAssign(w.id);
-                            }}
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                  {w.name}
-                                </div>
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                      {w.name}
+                                    </div>
 
-                                <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                                  {buildWorkerSubMeta(w)}
-                                </div>
+                                    <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                                      {buildWorkerSubMeta(w)}
+                                    </div>
 
-                                <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                  {buildWorkerHoursMeta({
-                                    worker: w,
-                                    slot,
-                                    slotIndex,
-                                  })}
-                                </div>
+                                    <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                      {buildWorkerHoursMeta({
+                                        worker: w,
+                                        slot,
+                                        slotIndex,
+                                      })}
+                                    </div>
 
-                                {recommendedReasons.length > 0 ? (
-                                  <div className="mt-2 flex flex-wrap gap-1.5">
-                                    {recommendedReasons.slice(0, 2).map((reason) => (
-                                      <span
-                                        key={`${w.id}-${reason}`}
-                                        className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                                      >
-                                        {reason}
-                                      </span>
-                                    ))}
+                                    {recommendedReasons.length > 0 ? (
+                                      <div className="mt-2 flex flex-wrap gap-1.5">
+                                        {recommendedReasons.slice(0, 2).map((reason) => (
+                                          <span
+                                            key={`${w.id}-${reason}`}
+                                            className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                                          >
+                                            {reason}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    ) : null}
+
+                                    {renderGovernancePreview(
+                                      validateManualVsAutoAssignment({
+                                        slot,
+                                        slots,
+                                        workers,
+                                        outlets,
+                                        policy: effectivePolicy,
+                                        selectedWorkerId: w.id,
+                                      })
+                                    )}
                                   </div>
-                                ) : null}
 
-                                {renderGovernancePreview(
-                                  validateManualVsAutoAssignment({
-                                    slot,
-                                    slots,
-                                    workers,
-                                    outlets,
-                                    policy: effectivePolicy,
-                                    selectedWorkerId: w.id,
-                                  })
-                                )}
-                              </div>
-
-                              <div
+                                  <div
+                                    className={[
+                                      "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                                      isAssignmentLocked
+                                        ? "bg-slate-200 text-slate-400"
+                                        : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
+                                    ].join(" ")}
+                                  >
+                                    Assign
+                                  </div>
+                                </div>
+                              </button>
+                            ))
+                          : otherEligible
+                            .slice(0, visibleEligibleCount)
+                            .map(({ w, recommendedReasons }) => (
+                              <button
+                                key={w.id}
+                                type="button"
                                 className={[
-                                  "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                                  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
                                   isAssignmentLocked
-                                    ? "bg-slate-200 text-slate-400"
-                                    : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
+                                    ? "opacity-50 cursor-not-allowed"
+                                    : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
                                 ].join(" ")}
+                                onClick={() => {
+                                  if (isAssignmentLocked) return;
+                                  handleAssign(w.id);
+                                }}
                               >
-                                Assign
-                              </div>
-                            </div>
-                          </button>
-                        ))}
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                      {w.name}
+                                    </div>
 
-                    {((!bestMatch && eligible.length > visibleEligibleCount) ||
-                      (bestMatch && otherEligible.length > visibleEligibleCount)) ? (
-                      <button
-                        type="button"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40"
-                        onClick={handleShowMore}
-                      >
-                        Show more (
-                        {(bestMatch ? otherEligible.length : eligible.length) -
-                          visibleEligibleCount}{" "}
-                        remaining)
-                      </button>
-                    ) : null}
-                  </>
-                )}
-              </div>
+                                    <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                                      {buildWorkerSubMeta(w)}
+                                    </div>
+
+                                    <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                      {buildWorkerHoursMeta({
+                                        worker: w,
+                                        slot,
+                                        slotIndex,
+                                      })}
+                                    </div>
+
+                                    {recommendedReasons.length > 0 ? (
+                                      <div className="mt-2 flex flex-wrap gap-1.5">
+                                        {recommendedReasons.slice(0, 2).map((reason) => (
+                                          <span
+                                            key={`${w.id}-${reason}`}
+                                            className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                                          >
+                                            {reason}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    ) : null}
+
+                                    {renderGovernancePreview(
+                                      validateManualVsAutoAssignment({
+                                        slot,
+                                        slots,
+                                        workers,
+                                        outlets,
+                                        policy: effectivePolicy,
+                                        selectedWorkerId: w.id,
+                                      })
+                                    )}
+                                  </div>
+
+                                  <div
+                                    className={[
+                                      "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                                      isAssignmentLocked
+                                        ? "bg-slate-200 text-slate-400"
+                                        : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
+                                    ].join(" ")}
+                                  >
+                                    Assign
+                                  </div>
+                                </div>
+                              </button>
+                            ))}
+
+                        {((!bestMatch && eligible.length > visibleEligibleCount) ||
+                          (bestMatch && otherEligible.length > visibleEligibleCount)) ? (
+                          <button
+                            type="button"
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40"
+                            onClick={handleShowMore}
+                          >
+                            Show more (
+                            {(bestMatch ? otherEligible.length : eligible.length) -
+                              visibleEligibleCount}{" "}
+                            remaining)
+                          </button>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : null}
             </section>
           ) : null}
 
