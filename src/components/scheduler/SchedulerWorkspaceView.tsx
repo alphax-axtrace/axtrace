@@ -1304,20 +1304,17 @@ function SchedulerWorkspaceViewContent(props: {
           dispatch_status: dispatchStatus,
         });
 
-        const response = await fetch(
-          "https://staging-api.axtrace.ai/scheduler/dispatch/respond",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              source_pk: payload.source_pk,
-              source_sk: payload.source_sk,
-              dispatch_status: dispatchStatus,
-            }),
-          }
-        );
+        const response = await fetch("/api/scheduler/respond", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            source_pk: payload.source_pk,
+            source_sk: payload.source_sk,
+            dispatch_status: dispatchStatus,
+          }),
+        });
 
         const result = (await response.json().catch(() => null)) as
           | {
