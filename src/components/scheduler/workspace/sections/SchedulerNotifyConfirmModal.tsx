@@ -73,6 +73,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -762,7 +763,6 @@ export default function SchedulerNotifyConfirmModal(props: {
         "scheduler.workspace.notify.total",
         "Total"
       ),
-
       previewInfo: safeTranslate(
         t,
         "scheduler.workspace.notify.sendableOnlyInfo",
@@ -808,7 +808,6 @@ export default function SchedulerNotifyConfirmModal(props: {
         "scheduler.workspace.notify.sendableShiftsDescription",
         "These shifts will be sent via WhatsApp."
       ),
-
       weeklyOverviewTitle: safeTranslate(
         t,
         "scheduler.workspace.notify.weeklyOverviewTitle",
