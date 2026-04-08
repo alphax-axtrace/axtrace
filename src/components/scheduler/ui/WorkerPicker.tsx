@@ -145,6 +145,14 @@
   - IMPROVE: stabilize assign drawer layout by preventing content from expanding outer container
   - IMPROVE: enhance usability by reducing visual noise and prioritizing Best Match
   - ALIGN: Alternative Options behavior with enterprise drawer patterns (progressive disclosure)
+  -  ADD: override mode to unlock assignment when dispatch_status is accepted
+  - ADD: Override CTA in Current Assignment panel (accepted state only)
+  - ADD: confirmation modal before enabling override
+  - UPDATE: assignment lock logic to respect override mode (accepted && !override)
+  - UPDATE: reset override mode after reassignment
+  - UPDATE: reset override state on slot change to prevent leakage
+  - KEEP: existing notify, respond, and assignment flows unchanged
+  - KEEP: backend schema and API contracts unchanged (UI-only override)
   ====================================================================== */
 
 "use client";
@@ -604,6 +612,13 @@ export default function WorkerPicker(props: {
     };
   }>({ open: false });
 
+  const [isOverrideMode, setIsOverrideMode] = useState<boolean>(false);
+  const [overrideConfirmState, setOverrideConfirmState] = useState<{
+    open: boolean;
+  }>({
+    open: false,
+  });
+
   const ready = activatedSlotId === slot.id;
 
   const evaluation = useMemo(() => {
@@ -744,6 +759,7 @@ export default function WorkerPicker(props: {
       return;
     }
 
+    setIsOverrideMode(false);
     onAssign(workerId, validation);
   }
 
@@ -752,6 +768,7 @@ export default function WorkerPicker(props: {
 
     const { worker, validation } = confirmState.payload;
 
+    setIsOverrideMode(false);
     onAssign(worker.id, validation);
     setConfirmState({ open: false });
   }
@@ -781,6 +798,19 @@ export default function WorkerPicker(props: {
       key: blockedPanelKey,
       expanded: !alternativeExpanded,
     });
+  }
+
+  function handleOpenOverrideConfirm() {
+    setOverrideConfirmState({ open: true });
+  }
+
+  function handleConfirmForceOverride() {
+    setIsOverrideMode(true);
+    setOverrideConfirmState({ open: false });
+  }
+
+  function handleCancelForceOverride() {
+    setOverrideConfirmState({ open: false });
   }
 
   function renderGovernancePreview(
@@ -932,6 +962,11 @@ export default function WorkerPicker(props: {
   }, [slot.id]);
 
   useEffect(() => {
+    setIsOverrideMode(false);
+    setOverrideConfirmState({ open: false });
+  }, [slot.id]);
+
+  useEffect(() => {
     if (!ready) {
       return;
     }
@@ -983,7 +1018,8 @@ export default function WorkerPicker(props: {
     ? buildWorkerAvatarLabel(currentWorker)
     : "W";
   const currentAssignmentStatusLine = getWhatsappStatusLine(whatsappUiState);
-  const isAssignmentLocked = whatsappUiState === "accepted";
+  const isAssignmentLocked =
+    whatsappUiState === "accepted" && !isOverrideMode;
   const hasBottomRespondBar =
     mode === "replace" &&
     !!currentWorker &&
@@ -1132,41 +1168,59 @@ export default function WorkerPicker(props: {
                   </div>
                 </div>
 
-                {onNotifyCurrentAssignment ? (
-                  <div className="shrink-0 flex items-center gap-2 self-end">
-                    <button
-                      type="button"
-                      onClick={onNotifyCurrentAssignment}
-                      disabled={notifyLoading || whatsappUiState !== "idle"}
-                      title={
-                        notifyLoading
-                          ? "Sending WhatsApp..."
-                          : "Send WhatsApp for this worker and assignment"
-                      }
-                      aria-label={
-                        notifyLoading
-                          ? "Sending WhatsApp..."
-                          : "Send WhatsApp for this worker and assignment"
-                      }
-                      className={[
-                        "inline-flex h-9 w-9 items-center justify-center rounded-full transition-all duration-150",
-                        notifyLoading || whatsappUiState !== "idle"
-                          ? "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none dark:bg-slate-800 dark:text-slate-500"
-                          : "bg-emerald-500 text-white shadow-[0_6px_16px_rgba(16,185,129,0.22)] hover:-translate-y-0.5 hover:bg-emerald-600 active:translate-y-0",
-                      ].join(" ")}
-                    >
-                      {notifyLoading ? (
-                        <Hourglass className="h-4 w-4" />
-                      ) : (
-                        <Send className="h-3.5 w-3.5" />
-                      )}
-                    </button>
+                <div className="shrink-0 flex items-center gap-2 self-end">
+                  {whatsappUiState === "accepted" ? (
+                    isOverrideMode ? (
+                      <div className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300">
+                        Override Enabled
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleOpenOverrideConfirm}
+                        className="inline-flex h-9 items-center justify-center rounded-full border border-amber-200 bg-amber-50 px-3 text-[11px] font-semibold text-amber-700 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:bg-amber-100 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300 dark:hover:bg-amber-950/30"
+                      >
+                        Override
+                      </button>
+                    )
+                  ) : null}
 
-                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                      {notifyLoading ? "Sending..." : "Send WhatsApp"}
-                    </span>
-                  </div>
-                ) : null}
+                  {onNotifyCurrentAssignment ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={onNotifyCurrentAssignment}
+                        disabled={notifyLoading || whatsappUiState !== "idle"}
+                        title={
+                          notifyLoading
+                            ? "Sending WhatsApp..."
+                            : "Send WhatsApp for this worker and assignment"
+                        }
+                        aria-label={
+                          notifyLoading
+                            ? "Sending WhatsApp..."
+                            : "Send WhatsApp for this worker and assignment"
+                        }
+                        className={[
+                          "inline-flex h-9 w-9 items-center justify-center rounded-full transition-all duration-150",
+                          notifyLoading || whatsappUiState !== "idle"
+                            ? "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none dark:bg-slate-800 dark:text-slate-500"
+                            : "bg-emerald-500 text-white shadow-[0_6px_16px_rgba(16,185,129,0.22)] hover:-translate-y-0.5 hover:bg-emerald-600 active:translate-y-0",
+                        ].join(" ")}
+                      >
+                        {notifyLoading ? (
+                          <Hourglass className="h-4 w-4" />
+                        ) : (
+                          <Send className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+
+                      <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                        {notifyLoading ? "Sending..." : "Send WhatsApp"}
+                      </span>
+                    </>
+                  ) : null}
+                </div>
               </div>
             </div>
 
@@ -1756,6 +1810,22 @@ export default function WorkerPicker(props: {
           </div>
         </div>
       ) : null}
+
+      <ConfirmModal
+        open={overrideConfirmState.open}
+        title="Override confirmed assignment?"
+        description={
+          <div className="text-sm text-slate-700 dark:text-slate-200">
+            This worker has already confirmed via WhatsApp. Continue to unlock
+            reassignment for this slot.
+          </div>
+        }
+        confirmText="Enable Override"
+        cancelText="Cancel"
+        variant="danger"
+        onConfirm={handleConfirmForceOverride}
+        onCancel={handleCancelForceOverride}
+      />
 
       <ConfirmModal
         open={confirmState.open}
