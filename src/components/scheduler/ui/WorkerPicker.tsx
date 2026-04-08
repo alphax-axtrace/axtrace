@@ -1313,18 +1313,27 @@ export default function WorkerPicker(props: {
                   Finding best match...
                 </div>
               ) : bestMatch ? (
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={isAssignmentLocked ? -1 : 0}
                   className={[
                     "mt-3 w-full rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-left transition dark:border-emerald-900/40 dark:bg-slate-950",
                     isAssignmentLocked
                       ? "opacity-50 cursor-not-allowed"
-                      : "hover:bg-emerald-50/50 active:scale-[0.995] dark:hover:bg-slate-900/40",
+                      : "cursor-pointer hover:bg-emerald-50/50 active:scale-[0.995] dark:hover:bg-slate-900/40",
                   ].join(" ")}
                   onClick={() => {
                     if (isAssignmentLocked) return;
                     handleAssign(bestMatch.w.id);
                   }}
+                  onKeyDown={(e) => {
+                    if (isAssignmentLocked) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleAssign(bestMatch.w.id);
+                    }
+                  }}
+                  aria-disabled={isAssignmentLocked}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
@@ -1417,7 +1426,7 @@ export default function WorkerPicker(props: {
                       </button>
                     </div>
                   </div>
-                </button>
+                </div>
               ) : (
                 <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/40 px-3 py-4 dark:border-amber-900/40 dark:bg-amber-950/10">
                   <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
