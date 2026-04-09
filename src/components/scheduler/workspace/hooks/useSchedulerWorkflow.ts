@@ -16,11 +16,13 @@
    - KEEP: no change to scheduler logic or behavior
    - IMPROVE: reduce file size and isolate side effects
 
-   2026-04-09 — Phase 2 (Dispatch Client Unification)
+   2026-04-09 — Phase 2
    - REMOVE: direct preview/send API calls from workflow hook
    - ADD: intent-based preview/send dispatch calls through dispatchClient
-   - KEEP: existing preview/send backend contracts unchanged
-   - IMPROVE: unify workflow dispatch entry through frontend dispatch layer
+   - REMOVE: unnecessary preview response cast after dispatch client type convergence
+   - CHANGE: keep workflow focused on orchestration while delegating dispatch transport to dispatch layer
+   - KEEP: existing publish, preview, and send behavior unchanged
+   - KEEP: existing backend preview/send contracts unchanged
    ====================================================================== */
 
 import type { Dispatch, SetStateAction } from "react";
@@ -31,7 +33,6 @@ import type {
   SchedulerState,
 } from "@/components/scheduler/types";
 import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSchedulerDemo";
-import type { SchedulerAuditItem } from "@/components/scheduler/ui/SchedulerInspectorPanel";
 import {
   buildAutoAssignSummary,
   buildInitialWorkspaceState,
@@ -172,10 +173,7 @@ export function useSchedulerWorkflow({
       setNotifyPreviewResult(null);
 
       const intent = buildWorkflowDispatchIntent("preview");
-
-      const json = (await previewDispatchFromIntent(
-        intent
-      )) as WhatsAppDispatchPreviewResponse;
+      const json = await previewDispatchFromIntent(intent);
 
       if (!json.ok) {
         throw new Error(

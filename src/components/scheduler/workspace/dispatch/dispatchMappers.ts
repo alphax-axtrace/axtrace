@@ -30,255 +30,255 @@
    ====================================================================== */
 
 import type {
-    BatchNotifyGroup,
-    BuildLegacyRespondRequestsInput,
-    BuildNotifyCandidatesBySlotIdsInput,
-    BuildNotifyCandidatesFromIntentInput,
-    BuildNotifyCandidatesInput,
-    DispatchSlotSource,
-    GroupCandidatesByWorkerInput,
-    LegacyRespondRequestItem,
-    NotifyCandidate,
-    SlotLite,
+  BatchNotifyGroup,
+  BuildLegacyRespondRequestsInput,
+  BuildNotifyCandidatesBySlotIdsInput,
+  BuildNotifyCandidatesFromIntentInput,
+  BuildNotifyCandidatesInput,
+  DispatchSlotSource,
+  GroupCandidatesByWorkerInput,
+  LegacyRespondRequestItem,
+  NotifyCandidate,
+  SlotLite,
 } from "./dispatchTypes";
 
 function normalizePhone(phone?: string | null): string | undefined {
-    const value = (phone || "").trim();
-    return value ? value : undefined;
+  const value = (phone || "").trim();
+  return value ? value : undefined;
 }
 
 function normalizeText(value: unknown): string {
-    return typeof value === "string" ? value.trim() : "";
+  return typeof value === "string" ? value.trim() : "";
 }
 
 function toRecord(value: unknown): Record<string, unknown> {
-    return (value ?? {}) as Record<string, unknown>;
+  return (value ?? {}) as Record<string, unknown>;
 }
 
 function indexSlotsById<T extends { id: string }>(slots: T[]): Map<string, T> {
-    return new Map(slots.map((slot) => [slot.id, slot]));
+  return new Map(slots.map((slot) => [slot.id, slot]));
 }
 
 export function pickSlotsByIds(slotIds: string[], allSlots: SlotLite[]): SlotLite[] {
-    const byId = indexSlotsById(allSlots);
+  const byId = indexSlotsById(allSlots);
 
-    return slotIds
-        .map((id) => byId.get(id))
-        .filter((slot): slot is SlotLite => Boolean(slot));
+  return slotIds
+    .map((id) => byId.get(id))
+    .filter((slot): slot is SlotLite => Boolean(slot));
 }
 
 export function toDispatchSlotLite(slot: DispatchSlotSource): SlotLite {
-    const record = toRecord(slot);
+  const record = toRecord(slot);
 
-    return {
-        id: normalizeText(slot.id),
-        date: normalizeText(record["date"]),
-        start: normalizeText(record["start"]) || normalizeText(slot.start),
-        end: normalizeText(record["end"]) || normalizeText(slot.end),
-        outlet_code:
-            normalizeText(record["outlet_code"]) ||
-            normalizeText(record["outletCode"]),
-        outlet_name:
-            normalizeText(record["outlet_name"]) ||
-            normalizeText(record["restaurant_name"]) ||
-            normalizeText(record["restaurantName"]),
-        worker_id:
-            normalizeText(record["assigned_worker_id"]) ||
-            normalizeText(record["worker_id"]),
-        worker_name:
-            normalizeText(record["assigned_worker_label"]) ||
-            normalizeText(record["worker_label"]),
-        phone:
-            normalizeText(record["assigned_worker_phone"]) ||
-            normalizeText(record["worker_phone"]) ||
-            normalizeText(record["phone"]),
-    };
+  return {
+    id: normalizeText(slot.id),
+    date: normalizeText(record["date"]),
+    start: normalizeText(record["start"]) || normalizeText(slot.start),
+    end: normalizeText(record["end"]) || normalizeText(slot.end),
+    outlet_code:
+      normalizeText(record["outlet_code"]) ||
+      normalizeText(record["outletCode"]),
+    outlet_name:
+      normalizeText(record["outlet_name"]) ||
+      normalizeText(record["restaurant_name"]) ||
+      normalizeText(record["restaurantName"]),
+    worker_id:
+      normalizeText(record["assigned_worker_id"]) ||
+      normalizeText(record["worker_id"]),
+    worker_name:
+      normalizeText(record["assigned_worker_label"]) ||
+      normalizeText(record["worker_label"]),
+    phone:
+      normalizeText(record["assigned_worker_phone"]) ||
+      normalizeText(record["worker_phone"]) ||
+      normalizeText(record["phone"]),
+  };
 }
 
 export function buildDispatchSlotLiteList(
-    slots: DispatchSlotSource[]
+  slots: DispatchSlotSource[]
 ): SlotLite[] {
-    return slots
-        .filter((slot) => Boolean(normalizeText(slot?.id)))
-        .map((slot) => toDispatchSlotLite(slot));
+  return slots
+    .filter((slot) => Boolean(normalizeText(slot?.id)))
+    .map((slot) => toDispatchSlotLite(slot));
 }
 
 export function buildNotifyCandidates(
-    input: BuildNotifyCandidatesInput
+  input: BuildNotifyCandidatesInput
 ): NotifyCandidate[] {
-    const { slots, worker, phoneOverride } = input;
+  const { slots, worker, phoneOverride } = input;
 
-    const workerId = worker?.id?.trim();
-    const workerName = worker?.name?.trim();
-    const overridePhone = normalizePhone(phoneOverride);
-    const workerPhone = normalizePhone(worker?.phone);
+  const workerId = worker?.id?.trim();
+  const workerName = worker?.name?.trim();
+  const overridePhone = normalizePhone(phoneOverride);
+  const workerPhone = normalizePhone(worker?.phone);
 
-    return slots
-        .filter((slot) => Boolean(slot?.id))
-        .map((slot) => {
-            const slotPhone = normalizePhone(slot.phone);
-            const slotWorkerId =
-                workerId || (slot.worker_id ? String(slot.worker_id).trim() : "");
-            const slotWorkerName =
-                workerName || slot.worker_name || undefined;
+  return slots
+    .filter((slot) => Boolean(slot?.id))
+    .map((slot) => {
+      const slotPhone = normalizePhone(slot.phone);
+      const slotWorkerId =
+        workerId || (slot.worker_id ? String(slot.worker_id).trim() : "");
+      const slotWorkerName =
+        workerName || slot.worker_name || undefined;
 
-            return {
-                slot_id: slot.id,
-                worker_id: slotWorkerId,
-                worker_name: slotWorkerName,
-                phone: overridePhone || workerPhone || slotPhone,
-                phone_override: overridePhone,
-                date: slot.date,
-                start: slot.start,
-                end: slot.end,
-                outlet_code: slot.outlet_code,
-                outlet_name: slot.outlet_name,
-            };
-        })
-        .filter((candidate) => candidate.slot_id && candidate.worker_id);
+      return {
+        slot_id: slot.id,
+        worker_id: slotWorkerId,
+        worker_name: slotWorkerName,
+        phone: overridePhone || workerPhone || slotPhone,
+        phone_override: overridePhone,
+        date: slot.date,
+        start: slot.start,
+        end: slot.end,
+        outlet_code: slot.outlet_code,
+        outlet_name: slot.outlet_name,
+      };
+    })
+    .filter((candidate) => candidate.slot_id && candidate.worker_id);
 }
 
 export function buildNotifyCandidatesBySlotIds(
-    input: BuildNotifyCandidatesBySlotIdsInput
+  input: BuildNotifyCandidatesBySlotIdsInput
 ): NotifyCandidate[] {
-    const { slotIds, allSlots, worker, phoneOverride } = input;
-    const slots = pickSlotsByIds(slotIds, allSlots);
+  const { slotIds, allSlots, worker, phoneOverride } = input;
+  const slots = pickSlotsByIds(slotIds, allSlots);
 
-    return buildNotifyCandidates({
-        slots,
-        worker,
-        phoneOverride,
-    });
+  return buildNotifyCandidates({
+    slots,
+    worker,
+    phoneOverride,
+  });
 }
 
 export function buildNotifyCandidatesFromIntent(
-    input: BuildNotifyCandidatesFromIntentInput
+  input: BuildNotifyCandidatesFromIntentInput
 ): NotifyCandidate[] {
-    const { intent, allSlots, worker } = input;
+  const { intent, allSlots, worker } = input;
 
-    return buildNotifyCandidatesBySlotIds({
-        slotIds: intent.slot_ids,
-        allSlots,
-        worker,
-        phoneOverride: intent.options?.phone_override,
-    });
+  return buildNotifyCandidatesBySlotIds({
+    slotIds: intent.slot_ids,
+    allSlots,
+    worker,
+    phoneOverride: intent.options?.phone_override,
+  });
 }
 
 export function extractSlotIdsFromCandidates(
-    candidates: NotifyCandidate[]
+  candidates: NotifyCandidate[]
 ): string[] {
-    return candidates
-        .map((candidate) => candidate.slot_id)
-        .filter((slotId): slotId is string => Boolean(slotId));
+  return candidates
+    .map((candidate) => candidate.slot_id)
+    .filter((slotId): slotId is string => Boolean(slotId));
 }
 
 export function groupCandidatesByWorker(
-    input: GroupCandidatesByWorkerInput
+  input: GroupCandidatesByWorkerInput
 ): BatchNotifyGroup[] {
-    const map = new Map<string, BatchNotifyGroup>();
+  const map = new Map<string, BatchNotifyGroup>();
 
-    for (const candidate of input.candidates) {
-        const workerId = (candidate.worker_id || "").trim();
-        if (!workerId) continue;
+  for (const candidate of input.candidates) {
+    const workerId = (candidate.worker_id || "").trim();
+    if (!workerId) continue;
 
-        const existing = map.get(workerId);
+    const existing = map.get(workerId);
 
-        if (existing) {
-            existing.candidates.push(candidate);
-            existing.slot_ids.push(candidate.slot_id);
-            if (!existing.phone && candidate.phone) {
-                existing.phone = candidate.phone;
-            }
-            continue;
-        }
-
-        map.set(workerId, {
-            worker_id: workerId,
-            worker_name: candidate.worker_name,
-            phone: candidate.phone,
-            slot_ids: [candidate.slot_id],
-            candidates: [candidate],
-        });
+    if (existing) {
+      existing.candidates.push(candidate);
+      existing.slot_ids.push(candidate.slot_id);
+      if (!existing.phone && candidate.phone) {
+        existing.phone = candidate.phone;
+      }
+      continue;
     }
 
-    return Array.from(map.values());
+    map.set(workerId, {
+      worker_id: workerId,
+      worker_name: candidate.worker_name,
+      phone: candidate.phone,
+      slot_ids: [candidate.slot_id],
+      candidates: [candidate],
+    });
+  }
+
+  return Array.from(map.values());
 }
 
 export function buildLegacyRespondRequests(
-    input: BuildLegacyRespondRequestsInput
+  input: BuildLegacyRespondRequestsInput
 ): LegacyRespondRequestItem[] {
-    const normalizedSlotIds = Array.from(
-        new Set(input.slotIds.map((id) => id.trim()).filter(Boolean))
-    );
+  const normalizedSlotIds = Array.from(
+    new Set(input.slotIds.map((id) => id.trim()).filter(Boolean))
+  );
 
-    if (!normalizedSlotIds.length) {
-        return [];
+  if (!normalizedSlotIds.length) {
+    return [];
+  }
+
+  const slotsById = indexSlotsById(input.allSlots);
+
+  type LegacyRespondRequestItemCandidate =
+    | LegacyRespondRequestItem
+    | null;
+
+  const items: LegacyRespondRequestItemCandidate[] = normalizedSlotIds.map(
+    (slotId) => {
+      const slot = slotsById.get(slotId);
+      if (!slot) return null;
+
+      const record = toRecord(slot);
+
+      const sourcePk =
+        normalizeText(record["source_pk"]) ||
+        normalizeText(record["sourcePk"]) ||
+        normalizeText(record["pk"]);
+
+      const sourceSk =
+        normalizeText(record["source_sk"]) ||
+        normalizeText(record["sourceSk"]) ||
+        normalizeText(record["sk"]);
+
+      if (!sourcePk || !sourceSk) {
+        return null;
+      }
+
+      const request: LegacyRespondRequestItem = {
+        slotId,
+        source_pk: sourcePk,
+        source_sk: sourceSk,
+        dispatch_status: input.action,
+      };
+
+      return request;
     }
+  );
 
-    const slotsById = indexSlotsById(input.allSlots);
-
-    type LegacyRespondRequestItemCandidate =
-        | LegacyRespondRequestItem
-        | null;
-
-    const items: LegacyRespondRequestItemCandidate[] = normalizedSlotIds.map(
-        (slotId) => {
-            const slot = slotsById.get(slotId);
-            if (!slot) return null;
-
-            const record = toRecord(slot);
-
-            const sourcePk =
-                normalizeText(record["source_pk"]) ||
-                normalizeText(record["sourcePk"]) ||
-                normalizeText(record["pk"]);
-
-            const sourceSk =
-                normalizeText(record["source_sk"]) ||
-                normalizeText(record["sourceSk"]) ||
-                normalizeText(record["sk"]);
-
-            if (!sourcePk || !sourceSk) {
-                return null;
-            }
-
-            const request: LegacyRespondRequestItem = {
-                slotId,
-                source_pk: sourcePk,
-                source_sk: sourceSk,
-                dispatch_status: input.action,
-            };
-
-            return request;
-        }
-    );
-
-    return items.filter(
-        (item): item is LegacyRespondRequestItem => item !== null
-    );
+  return items.filter(
+    (item): item is LegacyRespondRequestItem => item !== null
+  );
 }
 
 export function hasSendablePhone(candidate: NotifyCandidate): boolean {
-    return Boolean(normalizePhone(candidate.phone) || normalizePhone(candidate.phone_override));
+  return Boolean(normalizePhone(candidate.phone) || normalizePhone(candidate.phone_override));
 }
 
 export function splitCandidatesByPhone(candidates: NotifyCandidate[]): {
-    sendable: NotifyCandidate[];
-    missingPhone: NotifyCandidate[];
+  sendable: NotifyCandidate[];
+  missingPhone: NotifyCandidate[];
 } {
-    const sendable: NotifyCandidate[] = [];
-    const missingPhone: NotifyCandidate[] = [];
+  const sendable: NotifyCandidate[] = [];
+  const missingPhone: NotifyCandidate[] = [];
 
-    for (const candidate of candidates) {
-        if (hasSendablePhone(candidate)) {
-            sendable.push(candidate);
-        } else {
-            missingPhone.push(candidate);
-        }
+  for (const candidate of candidates) {
+    if (hasSendablePhone(candidate)) {
+      sendable.push(candidate);
+    } else {
+      missingPhone.push(candidate);
     }
+  }
 
-    return {
-        sendable,
-        missingPhone,
-    };
+  return {
+    sendable,
+    missingPhone,
+  };
 }

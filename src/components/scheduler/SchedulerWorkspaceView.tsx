@@ -96,27 +96,17 @@
     - KEEP: no UI/UX changes (board, drawer, modal behavior unchanged)
     - IMPROVE: reduce workspace complexity and centralize dispatch logic
 
-    2026-04-09 — Phase 2 (Dispatch Boundary Hardening)
+    2026-04-09 — Phase 2 (Workspace Dispatch Boundary Hardening)
    - REMOVE: local JobSlot -> SlotLite mapping from SchedulerWorkspaceView
    - REMOVE: legacy respond payload construction (source_pk/source_sk/dispatch_status) from UI layer
+   - REMOVE: unused buildSingleNotificationCandidate legacy helper
+   - ADD: frontend-only DispatchIntent creation for single-slot and worker-batch notify orchestration
    - CHANGE: delegate slot normalization to dispatchMappers (buildDispatchSlotLiteList)
+   - CHANGE: delegate notify candidate construction to intent-based mapper entry
    - CHANGE: delegate legacy respond request construction to dispatchMappers (buildLegacyRespondRequests)
    - KEEP: existing notify/respond API contracts unchanged
-   - KEEP: existing UI flow, modal interactions, and audit/toast behavior unchanged
-   - IMPROVE: enforce separation of concerns
-     SchedulerWorkspaceView is now orchestration-only for dispatch flows
-     (no payload construction / no mapping logic)
-
-    2026-04-09 — Phase 2 (Dispatch Intent Introduction)
-    - ADD: frontend-only DispatchIntent creation inside workspace notify orchestration
-    - CHANGE: switch notify candidate mapping from slotIds-based input to intent-based input
-    - KEEP: existing notify API payload, modal flow, and backend contract unchanged
-    - IMPROVE: align workspace dispatch flow with Phase 2 target architecture
-
-    2026-04-09 — Phase 2 (Dispatch Cleanup)
-    - REMOVE: unused buildSingleNotificationCandidate legacy helper
-    - KEEP: existing notify/respond behavior unchanged
-    - IMPROVE: reduce dead code after dispatch layer migration
+   - KEEP: existing modal interactions, audit behavior, toast behavior, and board UX unchanged
+   - IMPROVE: make SchedulerWorkspaceView orchestration-only for dispatch flows
 
    ====================================================================== */
 

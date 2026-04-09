@@ -68,6 +68,12 @@
    - CHANGE: keep skipped semantics only in Skipped Workers section
    - FIX: prevent non-sendable blocked items from rendering as weekly overview tiles
    - IMPROVE: separate day-state display from skip-reason display in batch notify modal
+
+   2026-04-09 — Phase 2
+   - REMOVE: debug console logs from batch notify preview modal
+   - KEEP: existing preview grouping, worker aggregation, weekly overview rendering, and confirm-send flow unchanged
+   - KEEP: existing props contract and modal trigger behavior unchanged
+   - IMPROVE: reduce frontend debug leakage for production-facing dispatch UI
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
@@ -337,8 +343,6 @@ function normalizeSkipReason(reason: string): string {
   return normalizeText(reason).toLowerCase().replace(/\s+/g, "_");
 }
 
-// TEMP PATCH:
-// Accept multiple legacy/backend wording variants until skip_reason enum is standardized.
 function isAlreadyNotifiedReason(reason: string): boolean {
   const normalized = normalizeSkipReason(reason);
 
@@ -360,9 +364,6 @@ function groupSkippedItems(items: SkippedItem[]): SkippedWorkerGroup[] {
   for (const item of items) {
     const reason = resolveSkipReason(item);
 
-    // TEMP PATCH:
-    // already_notified rows are assignment-level skips and should not appear
-    // in the worker-level Skipped Workers section.
     if (isAlreadyNotifiedReason(reason)) {
       continue;
     }
@@ -408,10 +409,6 @@ function getHeaderRange(
   )}`;
 }
 
-// TEMP PATCH:
-// Backend skipped_items do not always return skip_reason.
-// Until backend provides explicit structured reason for every skipped row,
-// fallback missing skip_reason to already_notified for batch preview rendering.
 function resolveSkipReason(item: SkippedItem): string {
   const raw = normalizeText(item.skip_reason);
 
@@ -498,16 +495,11 @@ function buildWorkerPreviewGroups(
       if (date) {
         const currentState = existing.overviewByDate.get(date);
 
-        // CRITICAL FIX:
-        // Do not override will_notify when same day also contains already_notified rows.
         if (currentState !== "will_notify") {
           existing.overviewByDate.set(date, "already_notified");
         }
       }
     } else if (date && isOffValue(shift)) {
-      // Keep OFF visible in weekly overview, but do not surface generic
-      // skipped states here. Non-sendable / blocked items belong in the
-      // Skipped Workers section, not the weekly overview tiles.
       if (!existing.overviewByDate.has(date)) {
         existing.overviewByDate.set(date, "off");
       }
@@ -669,13 +661,6 @@ export default function SchedulerNotifyConfirmModal(props: {
     onClose,
     onConfirm,
   } = props;
-
-  useEffect(() => {
-    if (!previewResult) return;
-
-    console.log("[Batch Notify] preview_items", previewResult.preview_items);
-    console.log("[Batch Notify] skipped_items", previewResult.skipped_items);
-  }, [previewResult]);
 
   const [searchText, setSearchText] = useState("");
   const [expandedWorkers, setExpandedWorkers] = useState<Record<string, boolean>>(
@@ -1090,10 +1075,11 @@ export default function SchedulerNotifyConfirmModal(props: {
               return (
                 <div
                   key={worker.key}
-                  className={`overflow-hidden rounded-[18px] border bg-white ${isExpanded
-                    ? "border-emerald-200 shadow-[0_0_0_1px_rgba(16,185,129,0.08)]"
-                    : "border-slate-200"
-                    }`}
+                  className={`overflow-hidden rounded-[18px] border bg-white ${
+                    isExpanded
+                      ? "border-emerald-200 shadow-[0_0_0_1px_rgba(16,185,129,0.08)]"
+                      : "border-slate-200"
+                  }`}
                 >
                   <div className="px-4 py-4 sm:px-5">
                     <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -1325,10 +1311,11 @@ export default function SchedulerNotifyConfirmModal(props: {
 
                                   <div className="mt-auto">
                                     <div
-                                      className={`text-[14px] font-semibold ${day.state === "will_notify"
+                                      className={`text-[14px] font-semibold ${
+                                        day.state === "will_notify"
                                           ? "text-emerald-700"
                                           : "text-slate-500"
-                                        }`}
+                                      }`}
                                     >
                                       {day.dayMonthShort}
                                     </div>
@@ -1512,10 +1499,11 @@ export default function SchedulerNotifyConfirmModal(props: {
                   ? copy.sending
                   : noSendableItems
                     ? copy.none
-                    : `Send ${readyCount} ${readyCount === 1
-                      ? copy.sendNotificationSingular
-                      : copy.sendNotificationPlural
-                    }`}
+                    : `Send ${readyCount} ${
+                        readyCount === 1
+                          ? copy.sendNotificationSingular
+                          : copy.sendNotificationPlural
+                      }`}
               </button>
             </div>
           </div>

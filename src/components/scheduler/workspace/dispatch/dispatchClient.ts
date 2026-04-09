@@ -35,22 +35,29 @@
    - KEEP: normalized client result helpers
    - KEEP: no backend contract changes introduced in Phase 1
 
-   2026-04-09 — Phase 2 (Dispatch Client Unification)
+  2026-04-09 — Phase 2 (Dispatch Client Unification)
    - ADD: preview/send dispatch client helpers for /api/messaging/dispatch/send
-   - ADD: intent-based preview/send entry points
-   - KEEP: existing backend preview/send contract unchanged
+   - ADD: intent-based preview/send entry points for workflow orchestration
+   - CHANGE: make dispatchClient the unified frontend dispatch entry for notify, respond, preview, and send
+   - CHANGE: reuse WhatsApp preview/send raw response types from schedulerWorkspaceApi
+   - REMOVE: local dependency on duplicated dispatch-layer preview/send response shapes
+   - KEEP: existing backend contracts unchanged for /api/scheduler/notify, /api/scheduler/respond, and /api/messaging/dispatch/send
+   - IMPROVE: centralize dispatch-side error handling and request normalization
    ====================================================================== */
 
 import type {
   DispatchClientResult,
   DispatchIntent,
   DispatchPreviewRequest,
-  DispatchPreviewResponse,
   DispatchSendRequest,
-  DispatchSendResponse,
   NotifyApiResponse,
   NotifyRequest,
 } from "./dispatchTypes";
+
+import type {
+  WhatsAppDispatchPreviewResponse,
+  WhatsAppDispatchSendResponse,
+} from "../api/schedulerWorkspaceApi";
 
 async function parseJsonSafe<T>(response: Response): Promise<T | null> {
   try {
@@ -93,17 +100,17 @@ type LegacyRespondRequestItem = {
 
 export type LegacyRespondApiResponse =
   | {
-      ok: true;
-      updated?: number;
-      failed?: number;
-      reason?: undefined;
-    }
+    ok: true;
+    updated?: number;
+    failed?: number;
+    reason?: undefined;
+  }
   | {
-      ok: false;
-      updated?: number;
-      failed?: number;
-      reason: string;
-    };
+    ok: false;
+    updated?: number;
+    failed?: number;
+    reason: string;
+  };
 
 export async function notifySchedulerAssignments(
   request: NotifyRequestCompat
@@ -287,7 +294,7 @@ export async function respondLegacyAndNormalize(
 
 export async function previewDispatchAssignments(
   request: DispatchPreviewRequest
-): Promise<DispatchPreviewResponse> {
+): Promise<WhatsAppDispatchPreviewResponse> {
   const tenantError = validateTenantId(request.tenant_id);
   if (tenantError) {
     return {
@@ -311,7 +318,7 @@ export async function previewDispatchAssignments(
       body: JSON.stringify(request),
     });
 
-    const data = await parseJsonSafe<DispatchPreviewResponse>(response);
+    const data = await parseJsonSafe<WhatsAppDispatchPreviewResponse>(response);
 
     if (!response.ok) {
       return {
@@ -359,7 +366,7 @@ export async function previewDispatchAssignments(
 
 export async function sendDispatchAssignments(
   request: DispatchSendRequest
-): Promise<DispatchSendResponse> {
+): Promise<WhatsAppDispatchSendResponse> {
   const tenantError = validateTenantId(request.tenant_id);
   if (tenantError) {
     return {
@@ -378,7 +385,7 @@ export async function sendDispatchAssignments(
       body: JSON.stringify(request),
     });
 
-    const data = await parseJsonSafe<DispatchSendResponse>(response);
+    const data = await parseJsonSafe<WhatsAppDispatchSendResponse>(response);
 
     if (!response.ok) {
       return {
@@ -411,7 +418,7 @@ export async function sendDispatchAssignments(
 
 export async function previewDispatchFromIntent(
   intent: DispatchIntent
-): Promise<DispatchPreviewResponse> {
+): Promise<WhatsAppDispatchPreviewResponse> {
   const startDate = intent.options?.start_date?.trim();
   const endDate = intent.options?.end_date?.trim();
 
@@ -438,7 +445,7 @@ export async function previewDispatchFromIntent(
 
 export async function sendDispatchFromIntent(
   intent: DispatchIntent
-): Promise<DispatchSendResponse> {
+): Promise<WhatsAppDispatchSendResponse> {
   const startDate = intent.options?.start_date?.trim();
   const endDate = intent.options?.end_date?.trim();
 

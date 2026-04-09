@@ -20,174 +20,168 @@
    - Added normalized client response types
    - Added mapper-facing candidate models
 
-   2026-04-09 — Phase 2 (Dispatch Mapper Boundary Hardening)
+   2026-04-09 — Phase 2 (Dispatch Evolution)
+   - ADD: generic dispatch slot source type for JobSlot-like mapper inputs
    - ADD: legacy respond request item type for preserved /api/scheduler/respond contract
-   - ADD: mapper input type for building legacy respond requests from slot ids
-   - ADD: generic dispatch slot source type for JobSlot -> SlotLite mapping
-   - KEEP: existing notify/respond API contracts unchanged
-
-   2026-04-09 — Phase 2 (Dispatch Intent Introduction)
-   - ADD: frontend-only DispatchIntent type for notify orchestration
+   - ADD: frontend-only DispatchIntent type for notify / preview / send orchestration
    - ADD: mapper input type for intent -> notify candidates transformation
-   - KEEP: existing notify API payload unchanged
-
-   2026-04-09 — Phase 2 (Dispatch Client Unification)
-   - ADD: intent support for preview/send mode orchestration
-   - ADD: shared preview/send request and response types for dispatch client
-   - KEEP: backend preview/send contracts unchanged
+   - ADD: shared preview/send request types for dispatch client entry points
+   - REMOVE: duplicate preview/send response types from dispatchTypes
+   - CHANGE: reserve dispatchTypes for intent, request, and shared dispatch contracts only
+   - KEEP: existing notify/respond backend contracts unchanged
+   - KEEP: preview/send raw response ownership in schedulerWorkspaceApi
    ====================================================================== */
 
 export type DispatchResponseStatus =
-    | "accepted"
-    | "rejected"
-    | "no_response"
-    | "confirmed";
+  | "accepted"
+  | "rejected"
+  | "no_response"
+  | "confirmed";
 
 export type DispatchMode = "preview" | "send";
+export type DispatchScope = "single_slot" | "worker_batch";
 
 export type NotifyCandidate = {
-    slot_id: string;
-    worker_id: string;
-    worker_name?: string;
-    phone?: string;
-    phone_override?: string;
-    date?: string;
-    start?: string;
-    end?: string;
-    outlet_code?: string;
-    outlet_name?: string;
+  slot_id: string;
+  worker_id: string;
+  worker_name?: string;
+  phone?: string;
+  phone_override?: string;
+  date?: string;
+  start?: string;
+  end?: string;
+  outlet_code?: string;
+  outlet_name?: string;
 };
 
 export type NotifyRequest = {
-    tenant_id: string;
-    mode?: DispatchMode;
-    candidates: NotifyCandidate[];
+  tenant_id: string;
+  mode?: DispatchMode;
+  candidates: NotifyCandidate[];
 };
 
 export type NotifyApiSuccess = {
-    ok: true;
-    sent?: number;
-    failed?: number;
-    skipped?: number;
-    reason?: undefined;
+  ok: true;
+  sent?: number;
+  failed?: number;
+  skipped?: number;
+  reason?: undefined;
 };
 
 export type NotifyApiFailure = {
-    ok: false;
-    sent?: number;
-    failed?: number;
-    skipped?: number;
-    reason: string;
+  ok: false;
+  sent?: number;
+  failed?: number;
+  skipped?: number;
+  reason: string;
 };
 
 export type NotifyApiResponse = NotifyApiSuccess | NotifyApiFailure;
 
 export type RespondRequest = {
-    tenant_id: string;
-    slot_ids: string[];
-    response: DispatchResponseStatus;
+  tenant_id: string;
+  slot_ids: string[];
+  response: DispatchResponseStatus;
 };
 
 export type RespondApiSuccess = {
-    ok: true;
-    updated?: number;
-    reason?: undefined;
+  ok: true;
+  updated?: number;
+  reason?: undefined;
 };
 
 export type RespondApiFailure = {
-    ok: false;
-    updated?: number;
-    reason: string;
+  ok: false;
+  updated?: number;
+  reason: string;
 };
 
 export type RespondApiResponse = RespondApiSuccess | RespondApiFailure;
 
 export type DispatchClientResult = {
-    ok: boolean;
-    reason?: string;
+  ok: boolean;
+  reason?: string;
 };
 
 export type WorkerLite = {
-    id: string;
-    name?: string;
-    phone?: string;
+  id: string;
+  name?: string;
+  phone?: string;
 };
 
 export type SlotLite = {
-    id: string;
-    date?: string;
-    start?: string;
-    end?: string;
-    outlet_code?: string;
-    outlet_name?: string;
-    worker_id?: string | null;
-    worker_name?: string | null;
-    phone?: string | null;
+  id: string;
+  date?: string;
+  start?: string;
+  end?: string;
+  outlet_code?: string;
+  outlet_name?: string;
+  worker_id?: string | null;
+  worker_name?: string | null;
+  phone?: string | null;
 };
 
 export type DispatchSlotSource = {
-    id: string;
-    start?: string | null;
-    end?: string | null;
-    [key: string]: unknown;
+  id: string;
+  start?: string | null;
+  end?: string | null;
+  [key: string]: unknown;
 };
 
 export type BuildNotifyCandidatesInput = {
-    slots: SlotLite[];
-    worker?: WorkerLite | null;
-    phoneOverride?: string;
+  slots: SlotLite[];
+  worker?: WorkerLite | null;
+  phoneOverride?: string;
 };
 
 export type BuildNotifyCandidatesBySlotIdsInput = {
-    slotIds: string[];
-    allSlots: SlotLite[];
-    worker?: WorkerLite | null;
-    phoneOverride?: string;
+  slotIds: string[];
+  allSlots: SlotLite[];
+  worker?: WorkerLite | null;
+  phoneOverride?: string;
 };
 
-export type DispatchScope = "single_slot" | "worker_batch";
-
 export type DispatchIntent = {
-    tenant_id: string;
-    slot_ids: string[];
-    dispatch_scope: DispatchScope;
-    mode?: DispatchMode;
-    options?: {
-        phone_override?: string;
-        start_date?: string;
-        end_date?: string;
-    };
+  tenant_id: string;
+  slot_ids: string[];
+  dispatch_scope: DispatchScope;
+  mode?: DispatchMode;
+  options?: {
+    phone_override?: string;
+    start_date?: string;
+    end_date?: string;
+  };
 };
 
 export type BuildNotifyCandidatesFromIntentInput = {
-    intent: DispatchIntent;
-    allSlots: SlotLite[];
-    worker?: WorkerLite | null;
+  intent: DispatchIntent;
+  allSlots: SlotLite[];
+  worker?: WorkerLite | null;
 };
 
 export type BatchNotifyGroup = {
-    worker_id: string;
-    worker_name?: string;
-    phone?: string;
-    slot_ids: string[];
-    candidates: NotifyCandidate[];
+  worker_id: string;
+  worker_name?: string;
+  phone?: string;
+  slot_ids: string[];
+  candidates: NotifyCandidate[];
 };
 
 export type GroupCandidatesByWorkerInput = {
-    candidates: NotifyCandidate[];
+  candidates: NotifyCandidate[];
 };
 
 export type LegacyRespondRequestItem = {
-    slotId?: string;
-    source_pk: string;
-    source_sk: string;
-    dispatch_status: "accepted" | "rejected";
+  slotId?: string;
+  source_pk: string;
+  source_sk: string;
+  dispatch_status: "accepted" | "rejected";
 };
 
 export type BuildLegacyRespondRequestsInput = {
-    slotIds: string[];
-    allSlots: DispatchSlotSource[];
-    action: "accepted" | "rejected";
+  slotIds: string[];
+  allSlots: DispatchSlotSource[];
+  action: "accepted" | "rejected";
 };
 
 export type DispatchPreviewRequest = {
@@ -202,35 +196,4 @@ export type DispatchSendRequest = {
   start_date: string;
   end_date: string;
   mode: "send";
-};
-
-export type DispatchPreviewResponse = {
-  ok: boolean;
-  mode: "preview";
-  tenant_id?: string;
-  start_date?: string;
-  end_date?: string;
-  total_assignments: number;
-  ready_to_send: number;
-  skipped: number;
-  preview_items: Array<Record<string, unknown>>;
-  skipped_items: Array<Record<string, unknown>>;
-  error?: string;
-};
-
-export type DispatchSendResponse = {
-  ok: boolean;
-  mode?: "send";
-  tenant_id?: string;
-  start_date?: string;
-  end_date?: string;
-  total_assignments?: number;
-  sent?: number;
-  failed?: number;
-  skipped?: number;
-  sent_items?: Array<Record<string, unknown>>;
-  failed_items?: Array<Record<string, unknown>>;
-  skipped_items?: Array<Record<string, unknown>>;
-  error?: string;
-  reason?: string;
 };
