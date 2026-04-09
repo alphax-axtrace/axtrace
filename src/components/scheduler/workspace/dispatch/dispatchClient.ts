@@ -35,7 +35,7 @@
    - KEEP: normalized client result helpers
    - KEEP: no backend contract changes introduced in Phase 1
 
-  2026-04-09 — Phase 2 (Dispatch Client Unification)
+   2026-04-09 — Phase 2 (Dispatch Client Unification)
    - ADD: preview/send dispatch client helpers for /api/messaging/dispatch/send
    - ADD: intent-based preview/send entry points for workflow orchestration
    - CHANGE: make dispatchClient the unified frontend dispatch entry for notify, respond, preview, and send
@@ -43,10 +43,16 @@
    - REMOVE: local dependency on duplicated dispatch-layer preview/send response shapes
    - KEEP: existing backend contracts unchanged for /api/scheduler/notify, /api/scheduler/respond, and /api/messaging/dispatch/send
    - IMPROVE: centralize dispatch-side error handling and request normalization
+
+   2026-04-09 — Phase 3 (Production Hardening)
+   - ADD: structured dispatch logging with request_id / tenant_id / slot_ids context
+   - ADD: normalized operation result metadata (sent / failed / skipped / retryable / partial)
+   - CHANGE: make notify/respond normalization partial-failure aware
+   - CHANGE: preserve existing backend contracts while improving frontend error clarity
+   - IMPROVE: support retry-safe UI orchestration with richer normalized outcomes
    ====================================================================== */
 
 import type {
-  DispatchClientResult,
   DispatchIntent,
   DispatchPreviewRequest,
   DispatchSendRequest,
@@ -67,22 +73,88 @@ async function parseJsonSafe<T>(response: Response): Promise<T | null> {
   }
 }
 
-function toErrorResult(reason: string): DispatchClientResult {
+function buildRequestId(prefix: string): string {
+  const randomPart = Math.random().toString(36).slice(2, 10);
+  return `${prefix}_${Date.now()}_${randomPart}`;
+}
+
+function buildSlotIdsFromLegacyRequests(
+  requests: Array<{ slotId?: string }>
+): string[] {
+  return requests
+    .map((item) => String(item.slotId ?? "").trim())
+    .filter(Boolean);
+}
+
+function logDispatchEvent(
+  event: string,
+  payload: Record<string, unknown>
+): void {
+  console.log("[scheduler][dispatch]", {
+    event,
+    timestamp: new Date().toISOString(),
+    ...payload,
+  });
+}
+
+export type DispatchOperationResult = {
+  ok: boolean;
+  reason?: string;
+  sent: number;
+  failed: number;
+  skipped: number;
+  retryable: boolean;
+  partial: boolean;
+  request_id: string;
+  skip_reason?: string;
+};
+
+function toErrorResult(input: {
+  requestId: string;
+  reason: string;
+  sent?: number;
+  failed?: number;
+  skipped?: number;
+  retryable?: boolean;
+  partial?: boolean;
+  skipReason?: string;
+}): DispatchOperationResult {
   return {
     ok: false,
-    reason,
+    reason: input.reason,
+    sent: Number(input.sent ?? 0),
+    failed: Number(input.failed ?? 0),
+    skipped: Number(input.skipped ?? 0),
+    retryable: Boolean(input.retryable ?? true),
+    partial: Boolean(input.partial ?? false),
+    request_id: input.requestId,
+    skip_reason: input.skipReason,
   };
 }
 
-function toSuccessResult(): DispatchClientResult {
+function toSuccessResult(input: {
+  requestId: string;
+  sent?: number;
+  failed?: number;
+  skipped?: number;
+  partial?: boolean;
+  skipReason?: string;
+}): DispatchOperationResult {
   return {
     ok: true,
+    sent: Number(input.sent ?? 0),
+    failed: Number(input.failed ?? 0),
+    skipped: Number(input.skipped ?? 0),
+    retryable: false,
+    partial: Boolean(input.partial ?? false),
+    request_id: input.requestId,
+    skip_reason: input.skipReason,
   };
 }
 
-function validateTenantId(tenantId: string): DispatchClientResult | null {
+function validateTenantId(tenantId: string): string | null {
   if (!tenantId || !tenantId.trim()) {
-    return toErrorResult("Missing tenant_id");
+    return "Missing tenant_id";
   }
   return null;
 }
@@ -100,17 +172,17 @@ type LegacyRespondRequestItem = {
 
 export type LegacyRespondApiResponse =
   | {
-    ok: true;
-    updated?: number;
-    failed?: number;
-    reason?: undefined;
-  }
+      ok: true;
+      updated?: number;
+      failed?: number;
+      reason?: undefined;
+    }
   | {
-    ok: false;
-    updated?: number;
-    failed?: number;
-    reason: string;
-  };
+      ok: false;
+      updated?: number;
+      failed?: number;
+      reason: string;
+    };
 
 export async function notifySchedulerAssignments(
   request: NotifyRequestCompat
@@ -119,7 +191,7 @@ export async function notifySchedulerAssignments(
   if (tenantError) {
     return {
       ok: false,
-      reason: tenantError.reason || "Missing tenant_id",
+      reason: tenantError,
     };
   }
 
@@ -173,23 +245,139 @@ export async function notifySchedulerAssignments(
 
 export async function notifyAndNormalize(
   request: NotifyRequestCompat
-): Promise<DispatchClientResult> {
-  const result = await notifySchedulerAssignments(request);
+): Promise<DispatchOperationResult> {
+  const requestId = buildRequestId("notify");
+  const slotIds = Array.isArray(request.candidates)
+    ? request.candidates
+        .map((candidate) =>
+          typeof candidate === "object" && candidate
+            ? String(
+                (candidate as Record<string, unknown>)["slot_id"] ??
+                  (candidate as Record<string, unknown>)["slotId"] ??
+                  ""
+              ).trim()
+            : ""
+        )
+        .filter(Boolean)
+    : [];
 
-  if (!result.ok) {
-    return toErrorResult(result.reason || "Failed to notify assignments");
+  logDispatchEvent("notify:start", {
+    request_id: requestId,
+    tenant_id: request.tenant_id,
+    week_label: request.week_label ?? "",
+    slot_ids: slotIds,
+    candidate_count: request.candidates?.length ?? 0,
+  });
+
+  const tenantError = validateTenantId(request.tenant_id);
+  if (tenantError) {
+    const result = toErrorResult({
+      requestId,
+      reason: tenantError,
+      retryable: false,
+    });
+
+    logDispatchEvent("notify:finish", {
+      request_id: requestId,
+      tenant_id: request.tenant_id,
+      slot_ids: slotIds,
+      result,
+    });
+
+    return result;
   }
 
-  if (Number(result.sent ?? 0) <= 0) {
-    const reason =
-      Number(result.skipped ?? 0) > 0
-        ? "Notification skipped"
-        : "Notification was not sent";
+  if (!Array.isArray(request.candidates) || request.candidates.length === 0) {
+    const result = toErrorResult({
+      requestId,
+      reason: "No notification candidates provided",
+      retryable: false,
+      skipped: 0,
+      failed: 0,
+      sent: 0,
+      skipReason: "empty_candidates",
+    });
 
-    return toErrorResult(reason);
+    logDispatchEvent("notify:finish", {
+      request_id: requestId,
+      tenant_id: request.tenant_id,
+      slot_ids: slotIds,
+      result,
+    });
+
+    return result;
   }
 
-  return toSuccessResult();
+  const raw = await notifySchedulerAssignments(request);
+
+  const sent = Number(raw.sent ?? 0);
+  const failed = Number(raw.failed ?? 0);
+  const skipped = Number(raw.skipped ?? 0);
+
+  let result: DispatchOperationResult;
+
+  if (!raw.ok) {
+    result = toErrorResult({
+      requestId,
+      reason: raw.reason || "Failed to notify assignments",
+      sent,
+      failed,
+      skipped,
+      retryable: true,
+      partial: sent > 0,
+    });
+  } else if (sent > 0 && failed === 0) {
+    result = toSuccessResult({
+      requestId,
+      sent,
+      failed,
+      skipped,
+      partial: skipped > 0,
+      skipReason: skipped > 0 ? "partially_skipped" : undefined,
+    });
+  } else if (sent > 0 && failed > 0) {
+    result = toErrorResult({
+      requestId,
+      reason: `${failed} assignment(s) failed during notify`,
+      sent,
+      failed,
+      skipped,
+      retryable: true,
+      partial: true,
+      skipReason: skipped > 0 ? "partial_failure_with_skips" : "partial_failure",
+    });
+  } else if (sent === 0 && skipped > 0 && failed === 0) {
+    result = toErrorResult({
+      requestId,
+      reason: "Notification skipped",
+      sent,
+      failed,
+      skipped,
+      retryable: false,
+      partial: false,
+      skipReason: "all_skipped",
+    });
+  } else {
+    result = toErrorResult({
+      requestId,
+      reason: raw.reason || "Notification was not sent",
+      sent,
+      failed,
+      skipped,
+      retryable: true,
+      partial: false,
+      skipReason: failed > 0 ? "all_failed" : undefined,
+    });
+  }
+
+  logDispatchEvent("notify:finish", {
+    request_id: requestId,
+    tenant_id: request.tenant_id,
+    slot_ids: slotIds,
+    result,
+  });
+
+  return result;
 }
 
 export async function respondSchedulerAssignmentsLegacy(
@@ -282,22 +470,88 @@ export async function respondSchedulerAssignmentsLegacy(
 
 export async function respondLegacyAndNormalize(
   requests: LegacyRespondRequestItem[]
-): Promise<DispatchClientResult> {
-  const result = await respondSchedulerAssignmentsLegacy(requests);
+): Promise<DispatchOperationResult> {
+  const requestId = buildRequestId("respond");
+  const slotIds = buildSlotIdsFromLegacyRequests(requests);
 
-  if (!result.ok) {
-    return toErrorResult(result.reason || "Failed to update response");
+  logDispatchEvent("respond:start", {
+    request_id: requestId,
+    slot_ids: slotIds,
+    request_count: requests.length,
+    actions: Array.from(
+      new Set(requests.map((item) => String(item.dispatch_status)))
+    ),
+  });
+
+  if (!Array.isArray(requests) || requests.length === 0) {
+    const result = toErrorResult({
+      requestId,
+      reason: "No respond requests provided",
+      retryable: false,
+      skipReason: "empty_requests",
+    });
+
+    logDispatchEvent("respond:finish", {
+      request_id: requestId,
+      slot_ids: slotIds,
+      result,
+    });
+
+    return result;
   }
 
-  return toSuccessResult();
+  const raw = await respondSchedulerAssignmentsLegacy(requests);
+  const sent = Number(raw.updated ?? 0);
+  const failed = Number(raw.failed ?? 0);
+
+  let result: DispatchOperationResult;
+
+  if (!raw.ok) {
+    result = toErrorResult({
+      requestId,
+      reason: raw.reason || "Failed to update response",
+      sent,
+      failed,
+      skipped: 0,
+      retryable: true,
+      partial: sent > 0,
+      skipReason: sent > 0 ? "partial_failure" : "all_failed",
+    });
+  } else {
+    result = toSuccessResult({
+      requestId,
+      sent,
+      failed: 0,
+      skipped: 0,
+      partial: false,
+    });
+  }
+
+  logDispatchEvent("respond:finish", {
+    request_id: requestId,
+    slot_ids: slotIds,
+    result,
+  });
+
+  return result;
 }
 
 export async function previewDispatchAssignments(
   request: DispatchPreviewRequest
 ): Promise<WhatsAppDispatchPreviewResponse> {
+  const requestId = buildRequestId("preview");
+
+  logDispatchEvent("preview:start", {
+    request_id: requestId,
+    tenant_id: request.tenant_id,
+    start_date: request.start_date,
+    end_date: request.end_date,
+    mode: request.mode,
+  });
+
   const tenantError = validateTenantId(request.tenant_id);
   if (tenantError) {
-    return {
+    const result: WhatsAppDispatchPreviewResponse = {
       ok: false,
       mode: "preview",
       total_assignments: 0,
@@ -305,8 +559,16 @@ export async function previewDispatchAssignments(
       skipped: 0,
       preview_items: [],
       skipped_items: [],
-      error: tenantError.reason || "Missing tenant_id",
+      error: tenantError,
     };
+
+    logDispatchEvent("preview:finish", {
+      request_id: requestId,
+      tenant_id: request.tenant_id,
+      result,
+    });
+
+    return result;
   }
 
   try {
@@ -321,7 +583,7 @@ export async function previewDispatchAssignments(
     const data = await parseJsonSafe<WhatsAppDispatchPreviewResponse>(response);
 
     if (!response.ok) {
-      return {
+      const result: WhatsAppDispatchPreviewResponse = {
         ok: false,
         mode: "preview",
         total_assignments: 0,
@@ -333,10 +595,18 @@ export async function previewDispatchAssignments(
           data?.error ||
           `Preview request failed with status ${response.status}`,
       };
+
+      logDispatchEvent("preview:finish", {
+        request_id: requestId,
+        tenant_id: request.tenant_id,
+        result,
+      });
+
+      return result;
     }
 
     if (!data) {
-      return {
+      const result: WhatsAppDispatchPreviewResponse = {
         ok: false,
         mode: "preview",
         total_assignments: 0,
@@ -346,11 +616,30 @@ export async function previewDispatchAssignments(
         skipped_items: [],
         error: "Empty preview response",
       };
+
+      logDispatchEvent("preview:finish", {
+        request_id: requestId,
+        tenant_id: request.tenant_id,
+        result,
+      });
+
+      return result;
     }
+
+    logDispatchEvent("preview:finish", {
+      request_id: requestId,
+      tenant_id: request.tenant_id,
+      result: {
+        ok: data.ok,
+        total_assignments: data.total_assignments,
+        ready_to_send: data.ready_to_send,
+        skipped: data.skipped,
+      },
+    });
 
     return data;
   } catch (error) {
-    return {
+    const result: WhatsAppDispatchPreviewResponse = {
       ok: false,
       mode: "preview",
       total_assignments: 0,
@@ -361,19 +650,45 @@ export async function previewDispatchAssignments(
       error:
         error instanceof Error ? error.message : "Unknown preview error",
     };
+
+    logDispatchEvent("preview:finish", {
+      request_id: requestId,
+      tenant_id: request.tenant_id,
+      result,
+    });
+
+    return result;
   }
 }
 
 export async function sendDispatchAssignments(
   request: DispatchSendRequest
 ): Promise<WhatsAppDispatchSendResponse> {
+  const requestId = buildRequestId("send");
+
+  logDispatchEvent("send:start", {
+    request_id: requestId,
+    tenant_id: request.tenant_id,
+    start_date: request.start_date,
+    end_date: request.end_date,
+    mode: request.mode,
+  });
+
   const tenantError = validateTenantId(request.tenant_id);
   if (tenantError) {
-    return {
+    const result: WhatsAppDispatchSendResponse = {
       ok: false,
       mode: "send",
-      error: tenantError.reason || "Missing tenant_id",
+      error: tenantError,
     };
+
+    logDispatchEvent("send:finish", {
+      request_id: requestId,
+      tenant_id: request.tenant_id,
+      result,
+    });
+
+    return result;
   }
 
   try {
@@ -388,7 +703,7 @@ export async function sendDispatchAssignments(
     const data = await parseJsonSafe<WhatsAppDispatchSendResponse>(response);
 
     if (!response.ok) {
-      return {
+      const result: WhatsAppDispatchSendResponse = {
         ok: false,
         mode: "send",
         error:
@@ -396,23 +711,60 @@ export async function sendDispatchAssignments(
           data?.reason ||
           `Send request failed with status ${response.status}`,
       };
+
+      logDispatchEvent("send:finish", {
+        request_id: requestId,
+        tenant_id: request.tenant_id,
+        result,
+      });
+
+      return result;
     }
 
     if (!data) {
-      return {
+      const result: WhatsAppDispatchSendResponse = {
         ok: false,
         mode: "send",
         error: "Empty send response",
       };
+
+      logDispatchEvent("send:finish", {
+        request_id: requestId,
+        tenant_id: request.tenant_id,
+        result,
+      });
+
+      return result;
     }
+
+    logDispatchEvent("send:finish", {
+      request_id: requestId,
+      tenant_id: request.tenant_id,
+      result: {
+        ok: data.ok,
+        sent: data.sent ?? 0,
+        failed: data.failed ?? 0,
+        skipped: data.skipped ?? 0,
+        reason: data.reason,
+        error: data.error,
+      },
+    });
 
     return data;
   } catch (error) {
-    return {
+    const result: WhatsAppDispatchSendResponse = {
       ok: false,
       mode: "send",
       error: error instanceof Error ? error.message : "Unknown send error",
     };
+
+    logDispatchEvent("send:finish", {
+      request_id: requestId,
+      tenant_id: request.tenant_id,
+      result,
+    });
+
+    return result;
   }
 }
 

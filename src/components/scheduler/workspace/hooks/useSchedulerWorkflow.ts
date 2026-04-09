@@ -23,6 +23,12 @@
    - CHANGE: keep workflow focused on orchestration while delegating dispatch transport to dispatch layer
    - KEEP: existing publish, preview, and send behavior unchanged
    - KEEP: existing backend preview/send contracts unchanged
+
+   2026-04-09 — Phase 3 (Production Hardening)
+   - REMOVE: legacy notificationCandidates dependency from workflow state
+   - ADD: post-send dispatch refresh hook for server-driven UI consistency
+   - CHANGE: harden send flow against partial failure and clearer user feedback
+   - KEEP: existing backend contracts unchanged
    ====================================================================== */
 
 import type { Dispatch, SetStateAction } from "react";
@@ -40,7 +46,6 @@ import {
 import {
   publishSchedulerApi,
   runSchedulerApi,
-  type NotificationCandidate,
   type PublishResponse,
   type SchedulerRunResponse,
   type WhatsAppDispatchPreviewResponse,
@@ -85,6 +90,9 @@ type UseSchedulerWorkflowDeps = {
   t: TranslateFn;
   toast: ToastApi;
   appendAuditItem: (item: AuditAppendItem) => void;
+  refreshDispatchStatuses: (
+    reason?: "init" | "notify" | "publish" | "rerun" | "manual"
+  ) => Promise<void>;
 
   setState: Dispatch<SetStateAction<SchedulerState>>;
   setLastAutoSummary: Dispatch<SetStateAction<string>>;
@@ -99,7 +107,6 @@ type UseSchedulerWorkflowDeps = {
   >;
   setShowNotifyConfirmModal: Dispatch<SetStateAction<boolean>>;
   setShowConfirmStage: Dispatch<SetStateAction<boolean>>;
-  setNotificationCandidates: Dispatch<SetStateAction<NotificationCandidate[]>>;
   setSendMessage: Dispatch<SetStateAction<string>>;
   setSendError: Dispatch<SetStateAction<string>>;
   setPublishMessage: Dispatch<SetStateAction<string>>;
@@ -130,6 +137,7 @@ export function useSchedulerWorkflow({
   t,
   toast,
   appendAuditItem,
+  refreshDispatchStatuses,
   setState,
   setLastAutoSummary,
   setWorkflowStep,
@@ -141,7 +149,6 @@ export function useSchedulerWorkflow({
   setNotifyPreviewResult,
   setShowNotifyConfirmModal,
   setShowConfirmStage,
-  setNotificationCandidates,
   setSendMessage,
   setSendError,
   setPublishMessage,
@@ -370,11 +377,6 @@ export function useSchedulerWorkflow({
       const unassignedSlots = json.summary?.unassignedSlots ?? 0;
       const nextTotal = json.summary?.totalSlots ?? 0;
 
-      setNotificationCandidates(
-        Array.isArray(json.notificationCandidates)
-          ? json.notificationCandidates
-          : []
-      );
       setSendMessage("");
       setSendError("");
       setNotifyPreviewResult(null);
@@ -440,9 +442,9 @@ export function useSchedulerWorkflow({
         );
       }
 
-      const sentCount = json.sent ?? 0;
-      const failedCount = json.failed ?? 0;
-      const skippedCount = json.skipped ?? 0;
+      const sentCount = Number(json.sent ?? 0);
+      const failedCount = Number(json.failed ?? 0);
+      const skippedCount = Number(json.skipped ?? 0);
 
       const successMessage = `${t(
         "scheduler.toast.whatsAppDispatchCompleted"
@@ -454,9 +456,22 @@ export function useSchedulerWorkflow({
 
       setSendMessage(successMessage);
 
-      toast.success({
-        title: successMessage,
-      });
+      if (failedCount > 0) {
+        toast.error({
+          title: t("scheduler.errors.whatsAppDispatchFailed"),
+          description: `${successMessage} • ${t(
+            "scheduler.workspace.notify.partialFailure"
+          )}`,
+        });
+      } else if (skippedCount > 0) {
+        toast.info({
+          title: successMessage,
+        });
+      } else {
+        toast.success({
+          title: successMessage,
+        });
+      }
 
       appendAuditItem({
         title: t("scheduler.audit.whatsAppDispatch"),
@@ -466,6 +481,8 @@ export function useSchedulerWorkflow({
           "scheduler.workspace.notify.skipped"
         )}: ${skippedCount}`,
       });
+
+      await refreshDispatchStatuses("manual");
 
       setWorkflowStep("confirm");
       setWorkflowDirty(false);
@@ -485,6 +502,8 @@ export function useSchedulerWorkflow({
         title: t("scheduler.errors.whatsAppDispatchFailed"),
         description: message,
       });
+
+      await refreshDispatchStatuses("manual");
     } finally {
       setSendLoading(false);
     }

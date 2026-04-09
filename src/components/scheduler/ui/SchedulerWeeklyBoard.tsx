@@ -207,6 +207,16 @@ type SlotWhatsappUiState =
   | "rejected"
   | "no_response";
 
+type WorkerWeeklyNotifyGuard = {
+  disabled: boolean;
+  reason: string;
+};
+
+type SlotActionGuard = {
+  disabled: boolean;
+  reason: string;
+};
+
 const MAX_HOURS_PER_DAY = 12;
 
 function createEmptyQuickCreateDraft(): QuickAddDraft {
@@ -1242,7 +1252,8 @@ export default function SchedulerWeeklyBoard(props: {
     slotId: string
   ) => Promise<{ ok: boolean; reason?: string }>;
   onNotifyWorkerSlots: (
-    slotIds: string[]
+    slotIds: string[],
+    options?: { phoneOverride?: string }
   ) => Promise<{ ok: boolean; reason?: string }>;
   onRespondWorkerSlots: (
     slotIds: string[],
@@ -1372,13 +1383,18 @@ export default function SchedulerWeeklyBoard(props: {
   const [whatsappUiStateBySlotId, setWhatsappUiStateBySlotId] = useState<
     Record<string, SlotWhatsappUiState>
   >({});
+  const [respondingSlotIds, setRespondingSlotIds] = useState<string[]>([]);
   const [confirmWorkerNotify, setConfirmWorkerNotify] = useState<{
     workerId: string;
     workerName: string;
     phone?: string;
+    phoneOverride?: string;
     slots: JobSlot[];
     sendableSlots: JobSlot[];
   } | null>(null);
+  const [confirmWorkerNotifySubmitting, setConfirmWorkerNotifySubmitting] =
+    useState(false);
+
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -3002,6 +3018,172 @@ export default function SchedulerWeeklyBoard(props: {
     return getSlotWhatsappUiState(slot) === "idle";
   }
 
+  function getSlotNotifyGuard(slot: JobSlot): SlotActionGuard {
+    if (notifyingSlotIds.includes(slot.id) || respondingSlotIds.includes(slot.id)) {
+      return {
+        disabled: true,
+        reason: "Action in progress",
+      };
+    }
+
+    const state = getSlotWhatsappUiState(slot);
+
+    if (state === "accepted") {
+      return {
+        disabled: true,
+        reason: "Worker already confirmed",
+      };
+    }
+
+    if (state === "rejected") {
+      return {
+        disabled: true,
+        reason: "Worker already rejected",
+      };
+    }
+
+    if (state === "pending") {
+      return {
+        disabled: true,
+        reason: "Pending worker response",
+      };
+    }
+
+    if (state === "no_response") {
+      return {
+        disabled: true,
+        reason: "Already notified with no response",
+      };
+    }
+
+    return {
+      disabled: false,
+      reason: "",
+    };
+  }
+
+  function getSlotRespondGuard(
+    slot: JobSlot,
+    action: "accepted" | "rejected"
+  ): SlotActionGuard {
+    if (notifyingSlotIds.includes(slot.id) || respondingSlotIds.includes(slot.id)) {
+      return {
+        disabled: true,
+        reason: "Action in progress",
+      };
+    }
+
+    const state = getSlotWhatsappUiState(slot);
+
+    if (state === "idle") {
+      return {
+        disabled: true,
+        reason: "Notify worker first",
+      };
+    }
+
+    if (state === "accepted") {
+      return {
+        disabled: true,
+        reason:
+          action === "accepted"
+            ? "Worker already confirmed"
+            : "Confirmed assignment cannot be changed here",
+      };
+    }
+
+    if (state === "rejected") {
+      return {
+        disabled: true,
+        reason:
+          action === "rejected"
+            ? "Worker already rejected"
+            : "Rejected assignment cannot be changed here",
+      };
+    }
+
+    if (state === "pending" || state === "no_response") {
+      return {
+        disabled: false,
+        reason: "",
+      };
+    }
+
+    return {
+      disabled: true,
+      reason: "Action unavailable",
+    };
+  }
+
+  function getWorkerWeeklyNotifyGuard(
+    workerSlots: JobSlot[]
+  ): WorkerWeeklyNotifyGuard {
+    if (!workerSlots.length) {
+      return {
+        disabled: true,
+        reason: "No assigned shifts",
+      };
+    }
+
+    const hasInFlightAction = workerSlots.some(
+      (slot) =>
+        notifyingSlotIds.includes(slot.id) || respondingSlotIds.includes(slot.id)
+    );
+
+    if (hasInFlightAction || confirmWorkerNotifySubmitting) {
+      return {
+        disabled: true,
+        reason: "Sending in progress",
+      };
+    }
+
+    const states = workerSlots.map((slot) => getSlotWhatsappUiState(slot));
+
+    if (states.some((state) => state === "accepted")) {
+      return {
+        disabled: true,
+        reason: "Worker already confirmed",
+      };
+    }
+
+    if (states.some((state) => state === "rejected")) {
+      return {
+        disabled: true,
+        reason: "Worker already rejected",
+      };
+    }
+
+    if (states.some((state) => state === "pending")) {
+      return {
+        disabled: true,
+        reason: "Pending worker response",
+      };
+    }
+
+    if (states.some((state) => state === "no_response")) {
+      return {
+        disabled: true,
+        reason: "Already notified with no response",
+      };
+    }
+
+    const sendableSlots = workerSlots.filter((slot) =>
+      isWorkerWeeklySendableSlot(slot)
+    );
+
+    if (!sendableSlots.length) {
+      return {
+        disabled: true,
+        reason: "No sendable shifts",
+      };
+    }
+
+    return {
+      disabled: false,
+      reason: "",
+    };
+  }
+
   function setSlotWhatsappUiState(slotId: string, next: SlotWhatsappUiState) {
     setWhatsappUiStateBySlotId((current) => ({
       ...current,
@@ -3026,7 +3208,58 @@ export default function SchedulerWeeklyBoard(props: {
   }
 
   async function handleNotifySlot(slotId: string) {
+    const slot = slotById.get(slotId) ?? null;
+    if (!slot) {
+      return;
+    }
+
+    const guard = getSlotNotifyGuard(slot);
+    if (guard.disabled) {
+      return;
+    }
+
     await onNotifySlot(slotId);
+  }
+
+  async function handleRespondWorkerSlotsGuarded(
+    slotIds: string[],
+    action: "accepted" | "rejected"
+  ): Promise<{ ok: boolean; reason?: string }> {
+    const normalizedSlotIds = Array.from(
+      new Set(slotIds.map((id) => id.trim()).filter(Boolean))
+    );
+
+    if (!normalizedSlotIds.length) {
+      return { ok: false, reason: "No slot ids provided" };
+    }
+
+    for (const slotId of normalizedSlotIds) {
+      const slot = slotById.get(slotId);
+      if (!slot) {
+        return { ok: false, reason: "Slot not found" };
+      }
+
+      const guard = getSlotRespondGuard(slot, action);
+      if (guard.disabled) {
+        return { ok: false, reason: guard.reason };
+      }
+    }
+
+    setRespondingSlotIds((current) => {
+      const next = new Set(current);
+      for (const slotId of normalizedSlotIds) {
+        next.add(slotId);
+      }
+      return Array.from(next);
+    });
+
+    try {
+      return await onRespondWorkerSlots(normalizedSlotIds, action);
+    } finally {
+      setRespondingSlotIds((current) =>
+        current.filter((id) => !normalizedSlotIds.includes(id))
+      );
+    }
   }
 
   return (
@@ -3407,112 +3640,139 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                         {pagedWorkers.map((worker) => (
                           <WorkerRow key={worker.id}>
                             <div className="sticky left-0 z-[70] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
-                              <div className="text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-4">
-                                {getWorkerDisplayLabel(worker)}
-                              </div>
+                              {(() => {
+                                const workerAssignedSlots = assignedSlots
+                                  .filter((slot) => getWorkerId(slot) === worker.id)
+                                  .sort((a, b) => {
+                                    const aDate = getString(
+                                      (a as unknown as Record<string, unknown>)["date"]
+                                    );
+                                    const bDate = getString(
+                                      (b as unknown as Record<string, unknown>)["date"]
+                                    );
+                                    if (aDate !== bDate) return aDate.localeCompare(bDate);
 
-                              <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400 whitespace-normal break-words leading-4">
-                                {getWorkerPersonName(worker)}
-                              </div>
+                                    const aStart = getString(
+                                      (a as unknown as Record<string, unknown>)["start"]
+                                    );
+                                    const bStart = getString(
+                                      (b as unknown as Record<string, unknown>)["start"]
+                                    );
+                                    return aStart.localeCompare(bStart);
+                                  });
 
-                              <div className="mt-2 flex flex-col items-start gap-2">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <div className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                    {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)}{" "}
-                                    {t("scheduler.boardUI.assigned").toLowerCase()}
-                                  </div>
+                                const workerNotifyGuard =
+                                  getWorkerWeeklyNotifyGuard(workerAssignedSlots);
 
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const workerAssignedSlots = assignedSlots
-                                        .filter((slot) => getWorkerId(slot) === worker.id)
-                                        .sort((a, b) => {
-                                          const aDate = getString((a as unknown as Record<string, unknown>)["date"]);
-                                          const bDate = getString((b as unknown as Record<string, unknown>)["date"]);
-                                          if (aDate !== bDate) return aDate.localeCompare(bDate);
+                                return (
+                                  <>
+                                    <div className="text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-4">
+                                      {getWorkerDisplayLabel(worker)}
+                                    </div>
 
-                                          const aStart = getString((a as unknown as Record<string, unknown>)["start"]);
-                                          const bStart = getString((b as unknown as Record<string, unknown>)["start"]);
-                                          return aStart.localeCompare(bStart);
-                                        });
+                                    <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400 whitespace-normal break-words leading-4">
+                                      {getWorkerPersonName(worker)}
+                                    </div>
 
-                                      if (!workerAssignedSlots.length) return;
+                                    <div className="mt-2 flex flex-col items-start gap-2">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <div className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                          {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)}{" "}
+                                          {t("scheduler.boardUI.assigned").toLowerCase()}
+                                        </div>
 
-                                      const sendableSlots = workerAssignedSlots.filter((slot) =>
-                                        isWorkerWeeklySendableSlot(slot)
-                                      );
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            if (workerNotifyGuard.disabled) return;
 
-                                      const firstSlot = workerAssignedSlots[0];
-                                      const firstRecord = firstSlot as unknown as Record<string, unknown>;
+                                            const sendableSlots = workerAssignedSlots.filter((slot) =>
+                                              isWorkerWeeklySendableSlot(slot)
+                                            );
 
-                                      setConfirmWorkerNotify({
-                                        workerId: worker.id,
-                                        workerName:
-                                          getString(firstRecord["assigned_worker_name"]) ||
-                                          getString(firstRecord["worker_name"]) ||
-                                          getString(firstRecord["assigned_worker_label"]) ||
-                                          getWorkerDisplayLabel(worker),
-                                        phone:
-                                          getString(firstRecord["worker_phone"]) ||
-                                          getString(firstRecord["assigned_worker_phone"]),
-                                        slots: workerAssignedSlots,
-                                        sendableSlots,
-                                      });
-                                    }}
-                                    disabled={
-                                      copyingWorkerId === worker.id ||
-                                      bulkCopying ||
-                                      !assignedSlots.some((slot) => getWorkerId(slot) === worker.id)
-                                    }
-                                    className={[
-                                      "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
-                                      copyingWorkerId === worker.id ||
-                                        bulkCopying ||
-                                        !assignedSlots.some((slot) => getWorkerId(slot) === worker.id)
-                                        ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
-                                        : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
-                                    ].join(" ")}
-                                    title="Send WhatsApp"
-                                    aria-label="Send WhatsApp"
-                                  >
-                                    <span
-                                      className={[
-                                        "inline-flex h-5 w-5 items-center justify-center rounded-full",
-                                        copyingWorkerId === worker.id ||
-                                          bulkCopying ||
-                                          !assignedSlots.some((slot) => getWorkerId(slot) === worker.id)
-                                          ? "bg-slate-300 text-white dark:bg-slate-700"
-                                          : "bg-emerald-500 text-white",
-                                      ].join(" ")}
-                                    >
-                                      <Send className="h-3 w-3" />
-                                    </span>
+                                            if (!sendableSlots.length) return;
 
-                                    <span>{t("scheduler.sendWhatsapp")}</span>
-                                  </button>
+                                            const firstSlot = workerAssignedSlots[0];
+                                            const firstRecord =
+                                              firstSlot as unknown as Record<string, unknown>;
 
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCopyPreviousWeek(worker)}
-                                    disabled={copyingWorkerId === worker.id || bulkCopying}
-                                    className={[
-                                      "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
-                                      copyingWorkerId === worker.id || bulkCopying
-                                        ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
-                                        : "border-blue-200 bg-blue-50 text-blue-700 hover:-translate-y-0.5 hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/40",
-                                    ].join(" ")}
-                                    title={t("scheduler.copyPrevWeek")}
-                                  >
-                                    <span>{copyingWorkerId === worker.id ? "⏳" : "📋"}</span>
-                                    <span>
-                                      {copyingWorkerId === worker.id
-                                        ? t("scheduler.copyPrevWeekLoading")
-                                        : t("scheduler.copyPrevWeek")}
-                                    </span>
-                                  </button>
-                                </div>
-                              </div>
+                                            setConfirmWorkerNotify({
+                                              workerId: worker.id,
+                                              workerName:
+                                                getString(firstRecord["assigned_worker_name"]) ||
+                                                getString(firstRecord["worker_name"]) ||
+                                                getString(firstRecord["assigned_worker_label"]) ||
+                                                getWorkerDisplayLabel(worker),
+                                              phone:
+                                                getString(firstRecord["worker_phone"]) ||
+                                                getString(firstRecord["assigned_worker_phone"]),
+                                              phoneOverride: undefined,
+                                              slots: workerAssignedSlots,
+                                              sendableSlots,
+                                            });
+                                          }}
+                                          disabled={workerNotifyGuard.disabled}
+                                          className={[
+                                            "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
+                                            workerNotifyGuard.disabled
+                                              ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+                                              : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
+                                          ].join(" ")}
+                                          title={
+                                            workerNotifyGuard.disabled
+                                              ? workerNotifyGuard.reason
+                                              : "Send WhatsApp"
+                                          }
+                                          aria-label={
+                                            workerNotifyGuard.disabled
+                                              ? workerNotifyGuard.reason
+                                              : "Send WhatsApp"
+                                          }
+                                        >
+                                          <span
+                                            className={[
+                                              "inline-flex h-5 w-5 items-center justify-center rounded-full",
+                                              workerNotifyGuard.disabled
+                                                ? "bg-slate-300 text-white dark:bg-slate-700"
+                                                : "bg-emerald-500 text-white",
+                                            ].join(" ")}
+                                          >
+                                            <Send className="h-3 w-3" />
+                                          </span>
+
+                                          <span>{t("scheduler.sendWhatsapp")}</span>
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCopyPreviousWeek(worker)}
+                                          disabled={copyingWorkerId === worker.id || bulkCopying}
+                                          className={[
+                                            "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
+                                            copyingWorkerId === worker.id || bulkCopying
+                                              ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+                                              : "border-blue-200 bg-blue-50 text-blue-700 hover:-translate-y-0.5 hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/40",
+                                          ].join(" ")}
+                                          title={t("scheduler.copyPrevWeek")}
+                                        >
+                                          <span>{copyingWorkerId === worker.id ? "⏳" : "📋"}</span>
+                                          <span>
+                                            {copyingWorkerId === worker.id
+                                              ? t("scheduler.copyPrevWeekLoading")
+                                              : t("scheduler.copyPrevWeek")}
+                                          </span>
+                                        </button>
+                                      </div>
+
+                                      {workerNotifyGuard.disabled ? (
+                                        <div className="text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                                          {workerNotifyGuard.reason}
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  </>
+                                );
+                              })()}
                             </div>
 
                             {days.map((day) => {
@@ -3613,7 +3873,10 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                             }}
                                             whatsappUiState={getSlotWhatsappUiState(slot)}
                                             deleting={deletingSlotIds.includes(slot.id)}
-                                            notifying={notifyingSlotIds.includes(slot.id)}
+                                            notifying={
+                                              notifyingSlotIds.includes(slot.id) ||
+                                              respondingSlotIds.includes(slot.id)
+                                            }
                                           />
                                         ))}
                                       </div>
@@ -3720,7 +3983,12 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                 ? getWhatsappDrawerSubtitle(pickerWhatsappUiState)
                 : t("scheduler.boardUI.drawerSubtitle")
             }
-            onClose={() => setPickerSlotId(null)}
+            onClose={() => {
+              if (pickerSlot && respondingSlotIds.includes(pickerSlot.id)) {
+                return;
+              }
+              setPickerSlotId(null);
+            }}
           >
             {pickerSlot ? (
               <WorkerPicker
@@ -3733,8 +4001,12 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                 policy={effectivePolicy}
                 slots={state.slots}
                 whatsappUiState={pickerWhatsappUiState}
+                notifyLoading={
+                  notifyingSlotIds.includes(pickerSlot.id) ||
+                  respondingSlotIds.includes(pickerSlot.id)
+                }
                 onNotifyCurrentAssignment={() => handleNotifySlot(pickerSlot.id)}
-                onRespondWorkerSlots={onRespondWorkerSlots}  // ✅ ADD THIS
+                onRespondWorkerSlots={handleRespondWorkerSlotsGuarded}
                 onAssign={(workerId, validation) => {
                   const applied = handleGovernedManualAssign({
                     slotId: pickerSlot.id,
@@ -3880,19 +4152,47 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
       />
       <SchedulerSingleNotifyConfirmModal
         open={!!confirmWorkerNotify}
-        onClose={() => setConfirmWorkerNotify(null)}
-        onConfirm={async () => {
-          if (!confirmWorkerNotify?.sendableSlots.length) return;
-
-          const slotIds = confirmWorkerNotify.sendableSlots.map((slot) => slot.id);
-
-          const notifyResult = await onNotifyWorkerSlots(slotIds);
-          if (!notifyResult.ok) return;
-
+        onClose={() => {
+          if (confirmWorkerNotifySubmitting) return;
           setConfirmWorkerNotify(null);
         }}
+        onConfirm={async (phoneOverride?: string) => {
+          if (confirmWorkerNotifySubmitting) return;
+          if (!confirmWorkerNotify?.sendableSlots.length) return;
+
+          setConfirmWorkerNotifySubmitting(true);
+
+          try {
+            const normalizedPhoneOverride =
+              typeof phoneOverride === "string" ? phoneOverride.trim() : "";
+
+            const nextPhone =
+              normalizedPhoneOverride || confirmWorkerNotify.phone || "";
+
+            setConfirmWorkerNotify((current) =>
+              current
+                ? {
+                  ...current,
+                  phone: nextPhone,
+                  phoneOverride: normalizedPhoneOverride || undefined,
+                }
+                : current
+            );
+
+            const slotIds = confirmWorkerNotify.sendableSlots.map((slot) => slot.id);
+
+            const notifyResult = await onNotifyWorkerSlots(slotIds, {
+              phoneOverride: normalizedPhoneOverride || undefined,
+            });
+            if (!notifyResult.ok) return;
+
+            setConfirmWorkerNotify(null);
+          } finally {
+            setConfirmWorkerNotifySubmitting(false);
+          }
+        }}
         workerName={confirmWorkerNotify?.workerName || ""}
-        phone={confirmWorkerNotify?.phone || ""}
+        phone={confirmWorkerNotify?.phoneOverride || confirmWorkerNotify?.phone || ""}
         slots={confirmWorkerNotify?.slots || []}
         sendableSlots={confirmWorkerNotify?.sendableSlots || []}
       />
