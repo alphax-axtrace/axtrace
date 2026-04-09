@@ -24,7 +24,19 @@ export type WeeklyBoardDay = {
 };
 
 export function getString(value: unknown): string {
-  return typeof value === "string" ? value : "";
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+
+    if (typeof record["S"] === "string") {
+      return record["S"];
+    }
+  }
+
+  return "";
 }
 
 export function getStringArray(value: unknown): string[] {
@@ -34,7 +46,7 @@ export function getStringArray(value: unknown): string[] {
 
 export function getSlotStatus(slot: JobSlot): string {
   const raw = (slot as unknown as Record<string, unknown>)["status"];
-  return String(raw ?? "").toUpperCase();
+  return getString(raw).toUpperCase();
 }
 
 export function isUnassignedSlot(slot: JobSlot): boolean {

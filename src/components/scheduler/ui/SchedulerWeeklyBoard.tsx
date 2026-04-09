@@ -219,6 +219,17 @@ function createEmptyQuickCreateDraft(): QuickAddDraft {
   };
 }
 
+function getResolvedAssignedWorkerId(slot: JobSlot): string {
+  const record = slot as unknown as Record<string, unknown>;
+
+  return (
+    getString(record["assigned_worker_id"]).trim() ||
+    getString(record["worker_id"]).trim() ||
+    getWorkerId(slot) ||
+    `UNKNOWN_${slot.id}`
+  );
+}
+
 type CellAssignTarget = {
   workerId: string;
   dayKey: string;
@@ -528,7 +539,7 @@ function DraggableAssignmentCard(props: {
 
   const { t } = useI18n();
 
-  const workerId = getWorkerId(slot);
+  const workerId = getResolvedAssignedWorkerId(slot);
   const dayKey = String(slot.dow);
   const remarks = getSlotRemarks(slot);
   const outletLabel = getOutletLabel(slot);
@@ -1603,8 +1614,7 @@ export default function SchedulerWeeklyBoard(props: {
     for (const slot of filtered) {
       const record = slot as unknown as Record<string, unknown>;
 
-      const workerId =
-        getString(record["assigned_worker_id"]).trim() || getWorkerId(slot);
+const workerId = getResolvedAssignedWorkerId(slot);
       const date = getString(record["date"]).trim();
       const outletId =
         getString(record["outlet_id"]).trim() ||
@@ -1624,7 +1634,7 @@ export default function SchedulerWeeklyBoard(props: {
     const map = new Map<string, JobSlot[]>();
 
     for (const slot of assignedSlots) {
-      const workerId = getWorkerId(slot);
+      const workerId = getResolvedAssignedWorkerId(slot);
       const dayKey = String(slot.dow);
 
       if (!workerId) continue;
@@ -1759,7 +1769,7 @@ export default function SchedulerWeeklyBoard(props: {
     const pagedWorkerSet = new Set(pagedWorkers.map((w) => w.id));
 
     for (const slot of assignedSlots) {
-      const workerId = getWorkerId(slot);
+      const workerId = getResolvedAssignedWorkerId(slot);
       if (!workerId || !pagedWorkerSet.has(workerId)) continue;
 
       const current = map.get(workerId) ?? 0;
@@ -1773,7 +1783,7 @@ export default function SchedulerWeeklyBoard(props: {
     const map = new Map<string, number>();
 
     for (const slot of assignedSlots) {
-      const workerId = getWorkerId(slot);
+      const workerId = getResolvedAssignedWorkerId(slot);
       const dayKey = String(slot.dow);
 
       if (!workerId) continue;
@@ -1794,7 +1804,7 @@ export default function SchedulerWeeklyBoard(props: {
   const pickerCurrentWorker = useMemo(() => {
     if (!pickerSlot) return null;
 
-    const assignedWorkerId = getWorkerId(pickerSlot);
+    const assignedWorkerId = getResolvedAssignedWorkerId(pickerSlot);
     if (!assignedWorkerId) return null;
 
     return state.workers.find((worker) => worker.id === assignedWorkerId) ?? null;
@@ -3426,7 +3436,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                     type="button"
                                     onClick={() => {
                                       const workerAssignedSlots = assignedSlots
-                                        .filter((slot) => getWorkerId(slot) === worker.id)
+                                        .filter((slot) => getResolvedAssignedWorkerId(slot) === worker.id)
                                         .sort((a, b) => {
                                           const aDate = getString((a as unknown as Record<string, unknown>)["date"]);
                                           const bDate = getString((b as unknown as Record<string, unknown>)["date"]);
@@ -3463,13 +3473,13 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                     disabled={
                                       copyingWorkerId === worker.id ||
                                       bulkCopying ||
-                                      !assignedSlots.some((slot) => getWorkerId(slot) === worker.id)
+                                      !assignedSlots.some((slot) => getResolvedAssignedWorkerId(slot) === worker.id)
                                     }
                                     className={[
                                       "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
                                       copyingWorkerId === worker.id ||
                                         bulkCopying ||
-                                        !assignedSlots.some((slot) => getWorkerId(slot) === worker.id)
+                                        !assignedSlots.some((slot) => getResolvedAssignedWorkerId(slot) === worker.id)
                                         ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
                                         : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
                                     ].join(" ")}
@@ -3481,7 +3491,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                         "inline-flex h-5 w-5 items-center justify-center rounded-full",
                                         copyingWorkerId === worker.id ||
                                           bulkCopying ||
-                                          !assignedSlots.some((slot) => getWorkerId(slot) === worker.id)
+                                          !assignedSlots.some((slot) => getResolvedAssignedWorkerId(slot) === worker.id)
                                           ? "bg-slate-300 text-white dark:bg-slate-700"
                                           : "bg-emerald-500 text-white",
                                       ].join(" ")}
