@@ -570,30 +570,32 @@ return (
             ) : null}
 
 <div className="flex-1 min-h-0 overflow-hidden">
-                {isMasterDataUi ? (
-                    runLoading && !masterPayload ? (
-                        <SchedulerWorkspaceSkeleton />
-                    ) : (
-                        <SchedulerMasterDataShell
-                            tenantId={tenantId}
-                            workers={masterPayload?.workers ?? []}
-                            restaurants={masterPayload?.restaurants ?? []}
-                            requirements={masterPayload?.shift_requirements ?? []}
-                        />
-                    )
-                ) : workspaceOutput === null ? (
-                    <SchedulerWorkspaceSkeleton />
-                ) : (
-                    <SchedulerWorkspaceView
-                        outputJson={workspaceOutput}
-                        tenantId={tenantId}
-                        startDate={scheduleStartDate}
-                        endDate={scheduleEndDate}
-                        onDateRangeChange={handleDateRangeChange}
-                        onRerun={onReload}
-                    />
-                )}
-            </div>
+    {isMasterDataUi ? (
+        <div className="h-full overflow-y-auto overscroll-contain pb-[max(24px,env(safe-area-inset-bottom))]">
+            {runLoading && !masterPayload ? (
+                <SchedulerWorkspaceSkeleton />
+            ) : (
+                <SchedulerMasterDataShell
+                    tenantId={tenantId}
+                    workers={masterPayload?.workers ?? []}
+                    restaurants={masterPayload?.restaurants ?? []}
+                    requirements={masterPayload?.shift_requirements ?? []}
+                />
+            )}
+        </div>
+    ) : workspaceOutput === null ? (
+        <SchedulerWorkspaceSkeleton />
+    ) : (
+        <SchedulerWorkspaceView
+            outputJson={workspaceOutput}
+            tenantId={tenantId}
+            startDate={scheduleStartDate}
+            endDate={scheduleEndDate}
+            onDateRangeChange={handleDateRangeChange}
+            onRerun={onReload}
+        />
+    )}
+</div>
         </div>
     );
 }
