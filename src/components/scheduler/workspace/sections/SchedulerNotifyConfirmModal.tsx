@@ -60,12 +60,19 @@
    - FIX: exclude already_notified assignments from Skipped Workers section
    - FIX: correct weekly overview state mapping for already notified shifts
    - TEMP: frontend patch until backend provides explicit skip_reason contract
+   - CHANGE: align translation usage with SchedulerWorkspaceShell pattern
+   - FIX: use real dictionary keys where available, local fallback only where missing
+   - FIX: preserve will_notify day state when same date also has already_notified rows
+   - FIX: support singular/plural labels for sendable shift and send notification CTA
+   - CHANGE: remove skipped state from batch notify weekly overview
+   - CHANGE: keep skipped semantics only in Skipped Workers section
+   - FIX: prevent non-sendable blocked items from rendering as weekly overview tiles
+   - IMPROVE: separate day-state display from skip-reason display in batch notify modal
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  CalendarDays,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -77,8 +84,6 @@ import {
   MessageCircleMore,
   Phone,
   Search,
-  ShieldAlert,
-  Users,
   X,
 } from "lucide-react";
 
@@ -100,7 +105,6 @@ type OverviewDayState =
   | "already_notified"
   | "will_notify"
   | "off"
-  | "skipped"
   | "none";
 
 type WorkerScheduleEntry = {
@@ -492,13 +496,20 @@ function buildWorkerPreviewGroups(
       existing.alreadyNotifiedCount += 1;
 
       if (date) {
-        existing.overviewByDate.set(date, "already_notified");
-      }
-    } else if (date) {
-      const state = isOffValue(shift) ? "off" : "skipped";
+        const currentState = existing.overviewByDate.get(date);
 
+        // CRITICAL FIX:
+        // Do not override will_notify when same day also contains already_notified rows.
+        if (currentState !== "will_notify") {
+          existing.overviewByDate.set(date, "already_notified");
+        }
+      }
+    } else if (date && isOffValue(shift)) {
+      // Keep OFF visible in weekly overview, but do not surface generic
+      // skipped states here. Non-sendable / blocked items belong in the
+      // Skipped Workers section, not the weekly overview tiles.
       if (!existing.overviewByDate.has(date)) {
-        existing.overviewByDate.set(date, state);
+        existing.overviewByDate.set(date, "off");
       }
     }
 
@@ -528,7 +539,8 @@ function buildWorkerPreviewGroups(
         });
 
       const sendableShiftCount = sendableDays.reduce(
-        (total, day) => total + day.entries.filter((entry) => !entry.isOff).length,
+        (total, day) =>
+          total + day.entries.filter((entry) => !entry.isOff).length,
         0
       );
 
@@ -674,13 +686,17 @@ export default function SchedulerNotifyConfirmModal(props: {
 
   const previewItems = useMemo(
     () =>
-      Array.isArray(previewResult?.preview_items) ? previewResult.preview_items : [],
+      Array.isArray(previewResult?.preview_items)
+        ? previewResult.preview_items
+        : [],
     [previewResult?.preview_items]
   );
 
   const skippedItems = useMemo(
     () =>
-      Array.isArray(previewResult?.skipped_items) ? previewResult.skipped_items : [],
+      Array.isArray(previewResult?.skipped_items)
+        ? previewResult.skipped_items
+        : [],
     [previewResult?.skipped_items]
   );
 
@@ -736,41 +752,25 @@ export default function SchedulerNotifyConfirmModal(props: {
 
   const copy = useMemo(
     () => ({
-      title: safeTranslate(
-        t,
-        "scheduler.workspace.notify.confirmTitle",
-        "Batch Notify"
-      ),
-      subtitle: safeTranslate(
-        t,
-        "scheduler.workspace.notify.confirmSubtitle",
-        "You are about to notify workers."
-      ),
-      statReady: safeTranslate(
-        t,
-        "scheduler.workspace.notify.ready",
-        "Ready"
-      ),
-      statSkipped: safeTranslate(
-        t,
-        "scheduler.workspace.notify.skipped",
-        "Skipped"
-      ),
+      title: t("scheduler.confirmNotify"),
+      subtitle: t("scheduler.workspace.notify.description"),
+      statReady: t("scheduler.workspace.notify.ready"),
+      statSkipped: t("scheduler.workspace.notify.skipped"),
+
       statTotal: safeTranslate(
         t,
         "scheduler.workspace.notify.total",
         "Total"
       ),
+
       previewInfo: safeTranslate(
         t,
         "scheduler.workspace.notify.sendableOnlyInfo",
         "Preview shows only sendable shifts. Already notified shifts are not included."
       ),
-      searchPlaceholder: safeTranslate(
-        t,
-        "scheduler.workspace.notify.searchPlaceholder",
-        "Search worker, phone, restaurant or shift..."
-      ),
+
+      searchPlaceholder: t("scheduler.filters.searchWorker"),
+
       expandAll: safeTranslate(
         t,
         "scheduler.workspace.notify.expandAll",
@@ -781,19 +781,26 @@ export default function SchedulerNotifyConfirmModal(props: {
         "scheduler.workspace.notify.collapseAll",
         "Collapse all"
       ),
+
       readyToNotify: safeTranslate(
         t,
-        "scheduler.workspace.notify.readySectionTitle",
+        "scheduler.workspace.notify.readyToNotify",
         "Ready to Notify"
       ),
       readyToNotifyDescription: safeTranslate(
         t,
-        "scheduler.workspace.notify.readySectionDescription",
+        "scheduler.workspace.notify.readyToNotifyDescription",
         "These workers have sendable WhatsApp schedule items in this batch."
       ),
-      sendableShiftsTitle: safeTranslate(
+
+      sendableShiftSingular: safeTranslate(
         t,
-        "scheduler.workspace.notify.sendableShiftsTitle",
+        "scheduler.workspace.notify.sendableShiftSingular",
+        "Sendable Shift"
+      ),
+      sendableShiftPlural: safeTranslate(
+        t,
+        "scheduler.workspace.notify.sendableShiftPlural",
         "Sendable Shifts"
       ),
       sendableShiftsDescription: safeTranslate(
@@ -801,44 +808,38 @@ export default function SchedulerNotifyConfirmModal(props: {
         "scheduler.workspace.notify.sendableShiftsDescription",
         "These shifts will be sent via WhatsApp."
       ),
+
       weeklyOverviewTitle: safeTranslate(
         t,
         "scheduler.workspace.notify.weeklyOverviewTitle",
         "Weekly Overview (for reference)"
       ),
-      alreadyNotified: safeTranslate(
-        t,
-        "scheduler.workspace.notify.alreadyNotified",
-        "Already notified"
-      ),
+
+      alreadyNotified: t("scheduler.workspace.notify.sent"),
       willNotify: safeTranslate(
         t,
         "scheduler.workspace.notify.willNotify",
         "Will notify"
       ),
-      off: safeTranslate(t, "scheduler.common.off", "Off"),
-      skipped: safeTranslate(
-        t,
-        "scheduler.workspace.notify.skipped",
-        "Skipped"
-      ),
-      hide: safeTranslate(t, "scheduler.common.hide", "Hide"),
-      expand: safeTranslate(t, "scheduler.common.expand", "Expand"),
+      off: t("scheduler.boardUI.off"),
+      skipped: t("scheduler.workspace.notify.skipped"),
+
+      hide: safeTranslate(t, "scheduler.workspace.notify.hide", "Hide"),
+      expand: safeTranslate(t, "scheduler.workspace.notify.expand", "Expand"),
+
       skippedWorkers: safeTranslate(
         t,
-        "scheduler.workspace.notify.skippedSectionTitle",
+        "scheduler.workspace.notify.skippedWorkers",
         "Skipped Workers"
       ),
       skippedWorkersDescription: safeTranslate(
         t,
-        "scheduler.workspace.notify.skippedSectionDescription",
+        "scheduler.workspace.notify.skippedWorkersDescription",
         "These workers won't receive WhatsApp messages."
       ),
-      noPhone: safeTranslate(
-        t,
-        "scheduler.workspace.notify.noPhone",
-        "No phone number"
-      ),
+
+      noPhone: t("scheduler.workspace.notify.noPhone"),
+
       assignmentsSkipped: safeTranslate(
         t,
         "scheduler.workspace.notify.assignmentsSkipped",
@@ -849,23 +850,23 @@ export default function SchedulerNotifyConfirmModal(props: {
         "scheduler.workspace.notify.assignmentSkipped",
         "assignment skipped"
       ),
-      warning: safeTranslate(
+
+      warning: t("scheduler.workspace.notify.warning"),
+      cancel: t("scheduler.admin.cancel"),
+      sending: t("scheduler.status.sending"),
+      none: t("scheduler.workspace.notify.none"),
+
+      sendNotificationSingular: safeTranslate(
         t,
-        "scheduler.workspace.notify.warning",
-        "Messages will only be sent after you confirm."
+        "scheduler.workspace.notify.sendNotificationSingular",
+        "Notification"
       ),
-      cancel: safeTranslate(t, "scheduler.admin.cancel", "Cancel"),
-      sending: safeTranslate(t, "scheduler.status.sending", "Sending"),
-      none: safeTranslate(
+      sendNotificationPlural: safeTranslate(
         t,
-        "scheduler.workspace.notify.none",
-        "Nothing to send"
+        "scheduler.workspace.notify.sendNotificationPlural",
+        "Notifications"
       ),
-      sendNotifications: safeTranslate(
-        t,
-        "scheduler.workspace.notify.sendNotifications",
-        "Send Notifications"
-      ),
+
       noMatchingWorkers: safeTranslate(
         t,
         "scheduler.workspace.notify.noMatchingWorkers",
@@ -876,21 +877,19 @@ export default function SchedulerNotifyConfirmModal(props: {
         "scheduler.workspace.notify.noMatchingWorkersHint",
         "Try another name, phone number, restaurant, or shift keyword."
       ),
-      showing: safeTranslate(t, "scheduler.common.showing", "Showing"),
-      to: safeTranslate(t, "scheduler.common.to", "to"),
-      of: safeTranslate(t, "scheduler.common.of", "of"),
-      workers: safeTranslate(t, "scheduler.workspace.notify.workers", "workers"),
-      page: safeTranslate(t, "scheduler.common.page", "Page"),
+
+      showing: t("scheduler.pagination.showing"),
+      to: safeTranslate(t, "scheduler.workspace.notify.to", "to"),
+      of: t("scheduler.header.of"),
+      workers: t("scheduler.boardUI.workers"),
+      page: t("scheduler.header.page"),
+
       previousPage: safeTranslate(
         t,
-        "scheduler.workspace.notify.previousPage",
-        "Previous page"
+        "scheduler.pagination.previous",
+        "Previous"
       ),
-      nextPage: safeTranslate(
-        t,
-        "scheduler.workspace.notify.nextPage",
-        "Next page"
-      ),
+      nextPage: safeTranslate(t, "scheduler.pagination.next", "Next"),
     }),
     [t]
   );
@@ -1124,12 +1123,15 @@ export default function SchedulerNotifyConfirmModal(props: {
 
                       <div className="hidden flex-wrap items-center gap-2 lg:flex xl:min-w-0 xl:flex-1 xl:justify-center xl:px-4">
                         <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[12px] font-semibold text-emerald-700">
-                          {worker.sendableShiftCount} sendable shift
-                          {worker.sendableShiftCount === 1 ? "" : "s"}
+                          {worker.sendableShiftCount}{" "}
+                          {worker.sendableShiftCount === 1
+                            ? copy.sendableShiftSingular.toLowerCase()
+                            : copy.sendableShiftPlural.toLowerCase()}
                         </span>
 
                         <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[12px] font-semibold text-slate-500">
-                          {worker.alreadyNotifiedCount} {copy.alreadyNotified.toLowerCase()}
+                          {worker.alreadyNotifiedCount}{" "}
+                          {copy.alreadyNotified.toLowerCase()}
                         </span>
                       </div>
 
@@ -1168,12 +1170,15 @@ export default function SchedulerNotifyConfirmModal(props: {
 
                     <div className="mt-3 flex flex-wrap items-center gap-2 lg:hidden">
                       <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[12px] font-semibold text-emerald-700">
-                        {worker.sendableShiftCount} sendable shift
-                        {worker.sendableShiftCount === 1 ? "" : "s"}
+                        {worker.sendableShiftCount}{" "}
+                        {worker.sendableShiftCount === 1
+                          ? copy.sendableShiftSingular.toLowerCase()
+                          : copy.sendableShiftPlural.toLowerCase()}
                       </span>
 
                       <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[12px] font-semibold text-slate-500">
-                        {worker.alreadyNotifiedCount} {copy.alreadyNotified.toLowerCase()}
+                        {worker.alreadyNotifiedCount}{" "}
+                        {copy.alreadyNotified.toLowerCase()}
                       </span>
                     </div>
 
@@ -1181,7 +1186,10 @@ export default function SchedulerNotifyConfirmModal(props: {
                       <div className="mt-4 grid gap-4 xl:grid-cols-[0.95fr_1.55fr]">
                         <div className="rounded-[18px] border border-emerald-200 bg-emerald-50/70 p-4">
                           <div className="text-[15px] font-semibold text-emerald-800">
-                            {copy.sendableShiftsTitle} ({worker.sendableShiftCount})
+                            {worker.sendableShiftCount === 1
+                              ? copy.sendableShiftSingular
+                              : copy.sendableShiftPlural}{" "}
+                            ({worker.sendableShiftCount})
                           </div>
                           <div className="mt-1 text-[13px] text-emerald-700/90">
                             {copy.sendableShiftsDescription}
@@ -1262,11 +1270,6 @@ export default function SchedulerNotifyConfirmModal(props: {
                               <Circle className="h-4 w-4 text-slate-400" />
                               <span>{copy.off}</span>
                             </div>
-
-                            <div className="inline-flex items-center gap-2">
-                              <AlertTriangle className="h-4 w-4 text-amber-500" />
-                              <span>{copy.skipped}</span>
-                            </div>
                           </div>
 
                           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
@@ -1278,9 +1281,7 @@ export default function SchedulerNotifyConfirmModal(props: {
                                     ? "border-emerald-200 bg-emerald-50"
                                     : day.state === "off"
                                       ? "border-slate-200 bg-slate-50"
-                                      : day.state === "skipped"
-                                        ? "border-amber-200 bg-amber-50"
-                                        : "border-slate-200 bg-slate-50";
+                                      : "border-slate-200 bg-slate-50";
 
                               const icon =
                                 day.state === "already_notified" ? (
@@ -1289,22 +1290,18 @@ export default function SchedulerNotifyConfirmModal(props: {
                                   <Circle className="mx-auto h-6 w-6 text-emerald-600" />
                                 ) : day.state === "off" ? (
                                   <Circle className="mx-auto h-6 w-6 text-slate-400" />
-                                ) : day.state === "skipped" ? (
-                                  <AlertTriangle className="mx-auto h-6 w-6 text-amber-500" />
                                 ) : (
                                   <Circle className="mx-auto h-6 w-6 text-slate-300" />
                                 );
 
                               const bottomPrimary =
                                 day.state === "already_notified"
-                                  ? "Sent"
+                                  ? t("scheduler.workspace.notify.sent")
                                   : day.state === "will_notify"
                                     ? copy.willNotify
                                     : day.state === "off"
                                       ? copy.off
-                                      : day.state === "skipped"
-                                        ? copy.skipped
-                                        : "";
+                                      : "";
 
                               const bottomPrimaryClass =
                                 day.state === "already_notified"
@@ -1313,9 +1310,7 @@ export default function SchedulerNotifyConfirmModal(props: {
                                     ? "text-emerald-700"
                                     : day.state === "off"
                                       ? "text-slate-500"
-                                      : day.state === "skipped"
-                                        ? "text-amber-700"
-                                        : "text-slate-300";
+                                      : "text-slate-300";
 
                               return (
                                 <div
@@ -1331,9 +1326,7 @@ export default function SchedulerNotifyConfirmModal(props: {
                                   <div className="mt-auto">
                                     <div
                                       className={`text-[14px] font-semibold ${day.state === "will_notify"
-                                        ? "text-emerald-700"
-                                        : day.state === "skipped"
-                                          ? "text-amber-700"
+                                          ? "text-emerald-700"
                                           : "text-slate-500"
                                         }`}
                                     >
@@ -1519,7 +1512,10 @@ export default function SchedulerNotifyConfirmModal(props: {
                   ? copy.sending
                   : noSendableItems
                     ? copy.none
-                    : `Send ${readyCount} ${copy.sendNotifications}`}
+                    : `Send ${readyCount} ${readyCount === 1
+                      ? copy.sendNotificationSingular
+                      : copy.sendNotificationPlural
+                    }`}
               </button>
             </div>
           </div>
