@@ -16,6 +16,7 @@
    This file owns:
    - calling existing /api/scheduler/notify contract
    - calling existing /api/scheduler/respond legacy contract
+   - calling existing /api/messaging/dispatch/send preview/send contract
    - response normalization
    - safe error handling
 
@@ -33,10 +34,20 @@
      (/api/scheduler/respond + source_pk/source_sk/dispatch_status)
    - KEEP: normalized client result helpers
    - KEEP: no backend contract changes introduced in Phase 1
+
+   2026-04-09 — Phase 2 (Dispatch Client Unification)
+   - ADD: preview/send dispatch client helpers for /api/messaging/dispatch/send
+   - ADD: intent-based preview/send entry points
+   - KEEP: existing backend preview/send contract unchanged
    ====================================================================== */
 
 import type {
   DispatchClientResult,
+  DispatchIntent,
+  DispatchPreviewRequest,
+  DispatchPreviewResponse,
+  DispatchSendRequest,
+  DispatchSendResponse,
   NotifyApiResponse,
   NotifyRequest,
 } from "./dispatchTypes";
@@ -213,11 +224,12 @@ export async function respondSchedulerAssignmentsLegacy(
         }),
       });
 
-      const data = (await parseJsonSafe<{
-        ok?: boolean;
-        reason?: string;
-        message?: string;
-      }>(response)) ?? { ok: false };
+      const data =
+        (await parseJsonSafe<{
+          ok?: boolean;
+          reason?: string;
+          message?: string;
+        }>(response)) ?? { ok: false };
 
       if (!response.ok || !data.ok) {
         failedItems.push({
@@ -271,4 +283,177 @@ export async function respondLegacyAndNormalize(
   }
 
   return toSuccessResult();
+}
+
+export async function previewDispatchAssignments(
+  request: DispatchPreviewRequest
+): Promise<DispatchPreviewResponse> {
+  const tenantError = validateTenantId(request.tenant_id);
+  if (tenantError) {
+    return {
+      ok: false,
+      mode: "preview",
+      total_assignments: 0,
+      ready_to_send: 0,
+      skipped: 0,
+      preview_items: [],
+      skipped_items: [],
+      error: tenantError.reason || "Missing tenant_id",
+    };
+  }
+
+  try {
+    const response = await fetch("/api/messaging/dispatch/send", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(request),
+    });
+
+    const data = await parseJsonSafe<DispatchPreviewResponse>(response);
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        mode: "preview",
+        total_assignments: 0,
+        ready_to_send: 0,
+        skipped: 0,
+        preview_items: [],
+        skipped_items: [],
+        error:
+          data?.error ||
+          `Preview request failed with status ${response.status}`,
+      };
+    }
+
+    if (!data) {
+      return {
+        ok: false,
+        mode: "preview",
+        total_assignments: 0,
+        ready_to_send: 0,
+        skipped: 0,
+        preview_items: [],
+        skipped_items: [],
+        error: "Empty preview response",
+      };
+    }
+
+    return data;
+  } catch (error) {
+    return {
+      ok: false,
+      mode: "preview",
+      total_assignments: 0,
+      ready_to_send: 0,
+      skipped: 0,
+      preview_items: [],
+      skipped_items: [],
+      error:
+        error instanceof Error ? error.message : "Unknown preview error",
+    };
+  }
+}
+
+export async function sendDispatchAssignments(
+  request: DispatchSendRequest
+): Promise<DispatchSendResponse> {
+  const tenantError = validateTenantId(request.tenant_id);
+  if (tenantError) {
+    return {
+      ok: false,
+      mode: "send",
+      error: tenantError.reason || "Missing tenant_id",
+    };
+  }
+
+  try {
+    const response = await fetch("/api/messaging/dispatch/send", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(request),
+    });
+
+    const data = await parseJsonSafe<DispatchSendResponse>(response);
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        mode: "send",
+        error:
+          data?.error ||
+          data?.reason ||
+          `Send request failed with status ${response.status}`,
+      };
+    }
+
+    if (!data) {
+      return {
+        ok: false,
+        mode: "send",
+        error: "Empty send response",
+      };
+    }
+
+    return data;
+  } catch (error) {
+    return {
+      ok: false,
+      mode: "send",
+      error: error instanceof Error ? error.message : "Unknown send error",
+    };
+  }
+}
+
+export async function previewDispatchFromIntent(
+  intent: DispatchIntent
+): Promise<DispatchPreviewResponse> {
+  const startDate = intent.options?.start_date?.trim();
+  const endDate = intent.options?.end_date?.trim();
+
+  if (!startDate || !endDate) {
+    return {
+      ok: false,
+      mode: "preview",
+      total_assignments: 0,
+      ready_to_send: 0,
+      skipped: 0,
+      preview_items: [],
+      skipped_items: [],
+      error: "Missing start_date/end_date",
+    };
+  }
+
+  return previewDispatchAssignments({
+    tenant_id: intent.tenant_id,
+    start_date: startDate,
+    end_date: endDate,
+    mode: "preview",
+  });
+}
+
+export async function sendDispatchFromIntent(
+  intent: DispatchIntent
+): Promise<DispatchSendResponse> {
+  const startDate = intent.options?.start_date?.trim();
+  const endDate = intent.options?.end_date?.trim();
+
+  if (!startDate || !endDate) {
+    return {
+      ok: false,
+      mode: "send",
+      error: "Missing start_date/end_date",
+    };
+  }
+
+  return sendDispatchAssignments({
+    tenant_id: intent.tenant_id,
+    start_date: startDate,
+    end_date: endDate,
+    mode: "send",
+  });
 }

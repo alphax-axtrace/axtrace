@@ -16,6 +16,11 @@
    - KEEP: no change to scheduler logic or behavior
    - IMPROVE: reduce file size and isolate side effects
 
+   2026-04-09 — Phase 2 (Dispatch Client Unification)
+   - REMOVE: direct preview/send API calls from workflow hook
+   - ADD: intent-based preview/send dispatch calls through dispatchClient
+   - KEEP: existing preview/send backend contracts unchanged
+   - IMPROVE: unify workflow dispatch entry through frontend dispatch layer
    ====================================================================== */
 
 import type { Dispatch, SetStateAction } from "react";
@@ -32,15 +37,18 @@ import {
   buildInitialWorkspaceState,
 } from "../utils/workspaceBuilders";
 import {
-  previewDispatchApi,
   publishSchedulerApi,
   runSchedulerApi,
-  sendDispatchApi,
   type NotificationCandidate,
   type PublishResponse,
   type SchedulerRunResponse,
   type WhatsAppDispatchPreviewResponse,
 } from "../api/schedulerWorkspaceApi";
+import {
+  previewDispatchFromIntent,
+  sendDispatchFromIntent,
+  type DispatchIntent,
+} from "../dispatch";
 
 type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
 
@@ -138,8 +146,20 @@ export function useSchedulerWorkflow({
   setPublishMessage,
   setPublishError,
 }: UseSchedulerWorkflowDeps) {
+  function buildWorkflowDispatchIntent(mode: "preview" | "send"): DispatchIntent {
+    return {
+      tenant_id: tenantId,
+      slot_ids: [],
+      dispatch_scope: "worker_batch",
+      mode,
+      options: {
+        start_date: scheduleStartDate,
+        end_date: scheduleEndDate,
+      },
+    };
+  }
+
   async function handleOpenNotifyPreview(): Promise<void> {
-    console.log("PREVIEW CALLED")
     if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
       toast.error({
         title: t("scheduler.workspace.notify.missingTenantOrDate"),
@@ -151,12 +171,11 @@ export function useSchedulerWorkflow({
       setNotifyPreviewLoading(true);
       setNotifyPreviewResult(null);
 
-      const json: WhatsAppDispatchPreviewResponse = await previewDispatchApi({
-        tenant_id: tenantId,
-        start_date: scheduleStartDate,
-        end_date: scheduleEndDate,
-        mode: "preview",
-      });
+      const intent = buildWorkflowDispatchIntent("preview");
+
+      const json = (await previewDispatchFromIntent(
+        intent
+      )) as WhatsAppDispatchPreviewResponse;
 
       if (!json.ok) {
         throw new Error(
@@ -244,12 +263,18 @@ export function useSchedulerWorkflow({
       );
 
       toast.success({
-        title: `${t("scheduler.toast.autoAssignCompleted")} • ${t("scheduler.workspace.week")}: ${resolvedWeekLabel} • ${t("scheduler.boardUI.assigned")}: ${assignedAfter}/${nextTotalSlots} • ${t("scheduler.workspace.remaining")}: ${remainingUnassigned}`,
+        title: `${t("scheduler.toast.autoAssignCompleted")} • ${t(
+          "scheduler.workspace.week"
+        )}: ${resolvedWeekLabel} • ${t("scheduler.boardUI.assigned")}: ${assignedAfter}/${nextTotalSlots} • ${t("scheduler.workspace.remaining")}: ${remainingUnassigned}`,
       });
 
       appendAuditItem({
         title: t("scheduler.audit.autoAssign"),
-        detail: `${t("scheduler.workspace.week")}: ${resolvedWeekLabel} • ${t("scheduler.boardUI.assigned")}: ${assignedAfter}/${nextTotalSlots} • ${t("scheduler.workspace.remaining")}: ${remainingUnassigned}`,
+        detail: `${t("scheduler.workspace.week")}: ${resolvedWeekLabel} • ${t(
+          "scheduler.boardUI.assigned"
+        )}: ${assignedAfter}/${nextTotalSlots} • ${t(
+          "scheduler.workspace.remaining"
+        )}: ${remainingUnassigned}`,
       });
     } catch (error: unknown) {
       toast.error({
@@ -359,7 +384,13 @@ export function useSchedulerWorkflow({
       setWorkflowStep("publish");
       setWorkflowDirty(false);
 
-      const successMessage = `${t("scheduler.toast.publishedSuccessfully")} • ${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`;
+      const successMessage = `${t(
+        "scheduler.toast.publishedSuccessfully"
+      )} • ${t("scheduler.workspace.week")}: ${
+        json.weekLabel || weekLabel
+      } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
+        "scheduler.workspace.unassigned"
+      )}: ${unassignedSlots}`;
 
       setPublishMessage(successMessage);
 
@@ -369,7 +400,11 @@ export function useSchedulerWorkflow({
 
       appendAuditItem({
         title: t("scheduler.audit.publishSchedule"),
-        detail: `${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel} • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t("scheduler.workspace.unassigned")}: ${unassignedSlots}`,
+        detail: `${t("scheduler.workspace.week")}: ${
+          json.weekLabel || weekLabel
+        } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
+          "scheduler.workspace.unassigned"
+        )}: ${unassignedSlots}`,
       });
     } catch (error: unknown) {
       const message = getErrorMessage(
@@ -398,12 +433,8 @@ export function useSchedulerWorkflow({
         throw new Error(t("scheduler.errors.tenantDateRequiredForWhatsApp"));
       }
 
-      const json = await sendDispatchApi({
-        tenant_id: tenantId,
-        start_date: scheduleStartDate,
-        end_date: scheduleEndDate,
-        mode: "send",
-      });
+      const intent = buildWorkflowDispatchIntent("send");
+      const json = await sendDispatchFromIntent(intent);
 
       if (!json.ok) {
         throw new Error(
@@ -415,7 +446,13 @@ export function useSchedulerWorkflow({
       const failedCount = json.failed ?? 0;
       const skippedCount = json.skipped ?? 0;
 
-      const successMessage = `${t("scheduler.toast.whatsAppDispatchCompleted")} • ${t("scheduler.workspace.notify.sent")}: ${sentCount} • ${t("scheduler.workspace.notify.failed")}: ${failedCount} • ${t("scheduler.workspace.notify.skipped")}: ${skippedCount}`;
+      const successMessage = `${t(
+        "scheduler.toast.whatsAppDispatchCompleted"
+      )} • ${t("scheduler.workspace.notify.sent")}: ${sentCount} • ${t(
+        "scheduler.workspace.notify.failed"
+      )}: ${failedCount} • ${t(
+        "scheduler.workspace.notify.skipped"
+      )}: ${skippedCount}`;
 
       setSendMessage(successMessage);
 
@@ -425,7 +462,11 @@ export function useSchedulerWorkflow({
 
       appendAuditItem({
         title: t("scheduler.audit.whatsAppDispatch"),
-        detail: `${t("scheduler.workspace.notify.sent")}: ${sentCount} • ${t("scheduler.workspace.notify.failed")}: ${failedCount} • ${t("scheduler.workspace.notify.skipped")}: ${skippedCount}`,
+        detail: `${t("scheduler.workspace.notify.sent")}: ${sentCount} • ${t(
+          "scheduler.workspace.notify.failed"
+        )}: ${failedCount} • ${t(
+          "scheduler.workspace.notify.skipped"
+        )}: ${skippedCount}`,
       });
 
       setWorkflowStep("confirm");

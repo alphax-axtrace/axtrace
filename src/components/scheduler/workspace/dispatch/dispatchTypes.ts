@@ -30,6 +30,11 @@
    - ADD: frontend-only DispatchIntent type for notify orchestration
    - ADD: mapper input type for intent -> notify candidates transformation
    - KEEP: existing notify API payload unchanged
+
+   2026-04-09 — Phase 2 (Dispatch Client Unification)
+   - ADD: intent support for preview/send mode orchestration
+   - ADD: shared preview/send request and response types for dispatch client
+   - KEEP: backend preview/send contracts unchanged
    ====================================================================== */
 
 export type DispatchResponseStatus =
@@ -146,8 +151,11 @@ export type DispatchIntent = {
     tenant_id: string;
     slot_ids: string[];
     dispatch_scope: DispatchScope;
+    mode?: DispatchMode;
     options?: {
         phone_override?: string;
+        start_date?: string;
+        end_date?: string;
     };
 };
 
@@ -180,4 +188,49 @@ export type BuildLegacyRespondRequestsInput = {
     slotIds: string[];
     allSlots: DispatchSlotSource[];
     action: "accepted" | "rejected";
+};
+
+export type DispatchPreviewRequest = {
+  tenant_id: string;
+  start_date: string;
+  end_date: string;
+  mode: "preview";
+};
+
+export type DispatchSendRequest = {
+  tenant_id: string;
+  start_date: string;
+  end_date: string;
+  mode: "send";
+};
+
+export type DispatchPreviewResponse = {
+  ok: boolean;
+  mode: "preview";
+  tenant_id?: string;
+  start_date?: string;
+  end_date?: string;
+  total_assignments: number;
+  ready_to_send: number;
+  skipped: number;
+  preview_items: Array<Record<string, unknown>>;
+  skipped_items: Array<Record<string, unknown>>;
+  error?: string;
+};
+
+export type DispatchSendResponse = {
+  ok: boolean;
+  mode?: "send";
+  tenant_id?: string;
+  start_date?: string;
+  end_date?: string;
+  total_assignments?: number;
+  sent?: number;
+  failed?: number;
+  skipped?: number;
+  sent_items?: Array<Record<string, unknown>>;
+  failed_items?: Array<Record<string, unknown>>;
+  skipped_items?: Array<Record<string, unknown>>;
+  error?: string;
+  reason?: string;
 };
