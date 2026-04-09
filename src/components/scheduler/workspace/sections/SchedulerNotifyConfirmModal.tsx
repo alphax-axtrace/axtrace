@@ -41,24 +41,49 @@
    - FIX: align pagination display with safe page size logic
    - FIX: add missing Search icon import for empty-state rendering
    - KEEP: existing confirm workflow and modal API unchanged
+
+   2026-04-08
+   - REDESIGN: align batch notify modal to approved sendable-first batch confirmation UI
+   - ADD: worker-level sendable and already-notified summary pills
+   - ADD: expanded worker panel with sendable shifts list and weekly overview
+   - ADD: weekly overview semantic states derived from preview and skipped items
+   - KEEP: existing props contract and modal trigger behavior unchanged
+   - FIX: treat skipped_items with missing skip_reason as already_notified in batch notify modal
+   - FIX: prevent missing skip_reason rows from being misclassified as skipped days in weekly overview
+   - KEEP: existing modal API contract and frontend-only patch approach
+   - FIX: exclude already_notified assignments from Skipped Workers section in batch notify modal
+   - FIX: keep missing skip_reason rows as already_notified fallback for frontend preview
+   - KEEP: true worker-level skips such as missing_phone visible in skipped workers list
+
+   2026-04-09
+   - FIX: fallback missing skip_reason to already_notified in batch notify preview
+   - FIX: exclude already_notified assignments from Skipped Workers section
+   - FIX: correct weekly overview state mapping for already notified shifts
+   - TEMP: frontend patch until backend provides explicit skip_reason contract
+   - CHANGE: align translation usage with SchedulerWorkspaceShell pattern
+   - FIX: use real dictionary keys where available, local fallback only where missing
+   - FIX: preserve will_notify day state when same date also has already_notified rows
+   - FIX: support singular/plural labels for sendable shift and send notification CTA
+   - CHANGE: remove skipped state from batch notify weekly overview
+   - CHANGE: keep skipped semantics only in Skipped Workers section
+   - FIX: prevent non-sendable blocked items from rendering as weekly overview tiles
+   - IMPROVE: separate day-state display from skip-reason display in batch notify modal
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  CalendarDays,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Circle,
   Info,
   Lock,
   MessageCircleMore,
-  Moon,
   Phone,
   Search,
-  ShieldAlert,
-  Users,
   X,
 } from "lucide-react";
 
@@ -76,12 +101,25 @@ type SkippedItem = NonNullable<
   WhatsAppDispatchPreviewResponse["skipped_items"]
 >[number];
 
+type OverviewDayState =
+  | "already_notified"
+  | "will_notify"
+  | "off"
+  | "none";
+
 type WorkerScheduleEntry = {
   date: string;
   restaurantName: string;
   shift: string;
   sortKey: number;
   isOff: boolean;
+};
+
+type WorkerOverviewDay = {
+  date: string;
+  weekdayShort: string;
+  dayMonthShort: string;
+  state: OverviewDayState;
 };
 
 type WorkerPreviewDay = {
@@ -95,9 +133,20 @@ type WorkerPreviewGroup = {
   key: string;
   workerName: string;
   workerPhone: string;
-  workingDays: number;
-  offDays: number;
-  dates: WorkerPreviewDay[];
+  sendableShiftCount: number;
+  sendableDayCount: number;
+  alreadyNotifiedCount: number;
+  compactDays: string[];
+  sendableDays: WorkerPreviewDay[];
+  overviewDays: WorkerOverviewDay[];
+};
+
+type SkippedWorkerGroup = {
+  key: string;
+  workerName: string;
+  workerPhone: string;
+  count: number;
+  reasons: Record<string, number>;
 };
 
 const WORKER_AVATAR_TONES = [
@@ -115,69 +164,21 @@ function normalizeText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function makeWorkerGroupKey(item: PreviewItem): string {
-  const workerPhone = normalizeText(item.worker_phone);
-  const workerName = normalizeText(item.worker_name);
-
-  if (workerPhone) return `phone:${workerPhone}`;
-  if (workerName) return `name:${workerName}`;
-
-  return `slot:${normalizeText(item.slot_id)}`;
-}
-
-function makeSkippedWorkerKey(item: SkippedItem): string {
-  const workerPhone = normalizeText(item.worker_phone);
-  const workerName = normalizeText(item.worker_name);
-
-  if (workerPhone) return `phone:${workerPhone}`;
-  if (workerName) return `name:${workerName}`;
-
-  return `slot:${normalizeText(item.slot_id)}`;
-}
-
-function groupSkippedItems(items: SkippedItem[]) {
-  const map = new Map<
-    string,
-    {
-      key: string;
-      workerName: string;
-      workerPhone: string;
-      count: number;
-      reasons: Record<string, number>;
-    }
-  >();
-
-  for (const item of items) {
-    const key = makeSkippedWorkerKey(item);
-    const workerName = normalizeText(item.worker_name) || "Unknown worker";
-    const workerPhone = normalizeText(item.worker_phone);
-
-    const reason = normalizeText(item.skip_reason) || "Unknown";
-
-    const existing = map.get(key) ?? {
-      key,
-      workerName,
-      workerPhone,
-      count: 0,
-      reasons: {},
-    };
-
-    existing.count += 1;
-    existing.reasons[reason] = (existing.reasons[reason] ?? 0) + 1;
-
-    map.set(key, existing);
+function safeTranslate(
+  t: TranslateFn,
+  key: string,
+  fallback: string
+): string {
+  const value = normalizeText(t(key));
+  if (!value || value === key) {
+    return fallback;
   }
-
-  return Array.from(map.values());
+  return value;
 }
 
 function toDateSortKey(value: string): number {
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? Number.MAX_SAFE_INTEGER : parsed;
-}
-
-function isOffShift(value: string): boolean {
-  return normalizeText(value).toUpperCase() === "OFF";
 }
 
 function formatDayLabel(value: string): string {
@@ -192,6 +193,33 @@ function formatDayLabel(value: string): string {
     month: "short",
     day: "numeric",
   });
+}
+
+function formatWeekdayShort(value: string): string {
+  const parsed = new Date(value);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return value.slice(0, 3).toUpperCase();
+  }
+
+  return parsed
+    .toLocaleDateString("en-US", { weekday: "short" })
+    .toUpperCase();
+}
+
+function formatDayMonthShort(value: string): string {
+  const parsed = new Date(value);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return value.toUpperCase();
+  }
+
+  return parsed
+    .toLocaleDateString("en-US", {
+      day: "numeric",
+      month: "short",
+    })
+    .toUpperCase();
 }
 
 function formatCompactDayLabel(value: string, isOff: boolean): string {
@@ -222,139 +250,6 @@ function formatRangeEdge(value: string): string {
       day: "numeric",
     })
     .toUpperCase();
-}
-
-function formatHeaderRange(
-  groups: WorkerPreviewGroup[],
-  previewResult: WhatsAppDispatchPreviewResponse | null
-): string {
-  const previewItems = Array.isArray(previewResult?.preview_items)
-    ? previewResult.preview_items
-    : [];
-
-  const datesFromPreview = previewItems
-    .map((item) => normalizeText(item.date))
-    .filter(Boolean)
-    .sort((a, b) => toDateSortKey(a) - toDateSortKey(b));
-
-  if (datesFromPreview.length > 0) {
-    return `${formatRangeEdge(datesFromPreview[0])} – ${formatRangeEdge(
-      datesFromPreview[datesFromPreview.length - 1]
-    )}`;
-  }
-
-  const datesFromGroups = groups
-    .flatMap((group) => group.dates.map((day) => day.date))
-    .filter(Boolean)
-    .sort((a, b) => toDateSortKey(a) - toDateSortKey(b));
-
-  if (datesFromGroups.length === 0) {
-    return "";
-  }
-
-  return `${formatRangeEdge(datesFromGroups[0])} – ${formatRangeEdge(
-    datesFromGroups[datesFromGroups.length - 1]
-  )}`;
-}
-
-function buildWorkerPreviewGroups(
-  items: WhatsAppDispatchPreviewResponse["preview_items"] | null | undefined
-): WorkerPreviewGroup[] {
-  const source = Array.isArray(items) ? items : [];
-  const workerMap = new Map<
-    string,
-    {
-      key: string;
-      workerName: string;
-      workerPhone: string;
-      dateMap: Map<string, WorkerScheduleEntry[]>;
-    }
-  >();
-
-  for (const item of source) {
-    const key = makeWorkerGroupKey(item);
-    const workerName = normalizeText(item.worker_name) || "Unknown worker";
-    const workerPhone = normalizeText(item.worker_phone);
-    const date = normalizeText(item.date) || "Unknown date";
-    const restaurantName = normalizeText(item.restaurant_name);
-    const shift = normalizeText(item.shift);
-    const isOff = isOffShift(shift);
-
-    const existingWorker = workerMap.get(key) ?? {
-      key,
-      workerName,
-      workerPhone,
-      dateMap: new Map<string, WorkerScheduleEntry[]>(),
-    };
-
-    const existingEntries = existingWorker.dateMap.get(date) ?? [];
-
-    existingEntries.push({
-      date,
-      restaurantName,
-      shift,
-      sortKey: toDateSortKey(date),
-      isOff,
-    });
-
-    existingWorker.dateMap.set(date, existingEntries);
-
-    if (!workerMap.has(key)) {
-      workerMap.set(key, existingWorker);
-    }
-  }
-
-  return Array.from(workerMap.values())
-    .map((worker) => {
-      const dates = Array.from(worker.dateMap.entries())
-        .sort((a, b) => toDateSortKey(a[0]) - toDateSortKey(b[0]))
-        .map(([date, entries]) => {
-          const hasWorkingEntry = entries.some((entry) => !entry.isOff);
-          const normalizedEntries = hasWorkingEntry
-            ? entries.filter((entry) => !entry.isOff)
-            : entries;
-
-          const isOffDay =
-            normalizedEntries.length > 0 &&
-            normalizedEntries.every((entry) => entry.isOff);
-
-          return {
-            date,
-            dayLabel: formatDayLabel(date),
-            compactLabel: formatCompactDayLabel(date, isOffDay),
-            entries: normalizedEntries,
-          };
-        });
-
-      const workingDays = dates.filter((day) =>
-        day.entries.some((entry) => !entry.isOff)
-      ).length;
-
-      const offDays = dates.filter((day) =>
-        day.entries.every((entry) => entry.isOff)
-      ).length;
-
-      return {
-        key: worker.key,
-        workerName: worker.workerName,
-        workerPhone: worker.workerPhone,
-        workingDays,
-        offDays,
-        dates,
-      };
-    })
-    .sort((a, b) => a.workerName.localeCompare(b.workerName));
-}
-
-function getWorkerInitials(name: string): string {
-  const parts = normalizeText(name)
-    .split(/\s+/)
-    .filter(Boolean);
-
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-
-  return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
 }
 
 function splitShiftLine(value: string): {
@@ -404,20 +299,15 @@ function splitShiftLine(value: string): {
   };
 }
 
-function getWorkerSearchText(worker: WorkerPreviewGroup): string {
-  const parts: string[] = [worker.workerName, worker.workerPhone];
+function getWorkerInitials(name: string): string {
+  const parts = normalizeText(name)
+    .split(/\s+/)
+    .filter(Boolean);
 
-  for (const day of worker.dates) {
-    parts.push(day.dayLabel);
-    parts.push(day.compactLabel);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
 
-    for (const entry of day.entries) {
-      parts.push(entry.restaurantName);
-      parts.push(entry.shift);
-    }
-  }
-
-  return parts.join(" ").toLowerCase();
+  return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
 }
 
 function getAvatarToneClass(seed: string): string {
@@ -433,33 +323,285 @@ function getAvatarToneClass(seed: string): string {
   );
 }
 
-function getWorkerStatusDotClass(worker: WorkerPreviewGroup): string {
-  if (worker.workingDays <= 2) return "bg-rose-500";
-  if (worker.workingDays <= 3) return "bg-amber-500";
-  return "bg-emerald-500";
+function makeWorkerGroupKey(item: PreviewItem | SkippedItem): string {
+  const workerPhone = normalizeText(item.worker_phone);
+  const workerName = normalizeText(item.worker_name);
+
+  if (workerPhone) return `phone:${workerPhone}`;
+  if (workerName) return `name:${workerName}`;
+
+  return `slot:${normalizeText(item.slot_id)}`;
 }
 
-function getIssueCount(
-  previewResult: WhatsAppDispatchPreviewResponse | null
-): number {
-  const skippedItems = Array.isArray(previewResult?.skipped_items)
-    ? previewResult.skipped_items
-    : [];
-
-  return skippedItems.length;
+function normalizeSkipReason(reason: string): string {
+  return normalizeText(reason).toLowerCase().replace(/\s+/g, "_");
 }
 
-function getUniqueTotalWorkers(
-  readyWorkers: WorkerPreviewGroup[],
-  previewResult: WhatsAppDispatchPreviewResponse | null
-): number {
-  const readyKeys = readyWorkers.map((worker) => worker.key);
-  const skippedItems = Array.isArray(previewResult?.skipped_items)
-    ? previewResult.skipped_items
-    : [];
-  const skippedKeys = skippedItems.map((item) => makeSkippedWorkerKey(item));
+// TEMP PATCH:
+// Accept multiple legacy/backend wording variants until skip_reason enum is standardized.
+function isAlreadyNotifiedReason(reason: string): boolean {
+  const normalized = normalizeSkipReason(reason);
 
-  return new Set([...readyKeys, ...skippedKeys]).size;
+  return (
+    normalized.includes("already_notified") ||
+    normalized.includes("alreadynotified") ||
+    normalized.includes("already_dispatched") ||
+    normalized.includes("alreadydispatched")
+  );
+}
+
+function isOffValue(value: string): boolean {
+  return normalizeText(value).toUpperCase() === "OFF";
+}
+
+function groupSkippedItems(items: SkippedItem[]): SkippedWorkerGroup[] {
+  const map = new Map<string, SkippedWorkerGroup>();
+
+  for (const item of items) {
+    const reason = resolveSkipReason(item);
+
+    // TEMP PATCH:
+    // already_notified rows are assignment-level skips and should not appear
+    // in the worker-level Skipped Workers section.
+    if (isAlreadyNotifiedReason(reason)) {
+      continue;
+    }
+
+    const key = makeWorkerGroupKey(item);
+    const workerName = normalizeText(item.worker_name) || "Unknown worker";
+    const workerPhone = normalizeText(item.worker_phone);
+
+    const existing = map.get(key) ?? {
+      key,
+      workerName,
+      workerPhone,
+      count: 0,
+      reasons: {},
+    };
+
+    existing.count += 1;
+    existing.reasons[reason] = (existing.reasons[reason] ?? 0) + 1;
+
+    map.set(key, existing);
+  }
+
+  return Array.from(map.values()).sort((a, b) =>
+    a.workerName.localeCompare(b.workerName)
+  );
+}
+
+function getHeaderRange(
+  previewItems: PreviewItem[],
+  skippedItems: SkippedItem[]
+): string {
+  const allDates = [...previewItems, ...skippedItems]
+    .map((item) => normalizeText(item.date))
+    .filter(Boolean)
+    .sort((a, b) => toDateSortKey(a) - toDateSortKey(b));
+
+  if (allDates.length === 0) {
+    return "";
+  }
+
+  return `${formatRangeEdge(allDates[0])} – ${formatRangeEdge(
+    allDates[allDates.length - 1]
+  )}`;
+}
+
+// TEMP PATCH:
+// Backend skipped_items do not always return skip_reason.
+// Until backend provides explicit structured reason for every skipped row,
+// fallback missing skip_reason to already_notified for batch preview rendering.
+function resolveSkipReason(item: SkippedItem): string {
+  const raw = normalizeText(item.skip_reason);
+
+  if (!raw) {
+    return "already_notified";
+  }
+
+  return raw;
+}
+
+function buildWorkerPreviewGroups(
+  previewItems: PreviewItem[],
+  skippedItems: SkippedItem[]
+): WorkerPreviewGroup[] {
+  const workerMap = new Map<
+    string,
+    {
+      key: string;
+      workerName: string;
+      workerPhone: string;
+      sendableByDate: Map<string, WorkerScheduleEntry[]>;
+      overviewByDate: Map<string, OverviewDayState>;
+      alreadyNotifiedCount: number;
+    }
+  >();
+
+  for (const item of previewItems) {
+    const key = makeWorkerGroupKey(item);
+    const workerName = normalizeText(item.worker_name) || "Unknown worker";
+    const workerPhone = normalizeText(item.worker_phone);
+    const date = normalizeText(item.date) || "Unknown date";
+    const restaurantName = normalizeText(item.restaurant_name);
+    const shift = normalizeText(item.shift);
+    const isOff = isOffValue(shift);
+
+    const existing = workerMap.get(key) ?? {
+      key,
+      workerName,
+      workerPhone,
+      sendableByDate: new Map<string, WorkerScheduleEntry[]>(),
+      overviewByDate: new Map<string, OverviewDayState>(),
+      alreadyNotifiedCount: 0,
+    };
+
+    const currentEntries = existing.sendableByDate.get(date) ?? [];
+    currentEntries.push({
+      date,
+      restaurantName,
+      shift,
+      sortKey: toDateSortKey(date),
+      isOff,
+    });
+    existing.sendableByDate.set(date, currentEntries);
+
+    const currentState = existing.overviewByDate.get(date);
+    if (currentState !== "already_notified") {
+      existing.overviewByDate.set(date, isOff ? "off" : "will_notify");
+    }
+
+    workerMap.set(key, existing);
+  }
+
+  for (const item of skippedItems) {
+    const key = makeWorkerGroupKey(item);
+    const workerName = normalizeText(item.worker_name) || "Unknown worker";
+    const workerPhone = normalizeText(item.worker_phone);
+    const date = normalizeText(item.date) || "";
+    const shift = normalizeText(item.shift);
+
+    const reason = resolveSkipReason(item);
+
+    const existing = workerMap.get(key) ?? {
+      key,
+      workerName,
+      workerPhone,
+      sendableByDate: new Map<string, WorkerScheduleEntry[]>(),
+      overviewByDate: new Map<string, OverviewDayState>(),
+      alreadyNotifiedCount: 0,
+    };
+
+    if (isAlreadyNotifiedReason(reason)) {
+      existing.alreadyNotifiedCount += 1;
+
+      if (date) {
+        const currentState = existing.overviewByDate.get(date);
+
+        // CRITICAL FIX:
+        // Do not override will_notify when same day also contains already_notified rows.
+        if (currentState !== "will_notify") {
+          existing.overviewByDate.set(date, "already_notified");
+        }
+      }
+    } else if (date && isOffValue(shift)) {
+      // Keep OFF visible in weekly overview, but do not surface generic
+      // skipped states here. Non-sendable / blocked items belong in the
+      // Skipped Workers section, not the weekly overview tiles.
+      if (!existing.overviewByDate.has(date)) {
+        existing.overviewByDate.set(date, "off");
+      }
+    }
+
+    workerMap.set(key, existing);
+  }
+
+  return Array.from(workerMap.values())
+    .map((worker) => {
+      const sendableDays = Array.from(worker.sendableByDate.entries())
+        .sort((a, b) => toDateSortKey(a[0]) - toDateSortKey(b[0]))
+        .map(([date, entries]) => {
+          const hasWorkingEntry = entries.some((entry) => !entry.isOff);
+          const normalizedEntries = hasWorkingEntry
+            ? entries.filter((entry) => !entry.isOff)
+            : entries;
+
+          const isOffDay =
+            normalizedEntries.length > 0 &&
+            normalizedEntries.every((entry) => entry.isOff);
+
+          return {
+            date,
+            dayLabel: formatDayLabel(date),
+            compactLabel: formatCompactDayLabel(date, isOffDay),
+            entries: normalizedEntries.sort((a, b) => a.sortKey - b.sortKey),
+          };
+        });
+
+      const sendableShiftCount = sendableDays.reduce(
+        (total, day) =>
+          total + day.entries.filter((entry) => !entry.isOff).length,
+        0
+      );
+
+      const compactDays = sendableDays.map((day) => day.compactLabel);
+
+      const overviewDays = Array.from(worker.overviewByDate.entries())
+        .sort((a, b) => toDateSortKey(a[0]) - toDateSortKey(b[0]))
+        .map(([date, state]) => ({
+          date,
+          weekdayShort: formatWeekdayShort(date),
+          dayMonthShort: formatDayMonthShort(date),
+          state,
+        }));
+
+      return {
+        key: worker.key,
+        workerName: worker.workerName,
+        workerPhone: worker.workerPhone,
+        sendableShiftCount,
+        sendableDayCount: sendableDays.length,
+        alreadyNotifiedCount: worker.alreadyNotifiedCount,
+        compactDays,
+        sendableDays,
+        overviewDays,
+      };
+    })
+    .filter(
+      (worker) =>
+        worker.sendableShiftCount > 0 || worker.alreadyNotifiedCount > 0
+    )
+    .sort((a, b) => a.workerName.localeCompare(b.workerName));
+}
+
+function getWorkerSearchText(worker: WorkerPreviewGroup): string {
+  const parts: string[] = [
+    worker.workerName,
+    worker.workerPhone,
+    String(worker.sendableShiftCount),
+    String(worker.alreadyNotifiedCount),
+  ];
+
+  for (const day of worker.sendableDays) {
+    parts.push(day.dayLabel);
+    parts.push(day.compactLabel);
+
+    for (const entry of day.entries) {
+      parts.push(entry.restaurantName);
+      parts.push(entry.shift);
+    }
+  }
+
+  return parts.join(" ").toLowerCase();
+}
+
+function getCurrentPageItems<T>(
+  items: T[],
+  page: number,
+  pageSize: number
+): T[] {
+  const start = (page - 1) * pageSize;
+  return items.slice(start, start + pageSize);
 }
 
 function buildPerPageOptions(total: number): number[] {
@@ -477,28 +619,17 @@ function buildPerPageOptions(total: number): number[] {
     .sort((a, b) => a - b);
 }
 
-function getCurrentPageItems<T>(
-  items: T[],
-  page: number,
-  pageSize: number
-): T[] {
-  const start = (page - 1) * pageSize;
-  return items.slice(start, start + pageSize);
-}
-
 function StatCard(props: {
   label: string;
   value: number;
-  tone: "ready" | "skipped" | "total" | "issues";
+  tone: "ready" | "skipped" | "total";
 }) {
   const toneClasses =
     props.tone === "ready"
       ? "border-emerald-200 bg-emerald-50 text-emerald-600"
       : props.tone === "skipped"
         ? "border-amber-200 bg-amber-50 text-amber-600"
-        : props.tone === "total"
-          ? "border-sky-200 bg-sky-50 text-sky-600"
-          : "border-rose-200 bg-rose-50 text-rose-600";
+        : "border-sky-200 bg-sky-50 text-sky-600";
 
   return (
     <div
@@ -539,6 +670,13 @@ export default function SchedulerNotifyConfirmModal(props: {
     onConfirm,
   } = props;
 
+  useEffect(() => {
+    if (!previewResult) return;
+
+    console.log("[Batch Notify] preview_items", previewResult.preview_items);
+    console.log("[Batch Notify] skipped_items", previewResult.skipped_items);
+  }, [previewResult]);
+
   const [searchText, setSearchText] = useState("");
   const [expandedWorkers, setExpandedWorkers] = useState<Record<string, boolean>>(
     {}
@@ -546,9 +684,25 @@ export default function SchedulerNotifyConfirmModal(props: {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const workerGroups = useMemo(
-    () => buildWorkerPreviewGroups(previewResult?.preview_items),
+  const previewItems = useMemo(
+    () =>
+      Array.isArray(previewResult?.preview_items)
+        ? previewResult.preview_items
+        : [],
     [previewResult?.preview_items]
+  );
+
+  const skippedItems = useMemo(
+    () =>
+      Array.isArray(previewResult?.skipped_items)
+        ? previewResult.skipped_items
+        : [],
+    [previewResult?.skipped_items]
+  );
+
+  const workerGroups = useMemo(
+    () => buildWorkerPreviewGroups(previewItems, skippedItems),
+    [previewItems, skippedItems]
   );
 
   const filteredWorkerGroups = useMemo(() => {
@@ -562,6 +716,11 @@ export default function SchedulerNotifyConfirmModal(props: {
       getWorkerSearchText(worker).includes(query)
     );
   }, [searchText, workerGroups]);
+
+  const groupedSkippedWorkers = useMemo(
+    () => groupSkippedItems(skippedItems),
+    [skippedItems]
+  );
 
   const perPageOptions = useMemo(
     () => buildPerPageOptions(filteredWorkerGroups.length),
@@ -583,20 +742,157 @@ export default function SchedulerNotifyConfirmModal(props: {
   );
 
   const readyCount = workerGroups.length;
-  const totalCount = getUniqueTotalWorkers(workerGroups, previewResult);
-  const scheduleRangeText = formatHeaderRange(workerGroups, previewResult);
-
-  const skippedItems = Array.isArray(previewResult?.skipped_items)
-    ? previewResult?.skipped_items
-    : [];
-
-  const groupedSkippedWorkers = useMemo(
-    () => groupSkippedItems(skippedItems),
-    [skippedItems]
-  );
-
   const skippedCount = groupedSkippedWorkers.length;
-  const issuesCount = groupedSkippedWorkers.length;
+  const totalCount = new Set([
+    ...workerGroups.map((worker) => worker.key),
+    ...groupedSkippedWorkers.map((worker) => worker.key),
+  ]).size;
+
+  const headerRangeText = getHeaderRange(previewItems, skippedItems);
+
+  const copy = useMemo(
+    () => ({
+      title: t("scheduler.confirmNotify"),
+      subtitle: t("scheduler.workspace.notify.description"),
+      statReady: t("scheduler.workspace.notify.ready"),
+      statSkipped: t("scheduler.workspace.notify.skipped"),
+
+      statTotal: safeTranslate(
+        t,
+        "scheduler.workspace.notify.total",
+        "Total"
+      ),
+
+      previewInfo: safeTranslate(
+        t,
+        "scheduler.workspace.notify.sendableOnlyInfo",
+        "Preview shows only sendable shifts. Already notified shifts are not included."
+      ),
+
+      searchPlaceholder: t("scheduler.filters.searchWorker"),
+
+      expandAll: safeTranslate(
+        t,
+        "scheduler.workspace.notify.expandAll",
+        "Expand all"
+      ),
+      collapseAll: safeTranslate(
+        t,
+        "scheduler.workspace.notify.collapseAll",
+        "Collapse all"
+      ),
+
+      readyToNotify: safeTranslate(
+        t,
+        "scheduler.workspace.notify.readyToNotify",
+        "Ready to Notify"
+      ),
+      readyToNotifyDescription: safeTranslate(
+        t,
+        "scheduler.workspace.notify.readyToNotifyDescription",
+        "These workers have sendable WhatsApp schedule items in this batch."
+      ),
+
+      sendableShiftSingular: safeTranslate(
+        t,
+        "scheduler.workspace.notify.sendableShiftSingular",
+        "Sendable Shift"
+      ),
+      sendableShiftPlural: safeTranslate(
+        t,
+        "scheduler.workspace.notify.sendableShiftPlural",
+        "Sendable Shifts"
+      ),
+      sendableShiftsDescription: safeTranslate(
+        t,
+        "scheduler.workspace.notify.sendableShiftsDescription",
+        "These shifts will be sent via WhatsApp."
+      ),
+
+      weeklyOverviewTitle: safeTranslate(
+        t,
+        "scheduler.workspace.notify.weeklyOverviewTitle",
+        "Weekly Overview (for reference)"
+      ),
+
+      alreadyNotified: t("scheduler.workspace.notify.sent"),
+      willNotify: safeTranslate(
+        t,
+        "scheduler.workspace.notify.willNotify",
+        "Will notify"
+      ),
+      off: t("scheduler.boardUI.off"),
+      skipped: t("scheduler.workspace.notify.skipped"),
+
+      hide: safeTranslate(t, "scheduler.workspace.notify.hide", "Hide"),
+      expand: safeTranslate(t, "scheduler.workspace.notify.expand", "Expand"),
+
+      skippedWorkers: safeTranslate(
+        t,
+        "scheduler.workspace.notify.skippedWorkers",
+        "Skipped Workers"
+      ),
+      skippedWorkersDescription: safeTranslate(
+        t,
+        "scheduler.workspace.notify.skippedWorkersDescription",
+        "These workers won't receive WhatsApp messages."
+      ),
+
+      noPhone: t("scheduler.workspace.notify.noPhone"),
+
+      assignmentsSkipped: safeTranslate(
+        t,
+        "scheduler.workspace.notify.assignmentsSkipped",
+        "assignments skipped"
+      ),
+      assignmentSkipped: safeTranslate(
+        t,
+        "scheduler.workspace.notify.assignmentSkipped",
+        "assignment skipped"
+      ),
+
+      warning: t("scheduler.workspace.notify.warning"),
+      cancel: t("scheduler.admin.cancel"),
+      sending: t("scheduler.status.sending"),
+      none: t("scheduler.workspace.notify.none"),
+
+      sendNotificationSingular: safeTranslate(
+        t,
+        "scheduler.workspace.notify.sendNotificationSingular",
+        "Notification"
+      ),
+      sendNotificationPlural: safeTranslate(
+        t,
+        "scheduler.workspace.notify.sendNotificationPlural",
+        "Notifications"
+      ),
+
+      noMatchingWorkers: safeTranslate(
+        t,
+        "scheduler.workspace.notify.noMatchingWorkers",
+        "No matching workers found"
+      ),
+      noMatchingWorkersHint: safeTranslate(
+        t,
+        "scheduler.workspace.notify.noMatchingWorkersHint",
+        "Try another name, phone number, restaurant, or shift keyword."
+      ),
+
+      showing: t("scheduler.pagination.showing"),
+      to: safeTranslate(t, "scheduler.workspace.notify.to", "to"),
+      of: t("scheduler.header.of"),
+      workers: t("scheduler.boardUI.workers"),
+      page: t("scheduler.header.page"),
+
+      previousPage: safeTranslate(
+        t,
+        "scheduler.pagination.previous",
+        "Previous"
+      ),
+      nextPage: safeTranslate(t, "scheduler.pagination.next", "Next"),
+    }),
+    [t]
+  );
 
   useEffect(() => {
     if (open) {
@@ -682,19 +978,23 @@ export default function SchedulerNotifyConfirmModal(props: {
 
               <div className="min-w-0">
                 <div className="text-[22px] font-semibold tracking-[-0.02em] text-slate-900 sm:text-[24px]">
-                  Confirm &amp; Notify
+                  {copy.title}
                 </div>
                 <div className="mt-1 text-[14px] font-medium text-slate-500">
-                  You are about to notify workers.
+                  {copy.subtitle}
                 </div>
               </div>
             </div>
 
             <div className="flex items-start gap-4">
               <div className="hidden items-center gap-4 lg:flex">
-                <StatCard label="Ready" value={readyCount} tone="ready" />
-                <StatCard label="Skipped" value={skippedCount} tone="skipped" />
-                <StatCard label="Total" value={totalCount} tone="total" />
+                <StatCard label={copy.statReady} value={readyCount} tone="ready" />
+                <StatCard
+                  label={copy.statSkipped}
+                  value={skippedCount}
+                  tone="skipped"
+                />
+                <StatCard label={copy.statTotal} value={totalCount} tone="total" />
               </div>
 
               <button
@@ -709,77 +1009,91 @@ export default function SchedulerNotifyConfirmModal(props: {
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-3 lg:hidden">
-            <StatCard label="Ready" value={readyCount} tone="ready" />
-            <StatCard label="Skipped" value={skippedCount} tone="skipped" />
-            <StatCard label="Total" value={totalCount} tone="total" />
-            <StatCard label="Issues" value={issuesCount} tone="issues" />
+          <div className="mt-4 grid grid-cols-3 gap-3 lg:hidden">
+            <StatCard label={copy.statReady} value={readyCount} tone="ready" />
+            <StatCard
+              label={copy.statSkipped}
+              value={skippedCount}
+              tone="skipped"
+            />
+            <StatCard label={copy.statTotal} value={totalCount} tone="total" />
           </div>
 
           <div className="mt-5 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 sm:px-5 sm:py-3.5">
             <div className="flex items-center gap-3 text-[14px] text-slate-700">
               <Info className="h-4 w-4 shrink-0 text-sky-600" />
-              <span>
-                Each worker will receive{" "}
-                <span className="font-semibold text-sky-600">
-                  1 WhatsApp message
-                </span>{" "}
-                with their full weekly schedule.
-              </span>
+              <span>{copy.previewInfo}</span>
             </div>
           </div>
 
-          <div className="mt-4">
+          <div className="mt-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
             <SchedulerSearchBar
               value={searchText}
               onChange={setSearchText}
               onReset={() => setSearchText("")}
-              placeholder="Search worker, phone, restaurant, or shift..."
-              wrapperClassName="w-full"
+              placeholder={copy.searchPlaceholder}
+              wrapperClassName="w-full xl:max-w-[520px]"
               inputClassName="h-12 rounded-2xl border-slate-200 bg-white text-[15px] text-slate-700 placeholder:text-slate-400"
             />
-          </div>
-        </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:py-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="inline-flex items-center gap-2 text-[14px] font-medium text-slate-600">
-              <Users className="h-4 w-4 text-slate-400" />
-              <span>
-                Showing {filteredWorkerGroups.length} of {workerGroups.length} workers
-              </span>
-            </div>
-
-            <div className="flex items-center gap-6 text-[14px] font-semibold">
+            <div className="flex flex-wrap items-center gap-6 text-[14px] font-semibold text-sky-600">
               <button
                 type="button"
                 onClick={expandAllWorkers}
-                className="text-sky-600 transition hover:text-sky-700"
+                className="transition hover:text-sky-700"
               >
-                Expand all
+                {copy.expandAll}
               </button>
               <button
                 type="button"
                 onClick={collapseAllWorkers}
-                className="text-sky-600 transition hover:text-sky-700"
+                className="transition hover:text-sky-700"
               >
-                Collapse all
+                {copy.collapseAll}
               </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:py-6">
+          <div className="mb-3 flex items-start gap-3">
+            <div className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100">
+              <Check className="h-3.5 w-3.5 text-emerald-700" />
+            </div>
+
+            <div>
+              <div className="text-[18px] font-semibold text-slate-900">
+                {copy.readyToNotify} ({readyCount} {copy.workers})
+              </div>
+              <div className="mt-0.5 text-[13px] text-slate-500">
+                {copy.readyToNotifyDescription}
+              </div>
             </div>
           </div>
 
           <div className="space-y-2">
             {pagedWorkerGroups.map((worker) => {
               const isExpanded = !!expandedWorkers[worker.key];
-              const visibleSummaryDays = worker.dates.slice(0, 4);
-              const remainingDaysCount = Math.max(worker.dates.length - 4, 0);
+              const visibleSummaryDays = worker.compactDays.slice(0, 3);
+              const remainingDaysCount = Math.max(
+                worker.compactDays.length - visibleSummaryDays.length,
+                0
+              );
               const avatarToneClass = getAvatarToneClass(worker.key);
-              const workerStatusDotClass = getWorkerStatusDotClass(worker);
+              const workerStatusDotClass =
+                worker.sendableShiftCount >= 4
+                  ? "bg-emerald-500"
+                  : worker.sendableShiftCount >= 2
+                    ? "bg-amber-500"
+                    : "bg-sky-500";
 
               return (
                 <div
                   key={worker.key}
-                  className="overflow-hidden rounded-[18px] border border-slate-200 bg-white"
+                  className={`overflow-hidden rounded-[18px] border bg-white ${isExpanded
+                    ? "border-emerald-200 shadow-[0_0_0_1px_rgba(16,185,129,0.08)]"
+                    : "border-slate-200"
+                    }`}
                 >
                   <div className="px-4 py-4 sm:px-5">
                     <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -800,37 +1114,35 @@ export default function SchedulerNotifyConfirmModal(props: {
                             {worker.workerName}
                           </div>
 
-                          {worker.workerPhone ? (
-                            <div className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-slate-500">
-                              <Phone className="h-3.5 w-3.5" />
-                              <span>{worker.workerPhone}</span>
-                            </div>
-                          ) : null}
+                          <div className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-slate-500">
+                            <Phone className="h-3.5 w-3.5" />
+                            <span>{worker.workerPhone || copy.noPhone}</span>
+                          </div>
                         </div>
                       </div>
 
                       <div className="hidden flex-wrap items-center gap-2 lg:flex xl:min-w-0 xl:flex-1 xl:justify-center xl:px-4">
                         <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[12px] font-semibold text-emerald-700">
-                          {worker.workingDays} Days Assigned
+                          {worker.sendableShiftCount}{" "}
+                          {worker.sendableShiftCount === 1
+                            ? copy.sendableShiftSingular.toLowerCase()
+                            : copy.sendableShiftPlural.toLowerCase()}
                         </span>
 
                         <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[12px] font-semibold text-slate-500">
-                          {worker.offDays} OFF
-                        </span>
-
-                        <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[12px] font-semibold text-sky-600">
-                          {worker.dates.length} Scheduled Days
+                          {worker.alreadyNotifiedCount}{" "}
+                          {copy.alreadyNotified.toLowerCase()}
                         </span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 xl:justify-end">
                         <div className="hidden items-center gap-2 md:flex">
-                          {visibleSummaryDays.map((day) => (
+                          {visibleSummaryDays.map((dayLabel) => (
                             <span
-                              key={`${worker.key}-summary-${day.date}`}
+                              key={`${worker.key}-${dayLabel}`}
                               className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[12px] font-semibold uppercase tracking-[0.02em] text-slate-500"
                             >
-                              {day.compactLabel}
+                              {dayLabel}
                             </span>
                           ))}
 
@@ -846,7 +1158,7 @@ export default function SchedulerNotifyConfirmModal(props: {
                           onClick={() => toggleWorker(worker.key)}
                           className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
                         >
-                          <span>{isExpanded ? "Collapse" : "Expand"}</span>
+                          <span>{isExpanded ? copy.hide : copy.expand}</span>
                           {isExpanded ? (
                             <ChevronUp className="h-4 w-4" />
                           ) : (
@@ -858,140 +1170,179 @@ export default function SchedulerNotifyConfirmModal(props: {
 
                     <div className="mt-3 flex flex-wrap items-center gap-2 lg:hidden">
                       <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[12px] font-semibold text-emerald-700">
-                        {worker.workingDays} Days Assigned
+                        {worker.sendableShiftCount}{" "}
+                        {worker.sendableShiftCount === 1
+                          ? copy.sendableShiftSingular.toLowerCase()
+                          : copy.sendableShiftPlural.toLowerCase()}
                       </span>
 
                       <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[12px] font-semibold text-slate-500">
-                        {worker.offDays} OFF
+                        {worker.alreadyNotifiedCount}{" "}
+                        {copy.alreadyNotified.toLowerCase()}
                       </span>
-
-                      <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[12px] font-semibold text-sky-600">
-                        {worker.dates.length} Scheduled Days
-                      </span>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-2 xl:hidden">
-                      {visibleSummaryDays.map((day) => (
-                        <span
-                          key={`${worker.key}-summary-mobile-${day.date}`}
-                          className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[12px] font-semibold uppercase tracking-[0.02em] text-slate-500"
-                        >
-                          {day.compactLabel}
-                        </span>
-                      ))}
-
-                      {remainingDaysCount > 0 ? (
-                        <span className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-500">
-                          +{remainingDaysCount}
-                        </span>
-                      ) : null}
                     </div>
 
                     {isExpanded ? (
-                      <div className="mt-4 rounded-[20px] border border-slate-200 bg-slate-50/70 p-4">
-                        <div className="mb-3 flex items-center justify-between gap-3">
-                          <div className="inline-flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                            <CalendarDays className="h-4 w-4" />
-                            Weekly Schedule
+                      <div className="mt-4 grid gap-4 xl:grid-cols-[0.95fr_1.55fr]">
+                        <div className="rounded-[18px] border border-emerald-200 bg-emerald-50/70 p-4">
+                          <div className="text-[15px] font-semibold text-emerald-800">
+                            {worker.sendableShiftCount === 1
+                              ? copy.sendableShiftSingular
+                              : copy.sendableShiftPlural}{" "}
+                            ({worker.sendableShiftCount})
+                          </div>
+                          <div className="mt-1 text-[13px] text-emerald-700/90">
+                            {copy.sendableShiftsDescription}
                           </div>
 
-                          {scheduleRangeText ? (
-                            <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-400">
-                              {scheduleRangeText}
-                            </div>
-                          ) : null}
-                        </div>
-
-                        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-7">
-                          {worker.dates.map((day) => {
-                            const firstEntry = day.entries[0];
-                            const isOffDay =
-                              day.entries.length > 0 &&
-                              day.entries.every((entry) => entry.isOff);
-
-                            return (
+                          <div className="mt-4 space-y-3">
+                            {worker.sendableDays.map((day) => (
                               <div
-                                key={`${worker.key}-${day.date}`}
-                                className="flex min-h-[188px] flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_0_rgba(15,23,42,0.03)]"
+                                key={`${worker.key}-sendable-${day.date}`}
+                                className="rounded-2xl border border-emerald-100 bg-white px-4 py-3"
                               >
-                                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                                <div className="text-[12px] font-bold uppercase tracking-[0.08em] text-slate-400">
                                   {day.dayLabel}
                                 </div>
 
-                                <div className="mt-3 flex-1">
-                                  {isOffDay ? (
-                                    <div className="flex h-full flex-col">
-                                      <div className="inline-flex w-fit items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[12px] font-semibold text-slate-500">
-                                        <Moon className="h-3.5 w-3.5" />
-                                        OFF
-                                      </div>
+                                <div className="mt-3 space-y-3">
+                                  {day.entries.map((entry, index) => {
+                                    const parsed = splitShiftLine(entry.shift);
 
-                                      <div className="mt-auto pt-3 text-[13px] text-slate-400">
-                                        Rest day
-                                      </div>
-                                    </div>
-                                  ) : firstEntry ? (
-                                    <div className="flex h-full flex-col">
-                                      <div>
-                                        <div className="text-[14px] font-semibold leading-5 text-slate-900">
-                                          {firstEntry.restaurantName || "-"}
+                                    return (
+                                      <div
+                                        key={`${worker.key}-${day.date}-${entry.restaurantName}-${index}`}
+                                        className="min-w-0"
+                                      >
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <div className="text-[14px] font-semibold text-slate-900">
+                                            {entry.restaurantName || "-"}
+                                          </div>
+
+                                          {parsed.timeText ? (
+                                            <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                                              {parsed.timeText}
+                                            </span>
+                                          ) : null}
                                         </div>
 
-                                        {splitShiftLine(firstEntry.shift).title ? (
-                                          <div className="mt-2 text-[13px] font-medium text-slate-600">
-                                            {splitShiftLine(firstEntry.shift).title}
+                                        {parsed.title ? (
+                                          <div className="mt-1 text-[12px] text-slate-500">
+                                            {parsed.title}
                                           </div>
                                         ) : null}
                                       </div>
-
-                                      {day.entries.length > 1 ? (
-                                        <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
-                                          {day.entries.slice(1).map((entry, index) => {
-                                            const parsed = splitShiftLine(entry.shift);
-
-                                            return (
-                                              <div
-                                                key={`${worker.key}-${day.date}-${entry.restaurantName}-${index}`}
-                                                className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"
-                                              >
-                                                <div className="text-[12px] font-semibold text-slate-700">
-                                                  {entry.restaurantName || "-"}
-                                                </div>
-
-                                                {parsed.title ? (
-                                                  <div className="mt-0.5 text-[11px] text-slate-500">
-                                                    {parsed.title}
-                                                  </div>
-                                                ) : null}
-
-                                                {parsed.timeText ? (
-                                                  <div className="mt-1 text-[12px] font-semibold text-sky-600">
-                                                    {parsed.timeText}
-                                                  </div>
-                                                ) : null}
-                                              </div>
-                                            );
-                                          })}
-                                        </div>
-                                      ) : null}
-
-                                      <div className="mt-auto flex items-end pt-4">
-                                        {splitShiftLine(firstEntry.shift).timeText ? (
-                                          <div className="text-[14px] font-semibold leading-none text-sky-600">
-                                            {splitShiftLine(firstEntry.shift).timeText}
-                                          </div>
-                                        ) : null}
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <div className="text-[13px] text-slate-400">
-                                      No shift
-                                    </div>
-                                  )}
+                                    );
+                                  })}
                                 </div>
                               </div>
-                            );
-                          })}
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="rounded-[18px] border border-slate-200 bg-white p-4">
+                          <div className="flex items-start justify-between gap-4">
+                            <div>
+                              <div className="text-[16px] font-semibold text-slate-900">
+                                {copy.weeklyOverviewTitle}
+                              </div>
+                            </div>
+
+                            {headerRangeText ? (
+                              <div className="hidden rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 sm:inline-flex">
+                                {headerRangeText}
+                              </div>
+                            ) : null}
+                          </div>
+
+                          <div className="mt-5 flex flex-wrap items-center gap-5 text-[13px] font-medium text-slate-500">
+                            <div className="inline-flex items-center gap-2">
+                              <Check className="h-4 w-4 text-emerald-600" />
+                              <span>{copy.alreadyNotified}</span>
+                            </div>
+
+                            <div className="inline-flex items-center gap-2">
+                              <Circle className="h-4 w-4 text-emerald-600" />
+                              <span>{copy.willNotify}</span>
+                            </div>
+
+                            <div className="inline-flex items-center gap-2">
+                              <Circle className="h-4 w-4 text-slate-400" />
+                              <span>{copy.off}</span>
+                            </div>
+                          </div>
+
+                          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+                            {worker.overviewDays.map((day) => {
+                              const toneClasses =
+                                day.state === "already_notified"
+                                  ? "border-slate-200 bg-white"
+                                  : day.state === "will_notify"
+                                    ? "border-emerald-200 bg-emerald-50"
+                                    : day.state === "off"
+                                      ? "border-slate-200 bg-slate-50"
+                                      : "border-slate-200 bg-slate-50";
+
+                              const icon =
+                                day.state === "already_notified" ? (
+                                  <Check className="mx-auto h-6 w-6 text-emerald-600" />
+                                ) : day.state === "will_notify" ? (
+                                  <Circle className="mx-auto h-6 w-6 text-emerald-600" />
+                                ) : day.state === "off" ? (
+                                  <Circle className="mx-auto h-6 w-6 text-slate-400" />
+                                ) : (
+                                  <Circle className="mx-auto h-6 w-6 text-slate-300" />
+                                );
+
+                              const bottomPrimary =
+                                day.state === "already_notified"
+                                  ? t("scheduler.workspace.notify.sent")
+                                  : day.state === "will_notify"
+                                    ? copy.willNotify
+                                    : day.state === "off"
+                                      ? copy.off
+                                      : "";
+
+                              const bottomPrimaryClass =
+                                day.state === "already_notified"
+                                  ? "text-slate-500"
+                                  : day.state === "will_notify"
+                                    ? "text-emerald-700"
+                                    : day.state === "off"
+                                      ? "text-slate-500"
+                                      : "text-slate-300";
+
+                              return (
+                                <div
+                                  key={`${worker.key}-overview-${day.date}`}
+                                  className={`flex min-h-[142px] flex-col rounded-[16px] border px-3 py-4 text-center ${toneClasses}`}
+                                >
+                                  <div className="text-[14px] font-semibold tracking-[0.02em] text-slate-900">
+                                    {day.weekdayShort}
+                                  </div>
+
+                                  <div className="mt-6">{icon}</div>
+
+                                  <div className="mt-auto">
+                                    <div
+                                      className={`text-[14px] font-semibold ${day.state === "will_notify"
+                                          ? "text-emerald-700"
+                                          : "text-slate-500"
+                                        }`}
+                                    >
+                                      {day.dayMonthShort}
+                                    </div>
+
+                                    <div
+                                      className={`mt-1 text-[13px] font-medium ${bottomPrimaryClass}`}
+                                    >
+                                      {bottomPrimary}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
                     ) : null}
@@ -1006,81 +1357,78 @@ export default function SchedulerNotifyConfirmModal(props: {
                   <Search className="h-5 w-5 text-slate-400" />
                 </div>
                 <div className="mt-4 text-[15px] font-semibold text-slate-700">
-                  No matching workers found
+                  {copy.noMatchingWorkers}
                 </div>
                 <div className="mt-1 text-[13px] text-slate-500">
-                  Try another name, phone number, restaurant, or shift keyword.
+                  {copy.noMatchingWorkersHint}
                 </div>
               </div>
             ) : null}
           </div>
 
-          {skippedItems.length > 0 ? (
-            <div className="mt-6 overflow-hidden rounded-[20px] border border-amber-200 bg-amber-50/60">
-              <div className="border-b border-amber-200 px-5 py-4">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100">
-                    <ShieldAlert className="h-4 w-4 text-amber-600" />
+          {groupedSkippedWorkers.length > 0 ? (
+            <div className="mt-6">
+              <div className="mb-2 flex items-start gap-3">
+                <div className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-100">
+                  <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
+                </div>
+
+                <div>
+                  <div className="text-[18px] font-semibold text-slate-900">
+                    {copy.skippedWorkers} ({groupedSkippedWorkers.length})
                   </div>
-                  <div>
-                    <div className="text-[14px] font-semibold text-slate-900">
-                      Skipped Workers
-                    </div>
-                    <div className="text-[12px] text-slate-600">
-                      These workers could not be included in the WhatsApp batch.
-                    </div>
+                  <div className="mt-0.5 text-[13px] text-slate-500">
+                    {copy.skippedWorkersDescription}
                   </div>
                 </div>
               </div>
 
-              <div className="space-y-3 px-5 py-4">
-                {groupedSkippedWorkers.map((worker) => (
-                  <div
-                    key={worker.key}
-                    className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-white px-4 py-4 md:flex-row md:items-center md:justify-between"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-[14px] font-semibold text-amber-700">
-                        {getWorkerInitials(worker.workerName)}
-                      </div>
+              <div className="space-y-2">
+                {groupedSkippedWorkers.map((worker) => {
+                  const primaryReason =
+                    Object.entries(worker.reasons).sort((a, b) => b[1] - a[1])[0]?.[0] ??
+                    "";
+                  const primaryReasonLabel = formatSkipReason(primaryReason);
 
-                      <div className="min-w-0">
-                        <div className="truncate text-[14px] font-semibold text-slate-900">
-                          {worker.workerName}
+                  return (
+                    <div
+                      key={worker.key}
+                      className="rounded-[16px] border border-amber-200 bg-amber-50/40 px-4 py-3"
+                    >
+                      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-[14px] font-semibold text-amber-700">
+                            {getWorkerInitials(worker.workerName)}
+                          </div>
+
+                          <div className="min-w-0">
+                            <div className="truncate text-[14px] font-semibold text-slate-900">
+                              {worker.workerName}
+                            </div>
+
+                            <div className="mt-1 flex items-center gap-1.5 text-[12px] text-slate-500">
+                              <Phone className="h-3.5 w-3.5" />
+                              <span>{worker.workerPhone || copy.noPhone}</span>
+                            </div>
+                          </div>
                         </div>
 
-                        <div className="mt-1 flex items-center gap-1.5 text-[12px] text-slate-500">
-                          <Phone className="h-3.5 w-3.5" />
-                          <span>
-                            {worker.workerPhone ||
-                              t("scheduler.workspace.notify.noPhone")}
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-100 px-3 py-1 text-[12px] font-semibold text-amber-800">
+                            {primaryReasonLabel}
                           </span>
-                        </div>
 
-                        <div className="mt-1 text-[12px] font-medium text-amber-700">
-                          {worker.count} assignment{worker.count > 1 ? "s" : ""} skipped
+                          <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-[12px] font-semibold text-slate-600">
+                            {worker.count}{" "}
+                            {worker.count === 1
+                              ? copy.assignmentSkipped
+                              : copy.assignmentsSkipped}
+                          </span>
                         </div>
                       </div>
                     </div>
-
-                    <div className="flex flex-col gap-1 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 md:max-w-[340px]">
-                      {Object.entries(worker.reasons).map(([reason, count]) => (
-                        <div
-                          key={reason}
-                          className="flex items-start gap-2 text-[12px] text-amber-900"
-                        >
-                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                          <span>
-                            <span className="font-semibold">
-                              {formatSkipReason(reason)}
-                            </span>
-                            {count > 1 ? ` × ${count}` : ""}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ) : null}
@@ -1088,19 +1436,15 @@ export default function SchedulerNotifyConfirmModal(props: {
           {filteredWorkerGroups.length > 0 ? (
             <div className="mt-6 flex items-center justify-between gap-4 rounded-[18px] border border-slate-200 bg-slate-50 px-4 py-3">
               <div className="text-[13px] text-slate-500">
-                Showing{" "}
-                <span className="font-semibold text-slate-700">
-                  {pageStart}
-                </span>{" "}
-                to{" "}
-                <span className="font-semibold text-slate-700">
-                  {pageEnd}
-                </span>{" "}
-                of{" "}
+                {copy.showing}{" "}
+                <span className="font-semibold text-slate-700">{pageStart}</span>{" "}
+                {copy.to}{" "}
+                <span className="font-semibold text-slate-700">{pageEnd}</span>{" "}
+                {copy.of}{" "}
                 <span className="font-semibold text-slate-700">
                   {filteredWorkerGroups.length}
                 </span>{" "}
-                workers
+                {copy.workers}
               </div>
 
               <div className="flex items-center gap-2">
@@ -1109,13 +1453,13 @@ export default function SchedulerNotifyConfirmModal(props: {
                   onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
                   disabled={currentPage <= 1}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                  aria-label="Previous page"
+                  aria-label={copy.previousPage}
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
 
                 <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-semibold text-slate-700">
-                  Page {currentPage} / {totalPages}
+                  {copy.page} {currentPage} / {totalPages}
                 </div>
 
                 <button
@@ -1125,7 +1469,7 @@ export default function SchedulerNotifyConfirmModal(props: {
                   }
                   disabled={currentPage >= totalPages}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                  aria-label="Next page"
+                  aria-label={copy.nextPage}
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -1139,7 +1483,7 @@ export default function SchedulerNotifyConfirmModal(props: {
             <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
               <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
               <div className="text-[13px] leading-5 text-amber-900">
-                {t("scheduler.workspace.notify.warning")}
+                {copy.warning}
               </div>
             </div>
 
@@ -1150,7 +1494,7 @@ export default function SchedulerNotifyConfirmModal(props: {
                 onClick={onClose}
                 disabled={sendLoading}
               >
-                {t("scheduler.admin.cancel")}
+                {copy.cancel}
               </button>
 
               <button
@@ -1165,10 +1509,13 @@ export default function SchedulerNotifyConfirmModal(props: {
               >
                 <MessageCircleMore className="h-4 w-4" />
                 {sendLoading
-                  ? t("scheduler.status.sending")
+                  ? copy.sending
                   : noSendableItems
-                    ? t("scheduler.workspace.notify.none")
-                    : `Send ${readyCount} Notification${readyCount === 1 ? "" : "s"}`}
+                    ? copy.none
+                    : `Send ${readyCount} ${readyCount === 1
+                      ? copy.sendNotificationSingular
+                      : copy.sendNotificationPlural
+                    }`}
               </button>
             </div>
           </div>
