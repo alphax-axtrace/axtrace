@@ -107,6 +107,12 @@
      SchedulerWorkspaceView is now orchestration-only for dispatch flows
      (no payload construction / no mapping logic)
 
+    2026-04-09 — Phase 2 (Dispatch Intent Introduction)
+    - ADD: frontend-only DispatchIntent creation inside workspace notify orchestration
+    - CHANGE: switch notify candidate mapping from slotIds-based input to intent-based input
+    - KEEP: existing notify API payload, modal flow, and backend contract unchanged
+    - IMPROVE: align workspace dispatch flow with Phase 2 target architecture
+
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -137,9 +143,10 @@ import SchedulerNotifyConfirmModal from "./workspace/sections/SchedulerNotifyCon
 import {
   buildDispatchSlotLiteList,
   buildLegacyRespondRequests,
-  buildNotifyCandidatesBySlotIds,
+  buildNotifyCandidatesFromIntent,
   notifyAndNormalize,
   respondLegacyAndNormalize,
+  type DispatchIntent,
 } from "./workspace/dispatch";
 
 import {
@@ -969,6 +976,27 @@ function SchedulerWorkspaceViewContent(props: {
     } as NotificationCandidate;
   }
 
+  function buildDispatchIntent(input: {
+    slotIds: string[];
+    scope: "single_slot" | "worker_batch";
+    phoneOverride?: string;
+  }): DispatchIntent {
+    const normalizedSlotIds = Array.from(
+      new Set(input.slotIds.map((id) => id.trim()).filter(Boolean))
+    );
+
+    return {
+      tenant_id: tenantId,
+      slot_ids: normalizedSlotIds,
+      dispatch_scope: input.scope,
+      options: input.phoneOverride
+        ? {
+          phone_override: input.phoneOverride.trim(),
+        }
+        : undefined,
+    };
+  }
+
   async function handleNotifySingleSlot(slotId: string) {
     const slotItem = state.slots.find((s) => s.id === slotId) ?? null;
 
@@ -989,8 +1017,13 @@ function SchedulerWorkspaceViewContent(props: {
         state.slots as Array<Record<string, unknown> & { id: string }>
       );
 
-      const candidates = buildNotifyCandidatesBySlotIds({
+      const intent = buildDispatchIntent({
         slotIds: [slotId],
+        scope: "single_slot",
+      });
+
+      const candidates = buildNotifyCandidatesFromIntent({
+        intent,
         allSlots: allSlotsLite,
       });
 
@@ -1048,10 +1081,15 @@ function SchedulerWorkspaceViewContent(props: {
         state.slots as Array<Record<string, unknown> & { id: string }>
       );
 
-      const candidates = buildNotifyCandidatesBySlotIds({
+      const intent = buildDispatchIntent({
         slotIds: normalizedSlotIds,
-        allSlots: allSlotsLite,
+        scope: "worker_batch",
         phoneOverride: options?.phoneOverride,
+      });
+
+      const candidates = buildNotifyCandidatesFromIntent({
+        intent,
+        allSlots: allSlotsLite,
       });
 
       const result = await notifyAndNormalize({

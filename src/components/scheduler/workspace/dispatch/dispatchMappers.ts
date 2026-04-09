@@ -23,12 +23,17 @@
    - ADD: batch mapping helper for workspace slot collections
    - ADD: legacy respond request builder for preserved respond API contract
    - KEEP: pure-function-only dispatch mapping boundary
+
+   2026-04-09 — Phase 2 (Dispatch Intent Introduction)
+   - ADD: intent-based notify mapping entry (buildNotifyCandidatesFromIntent)
+   - KEEP: existing slot-id-based mapping for backward-compatible internal usage
    ====================================================================== */
 
 import type {
     BatchNotifyGroup,
     BuildLegacyRespondRequestsInput,
     BuildNotifyCandidatesBySlotIdsInput,
+    BuildNotifyCandidatesFromIntentInput,
     BuildNotifyCandidatesInput,
     DispatchSlotSource,
     GroupCandidatesByWorkerInput,
@@ -143,6 +148,19 @@ export function buildNotifyCandidatesBySlotIds(
         slots,
         worker,
         phoneOverride,
+    });
+}
+
+export function buildNotifyCandidatesFromIntent(
+    input: BuildNotifyCandidatesFromIntentInput
+): NotifyCandidate[] {
+    const { intent, allSlots, worker } = input;
+
+    return buildNotifyCandidatesBySlotIds({
+        slotIds: intent.slot_ids,
+        allSlots,
+        worker,
+        phoneOverride: intent.options?.phone_override,
     });
 }
 
