@@ -1068,7 +1068,7 @@ function SchedulerWorkspaceViewContent(props: {
     }
   }
 
-  async function handleNotifyMultipleSlots(slotIds: string[]) {
+  async function handleNotifyMultipleSlots(slotIds: string[], phoneOverride?: string) {
     const normalizedSlotIds = Array.from(
       new Set(slotIds.map((id) => id.trim()).filter(Boolean))
     );
@@ -1094,7 +1094,20 @@ function SchedulerWorkspaceViewContent(props: {
     }
 
     const candidates = slotItems
-      .map((slotItem) => buildSingleNotificationCandidate(slotItem))
+      .map((slotItem) => {
+        const base = buildSingleNotificationCandidate(slotItem);
+        if (!base) return null;
+
+        // ✅ override phone (Single Notify only)
+        if (phoneOverride && phoneOverride.trim()) {
+          return {
+            ...base,
+            phone: phoneOverride.trim(),
+          };
+        }
+
+        return base;
+      })
       .filter((candidate): candidate is NotificationCandidate => !!candidate);
 
     if (!candidates.length) {
