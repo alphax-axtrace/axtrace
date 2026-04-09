@@ -68,24 +68,27 @@
    - ✅ ADD: collapse / expand behavior for advanced worker filters
    - ✅ REFINE: align indexed count and clear action with search control baseline
    - ✅ REFINE: promote quick filters into toolbar footer treatment
+
+   2026-04-09
+   - ✅ FIX: remove remaining i18n leaks in toolbar, cards, table, empty states, and drawer
+   - ✅ KEEP: existing logic intact
    ====================================================================== */
 
-import { useEffect, useMemo, useState } from "react";
-import { useI18n } from "@/i18n/LanguageProvider";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { useI18n } from "@/i18n/LanguageProvider";
+import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
 import {
+  EMPTY_WORKER_FORM,
   WorkerFormModal,
+  buildReliabilityFromStatus,
+  toFormState,
   type SchedulerWorkerReliability,
   type SchedulerWorkerRow,
   type WorkerFormMode,
   type WorkerFormState,
-  EMPTY_WORKER_FORM,
-  buildReliabilityFromStatus,
-  toFormState,
 } from "./WorkerFormModal";
 import { DisableWorkerDialog } from "./DisableWorkerDialog";
-
-import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
 
 type SchedulerWorkersTabProps = {
   tenantId: string;
@@ -197,6 +200,7 @@ type DeleteApiResponse = {
 type WorkerStatusFilter = "all" | "active" | "inactive";
 type WorkerEmploymentFilter = "all" | "full-time" | "part-time";
 type WorkerReliabilityFilter = "all" | "good" | "warning" | "risk";
+type TranslateFn = (key: string) => string;
 
 function getStatusBadgeClass(status: string): string {
   if (status === "active") {
@@ -221,26 +225,27 @@ function getEmploymentTypeBadgeClass(employmentType: string): string {
 }
 
 function getReliabilityBadge(
-  reliability?: SchedulerWorkerReliability
+  reliability: SchedulerWorkerReliability | undefined,
+  t: TranslateFn
 ): { label: string; className: string; pillClassName: string } {
   switch (reliability) {
     case "good":
       return {
-        label: "🟢 Reliable",
+        label: `🟢 ${t("scheduler.masterData.workers.reliability.good")}`,
         className: "text-emerald-700 dark:text-emerald-300",
         pillClassName:
           "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300",
       };
     case "warning":
       return {
-        label: "🟡 Watch",
+        label: `🟡 ${t("scheduler.masterData.workers.reliability.warning")}`,
         className: "text-amber-700 dark:text-amber-300",
         pillClassName:
           "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300",
       };
     case "risk":
       return {
-        label: "🔴 Risk",
+        label: `🔴 ${t("scheduler.masterData.workers.reliability.risk")}`,
         className: "text-rose-700 dark:text-rose-300",
         pillClassName:
           "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300",
@@ -407,10 +412,8 @@ function buildLegacyWorkerUpsertRequest(
   };
 }
 
-function getWorkerDisciplineSummary(
-  worker: SchedulerWorkerRow
-): {
-  scoreLabel: string;
+function getWorkerDisciplineSummary(worker: SchedulerWorkerRow): {
+  scoreKey: "good" | "warning" | "risk";
   scoreClassName: string;
   complaintCount: number;
   noResponseCount: number;
@@ -421,7 +424,7 @@ function getWorkerDisciplineSummary(
 
   if (normalizedStatus !== "active") {
     return {
-      scoreLabel: "At Risk",
+      scoreKey: "risk",
       scoreClassName: "text-rose-700 dark:text-rose-300",
       complaintCount: 2,
       noResponseCount: 1,
@@ -447,7 +450,7 @@ function getWorkerDisciplineSummary(
 
   if (worker.reliability === "risk") {
     return {
-      scoreLabel: "At Risk",
+      scoreKey: "risk",
       scoreClassName: "text-rose-700 dark:text-rose-300",
       complaintCount: 2,
       noResponseCount: 1,
@@ -478,7 +481,7 @@ function getWorkerDisciplineSummary(
 
   if (worker.reliability === "warning") {
     return {
-      scoreLabel: "Watch List",
+      scoreKey: "warning",
       scoreClassName: "text-amber-700 dark:text-amber-300",
       complaintCount: 1,
       noResponseCount: 0,
@@ -502,7 +505,7 @@ function getWorkerDisciplineSummary(
   }
 
   return {
-    scoreLabel: "Stable",
+    scoreKey: "good",
     scoreClassName: "text-emerald-700 dark:text-emerald-300",
     complaintCount: 0,
     noResponseCount: 0,
@@ -587,15 +590,16 @@ function getQuickFilterClass(
   return "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800";
 }
 
-function getQuickFilterDotClass(
-  tone: "green" | "slate" | "red"
-): string {
+function getQuickFilterDotClass(tone: "green" | "slate" | "red"): string {
   if (tone === "green") return "bg-emerald-500";
   if (tone === "red") return "bg-rose-500";
   return "bg-slate-400";
 }
 
-function buildPageNumbers(currentPage: number, totalPages: number): Array<number | "..."> {
+function buildPageNumbers(
+  currentPage: number,
+  totalPages: number
+): Array<number | "..."> {
   if (totalPages <= 7) {
     return Array.from({ length: totalPages }, (_, index) => index + 1);
   }
@@ -658,13 +662,17 @@ function getMasterDataHealthToneClass(
 
 function getMasterDataHealthLabel(
   activeRatio: number,
-  riskCount: number
+  riskCount: number,
+  t: TranslateFn
 ): string {
   if (riskCount > 0 || activeRatio < 0.7) {
-    return "Requires Review";
+    return t("scheduler.masterData.badges.requiresReview");
   }
 
-  return "Workers Ready";
+  const translated = t("scheduler.masterData.badges.workersReady");
+  return translated === "scheduler.masterData.badges.workersReady"
+    ? t("scheduler.masterData.workers.readiness.title")
+    : translated;
 }
 
 function getNormalizedEmploymentFilterValue(
@@ -701,18 +709,39 @@ function matchesWorkerSearch(worker: SchedulerWorkerRow, searchTerm: string): bo
   return searchBlob.includes(query);
 }
 
-function formatRangeLabel(startIndex: number, endIndex: number, total: number): string {
-  if (total === 0) return "Showing 0 results";
-  return `Showing ${startIndex + 1}-${endIndex} of ${total}`;
+function formatRangeLabel(
+  startIndex: number,
+  endIndex: number,
+  total: number,
+  t: TranslateFn
+): string {
+  if (total === 0) {
+    return `${t("scheduler.pagination.showing")} 0`;
+  }
+
+  return `${t("scheduler.pagination.showing")} ${startIndex + 1}-${endIndex} ${t(
+    "scheduler.header.of"
+  )} ${total}`;
+}
+
+function getDisciplineScoreLabel(
+  scoreKey: "good" | "warning" | "risk",
+  t: TranslateFn
+): string {
+  if (scoreKey === "good") return t("scheduler.masterData.workers.reliability.good");
+  if (scoreKey === "warning") return t("scheduler.masterData.workers.reliability.warning");
+  return t("scheduler.masterData.workers.reliability.risk");
 }
 
 function WorkerDetailDrawer({
+  t,
   worker,
   isDisabling,
   onClose,
   onEdit,
   onDisable,
 }: {
+  t: TranslateFn;
   worker: SchedulerWorkerRow | null;
   isDisabling: boolean;
   onClose: () => void;
@@ -721,7 +750,7 @@ function WorkerDetailDrawer({
 }) {
   if (!worker) return null;
 
-  const reliabilityBadge = getReliabilityBadge(worker.reliability);
+  const reliabilityBadge = getReliabilityBadge(worker.reliability, t);
   const disciplineSummary = getWorkerDisciplineSummary(worker);
   const skills = worker.skills ?? [];
   const preferredLanguage = worker.preferredLanguage ?? "";
@@ -729,10 +758,14 @@ function WorkerDetailDrawer({
   const preferredLocations = worker.preferredLocations ?? [];
   const initials = getWorkerInitials(worker);
   const isActive = worker.status.trim().toLowerCase() === "active";
+  const issueCount =
+    disciplineSummary.complaintCount +
+    disciplineSummary.noResponseCount +
+    disciplineSummary.attendanceIssues;
   const disciplineTone: "success" | "warning" | "danger" =
-    disciplineSummary.scoreLabel === "Stable"
+    disciplineSummary.scoreKey === "good"
       ? "success"
-      : disciplineSummary.scoreLabel === "Watch List"
+      : disciplineSummary.scoreKey === "warning"
         ? "warning"
         : "danger";
 
@@ -751,10 +784,10 @@ function WorkerDetailDrawer({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-500 dark:text-slate-400">
-                  Worker Profile
+                  {t("scheduler.masterData.workers.drawer.profile")}
                 </div>
                 <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Structured worker detail view for workforce governance.
+                  {t("scheduler.masterData.workers.drawer.profileSubtitle")}
                 </div>
               </div>
 
@@ -783,7 +816,9 @@ function WorkerDetailDrawer({
                       worker.status
                     )}`}
                   >
-                    {isActive ? "Active" : "Inactive"}
+                    {isActive
+                      ? t("scheduler.masterData.workers.status.active")
+                      : t("scheduler.masterData.workers.status.inactive")}
                   </span>
                 </div>
 
@@ -805,7 +840,7 @@ function WorkerDetailDrawer({
                       disciplineTone
                     )}`}
                   >
-                    {disciplineSummary.scoreLabel}
+                    {getDisciplineScoreLabel(disciplineSummary.scoreKey, t)}
                   </span>
 
                   <span className={`text-sm font-medium ${reliabilityBadge.className}`}>
@@ -822,10 +857,12 @@ function WorkerDetailDrawer({
                 )}`}
               >
                 <div className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
-                  Scheduling
+                  {t("scheduler.masterData.workers.drawer.scheduling")}
                 </div>
                 <div className="mt-1 text-sm font-semibold">
-                  {isActive ? "Eligible for scheduling" : "Excluded from scheduling"}
+                  {isActive
+                    ? t("scheduler.masterData.workers.drawer.eligible")
+                    : t("scheduler.masterData.workers.drawer.excluded")}
                 </div>
               </div>
 
@@ -835,25 +872,14 @@ function WorkerDetailDrawer({
                 )}`}
               >
                 <div className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
-                  Governance
+                  {t("scheduler.masterData.workers.drawer.governance")}
                 </div>
-                <div className="mt-1 text-sm font-semibold">
-                  {disciplineSummary.complaintCount +
-                    disciplineSummary.noResponseCount +
-                    disciplineSummary.attendanceIssues}{" "}
-                  tracked issue
-                  {disciplineSummary.complaintCount +
-                    disciplineSummary.noResponseCount +
-                    disciplineSummary.attendanceIssues ===
-                    1
-                    ? ""
-                    : "s"}
-                </div>
+                <div className="mt-1 text-sm font-semibold">{issueCount}</div>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Primary Location
+                  {t("scheduler.masterData.workers.columns.preferredLocation")}
                 </div>
                 <div className="mt-1 truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {formatLabel(worker.preferredLocation)}
@@ -862,7 +888,7 @@ function WorkerDetailDrawer({
 
               <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/70">
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Skills Recorded
+                  {t("scheduler.masterData.workers.drawer.skillsRecorded")}
                 </div>
                 <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {skills.length}
@@ -882,17 +908,17 @@ function WorkerDetailDrawer({
               <div className="pl-3">
                 <div>
                   <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    Profile Overview
+                    {t("scheduler.masterData.workers.drawer.profileOverview")}
                   </h4>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    Core worker identity and manager-facing reference fields.
+                    {t("scheduler.masterData.workers.drawer.profileOverviewSubtitle")}
                   </p>
                 </div>
 
                 <div className="mt-4 grid grid-cols-2 gap-3">
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Worker ID
+                      {t("scheduler.masterData.workers.drawer.workerId")}
                     </div>
                     <div className="mt-1 break-all text-sm font-semibold text-slate-900 dark:text-slate-100">
                       {worker.workerId}
@@ -901,7 +927,7 @@ function WorkerDetailDrawer({
 
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Employment
+                      {t("scheduler.masterData.workers.drawer.employment")}
                     </div>
                     <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
                       {worker.employmentType}
@@ -910,7 +936,7 @@ function WorkerDetailDrawer({
 
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Permit Type
+                      {t("scheduler.masterData.workers.drawer.permitType")}
                     </div>
                     <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
                       {formatLabel(worker.permitType)}
@@ -919,7 +945,7 @@ function WorkerDetailDrawer({
 
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Preferred Location
+                      {t("scheduler.masterData.workers.columns.preferredLocation")}
                     </div>
                     <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
                       {formatLabel(worker.preferredLocation)}
@@ -928,7 +954,7 @@ function WorkerDetailDrawer({
 
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Preferred Language
+                      {t("scheduler.masterData.workers.drawer.preferredLanguage")}
                     </div>
                     <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
                       {formatLabel(preferredLanguage)}
@@ -945,17 +971,17 @@ function WorkerDetailDrawer({
             >
               <div className="pl-3">
                 <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Employment & Matching
+                  {t("scheduler.masterData.workers.drawer.employmentMatching")}
                 </h4>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Attributes used for placement, admin review, and worker matching.
+                  {t("scheduler.masterData.workers.drawer.employmentMatchingSubtitle")}
                 </p>
 
                 <div className="mt-4 space-y-4">
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Employer
+                        {t("scheduler.masterData.workers.drawer.employer")}
                       </div>
                       <div className="mt-1 text-sm text-slate-900 dark:text-slate-100">
                         {formatLabel(worker.employer)}
@@ -964,7 +990,7 @@ function WorkerDetailDrawer({
 
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Payment Type
+                        {t("scheduler.masterData.workers.drawer.paymentType")}
                       </div>
                       <div className="mt-1 text-sm text-slate-900 dark:text-slate-100">
                         {formatLabel(worker.paymentType)}
@@ -973,7 +999,7 @@ function WorkerDetailDrawer({
 
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        School
+                        {t("scheduler.masterData.workers.drawer.school")}
                       </div>
                       <div className="mt-1 text-sm text-slate-900 dark:text-slate-100">
                         {formatLabel(worker.school)}
@@ -982,7 +1008,7 @@ function WorkerDetailDrawer({
 
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Phone
+                        {t("scheduler.masterData.workers.drawer.phone")}
                       </div>
                       <div className="mt-1 break-all text-sm text-slate-900 dark:text-slate-100">
                         {formatLabel(worker.phone)}
@@ -991,7 +1017,7 @@ function WorkerDetailDrawer({
 
                     <div className="col-span-2">
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Preferred Locations
+                        {t("scheduler.masterData.workers.drawer.preferredLocations")}
                       </div>
                       <div className="mt-2 flex flex-wrap gap-2">
                         {preferredLocations.length > 0 ? (
@@ -1014,7 +1040,7 @@ function WorkerDetailDrawer({
 
                   <div>
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Skills
+                      {t("scheduler.masterData.workers.columns.skills")}
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {skills.length > 0 ? (
@@ -1028,7 +1054,7 @@ function WorkerDetailDrawer({
                         ))
                       ) : (
                         <span className="text-sm text-slate-500 dark:text-slate-400">
-                          No skills recorded
+                          {t("scheduler.masterData.workers.noSkillsRecorded")}
                         </span>
                       )}
                     </div>
@@ -1037,7 +1063,7 @@ function WorkerDetailDrawer({
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Join Date
+                        {t("scheduler.masterData.workers.drawer.joinDate")}
                       </div>
                       <div className="mt-1 text-sm text-slate-900 dark:text-slate-100">
                         {formatLabel(worker.joinDate)}
@@ -1046,7 +1072,7 @@ function WorkerDetailDrawer({
 
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        End Date
+                        {t("scheduler.masterData.workers.drawer.endDate")}
                       </div>
                       <div className="mt-1 text-sm text-slate-900 dark:text-slate-100">
                         {formatLabel(worker.endDate)}
@@ -1055,7 +1081,7 @@ function WorkerDetailDrawer({
 
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Gender
+                        {t("scheduler.masterData.workers.drawer.gender")}
                       </div>
                       <div className="mt-1 text-sm text-slate-900 dark:text-slate-100">
                         {formatLabel(worker.gender)}
@@ -1064,12 +1090,12 @@ function WorkerDetailDrawer({
 
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Scheduling Status
+                        {t("scheduler.masterData.workers.drawer.schedulingStatus")}
                       </div>
                       <div className="mt-1 text-sm text-slate-900 dark:text-slate-100">
                         {isActive
-                          ? "Eligible for scheduling"
-                          : "Excluded from scheduling"}
+                          ? t("scheduler.masterData.workers.drawer.eligible")
+                          : t("scheduler.masterData.workers.drawer.excluded")}
                       </div>
                     </div>
                   </div>
@@ -1090,10 +1116,10 @@ function WorkerDetailDrawer({
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      Reliability & Discipline
+                      {t("scheduler.masterData.workers.drawer.reliabilityDiscipline")}
                     </h4>
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Governance summary for workforce control and review.
+                      {t("scheduler.masterData.workers.drawer.reliabilityDisciplineSubtitle")}
                     </p>
                   </div>
 
@@ -1102,14 +1128,14 @@ function WorkerDetailDrawer({
                       disciplineTone
                     )}`}
                   >
-                    {disciplineSummary.scoreLabel}
+                    {getDisciplineScoreLabel(disciplineSummary.scoreKey, t)}
                   </div>
                 </div>
 
                 <div className="mt-4 grid grid-cols-3 gap-3">
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Complaints
+                      {t("scheduler.masterData.workers.drawer.complaints")}
                     </div>
                     <div className="mt-2 text-lg font-semibold text-slate-900 dark:text-slate-100">
                       {disciplineSummary.complaintCount}
@@ -1118,7 +1144,7 @@ function WorkerDetailDrawer({
 
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      No Response
+                      {t("scheduler.masterData.workers.drawer.noResponse")}
                     </div>
                     <div className="mt-2 text-lg font-semibold text-slate-900 dark:text-slate-100">
                       {disciplineSummary.noResponseCount}
@@ -1127,7 +1153,7 @@ function WorkerDetailDrawer({
 
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Attendance
+                      {t("scheduler.masterData.workers.drawer.attendance")}
                     </div>
                     <div className="mt-2 text-lg font-semibold text-slate-900 dark:text-slate-100">
                       {disciplineSummary.attendanceIssues}
@@ -1144,14 +1170,14 @@ function WorkerDetailDrawer({
             >
               <div className="pl-3">
                 <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Notes
+                  {t("scheduler.masterData.workers.drawer.notes")}
                 </h4>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Manager remarks and contextual notes for workforce handling.
+                  {t("scheduler.masterData.workers.drawer.notesSubtitle")}
                 </p>
 
                 <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-                  {remarks || "No manager remarks recorded."}
+                  {remarks || t("scheduler.masterData.workers.drawer.noRemarks")}
                 </div>
               </div>
             </section>
@@ -1163,10 +1189,10 @@ function WorkerDetailDrawer({
             >
               <div className="pl-3">
                 <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Activity Timeline
+                  {t("scheduler.masterData.workers.drawer.timeline")}
                 </h4>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Recent worker governance signals for quick manager review.
+                  {t("scheduler.masterData.workers.drawer.timelineSubtitle")}
                 </p>
 
                 <div className="mt-4 space-y-4">
@@ -1210,7 +1236,7 @@ function WorkerDetailDrawer({
               onClick={() => onEdit(worker)}
               className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
             >
-              Edit Worker
+              {t("scheduler.masterData.workers.drawer.editWorker")}
             </button>
 
             <button
@@ -1219,7 +1245,9 @@ function WorkerDetailDrawer({
               disabled={worker.status.toLowerCase() !== "active" || isDisabling}
               className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-600 shadow-sm transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400 dark:hover:bg-rose-950/30"
             >
-              {isDisabling ? "Disabling..." : "Disable"}
+              {isDisabling
+                ? t("scheduler.masterData.workers.drawer.disabling")
+                : t("scheduler.masterData.workers.drawer.disable")}
             </button>
           </div>
         </div>
@@ -1272,6 +1300,8 @@ function EmptyWorkersState({
   onAddWorker: () => void;
   onClearFilters: () => void;
 }) {
+  const { t } = useI18n();
+
   if (!hasWorkers) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-950/20">
@@ -1279,11 +1309,10 @@ function EmptyWorkersState({
           👥
         </div>
         <h4 className="mt-4 text-base font-semibold text-slate-900 dark:text-slate-100">
-          No workers yet
+          {t("scheduler.masterData.workers.emptyStates.noWorkersTitle")}
         </h4>
         <p className="mx-auto mt-2 max-w-xl text-sm text-slate-500 dark:text-slate-400">
-          No worker master data is currently available for this tenant. Add the
-          first worker to start building your workforce base.
+          {t("scheduler.masterData.workers.emptyStates.noWorkersDescription")}
         </p>
         <div className="mt-5">
           <button
@@ -1291,7 +1320,7 @@ function EmptyWorkersState({
             onClick={onAddWorker}
             className="inline-flex items-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 shadow-sm transition hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
           >
-            + Add Worker
+            {t("scheduler.masterData.workers.addWorker")}
           </button>
         </div>
       </div>
@@ -1304,11 +1333,10 @@ function EmptyWorkersState({
         🔎
       </div>
       <h4 className="mt-4 text-base font-semibold text-slate-900 dark:text-slate-100">
-        No matching workers
+        {t("scheduler.masterData.workers.emptyStates.noMatchingTitle")}
       </h4>
       <p className="mx-auto mt-2 max-w-xl text-sm text-slate-500 dark:text-slate-400">
-        No workers match the current search and filter criteria. Try broadening
-        the search or clearing the active filters.
+        {t("scheduler.masterData.workers.emptyStates.noMatchingDescription")}
       </p>
       {hasActiveFilters ? (
         <div className="mt-5">
@@ -1317,10 +1345,184 @@ function EmptyWorkersState({
             onClick={onClearFilters}
             className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
           >
-            Clear Filters
+            {t("scheduler.masterData.workers.emptyStates.clearFilters")}
           </button>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function MobileWorkerCards({
+  t,
+  workers,
+  selectedWorkerId,
+  isDisablingWorker,
+  onSelect,
+  onEdit,
+  onDisable,
+}: {
+  t: TranslateFn;
+  workers: SchedulerWorkerRow[];
+  selectedWorkerId?: string;
+  isDisablingWorker: boolean;
+  onSelect: (worker: SchedulerWorkerRow) => void;
+  onEdit: (worker: SchedulerWorkerRow) => void;
+  onDisable: (worker: SchedulerWorkerRow) => void;
+}) {
+  return (
+    <div className="space-y-3 md:hidden">
+      {workers.map((worker) => {
+        const reliabilityBadge = getReliabilityBadge(worker.reliability, t);
+        const isSelected = selectedWorkerId === worker.workerId;
+        const topSkills = (worker.skills ?? []).slice(0, 3);
+        const remainingSkillCount = Math.max(
+          0,
+          (worker.skills ?? []).length - topSkills.length
+        );
+
+        return (
+          <div
+            key={worker.workerId}
+            role="button"
+            tabIndex={0}
+            onClick={() => onSelect(worker)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onSelect(worker);
+              }
+            }}
+            className={`w-full overflow-hidden rounded-3xl border text-left shadow-sm transition focus:outline-none focus:ring-2 focus:ring-blue-200 ${
+              isSelected
+                ? "border-blue-200 bg-blue-50/60 dark:border-blue-900/40 dark:bg-blue-950/20"
+                : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950/20"
+            }`}
+          >
+            <div className="p-4">
+              <div className="flex items-start gap-3">
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-semibold ${getWorkerAvatarToneClass(
+                    worker.workerId
+                  )}`}
+                >
+                  {getWorkerInitials(worker)}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate text-[15px] font-semibold text-slate-900 dark:text-slate-100">
+                        {worker.workerName}
+                      </div>
+                      <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                        {worker.workerId}
+                      </div>
+                    </div>
+
+                    <span
+                      className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-medium ${getStatusBadgeClass(
+                        worker.status
+                      )}`}
+                    >
+                      {worker.status.toLowerCase() === "active"
+                        ? t("scheduler.masterData.workers.status.active")
+                        : t("scheduler.masterData.workers.status.inactive")}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-medium ${getEmploymentTypeBadgeClass(
+                        worker.employmentType
+                      )}`}
+                    >
+                      {worker.employmentType}
+                    </span>
+
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium ${reliabilityBadge.pillClassName}`}
+                    >
+                      {reliabilityBadge.label}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/80 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900/70">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    {t("scheduler.masterData.workers.columns.preferredLocation")}
+                  </div>
+                  <div className="mt-1 truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {formatLabel(worker.preferredLocation)}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/80 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900/70">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    {t("scheduler.masterData.workers.columns.skills")}
+                  </div>
+                  <div className="mt-1 text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {worker.skills?.length ?? 0}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {topSkills.length > 0 ? (
+                  <>
+                    {topSkills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                    {remainingSkillCount > 0 ? (
+                      <span className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+                        +{remainingSkillCount}
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="text-xs text-slate-400 dark:text-slate-500">
+                    {t("scheduler.masterData.workers.noSkillsRecorded")}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-4 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onEdit(worker);
+                  }}
+                  className="inline-flex flex-1 items-center justify-center rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  {t("scheduler.common.edit")}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDisable(worker);
+                  }}
+                  disabled={
+                    worker.status.toLowerCase() !== "active" || isDisablingWorker
+                  }
+                  className="inline-flex flex-1 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300 dark:hover:bg-rose-950/30"
+                >
+                  {t("scheduler.common.disable")}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -1390,7 +1592,7 @@ export function SchedulerWorkersTab({
   const warningWorkers = localWorkers.filter(
     (worker) => worker.reliability === "warning"
   ).length;
-  const masterDataHealthLabel = getMasterDataHealthLabel(activeRatio, riskWorkers);
+  const masterDataHealthLabel = getMasterDataHealthLabel(activeRatio, riskWorkers, t);
   const masterDataHealthToneClass = getMasterDataHealthToneClass(
     activeRatio,
     riskWorkers
@@ -1505,7 +1707,7 @@ export function SchedulerWorkersTab({
     if (searchQuery.trim()) {
       pills.push({
         key: "search",
-        label: `Search: ${searchQuery.trim()}`,
+        label: `${t("scheduler.filters.searchWorker")}: ${searchQuery.trim()}`,
       });
     }
 
@@ -1513,35 +1715,45 @@ export function SchedulerWorkersTab({
       pills.push({
         key: "employment",
         label:
-          employmentFilter === "full-time" ? "Employment: Full-time" : "Employment: Part-time",
+          employmentFilter === "full-time"
+            ? `${t("scheduler.masterData.workers.filters.employment")}: ${t(
+                "scheduler.masterData.workers.filters.fullTime"
+              )}`
+            : `${t("scheduler.masterData.workers.filters.employment")}: ${t(
+                "scheduler.masterData.workers.filters.partTime"
+              )}`,
       });
     }
 
     if (statusFilter !== "all") {
       pills.push({
         key: "status",
-        label: `Status: ${statusFilter === "active" ? "Active" : "Inactive"}`,
+        label: `${t("scheduler.masterData.workers.filters.status")}: ${
+          statusFilter === "active"
+            ? t("scheduler.masterData.workers.status.active")
+            : t("scheduler.masterData.workers.status.inactive")
+        }`,
       });
     }
 
     if (reliabilityFilter !== "all") {
       const reliabilityLabel =
         reliabilityFilter === "good"
-          ? "Reliable"
+          ? t("scheduler.masterData.workers.reliability.good")
           : reliabilityFilter === "warning"
-            ? "Watch"
-            : "Risk";
+            ? t("scheduler.masterData.workers.reliability.warning")
+            : t("scheduler.masterData.workers.reliability.risk");
 
       pills.push({
         key: "reliability",
-        label: `Reliability: ${reliabilityLabel}`,
+        label: `${t("scheduler.masterData.workers.filters.reliability")}: ${reliabilityLabel}`,
       });
     }
 
     if (locationFilter !== "all") {
       pills.push({
         key: "location",
-        label: `Location: ${locationFilter}`,
+        label: `${t("scheduler.masterData.workers.filters.preferredLocation")}: ${locationFilter}`,
       });
     }
 
@@ -1552,11 +1764,12 @@ export function SchedulerWorkersTab({
     statusFilter,
     reliabilityFilter,
     locationFilter,
+    t,
   ]);
 
   const activeFilterCount = activeFilterPills.length;
 
-  async function reloadWorkers(): Promise<void> {
+  const reloadWorkers = useCallback(async () => {
     if (!tenantId.trim()) return;
 
     try {
@@ -1577,7 +1790,7 @@ export function SchedulerWorkersTab({
       const data = (await response.json()) as WorkerListApiResponse;
 
       if (!response.ok || !data.ok || !Array.isArray(data.items)) {
-        throw new Error(data.reason || "Failed to load workers.");
+        throw new Error(data.reason || t("scheduler.masterData.workers.errors.load"));
       }
 
       const normalizedWorkers = data.items.map((item) =>
@@ -1617,16 +1830,16 @@ export function SchedulerWorkersTab({
       });
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : "Failed to load workers.";
+        error instanceof Error ? error.message : t("scheduler.masterData.workers.errors.load");
       setErrorMessage(message);
     } finally {
       setIsLoadingWorkers(false);
     }
-  }
+  }, [tenantId, t]);
 
   useEffect(() => {
     void reloadWorkers();
-  }, [tenantId]);
+  }, [reloadWorkers]);
 
   function openAddWorkerModal(): void {
     setErrorMessage("");
@@ -1676,7 +1889,7 @@ export function SchedulerWorkersTab({
     );
 
     if (!workerId || !workerName) {
-      window.alert("Worker Name and Worker ID are required.");
+      window.alert(t("scheduler.masterData.workers.errors.requiredNameAndId"));
       return;
     }
 
@@ -1728,7 +1941,7 @@ export function SchedulerWorkersTab({
       const data = (await response.json()) as UpsertApiResponse;
 
       if (!response.ok || !data.ok) {
-        throw new Error(data.reason || "Failed to save worker.");
+        throw new Error(data.reason || t("scheduler.masterData.workers.errors.save"));
       }
 
       const savedWorker = normalizeWorkerFromApiItem(data.item, fallbackWorker);
@@ -1740,7 +1953,7 @@ export function SchedulerWorkersTab({
       await reloadWorkers();
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : "Failed to save worker.";
+        error instanceof Error ? error.message : t("scheduler.masterData.workers.errors.save");
       setErrorMessage(message);
       window.alert(message);
     } finally {
@@ -1773,14 +1986,14 @@ export function SchedulerWorkersTab({
       const data = (await response.json()) as DeleteApiResponse;
 
       if (!response.ok || !data.ok) {
-        throw new Error(data.reason || "Failed to disable worker.");
+        throw new Error(data.reason || t("scheduler.masterData.workers.errors.disable"));
       }
 
       setWorkerToDisable(null);
       await reloadWorkers();
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : "Failed to disable worker.";
+        error instanceof Error ? error.message : t("scheduler.masterData.workers.errors.disable");
       setErrorMessage(message);
       window.alert(message);
     } finally {
@@ -1791,53 +2004,54 @@ export function SchedulerWorkersTab({
   return (
     <>
       <div className="flex min-h-0 flex-col gap-4">
-        {/* <div>
-          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            {t("scheduler.masterData.workers.title")}
-          </h3>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {t("scheduler.masterData.workers.subtitle")}
-          </p>
-        </div> */}
-
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950/20">
-          <div className="flex flex-col gap-4 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] shadow-[0_10px_30px_rgba(15,23,42,0.06)] dark:border-slate-800 dark:bg-slate-950/20">
+          <div className="flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                  {tenantId || "Tenant"}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                  {tenantId || t("scheduler.common.tenant")}
                 </span>
-                <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
-                  Master Data
+                <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
+                  {t("scheduler.masterData.badges.masterData")}
                 </span>
                 <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${masterDataHealthToneClass}`}
+                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${masterDataHealthToneClass}`}
                 >
                   {masterDataHealthLabel}
                 </span>
               </div>
 
-              <div className="mt-3 flex flex-col gap-2">
-                <div className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-                  Active {activeWorkers} of {totalWorkers} workers
+              <div className="mt-2 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="text-[18px] font-semibold tracking-[-0.02em] text-slate-900 dark:text-slate-100">
+                    {t("scheduler.masterData.workers.readiness.title")}
+                  </div>
+                  <div className="text-right">
+                    <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                      {activeWorkers} / {totalWorkers}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {t("scheduler.masterData.workers.readiness.activeWorkers")}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div className="flex items-center gap-2">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                     <div
                       className="h-full rounded-full bg-emerald-500 transition-all"
                       style={{ width: `${Math.round(activeRatio * 100)}%` }}
                     />
                   </div>
-                  <div className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                     {Math.round(activeRatio * 100)}%
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-                  <span className="font-medium text-amber-600 dark:text-amber-300">
-                    ⚠ {riskWorkers} workers require review before scheduling.
-                  </span>
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-3 py-2 dark:border-amber-900/40 dark:bg-amber-950/20">
+                  <div className="min-w-0 text-[12px] font-medium text-amber-700 dark:text-amber-300">
+                    {riskWorkers} {t("scheduler.masterData.workers.readiness.requireReview")}
+                  </div>
 
                   <button
                     type="button"
@@ -1845,47 +2059,47 @@ export function SchedulerWorkersTab({
                       setReliabilityFilter((prev) => (prev === "risk" ? "all" : "risk"));
                       setCurrentPage(1);
                     }}
-                    className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/30"
+                    className="shrink-0 inline-flex items-center rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-amber-700 transition hover:bg-white dark:bg-slate-900/70 dark:text-amber-300 dark:hover:bg-slate-900"
                   >
-                    Filter risk workers →
+                    {t("scheduler.masterData.workers.readiness.filterRisk")}
                   </button>
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 dark:border-emerald-900/40 dark:bg-emerald-950/20">
+            <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 dark:border-emerald-900/40 dark:bg-emerald-950/20">
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                  Active
+                  {t("scheduler.masterData.workers.kpis.active")}
                 </div>
-                <div className="mt-1 text-2xl font-semibold text-emerald-700 dark:text-emerald-300">
+                <div className="mt-1 text-xl font-semibold text-emerald-700 dark:text-emerald-300">
                   {activeWorkers}
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/60">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900/60">
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Inactive
+                  {t("scheduler.masterData.workers.kpis.inactive")}
                 </div>
-                <div className="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                <div className="mt-1 text-xl font-semibold text-slate-900 dark:text-slate-100">
                   {inactiveWorkers}
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-amber-200 bg-amber-50/60 px-4 py-3 dark:border-amber-900/40 dark:bg-amber-950/20">
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/60 px-3 py-2.5 dark:border-amber-900/40 dark:bg-amber-950/20">
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-                  Watch
+                  {t("scheduler.masterData.workers.kpis.watch")}
                 </div>
-                <div className="mt-1 text-2xl font-semibold text-amber-700 dark:text-amber-300">
+                <div className="mt-1 text-xl font-semibold text-amber-700 dark:text-amber-300">
                   {warningWorkers}
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-rose-200 bg-rose-50/60 px-4 py-3 dark:border-rose-900/40 dark:bg-rose-950/20">
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/60 px-3 py-2.5 dark:border-rose-900/40 dark:bg-rose-950/20">
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">
-                  Risk
+                  {t("scheduler.masterData.workers.kpis.risk")}
                 </div>
-                <div className="mt-1 text-2xl font-semibold text-rose-700 dark:text-rose-300">
+                <div className="mt-1 text-xl font-semibold text-rose-700 dark:text-rose-300">
                   {riskWorkers}
                 </div>
               </div>
@@ -1893,32 +2107,35 @@ export function SchedulerWorkersTab({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950/20">
-          <div className="flex flex-col gap-4 p-3">
+        <div className="rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950/20">
+          <div className="flex flex-col gap-3 p-3">
             <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
               <SchedulerSearchBar
                 value={searchQuery}
                 onChange={setSearchQuery}
                 onReset={() => setSearchQuery("")}
-                placeholder="Search by worker name, ID, phone, location, or skills..."
+                placeholder={t("scheduler.masterData.workers.searchPlaceholder")}
                 wrapperClassName="flex-1"
                 inputClassName="rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
               />
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                  {totalWorkers} workers indexed
+                <div className="inline-flex h-10 items-center rounded-full border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                  {totalWorkers} {t("scheduler.masterData.workers.indexed")}
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setIsToolbarExpanded((prev) => !prev)}
                   className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-                  title={isToolbarExpanded ? "Collapse filters" : "Expand filters"}
+                  title={
+                    isToolbarExpanded
+                      ? t("scheduler.masterData.workers.filters.collapse")
+                      : t("scheduler.masterData.workers.filters.expand")
+                  }
                 >
                   <ChevronDown
-                    className={`h-4 w-4 transition-transform duration-200 ${isToolbarExpanded ? "rotate-180" : ""
-                      }`}
+                    className={`h-4 w-4 transition-transform duration-200 ${isToolbarExpanded ? "rotate-180" : ""}`}
                   />
 
                   {activeFilterCount > 0 && !isToolbarExpanded && (
@@ -1933,7 +2150,7 @@ export function SchedulerWorkersTab({
                 <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-5">
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Employment
+                      {t("scheduler.masterData.workers.filters.employment")}
                     </label>
                     <select
                       value={employmentFilter}
@@ -1942,15 +2159,15 @@ export function SchedulerWorkersTab({
                       }
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
                     >
-                      <option value="all">All Types</option>
-                      <option value="full-time">Full-time</option>
-                      <option value="part-time">Part-time</option>
+                      <option value="all">{t("scheduler.masterData.workers.filters.allTypes")}</option>
+                      <option value="full-time">{t("scheduler.masterData.workers.filters.fullTime")}</option>
+                      <option value="part-time">{t("scheduler.masterData.workers.filters.partTime")}</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Status
+                      {t("scheduler.masterData.workers.filters.status")}
                     </label>
                     <select
                       value={statusFilter}
@@ -1959,15 +2176,15 @@ export function SchedulerWorkersTab({
                       }
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
                     >
-                      <option value="all">All Statuses</option>
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
+                      <option value="all">{t("scheduler.masterData.workers.filters.allStatuses")}</option>
+                      <option value="active">{t("scheduler.masterData.workers.status.active")}</option>
+                      <option value="inactive">{t("scheduler.masterData.workers.status.inactive")}</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Reliability
+                      {t("scheduler.masterData.workers.filters.reliability")}
                     </label>
                     <select
                       value={reliabilityFilter}
@@ -1976,23 +2193,23 @@ export function SchedulerWorkersTab({
                       }
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
                     >
-                      <option value="all">All Signals</option>
-                      <option value="good">Reliable</option>
-                      <option value="warning">Watch</option>
-                      <option value="risk">Risk</option>
+                      <option value="all">{t("scheduler.masterData.workers.filters.allSignals")}</option>
+                      <option value="good">{t("scheduler.masterData.workers.reliability.good")}</option>
+                      <option value="warning">{t("scheduler.masterData.workers.reliability.warning")}</option>
+                      <option value="risk">{t("scheduler.masterData.workers.reliability.risk")}</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Preferred Location
+                      {t("scheduler.masterData.workers.filters.preferredLocation")}
                     </label>
                     <select
                       value={locationFilter}
                       onChange={(event) => setLocationFilter(event.target.value)}
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
                     >
-                      <option value="all">All Locations</option>
+                      <option value="all">{t("scheduler.masterData.workers.filters.allLocations")}</option>
                       {locationOptions.map((location) => (
                         <option key={location} value={location}>
                           {location}
@@ -2003,17 +2220,17 @@ export function SchedulerWorkersTab({
 
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Page Size
+                      {t("scheduler.masterData.workers.filters.pageSize")}
                     </label>
                     <select
                       value={pageSize}
                       onChange={(event) => setPageSize(Number(event.target.value))}
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
                     >
-                      <option value={10}>10 / page</option>
-                      <option value={20}>20 / page</option>
-                      <option value={50}>50 / page</option>
-                      <option value={100}>100 / page</option>
+                      <option value={10}>10 / {t("scheduler.masterData.workers.filters.page")}</option>
+                      <option value={20}>20 / {t("scheduler.masterData.workers.filters.page")}</option>
+                      <option value={50}>50 / {t("scheduler.masterData.workers.filters.page")}</option>
+                      <option value={100}>100 / {t("scheduler.masterData.workers.filters.page")}</option>
                     </select>
                   </div>
                 </div>
@@ -2024,40 +2241,45 @@ export function SchedulerWorkersTab({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setStatusFilter("active")}
+                  onClick={() =>
+                    setStatusFilter((prev) => (prev === "active" ? "all" : "active"))
+                  }
                   className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
                     statusFilter === "active",
                     "green"
                   )}`}
                 >
                   <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("green")}`} />
-                  Active Only
+                  {t("scheduler.masterData.workers.quickFilters.activeOnly")}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setStatusFilter("inactive")}
+                  onClick={() =>
+                    setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))
+                  }
                   className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
                     statusFilter === "inactive",
                     "slate"
                   )}`}
                 >
                   <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("slate")}`} />
-                  Inactive Only
+                  {t("scheduler.masterData.workers.quickFilters.inactiveOnly")}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setReliabilityFilter("risk")}
+                  onClick={() =>
+                    setReliabilityFilter((prev) => (prev === "risk" ? "all" : "risk"))
+                  }
                   className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
                     reliabilityFilter === "risk",
                     "red"
                   )}`}
                 >
                   <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("red")}`} />
-                  Risk Only
+                  {t("scheduler.masterData.workers.quickFilters.riskOnly")}
                 </button>
-
               </div>
 
               {activeFilterPills.length > 0 ? (
@@ -2074,9 +2296,9 @@ export function SchedulerWorkersTab({
                   <button
                     type="button"
                     onClick={clearAllFilters}
-                    className="ml-1 inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/30"
+                    className="ml-1 inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/30"
                   >
-                    Clear Filters
+                    {t("scheduler.masterData.workers.emptyStates.clearFilters")}
                   </button>
                 </div>
               ) : null}
@@ -2106,10 +2328,10 @@ export function SchedulerWorkersTab({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      Worker Records
+                      {t("scheduler.masterData.workers.records.title")}
                     </div>
                     <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Review workforce records, eligibility, and governance signals.
+                      {t("scheduler.masterData.workers.records.subtitle")}
                     </div>
                   </div>
 
@@ -2125,7 +2347,7 @@ export function SchedulerWorkersTab({
                     <button
                       type="button"
                       className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50 hover:text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-                      aria-label="More actions"
+                      aria-label={t("scheduler.common.moreActions")}
                     >
                       ⋮
                     </button>
@@ -2133,19 +2355,31 @@ export function SchedulerWorkersTab({
                 </div>
               </div>
 
-              <div className="overflow-auto">
+              <div className="p-3 md:hidden">
+                <MobileWorkerCards
+                  t={t}
+                  workers={paginatedWorkers}
+                  selectedWorkerId={selectedWorker?.workerId}
+                  isDisablingWorker={isDisablingWorker}
+                  onSelect={(worker) => setSelectedWorker(worker)}
+                  onEdit={openEditWorkerModal}
+                  onDisable={(worker) => setWorkerToDisable(worker)}
+                />
+              </div>
+
+              <div className="hidden overflow-auto md:block">
                 <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
                   <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur dark:bg-slate-900/95">
                     <tr>
                       <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         <span className="inline-flex items-center gap-1">
-                          Worker
+                          {t("scheduler.masterData.workers.columns.worker")}
                           <span className="text-slate-300 dark:text-slate-600">↕</span>
                         </span>
                       </th>
                       <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         <span className="inline-flex items-center gap-1">
-                          Preferred Location
+                          {t("scheduler.masterData.workers.columns.preferredLocation")}
                         </span>
                       </th>
                       <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -2162,25 +2396,25 @@ export function SchedulerWorkersTab({
                       </th>
                       <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         <span className="inline-flex items-center gap-1">
-                          Reliability
+                          {t("scheduler.masterData.workers.columns.reliability")}
                           <span className="text-slate-300 dark:text-slate-600">↕</span>
                         </span>
                       </th>
                       <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         <span className="inline-flex items-center gap-1">
-                          Skills
+                          {t("scheduler.masterData.workers.columns.skills")}
                           <span className="text-slate-300 dark:text-slate-600">↕</span>
                         </span>
                       </th>
                       <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Actions
+                        {t("scheduler.masterData.workers.columns.actions")}
                       </th>
                     </tr>
                   </thead>
 
                   <tbody className="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-950/20">
                     {paginatedWorkers.map((worker) => {
-                      const reliabilityBadge = getReliabilityBadge(worker.reliability);
+                      const reliabilityBadge = getReliabilityBadge(worker.reliability, t);
                       const isSelected = selectedWorker?.workerId === worker.workerId;
                       const topSkills = (worker.skills ?? []).slice(0, 2);
                       const remainingSkillCount = Math.max(
@@ -2192,8 +2426,9 @@ export function SchedulerWorkersTab({
                         <tr
                           key={worker.workerId}
                           onClick={() => setSelectedWorker(worker)}
-                          className={`group relative cursor-pointer transition hover:bg-blue-50/50 dark:hover:bg-blue-950/20 ${isSelected ? "bg-blue-50/70 dark:bg-blue-950/20" : ""
-                            }`}
+                          className={`group relative cursor-pointer transition hover:bg-blue-50/50 dark:hover:bg-blue-950/20 ${
+                            isSelected ? "bg-blue-50/70 dark:bg-blue-950/20" : ""
+                          }`}
                         >
                           <td className="relative px-4 py-3 text-sm">
                             {isSelected ? (
@@ -2227,7 +2462,7 @@ export function SchedulerWorkersTab({
                               </span>
                               {(worker.preferredLocations ?? []).length > 1 ? (
                                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                                  +{(worker.preferredLocations ?? []).length - 1} more
+                                  +{(worker.preferredLocations ?? []).length - 1}
                                 </span>
                               ) : null}
                             </div>
@@ -2299,7 +2534,7 @@ export function SchedulerWorkersTab({
                                 }}
                                 className="inline-flex items-center rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                               >
-                                Edit
+                                {t("scheduler.common.edit")}
                               </button>
 
                               <button
@@ -2309,12 +2544,11 @@ export function SchedulerWorkersTab({
                                   setWorkerToDisable(worker);
                                 }}
                                 disabled={
-                                  worker.status.toLowerCase() !== "active" ||
-                                  isDisablingWorker
+                                  worker.status.toLowerCase() !== "active" || isDisablingWorker
                                 }
                                 className="inline-flex items-center rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300 dark:hover:bg-rose-950/30"
                               >
-                                Disable
+                                {t("scheduler.common.disable")}
                               </button>
                             </div>
                           </td>
@@ -2328,7 +2562,7 @@ export function SchedulerWorkersTab({
               <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
                 <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                   <div className="text-sm text-slate-600 dark:text-slate-300">
-                    {formatRangeLabel(pageStartIndex, pageEndIndex, filteredWorkers.length)}
+                    {formatRangeLabel(pageStartIndex, pageEndIndex, filteredWorkers.length, t)}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -2338,7 +2572,7 @@ export function SchedulerWorkersTab({
                       disabled={currentPage <= 1}
                       className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
-                      Previous
+                      {t("scheduler.common.previous")}
                     </button>
 
                     {pageNumbers.map((pageNumber, index) =>
@@ -2354,10 +2588,11 @@ export function SchedulerWorkersTab({
                           key={pageNumber}
                           type="button"
                           onClick={() => setCurrentPage(pageNumber)}
-                          className={`inline-flex h-9 min-w-[36px] items-center justify-center rounded-lg border px-3 text-sm font-medium transition ${currentPage === pageNumber
-                            ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-300"
-                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                            }`}
+                          className={`inline-flex h-9 min-w-[36px] items-center justify-center rounded-lg border px-3 text-sm font-medium transition ${
+                            currentPage === pageNumber
+                              ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-300"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                          }`}
                         >
                           {pageNumber}
                         </button>
@@ -2372,7 +2607,7 @@ export function SchedulerWorkersTab({
                       disabled={currentPage >= totalPages}
                       className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
-                      Next
+                      {t("scheduler.common.next")}
                     </button>
                   </div>
                 </div>
@@ -2380,9 +2615,10 @@ export function SchedulerWorkersTab({
             </div>
           </>
         )}
-      </div >
+      </div>
 
       <WorkerDetailDrawer
+        t={t}
         worker={selectedWorker}
         isDisabling={isDisablingWorker}
         onClose={() => setSelectedWorker(null)}

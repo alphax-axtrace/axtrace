@@ -77,13 +77,13 @@ type SchedulerMasterDataShellProps = {
 
 function getTabClass(isActive: boolean): string {
   return [
-    "relative inline-flex items-center",
-    "px-1 pb-4 pt-3",
-    "text-[15px] font-semibold leading-none",
-    "transition-colors",
+    "relative inline-flex items-center justify-center whitespace-nowrap",
+    "h-10 rounded-xl px-4",
+    "text-[14px] font-semibold leading-none",
+    "transition-all",
     isActive
-      ? "text-blue-600 dark:text-blue-400"
-      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100",
+      ? "bg-blue-50 text-blue-700 shadow-sm ring-1 ring-blue-100 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/20"
+      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-100",
   ].join(" ");
 }
 
@@ -121,28 +121,35 @@ export function SchedulerMasterDataShell({
     [workers]
   );
 
-  return (
-    <section className="flex-1 min-h-0 overflow-hidden border-slate-200 bg-white/70 dark:border-slate-800 dark:bg-slate-950/40">
-      <div className="flex h-full min-h-0 flex-col">
-        {/* Header row: title + tabs */}
-        <div className="border-b border-slate-200 px-4 dark:border-slate-800">
-          <div className="flex items-end gap-6">
-            <div className="py-3 w-[120px] flex-shrink-0">
-              <h2 className="text-[20px] font-semibold text-slate-900 dark:text-slate-100">
+return (
+  <section className="flex-1 min-h-0 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] dark:bg-slate-950/40">
+    <div className="flex min-h-full flex-col">
+      {/* Mobile-first header */}
+      <div className="sticky top-0 z-10 border-b border-slate-200/80 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
+        <div className="px-4 pt-4 pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[28px] font-semibold tracking-[-0.02em] text-slate-900 dark:text-slate-100">
                 {pageTitle}
               </h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Workforce readiness and master data controls
+              </p>
             </div>
 
-            <div className="flex items-center gap-6">
+            <div className="hidden sm:flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+              {tenantId.toUpperCase()}
+            </div>
+          </div>
+
+          <div className="mt-4 -mx-4 overflow-x-auto px-4 [scrollbar-width:none]">
+            <div className="flex min-w-max items-center gap-2 pb-1">
               <button
                 type="button"
                 onClick={() => setActiveTab("workers")}
                 className={getTabClass(activeTab === "workers")}
               >
                 Workers
-                {activeTab === "workers" ? (
-                  <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-blue-600 dark:bg-blue-400" />
-                ) : null}
               </button>
 
               <button
@@ -151,9 +158,6 @@ export function SchedulerMasterDataShell({
                 className={getTabClass(activeTab === "restaurants")}
               >
                 Restaurants
-                {activeTab === "restaurants" ? (
-                  <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-blue-600 dark:bg-blue-400" />
-                ) : null}
               </button>
 
               <button
@@ -162,32 +166,42 @@ export function SchedulerMasterDataShell({
                 className={getTabClass(activeTab === "requirements")}
               >
                 Requirements
-                {activeTab === "requirements" ? (
-                  <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-blue-600 dark:bg-blue-400" />
-                ) : null}
               </button>
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Content */}
-        <div className="flex-1 min-h-0 overflow-auto px-4 py-6">
-          {activeTab === "workers" ? (
+      {/* Content */}
+      <div className="flex-1 min-h-0 px-4 py-4 md:py-6">
+        {activeTab === "workers" ? (
+          <div className="space-y-4 md:space-y-6">
             <SchedulerWorkersTab
               tenantId={tenantId}
               initialWorkers={workerRows}
             />
-          ) : activeTab === "restaurants" ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-              Restaurants: {restaurants.length} records loaded
+          </div>
+        ) : activeTab === "restaurants" ? (
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.06)] dark:border-slate-800 dark:bg-slate-900">
+            <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+              Restaurants
             </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-              Shift Requirements: {requirements.length} records loaded
+            <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+              {restaurants.length} records loaded
             </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.06)] dark:border-slate-800 dark:bg-slate-900">
+            <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+              Shift Requirements
+            </div>
+            <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+              {requirements.length} records loaded
+            </div>
+          </div>
+        )}
       </div>
-    </section>
-  );
+    </div>
+  </section>
+);
 }

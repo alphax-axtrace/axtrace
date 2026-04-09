@@ -507,11 +507,11 @@ return (
                             ? t("scheduler.masterDataLabel")
                             : t("scheduler.calendar")}
                     </div>
-                    <div className="text-xs text-slate-500">
-                        {isMasterDataUi
-                            ? `${t("scheduler.masterDataDescription")}${getTenantLabel(tenantId)}`
-                            : `${t("scheduler.workspaceDescription")}${getTenantLabel(tenantId)}`}
-                    </div>
+<div className="text-xs text-slate-500">
+  {isMasterDataUi
+    ? `${t("scheduler.masterDataDescription")} ${getTenantLabel(tenantId)}`
+    : `${t("scheduler.workspaceDescription")} ${getTenantLabel(tenantId)}`}
+</div>
                 </div>
 
                 <div className="flex items-center gap-2">
