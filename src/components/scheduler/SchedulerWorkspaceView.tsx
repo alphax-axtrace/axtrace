@@ -96,6 +96,17 @@
     - KEEP: no UI/UX changes (board, drawer, modal behavior unchanged)
     - IMPROVE: reduce workspace complexity and centralize dispatch logic
 
+    2026-04-09 — Phase 2 (Dispatch Boundary Hardening)
+   - REMOVE: local JobSlot -> SlotLite mapping from SchedulerWorkspaceView
+   - REMOVE: legacy respond payload construction (source_pk/source_sk/dispatch_status) from UI layer
+   - CHANGE: delegate slot normalization to dispatchMappers (buildDispatchSlotLiteList)
+   - CHANGE: delegate legacy respond request construction to dispatchMappers (buildLegacyRespondRequests)
+   - KEEP: existing notify/respond API contracts unchanged
+   - KEEP: existing UI flow, modal interactions, and audit/toast behavior unchanged
+   - IMPROVE: enforce separation of concerns
+     SchedulerWorkspaceView is now orchestration-only for dispatch flows
+     (no payload construction / no mapping logic)
+
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -124,10 +135,11 @@ import SchedulerAssignDrawer from "./workspace/sections/SchedulerAssignDrawer";
 import SchedulerNotifyConfirmModal from "./workspace/sections/SchedulerNotifyConfirmModal";
 
 import {
+  buildDispatchSlotLiteList,
+  buildLegacyRespondRequests,
   buildNotifyCandidatesBySlotIds,
   notifyAndNormalize,
   respondLegacyAndNormalize,
-  type SlotLite,
 } from "./workspace/dispatch";
 
 import {
@@ -957,38 +969,6 @@ function SchedulerWorkspaceViewContent(props: {
     } as NotificationCandidate;
   }
 
-  function toDispatchSlotLite(slotItem: JobSlot): SlotLite {
-    const record = slotItem as unknown as Record<string, unknown>;
-
-    return {
-      id: slotItem.id,
-      date: getString(record["date"]) || "",
-      start: getString(record["start"]) || slotItem.start || "",
-      end: getString(record["end"]) || slotItem.end || "",
-      outlet_code:
-        getString(record["outlet_code"]) ||
-        getString(record["outletCode"]) ||
-        "",
-      outlet_name:
-        getString(record["outlet_name"]) ||
-        getString(record["restaurant_name"]) ||
-        getOutletLabel(slotItem),
-      worker_id:
-        getString(record["assigned_worker_id"]) ||
-        getString(record["worker_id"]) ||
-        "",
-      worker_name:
-        getString(record["assigned_worker_label"]) ||
-        getString(record["worker_label"]) ||
-        "",
-      phone:
-        getString(record["assigned_worker_phone"]) ||
-        getString(record["worker_phone"]) ||
-        getString(record["phone"]) ||
-        "",
-    };
-  }
-
   async function handleNotifySingleSlot(slotId: string) {
     const slotItem = state.slots.find((s) => s.id === slotId) ?? null;
 
@@ -1005,7 +985,9 @@ function SchedulerWorkspaceViewContent(props: {
         current.includes(slotId) ? current : [...current, slotId]
       );
 
-      const allSlotsLite = state.slots.map(toDispatchSlotLite);
+      const allSlotsLite = buildDispatchSlotLiteList(
+        state.slots as Array<Record<string, unknown> & { id: string }>
+      );
 
       const candidates = buildNotifyCandidatesBySlotIds({
         slotIds: [slotId],
@@ -1062,7 +1044,9 @@ function SchedulerWorkspaceViewContent(props: {
     }
 
     try {
-      const allSlotsLite = state.slots.map(toDispatchSlotLite);
+      const allSlotsLite = buildDispatchSlotLiteList(
+        state.slots as Array<Record<string, unknown> & { id: string }>
+      );
 
       const candidates = buildNotifyCandidatesBySlotIds({
         slotIds: normalizedSlotIds,
@@ -1120,54 +1104,11 @@ function SchedulerWorkspaceViewContent(props: {
       return { ok: false as const, reason: "No slot ids provided" };
     }
 
-    const targetSlots = normalizedSlotIds
-      .map((slotId) => state.slots.find((slotItem) => slotItem.id === slotId) ?? null)
-      .filter((slotItem): slotItem is JobSlot => !!slotItem);
-
-    if (!targetSlots.length) {
-      return {
-        ok: false as const,
-        reason: "No matching slots found",
-      };
-    }
-
-    const legacyRequests = targetSlots
-      .map((slotItem) => {
-        const record = slotItem as unknown as Record<string, unknown>;
-
-        const sourcePk =
-          getString(record["source_pk"]) ||
-          getString(record["sourcePk"]) ||
-          getString(record["pk"]) ||
-          "";
-
-        const sourceSk =
-          getString(record["source_sk"]) ||
-          getString(record["sourceSk"]) ||
-          getString(record["sk"]) ||
-          "";
-
-        if (!sourcePk || !sourceSk) {
-          return null;
-        }
-
-        return {
-          slotId: slotItem.id,
-          source_pk: sourcePk,
-          source_sk: sourceSk,
-          dispatch_status: action,
-        } as const;
-      })
-      .filter(
-        (
-          item
-        ): item is {
-          slotId: string;
-          source_pk: string;
-          source_sk: string;
-          dispatch_status: "accepted" | "rejected";
-        } => !!item
-      );
+    const legacyRequests = buildLegacyRespondRequests({
+      slotIds: normalizedSlotIds,
+      allSlots: state.slots as Array<Record<string, unknown> & { id: string }>,
+      action,
+    });
 
     if (!legacyRequests.length) {
       const reason = "Missing source_pk/source_sk on selected slots.";

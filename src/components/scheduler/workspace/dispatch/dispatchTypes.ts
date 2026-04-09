@@ -19,6 +19,12 @@
    - Added shared notify/respond request types
    - Added normalized client response types
    - Added mapper-facing candidate models
+
+   2026-04-09 — Phase 2 (Dispatch Mapper Boundary Hardening)
+   - ADD: legacy respond request item type for preserved /api/scheduler/respond contract
+   - ADD: mapper input type for building legacy respond requests from slot ids
+   - ADD: generic dispatch slot source type for JobSlot -> SlotLite mapping
+   - KEEP: existing notify/respond API contracts unchanged
    ====================================================================== */
 
 export type DispatchResponseStatus =
@@ -109,6 +115,13 @@ export type SlotLite = {
   phone?: string | null;
 };
 
+export type DispatchSlotSource = {
+  id: string;
+  start?: string | null;
+  end?: string | null;
+  [key: string]: unknown;
+};
+
 export type BuildNotifyCandidatesInput = {
   slots: SlotLite[];
   worker?: WorkerLite | null;
@@ -132,4 +145,17 @@ export type BatchNotifyGroup = {
 
 export type GroupCandidatesByWorkerInput = {
   candidates: NotifyCandidate[];
+};
+
+export type LegacyRespondRequestItem = {
+  slotId?: string;
+  source_pk: string;
+  source_sk: string;
+  dispatch_status: "accepted" | "rejected";
+};
+
+export type BuildLegacyRespondRequestsInput = {
+  slotIds: string[];
+  allSlots: DispatchSlotSource[];
+  action: "accepted" | "rejected";
 };
