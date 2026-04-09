@@ -54,7 +54,6 @@
    - FIX: exclude already_notified assignments from Skipped Workers section in batch notify modal
    - FIX: keep missing skip_reason rows as already_notified fallback for frontend preview
    - KEEP: true worker-level skips such as missing_phone visible in skipped workers list
-<<<<<<< HEAD
 
    2026-04-09
    - FIX: fallback missing skip_reason to already_notified in batch notify preview
@@ -69,8 +68,6 @@
    - CHANGE: keep skipped semantics only in Skipped Workers section
    - FIX: prevent non-sendable blocked items from rendering as weekly overview tiles
    - IMPROVE: separate day-state display from skip-reason display in batch notify modal
-=======
->>>>>>> c862990 (fix(scheduler): exclude already_notified items from batch skipped workers list)
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
