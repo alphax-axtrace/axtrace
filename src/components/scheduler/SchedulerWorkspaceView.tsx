@@ -116,6 +116,9 @@
    - CHANGE: harden notify/respond user feedback for partial failures and skipped items
    - ADD: structured workspace-side audit/logging context for dispatch operations
    - KEEP: existing backend contracts and UI layout unchanged
+   - FIX: add synchronous in-flight ref guard for single-slot notify flow
+   - FIX: prevent duplicate WhatsApp notify requests during rapid repeated clicks
+   - KEEP: existing dispatchClient contract, notify payload, toast flow, and refresh behavior unchanged
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -336,6 +339,7 @@ function SchedulerWorkspaceViewContent(props: {
   const dispatchRefreshInFlightRef = useRef(false);
   const notifyBatchInFlightRef = useRef<Set<string>>(new Set());
   const respondBatchInFlightRef = useRef<Set<string>>(new Set());
+  const singleNotifyInFlightRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
@@ -1042,9 +1046,18 @@ function SchedulerWorkspaceViewContent(props: {
   }
 
   async function handleNotifySingleSlot(slotId: string) {
-    const slotItem = state.slots.find((s) => s.id === slotId) ?? null;
+    const normalizedSlotId = slotId.trim();
+    const slotItem =
+      state.slots.find((s) => s.id === normalizedSlotId) ?? null;
 
-    if (notifyingSlotIds.includes(slotId)) {
+    if (!normalizedSlotId) {
+      return {
+        ok: false as const,
+        reason: "No slot id provided",
+      };
+    }
+
+    if (singleNotifyInFlightRef.current.has(normalizedSlotId)) {
       const reason = "Notification is already in progress for this assignment.";
 
       toast.info({
@@ -1071,9 +1084,13 @@ function SchedulerWorkspaceViewContent(props: {
       };
     }
 
+    singleNotifyInFlightRef.current.add(normalizedSlotId);
+
     try {
       setNotifyingSlotIds((current) =>
-        current.includes(slotId) ? current : [...current, slotId]
+        current.includes(normalizedSlotId)
+          ? current
+          : [...current, normalizedSlotId]
       );
 
       const allSlotsLite = buildDispatchSlotLiteList(
@@ -1081,7 +1098,7 @@ function SchedulerWorkspaceViewContent(props: {
       );
 
       const intent = buildDispatchIntent({
-        slotIds: [slotId],
+        slotIds: [normalizedSlotId],
         scope: "single_slot",
       });
 
@@ -1118,7 +1135,7 @@ function SchedulerWorkspaceViewContent(props: {
 
         appendAuditItem({
           title: "Single notify failed",
-          detail: `${slotId} • ${result.reason} • request: ${result.request_id}`,
+          detail: `${normalizedSlotId} • ${result.reason} • request: ${result.request_id}`,
         });
 
         return {
@@ -1134,18 +1151,23 @@ function SchedulerWorkspaceViewContent(props: {
 
       toast.success({
         title: t("scheduler.toast.notificationSent"),
-        description: descriptionParts.length > 0 ? descriptionParts.join(" • ") : undefined,
+        description:
+          descriptionParts.length > 0
+            ? descriptionParts.join(" • ")
+            : undefined,
       });
 
       appendAuditItem({
         title: "Single notify completed",
-        detail: `${slotId} • sent: ${result.sent} • failed: ${result.failed} • skipped: ${result.skipped} • request: ${result.request_id}`,
+        detail: `${normalizedSlotId} • sent: ${result.sent} • failed: ${result.failed} • skipped: ${result.skipped} • request: ${result.request_id}`,
       });
 
       return { ok: true as const };
     } finally {
+      singleNotifyInFlightRef.current.delete(normalizedSlotId);
+
       setNotifyingSlotIds((current) =>
-        current.filter((id) => id !== slotId)
+        current.filter((id) => id !== normalizedSlotId)
       );
     }
   }

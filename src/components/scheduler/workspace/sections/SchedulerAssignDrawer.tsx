@@ -27,6 +27,10 @@
    - ADD: prevent duplicate respond actions while request is in flight
    - ADD: surface current dispatch state / blocked-action reason above WorkerPicker
    - KEEP: no API contract change and no workflow logic moved into UI
+   - FIX: allow notify action for no_response assignments in drawer guard
+   - FIX: align drawer notify blocking rules with workspace dispatch execution guard
+   - IMPROVE: update no_response banner copy to clarify re-notify is allowed
+   - KEEP: existing drawer structure, respond flow, and UI layout unchanged
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -83,13 +87,6 @@ function getNotifyGuard(args: {
     return {
       disabled: true,
       reason: "Pending worker response",
-    };
-  }
-
-  if (whatsappUiState === "no_response") {
-    return {
-      disabled: true,
-      reason: "Already notified with no response",
     };
   }
 
@@ -199,7 +196,7 @@ function getStatusBannerCopy(
           "border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-900/40 dark:bg-orange-950/20 dark:text-orange-200",
         title: "No worker response",
         description:
-          "The worker was already notified and has not responded yet.",
+          "The worker has not responded yet. You can notify again if needed.",
       };
     case "idle":
     default:

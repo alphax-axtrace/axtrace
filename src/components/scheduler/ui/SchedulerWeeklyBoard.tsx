@@ -67,6 +67,10 @@
   - KEEP: no UI trigger changes yet for accept / reject actions
   - KEEP: no change to notify, drag/drop, quick add, or assignment behavior
   - PREP: safe placeholder contract for backend-driven response flow
+  - FIX: allow notify action for no_response slot states on weekly board
+  - FIX: allow worker-level weekly notify when assignments are no_response and otherwise sendable
+  - FIX: align board slot and worker notify guards with workspace dispatch execution rules
+  - KEEP: existing board interactions, notify modal flow, and drag/drop behavior unchanged
    ====================================================================== */
 
 import React, {
@@ -3019,7 +3023,10 @@ export default function SchedulerWeeklyBoard(props: {
   }
 
   function getSlotNotifyGuard(slot: JobSlot): SlotActionGuard {
-    if (notifyingSlotIds.includes(slot.id) || respondingSlotIds.includes(slot.id)) {
+    if (
+      notifyingSlotIds.includes(slot.id) ||
+      respondingSlotIds.includes(slot.id)
+    ) {
       return {
         disabled: true,
         reason: "Action in progress",
@@ -3046,13 +3053,6 @@ export default function SchedulerWeeklyBoard(props: {
       return {
         disabled: true,
         reason: "Pending worker response",
-      };
-    }
-
-    if (state === "no_response") {
-      return {
-        disabled: true,
-        reason: "Already notified with no response",
       };
     }
 
@@ -3127,7 +3127,8 @@ export default function SchedulerWeeklyBoard(props: {
 
     const hasInFlightAction = workerSlots.some(
       (slot) =>
-        notifyingSlotIds.includes(slot.id) || respondingSlotIds.includes(slot.id)
+        notifyingSlotIds.includes(slot.id) ||
+        respondingSlotIds.includes(slot.id)
     );
 
     if (hasInFlightAction || confirmWorkerNotifySubmitting) {
@@ -3157,13 +3158,6 @@ export default function SchedulerWeeklyBoard(props: {
       return {
         disabled: true,
         reason: "Pending worker response",
-      };
-    }
-
-    if (states.some((state) => state === "no_response")) {
-      return {
-        disabled: true,
-        reason: "Already notified with no response",
       };
     }
 
