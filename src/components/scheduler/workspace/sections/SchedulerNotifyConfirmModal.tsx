@@ -54,6 +54,12 @@
    - FIX: exclude already_notified assignments from Skipped Workers section in batch notify modal
    - FIX: keep missing skip_reason rows as already_notified fallback for frontend preview
    - KEEP: true worker-level skips such as missing_phone visible in skipped workers list
+
+   2026-04-09
+   - FIX: fallback missing skip_reason to already_notified in batch notify preview
+   - FIX: exclude already_notified assignments from Skipped Workers section
+   - FIX: correct weekly overview state mapping for already notified shifts
+   - TEMP: frontend patch until backend provides explicit skip_reason contract
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
@@ -327,12 +333,16 @@ function normalizeSkipReason(reason: string): string {
   return normalizeText(reason).toLowerCase().replace(/\s+/g, "_");
 }
 
+// TEMP PATCH:
+// Accept multiple legacy/backend wording variants until skip_reason enum is standardized.
 function isAlreadyNotifiedReason(reason: string): boolean {
   const normalized = normalizeSkipReason(reason);
+
   return (
     normalized.includes("already_notified") ||
-    normalized.includes("already-notified") ||
-    normalized.includes("alreadynotified")
+    normalized.includes("alreadynotified") ||
+    normalized.includes("already_dispatched") ||
+    normalized.includes("alreadydispatched")
   );
 }
 
@@ -344,20 +354,11 @@ function groupSkippedItems(items: SkippedItem[]): SkippedWorkerGroup[] {
   const map = new Map<string, SkippedWorkerGroup>();
 
   for (const item of items) {
-    let reason = normalizeText(item.skip_reason);
+    const reason = resolveSkipReason(item);
 
-    // ------------------------------------------------------------------
-    // FRONTEND PATCH
-    // ------------------------------------------------------------------
-    // Some skipped_items currently arrive without skip_reason, but observed
-    // data shows these rows are already-notified / already-dispatched items.
-    // Those rows should contribute to worker summary + weekly overview,
-    // but should NOT appear in the Skipped Workers section.
-    // ------------------------------------------------------------------
-    if (!reason) {
-      reason = "already_notified";
-    }
-
+    // TEMP PATCH:
+    // already_notified rows are assignment-level skips and should not appear
+    // in the worker-level Skipped Workers section.
     if (isAlreadyNotifiedReason(reason)) {
       continue;
     }
@@ -401,6 +402,20 @@ function getHeaderRange(
   return `${formatRangeEdge(allDates[0])} – ${formatRangeEdge(
     allDates[allDates.length - 1]
   )}`;
+}
+
+// TEMP PATCH:
+// Backend skipped_items do not always return skip_reason.
+// Until backend provides explicit structured reason for every skipped row,
+// fallback missing skip_reason to already_notified for batch preview rendering.
+function resolveSkipReason(item: SkippedItem): string {
+  const raw = normalizeText(item.skip_reason);
+
+  if (!raw) {
+    return "already_notified";
+  }
+
+  return raw;
 }
 
 function buildWorkerPreviewGroups(
@@ -462,7 +477,7 @@ function buildWorkerPreviewGroups(
     const date = normalizeText(item.date) || "";
     const shift = normalizeText(item.shift);
 
-    let reason = normalizeText(item.skip_reason);
+    const reason = resolveSkipReason(item);
 
     const existing = workerMap.get(key) ?? {
       key,
@@ -472,21 +487,6 @@ function buildWorkerPreviewGroups(
       overviewByDate: new Map<string, OverviewDayState>(),
       alreadyNotifiedCount: 0,
     };
-
-    // ------------------------------------------------------------------
-    // FRONTEND PATCH
-    // ------------------------------------------------------------------
-    // Some skipped_items currently arrive without skip_reason, but based on
-    // observed preview contract these rows represent already-dispatched /
-    // already-notified assignments for an otherwise valid worker.
-    //
-    // Until backend returns an explicit skip_reason for every skipped item,
-    // treat missing skip_reason as already_notified so batch UI does not
-    // incorrectly classify them as skipped workers / skipped days.
-    // ------------------------------------------------------------------
-    if (!reason) {
-      reason = "already_notified";
-    }
 
     if (isAlreadyNotifiedReason(reason)) {
       existing.alreadyNotifiedCount += 1;
