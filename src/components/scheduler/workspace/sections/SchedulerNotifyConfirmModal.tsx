@@ -74,9 +74,17 @@
    - KEEP: existing preview grouping, worker aggregation, weekly overview rendering, and confirm-send flow unchanged
    - KEEP: existing props contract and modal trigger behavior unchanged
    - IMPROVE: reduce frontend debug leakage for production-facing dispatch UI
+
+   2026-04-09 — Phase 3 (React Compliance Hardening)
+   - REMOVE: synchronous setState effects for modal-open reset, search pagination reset, page-size correction, and page clamping
+   - CHANGE: reset modal-local UI state by remounting inner content when modal opens
+   - CHANGE: move search-driven page reset into event handler
+   - CHANGE: derive bounded page values instead of mutating state in effects
+   - REMOVE: previewItems/skippedItems useMemo wrappers with fragile nested-property dependencies
+   - KEEP: existing modal UI, grouping behavior, and confirm-send contract unchanged
    ====================================================================== */
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -596,21 +604,6 @@ function getCurrentPageItems<T>(
   return items.slice(start, start + pageSize);
 }
 
-function buildPerPageOptions(total: number): number[] {
-  const defaults = [10, 20, 50];
-  const filtered = defaults.filter((value) => value < total);
-
-  if (!filtered.includes(10)) {
-    filtered.unshift(10);
-  }
-
-  return Array.from(
-    new Set([...filtered, total > 0 ? Math.min(total, 50) : 10])
-  )
-    .filter((value) => value > 0)
-    .sort((a, b) => a - b);
-}
-
 function StatCard(props: {
   label: string;
   value: number;
@@ -637,8 +630,7 @@ function StatCard(props: {
   );
 }
 
-export default function SchedulerNotifyConfirmModal(props: {
-  open: boolean;
+function SchedulerNotifyConfirmModalContent(props: {
   previewResult: WhatsAppDispatchPreviewResponse | null;
   sendLoading: boolean;
   noSendableItems: boolean;
@@ -650,7 +642,6 @@ export default function SchedulerNotifyConfirmModal(props: {
   onConfirm: () => void;
 }) {
   const {
-    open,
     previewResult,
     sendLoading,
     noSendableItems,
@@ -667,23 +658,14 @@ export default function SchedulerNotifyConfirmModal(props: {
     {}
   );
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
 
-  const previewItems = useMemo(
-    () =>
-      Array.isArray(previewResult?.preview_items)
-        ? previewResult.preview_items
-        : [],
-    [previewResult?.preview_items]
-  );
+  const previewItems: PreviewItem[] = Array.isArray(previewResult?.preview_items)
+    ? previewResult.preview_items
+    : [];
 
-  const skippedItems = useMemo(
-    () =>
-      Array.isArray(previewResult?.skipped_items)
-        ? previewResult.skipped_items
-        : [],
-    [previewResult?.skipped_items]
-  );
+  const skippedItems: SkippedItem[] = Array.isArray(previewResult?.skipped_items)
+    ? previewResult.skipped_items
+    : [];
 
   const workerGroups = useMemo(
     () => buildWorkerPreviewGroups(previewItems, skippedItems),
@@ -707,23 +689,16 @@ export default function SchedulerNotifyConfirmModal(props: {
     [skippedItems]
   );
 
-  const perPageOptions = useMemo(
-    () => buildPerPageOptions(filteredWorkerGroups.length),
-    [filteredWorkerGroups.length]
-  );
-
-  const safePageSize = perPageOptions.includes(pageSize)
-    ? pageSize
-    : perPageOptions[0] ?? 10;
-
+  const pageSize = 10;
   const totalPages = Math.max(
     1,
-    Math.ceil(filteredWorkerGroups.length / safePageSize)
+    Math.ceil(filteredWorkerGroups.length / pageSize)
   );
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
 
   const pagedWorkerGroups = useMemo(
-    () => getCurrentPageItems(filteredWorkerGroups, currentPage, safePageSize),
-    [filteredWorkerGroups, currentPage, safePageSize]
+    () => getCurrentPageItems(filteredWorkerGroups, safeCurrentPage, pageSize),
+    [filteredWorkerGroups, safeCurrentPage]
   );
 
   const readyCount = workerGroups.length;
@@ -879,30 +854,15 @@ export default function SchedulerNotifyConfirmModal(props: {
     [t]
   );
 
-  useEffect(() => {
-    if (open) {
-      setSearchText("");
-      setExpandedWorkers({});
-      setCurrentPage(1);
-      setPageSize(10);
-    }
-  }, [open]);
-
-  useEffect(() => {
+  function handleSearchChange(value: string) {
+    setSearchText(value);
     setCurrentPage(1);
-  }, [searchText]);
+  }
 
-  useEffect(() => {
-    if (!perPageOptions.includes(pageSize)) {
-      setPageSize(perPageOptions[0] ?? 10);
-    }
-  }, [pageSize, perPageOptions]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+  function handleSearchReset() {
+    setSearchText("");
+    setCurrentPage(1);
+  }
 
   function toggleWorker(workerKey: string) {
     setExpandedWorkers((current) => ({
@@ -937,17 +897,13 @@ export default function SchedulerNotifyConfirmModal(props: {
     }));
   }
 
-  if (!open) {
-    return null;
-  }
-
   const pageStart =
     filteredWorkerGroups.length === 0
       ? 0
-      : (currentPage - 1) * safePageSize + 1;
+      : (safeCurrentPage - 1) * pageSize + 1;
 
   const pageEnd = Math.min(
-    currentPage * safePageSize,
+    safeCurrentPage * pageSize,
     filteredWorkerGroups.length
   );
 
@@ -1014,8 +970,8 @@ export default function SchedulerNotifyConfirmModal(props: {
           <div className="mt-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
             <SchedulerSearchBar
               value={searchText}
-              onChange={setSearchText}
-              onReset={() => setSearchText("")}
+              onChange={handleSearchChange}
+              onReset={handleSearchReset}
               placeholder={copy.searchPlaceholder}
               wrapperClassName="w-full xl:max-w-[520px]"
               inputClassName="h-12 rounded-2xl border-slate-200 bg-white text-[15px] text-slate-700 placeholder:text-slate-400"
@@ -1265,19 +1221,15 @@ export default function SchedulerNotifyConfirmModal(props: {
                                   ? "border-slate-200 bg-white"
                                   : day.state === "will_notify"
                                     ? "border-emerald-200 bg-emerald-50"
-                                    : day.state === "off"
-                                      ? "border-slate-200 bg-slate-50"
-                                      : "border-slate-200 bg-slate-50";
+                                    : "border-slate-200 bg-slate-50";
 
                               const icon =
                                 day.state === "already_notified" ? (
                                   <Check className="mx-auto h-6 w-6 text-emerald-600" />
                                 ) : day.state === "will_notify" ? (
                                   <Circle className="mx-auto h-6 w-6 text-emerald-600" />
-                                ) : day.state === "off" ? (
-                                  <Circle className="mx-auto h-6 w-6 text-slate-400" />
                                 ) : (
-                                  <Circle className="mx-auto h-6 w-6 text-slate-300" />
+                                  <Circle className="mx-auto h-6 w-6 text-slate-400" />
                                 );
 
                               const bottomPrimary =
@@ -1438,7 +1390,7 @@ export default function SchedulerNotifyConfirmModal(props: {
                 <button
                   type="button"
                   onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                  disabled={currentPage <= 1}
+                  disabled={safeCurrentPage <= 1}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label={copy.previousPage}
                 >
@@ -1446,7 +1398,7 @@ export default function SchedulerNotifyConfirmModal(props: {
                 </button>
 
                 <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-semibold text-slate-700">
-                  {copy.page} {currentPage} / {totalPages}
+                  {copy.page} {safeCurrentPage} / {totalPages}
                 </div>
 
                 <button
@@ -1454,7 +1406,7 @@ export default function SchedulerNotifyConfirmModal(props: {
                   onClick={() =>
                     setCurrentPage((page) => Math.min(totalPages, page + 1))
                   }
-                  disabled={currentPage >= totalPages}
+                  disabled={safeCurrentPage >= totalPages}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label={copy.nextPage}
                 >
@@ -1510,5 +1462,45 @@ export default function SchedulerNotifyConfirmModal(props: {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function SchedulerNotifyConfirmModal(props: {
+  open: boolean;
+  previewResult: WhatsAppDispatchPreviewResponse | null;
+  sendLoading: boolean;
+  noSendableItems: boolean;
+  secondaryButtonClass: string;
+  successButtonClass: string;
+  disabledButtonClass: string;
+  t: TranslateFn;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const { open, previewResult } = props;
+
+  if (!open || !previewResult) {
+    return null;
+  }
+
+  const modalResetKey = [
+    previewResult.mode ?? "preview",
+    previewResult.total_assignments ?? 0,
+    previewResult.ready_to_send ?? 0,
+    previewResult.skipped ?? 0,
+    Array.isArray(previewResult.preview_items)
+      ? previewResult.preview_items.length
+      : 0,
+    Array.isArray(previewResult.skipped_items)
+      ? previewResult.skipped_items.length
+      : 0,
+  ].join("::");
+
+  return (
+    <SchedulerNotifyConfirmModalContent
+      key={modalResetKey}
+      {...props}
+      previewResult={previewResult}
+    />
   );
 }

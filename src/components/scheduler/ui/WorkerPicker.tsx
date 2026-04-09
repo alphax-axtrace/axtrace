@@ -612,12 +612,25 @@ export default function WorkerPicker(props: {
     };
   }>({ open: false });
 
-  const [isOverrideMode, setIsOverrideMode] = useState<boolean>(false);
-  const [overrideConfirmState, setOverrideConfirmState] = useState<{
-    open: boolean;
+  const [overrideUiState, setOverrideUiState] = useState<{
+    key: string;
+    isOverrideMode: boolean;
+    confirmOpen: boolean;
   }>({
-    open: false,
+    key: "",
+    isOverrideMode: false,
+    confirmOpen: false,
   });
+
+  const isOverrideMode =
+    overrideUiState.key === slot.id
+      ? overrideUiState.isOverrideMode
+      : false;
+
+  const overrideConfirmOpen =
+    overrideUiState.key === slot.id
+      ? overrideUiState.confirmOpen
+      : false;
 
   const ready = activatedSlotId === slot.id;
 
@@ -759,7 +772,12 @@ export default function WorkerPicker(props: {
       return;
     }
 
-    setIsOverrideMode(false);
+    setOverrideUiState({
+      key: slot.id,
+      isOverrideMode: false,
+      confirmOpen: false,
+    });
+
     onAssign(workerId, validation);
   }
 
@@ -768,7 +786,12 @@ export default function WorkerPicker(props: {
 
     const { worker, validation } = confirmState.payload;
 
-    setIsOverrideMode(false);
+    setOverrideUiState({
+      key: slot.id,
+      isOverrideMode: false,
+      confirmOpen: false,
+    });
+
     onAssign(worker.id, validation);
     setConfirmState({ open: false });
   }
@@ -801,16 +824,27 @@ export default function WorkerPicker(props: {
   }
 
   function handleOpenOverrideConfirm() {
-    setOverrideConfirmState({ open: true });
+    setOverrideUiState({
+      key: slot.id,
+      isOverrideMode,
+      confirmOpen: true,
+    });
   }
 
   function handleConfirmForceOverride() {
-    setIsOverrideMode(true);
-    setOverrideConfirmState({ open: false });
+    setOverrideUiState({
+      key: slot.id,
+      isOverrideMode: true,
+      confirmOpen: false,
+    });
   }
 
   function handleCancelForceOverride() {
-    setOverrideConfirmState({ open: false });
+    setOverrideUiState({
+      key: slot.id,
+      isOverrideMode,
+      confirmOpen: false,
+    });
   }
 
   function renderGovernancePreview(
@@ -959,11 +993,6 @@ export default function WorkerPicker(props: {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [slot.id]);
-
-  useEffect(() => {
-    setIsOverrideMode(false);
-    setOverrideConfirmState({ open: false });
   }, [slot.id]);
 
   useEffect(() => {
@@ -1821,7 +1850,7 @@ export default function WorkerPicker(props: {
       ) : null}
 
       <ConfirmModal
-        open={overrideConfirmState.open}
+        open={overrideConfirmOpen}
         title="Override confirmed assignment?"
         description={
           <div className="text-sm text-slate-700 dark:text-slate-200">

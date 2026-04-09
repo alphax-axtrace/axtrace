@@ -37,8 +37,18 @@
    - KEEP: existing single notify UX, props behavior, send flow, and day-state logic unchanged
    - KEEP: use existing scheduler keys first where available (sendWhatsapp, boardUI.off, admin.cancel)
    - TEMP: single-notify-specific labels currently use safeTranslate fallback until dictionary keys are added
+   - ADD: allow temporary phone input when worker phone is missing
+   - CHANGE: pass optional phoneOverride back through onConfirm for single-send flow
+   - KEEP: manual phone is used only for this send action and does not persist worker master data
+
+   2026-04-09 — Phase 3 (React Compliance Hardening)
+   - REMOVE: synchronous setState effect used to reset manual phone on open
+   - CHANGE: remount modal inner content by key to reset local input state safely
+   - FIX: eliminate conditional hook execution by moving hooks into mounted modal content component
+   - KEEP: existing single notify UX, send flow, and phone override behavior unchanged
    ====================================================================== */
 
+import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Calendar,
@@ -60,7 +70,7 @@ type TranslateFn = (key: string) => string;
 type Props = {
   open: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (phoneOverride?: string) => void;
   workerName: string;
   phone?: string;
   slots: JobSlot[];
@@ -84,6 +94,20 @@ function safeTranslate(
     return fallback;
   }
   return value;
+}
+
+function normalizePhoneInput(value: string): string {
+  return value.replace(/\s+/g, "").trim();
+}
+
+function isValidPhoneInput(value: string): boolean {
+  const normalized = normalizePhoneInput(value);
+
+  if (!normalized) {
+    return false;
+  }
+
+  return /^\+?\d{8,15}$/.test(normalized);
 }
 
 function toDateSortKey(value: string): number {
@@ -220,8 +244,7 @@ function startOfWeekMonday(date: Date): Date {
   return copy;
 }
 
-export default function SchedulerSingleNotifyConfirmModal({
-  open,
+function SchedulerSingleNotifyConfirmModalContent({
   onClose,
   onConfirm,
   workerName,
@@ -229,10 +252,22 @@ export default function SchedulerSingleNotifyConfirmModal({
   slots,
   sendableSlots,
   t,
-}: Props) {
-  if (!open) return null;
+}: Omit<Props, "open">) {
+  const [manualPhone, setManualPhone] = useState("");
 
   const translate: TranslateFn = t ?? ((key) => key);
+
+  const normalizedManualPhone = useMemo(
+    () => normalizePhoneInput(manualPhone),
+    [manualPhone]
+  );
+
+  const hasSavedPhone = !!normalizeText(phone);
+  const hasValidManualPhone = isValidPhoneInput(normalizedManualPhone);
+  const effectivePhone = hasSavedPhone ? normalizeText(phone) : normalizedManualPhone;
+  const showPhoneInput = !hasSavedPhone;
+  const showPhoneValidationError =
+    showPhoneInput && manualPhone.length > 0 && !hasValidManualPhone;
 
   const copy = {
     title: safeTranslate(
@@ -271,6 +306,27 @@ export default function SchedulerSingleNotifyConfirmModal({
       translate,
       "scheduler.singleNotify.missingPhoneWarning",
       "No phone number found for this worker. You can review the schedule, but WhatsApp cannot be sent until a phone number is available."
+    ),
+
+    manualPhoneTitle: safeTranslate(
+      translate,
+      "scheduler.singleNotify.manualPhoneTitle",
+      "Enter phone number for this send"
+    ),
+    manualPhoneDescription: safeTranslate(
+      translate,
+      "scheduler.singleNotify.manualPhoneDescription",
+      "This number will be used only for this WhatsApp notification."
+    ),
+    manualPhonePlaceholder: safeTranslate(
+      translate,
+      "scheduler.singleNotify.manualPhonePlaceholder",
+      "e.g. +65 9123 4567"
+    ),
+    manualPhoneInvalid: safeTranslate(
+      translate,
+      "scheduler.singleNotify.manualPhoneInvalid",
+      "Enter a valid phone number including country code where needed."
     ),
 
     close: safeTranslate(translate, "scheduler.common.close", "Close"),
@@ -436,9 +492,23 @@ export default function SchedulerSingleNotifyConfirmModal({
   ).length;
   const offDays = groupedDays.filter((day) => day.state === "off").length;
   const scheduledDays = groupedDays.filter((day) => day.state !== "none").length;
-  const isDisabled = !phone || sendableSlots.length === 0;
+  const isDisabled =
+    !effectivePhone ||
+    (showPhoneInput && !hasValidManualPhone) ||
+    sendableSlots.length === 0;
   const avatarToneClass = getAvatarToneClass(workerName);
   const scheduleRangeText = formatHeaderRange(sortedSlots);
+
+  function handleConfirm() {
+    if (isDisabled) return;
+
+    if (hasSavedPhone) {
+      onConfirm();
+      return;
+    }
+
+    onConfirm(normalizedManualPhone);
+  }
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 px-3 py-4 sm:px-4 sm:py-6">
@@ -485,13 +555,54 @@ export default function SchedulerSingleNotifyConfirmModal({
             </div>
           </div>
 
-          {!phone ? (
-            <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 sm:px-5">
-              <div className="flex items-center gap-3 text-[14px] text-amber-900">
-                <Phone className="h-4 w-4 shrink-0 text-amber-600" />
-                <span>{copy.missingPhoneWarning}</span>
+          {!hasSavedPhone ? (
+            <>
+              <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 sm:px-5">
+                <div className="flex items-center gap-3 text-[14px] text-amber-900">
+                  <Phone className="h-4 w-4 shrink-0 text-amber-600" />
+                  <span>{copy.missingPhoneWarning}</span>
+                </div>
               </div>
-            </div>
+
+              <div className="mt-4 rounded-2xl border border-slate-200 bg-white px-4 py-4 sm:px-5">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-50">
+                    <Phone className="h-4 w-4 text-sky-600" />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[15px] font-semibold text-slate-900">
+                      {copy.manualPhoneTitle}
+                    </div>
+                    <div className="mt-1 text-[13px] text-slate-500">
+                      {copy.manualPhoneDescription}
+                    </div>
+
+                    <div className="mt-3">
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        value={manualPhone}
+                        onChange={(event) => setManualPhone(event.target.value)}
+                        placeholder={copy.manualPhonePlaceholder}
+                        className={[
+                          "h-12 w-full rounded-2xl border bg-white px-4 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400",
+                          showPhoneValidationError
+                            ? "border-rose-300 ring-2 ring-rose-100"
+                            : "border-slate-200 focus:border-sky-300 focus:ring-2 focus:ring-sky-100",
+                        ].join(" ")}
+                      />
+
+                      {showPhoneValidationError ? (
+                        <div className="mt-2 text-[13px] font-medium text-rose-600">
+                          {copy.manualPhoneInvalid}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </>
           ) : null}
         </div>
 
@@ -512,7 +623,7 @@ export default function SchedulerSingleNotifyConfirmModal({
 
                   <div className="mt-1 flex items-center gap-2 text-[14px] font-medium text-slate-500">
                     <Phone className="h-4 w-4" />
-                    <span>{phone || copy.noPhone}</span>
+                    <span>{effectivePhone || copy.noPhone}</span>
                   </div>
                 </div>
               </div>
@@ -750,7 +861,7 @@ export default function SchedulerSingleNotifyConfirmModal({
 
             <button
               type="button"
-              onClick={onConfirm}
+              onClick={handleConfirm}
               disabled={isDisabled}
               className={[
                 "inline-flex h-12 items-center justify-center gap-2 rounded-2xl px-6 text-[15px] font-semibold text-white transition",
@@ -766,5 +877,33 @@ export default function SchedulerSingleNotifyConfirmModal({
         </div>
       </div>
     </div>
+  );
+}
+
+export default function SchedulerSingleNotifyConfirmModal(props: Props) {
+  const {
+    open,
+    workerName,
+    phone,
+    slots,
+    sendableSlots,
+  } = props;
+
+  if (!open) {
+    return null;
+  }
+
+  const modalResetKey = [
+    workerName,
+    normalizeText(phone),
+    slots.length,
+    sendableSlots.length,
+  ].join("::");
+
+  return (
+    <SchedulerSingleNotifyConfirmModalContent
+      key={modalResetKey}
+      {...props}
+    />
   );
 }
