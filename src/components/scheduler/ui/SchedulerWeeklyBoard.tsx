@@ -233,6 +233,17 @@ function createEmptyQuickCreateDraft(): QuickAddDraft {
   };
 }
 
+function getResolvedAssignedWorkerId(slot: JobSlot): string {
+  const record = slot as unknown as Record<string, unknown>;
+
+  return (
+    getString(record["assigned_worker_id"]).trim() ||
+    getString(record["worker_id"]).trim() ||
+    getWorkerId(slot) ||
+    `UNKNOWN_${slot.id}`
+  );
+}
+
 type CellAssignTarget = {
   workerId: string;
   dayKey: string;
@@ -542,7 +553,7 @@ function DraggableAssignmentCard(props: {
 
   const { t } = useI18n();
 
-  const workerId = getWorkerId(slot);
+  const workerId = getResolvedAssignedWorkerId(slot);
   const dayKey = String(slot.dow);
   const remarks = getSlotRemarks(slot);
   const outletLabel = getOutletLabel(slot);
@@ -1623,8 +1634,7 @@ export default function SchedulerWeeklyBoard(props: {
     for (const slot of filtered) {
       const record = slot as unknown as Record<string, unknown>;
 
-      const workerId =
-        getString(record["assigned_worker_id"]).trim() || getWorkerId(slot);
+      const workerId = getResolvedAssignedWorkerId(slot);
       const date = getString(record["date"]).trim();
       const outletId =
         getString(record["outlet_id"]).trim() ||
@@ -1644,7 +1654,7 @@ export default function SchedulerWeeklyBoard(props: {
     const map = new Map<string, JobSlot[]>();
 
     for (const slot of assignedSlots) {
-      const workerId = getWorkerId(slot);
+      const workerId = getResolvedAssignedWorkerId(slot);
       const dayKey = String(slot.dow);
 
       if (!workerId) continue;
@@ -1779,7 +1789,7 @@ export default function SchedulerWeeklyBoard(props: {
     const pagedWorkerSet = new Set(pagedWorkers.map((w) => w.id));
 
     for (const slot of assignedSlots) {
-      const workerId = getWorkerId(slot);
+      const workerId = getResolvedAssignedWorkerId(slot);
       if (!workerId || !pagedWorkerSet.has(workerId)) continue;
 
       const current = map.get(workerId) ?? 0;
@@ -1793,7 +1803,7 @@ export default function SchedulerWeeklyBoard(props: {
     const map = new Map<string, number>();
 
     for (const slot of assignedSlots) {
-      const workerId = getWorkerId(slot);
+      const workerId = getResolvedAssignedWorkerId(slot);
       const dayKey = String(slot.dow);
 
       if (!workerId) continue;
@@ -1814,7 +1824,7 @@ export default function SchedulerWeeklyBoard(props: {
   const pickerCurrentWorker = useMemo(() => {
     if (!pickerSlot) return null;
 
-    const assignedWorkerId = getWorkerId(pickerSlot);
+    const assignedWorkerId = getResolvedAssignedWorkerId(pickerSlot);
     if (!assignedWorkerId) return null;
 
     return state.workers.find((worker) => worker.id === assignedWorkerId) ?? null;
@@ -3636,7 +3646,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                             <div className="sticky left-0 z-[70] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
                               {(() => {
                                 const workerAssignedSlots = assignedSlots
-                                  .filter((slot) => getWorkerId(slot) === worker.id)
+                                  .filter((slot) => getResolvedAssignedWorkerId(slot) === worker.id)
                                   .sort((a, b) => {
                                     const aDate = getString(
                                       (a as unknown as Record<string, unknown>)["date"]

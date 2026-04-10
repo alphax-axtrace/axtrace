@@ -3,27 +3,16 @@
 
    CHANGELOG
    ----------------------------------------------------------------------
-   2026-03-27 (full board coverage)
-   - ADD: missing labels from SchedulerWeeklyBoard
-   - ADD: pagination / header / empty states / drag hints
-   - FIX: eliminate ALL English leakage in scheduler board
-   - RESULT: 100% zh-CN coverage for Scheduler MVP
-
-   2026-03-27 (workspace view i18n expansion)
-   - ADD: workflow / insights / tooltips / toast / audit / errors keys
-   - ADD: workspace messages / notify keys for SchedulerWorkspaceView
-   - KEEP: existing lang pack structure unchanged
-
-   2026-03-27 (workspace shell add-on)
-   - ADD: shell header labels and descriptions
-   - ADD: reload / back / calendar / master data labels
-   - ADD: workspace shell load / tenant resolution errors
-   - KEEP: existing keys unchanged
+   2026-04-09 (FULL EN 1-1 COVERAGE)
+   - ADD: full 1-1 mapping from en scheduler.ts
+   - FIX: all missing zh-CN keys from i18n check
+   - KEEP: exact structure parity with en
+   - RESULT: 100% EN ↔ ZH parity target
    ====================================================================== */
 
 const scheduler = {
   /* ===== LEGACY ===== */
-  title: "排班助手",
+  title: "排班",
   weeklySchedule: "每周排班",
   coverage: "覆盖率",
   confidence: "置信度",
@@ -47,6 +36,177 @@ const scheduler = {
   workspaceDescription: "当前租户的每周排班工作区：",
   reloadData: "重新加载数据",
 
+  /* ===== COMMON ===== */
+  common: {
+    hours: "小时",
+    hourShort: "时",
+    tenant: "租户",
+    edit: "编辑",
+    disable: "停用",
+    previous: "上一页",
+    next: "下一页",
+    moreActions: "更多操作",
+  },
+
+  /* ===== DEMO ===== */
+  demo: {
+    default: {
+      badge: "演示",
+      title: "每周排班概览",
+      subtitle: "全面查看并管理每周人力排班情况。",
+      kpi: {
+        primary: {
+          label: "覆盖率",
+          value: "平衡",
+        },
+        secondary: {
+          label: "可视性",
+          value: "整周",
+        },
+        highlight: {
+          label: "重点",
+          value: "运营清晰度",
+        },
+      },
+      microcopy: "",
+      cards: {
+        coverage: {
+          label: "覆盖率",
+          hint: "已分配 vs 总班次",
+        },
+        openShift: {
+          label: "空缺班次",
+          hint: "剩余未分配",
+        },
+        attention: {
+          label: "需关注",
+          hint: "紧急或高风险缺口",
+        },
+        confidence: {
+          label: "置信度",
+          hint: "AI 估计",
+        },
+      },
+    },
+
+    coverage: {
+      badge: "覆盖故事",
+      title: "平衡的每周人力覆盖",
+      subtitle: "展示排班器如何让管理者更清晰地查看周覆盖情况，更容易识别缺口与过载。",
+      kpi: {
+        primary: {
+          label: "覆盖健康度",
+          value: "平衡",
+        },
+        secondary: {
+          label: "管理者可视性",
+          value: "整周",
+        },
+        highlight: {
+          label: "重点",
+          value: "每周分配清晰度",
+        },
+      },
+      microcopy: "一眼看懂每周覆盖情况",
+      cards: {
+        coverage: {
+          label: "覆盖健康度",
+          hint: "人力平衡",
+        },
+        openShift: {
+          label: "空缺",
+          hint: "覆盖缺口",
+        },
+        attention: {
+          label: "风险",
+          hint: "不足 / 过量分配",
+        },
+        confidence: {
+          label: "稳定性",
+          hint: "计划置信度",
+        },
+      },
+    },
+
+    dispatch: {
+      badge: "调度",
+      title: "更快响应当日班次",
+      subtitle: "展示空缺班次、快速重分配和操作员可视性如何减少协调延迟。",
+      kpi: {
+        primary: {
+          label: "响应速度",
+          value: "< 10 分钟",
+        },
+        secondary: {
+          label: "空缺班次可视性",
+          value: "实时",
+        },
+        highlight: {
+          label: "重点",
+          value: "快速重分配",
+        },
+      },
+      microcopy: "聚焦实时班次补位",
+      cards: {
+        coverage: {
+          label: "响应速度",
+          hint: "分配用时",
+        },
+        openShift: {
+          label: "当前空缺",
+          hint: "即时缺口",
+        },
+        attention: {
+          label: "紧急",
+          hint: "需要处理",
+        },
+        confidence: {
+          label: "调度置信度",
+          hint: "实时就绪度",
+        },
+      },
+    },
+
+    fulfillment: {
+      badge: "履约",
+      title: "更强的班次履约信心",
+      subtitle: "展示管理者可视性和结构化员工覆盖如何提升整周填补率信心。",
+      kpi: {
+        primary: {
+          label: "填补信心",
+          value: "高",
+        },
+        secondary: {
+          label: "覆盖一致性",
+          value: "稳定",
+        },
+        highlight: {
+          label: "重点",
+          value: "完成保障",
+        },
+      },
+      microcopy: "确保所有班次都能完成",
+      cards: {
+        coverage: {
+          label: "填补率",
+          hint: "分配完整度",
+        },
+        openShift: {
+          label: "未填补",
+          hint: "剩余空位",
+        },
+        attention: {
+          label: "缺口",
+          hint: "需要履约",
+        },
+        confidence: {
+          label: "履约置信度",
+          hint: "完成可能性",
+        },
+      },
+    },
+  },
+
   /* ===== WORKFLOW ===== */
   workflow: {
     generate: "生成",
@@ -66,39 +226,39 @@ const scheduler = {
     assigned: "已分配",
     unassigned: "未分配",
 
-    openShift: "待分配班次",
-    openShifts: "待分配班次",
+    openShift: "空缺班次",
+    openShifts: "空缺班次",
 
     off: "休息",
     noShift: "无班次",
 
-    dragHint: "拖拽以移动或交换（同一天）",
-    dropHere: "拖到这里分配",
+    dragHint: "拖动以移动或交换（仅限同一天）",
+    dropHere: "拖放到此处分配",
     sameDayOnly: "仅限同一天",
     differentDay: "不同日期",
 
-    drawerTitle: "分配待分配班次",
-    drawerSubtitle: "请选择最合适的员工，并继续处理下一个班次。",
+    drawerTitle: "分配空缺班次",
+    drawerSubtitle: "选择最合适的员工并继续处理下一个班次。",
     nextShift: "下一个班次",
 
-    focusedDay: "当前聚焦日",
+    focusedDay: "聚焦日期",
 
     empty: {
-      noWorkers: "没有符合当前搜索条件的员工",
-      noShifts: "暂无可分配班次",
-      noMatch: "没有匹配的班次",
-      noWorkersFilter: "没有员工符合当前筛选条件",
+      noWorkers: "当前搜索下无匹配员工",
+      noShifts: "无空缺班次",
+      noMatch: "无匹配班次",
+      noWorkersFilter: "当前筛选下无匹配员工",
       tryAdjust: "请尝试调整搜索或筛选条件",
     },
 
     status: {
-      allCovered: "已全部覆盖",
+      allCovered: "全部已覆盖",
       needAttention: "需要关注",
-      noUrgentIssues: "暂无紧急问题",
+      noUrgentIssues: "无紧急问题",
     },
 
     today: "今天",
-    focused: "聚焦",
+    focused: "已聚焦",
   },
 
   /* ===== NAV ===== */
@@ -113,7 +273,7 @@ const scheduler = {
   header: {
     worker: "员工",
     assignedSlots: "已分配班次",
-    openShifts: "待分配班次",
+    openShifts: "空缺班次",
     page: "页",
     of: "共",
   },
@@ -148,7 +308,7 @@ const scheduler = {
     loadingPreview: "加载预览中...",
   },
 
-  /* ===== WORKSPACE (CONFIG PANEL) ===== */
+  /* ===== WORKSPACE ===== */
   workspace: {
     config: "配置",
     week: "周",
@@ -165,7 +325,7 @@ const scheduler = {
     locked: "已锁定",
 
     filters: "筛选",
-    filterDescription: "筛选排班看板与待分配班次",
+    filterDescription: "筛选看板和空缺班次",
 
     workerType: "员工类型",
     zone: "区域",
@@ -174,65 +334,65 @@ const scheduler = {
     all: "全部",
 
     rules: "规则",
-    rulesDescription: "排班约束规则",
+    rulesDescription: "排班约束",
 
-    enforceTrainedOutlet: "仅允许已培训门店",
-    enforceTrainedOutletHelper: "仅允许已培训员工分配到该门店",
+    enforceTrainedOutlet: "仅限已培训门店",
+    enforceTrainedOutletHelper: "仅分配给已培训员工",
 
-    enforceBannedOutlet: "禁止门店限制",
-    enforceBannedOutletHelper: "避免分配到被禁止的门店",
+    enforceBannedOutlet: "禁配门店规则",
+    enforceBannedOutletHelper: "避免分配到禁配门店",
 
     enforceHalalRule: "清真规则",
-    enforceHalalRuleHelper: "遵守清真门店相关规则",
+    enforceHalalRuleHelper: "遵循清真约束",
 
     enforceStudentCap: "学生上限",
-    enforceStudentCapHelper: "限制学生员工的分配数量",
+    enforceStudentCapHelper: "限制学生分配",
 
     weights: "权重",
-    weightsDescription: "调节排班评分优先级",
+    weightsDescription: "调整评分优先级",
 
-    fairnessHelper: "平衡员工工作分配",
+    fairnessHelper: "平衡工作量",
     distance: "距离",
-    distanceHelper: "考虑员工与门店距离",
+    distanceHelper: "考虑员工距离",
     discipline: "纪律",
-    disciplineHelper: "优先纪律评分更高员工",
+    disciplineHelper: "优先考虑纪律得分",
 
     actions: "操作",
     actionsDescription: "执行排班操作",
 
-    loadDemo: "加载示例数据",
+    loadDemo: "加载演示数据",
     generateSlots: "生成班次",
 
-    aiModelEstimate: "AI 模型估算",
+    aiModelEstimate: "AI 估计",
     unassigned: "未分配",
 
     messages: {
       highRisk: "高风险未分配班次",
-      remaining: "仍有待分配班次",
-      ready: "排班状态良好，可发布",
+      remaining: "仍有班次未分配",
+      ready: "排班已准备好发布",
     },
 
     notify: {
-      description: "您即将通知员工最新已发布的排班。",
-      ready: "可通知（按员工）",
-      skipped: "已跳过（按员工）",
+      description: "你即将通知员工。",
+      ready: "就绪（员工）",
+      skipped: "已跳过（员工）",
       sent: "已发送",
       failed: "失败",
-      warning: "只有在您确认后，通知才会真正发送。",
-      none: "没有可发送对象",
+      warning: "仅在确认后才会发送通知。",
+      none: "无收件人",
       noPhone: "无电话号码",
       reason: "原因",
-      missingTenantOrDate: "缺少租户或日期范围",
+      missingTenantOrDate: "缺少租户或日期",
       previewFailed: "预览失败",
     },
 
     datePicker: {
-      selectWeek: "选择周次",
+      selectWeek: "选择周",
       selectedRange: "已选范围",
       quickSelect: "快速选择",
       clickDateToSelectWeek: "点击任意日期以选择周一至周日",
-      openWeeklyDatePicker: "打开每周日期选择器",
-      weeklySelectionHelper: "按周选择（周一至周日）",
+      openWeeklyDatePicker: "打开按周选择器",
+      weeklySelectionHelper: "按周选择",
 
       thisWeek: "本周",
       thisWeekHelper: "当前周一至周日",
@@ -244,10 +404,10 @@ const scheduler = {
       previousWeekHelper: "上一完整周",
 
       thisMonth: "本月",
-      thisMonthHelper: "当前整月",
+      thisMonthHelper: "当前月份",
 
       lastMonth: "上月",
-      lastMonthHelper: "上一个月范围",
+      lastMonthHelper: "上一个月",
       selectedWeek: "已选周",
     },
 
@@ -255,8 +415,8 @@ const scheduler = {
       title: "排班管理",
       description: "查看主数据并生成排班",
       workspaceTitle: "排班工作区",
-      workspaceDescription: "规划、查看和调整排班",
-      backToAdmin: "返回管理页",
+      workspaceDescription: "规划、查看并调整排班",
+      backToAdmin: "返回管理",
 
       loading: "加载中...",
       generating: "生成中...",
@@ -268,18 +428,18 @@ const scheduler = {
       schedulesTable: "排班表",
 
       viewMasterData: "查看主数据",
-      viewSchedulesTable: "查看排班表",
+      viewSchedulesTable: "查看排班",
 
       searchMasterData: "搜索主数据",
       searchWorkersOutlet: "搜索员工 / 门店",
 
-      pending: "待确认",
+      pending: "待处理",
       confirmed: "已确认",
       declined: "已拒绝",
-      allResponse: "全部回应",
+      allResponse: "全部回复",
 
       addWorker: "新增员工",
-      editSelected: "编辑选中",
+      editSelected: "编辑所选",
       delete: "删除",
 
       save: "保存",
@@ -311,12 +471,12 @@ const scheduler = {
       selectPaymentType: "选择支付类型",
       selectPreferredLocation: "选择偏好地点",
 
-      workerNameRequired: "请输入员工姓名",
-      workerTypeRequired: "请选择员工类型",
+      workerNameRequired: "员工姓名必填",
+      workerTypeRequired: "员工类型必填",
 
-      workerNoExists: "员工编号已存在: {code}",
+      workerNoExists: "员工编号已存在：{code}",
 
-      deleteWorkerConfirm: "确认删除 {name}？",
+      deleteWorkerConfirm: "删除 {name}？",
       failedToDeleteWorker: "删除员工失败",
       failedToSaveWorker: "保存员工失败",
 
@@ -324,10 +484,10 @@ const scheduler = {
       failedToLoadResults: "加载排班结果失败",
       failedToGenerateSchedule: "生成排班失败",
 
-      noMasterDataMatch: "没有匹配的主数据",
-      noAssignmentsMatch: "没有匹配的排班记录",
+      noMasterDataMatch: "无匹配主数据",
+      noAssignmentsMatch: "无匹配分配记录",
 
-      defaultRangeHelper: "默认范围为当前周（周一至周日）",
+      defaultRangeHelper: "默认是当前周（周一至周日）",
 
       outlets: "门店",
       requirements: "需求",
@@ -335,18 +495,18 @@ const scheduler = {
 
       schedules: "排班",
 
-      restaurant: "门店",
-      response: "响应",
+      restaurant: "餐厅",
+      response: "回复",
 
-      resend: "重新发送",
-      change: "调整",
+      resend: "重发",
+      change: "变更",
 
       yes: "是",
       no: "否",
 
       date: "日期",
       name: "名称",
-      id: "ID",
+      id: "编号",
       priority: "优先级",
       headcount: "人数",
       skill: "技能",
@@ -361,11 +521,11 @@ const scheduler = {
 
   /* ===== DATE RANGE PICKER ===== */
   datePicker: {
-    selectWeek: "选择周次",
+    selectWeek: "选择周",
     selectedRange: "已选范围",
     quickSelect: "快速选择",
     clickDateToSelectWeek: "点击任意日期以选择周一至周日",
-    openWeeklyDatePicker: "打开每周日期选择器",
+    openWeeklyDatePicker: "打开按周选择器",
     weeklySelectionHelper: "按周选择（周一至周日）",
 
     thisWeek: "本周",
@@ -378,10 +538,10 @@ const scheduler = {
     previousWeekHelper: "上一完整周",
 
     thisMonth: "本月",
-    thisMonthHelper: "当前整月",
+    thisMonthHelper: "当前月份",
 
     lastMonth: "上月",
-    lastMonthHelper: "上一个月范围",
+    lastMonthHelper: "上一个月",
   },
 
   /* ===== ADMIN ===== */
@@ -389,8 +549,8 @@ const scheduler = {
     title: "排班管理",
     description: "查看主数据并生成排班",
     workspaceTitle: "排班工作区",
-    workspaceDescription: "规划、查看和调整排班",
-    backToAdmin: "返回管理页",
+    workspaceDescription: "规划、查看并调整排班",
+    backToAdmin: "返回管理",
 
     loading: "加载中...",
     generating: "生成中...",
@@ -407,13 +567,13 @@ const scheduler = {
     searchMasterData: "搜索主数据",
     searchWorkersOutlet: "搜索员工 / 门店",
 
-    pending: "待确认",
+    pending: "待处理",
     confirmed: "已确认",
     declined: "已拒绝",
-    allResponse: "全部回应",
+    allResponse: "全部回复",
 
     addWorker: "新增员工",
-    editSelected: "编辑选中",
+    editSelected: "编辑所选",
     delete: "删除",
 
     save: "保存",
@@ -445,12 +605,12 @@ const scheduler = {
     selectPaymentType: "选择支付类型",
     selectPreferredLocation: "选择偏好地点",
 
-    workerNameRequired: "请输入员工姓名",
-    workerTypeRequired: "请选择员工类型",
+    workerNameRequired: "员工姓名必填",
+    workerTypeRequired: "员工类型必填",
 
-    workerNoExists: "员工编号已存在: {code}",
+    workerNoExists: "员工编号已存在：{code}",
 
-    deleteWorkerConfirm: "确认删除 {name}？",
+    deleteWorkerConfirm: "删除 {name}？",
     failedToDeleteWorker: "删除员工失败",
     failedToSaveWorker: "保存员工失败",
 
@@ -458,10 +618,10 @@ const scheduler = {
     failedToLoadResults: "加载排班结果失败",
     failedToGenerateSchedule: "生成排班失败",
 
-    noMasterDataMatch: "没有匹配的主数据",
-    noAssignmentsMatch: "没有匹配的排班记录",
+    noMasterDataMatch: "无匹配主数据",
+    noAssignmentsMatch: "无匹配分配记录",
 
-    defaultRangeHelper: "默认范围为当前周（周一至周日）",
+    defaultRangeHelper: "默认是当前周（周一至周日）",
 
     outlets: "门店",
     requirements: "需求",
@@ -469,18 +629,18 @@ const scheduler = {
 
     schedules: "排班",
 
-    restaurant: "门店",
-    response: "响应",
+    restaurant: "餐厅",
+    response: "回复",
 
-    resend: "重新发送",
-    change: "调整",
+    resend: "重发",
+    change: "变更",
 
     yes: "是",
     no: "否",
 
     date: "日期",
     name: "名称",
-    id: "ID",
+    id: "编号",
     priority: "优先级",
     headcount: "人数",
     skill: "技能",
@@ -494,70 +654,70 @@ const scheduler = {
 
   /* ===== TOOLTIPS ===== */
   tooltips: {
-    jumpToNextUnassigned: "跳转到下一个未分配班次",
+    jumpToNextUnassigned: "跳到下一个未分配项",
     noOtherUnassignedSlot: "没有其他未分配班次",
-    movedToNextOpenShift: "已跳转到下一个待分配班次",
+    movedToNextOpenShift: "已移动到下一个空缺班次",
     jumpedToCriticalIssue: "已跳转到关键问题",
-    focusMode: "专注模式",
-    exitFocusMode: "退出专注模式",
+    focusMode: "聚焦模式",
+    exitFocusMode: "退出聚焦模式",
     expandConfigPanel: "展开配置面板",
     collapseConfigPanel: "收起配置面板",
-    expandOpenShiftsPanel: "展开待分配班次面板",
-    collapseOpenShiftsPanel: "收起待分配班次面板",
+    expandOpenShiftsPanel: "展开空缺班次面板",
+    collapseOpenShiftsPanel: "收起空缺班次面板",
     openScheduleConfig: "打开排班配置",
-    openShiftsPanel: "打开待分配班次面板",
+    openShiftsPanel: "打开空缺班次面板",
     noScheduleChangesToPublish: "没有可发布的排班变更",
-    publishBeforeNotificationConfirmation: "请先发布排班，再确认通知",
-    noWorkersEligibleToNotify: "没有符合通知条件的员工",
+    publishBeforeNotificationConfirmation: "通知前请先发布",
+    noWorkersEligibleToNotify: "没有可通知的员工",
     reviewAndConfirmWorkerNotifications: "查看并确认员工通知",
     jumpToFirstCriticalIssue: "跳转到第一个关键问题",
   },
 
   /* ===== TOAST ===== */
   toast: {
-    autoAssignCompleted: "自动分配完成",
+    autoAssignCompleted: "自动分配已完成",
     publishedSuccessfully: "发布成功",
     prePublishCheck: "发布前检查",
-    whatsAppDispatchCompleted: "WhatsApp 发送完成",
+    whatsAppDispatchCompleted: "WhatsApp 已发送",
     assignedRecommendedWorker: "已分配推荐员工",
-    manualOverrideApplied: "已应用人工覆盖",
+    manualOverrideApplied: "已应用手动覆盖",
     highRiskOverride: "高风险覆盖",
-    movedToNextOpenShift: "已跳转到下一个待分配班次",
+    movedToNextOpenShift: "已移动到下一个空缺班次",
     jumpedToCriticalIssue: "已跳转到关键问题",
   },
 
   /* ===== AUDIT ===== */
   audit: {
     scheduleUpdated: "排班已更新",
-    manualAssignmentUpdated: "人工分配已更新",
-    manualUnassignmentUpdated: "人工取消分配已更新",
+    manualAssignmentUpdated: "手动分配已更新",
+    manualUnassignmentUpdated: "手动取消分配已更新",
     boardMoveSwapUpdated: "看板移动/交换已更新",
     sourceSlot: "来源班次",
     targetWorker: "目标员工",
     day: "日期",
     autoAssign: "自动分配",
     prePublishCheck: "发布前检查",
-    publishBlocked: "发布已阻止",
+    publishBlocked: "发布被阻止",
     publishSchedule: "发布排班",
-    whatsAppDispatch: "WhatsApp 发送",
-    manualAssign: "人工分配",
-    manualUnassign: "人工取消分配",
+    whatsAppDispatch: "WhatsApp 派发",
+    manualAssign: "手动分配",
+    manualUnassign: "手动取消分配",
   },
 
   /* ===== ERRORS ===== */
   errors: {
-    tenantRequiredForAutoAssign: "自动分配需要租户 ID",
+    tenantRequiredForAutoAssign: "自动分配需要租户信息",
     autoAssignFailed: "自动分配失败",
     cannotPublishSchedule: "无法发布排班",
-    tenantRequiredForPublish: "发布需要租户 ID",
+    tenantRequiredForPublish: "发布需要租户信息",
     publishFailed: "发布失败",
-    tenantDateRequiredForWhatsApp: "WhatsApp 发送需要租户 ID 和日期范围",
+    tenantDateRequiredForWhatsApp: "需要租户 + 日期",
     whatsAppSendFailed: "WhatsApp 发送失败",
     whatsAppDispatchFailed: "WhatsApp 派发失败",
-    loadMasterFailed: "加载排班主数据失败。",
-    loadScheduleFailed: "加载排班运行状态失败。",
-    loadWorkspaceFailed: "加载排班工作区失败。",
-    tenantResolutionFailed: "无法从当前域名或 URL 解析租户。",
+    loadMasterFailed: "加载主数据失败",
+    loadScheduleFailed: "加载排班失败",
+    loadWorkspaceFailed: "加载工作区失败",
+    tenantResolutionFailed: "无法解析租户",
   },
 
   /* ===== DAYS ===== */
@@ -571,17 +731,11 @@ const scheduler = {
     sun: "周日",
   },
 
-  /* ===== COMMON (SCHEDULER-SCOPED) ===== */
-  common: {
-    hours: "小时",
-    hourShort: "时",
-  },
-
   /* ===== ADMIN SUMMARY ===== */
   adminSummary: {
     pagination: {
       showing: "显示",
-      of: "/",
+      of: "共",
       page: "页",
     },
     actions: {
@@ -595,15 +749,15 @@ const scheduler = {
     sections: {
       workers: "员工",
       outlets: "门店",
-      requirements: "合约需求",
-      availability: "可上班情况",
+      requirements: "需求",
+      availability: "可用性",
     },
     workers: {
       id: "编号",
-      name: "姓名",
+      name: "名称",
       type: "类型",
       zone: "区域",
-      maxHours: "最高工时",
+      maxHours: "最大工时",
     },
     outlets: {
       id: "编号",
@@ -622,22 +776,26 @@ const scheduler = {
     availability: {
       workerId: "员工编号",
       date: "日期",
-      available: "可上班",
+      available: "可用",
       preferredShift: "偏好班次",
     },
     empty: {
-      workers: "暂无员工记录。",
-      outlets: "暂无门店记录。",
-      requirements: "暂无合约需求记录。",
-      availability: "暂无可上班记录。",
+      workers: "没有员工记录。",
+      outlets: "没有门店记录。",
+      requirements: "没有需求记录。",
+      availability: "没有可用性记录。",
     },
   },
 
   /* ===== MASTER DATA ===== */
   masterData: {
+    badges: {
+      masterData: "主数据",
+      requiresReview: "需要审核",
+    },
     workers: {
       title: "员工",
-      subtitle: "用于 MVP 外壳验证的只读员工主数据。",
+      subtitle: "用于 MVP 壳层验证的只读员工主数据。",
       addWorker: "+ 新增员工",
       empty: "未找到员工。",
       columns: {
@@ -645,13 +803,118 @@ const scheduler = {
         workerId: "员工编号",
         employmentType: "雇佣类型",
         status: "状态",
+        preferredLocation: "偏好地点",
+        reliability: "可靠性",
+        skills: "技能",
+        actions: "操作",
+        worker: "员工",
       },
       status: {
         active: "启用",
         inactive: "停用",
       },
+      readiness: {
+        title: "员工准备度",
+        activeWorkers: "在职员工",
+        requireReview: "名员工在排班前需要审核。",
+        filterRisk: "筛选风险员工 →",
+      },
+      kpis: {
+        active: "在职",
+        inactive: "停用",
+        watch: "关注",
+        risk: "风险",
+      },
+      searchPlaceholder: "按员工姓名、编号、电话、地点或技能搜索...",
+      indexed: "名员工已索引",
+      filters: {
+        collapse: "收起筛选",
+        expand: "展开筛选",
+        employment: "雇佣类型",
+        status: "状态",
+        reliability: "可靠性",
+        preferredLocation: "偏好地点",
+        pageSize: "每页数量",
+        allTypes: "全部类型",
+        fullTime: "全职",
+        partTime: "兼职",
+        allStatuses: "全部状态",
+        allSignals: "全部信号",
+        allLocations: "全部地点",
+        page: "页",
+      },
+      quickFilters: {
+        activeOnly: "仅看启用",
+        inactiveOnly: "仅看停用",
+        riskOnly: "仅看风险",
+      },
+      reliability: {
+        good: "可靠",
+        warning: "关注",
+        risk: "风险",
+      },
+      records: {
+        title: "员工记录",
+        subtitle: "查看员工记录、资格状态和治理信号。",
+      },
+      noSkillsRecorded: "暂无技能记录",
+      emptyStates: {
+        noWorkersTitle: "还没有员工",
+        noWorkersDescription:
+          "当前租户还没有员工主数据。请先新增第一位员工以建立人力基础。",
+        noMatchingTitle: "没有匹配员工",
+        noMatchingDescription:
+          "当前搜索和筛选条件下没有匹配员工。请尝试放宽搜索条件或清除筛选。",
+        clearFilters: "清除筛选",
+      },
+      errors: {
+        load: "加载员工失败。",
+        save: "保存员工失败。",
+        disable: "停用员工失败。",
+        requiredNameAndId: "员工姓名和员工编号为必填项。",
+      },
+      drawer: {
+        profile: "员工档案",
+        profileSubtitle: "用于人力治理的结构化员工详情视图。",
+        scheduling: "排班",
+        eligible: "可参与排班",
+        excluded: "已排除排班",
+        governance: "治理",
+        skillsRecorded: "技能记录数",
+        profileOverview: "档案概览",
+        profileOverviewSubtitle: "员工核心身份信息与供管理者参考的字段。",
+        employmentMatching: "雇佣与匹配",
+        employmentMatchingSubtitle: "用于排位、管理审核和员工匹配的属性。",
+        workerId: "员工编号",
+        employment: "雇佣类型",
+        permitType: "准证类型",
+        preferredLanguage: "偏好语言",
+        employer: "雇主",
+        paymentType: "支付类型",
+        school: "学校",
+        phone: "电话",
+        preferredLocations: "偏好地点",
+        joinDate: "入职日期",
+        endDate: "结束日期",
+        gender: "性别",
+        schedulingStatus: "排班状态",
+        reliabilityDiscipline: "可靠性与纪律",
+        reliabilityDisciplineSubtitle: "用于人力管控和审核的治理摘要。",
+        complaints: "投诉",
+        noResponse: "未回复",
+        attendance: "出勤",
+        notes: "备注",
+        notesSubtitle: "用于人力处理的管理备注和上下文说明。",
+        noRemarks: "暂无管理备注。",
+        timeline: "活动时间线",
+        timelineSubtitle: "便于管理者快速查看的近期员工治理信号。",
+        editWorker: "编辑员工",
+        disabling: "停用中...",
+        disable: "停用",
+      },
     },
   },
+
   /* ===== MINI (WECHAT / DOUBAO UI) ===== */
   mini: {
     title: "排班日历",
@@ -665,35 +928,36 @@ const scheduler = {
     closeToolsSheet: "关闭工具面板",
 
     toolsTitle: "工具",
-    toolsSubtitle: "快捷操作与工作区入口",
+    toolsSubtitle: "快捷操作和工作区入口",
 
-    chooseWeek: "选择排班周",
-    chooseWeekDescription: "切换当前排班周与日期范围",
+    chooseWeek: "选择周",
+    chooseWeekDescription: "切换当前排班周和日期范围",
 
-    filters: "筛选条件",
-    filtersDescription: "查看员工、门店与排班筛选",
+    filters: "筛选",
+    filtersDescription: "查看员工、门店和排班筛选条件",
 
     masterData: "主数据",
-    masterDataDescription: "进入主数据工作区",
+    masterDataDescription: "打开主数据工作区",
 
-    insights: "排班洞察",
-    insightsDescription: "查看覆盖率、风险与建议",
+    insights: "洞察",
+    insightsDescription: "查看覆盖率、风险和建议",
 
     scheduleConfig: "配置",
-    scheduleConfigDescription: "查看当前排班规则与配置",
+    scheduleConfigDescription: "查看当前生效的排班规则和设置",
 
     refresh: "刷新",
     refreshDescription: "重新加载当前工作区视图",
   },
+
   /* ===== MINI DETAIL (WECHAT / DOUBAO UI) ===== */
   miniDetail: {
     title: "班次详情",
-    subtitle: "查看推荐、置信度与后续操作",
+    subtitle: "查看推荐、置信度和后续操作",
 
     close: "关闭",
     closeSheet: "关闭详情面板",
 
-    emptyTitle: "未选择详情",
+    emptyTitle: "尚未选择详情",
     emptyDescription: "请选择班次或卡片以查看详情",
 
     shiftDetail: "班次详情",
@@ -708,208 +972,36 @@ const scheduler = {
     constraints: "约束条件",
 
     assign: "分配",
-    swap: "调换",
-    override: "人工覆盖",
+    swap: "交换",
+    override: "覆盖",
 
     noRecommendation: "暂无推荐",
-    noRecommendationReason: "暂无推荐说明",
+    noRecommendationReason: "暂无推荐原因",
     noInsights: "暂无洞察",
-    noConstraints: "未发现约束条件",
-    notAvailable: "暂无",
+    noConstraints: "未找到约束条件",
+    notAvailable: "不适用",
   },
+
   week: {
     this: "本周",
     next: "下周",
     last: "上周",
   },
-/* ===== DEMO ===== */
-    demo: {
-    /* ===== 默认（无故事） ===== */
-    default: {
-      badge: "演示",
-      title: "每周排班总览",
-      subtitle: "查看并管理每周人力分配，获得完整可视化。",
 
-      kpi: {
-        primary: {
-          label: "覆盖率",
-          value: "平衡",
-        },
-        secondary: {
-          label: "可视性",
-          value: "整周",
-        },
-        highlight: {
-          label: "重点",
-          value: "运营清晰度",
-        },
-      },
-
-      /* 🔥 新增：用于 workspace */
-      microcopy: "",
-      cards: {
-        coverage: {
-          label: "覆盖率",
-          hint: "已分配 vs 总班次",
-        },
-        openShift: {
-          label: "待填班次",
-          hint: "未分配数量",
-        },
-        attention: {
-          label: "需关注",
-          hint: "紧急或风险班次",
-        },
-        confidence: {
-          label: "置信度",
-          hint: "AI 估算",
-        },
-      },
-    },
-
-    /* ===== 覆盖率故事 ===== */
-    coverage: {
-      badge: "覆盖率场景",
-      title: "平衡的每周人力覆盖",
-      subtitle: "展示排班如何帮助管理者快速识别人力缺口与过载情况。",
-
-      kpi: {
-        primary: {
-          label: "覆盖健康度",
-          value: "平衡",
-        },
-        secondary: {
-          label: "排班可视性",
-          value: "整周",
-        },
-        highlight: {
-          label: "重点",
-          value: "每周分配清晰",
-        },
-      },
-
-      /* 🔥 新增 */
-      microcopy: "一目了然掌握整周覆盖情况",
-      cards: {
-        coverage: {
-          label: "覆盖健康度",
-          hint: "人力是否均衡",
-        },
-        openShift: {
-          label: "覆盖缺口",
-          hint: "未填补班次",
-        },
-        attention: {
-          label: "风险",
-          hint: "过载或不足",
-        },
-        confidence: {
-          label: "稳定性",
-          hint: "排班可靠度",
-        },
-      },
-    },
-
-    /* ===== 调度故事 ===== */
-    dispatch: {
-      badge: "调度场景",
-      title: "更快的当日班次响应",
-      subtitle: "通过开放班次与快速分配，提高运营响应效率。",
-
-      kpi: {
-        primary: {
-          label: "响应速度",
-          value: "< 10 分钟",
-        },
-        secondary: {
-          label: "开放班次可见性",
-          value: "实时",
-        },
-        highlight: {
-          label: "重点",
-          value: "快速调度",
-        },
-      },
-
-      /* 🔥 新增 */
-      microcopy: "专注实时调度与快速填补",
-      cards: {
-        coverage: {
-          label: "响应速度",
-          hint: "分配耗时",
-        },
-        openShift: {
-          label: "当前缺口",
-          hint: "即时未填班次",
-        },
-        attention: {
-          label: "紧急",
-          hint: "需要立即处理",
-        },
-        confidence: {
-          label: "调度信心",
-          hint: "实时准备度",
-        },
-      },
-    },
-
-    /* ===== 履约故事 ===== */
-    fulfillment: {
-      badge: "履约场景",
-      title: "更高的班次履约信心",
-      subtitle: "通过结构化覆盖与可视化，提高整体履约稳定性。",
-
-      kpi: {
-        primary: {
-          label: "履约信心",
-          value: "高",
-        },
-        secondary: {
-          label: "覆盖稳定性",
-          value: "稳定",
-        },
-        highlight: {
-          label: "重点",
-          value: "确保完成",
-        },
-      },
-
-      /* 🔥 新增 */
-      microcopy: "确保所有班次顺利完成",
-      cards: {
-        coverage: {
-          label: "完成率",
-          hint: "已完成比例",
-        },
-        openShift: {
-          label: "未完成",
-          hint: "剩余班次",
-        },
-        attention: {
-          label: "缺口",
-          hint: "需补位",
-        },
-        confidence: {
-          label: "履约信心",
-          hint: "完成概率",
-        },
-      },
-    },
-  },
   quickAdd: {
     title: "快速新增",
-    subtitle: "快速建立班次、休息或纪律事件",
+    subtitle: "快速创建班次、休息或纪律问题",
     workerSummaryMode: "快速新增模式",
 
     modeLabel: "类型",
     modeShift: "班次",
     modeOff: "休息",
-    modeDisciplineIssue: "纪律事件",
+    modeDisciplineIssue: "纪律",
 
     outletLabel: "门店",
     outletRequiredSuffix: "*",
-    outletSearchPlaceholder: "按门店名称或编码搜索",
-    outletNotRequired: "纪律事件无需选择门店",
+    outletSearchPlaceholder: "按名称或编号搜索门店",
+    outletNotRequired: "纪律问题无需门店",
     outletDisabledPlaceholder: "无需门店",
     outletSelected: "已选择",
 
@@ -917,7 +1009,7 @@ const scheduler = {
     endLabel: "结束时间",
 
     durationLabel: "快捷时长",
-    durationHint: "点击自动填写结束时间",
+    durationHint: "点击可自动填充结束时间",
     duration3: "+3小时",
     duration5: "+5小时",
     duration7: "+7小时",
@@ -928,69 +1020,71 @@ const scheduler = {
     duration12: "+12小时",
 
     remarksLabel: "备注",
-    remarksPlaceholder: "可选备注",
+    remarksPlaceholder: "可选说明",
 
-    footerHint: "快速新增后会立即更新排班板",
+    footerHint: "快速新增会立即更新看板",
     cancelButton: "取消",
     saveButton: "保存",
     savingButton: "保存中...",
 
-    validationRequiredSummary: "请填写必填字段。",
-    validationStartRequired: "开始时间为必填项。",
-    validationEndRequired: "结束时间为必填项。",
+    validationRequiredSummary: "请补全必填字段。",
+    validationStartRequired: "开始时间必填。",
+    validationEndRequired: "结束时间必填。",
     validationEndAfterStart: "结束时间必须晚于开始时间。",
     validationOutletRequiredForShift: "班次必须选择门店。",
-    validationSaveFailed: "暂时无法保存，请稍后再试。",
+    validationSaveFailed: "暂时无法保存，请稍后重试。",
 
-    quickBadge: "快速",
+    quickBadge: "快捷",
     recentLabel: "最近",
     recentLoading: "正在加载最近记录...",
     bestMatches: "最佳匹配",
     enterBadge: "回车",
-    aiBadge: "智能"
+    aiBadge: "AI",
   },
-  copiedBadge: "已复制",
-  recentUsage: "已使用 {count} 次",
 
-  deleteSlotConfirm: "确认软删除此班次？",
+  copiedBadge: "已复制",
+  recentUsage: "已使用 {count}×",
+
+  deleteSlotConfirm: "软删除这个班次？",
   deleteSlotSuccess: "班次已删除",
   deleteSlotFailed: "删除班次失败。",
   deleteAction: "删除",
   deletingAction: "删除中...",
 
-  copyPrevWeekFailed: "复制上周失败。",
+  copyPrevWeekFailed: "复制上一周失败。",
   copyAllNoWorkers: "没有可复制的员工。",
   copyAllFailed: "批量复制失败。",
 
   addShift: "+ 班次",
 
   quickAddSpecialOff: "休息",
-  quickAddSpecialDisciplineIssue: "纪律事件",
-  copyWorkerSkippedCount: "跳过",
+  quickAddSpecialDisciplineIssue: "纪律问题",
+  copyWorkerSkippedCount: "已跳过",
   copyWorkerSuccess: "已复制",
   copyWorkerSkipped: "全部跳过",
-  copyWorkerNothing: "无可复制",
+  copyWorkerNothing: "没有可复制内容",
 
-  copyAllSuccess: "已复制上周",
+  copyAllSuccess: "已复制上一周",
   copyAllSkipped: "全部跳过",
-  copyAllNothing: "无可复制",
+  copyAllNothing: "没有可复制内容",
   copyAllPartial: "部分复制",
 
-  copyProgressLabel: "正在复用上周排班",
-  undoProgressLabel: "正在撤销变更",
-  undoSuccess: "已撤销上次复制",
-  undoPartial: "部分撤销",
-  undoFailed: "撤销失败",
-  copyPrevWeek: "复制上周",
+  copyProgressLabel: "复用上周排班中",
+  undoProgressLabel: "正在回滚更改",
+  undoSuccess: "已回滚上次复制",
+  undoPartial: "部分回滚",
+  undoFailed: "回滚失败",
+  copyPrevWeek: "复制上一周",
   copyPrevWeekLoading: "复制中...",
-  copyPrevWeekAll: "复制上周（全部员工）",
+  copyPrevWeekAll: "复制上一周（全部）",
   copyPrevWeekAllLoading: "复制中...",
-  copyPrevWeekAllProgress: "正在复制上周... {current} / {total} 员工",
-  copyPrevWeekAllSuccess: "已复制上周 • {copied} 个班次 • 跳过 {skipped}",
+  copyPrevWeekAllProgress: "正在复制上一周... {current} / {total} 名员工",
+  copyPrevWeekAllSuccess: "已复制上一周 • {copied} 个班次 • {skipped} 个已跳过",
+
   undoCopy: "撤销",
   undoCopyLoading: "撤销中...",
 
-  sendWhatsapp: "发送 WhatsApp"
+  sendWhatsapp: "发送 Whatsapp",
 };
 
 export default scheduler;

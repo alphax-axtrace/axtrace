@@ -159,6 +159,7 @@ type DemoSlot = {
   end: string;
   status: string;
   assigned_worker_id?: string;
+  assigned_worker_name?: string;   // ✅ ADD THIS
   assigned_worker_label?: string;
   flags: string[];
 };
@@ -313,7 +314,21 @@ function trimTrailingSlash(value: string): string {
 function asString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
+function asDdbString(value: unknown): string {
+  if (typeof value === "string") {
+    return value.trim();
+  }
 
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+
+    if (typeof record.S === "string") {
+      return record.S.trim();
+    }
+  }
+
+  return "";
+}
 function isParsedOuterBody(value: unknown): value is ParsedOuterBody {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -871,37 +886,51 @@ function mapGatewayPayloadToOutputJson(args: {
   weekLabel: string;
   payload: GatewayRunPayload | JsonObject | JsonValue[] | JsonPrimitive | unknown;
 }): SchedulerDemoOutputJson | null {
-  const payload = args.payload;
 
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    return null;
-  }
+const payload = args.payload;
 
-  const maybePayload = payload as GatewayRunPayload;
-  const schedule = Array.isArray(maybePayload.schedule)
-    ? maybePayload.schedule
-    : [];
+if (!payload || typeof payload !== "object") {
+  return null;
+}
+
+let schedule: GatewayScheduleItem[] | null = null;
+
+if (Array.isArray(payload)) {
+  // FLOWCONTROL_IMPORT style: payload is already an array
+  schedule = payload as GatewayScheduleItem[];
+} else if (Array.isArray((payload as GatewayRunPayload).schedule)) {
+  // gateway style: payload.schedule
+  schedule = (payload as GatewayRunPayload).schedule as GatewayScheduleItem[];
+}
+
+if (!schedule || schedule.length === 0) {
+  return null;
+}
 
   const workerMap = new Map<string, DemoWorker>();
   const outletMap = new Map<string, DemoOutlet>();
   const slots: DemoSlot[] = [];
 
   for (const item of schedule) {
-    const date = asString(item.date) || args.scheduleDate;
-    const outletId =
-      asString(item.outlet_id) ||
-      asString(item.restaurant_id) ||
-      "outlet_unknown";
 
-    const outletName =
-      asString(item.outlet_name) ||
-      asString(item.restaurant_name) ||
-      outletId;
+const itemRecord = item as Record<string, unknown>;
 
-    const shiftLabel = asString(item.shift) || "Shift";
-    const requiredSkill = asString(item.required_skill);
-    const explicitStart = asString(item.start);
-    const explicitEnd = asString(item.end);
+const date = asDdbString(itemRecord["date"]) || args.scheduleDate;
+const outletId =
+  asDdbString(itemRecord["outlet_id"]) ||
+  asDdbString(itemRecord["restaurant_id"]) ||
+  "outlet_unknown";
+
+const outletName =
+  asDdbString(itemRecord["outlet_name"]) ||
+  asDdbString(itemRecord["restaurant_name"]) ||
+  outletId;
+
+const shiftLabel = asDdbString(itemRecord["shift"]) || "Shift";
+const requiredSkill = asDdbString(itemRecord["required_skill"]);
+const explicitStart = asDdbString(itemRecord["start"]);
+const explicitEnd = asDdbString(itemRecord["end"]);
+
     const shiftParts = normalizeShiftTimeParts(shiftLabel);
 
     const start = explicitStart || shiftParts.start;
@@ -914,9 +943,20 @@ function mapGatewayPayloadToOutputJson(args: {
       });
     }
 
-    const assignedWorkers = Array.isArray(item.assigned_workers)
-      ? item.assigned_workers
-      : [];
+const assignedWorkers = Array.isArray(item.assigned_workers)
+  ? item.assigned_workers
+  : [];
+
+// 🔥 NEW: support FLOWCONTROL_IMPORT style (single worker)
+const fallbackWorkerId = asDdbString(itemRecord["worker_id"]);
+const fallbackWorkerName = asDdbString(itemRecord["worker_name"]);
+
+if (assignedWorkers.length === 0 && fallbackWorkerId) {
+  assignedWorkers.push({
+    worker_id: fallbackWorkerId,
+    worker_name: fallbackWorkerName || fallbackWorkerId,
+  });
+}
 
     const requiredWorkers = toPositiveInt(item.required_workers, 1);
     const assignedCount = assignedWorkers.length;
@@ -933,21 +973,29 @@ function mapGatewayPayloadToOutputJson(args: {
         });
       }
 
-      slots.push({
-        id: `slot-${date}-${outletId}-${shiftLabel}-${workerId}`,
-        date,
-        dow: getDowFromDate(date),
-        outlet_id: outletId,
-        outlet_name: outletName,
-        shift: shiftLabel,
-        required_skill: requiredSkill || undefined,
-        start,
-        end,
-        status: "ASSIGNED",
-        assigned_worker_id: workerId,
-        assigned_worker_label: `${workerId} — ${workerName}`,
-        flags: [],
-      });
+const rawStatus = asDdbString(itemRecord["status"]).toLowerCase();
+
+const isOff =
+  rawStatus === "off" ||
+  shiftLabel.toUpperCase() === "OFF" ||
+  outletId.toUpperCase() === "OFF";
+
+slots.push({
+  id: `slot-${date}-${outletId}-${shiftLabel}-${workerId}`,
+  date,
+  dow: getDowFromDate(date),
+  outlet_id: outletId,
+  outlet_name: outletName,
+  shift: shiftLabel,
+  required_skill: requiredSkill || undefined,
+  start,
+  end,
+  status: isOff ? "OFF" : "ASSIGNED",   // ✅ FIXED
+  assigned_worker_id: workerId,
+  assigned_worker_name: workerName,     // ✅ add this (important)
+  assigned_worker_label: `${workerId} — ${workerName}`,
+  flags: [],
+});
     });
 
     for (let i = 0; i < unassignedCount; i += 1) {
@@ -967,9 +1015,9 @@ function mapGatewayPayloadToOutputJson(args: {
     }
   }
 
-  const assignedSlots = slots.filter(
-    (slot) => slot.status === "ASSIGNED"
-  ).length;
+const assignedSlots = slots.filter(
+  (slot) => slot.status === "ASSIGNED" || slot.status === "OFF"
+).length;
 
   return {
     kind: "scheduler_gateway_v1",
@@ -1010,17 +1058,19 @@ function mapGatewayRunResponse(
   const resolvedScheduleDate = asString(data?.schedule_date) || scheduleDate;
   const resolvedWeekLabel = asString(data?.week_label) || weekLabel;
 
-  const directOutputJson =
-    typeof data?.output_json !== "undefined" ? data.output_json : undefined;
+const directOutputJson =
+  typeof data?.output_json !== "undefined" ? data.output_json : undefined;
 
-  const mappedPayloadOutput = mapGatewayPayloadToOutputJson({
-    tenantId: resolvedTenantId,
-    scheduleDate: resolvedScheduleDate,
-    weekLabel: resolvedWeekLabel,
-    payload: data?.payload,
-  });
+const mappedPayloadOutput = mapGatewayPayloadToOutputJson({
+  tenantId: resolvedTenantId,
+  scheduleDate: resolvedScheduleDate,
+  weekLabel: resolvedWeekLabel,
+  payload: data?.payload,
+});
 
-  const finalOutputJson = directOutputJson ?? mappedPayloadOutput;
+// Prefer normalized mapped payload when available.
+// Fall back to direct output_json only when payload mapping produced nothing.
+const finalOutputJson = mappedPayloadOutput ?? directOutputJson;
 
   if (!finalOutputJson) {
     throw new Error("Missing output_json from scheduler run");

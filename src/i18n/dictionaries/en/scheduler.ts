@@ -21,6 +21,11 @@
    - ADD: top-level demo story i18n block
    - FIX: support default / coverage / dispatch / fulfillment story keys
    - KEEP: no scheduler workflow logic change
+
+   2026-04-09
+   - FIX: merge duplicate common block
+   - FIX: add workers master-data mobile / drawer / filter i18n keys
+   - RESULT: resolves raw key rendering like scheduler.common.edit
    ====================================================================== */
 
 const scheduler = {
@@ -49,9 +54,20 @@ const scheduler = {
   workspaceDescription: "Weekly scheduling workspace for current tenant:",
   reloadData: "Reload Data",
 
+  /* ===== COMMON ===== */
+  common: {
+    hours: "hours",
+    hourShort: "h",
+    tenant: "Tenant",
+    edit: "Edit",
+    disable: "Disable",
+    previous: "Previous",
+    next: "Next",
+    moreActions: "More actions",
+  },
+
   /* ===== DEMO ===== */
   demo: {
-    /* ===== DEFAULT (NO STORY SELECTED) ===== */
     default: {
       badge: "Demo",
       title: "Weekly scheduling overview",
@@ -71,8 +87,6 @@ const scheduler = {
           value: "Operational clarity",
         },
       },
-
-      /* 🔥 ADD: cards + microcopy (used by new workspace) */
       microcopy: "",
       cards: {
         coverage: {
@@ -94,7 +108,6 @@ const scheduler = {
       },
     },
 
-    /* ===== COVERAGE ===== */
     coverage: {
       badge: "Coverage Story",
       title: "Balanced weekly workforce coverage",
@@ -114,8 +127,6 @@ const scheduler = {
           value: "Weekly allocation clarity",
         },
       },
-
-      /* 🔥 ADD */
       microcopy: "Understand weekly coverage at a glance",
       cards: {
         coverage: {
@@ -137,7 +148,6 @@ const scheduler = {
       },
     },
 
-    /* ===== DISPATCH ===== */
     dispatch: {
       badge: "Dispatch",
       title: "Faster same-day shift response",
@@ -157,8 +167,6 @@ const scheduler = {
           value: "Rapid reassignment",
         },
       },
-
-      /* 🔥 ADD */
       microcopy: "Focus on real-time shift recovery",
       cards: {
         coverage: {
@@ -180,7 +188,6 @@ const scheduler = {
       },
     },
 
-    /* ===== FULFILLMENT ===== */
     fulfillment: {
       badge: "Fulfillment",
       title: "Stronger shift fulfillment confidence",
@@ -200,8 +207,6 @@ const scheduler = {
           value: "Completion assurance",
         },
       },
-
-      /* 🔥 ADD */
       microcopy: "Ensure all shifts are fulfilled",
       cards: {
         coverage: {
@@ -223,6 +228,7 @@ const scheduler = {
       },
     },
   },
+
   /* ===== WORKFLOW ===== */
   workflow: {
     generate: "Generate",
@@ -747,12 +753,6 @@ const scheduler = {
     sun: "Sun",
   },
 
-  /* ===== COMMON ===== */
-  common: {
-    hours: "hours",
-    hourShort: "h",
-  },
-
   /* ===== ADMIN SUMMARY ===== */
   adminSummary: {
     pagination: {
@@ -811,6 +811,10 @@ const scheduler = {
 
   /* ===== MASTER DATA ===== */
   masterData: {
+  badges: {
+    masterData: "Master Data",
+    requiresReview: "Requires Review",
+  },    
     workers: {
       title: "Workers",
       subtitle: "Read-only worker master data for MVP shell validation.",
@@ -821,10 +825,122 @@ const scheduler = {
         workerId: "Worker ID",
         employmentType: "Employment Type",
         status: "Status",
+        preferredLocation: "Preferred Location",
+        reliability: "Reliability",
+        skills: "Skills",
+        actions: "Actions",
+        worker: "Worker",
       },
       status: {
         active: "Active",
         inactive: "Inactive",
+      },
+      readiness: {
+        title: "Worker Readiness",
+        activeWorkers: "Active workers",
+        requireReview: "workers require review before scheduling.",
+        filterRisk: "Filter risk workers →",
+      },
+      kpis: {
+        active: "Active",
+        inactive: "Inactive",
+        watch: "Watch",
+        risk: "Risk",
+      },
+      searchPlaceholder:
+        "Search by worker name, ID, phone, location, or skills...",
+      indexed: "workers indexed",
+      filters: {
+        collapse: "Collapse filters",
+        expand: "Expand filters",
+        employment: "Employment",
+        status: "Status",
+        reliability: "Reliability",
+        preferredLocation: "Preferred Location",
+        pageSize: "Page Size",
+        allTypes: "All Types",
+        fullTime: "Full-time",
+        partTime: "Part-time",
+        allStatuses: "All Statuses",
+        allSignals: "All Signals",
+        allLocations: "All Locations",
+        page: "page",
+      },
+      quickFilters: {
+        activeOnly: "Active Only",
+        inactiveOnly: "Inactive Only",
+        riskOnly: "Risk Only",
+      },
+      reliability: {
+        good: "Reliable",
+        warning: "Watch",
+        risk: "Risk",
+      },
+      records: {
+        title: "Worker Records",
+        subtitle:
+          "Review workforce records, eligibility, and governance signals.",
+      },
+      noSkillsRecorded: "No skills recorded",
+      emptyStates: {
+        noWorkersTitle: "No workers yet",
+        noWorkersDescription:
+          "No worker master data is currently available for this tenant. Add the first worker to start building your workforce base.",
+        noMatchingTitle: "No matching workers",
+        noMatchingDescription:
+          "No workers match the current search and filter criteria. Try broadening the search or clearing the active filters.",
+        clearFilters: "Clear Filters",
+      },
+      errors: {
+        load: "Failed to load workers.",
+        save: "Failed to save worker.",
+        disable: "Failed to disable worker.",
+        requiredNameAndId: "Worker Name and Worker ID are required.",
+      },
+      drawer: {
+        profile: "Worker Profile",
+        profileSubtitle:
+          "Structured worker detail view for workforce governance.",
+        scheduling: "Scheduling",
+        eligible: "Eligible for scheduling",
+        excluded: "Excluded from scheduling",
+        governance: "Governance",
+        skillsRecorded: "Skills Recorded",
+        profileOverview: "Profile Overview",
+        profileOverviewSubtitle:
+          "Core worker identity and manager-facing reference fields.",
+        employmentMatching: "Employment & Matching",
+        employmentMatchingSubtitle:
+          "Attributes used for placement, admin review, and worker matching.",
+        workerId: "Worker ID",
+        employment: "Employment",
+        permitType: "Permit Type",
+        preferredLanguage: "Preferred Language",
+        employer: "Employer",
+        paymentType: "Payment Type",
+        school: "School",
+        phone: "Phone",
+        preferredLocations: "Preferred Locations",
+        joinDate: "Join Date",
+        endDate: "End Date",
+        gender: "Gender",
+        schedulingStatus: "Scheduling Status",
+        reliabilityDiscipline: "Reliability & Discipline",
+        reliabilityDisciplineSubtitle:
+          "Governance summary for workforce control and review.",
+        complaints: "Complaints",
+        noResponse: "No Response",
+        attendance: "Attendance",
+        notes: "Notes",
+        notesSubtitle:
+          "Manager remarks and contextual notes for workforce handling.",
+        noRemarks: "No manager remarks recorded.",
+        timeline: "Activity Timeline",
+        timelineSubtitle:
+          "Recent worker governance signals for quick manager review.",
+        editWorker: "Edit Worker",
+        disabling: "Disabling...",
+        disable: "Disable",
       },
     },
   },
@@ -901,6 +1017,7 @@ const scheduler = {
     next: "Next Week",
     last: "Last Week",
   },
+
   quickAdd: {
     title: "Quick Add",
     subtitle: "Create shift, off, or discipline issue quickly",
@@ -952,8 +1069,9 @@ const scheduler = {
     recentLoading: "Loading recent...",
     bestMatches: "Best matches",
     enterBadge: "Enter",
-    aiBadge: "AI"
+    aiBadge: "AI",
   },
+
   copiedBadge: "Copied",
   recentUsage: "Used {count}×",
 
@@ -990,13 +1108,15 @@ const scheduler = {
   copyPrevWeekLoading: "Copying...",
   copyPrevWeekAll: "Copy Prev Week (All)",
   copyPrevWeekAllLoading: "Copying...",
-  copyPrevWeekAllProgress: "Copying previous week... {current} / {total} workers",
-  copyPrevWeekAllSuccess: "Previous week copied • {copied} slots • {skipped} skipped",
+  copyPrevWeekAllProgress:
+    "Copying previous week... {current} / {total} workers",
+  copyPrevWeekAllSuccess:
+    "Previous week copied • {copied} slots • {skipped} skipped",
 
   undoCopy: "Undo",
   undoCopyLoading: "Undoing...",
 
-  sendWhatsapp: "Send Whatsapp"
+  sendWhatsapp: "Send Whatsapp",
 };
 
 export default scheduler;
