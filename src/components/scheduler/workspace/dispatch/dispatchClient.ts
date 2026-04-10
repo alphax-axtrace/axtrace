@@ -7,24 +7,16 @@
    ----------------------------------------------------------------------
    Centralized API client for scheduler dispatch actions.
 
-   Phase 1 rule:
-   - keep current backend contract unchanged
-   - thin SchedulerWorkspaceView
-   - move fetch details here
-   - DO NOT introduce new API contract in frontend
-
-   This file owns:
-   - calling existing /api/scheduler/notify contract
-   - calling existing /api/scheduler/respond legacy contract
-   - calling existing /api/messaging/dispatch/send preview/send contract
-   - response normalization
-   - safe error handling
+   This file now owns:
+   - calling existing backend dispatch routes
+   - adapting raw backend contracts into a unified frontend contract
+   - transport-safe error handling
+   - keeping legacy payload compatibility inside the client boundary only
 
    This file does NOT own:
-   - UI state
-   - modal control
-   - candidate building
-   - backend business logic
+   - UI guard decisions
+   - workspace state inference
+   - frontend business-state authority
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -44,20 +36,30 @@
    - KEEP: existing backend contracts unchanged for /api/scheduler/notify, /api/scheduler/respond, and /api/messaging/dispatch/send
    - IMPROVE: centralize dispatch-side error handling and request normalization
 
-   2026-04-09 — Phase 3 (Production Hardening)
-   - ADD: structured dispatch logging with request_id / tenant_id / slot_ids context
-   - ADD: normalized operation result metadata (sent / failed / skipped / retryable / partial)
-   - CHANGE: make notify/respond normalization partial-failure aware
-   - CHANGE: preserve existing backend contracts while improving frontend error clarity
-   - IMPROVE: support retry-safe UI orchestration with richer normalized outcomes
+   2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
+   - CHANGE: make frontend consume unified dispatch items/results contract
+   - ADD: slot-level actionability derivation from backend-driven contract semantics
+   - REMOVE: client-owned business retry/partial inference as primary contract
+   - KEEP: legacy request payload compatibility for respond
    ====================================================================== */
 
 import type {
   DispatchIntent,
   DispatchPreviewRequest,
   DispatchSendRequest,
+  FrontendDispatchAction,
+  FrontendDispatchItem,
+  FrontendDispatchOperationResult,
+  FrontendDispatchPreview,
+  FrontendDispatchRespond,
+  FrontendDispatchRespondResult,
+  FrontendDispatchSend,
+  FrontendSlotDispatchView,
+  LegacyRespondRequestItem,
   NotifyApiResponse,
   NotifyRequest,
+  RawDispatchItem,
+  RawDispatchRespondResult,
 } from "./dispatchTypes";
 
 import type {
@@ -78,14 +80,6 @@ function buildRequestId(prefix: string): string {
   return `${prefix}_${Date.now()}_${randomPart}`;
 }
 
-function buildSlotIdsFromLegacyRequests(
-  requests: Array<{ slotId?: string }>
-): string[] {
-  return requests
-    .map((item) => String(item.slotId ?? "").trim())
-    .filter(Boolean);
-}
-
 function logDispatchEvent(
   event: string,
   payload: Record<string, unknown>
@@ -97,61 +91,6 @@ function logDispatchEvent(
   });
 }
 
-export type DispatchOperationResult = {
-  ok: boolean;
-  reason?: string;
-  sent: number;
-  failed: number;
-  skipped: number;
-  retryable: boolean;
-  partial: boolean;
-  request_id: string;
-  skip_reason?: string;
-};
-
-function toErrorResult(input: {
-  requestId: string;
-  reason: string;
-  sent?: number;
-  failed?: number;
-  skipped?: number;
-  retryable?: boolean;
-  partial?: boolean;
-  skipReason?: string;
-}): DispatchOperationResult {
-  return {
-    ok: false,
-    reason: input.reason,
-    sent: Number(input.sent ?? 0),
-    failed: Number(input.failed ?? 0),
-    skipped: Number(input.skipped ?? 0),
-    retryable: Boolean(input.retryable ?? true),
-    partial: Boolean(input.partial ?? false),
-    request_id: input.requestId,
-    skip_reason: input.skipReason,
-  };
-}
-
-function toSuccessResult(input: {
-  requestId: string;
-  sent?: number;
-  failed?: number;
-  skipped?: number;
-  partial?: boolean;
-  skipReason?: string;
-}): DispatchOperationResult {
-  return {
-    ok: true,
-    sent: Number(input.sent ?? 0),
-    failed: Number(input.failed ?? 0),
-    skipped: Number(input.skipped ?? 0),
-    retryable: false,
-    partial: Boolean(input.partial ?? false),
-    request_id: input.requestId,
-    skip_reason: input.skipReason,
-  };
-}
-
 function validateTenantId(tenantId: string): string | null {
   if (!tenantId || !tenantId.trim()) {
     return "Missing tenant_id";
@@ -159,30 +98,195 @@ function validateTenantId(tenantId: string): string | null {
   return null;
 }
 
+function normalizeText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function normalizeDispatchItemStatus(
+  rawStatus: string
+): FrontendDispatchItem["display_state"] {
+  const status = rawStatus.trim().toUpperCase();
+
+  switch (status) {
+    case "SENDABLE":
+      return "sendable";
+    case "ALREADY_DISPATCHED":
+      return "already_dispatched";
+    case "SKIPPED":
+      return "skipped";
+    case "PENDING":
+      return "pending";
+    case "ACCEPTED":
+      return "accepted";
+    case "REJECTED":
+      return "rejected";
+    case "IGNORED":
+      return "ignored";
+    default:
+      return "unknown";
+  }
+}
+
+function normalizeSkipReason(reason?: string): string {
+  return normalizeText(reason).toUpperCase();
+}
+
+function buildBlockedReason(
+  displayState: FrontendDispatchItem["display_state"],
+  rawSkipReason?: string
+): string | undefined {
+  const skipReason = normalizeSkipReason(rawSkipReason);
+
+  if (displayState === "already_dispatched") {
+    return "Already dispatched";
+  }
+
+  if (displayState === "pending") {
+    return "Pending worker response";
+  }
+
+  if (displayState === "accepted") {
+    return "Worker already confirmed";
+  }
+
+  if (displayState === "rejected") {
+    return "Worker already rejected";
+  }
+
+  if (displayState === "ignored") {
+    return "No state change required";
+  }
+
+  if (displayState === "skipped") {
+    if (skipReason === "MISSING_PHONE") {
+      return "Missing phone";
+    }
+    if (skipReason === "INVALID_STATE") {
+      return "Invalid dispatch state";
+    }
+    if (skipReason === "ALREADY_DISPATCHED") {
+      return "Already dispatched";
+    }
+    return "Skipped";
+  }
+
+  return undefined;
+}
+
+function buildAllowedActions(
+  displayState: FrontendDispatchItem["display_state"],
+  rawSkipReason?: string
+): FrontendDispatchAction[] {
+  const skipReason = normalizeSkipReason(rawSkipReason);
+
+  switch (displayState) {
+    case "sendable":
+      return ["notify"];
+    case "pending":
+      return ["accept", "reject"];
+    case "already_dispatched":
+      return [];
+    case "accepted":
+      return [];
+    case "rejected":
+      return [];
+    case "ignored":
+      return [];
+    case "skipped":
+      if (skipReason === "MISSING_PHONE") {
+        return [];
+      }
+      return [];
+    case "unknown":
+    default:
+      return [];
+  }
+}
+
+function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
+  const rawDispatchStatus =
+    normalizeText(raw.dispatch_status) || normalizeText(raw.skip_reason);
+
+  const displayState = normalizeDispatchItemStatus(rawDispatchStatus);
+  const rawSkipReason = normalizeText(raw.skip_reason) || undefined;
+
+  return {
+    slot_id: normalizeText(raw.slot_id),
+    worker_id: normalizeText(raw.worker_id),
+    worker_name: normalizeText(raw.worker_name) || undefined,
+    worker_phone: normalizeText(raw.worker_phone) || undefined,
+    restaurant_id: normalizeText(raw.restaurant_id) || undefined,
+    restaurant_name: normalizeText(raw.restaurant_name) || undefined,
+    date: normalizeText(raw.date) || undefined,
+    shift: normalizeText(raw.shift) || undefined,
+    source_pk: normalizeText(raw.source_pk) || undefined,
+    source_sk: normalizeText(raw.source_sk) || undefined,
+    is_off: Boolean(raw.is_off),
+    raw_dispatch_status: normalizeText(raw.dispatch_status),
+    raw_skip_reason: rawSkipReason,
+    display_state: displayState,
+    blocked_reason: buildBlockedReason(displayState, rawSkipReason),
+    allowed_actions: buildAllowedActions(displayState, rawSkipReason),
+  };
+}
+
+function toFrontendDispatchItems(rawItems: RawDispatchItem[]): FrontendDispatchItem[] {
+  return rawItems.map((item) => toFrontendDispatchItem(item));
+}
+
+function toPreviewItems(
+  response: WhatsAppDispatchPreviewResponse
+): FrontendDispatchItem[] {
+  const previewItems = Array.isArray(response.preview_items)
+    ? response.preview_items
+    : [];
+  const skippedItems = Array.isArray(response.skipped_items)
+    ? response.skipped_items
+    : [];
+
+  const mappedPreview = previewItems.map<FrontendDispatchItem>((item) =>
+    toFrontendDispatchItem({
+      ...item,
+      dispatch_status: "SENDABLE",
+      skip_reason: "",
+      is_off: normalizeText(item.shift).toUpperCase() === "OFF",
+    })
+  );
+
+  const mappedSkipped = skippedItems.map<FrontendDispatchItem>((item) =>
+    toFrontendDispatchItem({
+      ...item,
+      dispatch_status:
+        normalizeText(item.skip_reason).toUpperCase() === "ALREADY_NOTIFIED"
+          ? "ALREADY_DISPATCHED"
+          : "SKIPPED",
+      skip_reason: normalizeText(item.skip_reason) || "ALREADY_NOTIFIED",
+      is_off: normalizeText(item.shift).toUpperCase() === "OFF",
+    })
+  );
+
+  return [...mappedPreview, ...mappedSkipped];
+}
+
 type NotifyRequestCompat = NotifyRequest & {
   week_label?: string;
 };
 
-type LegacyRespondRequestItem = {
-  slotId?: string;
-  source_pk: string;
-  source_sk: string;
-  dispatch_status: "accepted" | "rejected";
-};
-
 export type LegacyRespondApiResponse =
   | {
-      ok: true;
-      updated?: number;
-      failed?: number;
-      reason?: undefined;
-    }
+    ok: true;
+    updated?: number;
+    failed?: number;
+    results?: RawDispatchRespondResult[];
+    reason?: undefined;
+  }
   | {
-      ok: false;
-      updated?: number;
-      failed?: number;
-      reason: string;
-    };
+    ok: false;
+    updated?: number;
+    failed?: number;
+    results?: RawDispatchRespondResult[];
+    reason: string;
+  };
 
 export async function notifySchedulerAssignments(
   request: NotifyRequestCompat
@@ -223,6 +327,7 @@ export async function notifySchedulerAssignments(
         reason:
           data?.reason ||
           `Notify request failed with status ${response.status}`,
+        items: data?.items,
       };
     }
 
@@ -245,135 +350,31 @@ export async function notifySchedulerAssignments(
 
 export async function notifyAndNormalize(
   request: NotifyRequestCompat
-): Promise<DispatchOperationResult> {
+): Promise<FrontendDispatchOperationResult> {
   const requestId = buildRequestId("notify");
-  const slotIds = Array.isArray(request.candidates)
-    ? request.candidates
-        .map((candidate) =>
-          typeof candidate === "object" && candidate
-            ? String(
-                (candidate as Record<string, unknown>)["slot_id"] ??
-                  (candidate as Record<string, unknown>)["slotId"] ??
-                  ""
-              ).trim()
-            : ""
-        )
-        .filter(Boolean)
-    : [];
 
   logDispatchEvent("notify:start", {
     request_id: requestId,
     tenant_id: request.tenant_id,
-    week_label: request.week_label ?? "",
-    slot_ids: slotIds,
     candidate_count: request.candidates?.length ?? 0,
   });
 
-  const tenantError = validateTenantId(request.tenant_id);
-  if (tenantError) {
-    const result = toErrorResult({
-      requestId,
-      reason: tenantError,
-      retryable: false,
-    });
-
-    logDispatchEvent("notify:finish", {
-      request_id: requestId,
-      tenant_id: request.tenant_id,
-      slot_ids: slotIds,
-      result,
-    });
-
-    return result;
-  }
-
-  if (!Array.isArray(request.candidates) || request.candidates.length === 0) {
-    const result = toErrorResult({
-      requestId,
-      reason: "No notification candidates provided",
-      retryable: false,
-      skipped: 0,
-      failed: 0,
-      sent: 0,
-      skipReason: "empty_candidates",
-    });
-
-    logDispatchEvent("notify:finish", {
-      request_id: requestId,
-      tenant_id: request.tenant_id,
-      slot_ids: slotIds,
-      result,
-    });
-
-    return result;
-  }
-
   const raw = await notifySchedulerAssignments(request);
+  const items = toFrontendDispatchItems(Array.isArray(raw.items) ? raw.items : []);
 
-  const sent = Number(raw.sent ?? 0);
-  const failed = Number(raw.failed ?? 0);
-  const skipped = Number(raw.skipped ?? 0);
-
-  let result: DispatchOperationResult;
-
-  if (!raw.ok) {
-    result = toErrorResult({
-      requestId,
-      reason: raw.reason || "Failed to notify assignments",
-      sent,
-      failed,
-      skipped,
-      retryable: true,
-      partial: sent > 0,
-    });
-  } else if (sent > 0 && failed === 0) {
-    result = toSuccessResult({
-      requestId,
-      sent,
-      failed,
-      skipped,
-      partial: skipped > 0,
-      skipReason: skipped > 0 ? "partially_skipped" : undefined,
-    });
-  } else if (sent > 0 && failed > 0) {
-    result = toErrorResult({
-      requestId,
-      reason: `${failed} assignment(s) failed during notify`,
-      sent,
-      failed,
-      skipped,
-      retryable: true,
-      partial: true,
-      skipReason: skipped > 0 ? "partial_failure_with_skips" : "partial_failure",
-    });
-  } else if (sent === 0 && skipped > 0 && failed === 0) {
-    result = toErrorResult({
-      requestId,
-      reason: "Notification skipped",
-      sent,
-      failed,
-      skipped,
-      retryable: false,
-      partial: false,
-      skipReason: "all_skipped",
-    });
-  } else {
-    result = toErrorResult({
-      requestId,
-      reason: raw.reason || "Notification was not sent",
-      sent,
-      failed,
-      skipped,
-      retryable: true,
-      partial: false,
-      skipReason: failed > 0 ? "all_failed" : undefined,
-    });
-  }
+  const result: FrontendDispatchOperationResult = {
+    ok: Boolean(raw.ok),
+    request_id: requestId,
+    sent: Number(raw.sent ?? 0),
+    failed: Number(raw.failed ?? 0),
+    skipped: Number(raw.skipped ?? 0),
+    reason: raw.ok ? undefined : raw.reason || "Notify failed",
+    items,
+  };
 
   logDispatchEvent("notify:finish", {
     request_id: requestId,
     tenant_id: request.tenant_id,
-    slot_ids: slotIds,
     result,
   });
 
@@ -391,6 +392,7 @@ export async function respondSchedulerAssignmentsLegacy(
   }
 
   const failedItems: Array<{ slotId?: string; reason: string }> = [];
+  const results: RawDispatchRespondResult[] = [];
   let updated = 0;
 
   for (const request of requests) {
@@ -424,6 +426,7 @@ export async function respondSchedulerAssignmentsLegacy(
           ok?: boolean;
           reason?: string;
           message?: string;
+          results?: RawDispatchRespondResult[];
         }>(response)) ?? { ok: false };
 
       if (!response.ok || !data.ok) {
@@ -438,6 +441,9 @@ export async function respondSchedulerAssignmentsLegacy(
       }
 
       updated += 1;
+      if (Array.isArray(data.results)) {
+        results.push(...data.results);
+      }
     } catch (error) {
       failedItems.push({
         slotId: request.slotId,
@@ -457,6 +463,7 @@ export async function respondSchedulerAssignmentsLegacy(
       ok: false,
       updated,
       failed: failedItems.length,
+      results,
       reason,
     };
   }
@@ -465,80 +472,61 @@ export async function respondSchedulerAssignmentsLegacy(
     ok: true,
     updated,
     failed: 0,
+    results,
+  };
+}
+
+function toFrontendRespondResult(
+  raw: RawDispatchRespondResult
+): FrontendDispatchRespondResult {
+  const rawStatus = normalizeText(raw.status).toUpperCase();
+  return {
+    slot_id: normalizeText(raw.slot_id),
+    worker_id: normalizeText(raw.worker_id),
+    raw_status: rawStatus,
+    display_state:
+      rawStatus === "ACCEPTED"
+        ? "accepted"
+        : rawStatus === "REJECTED"
+          ? "rejected"
+          : rawStatus === "IGNORED"
+            ? "ignored"
+            : "unknown",
   };
 }
 
 export async function respondLegacyAndNormalize(
   requests: LegacyRespondRequestItem[]
-): Promise<DispatchOperationResult> {
+): Promise<FrontendDispatchRespond> {
   const requestId = buildRequestId("respond");
-  const slotIds = buildSlotIdsFromLegacyRequests(requests);
 
   logDispatchEvent("respond:start", {
     request_id: requestId,
-    slot_ids: slotIds,
     request_count: requests.length,
-    actions: Array.from(
-      new Set(requests.map((item) => String(item.dispatch_status)))
-    ),
   });
 
-  if (!Array.isArray(requests) || requests.length === 0) {
-    const result = toErrorResult({
-      requestId,
-      reason: "No respond requests provided",
-      retryable: false,
-      skipReason: "empty_requests",
-    });
-
-    logDispatchEvent("respond:finish", {
-      request_id: requestId,
-      slot_ids: slotIds,
-      result,
-    });
-
-    return result;
-  }
-
   const raw = await respondSchedulerAssignmentsLegacy(requests);
-  const sent = Number(raw.updated ?? 0);
-  const failed = Number(raw.failed ?? 0);
+  const results = Array.isArray(raw.results)
+    ? raw.results.map((item) => toFrontendRespondResult(item))
+    : [];
 
-  let result: DispatchOperationResult;
-
-  if (!raw.ok) {
-    result = toErrorResult({
-      requestId,
-      reason: raw.reason || "Failed to update response",
-      sent,
-      failed,
-      skipped: 0,
-      retryable: true,
-      partial: sent > 0,
-      skipReason: sent > 0 ? "partial_failure" : "all_failed",
-    });
-  } else {
-    result = toSuccessResult({
-      requestId,
-      sent,
-      failed: 0,
-      skipped: 0,
-      partial: false,
-    });
-  }
+  const response: FrontendDispatchRespond = {
+    ok: Boolean(raw.ok),
+    results,
+    reason: raw.ok ? undefined : raw.reason || "Respond failed",
+  };
 
   logDispatchEvent("respond:finish", {
     request_id: requestId,
-    slot_ids: slotIds,
-    result,
+    result: response,
   });
 
-  return result;
+  return response;
 }
 
 export async function previewDispatchAssignments(
   request: DispatchPreviewRequest
-): Promise<WhatsAppDispatchPreviewResponse> {
+): Promise<FrontendDispatchPreview> {
   const requestId = buildRequestId("preview");
 
   logDispatchEvent("preview:start", {
@@ -546,29 +534,22 @@ export async function previewDispatchAssignments(
     tenant_id: request.tenant_id,
     start_date: request.start_date,
     end_date: request.end_date,
-    mode: request.mode,
   });
 
   const tenantError = validateTenantId(request.tenant_id);
   if (tenantError) {
-    const result: WhatsAppDispatchPreviewResponse = {
+    return {
       ok: false,
       mode: "preview",
+      tenant_id: request.tenant_id,
+      start_date: request.start_date,
+      end_date: request.end_date,
       total_assignments: 0,
       ready_to_send: 0,
       skipped: 0,
-      preview_items: [],
-      skipped_items: [],
-      error: tenantError,
+      items: [],
+      reason: tenantError,
     };
-
-    logDispatchEvent("preview:finish", {
-      request_id: requestId,
-      tenant_id: request.tenant_id,
-      result,
-    });
-
-    return result;
   }
 
   try {
@@ -582,88 +563,54 @@ export async function previewDispatchAssignments(
 
     const data = await parseJsonSafe<WhatsAppDispatchPreviewResponse>(response);
 
-    if (!response.ok) {
-      const result: WhatsAppDispatchPreviewResponse = {
+    if (!response.ok || !data) {
+      return {
         ok: false,
         mode: "preview",
+        tenant_id: request.tenant_id,
+        start_date: request.start_date,
+        end_date: request.end_date,
         total_assignments: 0,
         ready_to_send: 0,
         skipped: 0,
-        preview_items: [],
-        skipped_items: [],
-        error:
-          data?.error ||
-          `Preview request failed with status ${response.status}`,
+        items: [],
+        reason:
+          data?.error || `Preview request failed with status ${response.status}`,
       };
-
-      logDispatchEvent("preview:finish", {
-        request_id: requestId,
-        tenant_id: request.tenant_id,
-        result,
-      });
-
-      return result;
     }
 
-    if (!data) {
-      const result: WhatsAppDispatchPreviewResponse = {
-        ok: false,
-        mode: "preview",
-        total_assignments: 0,
-        ready_to_send: 0,
-        skipped: 0,
-        preview_items: [],
-        skipped_items: [],
-        error: "Empty preview response",
-      };
-
-      logDispatchEvent("preview:finish", {
-        request_id: requestId,
-        tenant_id: request.tenant_id,
-        result,
-      });
-
-      return result;
-    }
-
-    logDispatchEvent("preview:finish", {
-      request_id: requestId,
-      tenant_id: request.tenant_id,
-      result: {
-        ok: data.ok,
-        total_assignments: data.total_assignments,
-        ready_to_send: data.ready_to_send,
-        skipped: data.skipped,
-      },
-    });
-
-    return data;
+    return {
+      ok: Boolean(data.ok),
+      mode: "preview",
+      tenant_id: data.tenant_id || request.tenant_id,
+      start_date: data.start_date || request.start_date,
+      end_date: data.end_date || request.end_date,
+      total_assignments: Number(data.total_assignments ?? 0),
+      ready_to_send: Number(data.ready_to_send ?? 0),
+      skipped: Number(data.skipped ?? 0),
+      items: toPreviewItems(data),
+      reason: data.ok ? undefined : data.error || "Preview failed",
+    };
   } catch (error) {
-    const result: WhatsAppDispatchPreviewResponse = {
+    return {
       ok: false,
       mode: "preview",
+      tenant_id: request.tenant_id,
+      start_date: request.start_date,
+      end_date: request.end_date,
       total_assignments: 0,
       ready_to_send: 0,
       skipped: 0,
-      preview_items: [],
-      skipped_items: [],
-      error:
+      items: [],
+      reason:
         error instanceof Error ? error.message : "Unknown preview error",
     };
-
-    logDispatchEvent("preview:finish", {
-      request_id: requestId,
-      tenant_id: request.tenant_id,
-      result,
-    });
-
-    return result;
   }
 }
 
 export async function sendDispatchAssignments(
   request: DispatchSendRequest
-): Promise<WhatsAppDispatchSendResponse> {
+): Promise<FrontendDispatchSend> {
   const requestId = buildRequestId("send");
 
   logDispatchEvent("send:start", {
@@ -671,24 +618,22 @@ export async function sendDispatchAssignments(
     tenant_id: request.tenant_id,
     start_date: request.start_date,
     end_date: request.end_date,
-    mode: request.mode,
   });
 
   const tenantError = validateTenantId(request.tenant_id);
   if (tenantError) {
-    const result: WhatsAppDispatchSendResponse = {
+    return {
       ok: false,
       mode: "send",
-      error: tenantError,
-    };
-
-    logDispatchEvent("send:finish", {
-      request_id: requestId,
       tenant_id: request.tenant_id,
-      result,
-    });
-
-    return result;
+      start_date: request.start_date,
+      end_date: request.end_date,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      items: [],
+      reason: tenantError,
+    };
   }
 
   try {
@@ -702,75 +647,88 @@ export async function sendDispatchAssignments(
 
     const data = await parseJsonSafe<WhatsAppDispatchSendResponse>(response);
 
-    if (!response.ok) {
-      const result: WhatsAppDispatchSendResponse = {
+    if (!response.ok || !data) {
+      return {
         ok: false,
         mode: "send",
-        error:
+        tenant_id: request.tenant_id,
+        start_date: request.start_date,
+        end_date: request.end_date,
+        sent: 0,
+        failed: 0,
+        skipped: 0,
+        items: [],
+        reason:
           data?.error ||
           data?.reason ||
           `Send request failed with status ${response.status}`,
       };
-
-      logDispatchEvent("send:finish", {
-        request_id: requestId,
-        tenant_id: request.tenant_id,
-        result,
-      });
-
-      return result;
     }
 
-    if (!data) {
-      const result: WhatsAppDispatchSendResponse = {
-        ok: false,
-        mode: "send",
-        error: "Empty send response",
-      };
+    const items: FrontendDispatchItem[] = [
+      ...(Array.isArray(data.sent_items)
+        ? data.sent_items.map((item) =>
+          toFrontendDispatchItem({
+            ...item,
+            dispatch_status: "SENDABLE",
+            skip_reason: "",
+          })
+        )
+        : []),
+      ...(Array.isArray(data.skipped_items)
+        ? data.skipped_items.map((item) =>
+          toFrontendDispatchItem({
+            ...item,
+            dispatch_status:
+              normalizeText(item.skip_reason).toUpperCase() === "ALREADY_NOTIFIED"
+                ? "ALREADY_DISPATCHED"
+                : "SKIPPED",
+            skip_reason: normalizeText(item.skip_reason) || "SKIPPED",
+          })
+        )
+        : []),
+      ...(Array.isArray(data.failed_items)
+        ? data.failed_items.map((item) =>
+          toFrontendDispatchItem({
+            ...item,
+            dispatch_status: "SKIPPED",
+            skip_reason: "INVALID_STATE",
+          })
+        )
+        : []),
+    ];
 
-      logDispatchEvent("send:finish", {
-        request_id: requestId,
-        tenant_id: request.tenant_id,
-        result,
-      });
-
-      return result;
-    }
-
-    logDispatchEvent("send:finish", {
-      request_id: requestId,
-      tenant_id: request.tenant_id,
-      result: {
-        ok: data.ok,
-        sent: data.sent ?? 0,
-        failed: data.failed ?? 0,
-        skipped: data.skipped ?? 0,
-        reason: data.reason,
-        error: data.error,
-      },
-    });
-
-    return data;
+    return {
+      ok: Boolean(data.ok),
+      mode: "send",
+      tenant_id: data.tenant_id || request.tenant_id,
+      start_date: data.start_date || request.start_date,
+      end_date: data.end_date || request.end_date,
+      sent: Number(data.sent ?? 0),
+      failed: Number(data.failed ?? 0),
+      skipped: Number(data.skipped ?? 0),
+      items,
+      reason: data.ok ? undefined : data.error || data.reason || "Send failed",
+    };
   } catch (error) {
-    const result: WhatsAppDispatchSendResponse = {
+    return {
       ok: false,
       mode: "send",
-      error: error instanceof Error ? error.message : "Unknown send error",
-    };
-
-    logDispatchEvent("send:finish", {
-      request_id: requestId,
       tenant_id: request.tenant_id,
-      result,
-    });
-
-    return result;
+      start_date: request.start_date,
+      end_date: request.end_date,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      items: [],
+      reason: error instanceof Error ? error.message : "Unknown send error",
+    };
   }
 }
 
 export async function previewDispatchFromIntent(
   intent: DispatchIntent
-): Promise<WhatsAppDispatchPreviewResponse> {
+): Promise<FrontendDispatchPreview> {
   const startDate = intent.options?.start_date?.trim();
   const endDate = intent.options?.end_date?.trim();
 
@@ -778,12 +736,14 @@ export async function previewDispatchFromIntent(
     return {
       ok: false,
       mode: "preview",
+      tenant_id: intent.tenant_id,
+      start_date: startDate || "",
+      end_date: endDate || "",
       total_assignments: 0,
       ready_to_send: 0,
       skipped: 0,
-      preview_items: [],
-      skipped_items: [],
-      error: "Missing start_date/end_date",
+      items: [],
+      reason: "Missing start_date/end_date",
     };
   }
 
@@ -797,7 +757,7 @@ export async function previewDispatchFromIntent(
 
 export async function sendDispatchFromIntent(
   intent: DispatchIntent
-): Promise<WhatsAppDispatchSendResponse> {
+): Promise<FrontendDispatchSend> {
   const startDate = intent.options?.start_date?.trim();
   const endDate = intent.options?.end_date?.trim();
 
@@ -805,7 +765,14 @@ export async function sendDispatchFromIntent(
     return {
       ok: false,
       mode: "send",
-      error: "Missing start_date/end_date",
+      tenant_id: intent.tenant_id,
+      start_date: startDate || "",
+      end_date: endDate || "",
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      items: [],
+      reason: "Missing start_date/end_date",
     };
   }
 
@@ -815,4 +782,65 @@ export async function sendDispatchFromIntent(
     end_date: endDate,
     mode: "send",
   });
+}
+
+export function buildSlotDispatchView(input: {
+  dispatch_status?: string | null;
+  worker_response?: string | null;
+}): FrontendSlotDispatchView {
+  const dispatchStatus = normalizeText(input.dispatch_status).toLowerCase();
+  const workerResponse = normalizeText(input.worker_response).toLowerCase();
+
+  if (workerResponse === "accepted" || dispatchStatus === "accepted") {
+    return {
+      slot_id: "",
+      display_state: "accepted",
+      blocked_reason: "Worker already confirmed",
+      can_notify: false,
+      can_accept: false,
+      can_reject: false,
+    };
+  }
+
+  if (workerResponse === "rejected" || dispatchStatus === "rejected") {
+    return {
+      slot_id: "",
+      display_state: "rejected",
+      blocked_reason: "Worker already rejected",
+      can_notify: false,
+      can_accept: false,
+      can_reject: false,
+    };
+  }
+
+  if (dispatchStatus === "pending") {
+    return {
+      slot_id: "",
+      display_state: "pending",
+      blocked_reason: "Pending worker response",
+      can_notify: false,
+      can_accept: true,
+      can_reject: true,
+    };
+  }
+
+  if (workerResponse === "no_response") {
+    return {
+      slot_id: "",
+      display_state: "pending",
+      blocked_reason: undefined,
+      can_notify: false,
+      can_accept: true,
+      can_reject: true,
+    };
+  }
+
+  return {
+    slot_id: "",
+    display_state: "sendable",
+    blocked_reason: undefined,
+    can_notify: true,
+    can_accept: false,
+    can_reject: false,
+  };
 }

@@ -119,6 +119,11 @@
    - FIX: add synchronous in-flight ref guard for single-slot notify flow
    - FIX: prevent duplicate WhatsApp notify requests during rapid repeated clicks
    - KEEP: existing dispatchClient contract, notify payload, toast flow, and refresh behavior unchanged
+   
+   2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
+  - REMOVE: workspace-owned dispatch business guard inference
+  - CHANGE: consume backend-driven slot dispatch actionability via dispatch client helpers
+  - KEEP: workspace as orchestration-only dispatch entry
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -149,14 +154,13 @@ import {
   buildDispatchSlotLiteList,
   buildLegacyRespondRequests,
   buildNotifyCandidatesFromIntent,
+  buildSlotDispatchView,
   notifyAndNormalize,
   respondLegacyAndNormalize,
   type DispatchIntent,
+  type FrontendDispatchPreview,
+  type FrontendDispatchDisplayState,
 } from "./workspace/dispatch";
-
-import {
-  type WhatsAppDispatchPreviewResponse,
-} from "./workspace/api/schedulerWorkspaceApi";
 
 import {
   formatAuditTime,
@@ -232,9 +236,6 @@ import { SchedulerMiniWeekPickerSheet } from "./ui/SchedulerMiniWeekPickerSheet"
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
 type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
-type DispatchGuard =
-  | { ok: true }
-  | { ok: false; reason: string; code: string };
 
 const workspaceIconButtonClass =
   "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
@@ -330,7 +331,7 @@ function SchedulerWorkspaceViewContent(props: {
   const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
   const [notifyPreviewLoading, setNotifyPreviewLoading] = useState(false);
   const [notifyPreviewResult, setNotifyPreviewResult] =
-    useState<WhatsAppDispatchPreviewResponse | null>(null);
+    useState<FrontendDispatchPreview | null>(null);
   const [miniDetailOpen, setMiniDetailOpen] = useState(false);
   const [miniDetail, setMiniDetail] =
     useState<SchedulerMiniDetailData | null>(null);
@@ -947,102 +948,25 @@ function SchedulerWorkspaceViewContent(props: {
     return `${prefix}:${normalized.join("|")}`;
   }
 
-  function getSlotDispatchGuard(slotItem: JobSlot | null): DispatchGuard {
+  function getSlotDispatchView(slotItem: JobSlot | null) {
     if (!slotItem) {
       return {
-        ok: false,
-        reason: "Unable to locate selected assignment.",
-        code: "slot_not_found",
-      };
-    }
-
-    if (slotItem.status !== "ASSIGNED") {
-      return {
-        ok: false,
-        reason: "Only assigned shifts can be dispatched.",
-        code: "not_assigned",
+        display_state: "unknown" as FrontendDispatchDisplayState,
+        blocked_reason: "Unable to locate selected assignment.",
+        can_notify: false,
+        can_accept: false,
+        can_reject: false,
       };
     }
 
     const record = slotItem as unknown as Record<string, unknown>;
-    const dispatchStatus = getString(record["dispatch_status"])?.trim().toLowerCase() ?? "";
-    const workerResponse =
-      getString(record["worker_response"])?.trim().toLowerCase() ??
-      getString(record["response_status"])?.trim().toLowerCase() ??
-      "";
 
-    if (dispatchStatus === "pending") {
-      return {
-        ok: false,
-        reason: "Notification is already pending for this assignment.",
-        code: "already_pending",
-      };
-    }
-
-    if (dispatchStatus === "accepted" || workerResponse === "accepted" || workerResponse === "confirmed") {
-      return {
-        ok: false,
-        reason: "Worker already confirmed this assignment.",
-        code: "already_accepted",
-      };
-    }
-
-    if (dispatchStatus === "rejected" || workerResponse === "rejected" || workerResponse === "declined") {
-      return {
-        ok: false,
-        reason: "Worker already rejected this assignment.",
-        code: "already_rejected",
-      };
-    }
-
-    return { ok: true };
-  }
-
-  function getRespondGuard(
-    slotItem: JobSlot | null,
-    action: "accepted" | "rejected"
-  ): DispatchGuard {
-    if (!slotItem) {
-      return {
-        ok: false,
-        reason: "Unable to locate selected assignment.",
-        code: "slot_not_found",
-      };
-    }
-
-    const baseGuard = getSlotDispatchGuard(slotItem);
-    if (!baseGuard.ok && baseGuard.code !== "already_pending") {
-      return baseGuard;
-    }
-
-    const record = slotItem as unknown as Record<string, unknown>;
-    const workerResponse =
-      getString(record["worker_response"])?.trim().toLowerCase() ??
-      getString(record["response_status"])?.trim().toLowerCase() ??
-      "";
-    const dispatchStatus = getString(record["dispatch_status"])?.trim().toLowerCase() ?? "";
-
-    if (action === "accepted") {
-      if (dispatchStatus === "accepted" || workerResponse === "accepted" || workerResponse === "confirmed") {
-        return {
-          ok: false,
-          reason: "Worker has already accepted this assignment.",
-          code: "already_accepted",
-        };
-      }
-    }
-
-    if (action === "rejected") {
-      if (dispatchStatus === "rejected" || workerResponse === "rejected" || workerResponse === "declined") {
-        return {
-          ok: false,
-          reason: "Worker has already rejected this assignment.",
-          code: "already_rejected",
-        };
-      }
-    }
-
-    return { ok: true };
+    return buildSlotDispatchView({
+      dispatch_status: getString(record["dispatch_status"]),
+      worker_response:
+        getString(record["worker_response"]) ||
+        getString(record["response_status"]),
+    });
   }
 
   async function handleNotifySingleSlot(slotId: string) {
@@ -1071,16 +995,20 @@ function SchedulerWorkspaceViewContent(props: {
       };
     }
 
-    const guard = getSlotDispatchGuard(slotItem);
-    if (!guard.ok) {
+    const dispatchView = getSlotDispatchView(slotItem);
+
+    if (!dispatchView.can_notify) {
+      const reason =
+        dispatchView.blocked_reason || "This assignment is not dispatchable.";
+
       toast.info({
         title: t("scheduler.toast.notifyFailed"),
-        description: guard.reason,
+        description: reason,
       });
 
       return {
         ok: false as const,
-        reason: guard.reason,
+        reason,
       };
     }
 
@@ -1144,17 +1072,9 @@ function SchedulerWorkspaceViewContent(props: {
         };
       }
 
-      const descriptionParts: string[] = [];
-      if (result.sent > 0) descriptionParts.push(`sent: ${result.sent}`);
-      if (result.failed > 0) descriptionParts.push(`failed: ${result.failed}`);
-      if (result.skipped > 0) descriptionParts.push(`skipped: ${result.skipped}`);
-
       toast.success({
         title: t("scheduler.toast.notificationSent"),
-        description:
-          descriptionParts.length > 0
-            ? descriptionParts.join(" • ")
-            : undefined,
+        description: `sent: ${result.sent} • failed: ${result.failed} • skipped: ${result.skipped}`,
       });
 
       appendAuditItem({
@@ -1186,7 +1106,8 @@ function SchedulerWorkspaceViewContent(props: {
 
     const actionKey = buildBatchActionKey("notify", normalizedSlotIds);
     if (notifyBatchInFlightRef.current.has(actionKey)) {
-      const reason = "Notify request already in progress for the selected assignments.";
+      const reason =
+        "Notify request already in progress for the selected assignments.";
 
       toast.info({
         title: t("scheduler.toast.notifyFailed"),
@@ -1201,12 +1122,14 @@ function SchedulerWorkspaceViewContent(props: {
 
     for (const slotId of normalizedSlotIds) {
       const slotItem = state.slots.find((s) => s.id === slotId) ?? null;
-      const guard = getSlotDispatchGuard(slotItem);
+      const dispatchView = getSlotDispatchView(slotItem);
 
-      if (guard.ok) {
+      if (dispatchView.can_notify) {
         allowedSlotIds.push(slotId);
       } else {
-        blockedReasons.push(`${slotId}: ${guard.reason}`);
+        blockedReasons.push(
+          `${slotId}: ${dispatchView.blocked_reason || "Not dispatchable"}`
+        );
       }
     }
 
@@ -1280,26 +1203,15 @@ function SchedulerWorkspaceViewContent(props: {
           detail: `${allowedSlotIds.length} slots • ${result.reason} • request: ${result.request_id}`,
         });
 
-        return { ok: false as const, reason: result.reason ?? "Notify failed" };
-      }
-
-      const toastParts = [
-        `${result.sent} assignment(s) queued for WhatsApp`,
-      ];
-
-      if (result.failed > 0) {
-        toastParts.push(`failed: ${result.failed}`);
-      }
-
-      if (result.skipped > 0 || blockedReasons.length > 0) {
-        toastParts.push(
-          `skipped: ${result.skipped + blockedReasons.length}`
-        );
+        return {
+          ok: false as const,
+          reason: result.reason ?? "Notify failed",
+        };
       }
 
       toast.success({
         title: t("scheduler.toast.notificationSent"),
-        description: toastParts.join(" • "),
+        description: `${result.sent} assignment(s) queued for WhatsApp • failed: ${result.failed} • skipped: ${result.skipped + blockedReasons.length}`,
       });
 
       appendAuditItem({
@@ -1337,7 +1249,8 @@ function SchedulerWorkspaceViewContent(props: {
 
     const actionKey = buildBatchActionKey(`respond:${action}`, normalizedSlotIds);
     if (respondBatchInFlightRef.current.has(actionKey)) {
-      const reason = "Response update already in progress for the selected assignments.";
+      const reason =
+        "Response update already in progress for the selected assignments.";
 
       toast.info({
         title: "Response update blocked",
@@ -1352,12 +1265,19 @@ function SchedulerWorkspaceViewContent(props: {
 
     for (const slotId of normalizedSlotIds) {
       const slotItem = state.slots.find((s) => s.id === slotId) ?? null;
-      const guard = getRespondGuard(slotItem, action);
+      const dispatchView = getSlotDispatchView(slotItem);
 
-      if (guard.ok) {
+      const canProceed =
+        action === "accepted"
+          ? dispatchView.can_accept
+          : dispatchView.can_reject;
+
+      if (canProceed) {
         allowedSlotIds.push(slotId);
       } else {
-        blockedReasons.push(`${slotId}: ${guard.reason}`);
+        blockedReasons.push(
+          `${slotId}: ${dispatchView.blocked_reason || "Respond unavailable"}`
+        );
       }
     }
 
@@ -1417,7 +1337,7 @@ function SchedulerWorkspaceViewContent(props: {
 
       appendAuditItem({
         title: "Worker response failed",
-        detail: `${action} • ${legacyRequests.length} slots • ${result.reason} • request: ${result.request_id}`,
+        detail: `${action} • ${legacyRequests.length} slots • ${result.reason}`,
       });
 
       return {
@@ -1431,7 +1351,7 @@ function SchedulerWorkspaceViewContent(props: {
         action === "accepted"
           ? "Worker accepted assignment"
           : "Worker rejected assignment",
-      detail: `${legacyRequests.length} updated • blocked: ${blockedReasons.length} • request: ${result.request_id}`,
+      detail: `${legacyRequests.length} updated • blocked: ${blockedReasons.length}`,
     });
 
     toast.success({
@@ -1588,16 +1508,7 @@ function SchedulerWorkspaceViewContent(props: {
 
   const drawerSlotRecord = (slot ?? null) as Record<string, unknown> | null;
 
-  const drawerWhatsappUiState: "idle" | "pending" | "accepted" | "rejected" | "no_response" =
-    getString(drawerSlotRecord?.["dispatch_status"]) === "pending"
-      ? "pending"
-      : getString(drawerSlotRecord?.["dispatch_status"]) === "accepted"
-        ? "accepted"
-        : getString(drawerSlotRecord?.["dispatch_status"]) === "rejected"
-          ? "rejected"
-          : getString(drawerSlotRecord?.["worker_response"]) === "no_response"
-            ? "no_response"
-            : "idle";
+  const drawerDispatchView = slot ? getSlotDispatchView(slot) : null;
 
   function openNextUnassigned() {
     const targetSlotId = !pickerSlotId
@@ -2487,7 +2398,11 @@ function SchedulerWorkspaceViewContent(props: {
           outlets={state.outlets}
           policy={policy}
           slots={state.slots}
-          whatsappUiState={drawerWhatsappUiState}
+          dispatchDisplayState={drawerDispatchView?.display_state ?? "unknown"}
+          blockedReason={drawerDispatchView?.blocked_reason}
+          canNotify={drawerDispatchView?.can_notify ?? false}
+          canAccept={drawerDispatchView?.can_accept ?? false}
+          canReject={drawerDispatchView?.can_reject ?? false}
           notifyLoading={notifyingSlotIds.includes(slot?.id || "")}
           onNotifyCurrentAssignment={() => {
             if (slot) {

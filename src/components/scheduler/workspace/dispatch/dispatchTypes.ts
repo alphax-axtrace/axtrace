@@ -8,11 +8,11 @@
    Centralized dispatch-related types for scheduler workspace notify/respond
    flows.
 
-   Phase 1 goal:
-   - keep SchedulerWorkspaceView thinner
-   - centralize request / response contracts
-   - centralize mapping inputs / outputs
-   - preserve existing API route contracts
+   This file now defines:
+   - frontend dispatch intent contract
+   - normalized frontend-consumed dispatch contract
+   - raw request shapes used by dispatch client
+   - mapper-facing slot and worker adapter types
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -30,6 +30,14 @@
    - CHANGE: reserve dispatchTypes for intent, request, and shared dispatch contracts only
    - KEEP: existing notify/respond backend contracts unchanged
    - KEEP: preview/send raw response ownership in schedulerWorkspaceApi
+
+   2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
+   - ADD: normalized frontend dispatch item contract
+   - ADD: normalized frontend dispatch preview contract
+   - ADD: normalized frontend dispatch send contract
+   - ADD: normalized frontend dispatch respond contract
+   - ADD: unified frontend display/actionability fields derived from backend contract
+   - KEEP: legacy respond request item for compatibility boundary only
    ====================================================================== */
 
 export type DispatchResponseStatus =
@@ -65,6 +73,7 @@ export type NotifyApiSuccess = {
   sent?: number;
   failed?: number;
   skipped?: number;
+  items?: RawDispatchItem[];
   reason?: undefined;
 };
 
@@ -73,6 +82,7 @@ export type NotifyApiFailure = {
   sent?: number;
   failed?: number;
   skipped?: number;
+  items?: RawDispatchItem[];
   reason: string;
 };
 
@@ -87,12 +97,14 @@ export type RespondRequest = {
 export type RespondApiSuccess = {
   ok: true;
   updated?: number;
+  results?: RawDispatchRespondResult[];
   reason?: undefined;
 };
 
 export type RespondApiFailure = {
   ok: false;
   updated?: number;
+  results?: RawDispatchRespondResult[];
   reason: string;
 };
 
@@ -196,4 +208,122 @@ export type DispatchSendRequest = {
   start_date: string;
   end_date: string;
   mode: "send";
+};
+
+export type RawDispatchItem = {
+  slot_id?: string;
+  worker_id?: string;
+  worker_name?: string;
+  worker_phone?: string;
+  restaurant_id?: string;
+  restaurant_name?: string;
+  date?: string;
+  shift?: string;
+  source_pk?: string;
+  source_sk?: string;
+  dispatch_status?: string;
+  skip_reason?: string;
+  is_off?: boolean;
+};
+
+export type RawDispatchRespondResult = {
+  slot_id?: string;
+  worker_id?: string;
+  status?: string;
+};
+
+export type FrontendDispatchDisplayState =
+  | "sendable"
+  | "already_dispatched"
+  | "skipped"
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "ignored"
+  | "unknown";
+
+export type FrontendDispatchAction =
+  | "notify"
+  | "accept"
+  | "reject"
+  | "preview"
+  | "send";
+
+export type FrontendDispatchItem = {
+  slot_id: string;
+  worker_id: string;
+  worker_name?: string;
+  worker_phone?: string;
+  restaurant_id?: string;
+  restaurant_name?: string;
+  date?: string;
+  shift?: string;
+  source_pk?: string;
+  source_sk?: string;
+  is_off: boolean;
+
+  raw_dispatch_status: string;
+  raw_skip_reason?: string;
+
+  display_state: FrontendDispatchDisplayState;
+  blocked_reason?: string;
+  allowed_actions: FrontendDispatchAction[];
+};
+
+export type FrontendDispatchPreview = {
+  ok: boolean;
+  mode: "preview";
+  tenant_id: string;
+  start_date: string;
+  end_date: string;
+  total_assignments: number;
+  ready_to_send: number;
+  skipped: number;
+  items: FrontendDispatchItem[];
+  reason?: string;
+};
+
+export type FrontendDispatchSend = {
+  ok: boolean;
+  mode: "send";
+  tenant_id: string;
+  start_date: string;
+  end_date: string;
+  sent: number;
+  failed: number;
+  skipped: number;
+  items: FrontendDispatchItem[];
+  reason?: string;
+};
+
+export type FrontendDispatchRespondResult = {
+  slot_id: string;
+  worker_id: string;
+  display_state: FrontendDispatchDisplayState;
+  raw_status: string;
+};
+
+export type FrontendDispatchRespond = {
+  ok: boolean;
+  results: FrontendDispatchRespondResult[];
+  reason?: string;
+};
+
+export type FrontendDispatchOperationResult = {
+  ok: boolean;
+  request_id: string;
+  sent: number;
+  failed: number;
+  skipped: number;
+  reason?: string;
+  items: FrontendDispatchItem[];
+};
+
+export type FrontendSlotDispatchView = {
+  slot_id: string;
+  display_state: FrontendDispatchDisplayState;
+  blocked_reason?: string;
+  can_notify: boolean;
+  can_accept: boolean;
+  can_reject: boolean;
 };

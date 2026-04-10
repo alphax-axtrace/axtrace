@@ -29,6 +29,10 @@
    - ADD: post-send dispatch refresh hook for server-driven UI consistency
    - CHANGE: harden send flow against partial failure and clearer user feedback
    - KEEP: existing backend contracts unchanged
+
+   2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
+   - CHANGE: consume unified frontend dispatch preview/send contract from dispatchClient
+   - KEEP: workflow orchestration-only responsibility
    ====================================================================== */
 
 import type { Dispatch, SetStateAction } from "react";
@@ -48,13 +52,13 @@ import {
   runSchedulerApi,
   type PublishResponse,
   type SchedulerRunResponse,
-  type WhatsAppDispatchPreviewResponse,
 } from "../api/schedulerWorkspaceApi";
 import {
   previewDispatchFromIntent,
   sendDispatchFromIntent,
   type DispatchIntent,
 } from "../dispatch";
+import type { FrontendDispatchPreview } from "../dispatch/dispatchTypes";
 
 type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
 
@@ -103,7 +107,7 @@ type UseSchedulerWorkflowDeps = {
   setSendLoading: Dispatch<SetStateAction<boolean>>;
   setNotifyPreviewLoading: Dispatch<SetStateAction<boolean>>;
   setNotifyPreviewResult: Dispatch<
-    SetStateAction<WhatsAppDispatchPreviewResponse | null>
+    SetStateAction<FrontendDispatchPreview | null>
   >;
   setShowNotifyConfirmModal: Dispatch<SetStateAction<boolean>>;
   setShowConfirmStage: Dispatch<SetStateAction<boolean>>;
@@ -183,9 +187,7 @@ export function useSchedulerWorkflow({
       const json = await previewDispatchFromIntent(intent);
 
       if (!json.ok) {
-        throw new Error(
-          json.error || t("scheduler.workspace.notify.previewFailed")
-        );
+        throw new Error(json.reason || t("scheduler.workspace.notify.previewFailed"));
       }
 
       setNotifyPreviewResult(json);
@@ -437,9 +439,7 @@ export function useSchedulerWorkflow({
       const json = await sendDispatchFromIntent(intent);
 
       if (!json.ok) {
-        throw new Error(
-          json.error || json.reason || t("scheduler.errors.whatsAppSendFailed")
-        );
+        throw new Error(json.reason || t("scheduler.errors.whatsAppSendFailed"));
       }
 
       const sentCount = Number(json.sent ?? 0);

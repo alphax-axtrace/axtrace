@@ -31,6 +31,16 @@
    - FIX: align drawer notify blocking rules with workspace dispatch execution guard
    - IMPROVE: update no_response banner copy to clarify re-notify is allowed
    - KEEP: existing drawer structure, respond flow, and UI layout unchanged
+
+   2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
+   - REMOVE: drawer-owned dispatch business guard logic
+   - CHANGE: consume backend-driven dispatch actionability from parent
+   - KEEP: in-flight disable wrapper only
+
+   2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
+  - REMOVE: drawer-owned notify/respond business guard logic
+  - CHANGE: consume parent-provided dispatch display state and actionability
+  - KEEP: in-flight UI disable wrapper only
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -43,168 +53,74 @@ import type {
   JobSlot,
 } from "@/components/scheduler/types";
 import type { ManualVsAutoValidationResult } from "@/components/scheduler/application/validateManualVsAutoAssignment";
-
-type WhatsappUiState =
-  | "idle"
-  | "pending"
-  | "accepted"
-  | "rejected"
-  | "no_response";
+import type { FrontendDispatchDisplayState } from "@/components/scheduler/workspace/dispatch/dispatchTypes";
 
 function getString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function getNotifyGuard(args: {
-  whatsappUiState: WhatsappUiState;
-  notifyLoading: boolean;
-  respondLoading: boolean;
-}): { disabled: boolean; reason: string } {
-  const { whatsappUiState, notifyLoading, respondLoading } = args;
-
-  if (notifyLoading || respondLoading) {
-    return {
-      disabled: true,
-      reason: "Action in progress",
-    };
-  }
-
-  if (whatsappUiState === "accepted") {
-    return {
-      disabled: true,
-      reason: "Worker already confirmed",
-    };
-  }
-
-  if (whatsappUiState === "rejected") {
-    return {
-      disabled: true,
-      reason: "Worker already rejected",
-    };
-  }
-
-  if (whatsappUiState === "pending") {
-    return {
-      disabled: true,
-      reason: "Pending worker response",
-    };
-  }
-
-  return {
-    disabled: false,
-    reason: "",
-  };
-}
-
-function getRespondGuard(args: {
-  whatsappUiState: WhatsappUiState;
-  notifyLoading: boolean;
-  respondLoading: boolean;
-  action: "accepted" | "rejected";
-}): { disabled: boolean; reason: string } {
-  const { whatsappUiState, notifyLoading, respondLoading, action } = args;
-
-  if (notifyLoading || respondLoading) {
-    return {
-      disabled: true,
-      reason: "Action in progress",
-    };
-  }
-
-  if (whatsappUiState === "idle") {
-    return {
-      disabled: true,
-      reason: "Notify worker first",
-    };
-  }
-
-  if (whatsappUiState === "accepted") {
-    return {
-      disabled: true,
-      reason:
-        action === "accepted"
-          ? "Worker already confirmed"
-          : "Confirmed assignment cannot be changed here",
-    };
-  }
-
-  if (whatsappUiState === "rejected") {
-    return {
-      disabled: true,
-      reason:
-        action === "rejected"
-          ? "Worker already rejected"
-          : "Rejected assignment cannot be changed here",
-    };
-  }
-
-  if (whatsappUiState === "pending" || whatsappUiState === "no_response") {
-    return {
-      disabled: false,
-      reason: "",
-    };
-  }
-
-  return {
-    disabled: true,
-    reason: "Action unavailable",
-  };
-}
-
-function getStatusBannerCopy(
-  whatsappUiState: WhatsappUiState,
-  blockedReason: string
-): {
+function getStatusBannerCopy(args: {
+  displayState: FrontendDispatchDisplayState;
+  blockedReason?: string;
+}): {
   toneClass: string;
   title: string;
   description: string;
 } {
+  const { displayState, blockedReason } = args;
+
   if (blockedReason) {
     return {
       toneClass:
         "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200",
-      title: "Interaction guarded",
+      title: "Dispatch status",
       description: blockedReason,
     };
   }
 
-  switch (whatsappUiState) {
+  switch (displayState) {
     case "pending":
       return {
         toneClass:
           "border-yellow-200 bg-yellow-50 text-yellow-800 dark:border-yellow-900/40 dark:bg-yellow-950/20 dark:text-yellow-200",
         title: "Pending worker response",
-        description: "Wait for the current response before taking another action.",
+        description: "Awaiting worker response from backend dispatch state.",
       };
     case "accepted":
       return {
         toneClass:
           "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-200",
         title: "Worker confirmed",
-        description: "This assignment has already been confirmed.",
+        description: "This assignment is already confirmed.",
       };
     case "rejected":
       return {
         toneClass:
           "border-red-200 bg-red-50 text-red-800 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-200",
         title: "Worker rejected",
-        description: "This assignment has already been rejected.",
+        description: "This assignment is already rejected.",
       };
-    case "no_response":
+    case "already_dispatched":
+      return {
+        toneClass:
+          "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-200",
+        title: "Already dispatched",
+        description: "This assignment has already been dispatched.",
+      };
+    case "skipped":
       return {
         toneClass:
           "border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-900/40 dark:bg-orange-950/20 dark:text-orange-200",
-        title: "No worker response",
-        description:
-          "The worker has not responded yet. You can notify again if needed.",
+        title: "Dispatch skipped",
+        description: "This assignment is currently not dispatchable.",
       };
-    case "idle":
+    case "sendable":
     default:
       return {
         toneClass:
           "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-200",
         title: "Ready to notify",
-        description: "Current assignment can be notified.",
+        description: "This assignment is dispatchable.",
       };
   }
 }
@@ -225,7 +141,13 @@ export default function SchedulerAssignDrawer(props: {
     validation: ManualVsAutoValidationResult
   ) => void;
   onUnassign: () => void;
-  whatsappUiState?: WhatsappUiState;
+
+  dispatchDisplayState?: FrontendDispatchDisplayState;
+  blockedReason?: string;
+  canNotify?: boolean;
+  canAccept?: boolean;
+  canReject?: boolean;
+
   notifyLoading?: boolean;
   onNotifyCurrentAssignment?: () => void;
   onRespondWorkerSlots?: (
@@ -246,7 +168,11 @@ export default function SchedulerAssignDrawer(props: {
     onClose,
     onAssign,
     onUnassign,
-    whatsappUiState = "idle",
+    dispatchDisplayState = "sendable",
+    blockedReason,
+    canNotify = false,
+    canAccept = false,
+    canReject = false,
     notifyLoading = false,
     onNotifyCurrentAssignment,
     onRespondWorkerSlots,
@@ -271,48 +197,14 @@ export default function SchedulerAssignDrawer(props: {
 
   const pickerMode: "assign" | "replace" = currentWorker ? "replace" : "assign";
 
-  const notifyGuard = useMemo(
-    () =>
-      getNotifyGuard({
-        whatsappUiState,
-        notifyLoading,
-        respondLoading,
-      }),
-    [whatsappUiState, notifyLoading, respondLoading]
-  );
-
-  const acceptedRespondGuard = useMemo(
-    () =>
-      getRespondGuard({
-        whatsappUiState,
-        notifyLoading,
-        respondLoading,
-        action: "accepted",
-      }),
-    [whatsappUiState, notifyLoading, respondLoading]
-  );
-
-  const rejectedRespondGuard = useMemo(
-    () =>
-      getRespondGuard({
-        whatsappUiState,
-        notifyLoading,
-        respondLoading,
-        action: "rejected",
-      }),
-    [whatsappUiState, notifyLoading, respondLoading]
-  );
-
-  const blockedReason =
-    notifyGuard.reason ||
-    acceptedRespondGuard.reason ||
-    rejectedRespondGuard.reason;
-
-  const bannerCopy = getStatusBannerCopy(whatsappUiState, blockedReason);
+  const bannerCopy = getStatusBannerCopy({
+    displayState: dispatchDisplayState,
+    blockedReason,
+  });
 
   async function handleNotifyCurrentAssignmentGuarded() {
     if (!slot || !onNotifyCurrentAssignment) return;
-    if (notifyGuard.disabled) return;
+    if (!canNotify || notifyLoading || respondLoading) return;
     onNotifyCurrentAssignment();
   }
 
@@ -328,11 +220,16 @@ export default function SchedulerAssignDrawer(props: {
       return { ok: false, reason: "Respond action unavailable" };
     }
 
-    const guard =
-      action === "accepted" ? acceptedRespondGuard : rejectedRespondGuard;
+    if (notifyLoading || respondLoading) {
+      return { ok: false, reason: "Action in progress" };
+    }
 
-    if (guard.disabled) {
-      return { ok: false, reason: guard.reason };
+    if (action === "accepted" && !canAccept) {
+      return { ok: false, reason: blockedReason || "Accept unavailable" };
+    }
+
+    if (action === "rejected" && !canReject) {
+      return { ok: false, reason: blockedReason || "Reject unavailable" };
     }
 
     setRespondLoading(true);
@@ -376,7 +273,15 @@ export default function SchedulerAssignDrawer(props: {
               outlets={outlets}
               policy={policy}
               slots={slots}
-              whatsappUiState={whatsappUiState}
+              whatsappUiState={
+                dispatchDisplayState === "pending"
+                  ? "pending"
+                  : dispatchDisplayState === "accepted"
+                  ? "accepted"
+                  : dispatchDisplayState === "rejected"
+                  ? "rejected"
+                  : "idle"
+              }
               notifyLoading={notifyLoading || respondLoading}
               onNotifyCurrentAssignment={
                 onNotifyCurrentAssignment

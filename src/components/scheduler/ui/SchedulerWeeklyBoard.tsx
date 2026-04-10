@@ -71,7 +71,12 @@
   - FIX: allow worker-level weekly notify when assignments are no_response and otherwise sendable
   - FIX: align board slot and worker notify guards with workspace dispatch execution rules
   - KEEP: existing board interactions, notify modal flow, and drag/drop behavior unchanged
-   ====================================================================== */
+   
+  2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
+  - REMOVE: board-owned dispatch business guard/state inference
+  - CHANGE: consume backend-driven dispatch actionability from workspace contract
+  - KEEP: board as UI consumer only for notify/respond availability
+  ====================================================================== */
 
 import React, {
   useCallback,
@@ -169,6 +174,8 @@ import {
   type WeeklyBoardDay,
   workerAllowsSlotLocation,
 } from "../workspace/utils/weeklyBoardHelpers";
+import { buildSlotDispatchView } from "../workspace/dispatch";
+import type { FrontendDispatchDisplayState } from "../workspace/dispatch/dispatchTypes";
 import SchedulerQuickAddModal from "./SchedulerQuickAddModal";
 import type {
   QuickAddDraft,
@@ -204,13 +211,6 @@ type DropCellData = {
 type BoardDragData = DragCardData | DragUnassignedCardData;
 type BoardDropData = DropCellData | OpenShiftDropData;
 
-type SlotWhatsappUiState =
-  | "idle"
-  | "pending"
-  | "accepted"
-  | "rejected"
-  | "no_response";
-
 type WorkerWeeklyNotifyGuard = {
   disabled: boolean;
   reason: string;
@@ -220,6 +220,13 @@ type SlotActionGuard = {
   disabled: boolean;
   reason: string;
 };
+
+type SlotWhatsappUiState =
+  | "idle"
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "no_response";
 
 const MAX_HOURS_PER_DAY = 12;
 
@@ -1830,10 +1837,14 @@ export default function SchedulerWeeklyBoard(props: {
     return state.workers.find((worker) => worker.id === assignedWorkerId) ?? null;
   }, [pickerSlot, state.workers]);
 
-  const pickerWhatsappUiState = useMemo<SlotWhatsappUiState>(() => {
+  const pickerWhatsappUiState = useMemo<
+    "idle" | "pending" | "accepted" | "rejected" | "no_response"
+  >(() => {
     if (!pickerSlot) return "idle";
-    return getSlotWhatsappUiState(pickerSlot);
-  }, [pickerSlot, whatsappUiStateBySlotId]);
+    return getBoardWhatsappUiState(
+      getSlotDispatchViewFromBoard(pickerSlot).display_state
+    );
+  }, [pickerSlot]);
 
   const cellAssignWorker = useMemo(() => {
     if (!cellAssignTarget) return null;
@@ -2965,169 +2976,55 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [quickCreateOutletOptions, quickAddOutletQuery]);
 
-  function getSlotWhatsappUiState(slot: JobSlot): SlotWhatsappUiState {
+  function getSlotDispatchViewFromBoard(slot: JobSlot) {
     const record = slot as unknown as Record<string, unknown>;
 
-    const upstreamStatus =
-      getString(record["dispatch_status"]) ||
-      getString(record["worker_response"]) ||
-      getString(record["response_status"]) ||
-      getString(record["whatsapp_status"]);
+    return buildSlotDispatchView({
+      dispatch_status: getString(record["dispatch_status"]),
+      worker_response:
+        getString(record["worker_response"]) ||
+        getString(record["response_status"]),
+    });
+  }
 
-    const normalized = upstreamStatus.trim().toLowerCase();
-
-    if (
-      normalized === "accepted" ||
-      normalized === "confirm" ||
-      normalized === "confirmed"
-    ) {
-      return "accepted";
+  function getWhatsappDrawerSubtitle(
+    state: SlotWhatsappUiState
+  ): string {
+    switch (state) {
+      case "pending":
+        return "Current assignment • Pending worker response";
+      case "accepted":
+        return "Current assignment • Worker confirmed";
+      case "rejected":
+        return "Current assignment • Worker rejected";
+      case "no_response":
+        return "Current assignment • No worker response";
+      case "idle":
+      default:
+        return "Current assignment • Ready to notify";
     }
+  }
 
-    if (
-      normalized === "rejected" ||
-      normalized === "declined" ||
-      normalized === "reject"
-    ) {
-      return "rejected";
+  function getBoardWhatsappUiState(
+    displayState: FrontendDispatchDisplayState
+  ): "idle" | "pending" | "accepted" | "rejected" | "no_response" {
+    switch (displayState) {
+      case "pending":
+        return "pending";
+      case "accepted":
+        return "accepted";
+      case "rejected":
+        return "rejected";
+      default:
+        return "idle";
     }
-
-    if (
-      normalized === "pending" ||
-      normalized === "sent" ||
-      normalized === "notified" ||
-      normalized === "queued"
-    ) {
-      return "pending";
-    }
-
-    if (
-      normalized === "no_response" ||
-      normalized === "timeout" ||
-      normalized === "expired"
-    ) {
-      return "no_response";
-    }
-
-    return "idle";
   }
 
   function isWorkerWeeklySendableSlot(slot: JobSlot): boolean {
-    const record = slot as unknown as Record<string, unknown>;
-
-    const slotStatus =
-      getString(record["status"]).trim().toLowerCase() ||
-      getString(record["assignment_status"]).trim().toLowerCase();
-
-    const outletName = getString(record["outlet_name"]).trim().toUpperCase();
-    const shift = getString(record["shift"]).trim().toUpperCase();
-
-    const isOff =
-      slotStatus === "off" ||
-      outletName === "OFF" ||
-      shift === "OFF";
-
-    if (isOff) return false;
-
-    return getSlotWhatsappUiState(slot) === "idle";
+    return getSlotDispatchViewFromBoard(slot).can_notify;
   }
 
-  function getSlotNotifyGuard(slot: JobSlot): SlotActionGuard {
-    if (
-      notifyingSlotIds.includes(slot.id) ||
-      respondingSlotIds.includes(slot.id)
-    ) {
-      return {
-        disabled: true,
-        reason: "Action in progress",
-      };
-    }
-
-    const state = getSlotWhatsappUiState(slot);
-
-    if (state === "accepted") {
-      return {
-        disabled: true,
-        reason: "Worker already confirmed",
-      };
-    }
-
-    if (state === "rejected") {
-      return {
-        disabled: true,
-        reason: "Worker already rejected",
-      };
-    }
-
-    if (state === "pending") {
-      return {
-        disabled: true,
-        reason: "Pending worker response",
-      };
-    }
-
-    return {
-      disabled: false,
-      reason: "",
-    };
-  }
-
-  function getSlotRespondGuard(
-    slot: JobSlot,
-    action: "accepted" | "rejected"
-  ): SlotActionGuard {
-    if (notifyingSlotIds.includes(slot.id) || respondingSlotIds.includes(slot.id)) {
-      return {
-        disabled: true,
-        reason: "Action in progress",
-      };
-    }
-
-    const state = getSlotWhatsappUiState(slot);
-
-    if (state === "idle") {
-      return {
-        disabled: true,
-        reason: "Notify worker first",
-      };
-    }
-
-    if (state === "accepted") {
-      return {
-        disabled: true,
-        reason:
-          action === "accepted"
-            ? "Worker already confirmed"
-            : "Confirmed assignment cannot be changed here",
-      };
-    }
-
-    if (state === "rejected") {
-      return {
-        disabled: true,
-        reason:
-          action === "rejected"
-            ? "Worker already rejected"
-            : "Rejected assignment cannot be changed here",
-      };
-    }
-
-    if (state === "pending" || state === "no_response") {
-      return {
-        disabled: false,
-        reason: "",
-      };
-    }
-
-    return {
-      disabled: true,
-      reason: "Action unavailable",
-    };
-  }
-
-  function getWorkerWeeklyNotifyGuard(
-    workerSlots: JobSlot[]
-  ): WorkerWeeklyNotifyGuard {
+  function getWorkerWeeklyNotifyGuard(workerSlots: JobSlot[]): WorkerWeeklyNotifyGuard {
     if (!workerSlots.length) {
       return {
         disabled: true,
@@ -3148,37 +3045,18 @@ export default function SchedulerWeeklyBoard(props: {
       };
     }
 
-    const states = workerSlots.map((slot) => getSlotWhatsappUiState(slot));
-
-    if (states.some((state) => state === "accepted")) {
-      return {
-        disabled: true,
-        reason: "Worker already confirmed",
-      };
-    }
-
-    if (states.some((state) => state === "rejected")) {
-      return {
-        disabled: true,
-        reason: "Worker already rejected",
-      };
-    }
-
-    if (states.some((state) => state === "pending")) {
-      return {
-        disabled: true,
-        reason: "Pending worker response",
-      };
-    }
-
     const sendableSlots = workerSlots.filter((slot) =>
-      isWorkerWeeklySendableSlot(slot)
+      getSlotDispatchViewFromBoard(slot).can_notify
     );
 
     if (!sendableSlots.length) {
+      const firstBlocked = workerSlots
+        .map((slot) => getSlotDispatchViewFromBoard(slot).blocked_reason)
+        .find(Boolean);
+
       return {
         disabled: true,
-        reason: "No sendable shifts",
+        reason: firstBlocked || "No sendable shifts",
       };
     }
 
@@ -3188,37 +3066,14 @@ export default function SchedulerWeeklyBoard(props: {
     };
   }
 
-  function setSlotWhatsappUiState(slotId: string, next: SlotWhatsappUiState) {
-    setWhatsappUiStateBySlotId((current) => ({
-      ...current,
-      [slotId]: next,
-    }));
-  }
-
-  function getWhatsappDrawerSubtitle(state: SlotWhatsappUiState): string {
-    switch (state) {
-      case "pending":
-        return "Current assignment • Pending worker response";
-      case "accepted":
-        return "Current assignment • Worker confirmed";
-      case "rejected":
-        return "Current assignment • Worker rejected";
-      case "no_response":
-        return "Current assignment • No worker response";
-      case "idle":
-      default:
-        return "Current assignment • Ready to notify";
-    }
-  }
-
   async function handleNotifySlot(slotId: string) {
     const slot = slotById.get(slotId) ?? null;
     if (!slot) {
       return;
     }
 
-    const guard = getSlotNotifyGuard(slot);
-    if (guard.disabled) {
+    const dispatchView = getSlotDispatchViewFromBoard(slot);
+    if (!dispatchView.can_notify) {
       return;
     }
 
@@ -3243,9 +3098,17 @@ export default function SchedulerWeeklyBoard(props: {
         return { ok: false, reason: "Slot not found" };
       }
 
-      const guard = getSlotRespondGuard(slot, action);
-      if (guard.disabled) {
-        return { ok: false, reason: guard.reason };
+      const dispatchView = getSlotDispatchViewFromBoard(slot);
+      const canProceed =
+        action === "accepted"
+          ? dispatchView.can_accept
+          : dispatchView.can_reject;
+
+      if (!canProceed) {
+        return {
+          ok: false,
+          reason: dispatchView.blocked_reason || "Action unavailable",
+        };
       }
     }
 
@@ -3875,7 +3738,9 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                             onNotify={(slotId) => {
                                               handleNotifySlot(slotId);
                                             }}
-                                            whatsappUiState={getSlotWhatsappUiState(slot)}
+                                            whatsappUiState={getBoardWhatsappUiState(
+                                              getSlotDispatchViewFromBoard(slot).display_state
+                                            )}
                                             deleting={deletingSlotIds.includes(slot.id)}
                                             notifying={
                                               notifyingSlotIds.includes(slot.id) ||

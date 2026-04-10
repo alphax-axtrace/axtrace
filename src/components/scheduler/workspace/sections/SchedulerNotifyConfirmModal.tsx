@@ -82,6 +82,11 @@
    - CHANGE: derive bounded page values instead of mutating state in effects
    - REMOVE: previewItems/skippedItems useMemo wrappers with fragile nested-property dependencies
    - KEEP: existing modal UI, grouping behavior, and confirm-send contract unchanged
+
+   2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
+  - CHANGE: consume unified frontend dispatch preview contract via items[]
+  - REDUCE: reliance on legacy preview_items/skipped_items semantics
+  - KEEP: existing modal layout and interaction unchanged
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -103,17 +108,15 @@ import {
 
 import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
 import { formatSkipReason } from "@/components/scheduler/workspace/utils/workspaceFormatters";
-import type { WhatsAppDispatchPreviewResponse } from "@/components/scheduler/workspace/api/schedulerWorkspaceApi";
+import type {
+  FrontendDispatchItem,
+  FrontendDispatchPreview,
+} from "@/components/scheduler/workspace/dispatch/dispatchTypes";
 
 type TranslateFn = (key: string) => string;
 
-type PreviewItem = NonNullable<
-  WhatsAppDispatchPreviewResponse["preview_items"]
->[number];
-
-type SkippedItem = NonNullable<
-  WhatsAppDispatchPreviewResponse["skipped_items"]
->[number];
+type PreviewItem = FrontendDispatchItem;
+type SkippedItem = FrontendDispatchItem;
 
 type OverviewDayState =
   | "already_notified"
@@ -417,14 +420,29 @@ function getHeaderRange(
   )}`;
 }
 
-function resolveSkipReason(item: SkippedItem): string {
-  const raw = normalizeText(item.skip_reason);
+function isSendableItem(item: FrontendDispatchItem): boolean {
+  return item.display_state === "sendable";
+}
 
-  if (!raw) {
+function isSkippedItem(item: FrontendDispatchItem): boolean {
+  return (
+    item.display_state === "skipped" ||
+    item.display_state === "already_dispatched"
+  );
+}
+
+function resolveSkipReason(item: SkippedItem): string {
+  const raw = normalizeText(item.raw_skip_reason);
+
+  if (raw) {
+    return raw;
+  }
+
+  if (item.display_state === "already_dispatched") {
     return "already_notified";
   }
 
-  return raw;
+  return "skipped";
 }
 
 function buildWorkerPreviewGroups(
@@ -631,7 +649,7 @@ function StatCard(props: {
 }
 
 function SchedulerNotifyConfirmModalContent(props: {
-  previewResult: WhatsAppDispatchPreviewResponse | null;
+  previewResult: FrontendDispatchPreview | null;
   sendLoading: boolean;
   noSendableItems: boolean;
   secondaryButtonClass: string;
@@ -659,13 +677,17 @@ function SchedulerNotifyConfirmModalContent(props: {
   );
   const [currentPage, setCurrentPage] = useState(1);
 
-  const previewItems: PreviewItem[] = Array.isArray(previewResult?.preview_items)
-    ? previewResult.preview_items
+  const allItems: FrontendDispatchItem[] = Array.isArray(previewResult?.items)
+    ? previewResult.items
     : [];
 
-  const skippedItems: SkippedItem[] = Array.isArray(previewResult?.skipped_items)
-    ? previewResult.skipped_items
-    : [];
+  const previewItems: PreviewItem[] = allItems.filter((item) =>
+    isSendableItem(item)
+  );
+
+  const skippedItems: SkippedItem[] = allItems.filter((item) =>
+    isSkippedItem(item)
+  );
 
   const workerGroups = useMemo(
     () => buildWorkerPreviewGroups(previewItems, skippedItems),
@@ -1031,11 +1053,10 @@ function SchedulerNotifyConfirmModalContent(props: {
               return (
                 <div
                   key={worker.key}
-                  className={`overflow-hidden rounded-[18px] border bg-white ${
-                    isExpanded
-                      ? "border-emerald-200 shadow-[0_0_0_1px_rgba(16,185,129,0.08)]"
-                      : "border-slate-200"
-                  }`}
+                  className={`overflow-hidden rounded-[18px] border bg-white ${isExpanded
+                    ? "border-emerald-200 shadow-[0_0_0_1px_rgba(16,185,129,0.08)]"
+                    : "border-slate-200"
+                    }`}
                 >
                   <div className="px-4 py-4 sm:px-5">
                     <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -1263,11 +1284,10 @@ function SchedulerNotifyConfirmModalContent(props: {
 
                                   <div className="mt-auto">
                                     <div
-                                      className={`text-[14px] font-semibold ${
-                                        day.state === "will_notify"
-                                          ? "text-emerald-700"
-                                          : "text-slate-500"
-                                      }`}
+                                      className={`text-[14px] font-semibold ${day.state === "will_notify"
+                                        ? "text-emerald-700"
+                                        : "text-slate-500"
+                                        }`}
                                     >
                                       {day.dayMonthShort}
                                     </div>
@@ -1451,11 +1471,10 @@ function SchedulerNotifyConfirmModalContent(props: {
                   ? copy.sending
                   : noSendableItems
                     ? copy.none
-                    : `Send ${readyCount} ${
-                        readyCount === 1
-                          ? copy.sendNotificationSingular
-                          : copy.sendNotificationPlural
-                      }`}
+                    : `Send ${readyCount} ${readyCount === 1
+                      ? copy.sendNotificationSingular
+                      : copy.sendNotificationPlural
+                    }`}
               </button>
             </div>
           </div>
@@ -1467,7 +1486,7 @@ function SchedulerNotifyConfirmModalContent(props: {
 
 export default function SchedulerNotifyConfirmModal(props: {
   open: boolean;
-  previewResult: WhatsAppDispatchPreviewResponse | null;
+  previewResult: FrontendDispatchPreview | null;
   sendLoading: boolean;
   noSendableItems: boolean;
   secondaryButtonClass: string;
@@ -1483,17 +1502,16 @@ export default function SchedulerNotifyConfirmModal(props: {
     return null;
   }
 
+  const itemCount = Array.isArray(previewResult.items)
+    ? previewResult.items.length
+    : 0;
+
   const modalResetKey = [
     previewResult.mode ?? "preview",
     previewResult.total_assignments ?? 0,
     previewResult.ready_to_send ?? 0,
     previewResult.skipped ?? 0,
-    Array.isArray(previewResult.preview_items)
-      ? previewResult.preview_items.length
-      : 0,
-    Array.isArray(previewResult.skipped_items)
-      ? previewResult.skipped_items.length
-      : 0,
+    itemCount,
   ].join("::");
 
   return (

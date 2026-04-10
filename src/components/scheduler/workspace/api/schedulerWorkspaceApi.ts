@@ -23,6 +23,12 @@
    - KEEP: thin frontend API-first integration pattern
    - KEEP: request/response contracts explicit and typed
 
+  2026-04-10 — Phase 4 (Dispatch Contract Boundary Clarification)
+   - KEEP: schedulerWorkspaceApi as raw transport type owner for preview/send
+   - CHANGE: move frontend primary dispatch contract ownership to workspace/dispatch
+   - KEEP: no request/response contract changes at backend transport layer
+   - IMPROVE: clarify boundary between raw API responses and normalized frontend dispatch contract
+
    ====================================================================== */
 
 import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSchedulerDemo";
@@ -77,6 +83,8 @@ export type WhatsAppPreviewItem = {
   skip_reason?: string;
 };
 
+// RAW backend preview transport shape.
+// Frontend UI should consume normalized contract from dispatchClient instead.
 export type WhatsAppDispatchPreviewResponse = {
   ok: boolean;
   mode: "preview";
@@ -91,6 +99,8 @@ export type WhatsAppDispatchPreviewResponse = {
   error?: string;
 };
 
+// RAW backend send transport shape.
+// Frontend UI should consume normalized contract from dispatchClient instead.
 export type WhatsAppDispatchSendResponse = {
   ok: boolean;
   mode?: "send";

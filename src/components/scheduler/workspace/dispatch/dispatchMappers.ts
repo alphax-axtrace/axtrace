@@ -8,6 +8,7 @@
    Pure mapping helpers for scheduler dispatch flows.
 
    These helpers:
+   - normalize workspace slot data
    - build notify candidates from workspace slot data
    - keep mapping logic out of SchedulerWorkspaceView
    - do not perform fetch / persistence / UI orchestration
@@ -27,6 +28,10 @@
    2026-04-09 — Phase 2 (Dispatch Intent Introduction)
    - ADD: intent-based notify mapping entry (buildNotifyCandidatesFromIntent)
    - KEEP: existing slot-id-based mapping for backward-compatible internal usage
+
+   2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
+   - KEEP: legacy respond request construction inside mapper boundary only
+   - CHANGE: keep UI unaware of legacy storage payload details
    ====================================================================== */
 
 import type {
@@ -87,7 +92,9 @@ export function toDispatchSlotLite(slot: DispatchSlotSource): SlotLite {
       normalizeText(record["worker_id"]),
     worker_name:
       normalizeText(record["assigned_worker_label"]) ||
-      normalizeText(record["worker_label"]),
+      normalizeText(record["assigned_worker_name"]) ||
+      normalizeText(record["worker_label"]) ||
+      normalizeText(record["worker_name"]),
     phone:
       normalizeText(record["assigned_worker_phone"]) ||
       normalizeText(record["worker_phone"]) ||
@@ -119,8 +126,7 @@ export function buildNotifyCandidates(
       const slotPhone = normalizePhone(slot.phone);
       const slotWorkerId =
         workerId || (slot.worker_id ? String(slot.worker_id).trim() : "");
-      const slotWorkerName =
-        workerName || slot.worker_name || undefined;
+      const slotWorkerName = workerName || slot.worker_name || undefined;
 
       return {
         slot_id: slot.id,
@@ -217,11 +223,7 @@ export function buildLegacyRespondRequests(
 
   const slotsById = indexSlotsById(input.allSlots);
 
-  type LegacyRespondRequestItemCandidate =
-    | LegacyRespondRequestItem
-    | null;
-
-  const items: LegacyRespondRequestItemCandidate[] = normalizedSlotIds.map(
+  const items: Array<LegacyRespondRequestItem | null> = normalizedSlotIds.map(
     (slotId) => {
       const slot = slotsById.get(slotId);
       if (!slot) return null;
