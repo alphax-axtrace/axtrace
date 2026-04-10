@@ -124,6 +124,10 @@
   - REMOVE: workspace-owned dispatch business guard inference
   - CHANGE: consume backend-driven slot dispatch actionability via dispatch client helpers
   - KEEP: workspace as orchestration-only dispatch entry
+
+     2026-04-10 — Phase 4 cleanup (Workspace dispatch contract alignment)
+   - FIX: align getSlotDispatchView() with current buildSlotDispatchView frontend contract input
+   - FIX: remove obsolete week_label from notifyAndNormalize request payload
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -155,12 +159,16 @@ import {
   buildLegacyRespondRequests,
   buildNotifyCandidatesFromIntent,
   buildSlotDispatchView,
+} from "./workspace/dispatch/dispatchMappers";
+import {
   notifyAndNormalize,
   respondLegacyAndNormalize,
-  type DispatchIntent,
-  type FrontendDispatchPreview,
-  type FrontendDispatchDisplayState,
-} from "./workspace/dispatch";
+} from "./workspace/dispatch/dispatchClient";
+import type {
+  DispatchIntent,
+  FrontendDispatchPreview,
+  FrontendDispatchDisplayState,
+} from "./workspace/dispatch/dispatchTypes";
 
 import {
   formatAuditTime,
@@ -962,10 +970,14 @@ function SchedulerWorkspaceViewContent(props: {
     const record = slotItem as unknown as Record<string, unknown>;
 
     return buildSlotDispatchView({
-      dispatch_status: getString(record["dispatch_status"]),
-      worker_response:
+      slot_id: slotItem.id,
+      raw_dispatch_status: getString(record["dispatch_status"]) || undefined,
+      raw_worker_response:
         getString(record["worker_response"]) ||
-        getString(record["response_status"]),
+        getString(record["response_status"]) ||
+        undefined,
+      raw_response_status: getString(record["response_status"]) || undefined,
+      raw_skip_reason: getString(record["skip_reason"]) || undefined,
     });
   }
 
@@ -1048,7 +1060,6 @@ function SchedulerWorkspaceViewContent(props: {
 
       const result = await notifyAndNormalize({
         tenant_id: tenantId,
-        week_label: weekLabel,
         mode: "send",
         candidates,
       });
@@ -1185,7 +1196,6 @@ function SchedulerWorkspaceViewContent(props: {
 
       const result = await notifyAndNormalize({
         tenant_id: tenantId,
-        week_label: weekLabel,
         mode: "send",
         candidates,
       });

@@ -33,6 +33,11 @@
    2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
    - CHANGE: consume unified frontend dispatch preview/send contract from dispatchClient
    - KEEP: workflow orchestration-only responsibility
+
+   2026-04-11 — Publish payload alignment
+   - FIX: map workspace slot shape into publish-compatible backend slot contract
+   - FIX: avoid passing raw workspace runtime slot shape directly to publish route
+   - KEEP: preserve outputJson base structure while overriding slots only
    ====================================================================== */
 
 import type { Dispatch, SetStateAction } from "react";
@@ -117,14 +122,75 @@ type UseSchedulerWorkflowDeps = {
   setPublishError: Dispatch<SetStateAction<string>>;
 };
 
+type PublishSlot = {
+  id: string;
+  date: string;
+  outlet_id: string;
+  outlet_name: string;
+  shift: string;
+  required_skill?: string;
+  start: string;
+  end: string;
+  status: string;
+  assigned_worker_id: string;
+  assigned_worker_label: string;
+  remarks?: string;
+};
+
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
 }
 
 function countAssignedSlotsInList(slots: JobSlot[]): number {
   return slots.reduce((acc, slot) => {
     return acc + (slot.status === "ASSIGNED" ? 1 : 0);
   }, 0);
+}
+
+function mapSlotsForPublish(slots: JobSlot[]): PublishSlot[] {
+  return slots.map((slot) => {
+    const record = slot as unknown as Record<string, unknown>;
+
+    const assignedWorkerId =
+      asString(record["assigned_worker_id"]) ||
+      asString(record["worker_id"]);
+
+    const assignedWorkerLabel =
+      asString(record["assigned_worker_label"]) ||
+      asString(record["worker_label"]) ||
+      asString(record["worker_name"]);
+
+    const status = asString(record["status"]).toUpperCase();
+    const normalizedStatus =
+      status === "ASSIGNED" || assignedWorkerId ? "ASSIGNED" : "OPEN";
+
+    return {
+      id: asString(record["id"]),
+      date: asString(record["date"]),
+      outlet_id: asString(record["outlet_id"]),
+      outlet_name:
+        asString(record["outlet_name"]) || asString(record["outlet"]),
+      shift: asString(record["shift"]),
+      required_skill: asString(record["required_skill"]) || undefined,
+      start: asString(record["start"]),
+      end: asString(record["end"]),
+      status: normalizedStatus,
+      assigned_worker_id: assignedWorkerId,
+      assigned_worker_label:
+        assignedWorkerLabel ||
+        (assignedWorkerId ? assignedWorkerId : ""),
+      remarks:
+        asString(record["remarks"]) ||
+        asString(record["remark"]) ||
+        asString(record["notes"]) ||
+        asString(record["note"]) ||
+        undefined,
+    };
+  });
 }
 
 export function useSchedulerWorkflow({
@@ -345,9 +411,18 @@ export function useSchedulerWorkflow({
         throw new Error(t("scheduler.errors.tenantRequiredForPublish"));
       }
 
-      const payload: SchedulerDemoOutputJson = {
-        kind: outputJson.kind,
-        state,
+      type SchedulerPublishOutputJson = Omit<SchedulerDemoOutputJson, "state"> & {
+        state: Omit<SchedulerDemoOutputJson["state"], "slots"> & {
+          slots: PublishSlot[];
+        };
+      };
+
+      const payload: SchedulerPublishOutputJson = {
+        ...outputJson,
+        state: {
+          ...outputJson.state,
+          slots: mapSlotsForPublish(state.slots),
+        },
         policy,
         insights: state.insights ?? null,
         meta: {
@@ -368,9 +443,8 @@ export function useSchedulerWorkflow({
         schedule_date: scheduleStartDate,
         date: scheduleStartDate,
         week_label: weekLabel,
-        outputJson: payload,
+        outputJson: payload as unknown as SchedulerDemoOutputJson,
       });
-
       if (!json.ok) {
         throw new Error(json.reason || t("scheduler.errors.publishFailed"));
       }
@@ -388,11 +462,10 @@ export function useSchedulerWorkflow({
 
       const successMessage = `${t(
         "scheduler.toast.publishedSuccessfully"
-      )} • ${t("scheduler.workspace.week")}: ${
-        json.weekLabel || weekLabel
-      } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
-        "scheduler.workspace.unassigned"
-      )}: ${unassignedSlots}`;
+      )} • ${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel
+        } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
+          "scheduler.workspace.unassigned"
+        )}: ${unassignedSlots}`;
 
       setPublishMessage(successMessage);
 
@@ -402,11 +475,10 @@ export function useSchedulerWorkflow({
 
       appendAuditItem({
         title: t("scheduler.audit.publishSchedule"),
-        detail: `${t("scheduler.workspace.week")}: ${
-          json.weekLabel || weekLabel
-        } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
-          "scheduler.workspace.unassigned"
-        )}: ${unassignedSlots}`,
+        detail: `${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel
+          } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
+            "scheduler.workspace.unassigned"
+          )}: ${unassignedSlots}`,
       });
     } catch (error: unknown) {
       const message = getErrorMessage(

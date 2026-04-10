@@ -160,6 +160,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Hourglass, MessageCircle, Send } from "lucide-react";
 import type { JobSlot, Worker } from "../types";
+import type { FrontendDispatchDisplayState } from "../workspace/dispatch/dispatchTypes";
 import type {
   ManualOverrideLevel,
   ManualVsAutoValidationResult,
@@ -313,14 +314,15 @@ function buildWorkerHoursMeta(args: {
   return `Today ${todayHours}h • Week ${weekHours}h / ${weeklyCap}`;
 }
 
-type WhatsappUiState =
-  | "idle"
-  | "pending"
-  | "accepted"
-  | "rejected"
-  | "no_response";
+type WorkerPickerDispatchView = {
+  display_state: FrontendDispatchDisplayState;
+  allowed_actions: Array<"notify" | "accept" | "reject" | "preview" | "send">;
+  blocked_reason?: string | null;
+};
 
-function getCurrentAssignmentStateUi(state: WhatsappUiState): {
+function getCurrentAssignmentDispatchUi(
+  state: FrontendDispatchDisplayState
+): {
   containerClassName: string;
   accentClassName: string;
   eyebrowClassName: string;
@@ -365,20 +367,19 @@ function getCurrentAssignmentStateUi(state: WhatsappUiState): {
         helperText: "Worker rejected this assignment. Reassignment may be needed.",
       };
 
-    case "no_response":
+    case "already_dispatched":
       return {
         containerClassName:
-          "border-orange-200 bg-orange-50/40 dark:border-orange-900/40 dark:bg-orange-950/10",
-        accentClassName: "bg-orange-500 dark:bg-orange-400",
-        eyebrowClassName: "text-orange-700 dark:text-orange-300",
+          "border-slate-200 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-900/30",
+        accentClassName: "bg-slate-400 dark:bg-slate-500",
+        eyebrowClassName: "text-slate-700 dark:text-slate-300",
         badgeClassName:
-          "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300",
-        badgeLabel: "No Response",
-        helperText: "No worker response received yet. Reassignment may be needed.",
+          "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300",
+        badgeLabel: "Dispatched",
+        helperText: "Notification has already been dispatched.",
       };
 
-    case "idle":
-    default:
+    case "sendable":
       return {
         containerClassName:
           "border-blue-200 bg-blue-50/40 dark:border-blue-900/40 dark:bg-blue-950/10",
@@ -388,6 +389,32 @@ function getCurrentAssignmentStateUi(state: WhatsappUiState): {
           "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300",
         badgeLabel: "Ready",
         helperText: "Assignment is set and ready for worker notification.",
+      };
+
+    case "skipped":
+      return {
+        containerClassName:
+          "border-slate-200 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-900/30",
+        accentClassName: "bg-slate-400 dark:bg-slate-500",
+        eyebrowClassName: "text-slate-700 dark:text-slate-300",
+        badgeClassName:
+          "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300",
+        badgeLabel: "Skipped",
+        helperText: "Dispatch was skipped for this assignment.",
+      };
+
+    case "ignored":
+    case "unknown":
+    default:
+      return {
+        containerClassName:
+          "border-slate-200 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-900/30",
+        accentClassName: "bg-slate-400 dark:bg-slate-500",
+        eyebrowClassName: "text-slate-700 dark:text-slate-300",
+        badgeClassName:
+          "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300",
+        badgeLabel: "Unknown",
+        helperText: "Dispatch state is unavailable for this assignment.",
       };
   }
 }
@@ -401,7 +428,7 @@ function buildWorkerAvatarLabel(worker: Worker): string {
   return raw.charAt(0).toUpperCase();
 }
 
-function getWhatsappStatusLine(state: WhatsappUiState): {
+function getDispatchStatusLine(state: FrontendDispatchDisplayState): {
   icon: React.ReactNode;
   text: string;
   textClassName: string;
@@ -409,9 +436,9 @@ function getWhatsappStatusLine(state: WhatsappUiState): {
   switch (state) {
     case "pending":
       return {
-        icon: <MessageCircle className="h-3.5 w-3.5" />,
+        icon: <Hourglass className="h-3.5 w-3.5" />,
         text: "WhatsApp notification sent. Waiting for worker response.",
-        textClassName: "text-emerald-700 dark:text-emerald-300",
+        textClassName: "text-amber-700 dark:text-amber-300",
       };
 
     case "accepted":
@@ -428,19 +455,34 @@ function getWhatsappStatusLine(state: WhatsappUiState): {
         textClassName: "text-red-700 dark:text-red-300",
       };
 
-    case "no_response":
+    case "already_dispatched":
       return {
-        icon: <Hourglass className="h-3.5 w-3.5" />,
-        text: "No worker response received yet. Reassignment may be needed.",
-        textClassName: "text-orange-700 dark:text-orange-300",
+        icon: <MessageCircle className="h-3.5 w-3.5" />,
+        text: "Notification has already been dispatched.",
+        textClassName: "text-slate-700 dark:text-slate-300",
       };
 
-    case "idle":
+    case "sendable":
+      return {
+        icon: <Send className="h-3.5 w-3.5" />,
+        text: "Assignment is set and ready for worker notification.",
+        textClassName: "text-emerald-700 dark:text-emerald-300",
+      };
+
+    case "skipped":
+      return {
+        icon: <MessageCircle className="h-3.5 w-3.5" />,
+        text: "Dispatch was skipped for this assignment.",
+        textClassName: "text-slate-700 dark:text-slate-300",
+      };
+
+    case "ignored":
+    case "unknown":
     default:
       return {
         icon: <MessageCircle className="h-3.5 w-3.5" />,
-        text: "Assignment is set and ready for worker notification.",
-        textClassName: "text-emerald-700 dark:text-emerald-300",
+        text: "Dispatch state is unavailable for this assignment.",
+        textClassName: "text-slate-700 dark:text-slate-300",
       };
   }
 }
@@ -535,7 +577,7 @@ export default function WorkerPicker(props: {
   showBulkTip?: boolean;
   currentWorker?: Worker | null;
   mode?: "assign" | "replace";
-  whatsappUiState?: WhatsappUiState;
+  dispatch?: WorkerPickerDispatchView | null;
   notifyLoading?: boolean;
   onNotifyCurrentAssignment?: () => void;
   onRespondWorkerSlots?: (
@@ -554,7 +596,7 @@ export default function WorkerPicker(props: {
     showBulkTip = false,
     currentWorker = null,
     mode = "assign",
-    whatsappUiState = "idle",
+    dispatch = null,
     notifyLoading = false,
     onNotifyCurrentAssignment,
     onRespondWorkerSlots,
@@ -1042,18 +1084,42 @@ export default function WorkerPicker(props: {
 
   const alternativeCount = bestMatch ? otherEligible.length : eligible.length;
   const isNoEligibleState = !isComputing && !bestMatch && eligible.length === 0;
-  const currentAssignmentUi = getCurrentAssignmentStateUi(whatsappUiState);
+  const currentDispatchState: FrontendDispatchDisplayState =
+    dispatch?.display_state ?? "unknown";
+
+  const allowedActions = dispatch?.allowed_actions ?? [];
+  const blockedReason = dispatch?.blocked_reason ?? null;
+
+  const currentAssignmentUi =
+    getCurrentAssignmentDispatchUi(currentDispatchState);
+
   const currentAssignmentAvatar = currentWorker
     ? buildWorkerAvatarLabel(currentWorker)
     : "W";
-  const currentAssignmentStatusLine = getWhatsappStatusLine(whatsappUiState);
+
+  const currentAssignmentStatusLine =
+    getDispatchStatusLine(currentDispatchState);
+
+  const canSendCurrentAssignment =
+    allowedActions.includes("send") || allowedActions.includes("notify");
+
+  const canAcceptCurrentAssignment = allowedActions.includes("accept");
+  const canRejectCurrentAssignment = allowedActions.includes("reject");
+
+  const canRespondCurrentAssignment =
+    canAcceptCurrentAssignment || canRejectCurrentAssignment;
+
+  const canOverrideAcceptedAssignment =
+    currentDispatchState === "accepted";
+
   const isAssignmentLocked =
-    whatsappUiState === "accepted" && !isOverrideMode;
+    currentDispatchState === "accepted" && !isOverrideMode;
+
   const hasBottomRespondBar =
     mode === "replace" &&
     !!currentWorker &&
     !!onRespondWorkerSlots &&
-    (whatsappUiState === "pending" || whatsappUiState === "no_response");
+    canRespondCurrentAssignment;
 
   return (
     <div className="relative flex h-[calc(100vh-140px)] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-950">
@@ -1149,7 +1215,7 @@ export default function WorkerPicker(props: {
                     {currentAssignmentUi.badgeLabel}
                   </div>
 
-                  {whatsappUiState === "pending" && (
+                  {currentDispatchState === "pending" && (
                     <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-700">
                       <Hourglass className="h-4 w-4" />
                     </div>
@@ -1196,9 +1262,13 @@ export default function WorkerPicker(props: {
                     </div>
                   </div>
                 </div>
-
+                {blockedReason ? (
+                  <div className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">
+                    {blockedReason}
+                  </div>
+                ) : null}
                 <div className="shrink-0 flex items-center gap-2 self-end">
-                  {whatsappUiState === "accepted" ? (
+                  {canOverrideAcceptedAssignment ? (
                     isOverrideMode ? (
                       <div className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300">
                         Override Enabled
@@ -1219,7 +1289,7 @@ export default function WorkerPicker(props: {
                       <button
                         type="button"
                         onClick={onNotifyCurrentAssignment}
-                        disabled={notifyLoading || whatsappUiState !== "idle"}
+                        disabled={notifyLoading || !canSendCurrentAssignment}
                         title={
                           notifyLoading
                             ? "Sending WhatsApp..."
@@ -1232,7 +1302,7 @@ export default function WorkerPicker(props: {
                         }
                         className={[
                           "inline-flex h-9 w-9 items-center justify-center rounded-full transition-all duration-150",
-                          notifyLoading || whatsappUiState !== "idle"
+                          notifyLoading || !canSendCurrentAssignment
                             ? "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none dark:bg-slate-800 dark:text-slate-500"
                             : "bg-emerald-500 text-white shadow-[0_6px_16px_rgba(16,185,129,0.22)] hover:-translate-y-0.5 hover:bg-emerald-600 active:translate-y-0",
                         ].join(" ")}
@@ -1806,6 +1876,7 @@ export default function WorkerPicker(props: {
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
+              disabled={!canAcceptCurrentAssignment}
               onClick={async () => {
                 console.log("[WorkerPicker RESPOND CLICK]", {
                   slotId: slot.id,
@@ -1813,13 +1884,18 @@ export default function WorkerPicker(props: {
                   hasHandler: !!onRespondWorkerSlots,
                 });
 
-                if (!onRespondWorkerSlots) return;
+                if (!onRespondWorkerSlots || !canAcceptCurrentAssignment) return;
 
                 const result = await onRespondWorkerSlots([slot.id], "accepted");
 
                 console.log("[WorkerPicker RESPOND RESULT]", result);
               }}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-700 active:translate-y-0"
+              className={[
+                "inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150",
+                !canAcceptCurrentAssignment
+                  ? "cursor-not-allowed bg-slate-300"
+                  : "bg-emerald-600 hover:-translate-y-0.5 hover:bg-emerald-700 active:translate-y-0",
+              ].join(" ")}
             >
               <CheckCircle2 className="h-4 w-4" />
               Accept
@@ -1827,6 +1903,7 @@ export default function WorkerPicker(props: {
 
             <button
               type="button"
+              disabled={!canRejectCurrentAssignment}
               onClick={async () => {
                 console.log("[WorkerPicker RESPOND CLICK]", {
                   slotId: slot.id,
@@ -1834,13 +1911,18 @@ export default function WorkerPicker(props: {
                   hasHandler: !!onRespondWorkerSlots,
                 });
 
-                if (!onRespondWorkerSlots) return;
+                if (!onRespondWorkerSlots || !canRejectCurrentAssignment) return;
 
                 const result = await onRespondWorkerSlots([slot.id], "rejected");
 
                 console.log("[WorkerPicker RESPOND RESULT]", result);
               }}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:bg-red-700 active:translate-y-0"
+              className={[
+                "inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150",
+                !canRejectCurrentAssignment
+                  ? "cursor-not-allowed bg-slate-300"
+                  : "bg-red-600 hover:-translate-y-0.5 hover:bg-red-700 active:translate-y-0",
+              ].join(" ")}
             >
               <span className="text-base leading-none">×</span>
               Reject

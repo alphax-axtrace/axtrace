@@ -76,6 +76,15 @@
   - REMOVE: board-owned dispatch business guard/state inference
   - CHANGE: consume backend-driven dispatch actionability from workspace contract
   - KEEP: board as UI consumer only for notify/respond availability
+
+  2026-04-10 — Phase 4 cleanup (Contract-Driven Dispatch alignment)
+   - REMOVE: duplicated board-local dispatch helper/type definitions
+   - FIX: keep single getSlotDispatchViewFromBoard() using raw dispatch_status / worker_response
+   - FIX: import FrontendDispatchDisplayState for contract-typed drawer subtitle rendering
+   - FIX: drawer subtitle now derives from FrontendSlotDispatchView.display_state
+   - REMOVE: outdated idle / no_response drawer subtitle mapping
+   - REMOVE: dead code void onRespondWorkerSlots
+   - ALIGN: board card state rendering with dispatch contract display_state
   ====================================================================== */
 
 import React, {
@@ -174,8 +183,11 @@ import {
   type WeeklyBoardDay,
   workerAllowsSlotLocation,
 } from "../workspace/utils/weeklyBoardHelpers";
-import { buildSlotDispatchView } from "../workspace/dispatch";
-import type { FrontendDispatchDisplayState } from "../workspace/dispatch/dispatchTypes";
+import { buildSlotDispatchView } from "../workspace/dispatch/dispatchMappers";
+import type {
+  FrontendDispatchDisplayState,
+  FrontendSlotDispatchView,
+} from "../workspace/dispatch/dispatchTypes";
 import SchedulerQuickAddModal from "./SchedulerQuickAddModal";
 import type {
   QuickAddDraft,
@@ -210,23 +222,6 @@ type DropCellData = {
 
 type BoardDragData = DragCardData | DragUnassignedCardData;
 type BoardDropData = DropCellData | OpenShiftDropData;
-
-type WorkerWeeklyNotifyGuard = {
-  disabled: boolean;
-  reason: string;
-};
-
-type SlotActionGuard = {
-  disabled: boolean;
-  reason: string;
-};
-
-type SlotWhatsappUiState =
-  | "idle"
-  | "pending"
-  | "accepted"
-  | "rejected"
-  | "no_response";
 
 const MAX_HOURS_PER_DAY = 12;
 
@@ -541,19 +536,19 @@ function InlineAddSlotButton(props: {
 
 function DraggableAssignmentCard(props: {
   slot: JobSlot;
+  dispatchView: FrontendSlotDispatchView;
   onEdit: (slotId: string) => void;
   onDelete: (slotId: string) => void;
   onNotify: (slotId: string) => void;
-  whatsappUiState: SlotWhatsappUiState;
   deleting?: boolean;
   notifying?: boolean;
 }) {
   const {
     slot,
+    dispatchView,
     onEdit,
     onDelete,
     onNotify,
-    whatsappUiState,
     deleting = false,
     notifying = false,
   } = props;
@@ -580,10 +575,20 @@ function DraggableAssignmentCard(props: {
     outletId === "DISCIPLINE_ISSUE" ||
     shiftLabel === "DISCIPLINE_ISSUE";
 
-  const isWhatsappPending = whatsappUiState === "pending";
-  const isWhatsappAccepted = whatsappUiState === "accepted";
-  const isWhatsappRejected = whatsappUiState === "rejected";
-  const isWhatsappNoResponse = whatsappUiState === "no_response";
+  const displayState = dispatchView.display_state;
+
+  const isSendable = displayState === "sendable";
+  const isPending = displayState === "pending";
+  const isAccepted = displayState === "accepted";
+  const isRejected = displayState === "rejected";
+  const isSkipped = displayState === "skipped";
+  const isIgnored = displayState === "ignored";
+  const isAlreadyDispatched = displayState === "already_dispatched";
+
+  const isNonSendableState =
+    isSkipped || isIgnored || isAlreadyDispatched;
+
+  const canNotify = dispatchView.can_notify;
   const showWhatsappControls = false;
 
   const { attributes, listeners, setNodeRef, transform, isDragging } =
@@ -611,15 +616,15 @@ function DraggableAssignmentCard(props: {
     ? "bg-slate-300 dark:bg-slate-700"
     : isDiscipline
       ? "bg-red-500 dark:bg-red-500"
-      : whatsappUiState === "idle"
+      : isSendable
         ? "bg-blue-500 dark:bg-blue-500"
-        : isWhatsappPending
+        : isPending
           ? "bg-yellow-400 dark:bg-yellow-500"
-          : isWhatsappAccepted
+          : isAccepted
             ? "bg-emerald-500 dark:bg-emerald-500"
-            : isWhatsappRejected
+            : isRejected
               ? "bg-red-500 dark:bg-red-500"
-              : isWhatsappNoResponse
+              : isNonSendableState
                 ? "bg-orange-500 dark:bg-orange-500"
                 : "bg-slate-300 dark:bg-slate-600";
 
@@ -627,15 +632,15 @@ function DraggableAssignmentCard(props: {
     ? "bg-slate-300 dark:bg-slate-700"
     : isDiscipline
       ? "bg-red-400 dark:bg-red-400"
-      : whatsappUiState === "idle"
+      : isSendable
         ? "bg-blue-400 dark:bg-blue-500"
-        : isWhatsappPending
+        : isPending
           ? "bg-yellow-400 dark:bg-yellow-500"
-          : isWhatsappAccepted
+          : isAccepted
             ? "bg-emerald-400 dark:bg-emerald-500"
-            : isWhatsappRejected
+            : isRejected
               ? "bg-red-400 dark:bg-red-500"
-              : isWhatsappNoResponse
+              : isNonSendableState
                 ? "bg-orange-400 dark:bg-orange-500"
                 : "bg-slate-300 dark:bg-slate-600";
 
@@ -660,19 +665,19 @@ function DraggableAssignmentCard(props: {
             : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
 
         // WhatsApp state colors
-        whatsappUiState === "idle"
+        isSendable
           ? "border-blue-200 bg-blue-50 dark:border-blue-900/40 dark:bg-blue-950/20"
           : "",
-        isWhatsappPending
+        isPending
           ? "border-yellow-200 bg-white dark:border-yellow-800/70 dark:bg-slate-950/90"
           : "",
-        isWhatsappAccepted
+        isAccepted
           ? "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/20"
           : "",
-        isWhatsappRejected
+        isRejected
           ? "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/20"
           : "",
-        isWhatsappNoResponse
+        isNonSendableState
           ? "border-orange-300 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/20"
           : "",
 
@@ -685,16 +690,16 @@ function DraggableAssignmentCard(props: {
           : "",
 
         // state emphasis
-        isWhatsappPending
+        isPending
           ? "ring-1 ring-yellow-200/70 shadow-[0_6px_18px_rgba(234,179,8,0.08)]"
           : "",
-        isWhatsappAccepted
+        isAccepted
           ? "ring-2 ring-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.20),0_10px_28px_rgba(16,185,129,0.18)]"
           : "",
-        isWhatsappRejected
+        isRejected
           ? "ring-2 ring-red-300 shadow-[0_0_0_1px_rgba(239,68,68,0.18),0_10px_24px_rgba(239,68,68,0.10)]"
           : "",
-        isWhatsappNoResponse
+        isNonSendableState
           ? "ring-1 ring-orange-200/80 shadow-[0_6px_18px_rgba(249,115,22,0.10)]"
           : "",
 
@@ -729,33 +734,45 @@ function DraggableAssignmentCard(props: {
           {!isOff && !isDiscipline ? (
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                {whatsappUiState === "idle" ? (
+                {isSendable ? (
                   <span className="inline-flex rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300">
                     Ready
                   </span>
                 ) : null}
 
-                {isWhatsappPending ? (
+                {isPending ? (
                   <span className="inline-flex rounded-full border border-yellow-200 bg-yellow-50 px-2 py-0.5 text-[10px] font-semibold text-yellow-700 dark:border-yellow-800/70 dark:bg-yellow-950/20 dark:text-yellow-300">
                     Pending
                   </span>
                 ) : null}
 
-                {isWhatsappAccepted ? (
+                {isAccepted ? (
                   <span className="inline-flex rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
                     Confirmed
                   </span>
                 ) : null}
 
-                {isWhatsappRejected ? (
+                {isRejected ? (
                   <span className="inline-flex rounded-full border border-red-300 bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
                     Rejected
                   </span>
                 ) : null}
 
-                {isWhatsappNoResponse ? (
+                {isSkipped ? (
                   <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
-                    No Response
+                    Skipped
+                  </span>
+                ) : null}
+
+                {isIgnored ? (
+                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
+                    Ignored
+                  </span>
+                ) : null}
+
+                {isAlreadyDispatched ? (
+                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
+                    Already dispatched
                   </span>
                 ) : null}
               </div>
@@ -768,7 +785,7 @@ function DraggableAssignmentCard(props: {
                     e.stopPropagation();
                   }}
                 >
-                  {whatsappUiState === "idle" ? (
+                  {isSendable ? (
                     <button
                       type="button"
                       disabled={notifying}
@@ -788,19 +805,19 @@ function DraggableAssignmentCard(props: {
                     >
                       {notifying ? <Hourglass className="h-4 w-4" /> : <Send className="h-3.5 w-3.5" />}
                     </button>
-                  ) : whatsappUiState === "pending" ? (
+                  ) : isPending ? (
                     <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-700">
                       <Hourglass className="h-4 w-4" />
                     </div>
-                  ) : whatsappUiState === "accepted" ? (
+                  ) : isAccepted ? (
                     <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                       <CircleCheck className="h-4 w-4" />
                     </div>
-                  ) : whatsappUiState === "rejected" ? (
+                  ) : isRejected ? (
                     <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-700">
                       <CircleX className="h-4 w-4" />
                     </div>
-                  ) : whatsappUiState === "no_response" ? (
+                  ) : isNonSendableState ? (
                     <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-700">
                       <AlertCircle className="h-4 w-4" />
                     </div>
@@ -899,7 +916,7 @@ function DraggableAssignmentCard(props: {
 
           {showWhatsappControls ? (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              {(isWhatsappRejected || isWhatsappNoResponse) ? (
+              {(isRejected || isNonSendableState) ? (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -1319,8 +1336,6 @@ export default function SchedulerWeeklyBoard(props: {
     onDateRangeChange,
   } = props;
 
-  void onRespondWorkerSlots;
-
   const { t } = useI18n();
 
   const deferredBoardWorkerSearch = useDeferredValue(boardWorkerSearch || "");
@@ -1402,9 +1417,6 @@ export default function SchedulerWeeklyBoard(props: {
     "success" | "warning" | "error"
   >("success");
 
-  const [whatsappUiStateBySlotId, setWhatsappUiStateBySlotId] = useState<
-    Record<string, SlotWhatsappUiState>
-  >({});
   const [respondingSlotIds, setRespondingSlotIds] = useState<string[]>([]);
   const [confirmWorkerNotify, setConfirmWorkerNotify] = useState<{
     workerId: string;
@@ -1837,13 +1849,20 @@ export default function SchedulerWeeklyBoard(props: {
     return state.workers.find((worker) => worker.id === assignedWorkerId) ?? null;
   }, [pickerSlot, state.workers]);
 
-  const pickerWhatsappUiState = useMemo<
-    "idle" | "pending" | "accepted" | "rejected" | "no_response"
-  >(() => {
-    if (!pickerSlot) return "idle";
-    return getBoardWhatsappUiState(
-      getSlotDispatchViewFromBoard(pickerSlot).display_state
-    );
+  const pickerDispatch = useMemo(() => {
+    if (!pickerSlot) return null;
+
+    const slotDispatchView = getSlotDispatchViewFromBoard(pickerSlot);
+
+    return {
+      display_state: slotDispatchView.display_state,
+      blocked_reason: slotDispatchView.blocked_reason ?? null,
+      allowed_actions: [
+        ...(slotDispatchView.can_notify ? (["notify"] as const) : []),
+        ...(slotDispatchView.can_accept ? (["accept"] as const) : []),
+        ...(slotDispatchView.can_reject ? (["reject"] as const) : []),
+      ],
+    };
   }, [pickerSlot]);
 
   const cellAssignWorker = useMemo(() => {
@@ -2976,95 +2995,45 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [quickCreateOutletOptions, quickAddOutletQuery]);
 
-  function getSlotDispatchViewFromBoard(slot: JobSlot) {
+  function getSlotDispatchViewFromBoard(
+    slot: JobSlot
+  ): FrontendSlotDispatchView {
     const record = slot as unknown as Record<string, unknown>;
 
     return buildSlotDispatchView({
-      dispatch_status: getString(record["dispatch_status"]),
-      worker_response:
+      slot_id: slot.id,
+      raw_dispatch_status: getString(record["dispatch_status"]) || undefined,
+      raw_worker_response:
         getString(record["worker_response"]) ||
-        getString(record["response_status"]),
+        getString(record["response_status"]) ||
+        undefined,
+      raw_response_status: getString(record["response_status"]) || undefined,
+      raw_skip_reason: getString(record["skip_reason"]) || undefined,
     });
   }
-
-  function getWhatsappDrawerSubtitle(
-    state: SlotWhatsappUiState
-  ): string {
-    switch (state) {
-      case "pending":
-        return "Current assignment • Pending worker response";
-      case "accepted":
-        return "Current assignment • Worker confirmed";
-      case "rejected":
-        return "Current assignment • Worker rejected";
-      case "no_response":
-        return "Current assignment • No worker response";
-      case "idle":
-      default:
-        return "Current assignment • Ready to notify";
-    }
-  }
-
-  function getBoardWhatsappUiState(
+  function getDispatchDrawerSubtitle(
     displayState: FrontendDispatchDisplayState
-  ): "idle" | "pending" | "accepted" | "rejected" | "no_response" {
+  ): string {
     switch (displayState) {
+      case "sendable":
+        return "Ready";
       case "pending":
-        return "pending";
+        return "Pending confirmation";
       case "accepted":
-        return "accepted";
+        return "Confirmed";
       case "rejected":
-        return "rejected";
+        return "Rejected";
+      case "skipped":
+        return "Skipped";
+      case "ignored":
+        return "Ignored";
+      case "already_dispatched":
+        return "Already dispatched";
       default:
-        return "idle";
+        return "";
     }
   }
 
-  function isWorkerWeeklySendableSlot(slot: JobSlot): boolean {
-    return getSlotDispatchViewFromBoard(slot).can_notify;
-  }
-
-  function getWorkerWeeklyNotifyGuard(workerSlots: JobSlot[]): WorkerWeeklyNotifyGuard {
-    if (!workerSlots.length) {
-      return {
-        disabled: true,
-        reason: "No assigned shifts",
-      };
-    }
-
-    const hasInFlightAction = workerSlots.some(
-      (slot) =>
-        notifyingSlotIds.includes(slot.id) ||
-        respondingSlotIds.includes(slot.id)
-    );
-
-    if (hasInFlightAction || confirmWorkerNotifySubmitting) {
-      return {
-        disabled: true,
-        reason: "Sending in progress",
-      };
-    }
-
-    const sendableSlots = workerSlots.filter((slot) =>
-      getSlotDispatchViewFromBoard(slot).can_notify
-    );
-
-    if (!sendableSlots.length) {
-      const firstBlocked = workerSlots
-        .map((slot) => getSlotDispatchViewFromBoard(slot).blocked_reason)
-        .find(Boolean);
-
-      return {
-        disabled: true,
-        reason: firstBlocked || "No sendable shifts",
-      };
-    }
-
-    return {
-      disabled: false,
-      reason: "",
-    };
-  }
 
   async function handleNotifySlot(slotId: string) {
     const slot = slotById.get(slotId) ?? null;
@@ -3528,8 +3497,17 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                     return aStart.localeCompare(bStart);
                                   });
 
-                                const workerNotifyGuard =
-                                  getWorkerWeeklyNotifyGuard(workerAssignedSlots);
+                                const sendableSlots = workerAssignedSlots.filter(
+                                  (slot) => getSlotDispatchViewFromBoard(slot).can_notify
+                                );
+
+                                const workerNotifyGuard = {
+                                  disabled: sendableSlots.length === 0,
+                                  reason:
+                                    sendableSlots.length === 0
+                                      ? "No notify-eligible assignments"
+                                      : "",
+                                };
 
                                 return (
                                   <>
@@ -3551,10 +3529,8 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                         <button
                                           type="button"
                                           onClick={() => {
-                                            if (workerNotifyGuard.disabled) return;
-
-                                            const sendableSlots = workerAssignedSlots.filter((slot) =>
-                                              isWorkerWeeklySendableSlot(slot)
+                                            const sendableSlots = workerAssignedSlots.filter(
+                                              (slot) => getSlotDispatchViewFromBoard(slot).can_notify
                                             );
 
                                             if (!sendableSlots.length) return;
@@ -3732,15 +3708,13 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                         {cellSlots.map((slot) => (
                                           <DraggableAssignmentCard
                                             key={slot.id}
+                                            dispatchView={getSlotDispatchViewFromBoard(slot)}
                                             slot={slot}
                                             onEdit={(slotId) => setPickerSlotId(slotId)}
                                             onDelete={(slotId) => handleDeleteSlot(slotId)}
                                             onNotify={(slotId) => {
                                               handleNotifySlot(slotId);
                                             }}
-                                            whatsappUiState={getBoardWhatsappUiState(
-                                              getSlotDispatchViewFromBoard(slot).display_state
-                                            )}
                                             deleting={deletingSlotIds.includes(slot.id)}
                                             notifying={
                                               notifyingSlotIds.includes(slot.id) ||
@@ -3849,7 +3823,9 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
             title={t("scheduler.boardUI.assign")}
             subtitle={
               pickerSlot
-                ? getWhatsappDrawerSubtitle(pickerWhatsappUiState)
+                ? getDispatchDrawerSubtitle(
+                  getSlotDispatchViewFromBoard(pickerSlot).display_state
+                )
                 : t("scheduler.boardUI.drawerSubtitle")
             }
             onClose={() => {
@@ -3869,7 +3845,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                 outlets={state.outlets}
                 policy={effectivePolicy}
                 slots={state.slots}
-                whatsappUiState={pickerWhatsappUiState}
+                dispatch={pickerDispatch}
                 notifyLoading={
                   notifyingSlotIds.includes(pickerSlot.id) ||
                   respondingSlotIds.includes(pickerSlot.id)

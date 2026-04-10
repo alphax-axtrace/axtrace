@@ -630,13 +630,13 @@ function mapGatewayPublishResponse(
       },
       notificationCandidates: Array.isArray(data.notificationCandidates)
         ? data.notificationCandidates
-            .filter((item) => item && item.workerId)
-            .map((item) => ({
-              workerId: asString(item.workerId),
-              workerLabel: asString(item.workerLabel),
-              phone: asString(item.phone) || undefined,
-              slotIds: Array.isArray(item.slotIds) ? item.slotIds : [],
-            }))
+          .filter((item) => item && item.workerId)
+          .map((item) => ({
+            workerId: asString(item.workerId),
+            workerLabel: asString(item.workerLabel),
+            phone: asString(item.phone) || undefined,
+            slotIds: Array.isArray(item.slotIds) ? item.slotIds : [],
+          }))
         : [],
     };
   }
@@ -761,7 +761,11 @@ export async function POST(req: Request) {
         { status: 200 }
       );
     }
-
+    console.log("[publish route] AXTRACE_API_BASE =", process.env.AXTRACE_API_BASE);
+    console.log(
+      "[publish route] NEXT_PUBLIC_AXTRACE_API_BASE =",
+      process.env.NEXT_PUBLIC_AXTRACE_API_BASE
+    );
     const gatewayBase = getGatewayBase();
 
     if (!gatewayBase) {
@@ -775,6 +779,8 @@ export async function POST(req: Request) {
     }
 
     const upstreamUrl = `${gatewayBase}/scheduler/publish`;
+    console.log("[publish route] gatewayBase =", gatewayBase);
+    console.log("[publish route] upstreamUrl =", upstreamUrl);
     const upstreamBody = buildGatewayRequestBody(
       body,
       tenantId,
@@ -811,6 +817,10 @@ export async function POST(req: Request) {
     console.log(
       "[scheduler/publish proxy] upstream keys =",
       data && typeof data === "object" ? Object.keys(data) : "(non-object)"
+    );
+    console.log(
+      "[scheduler/publish proxy] upstream body =",
+      JSON.stringify(data, null, 2)
     );
 
     if (!res.ok) {

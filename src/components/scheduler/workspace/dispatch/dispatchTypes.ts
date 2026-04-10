@@ -222,6 +222,8 @@ export type RawDispatchItem = {
   source_pk?: string;
   source_sk?: string;
   dispatch_status?: string;
+  worker_response?: string;
+  response_status?: string;
   skip_reason?: string;
   is_off?: boolean;
 };
@@ -263,6 +265,8 @@ export type FrontendDispatchItem = {
   is_off: boolean;
 
   raw_dispatch_status: string;
+  raw_worker_response?: string;
+  raw_response_status?: string;
   raw_skip_reason?: string;
 
   display_state: FrontendDispatchDisplayState;

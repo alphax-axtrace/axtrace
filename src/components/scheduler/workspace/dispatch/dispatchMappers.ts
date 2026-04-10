@@ -41,6 +41,9 @@ import type {
   BuildNotifyCandidatesFromIntentInput,
   BuildNotifyCandidatesInput,
   DispatchSlotSource,
+  FrontendDispatchAction,
+  FrontendDispatchDisplayState,
+  FrontendSlotDispatchView,
   GroupCandidatesByWorkerInput,
   LegacyRespondRequestItem,
   NotifyCandidate,
@@ -282,5 +285,125 @@ export function splitCandidatesByPhone(candidates: NotifyCandidate[]): {
   return {
     sendable,
     missingPhone,
+  };
+}
+
+
+function normalizeDispatchDisplayState(
+  item: {
+    display_state?: FrontendDispatchDisplayState;
+    raw_dispatch_status?: string;
+    raw_worker_response?: string;
+    raw_response_status?: string;
+  }
+): FrontendDispatchDisplayState {
+  const workerResponse = normalizeText(
+    item.raw_worker_response || item.raw_response_status
+  ).toLowerCase();
+  const rawDispatchStatus = normalizeText(item.raw_dispatch_status).toLowerCase();
+
+  if (workerResponse === "accepted" || rawDispatchStatus === "accepted") {
+    return "accepted";
+  }
+
+  if (workerResponse === "rejected" || rawDispatchStatus === "rejected") {
+    return "rejected";
+  }
+
+  switch (rawDispatchStatus) {
+    case "pending":
+      return "pending";
+    case "sendable":
+      return "sendable";
+    case "already_dispatched":
+      return "already_dispatched";
+    case "skipped":
+      return "skipped";
+    case "ignored":
+      return "ignored";
+    default:
+      return item.display_state || "unknown";
+  }
+}
+
+function buildBlockedReasonForDisplayState(args: {
+  displayState: FrontendDispatchDisplayState;
+  blockedReason?: string;
+  rawSkipReason?: string;
+}): string | undefined {
+  if (args.blockedReason) {
+    return args.blockedReason;
+  }
+
+  if (args.rawSkipReason) {
+    return args.rawSkipReason;
+  }
+
+  switch (args.displayState) {
+    case "already_dispatched":
+      return "ALREADY_DISPATCHED";
+    case "accepted":
+      return "ACCEPTED";
+    case "rejected":
+      return "REJECTED";
+    case "skipped":
+      return "SKIPPED";
+    case "unknown":
+      return "UNKNOWN";
+    default:
+      return undefined;
+  }
+}
+
+function buildAllowedActionsForDisplayState(
+  displayState: FrontendDispatchDisplayState,
+  explicitActions?: FrontendDispatchAction[]
+): FrontendDispatchAction[] {
+  if (Array.isArray(explicitActions) && explicitActions.length > 0) {
+    return explicitActions;
+  }
+
+  switch (displayState) {
+    case "sendable":
+      return ["notify", "preview", "send"];
+    case "pending":
+      return ["accept", "reject"];
+    default:
+      return [];
+  }
+}
+
+export function buildSlotDispatchView(
+  item: {
+    slot_id: string;
+    display_state?: FrontendDispatchDisplayState;
+    allowed_actions?: FrontendDispatchAction[];
+    blocked_reason?: string;
+    raw_dispatch_status?: string;
+    raw_worker_response?: string;
+    raw_response_status?: string;
+    raw_skip_reason?: string;
+  }
+): FrontendSlotDispatchView {
+  const displayState = normalizeDispatchDisplayState(item);
+  const allowedActions = buildAllowedActionsForDisplayState(
+    displayState,
+    item.allowed_actions
+  );
+
+  const hasAction = (action: FrontendDispatchAction): boolean =>
+    allowedActions.includes(action);
+
+  return {
+    slot_id: item.slot_id,
+    display_state: displayState,
+    blocked_reason: buildBlockedReasonForDisplayState({
+      displayState,
+      blockedReason: item.blocked_reason,
+      rawSkipReason: item.raw_skip_reason,
+    }),
+    can_notify: hasAction("notify"),
+    can_accept: hasAction("accept"),
+    can_reject: hasAction("reject"),
   };
 }

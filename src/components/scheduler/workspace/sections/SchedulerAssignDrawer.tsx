@@ -273,15 +273,15 @@ export default function SchedulerAssignDrawer(props: {
               outlets={outlets}
               policy={policy}
               slots={slots}
-              whatsappUiState={
-                dispatchDisplayState === "pending"
-                  ? "pending"
-                  : dispatchDisplayState === "accepted"
-                  ? "accepted"
-                  : dispatchDisplayState === "rejected"
-                  ? "rejected"
-                  : "idle"
-              }
+              dispatch={{
+                display_state: dispatchDisplayState,
+                blocked_reason: blockedReason ?? null,
+                allowed_actions: [
+                  ...(canNotify ? (["notify"] as const) : []),
+                  ...(canAccept ? (["accept"] as const) : []),
+                  ...(canReject ? (["reject"] as const) : []),
+                ],
+              }}
               notifyLoading={notifyLoading || respondLoading}
               onNotifyCurrentAssignment={
                 onNotifyCurrentAssignment

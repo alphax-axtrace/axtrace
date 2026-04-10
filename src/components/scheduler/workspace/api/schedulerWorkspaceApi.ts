@@ -94,6 +94,7 @@ export type WhatsAppDispatchPreviewResponse = {
   total_assignments: number;
   ready_to_send: number;
   skipped: number;
+  items?: WhatsAppPreviewItem[];
   preview_items: WhatsAppPreviewItem[];
   skipped_items: WhatsAppPreviewItem[];
   error?: string;
@@ -111,6 +112,7 @@ export type WhatsAppDispatchSendResponse = {
   sent?: number;
   failed?: number;
   skipped?: number;
+  items?: WhatsAppPreviewItem[];
   sent_items?: Array<{
     slot_id: string;
     worker_id: string;
@@ -119,18 +121,23 @@ export type WhatsAppDispatchSendResponse = {
     restaurant_name?: string;
     date?: string;
     shift?: string;
+    dispatch_status?: string;
+    skip_reason?: string;
   }>;
   failed_items?: Array<{
     slot_id: string;
     worker_id: string;
     worker_name?: string;
     reason?: string;
+    dispatch_status?: string;
+    skip_reason?: string;
   }>;
   skipped_items?: Array<{
     slot_id: string;
     worker_id: string;
     worker_name?: string;
     skip_reason?: string;
+    dispatch_status?: string;
   }>;
   error?: string;
   reason?: string;
@@ -245,6 +252,7 @@ export async function runSchedulerApi(body: {
 }
 
 export async function publishSchedulerApi(body: {
+
   appKey: "scheduler";
   tenant_id: string;
   tenant: string;
@@ -253,6 +261,7 @@ export async function publishSchedulerApi(body: {
   week_label: string;
   outputJson: SchedulerDemoOutputJson;
 }): Promise<PublishResponse> {
+  console.log("[publishSchedulerApi] called", body);
   const resp = await fetch("/api/scheduler/publish", {
     method: "POST",
     headers: {
