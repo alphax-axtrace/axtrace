@@ -20,7 +20,9 @@
   - FIX: reset dispatch lifecycle fields when assigning or reassigning a slot
   - CLEAR: dispatch_status, worker_response, responded/accepted/rejected timestamps, and notify_sent_at on fresh assignment
   - KEEP: assignment state update behavior unchanged for assigned/unassigned slot transitions
-
+  - FIX: clear response_status and whatsapp_status on fresh assignment/reassignment
+  - KEEP: dispatch lifecycle reset on reassignment
+  - KEEP: assignment ownership update behavior unchanged
    ====================================================================== */
 import type {
   JobSlot,
@@ -130,6 +132,8 @@ export function buildAssignedSlots(
         ? {
           dispatch_status: undefined,
           worker_response: undefined,
+          response_status: undefined,
+          whatsapp_status: undefined,
           dispatch_responded_at: undefined,
           dispatch_rejected_at: undefined,
           dispatch_accepted_at: undefined,

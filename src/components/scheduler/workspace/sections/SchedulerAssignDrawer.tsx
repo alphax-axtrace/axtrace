@@ -47,6 +47,9 @@
    - REMOVE: boolean-based canNotify / canAccept / canReject props
    - CHANGE: consume parent-provided allowedActions directly
    - ALIGN: WorkerPicker dispatch payload with workspace dispatch contract
+   - FIX: remount drawer content when slot target changes to prevent stacked drawer state
+   - KEEP: contract-driven dispatch props unchanged
+   - KEEP: WorkerPicker replace/assign behavior unchanged
    
    ====================================================================== */
 
@@ -250,6 +253,7 @@ export default function SchedulerAssignDrawer(props: {
 
   return (
     <SchedulerDrawer
+      key={slot ? slot.id : "empty-drawer"}
       open={open}
       title={title}
       subtitle={subtitle}
