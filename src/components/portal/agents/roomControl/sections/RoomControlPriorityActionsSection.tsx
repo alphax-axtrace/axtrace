@@ -19,12 +19,9 @@
 
    2026-04-11 (wow polish)
    - ADD: small semantic status icons per action
+   - ADD: intelligence banner above actions
    - REFINE: stronger action scanning and visual hierarchy
    - KEEP: existing data contract and badge logic
-
-   2026-04-11 (react compiler fix)
-   - FIX: avoid creating icon components during render
-   - KEEP: same visual output and interaction
    ====================================================================== */
 
 import {
@@ -116,10 +113,14 @@ export function RoomControlPriorityActionsSection({
 }: RoomControlPriorityActionsSectionProps) {
   return (
     <section className="overflow-hidden rounded-[28px] border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <div className="px-5 pb-4 pt-5">
+      <div className="px-5 pb-3 pt-5">
         <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-neutral-900">
           Priority Actions
         </h2>
+
+        <div className="mt-3 rounded-[16px] border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] font-medium text-amber-700">
+          Next critical: Room B check-in in 10 mins
+        </div>
       </div>
 
       <div className="space-y-3 px-4 pb-4">

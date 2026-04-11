@@ -24,18 +24,13 @@
    2026-04-11 (micro-animation refine)
    - ADD: subtle pulse for attention rooms
    - ADD: reserved room glow for imminent arrival emphasis
+   - ADD: available room glow for ready state
    - KEEP: animation safe and low-intensity
 
-   2026-04-11 (single-monitor refine)
-   - REFINE: reduce overall canvas height from previous version
-   - REFINE: tighten overlay footprints and internal furniture layout
-   - KEEP: same room mapping and animation behavior
-
-   2026-04-11 (time-aware wow)
-   - ADD: live elapsed timer for occupied room
-   - ADD: live countdown timer for reserved room
-   - ADD: actionable live label for available room
-   - FIX: increase available room box height so text remains fully inside
+   2026-04-11 (time-aware refine)
+   - FIX: occupied room uses believable elapsed duration
+   - FIX: reserved room shows countdown chip
+   - FIX: available room text stays fully inside card
    ====================================================================== */
 
 "use client";
@@ -71,7 +66,7 @@ function getToneClasses(status: RoomStatus): ToneClasses {
           "border-amber-200 bg-[linear-gradient(180deg,rgba(245,158,11,0.26),rgba(245,158,11,0.10))]",
         title: "text-amber-700",
         status: "text-amber-700",
-        note: "text-amber-600/90",
+        note: "text-amber-700",
       };
     case "available":
       return {
@@ -131,19 +126,19 @@ function MeetingTable({
   return (
     <div
       className={[
-        "relative rounded-lg border border-slate-300 bg-white shadow-[0_1px_6px_rgba(15,23,42,0.05)]",
+        "relative rounded-lg border border-slate-400/90 bg-white shadow-[0_1px_6px_rgba(15,23,42,0.06)]",
         className ?? "",
       ].join(" ")}
     >
-      <div className="absolute left-1/2 top-1/2 h-1 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-300" />
-      <div className="absolute left-1/2 top-1/2 h-6 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-300" />
+      <div className="absolute left-1/2 top-1/2 h-1 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-400" />
+      <div className="absolute left-1/2 top-1/2 h-6 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-400" />
     </div>
   );
 }
 
 function UtilityGrid() {
   return (
-    <div className="grid h-full grid-cols-2 gap-1 rounded-lg border border-slate-300 bg-slate-50 p-1">
+    <div className="grid h-full grid-cols-2 gap-1 rounded-lg border border-slate-400/90 bg-slate-100 p-1">
       <div className="rounded-md border border-slate-300 bg-white" />
       <div className="rounded-md border border-slate-300 bg-white" />
       <div className="rounded-md border border-slate-300 bg-white" />
@@ -199,7 +194,7 @@ function formatCountdown(targetTime: Date, now: Date): string {
 function buildTimeAwareNote(room: RoomItem, now: Date): string {
   if (room.status === "occupied") {
     const start = new Date(now);
-    start.setHours(8, 45, 0, 0);
+    start.setHours(8, 32, 0, 0);
     return formatElapsed(start, now);
   }
 
@@ -229,9 +224,9 @@ function RoomOverlay({
 }) {
   const tone = getToneClasses(room.status);
   const animation = getRoomAnimationClasses(room);
-
   const displayNote = useMemo(() => buildTimeAwareNote(room, now), [room, now]);
   const isAvailable = room.status === "available";
+  const isReserved = room.status === "reserved";
 
   return (
     <div
@@ -259,7 +254,11 @@ function RoomOverlay({
         {getRoomStatusLabel(room.status)}
       </div>
 
-      {displayNote ? (
+      {isReserved ? (
+        <div className="mt-2 inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.04em] text-amber-700">
+          {displayNote}
+        </div>
+      ) : displayNote ? (
         <div
           className={[
             "mt-1.5 text-[11px] leading-[1.2rem]",
@@ -357,7 +356,7 @@ export function RoomControlFloorPlan({
       <div className="rounded-[20px] border border-neutral-200 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.92)]">
         <div className="relative overflow-hidden rounded-[20px] border border-neutral-200 bg-slate-50/65 p-2.5">
           <div className="relative h-[318px] w-full rounded-[18px] border border-neutral-200 bg-[linear-gradient(180deg,#f9fbfd_0%,#f2f5f9_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
-            <div className="absolute left-[34%] top-[12%] w-[33%] rounded-[16px] border border-slate-300 bg-white p-2.5 shadow-[0_5px_12px_rgba(15,23,42,0.05)]">
+            <div className="absolute left-[34%] top-[12%] w-[33%] rounded-[16px] border border-slate-400/90 bg-white p-2.5 shadow-[0_5px_12px_rgba(15,23,42,0.05)]">
               <div className="grid grid-rows-[40px_1fr] gap-2">
                 <div className="grid grid-cols-[1fr_1fr_54px] gap-2">
                   <MeetingTable className="h-[40px]" />
@@ -366,7 +365,7 @@ export function RoomControlFloorPlan({
                 </div>
 
                 <div className="grid grid-cols-[1.02fr_0.9fr] gap-2">
-                  <div className="grid grid-rows-[18px_1fr_22px] gap-1.5 rounded-[14px] border border-slate-200 bg-slate-50/80 p-1.5">
+                  <div className="grid grid-rows-[18px_1fr_22px] gap-1.5 rounded-[14px] border border-slate-300 bg-slate-50/80 p-1.5">
                     <div className="rounded-full bg-white" />
 
                     <div className="grid grid-cols-[1.06fr_0.94fr] gap-2">
@@ -375,34 +374,34 @@ export function RoomControlFloorPlan({
                     </div>
 
                     <div className="grid grid-cols-[34px_1fr_42px] gap-1.5">
-                      <div className="rounded-md border border-slate-200 bg-white" />
-                      <div className="rounded-md border border-slate-200 bg-white" />
-                      <div className="rounded-md border border-slate-200 bg-white" />
+                      <div className="rounded-md border border-slate-300 bg-white" />
+                      <div className="rounded-md border border-slate-300 bg-white" />
+                      <div className="rounded-md border border-slate-300 bg-white" />
                     </div>
                   </div>
 
                   <div className="grid grid-rows-[34px_1fr_24px] gap-1.5">
                     <div className="grid grid-cols-2 gap-1.5">
-                      <div className="rounded-md border border-slate-200 bg-white" />
-                      <div className="rounded-md border border-slate-200 bg-white" />
+                      <div className="rounded-md border border-slate-300 bg-white" />
+                      <div className="rounded-md border border-slate-300 bg-white" />
                     </div>
 
-                    <div className="rounded-[14px] border border-slate-200 bg-slate-50/80 p-1.5">
-                      <div className="flex h-full items-center justify-center rounded-[10px] border border-slate-200 bg-white">
+                    <div className="rounded-[14px] border border-slate-300 bg-slate-50/80 p-1.5">
+                      <div className="flex h-full items-center justify-center rounded-[10px] border border-slate-300 bg-white">
                         <MeetingTable className="h-[40px] w-[50px]" />
                       </div>
                     </div>
 
                     <div className="flex items-center justify-end gap-1.5">
                       <div className="h-4.5 w-4.5 rounded-full border border-emerald-200 bg-emerald-50" />
-                      <div className="h-4.5 w-4.5 rounded-full border border-slate-200 bg-white" />
+                      <div className="h-4.5 w-4.5 rounded-full border border-slate-300 bg-white" />
                     </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="absolute left-[34%] top-[74%] h-[10%] w-[26%] rounded-[14px] border border-slate-200 bg-white shadow-[0_3px_8px_rgba(15,23,42,0.04)]" />
+            <div className="absolute left-[34%] top-[74%] h-[10%] w-[26%] rounded-[14px] border border-slate-300 bg-white shadow-[0_3px_8px_rgba(15,23,42,0.04)]" />
 
             {roomA ? (
               <RoomOverlay
@@ -416,7 +415,7 @@ export function RoomControlFloorPlan({
               <RoomOverlay
                 room={roomB}
                 now={now}
-                className="left-[3%] top-[58%] h-[26%] w-[28%]"
+                className="left-[3%] top-[58%] h-[27%] w-[28%]"
                 emphasizeNote
               />
             ) : null}
@@ -425,7 +424,7 @@ export function RoomControlFloorPlan({
               <RoomOverlay
                 room={roomC}
                 now={now}
-                className="right-[3%] bottom-[7%] h-[24%] w-[22%]"
+                className="right-[3%] bottom-[7%] h-[26%] w-[24%]"
               />
             ) : null}
           </div>
