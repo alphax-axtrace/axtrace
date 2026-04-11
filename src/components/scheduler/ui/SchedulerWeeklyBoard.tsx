@@ -97,14 +97,12 @@ import React, {
 } from "react";
 
 import { createPortal } from "react-dom";
-import { Send, Hourglass, CircleCheck, CircleX, AlertCircle } from "lucide-react";
+import { Send } from "lucide-react";
 import {
   DndContext,
   type DragEndEvent,
   type DragStartEvent,
   type DragCancelEvent,
-  useDraggable,
-  useDroppable,
 } from "@dnd-kit/core";
 import type {
   DayOfWeek,
@@ -120,13 +118,9 @@ import SchedulerOpenShiftsContent, {
   type AggregatedOpenShiftCard,
   type OpenShiftGroup,
 } from "./SchedulerOpenShiftsContent";
-import {
-  getOpenShiftPriority,
-  compareOpenShiftPriority,
-  getOpenShiftPriorityBadgeClass,
-  getOpenShiftPriorityLabel,
-} from "./openShiftPriority";
-import SchedulerSearchBar from "./SchedulerSearchBar";
+import WeeklyBoardAssignmentCard from "./WeeklyBoardAssignmentCard";
+import WeeklyBoardCell from "./WeeklyBoardCell";
+import SchedulerAssignOpenShiftContent from "./SchedulerAssignOpenShiftContent";
 import SchedulerDrawer from "./SchedulerDrawer";
 import ConfirmModal from "./ConfirmModal";
 import { validateManualVsAutoAssignment } from "../application/validateManualVsAutoAssignment";
@@ -148,20 +142,15 @@ import {
 } from "../workspace/utils/quickAddTime";
 import {
   addDaysUtc,
-  buildOpenShiftAggregateKey,
   buildPaginationItems,
   canAssignWorkerToSlot,
-  formatDurationHours,
   formatHoursLabel,
   formatShortDateUtc,
-  formatTimeRange,
   getEligibleOpenSlotsForWorkerDay,
   getOutletLabel,
   getOutletZoneBySlot,
   getShiftLabel,
   getSlotDurationHours,
-  getSlotRemarks,
-  getSlotStatus,
   getString,
   getStringArray,
   getWorkerDisplayLabel,
@@ -171,7 +160,6 @@ import {
   getWorkerPersonName,
   getWorkerType,
   isAssignedSlot,
-  isPastSchedulerDay,
   isTodayBoardDay,
   isUnassignedSlot,
   parseHourMinutes,
@@ -179,21 +167,25 @@ import {
   rangesOverlap,
   slotConflictsWithAssignedSlot,
   sortAssignedSlots,
-  sortSlotsWithinDay,
   type WeeklyBoardDay,
   workerAllowsSlotLocation,
 } from "../workspace/utils/weeklyBoardHelpers";
-import { buildSlotDispatchView } from "../workspace/dispatch/dispatchMappers";
-import type {
-  FrontendDispatchDisplayState,
-  FrontendSlotDispatchView,
-} from "../workspace/dispatch/dispatchTypes";
+import type { FrontendSlotDispatchView } from "../workspace/dispatch/dispatchTypes";
+import {
+  buildAggregatedOpenShiftCardsForDay,
+  buildAggregatedOpenShiftGroups,
+} from "../workspace/sections/weeklyBoardOpenShift";
+import {
+  getDispatchDrawerSubtitle,
+  getSlotDispatchViewFromBoard,
+} from "../workspace/sections/weeklyBoardDispatch";
 import SchedulerQuickAddModal from "./SchedulerQuickAddModal";
 import type {
   QuickAddDraft,
   QuickAddFieldErrors,
 } from "./SchedulerQuickAddModal";
 import SchedulerSingleNotifyConfirmModal from "@/components/scheduler/workspace/sections/SchedulerSingleNotifyConfirmModal";
+import SchedulerSearchBar from "./SchedulerSearchBar";
 
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -229,6 +221,119 @@ type WorkerNotifySummaryState =
   | "accepted"
   | "rejected"
   | "unavailable";
+
+function getWorkerNotifySummaryState(
+  slots: JobSlot[],
+  getDispatchView: (slot: JobSlot) => FrontendSlotDispatchView
+): WorkerNotifySummaryState {
+  if (!slots.length) {
+    return "unavailable";
+  }
+
+  const dispatchViews = slots.map(getDispatchView);
+
+  if (dispatchViews.some((view) => view.can_notify)) {
+    return "sendable";
+  }
+
+  if (dispatchViews.some((view) => view.display_state === "pending")) {
+    return "pending";
+  }
+
+  if (dispatchViews.some((view) => view.display_state === "rejected")) {
+    return "rejected";
+  }
+
+  if (
+    dispatchViews.length > 0 &&
+    dispatchViews.every((view) => view.display_state === "accepted")
+  ) {
+    return "accepted";
+  }
+
+  return "unavailable";
+}
+
+function getWorkerNotifyButtonClassName(
+  summaryState: WorkerNotifySummaryState,
+  disabled: boolean
+): string {
+  const base =
+    "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150";
+
+  if (disabled) {
+    switch (summaryState) {
+      case "pending":
+        return [
+          base,
+          "cursor-not-allowed border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300",
+        ].join(" ");
+      case "accepted":
+        return [
+          base,
+          "cursor-not-allowed border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300",
+        ].join(" ");
+      case "rejected":
+        return [
+          base,
+          "cursor-not-allowed border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300",
+        ].join(" ");
+      default:
+        return [
+          base,
+          "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500",
+        ].join(" ");
+    }
+  }
+
+  return [
+    base,
+    "border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
+  ].join(" ");
+}
+
+function getWorkerNotifySummaryCopy(
+  summaryState: WorkerNotifySummaryState
+): {
+  buttonLabel: string;
+  helperText: string;
+} {
+  switch (summaryState) {
+    case "sendable":
+      return {
+        buttonLabel: "Send WhatsApp",
+        helperText: "",
+      };
+    case "pending":
+      return {
+        buttonLabel: "Waiting for response",
+        helperText: "Assignments already sent and awaiting worker response.",
+      };
+    case "accepted":
+      return {
+        buttonLabel: "All confirmed",
+        helperText: "All visible assignments for this worker are confirmed.",
+      };
+    case "rejected":
+      return {
+        buttonLabel: "Rejected assignments",
+        helperText: "This worker has rejected assignments. Review or resend if allowed.",
+      };
+    default:
+      return {
+        buttonLabel: "Send WhatsApp",
+        helperText: "No notify-eligible assignments",
+      };
+  }
+}
+
+const WorkerRow = React.memo(function WorkerRow({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return <>{children}</>;
+});
 
 const MAX_HOURS_PER_DAY = 12;
 
@@ -303,1120 +408,6 @@ function getDispatchSignalScore(slot: JobSlot): number {
 
   return signals.filter(Boolean).length;
 }
-
-function buildAggregatedOpenShiftGroups(args: {
-  visibleAssignedSlots: JobSlot[];
-  visibleUnassignedSlots: JobSlot[];
-  days: WeeklyBoardDay[];
-  dayLabelMap: Map<string, string>;
-  weekStartIso: string;
-}): OpenShiftGroup[] {
-  const {
-    visibleAssignedSlots,
-    visibleUnassignedSlots,
-    days,
-    dayLabelMap,
-    weekStartIso,
-  } = args;
-  const aggregateMap = new Map<
-    string,
-    {
-      dayKey: string;
-      outletLabel: string;
-      shiftLabel: string;
-      timeLabel: string;
-      assignedSlots: JobSlot[];
-      openSlots: JobSlot[];
-    }
-  >();
-
-  const allVisibleSlots = [...visibleAssignedSlots, ...visibleUnassignedSlots];
-
-  for (const slot of allVisibleSlots) {
-    const aggregateKey = buildOpenShiftAggregateKey(slot);
-    const existing = aggregateMap.get(aggregateKey) ?? {
-      dayKey: String(slot.dow),
-      outletLabel: getOutletLabel(slot),
-      shiftLabel: getShiftLabel(slot),
-      timeLabel: formatTimeRange(slot),
-      assignedSlots: [],
-      openSlots: [],
-    };
-
-    if (isAssignedSlot(slot)) {
-      existing.assignedSlots.push(slot);
-    } else if (isUnassignedSlot(slot)) {
-      existing.openSlots.push(slot);
-    }
-
-    aggregateMap.set(aggregateKey, existing);
-  }
-
-  const byDay = new Map<string, AggregatedOpenShiftCard[]>();
-
-  for (const [aggregateKey, aggregate] of aggregateMap.entries()) {
-    const requiredCount = aggregate.assignedSlots.length + aggregate.openSlots.length;
-    const assignedCount = aggregate.assignedSlots.length;
-    const openCount = aggregate.openSlots.length;
-
-    if (requiredCount <= 0 || openCount <= 0) continue;
-
-    const representativeOpenSlot = sortSlotsWithinDay(aggregate.openSlots)[0];
-    if (!representativeOpenSlot) continue;
-
-    const priority = getOpenShiftPriority({
-      dayKey: aggregate.dayKey,
-      assignedCount,
-      openCount,
-      isPastDay: isPastSchedulerDay(aggregate.dayKey, weekStartIso),
-    });
-
-    const card: AggregatedOpenShiftCard = {
-      aggregateKey,
-      dayKey: aggregate.dayKey,
-      dayLabel: dayLabelMap.get(aggregate.dayKey) || aggregate.dayKey,
-      outletLabel: aggregate.outletLabel,
-      shiftLabel: aggregate.shiftLabel,
-      timeLabel: aggregate.timeLabel,
-      requiredCount,
-      assignedCount,
-      openCount,
-      representativeOpenSlot,
-      priority,
-    };
-
-    const current = byDay.get(aggregate.dayKey) ?? [];
-    current.push(card);
-    byDay.set(aggregate.dayKey, current);
-  }
-
-  const groups: OpenShiftGroup[] = [];
-
-  for (const day of days) {
-    const items = [...(byDay.get(day.key) ?? [])];
-
-    items.sort((a, b) => {
-      const priorityCompare = compareOpenShiftPriority(a.priority, b.priority);
-      if (priorityCompare !== 0) return priorityCompare;
-
-      const timeCompare = a.timeLabel.localeCompare(b.timeLabel);
-      if (timeCompare !== 0) return timeCompare;
-
-      const outletCompare = a.outletLabel.localeCompare(b.outletLabel);
-      if (outletCompare !== 0) return outletCompare;
-
-      return a.aggregateKey.localeCompare(b.aggregateKey);
-    });
-
-    if (!items.length) continue;
-
-    groups.push({
-      dayKey: day.key,
-      dayLabel: dayLabelMap.get(day.key) || day.label,
-      items,
-    });
-  }
-
-  return groups;
-}
-
-function buildAggregatedOpenShiftCardsForDay(args: {
-  assignedSlots: JobSlot[];
-  eligibleOpenSlots: JobSlot[];
-  dayKey: string;
-  dayLabel: string;
-  weekStartIso: string;
-}): AggregatedOpenShiftCard[] {
-  const { assignedSlots, eligibleOpenSlots, dayKey, dayLabel, weekStartIso } =
-    args;
-
-  const aggregateMap = new Map<
-    string,
-    {
-      outletLabel: string;
-      shiftLabel: string;
-      timeLabel: string;
-      assignedSlots: JobSlot[];
-      openSlots: JobSlot[];
-    }
-  >();
-
-  const sameDayAssignedSlots = assignedSlots.filter(
-    (slot) => String(slot.dow) === dayKey
-  );
-
-  const allSlots = [...sameDayAssignedSlots, ...eligibleOpenSlots];
-
-  for (const slot of allSlots) {
-    const aggregateKey = buildOpenShiftAggregateKey(slot);
-
-    const existing = aggregateMap.get(aggregateKey) ?? {
-      outletLabel: getOutletLabel(slot),
-      shiftLabel: getShiftLabel(slot),
-      timeLabel: formatTimeRange(slot),
-      assignedSlots: [],
-      openSlots: [],
-    };
-
-    if (isAssignedSlot(slot)) {
-      existing.assignedSlots.push(slot);
-    } else if (isUnassignedSlot(slot)) {
-      existing.openSlots.push(slot);
-    }
-
-    aggregateMap.set(aggregateKey, existing);
-  }
-
-  const items: AggregatedOpenShiftCard[] = [];
-
-  for (const [aggregateKey, aggregate] of aggregateMap.entries()) {
-    const requiredCount = aggregate.assignedSlots.length + aggregate.openSlots.length;
-    const assignedCount = aggregate.assignedSlots.length;
-    const openCount = aggregate.openSlots.length;
-
-    if (openCount <= 0) continue;
-
-    const representativeOpenSlot = sortSlotsWithinDay(aggregate.openSlots)[0];
-    if (!representativeOpenSlot) continue;
-
-    const priority = getOpenShiftPriority({
-      dayKey,
-      assignedCount,
-      openCount,
-      isPastDay: isPastSchedulerDay(dayKey, weekStartIso),
-    });
-
-    items.push({
-      aggregateKey,
-      dayKey,
-      dayLabel,
-      outletLabel: aggregate.outletLabel,
-      shiftLabel: aggregate.shiftLabel,
-      timeLabel: aggregate.timeLabel,
-      requiredCount,
-      assignedCount,
-      openCount,
-      representativeOpenSlot,
-      priority,
-    });
-  }
-
-  items.sort((a, b) => {
-    const priorityCompare = compareOpenShiftPriority(a.priority, b.priority);
-    if (priorityCompare !== 0) return priorityCompare;
-
-    const timeCompare = a.timeLabel.localeCompare(b.timeLabel);
-    if (timeCompare !== 0) return timeCompare;
-
-    const outletCompare = a.outletLabel.localeCompare(b.outletLabel);
-    if (outletCompare !== 0) return outletCompare;
-
-    return a.aggregateKey.localeCompare(b.aggregateKey);
-  });
-
-  return items;
-}
-
-function InlineAddSlotButton(props: {
-  onClick: () => void;
-  compact?: boolean;
-  disabled?: boolean;
-}) {
-  const { onClick, compact = false, disabled = false } = props;
-  const { t } = useI18n();
-
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      className={[
-        "w-full rounded-xl border transition-colors",
-        disabled
-          ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500"
-          : "border-dashed border-slate-300 bg-slate-50/80 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-300 dark:hover:bg-slate-900/70",
-        compact ? "px-2 py-1.5 text-[11px]" : "min-h-[54px] px-2 py-1.5 text-[11px]",
-      ].join(" ")}
-      onClick={onClick}
-      title={t("scheduler.boardUI.assign")}
-      aria-label={t("scheduler.boardUI.assign")}
-    >
-      <div className="flex h-full w-full items-center justify-center">
-        <div className="flex items-center gap-1.5">
-          <span className="text-base font-semibold leading-none">+</span>
-          {!compact ? (
-            <span className="text-[11px] font-semibold tracking-wide">
-              {t("scheduler.boardUI.assign")}
-            </span>
-          ) : null}
-        </div>
-      </div>
-    </button>
-  );
-}
-
-function DraggableAssignmentCard(props: {
-  slot: JobSlot;
-  dispatchView: FrontendSlotDispatchView;
-  onEdit: (slotId: string) => void;
-  onDelete: (slotId: string) => void;
-  onNotify: (slotId: string) => void;
-  deleting?: boolean;
-  notifying?: boolean;
-}) {
-  const {
-    slot,
-    dispatchView,
-    onEdit,
-    onDelete,
-    onNotify,
-    deleting = false,
-    notifying = false,
-  } = props;
-
-  const { t } = useI18n();
-
-  const workerId = getResolvedAssignedWorkerId(slot);
-  const dayKey = String(slot.dow);
-  const remarks = getSlotRemarks(slot);
-  const outletLabel = getOutletLabel(slot);
-
-  const shiftLabel = getShiftLabel(slot).toUpperCase();
-
-  const isOff =
-    getSlotStatus(slot) === "OFF" ||
-    outletLabel.toUpperCase() === "OFF" ||
-    shiftLabel === "OFF";
-
-  const slotRecord = slot as unknown as Record<string, unknown>;
-  const outletId = getString(slotRecord["outlet_id"]).toUpperCase();
-
-  const isDiscipline =
-    getSlotStatus(slot) === "DISCIPLINE_ISSUE" ||
-    outletId === "DISCIPLINE_ISSUE" ||
-    shiftLabel === "DISCIPLINE_ISSUE";
-
-  const displayState = dispatchView.display_state;
-
-  const isSendable = displayState === "sendable";
-  const isPending = displayState === "pending";
-  const isAccepted = displayState === "accepted";
-  const isRejected = displayState === "rejected";
-  const isSkipped = displayState === "skipped";
-  const isIgnored = displayState === "ignored";
-  const isAlreadyDispatched = displayState === "already_dispatched";
-
-  const isNonSendableState =
-    isSkipped || isIgnored || isAlreadyDispatched;
-
-  const canNotify = dispatchView.can_notify;
-  const showWhatsappControls = false;
-
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({
-      id: `slot:${slot.id}`,
-      data: {
-        type: "slot-card",
-        slotId: slot.id,
-        sourceWorkerId: workerId,
-        dayKey,
-      } satisfies DragCardData,
-    });
-
-  const style = transform
-    ? {
-      transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-      zIndex: 30,
-    }
-    : undefined;
-
-  const duration = getSlotDurationHours(slot);
-  const progressWidth = `${Math.min(100, (duration / 12) * 100)}%`;
-
-  const accentClass = isOff
-    ? "bg-slate-300 dark:bg-slate-700"
-    : isDiscipline
-      ? "bg-red-500 dark:bg-red-500"
-      : isSendable
-        ? "bg-blue-500 dark:bg-blue-500"
-        : isPending
-          ? "bg-yellow-400 dark:bg-yellow-500"
-          : isAccepted
-            ? "bg-emerald-500 dark:bg-emerald-500"
-            : isRejected
-              ? "bg-red-500 dark:bg-red-500"
-              : isNonSendableState
-                ? "bg-orange-500 dark:bg-orange-500"
-                : "bg-slate-300 dark:bg-slate-600";
-
-  const progressClass = isOff
-    ? "bg-slate-300 dark:bg-slate-700"
-    : isDiscipline
-      ? "bg-red-400 dark:bg-red-400"
-      : isSendable
-        ? "bg-blue-400 dark:bg-blue-500"
-        : isPending
-          ? "bg-yellow-400 dark:bg-yellow-500"
-          : isAccepted
-            ? "bg-emerald-400 dark:bg-emerald-500"
-            : isRejected
-              ? "bg-red-400 dark:bg-red-500"
-              : isNonSendableState
-                ? "bg-orange-400 dark:bg-orange-500"
-                : "bg-slate-300 dark:bg-slate-600";
-
-  const outletParts = outletLabel.includes(" - ")
-    ? outletLabel.split(" - ")
-    : [outletLabel];
-
-  const primaryOutlet = outletParts.slice(0, 2).join(" · ");
-  const secondaryOutlet =
-    outletParts.length > 2 ? outletParts.slice(2).join(" · ") : "";
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={[
-        "group relative w-full overflow-hidden rounded-2xl border transition-all duration-200",
-        isOff
-          ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
-          : isDiscipline
-            ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
-            : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
-
-        // WhatsApp state colors
-        isSendable
-          ? "border-blue-200 bg-blue-50 dark:border-blue-900/40 dark:bg-blue-950/20"
-          : "",
-        isPending
-          ? "border-yellow-200 bg-white dark:border-yellow-800/70 dark:bg-slate-950/90"
-          : "",
-        isAccepted
-          ? "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/20"
-          : "",
-        isRejected
-          ? "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/20"
-          : "",
-        isNonSendableState
-          ? "border-orange-300 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/20"
-          : "",
-
-        "backdrop-blur-sm px-3 py-2",
-        (slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK"
-          ? "animate-[fadeIn_0.25s_ease-out]"
-          : "",
-        deleting
-          ? "scale-[0.98] opacity-40 blur-[1px] pointer-events-none"
-          : "",
-
-        // state emphasis
-        isPending
-          ? "ring-1 ring-yellow-200/70 shadow-[0_6px_18px_rgba(234,179,8,0.08)]"
-          : "",
-        isAccepted
-          ? "ring-2 ring-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.20),0_10px_28px_rgba(16,185,129,0.18)]"
-          : "",
-        isRejected
-          ? "ring-2 ring-red-300 shadow-[0_0_0_1px_rgba(239,68,68,0.18),0_10px_24px_rgba(239,68,68,0.10)]"
-          : "",
-        isNonSendableState
-          ? "ring-1 ring-orange-200/80 shadow-[0_6px_18px_rgba(249,115,22,0.10)]"
-          : "",
-
-        isDragging
-          ? "opacity-90 shadow-lg"
-          : "shadow-[0_4px_14px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)] hover:-translate-y-[1px]",
-      ].join(" ")}
-      title={t("scheduler.boardUI.assign")}
-    >
-      <div
-        className={["absolute left-0 top-0 bottom-0 w-1", accentClass].join(" ")}
-      />
-
-      {!isOff ? (
-        <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-slate-200/80 to-transparent opacity-70 dark:via-slate-700/60" />
-      ) : null}
-
-      <div className="flex items-start gap-2">
-        <div
-          className="min-w-0 flex-1 cursor-pointer"
-          onClick={() => onEdit(slot.id)}
-          title={t("scheduler.boardUI.assign")}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onEdit(slot.id);
-            }
-          }}
-        >
-          {!isOff && !isDiscipline ? (
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {isSendable ? (
-                  <span className="inline-flex rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300">
-                    Ready
-                  </span>
-                ) : null}
-
-                {isPending ? (
-                  <span className="inline-flex rounded-full border border-yellow-200 bg-yellow-50 px-2 py-0.5 text-[10px] font-semibold text-yellow-700 dark:border-yellow-800/70 dark:bg-yellow-950/20 dark:text-yellow-300">
-                    Pending
-                  </span>
-                ) : null}
-
-                {isAccepted ? (
-                  <span className="inline-flex rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
-                    Confirmed
-                  </span>
-                ) : null}
-
-                {isRejected ? (
-                  <span className="inline-flex rounded-full border border-red-300 bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
-                    Rejected
-                  </span>
-                ) : null}
-
-                {isSkipped ? (
-                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
-                    Skipped
-                  </span>
-                ) : null}
-
-                {isIgnored ? (
-                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
-                    Ignored
-                  </span>
-                ) : null}
-
-                {isAlreadyDispatched ? (
-                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
-                    Already dispatched
-                  </span>
-                ) : null}
-              </div>
-
-              {showWhatsappControls ? (
-                <div
-                  className="shrink-0"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                  }}
-                >
-                  {isSendable ? (
-                    <button
-                      type="button"
-                      disabled={notifying}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onNotify(slot.id);
-                      }}
-                      title={notifying ? "Sending WhatsApp..." : "Send WhatsApp"}
-                      aria-label={notifying ? "Sending WhatsApp..." : "Send WhatsApp"}
-                      className={[
-                        "inline-flex h-9 w-9 items-center justify-center rounded-full transition-all duration-150",
-                        notifying
-                          ? "cursor-not-allowed bg-emerald-300 text-white shadow-none"
-                          : "bg-emerald-500 text-white shadow-[0_4px_12px_rgba(16,185,129,0.18)] hover:-translate-y-0.5 hover:bg-emerald-600 active:translate-y-0",
-                      ].join(" ")}
-                    >
-                      {notifying ? <Hourglass className="h-4 w-4" /> : <Send className="h-3.5 w-3.5" />}
-                    </button>
-                  ) : isPending ? (
-                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-                      <Hourglass className="h-4 w-4" />
-                    </div>
-                  ) : isAccepted ? (
-                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                      <CircleCheck className="h-4 w-4" />
-                    </div>
-                  ) : isRejected ? (
-                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-700">
-                      <CircleX className="h-4 w-4" />
-                    </div>
-                  ) : isNonSendableState ? (
-                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-700">
-                      <AlertCircle className="h-4 w-4" />
-                    </div>
-                  ) : (
-                    <div className="h-9 w-9" />
-                  )}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {isOff ? (
-            <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2">
-                <span className="rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  {t("scheduler.boardUI.off")}
-                </span>
-                <span className="text-[11px] font-medium text-slate-400">
-                  {formatDurationHours(slot)?.replace("hrs", "h")}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-1">
-                <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                  {formatTimeOptionLabel(slot.start)} → {formatTimeOptionLabel(slot.end)}
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-[10px] font-bold tracking-[0.08em] text-slate-400 dark:text-slate-500">
-                    {formatDurationHours(slot)?.replace("hrs", "h")}
-                  </div>
-
-                  <div
-                    className={[
-                      "shrink-0 select-none rounded-xl border border-slate-200 bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate-400",
-                      "hover:border-slate-300 hover:text-slate-600 cursor-grab active:cursor-grabbing",
-                      "dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-500 dark:hover:text-slate-300",
-                      isDragging ? "shadow-sm" : "",
-                    ].join(" ")}
-                    {...attributes}
-                    {...listeners}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }}
-                  >
-                    ⋮
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
-                <div
-                  className={["h-full rounded-full", progressClass].join(" ")}
-                  style={{ width: progressWidth }}
-                />
-              </div>
-
-              <div className="mt-2.5">
-                <div className="flex flex-col items-start gap-1">
-                  <div
-                    className={[
-                      "w-full truncate text-[12px] font-semibold",
-                      isDiscipline
-                        ? "text-red-700 dark:text-red-300"
-                        : "text-slate-700 dark:text-slate-200",
-                    ].join(" ")}
-                  >
-                    {primaryOutlet}
-                  </div>
-                </div>
-
-                {secondaryOutlet ? (
-                  <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                    {secondaryOutlet}
-                  </div>
-                ) : null}
-
-                {(slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK" ? (
-                  <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
-                    {t("scheduler.copiedBadge")}
-                  </span>
-                ) : null}
-              </div>
-            </>
-          )}
-
-          {remarks ? (
-            <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-1 text-[10px] leading-4 text-amber-700 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-200">
-              <span className="mt-[1px]">⚠</span>
-              <span className="line-clamp-2">{remarks}</span>
-            </div>
-          ) : null}
-
-          {showWhatsappControls ? (
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              {(isRejected || isNonSendableState) ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onEdit(slot.id);
-                  }}
-                  className="inline-flex rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  Reassign
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      <button
-        type="button"
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          onDelete(slot.id);
-        }}
-        disabled={deleting}
-        className={[
-          "absolute bottom-2 right-2 z-10",
-          "h-7 w-7 rounded-full flex items-center justify-center",
-          "transition-all duration-200",
-          deleting
-            ? "bg-slate-200 text-slate-400 cursor-not-allowed dark:bg-slate-800 dark:text-slate-500"
-            : [
-              "opacity-0 scale-90 translate-y-1",
-              "group-hover:opacity-100 group-hover:scale-100 group-hover:translate-y-0",
-              "bg-white/95 backdrop-blur",
-              "text-red-500",
-              "hover:bg-red-50 hover:text-red-600",
-              "shadow-sm hover:shadow-md",
-              "dark:bg-slate-950/90 dark:text-red-400 dark:hover:bg-red-950/30",
-            ].join(" "),
-        ].join(" ")}
-        title={deleting ? "Deleting..." : "Delete"}
-      >
-        {deleting ? (
-          <span className="animate-spin text-[12px]">⏳</span>
-        ) : (
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-3.5 w-3.5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3 6h18" />
-            <path d="M8 6V4h8v2" />
-            <path d="M19 6l-1 14H6L5 6" />
-            <path d="M10 11v6" />
-            <path d="M14 11v6" />
-          </svg>
-        )}
-      </button>
-    </div>
-
-  );
-}
-
-function getWorkerNotifySummaryState(
-  slots: JobSlot[],
-  getDispatchView: (slot: JobSlot) => FrontendSlotDispatchView
-): WorkerNotifySummaryState {
-  if (!slots.length) {
-    return "unavailable";
-  }
-
-  const dispatchViews = slots.map(getDispatchView);
-
-  const hasSendable = dispatchViews.some((view) => view.can_notify);
-  if (hasSendable) {
-    return "sendable";
-  }
-
-  const hasPending = dispatchViews.some(
-    (view) => view.display_state === "pending"
-  );
-  if (hasPending) {
-    return "pending";
-  }
-
-  const hasRejected = dispatchViews.some(
-    (view) => view.display_state === "rejected"
-  );
-  if (hasRejected) {
-    return "rejected";
-  }
-
-  const allAccepted =
-    dispatchViews.length > 0 &&
-    dispatchViews.every((view) => view.display_state === "accepted");
-
-  if (allAccepted) {
-    return "accepted";
-  }
-
-  return "unavailable";
-}
-
-function getWorkerNotifyButtonClassName(
-  summaryState: WorkerNotifySummaryState,
-  disabled: boolean
-): string {
-  const base =
-    "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150";
-
-  if (disabled) {
-    switch (summaryState) {
-      case "pending":
-        return [
-          base,
-          "cursor-not-allowed border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300",
-        ].join(" ");
-
-      case "accepted":
-        return [
-          base,
-          "cursor-not-allowed border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300",
-        ].join(" ");
-
-      case "rejected":
-        return [
-          base,
-          "cursor-not-allowed border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300",
-        ].join(" ");
-
-      default:
-        return [
-          base,
-          "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500",
-        ].join(" ");
-    }
-  }
-
-  return [
-    base,
-    "border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
-  ].join(" ");
-}
-
-function getWorkerNotifySummaryCopy(
-  summaryState: WorkerNotifySummaryState
-): {
-  buttonLabel: string;
-  helperText: string;
-} {
-  switch (summaryState) {
-    case "sendable":
-      return {
-        buttonLabel: "Send WhatsApp",
-        helperText: "",
-      };
-
-    case "pending":
-      return {
-        buttonLabel: "Waiting for response",
-        helperText: "Assignments already sent and awaiting worker response.",
-      };
-
-    case "accepted":
-      return {
-        buttonLabel: "All confirmed",
-        helperText: "All visible assignments for this worker are confirmed.",
-      };
-
-    case "rejected":
-      return {
-        buttonLabel: "Rejected assignments",
-        helperText: "This worker has rejected assignments. Review or resend if allowed.",
-      };
-
-    default:
-      return {
-        buttonLabel: "Send WhatsApp",
-        helperText: "No notify-eligible assignments",
-      };
-  }
-}
-
-function SchedulerAssignOpenShiftContent(props: {
-  worker: SchedulerState["workers"][number];
-  dayKey: string;
-  dayLabel: string;
-  items: AggregatedOpenShiftCard[];
-  onAssign: (slotId: string) => void;
-}) {
-  const { worker, dayLabel, items, onAssign } = props;
-  const [searchText, setSearchText] = useState("");
-  const { t } = useI18n();
-
-  const filteredItems = useMemo(() => {
-    const keyword = searchText.trim().toLowerCase();
-    if (!keyword) return items;
-
-    return items.filter((item) => {
-      const haystack = [
-        item.outletLabel,
-        item.dayLabel,
-        item.timeLabel,
-        item.shiftLabel,
-        formatDurationHours(item.representativeOpenSlot),
-      ]
-        .join(" ")
-        .toLowerCase();
-
-      return haystack.includes(keyword);
-    });
-  }, [items, searchText]);
-
-  return (
-    <div className="flex h-full min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-950">
-      <div className="shrink-0 space-y-4">
-        <section className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                {t("scheduler.boardUI.worker")}
-              </div>
-
-              <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {getWorkerLabel(worker)}
-              </div>
-
-              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {worker.id} • {dayLabel}
-              </div>
-
-              <div className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
-                {t("scheduler.boardUI.drawerSubtitle")}
-              </div>
-            </div>
-
-            <div className="shrink-0">
-              <div className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                {t("scheduler.boardUI.openShift")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <div className="flex flex-col gap-2">
-          <SchedulerSearchBar
-            value={searchText}
-            onChange={setSearchText}
-            onReset={() => setSearchText("")}
-            placeholder={t("scheduler.filters.searchShift")}
-          />
-        </div>
-      </div>
-
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-        <div className="mt-4 space-y-3">
-          <section className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  {t("scheduler.boardUI.openShifts")}
-                </div>
-                <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  {filteredItems.length}
-                </div>
-              </div>
-
-              <div className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                {filteredItems.length > 0
-                  ? t("scheduler.status.ready")
-                  : t("scheduler.status.unavailable")}
-              </div>
-            </div>
-
-            <div className="mt-3 space-y-2">
-              {!filteredItems.length ? (
-                <div className="rounded-xl border border-dashed border-slate-200 px-3 py-5 dark:border-slate-800">
-                  <div className="text-sm text-slate-700 dark:text-slate-200">
-                    {items.length > 0
-                      ? t("scheduler.boardUI.empty.noMatch")
-                      : t("scheduler.boardUI.empty.noShifts")}
-                  </div>
-
-                  <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                    {items.length > 0
-                      ? t("common.search")
-                      : t("scheduler.boardUI.empty.noShifts")}
-                  </div>
-                </div>
-              ) : (
-                <>
-                  {filteredItems.map((item) => (
-                    <button
-                      key={item.aggregateKey}
-                      type="button"
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-left transition hover:bg-slate-50 active:scale-[0.995] dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/40"
-                      onClick={() => onAssign(item.representativeOpenSlot.id)}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                              {item.outletLabel}
-                            </div>
-
-                            <span className={getOpenShiftPriorityBadgeClass(item.priority)}>
-                              {getOpenShiftPriorityLabel(item.priority)}
-                            </span>
-                          </div>
-
-                          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            {dayLabel} • {item.timeLabel}
-                            {formatDurationHours(item.representativeOpenSlot)
-                              ? ` • ${formatDurationHours(item.representativeOpenSlot)}`
-                              : ""}
-                          </div>
-
-                          <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-                            {item.assignedCount} / {item.requiredCount}{" "}
-                            {t("scheduler.boardUI.assigned").toLowerCase()}
-                          </div>
-                        </div>
-
-                        <div className="shrink-0 rounded-full border-slate-200 bg-white dark:bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
-                          {t("scheduler.boardUI.assign")}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </>
-              )}
-            </div>
-          </section>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const DroppableBoardCell = React.memo(function DroppableBoardCell(props: {
-  workerId: string;
-  dayKey: string;
-  canDrop: boolean;
-  isDropHintVisible: boolean;
-  isHighlightedDay: boolean;
-  showInlineAdd: boolean;
-  isDragActive: boolean;
-  disableInlineAdd: boolean;
-  onInlineAdd: () => void;
-  onClickEmpty?: () => void;
-  children: React.ReactNode;
-}) {
-  const {
-    workerId,
-    dayKey,
-    canDrop,
-    isDropHintVisible,
-    isHighlightedDay,
-    showInlineAdd,
-    isDragActive,
-    disableInlineAdd,
-    onInlineAdd,
-    onClickEmpty,
-    children,
-  } = props;
-
-  const { t } = useI18n();
-
-  const { setNodeRef } = useDroppable({
-    id: `cell:${workerId}:${dayKey}`,
-    disabled: !canDrop,
-    data: {
-      type: "board-cell",
-      targetWorkerId: workerId,
-      targetDayKey: dayKey,
-    },
-  });
-
-  const attachNodeRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      setNodeRef(node);
-    },
-    [setNodeRef]
-  );
-
-  const hasChildren = React.Children.toArray(children).some(Boolean);
-
-  return (
-    <div
-      ref={attachNodeRef}
-      className={[
-        "relative border-b border-r border-slate-200 dark:border-slate-800 p-1.5 min-h-[58px] bg-white/90 dark:bg-slate-950/90 transition-colors",
-        isHighlightedDay ? "bg-amber-50/40 dark:bg-amber-950/10" : "",
-        isDragActive && !canDrop
-          ? "bg-slate-50/70 dark:bg-slate-900/30 opacity-55"
-          : "",
-      ].join(" ")}
-    >
-      {hasChildren ? (
-        <div className="flex flex-col gap-1.5">
-          {children}
-          {showInlineAdd ? (
-            <InlineAddSlotButton
-              onClick={onInlineAdd}
-              compact
-              disabled={disableInlineAdd}
-            />
-          ) : null}
-        </div>
-      ) : showInlineAdd ? (
-        <div className="h-full flex">
-          <InlineAddSlotButton onClick={onInlineAdd} disabled={disableInlineAdd} />
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={onClickEmpty}
-          className="h-full w-full cursor-pointer text-left"
-        >
-          <div
-            className={[
-              "h-full rounded-xl border px-3 py-2 flex items-center justify-center text-center transition-colors",
-              isDragActive && !canDrop
-                ? "border-dashed border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/30"
-                : isHighlightedDay
-                  ? "border-amber-200 bg-amber-50/60 dark:border-amber-900/40 dark:bg-amber-950/10"
-                  : "border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/10",
-            ].join(" ")}
-          >
-            {isDropHintVisible && canDrop ? (
-              <div>
-                <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                  {t("scheduler.boardUI.dropHere")}
-                </div>
-                <div className="mt-1 text-[10px] text-slate-500">
-                  {t("scheduler.boardUI.dragHint")}
-                </div>
-              </div>
-            ) : isDragActive && !canDrop ? (
-              <div>
-                <div className="text-[11px] text-slate-400">
-                  {t("scheduler.boardUI.noShift")}
-                </div>
-              </div>
-            ) : (
-              <div>
-                <div
-                  className={[
-                    "text-[11px]",
-                    isHighlightedDay
-                      ? "text-amber-600 dark:text-amber-300"
-                      : "text-slate-400",
-                  ].join(" ")}
-                >
-                  {isHighlightedDay
-                    ? t("scheduler.boardUI.status.needAttention")
-                    : t("scheduler.boardUI.noShift")}
-                </div>
-              </div>
-            )}
-          </div>
-        </button>
-      )}
-    </div>
-  );
-});
-
-const WorkerRow = React.memo(function WorkerRow({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return <>{children}</>;
-});
 
 export default function SchedulerWeeklyBoard(props: {
   state: SchedulerState;
@@ -2010,7 +1001,7 @@ export default function SchedulerWeeklyBoard(props: {
       display_state: slotDispatchView.display_state,
       blocked_reason: slotDispatchView.blocked_reason ?? null,
       allowed_actions: [
-        ...(slotDispatchView.can_notify ? (["notify", "send"] as const) : []),
+        ...(slotDispatchView.can_notify ? (["notify"] as const) : []),
         ...(slotDispatchView.can_accept ? (["accept"] as const) : []),
         ...(slotDispatchView.can_reject ? (["reject"] as const) : []),
       ],
@@ -3147,77 +2138,6 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [quickCreateOutletOptions, quickAddOutletQuery]);
 
-  function getSlotDispatchViewFromBoard(
-    slot: JobSlot
-  ): FrontendSlotDispatchView {
-    const record = slot as unknown as Record<string, unknown>;
-
-    const rawDispatchStatus =
-      getString(record["dispatch_status"]) ||
-      getString(record["whatsapp_status"]) ||
-      undefined;
-
-    const rawWorkerResponse =
-      getString(record["worker_response"]) ||
-      getString(record["response_status"]) ||
-      getString(record["whatsapp_status"]) ||
-      undefined;
-
-    const rawResponseStatus =
-      getString(record["response_status"]) ||
-      getString(record["whatsapp_status"]) ||
-      undefined;
-
-    const rawSkipReason = getString(record["skip_reason"]) || undefined;
-
-    const view = buildSlotDispatchView({
-      slot_id: slot.id,
-      raw_dispatch_status: rawDispatchStatus,
-      raw_worker_response: rawWorkerResponse,
-      raw_response_status: rawResponseStatus,
-      raw_skip_reason: rawSkipReason,
-    });
-
-    console.log("[board slot dispatch]", {
-      slotId: slot.id,
-      rawDispatchStatus,
-      rawWorkerResponse,
-      rawResponseStatus,
-      rawSkipReason,
-      displayState: view.display_state,
-      outlet: getString(record["outlet_name"]),
-      date: getString(record["date"]),
-      start: getString(record["start"]),
-      end: getString(record["end"]),
-    });
-
-    return view;
-  }
-
-  function getDispatchDrawerSubtitle(
-    displayState: FrontendDispatchDisplayState
-  ): string {
-    switch (displayState) {
-      case "sendable":
-        return "Ready";
-      case "pending":
-        return "Pending confirmation";
-      case "accepted":
-        return "Confirmed";
-      case "rejected":
-        return "Rejected";
-      case "skipped":
-        return "Skipped";
-      case "ignored":
-        return "Ignored";
-      case "already_dispatched":
-        return "Already dispatched";
-      default:
-        return "";
-    }
-  }
-
-
   async function handleNotifySlot(slotId: string) {
     const slot = slotById.get(slotId) ?? null;
     if (!slot) {
@@ -3427,7 +2347,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
 
               <SchedulerSearchBar
                 value={boardWorkerSearch || ""}
-                onChange={(value) => setBoardWorkerSearch?.(value)}
+                onChange={(value: string) => setBoardWorkerSearch?.(value)}
                 onReset={() => setBoardWorkerSearch?.("")}
                 placeholder={t("scheduler.filters.searchWorker")}
                 wrapperClassName="w-full max-w-md"
@@ -3865,7 +2785,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                 !draggedSlotCanAssignToCell;
 
                               return (
-                                <DroppableBoardCell
+                                <WeeklyBoardCell
                                   onClickEmpty={() => openQuickCreate(worker, day.key)}
                                   key={`${worker.id}-${day.key}`}
                                   workerId={worker.id}
@@ -3910,7 +2830,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
 
                                       <div className="flex flex-col gap-1.5">
                                         {cellSlots.map((slot) => (
-                                          <DraggableAssignmentCard
+                                          <WeeklyBoardAssignmentCard
                                             key={slot.id}
                                             dispatchView={getSlotDispatchViewFromBoard(slot)}
                                             slot={slot}
@@ -3929,7 +2849,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                       </div>
                                     </div>
                                   ) : null}
-                                </DroppableBoardCell>
+                                </WeeklyBoardCell>
                               );
                             })}
                           </WorkerRow>
