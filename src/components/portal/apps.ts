@@ -50,7 +50,7 @@ export type AppKey =
   | "scheduler"
   | "claims"
   | "control_tower"
-  ;
+  | "room_control";
 
 export type AppDef = {
   readonly key: AppKey;
@@ -182,6 +182,20 @@ export const APPS: readonly AppDef[] = [
       "Highlight output impact across plants",
     ],
   },
+{
+  key: "room_control",
+  name: "Room Control",
+  labelKey: "platform.roomControl",
+  shortLabelKey: "platform.roomControlShort",
+  type: "workspace",
+  envKey: "DIFY_APP_ROOM_CONTROL_UNUSED",
+  prompts: [
+    "Show today's room operations",
+    "Which rooms require attention?",
+    "Show upcoming arrivals",
+    "Compare long-term vs short-term invoices",
+  ],
+},
 ];
 
 /* =========================================================

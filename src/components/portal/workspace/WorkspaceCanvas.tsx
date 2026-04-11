@@ -92,6 +92,7 @@ import SchedulerWorkspaceShell from "@/components/scheduler/SchedulerWorkspaceSh
 import { useI18n } from "@/i18n/LanguageProvider";
 
 import ControlTowerHQView from "@/components/portal/agents/controlTower/ControlTowerHQView";
+import { RoomControlHQView } from "@/components/portal/agents/roomControl/RoomControlHQView";
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
 ========================================================= */
@@ -1398,7 +1399,9 @@ export default function WorkspaceCanvas({
   if (appKey === "control_tower") {
     return <ControlTowerHQView />;
   }
-
+if (appKey === "room_control") {
+  return <RoomControlHQView />;
+}
   return (
     <div
       className={[

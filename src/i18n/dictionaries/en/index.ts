@@ -8,6 +8,7 @@ import inspector from "./inspector";
 import workspace from "./workspace";
 import appShell from "./appShell";
 import controlTower from "./controlTower";
+import roomControl from "./roomControl";
 
 const en = {
   common,
@@ -20,6 +21,7 @@ const en = {
   workspace,
   appShell,
   controlTower,
+  roomControl,
 };
 
 export default en;

@@ -21,6 +21,8 @@
    - NO BREAK: no key rename, only clarified usage
    ====================================================================== */
 
+import roomControl from "./roomControl";
+
 const platform = {
   /* ===== CORE ===== */
   dashboard: "Dashboard",
@@ -36,6 +38,7 @@ const platform = {
   claims: "Claims",
   scheduler: "Scheduler",
   controlTower: "Control Tower",
+  roomControl: "Room Control",
 
   /* ===== SHORT LABELS ===== */
   tracey: "TRACEY",
@@ -54,6 +57,7 @@ const platform = {
   schedulerAgent: "Scheduler Agent",
   claimsAgent: "Claims Agent",
   controlTowerAgent: "Control Tower", 
+  roomControlAgent: "Room Control",
 };
 
 export default platform;

@@ -309,10 +309,11 @@ export default function WorkspaceRoot({
   const lastAnswer = lastAnswerByApp[selectedApp.key] ?? "";
   const taskLog = taskLogByApp[selectedApp.key] ?? [];
   const statusLabel = statusByApp[selectedApp.key]?.label ?? "Ready";
-  const showChatPanel =
-    (selectedApp.key !== "scheduler" &&
-      selectedApp.key !== "control_tower") ||
-    ENABLE_SCHEDULER_CHAT;
+const showChatPanel =
+  (selectedApp.key !== "scheduler" &&
+    selectedApp.key !== "control_tower" &&
+    selectedApp.key !== "room_control") ||
+  ENABLE_SCHEDULER_CHAT;
 
 const isSchedulerApp = selectedApp.key === "scheduler";
 
