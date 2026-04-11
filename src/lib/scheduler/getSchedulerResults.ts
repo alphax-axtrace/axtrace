@@ -30,6 +30,12 @@
    - KEEP: gateway-first behavior, demo mode, and local mock fallback
    - FIX: preserve dispatch_status / worker_response fields from upstream list
    - FIX: preserve slot_id / source_pk / source_sk for downstream UI workflows
+   
+   2026-04-11
+    - FIX: normalize upstream open assignment rows into unassigned open-slot shape
+    - FIX: clear worker binding fields from results rows when upstream status is open
+    - ALIGN: ensure rejected/reopened assignments render in Open Shifts instead of worker rows
+    - KEEP: dispatch audit field passthrough unchanged
    ====================================================================== */
 
 import {
@@ -712,14 +718,14 @@ function normalizeScheduleRow(
         asString(item.locationName) ||
         asString(item.location);
 
-    const workerId = asString(item.worker_id) || asString(item.workerId);
+    const rawWorkerId = asString(item.worker_id) || asString(item.workerId);
 
-    const workerName =
+    const rawWorkerName =
         asString(item.worker_name) ||
         asString(item.workerName) ||
         asString(item.worker_label);
 
-    const workerPhone =
+    const rawWorkerPhone =
         asString(item.worker_phone) || asString(item.workerPhone);
 
     const requiredSkill =
@@ -728,7 +734,18 @@ function normalizeScheduleRow(
         asString(item.skill);
 
     const rawStatus = asString(item.status).toLowerCase();
-    const normalizedStatus = workerId ? rawStatus || "assigned" : "unassigned";
+    const isOpenLikeStatus =
+        rawStatus === "open" || rawStatus === "unassigned";
+
+    const workerId = isOpenLikeStatus ? "" : rawWorkerId;
+    const workerName = isOpenLikeStatus ? "" : rawWorkerName;
+    const workerPhone = isOpenLikeStatus ? "" : rawWorkerPhone;
+
+    const normalizedStatus = isOpenLikeStatus
+        ? "unassigned"
+        : workerId
+            ? rawStatus || "assigned"
+            : "unassigned";
 
     return {
         tenant_id:

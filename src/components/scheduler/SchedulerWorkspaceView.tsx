@@ -153,7 +153,19 @@
     - FIX: update respond guard to use `allowed_actions.includes("accept")` / `allowed_actions.includes("reject")`
     - ALIGN: derive drawer action booleans from `allowed_actions` instead of legacy flags
     - KEEP: workspace remains orchestration-only; backend contract unchanged
-   ====================================================================== */
+    - FIX: sync assignment state from /results into local slot state
+    - ADD: update status → UNASSIGNED when results.status=unassigned/open
+    - ADD: clear assigned_worker_id and assigned_worker_label when unassigned
+    - KEEP: dispatch fields patching logic
+    - REMOVE: local buildAssignedSlots(null) on reject
+    - CHANGE: rely on /results as single source of truth for assignment state
+    - ADD: audit log for rejected slots instead of mutating state locally
+    - REMOVE: legacy can_notify / can_accept / can_reject flags
+    - MIGRATE: UI action control to allowed_actions
+    - ALIGN: WorkerPicker / Board / Workspace to contract-driven state
+    - FIX: pickerDispatch payload typing (slot_id, blocked_reason normalization)
+   
+    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -892,6 +904,22 @@ function SchedulerWorkspaceViewContent(props: {
               getString(currentRecord["updated_at"]) ??
               "";
 
+            const resultStatus = (getString(resultRow["status"]) || "").toLowerCase();
+            const isResultUnassigned =
+              resultStatus === "unassigned" || resultStatus === "open";
+
+            const nextAssignmentStatus = isResultUnassigned
+              ? "UNASSIGNED"
+              : slotItem.status;
+
+            const nextAssignedWorkerId = isResultUnassigned
+              ? undefined
+              : slotItem.assigned_worker_id;
+
+            const nextAssignedWorkerLabel = isResultUnassigned
+              ? undefined
+              : slotItem.assigned_worker_label;
+
             const hasChanged =
               getString(currentRecord["dispatch_status"]) !== nextDispatchStatus ||
               getString(currentRecord["worker_response"]) !== nextWorkerResponse ||
@@ -900,7 +928,10 @@ function SchedulerWorkspaceViewContent(props: {
               getString(currentRecord["dispatch_responded_at"]) !==
               nextDispatchRespondedAt ||
               getString(currentRecord["notify_sent_at"]) !== nextNotifySentAt ||
-              getString(currentRecord["updated_at"]) !== nextUpdatedAt;
+              getString(currentRecord["updated_at"]) !== nextUpdatedAt ||
+              slotItem.status !== nextAssignmentStatus ||
+              slotItem.assigned_worker_id !== nextAssignedWorkerId ||
+              slotItem.assigned_worker_label !== nextAssignedWorkerLabel;
 
             if (!hasChanged) {
               return slotItem;
@@ -910,6 +941,9 @@ function SchedulerWorkspaceViewContent(props: {
 
             return {
               ...slotItem,
+              status: nextAssignmentStatus,
+              assigned_worker_id: nextAssignedWorkerId,
+              assigned_worker_label: nextAssignedWorkerLabel,
               dispatch_status: nextDispatchStatus || undefined,
               worker_response: nextWorkerResponse || undefined,
               response_status: nextResponseStatus || undefined,
@@ -1319,6 +1353,30 @@ function SchedulerWorkspaceViewContent(props: {
     }
   }
 
+  function openRejectedSlotForReassign(slotId: string) {
+    const rejectedSlot = state.slots.find((s) => s.id === slotId) ?? null;
+    const rejectedDayKey = rejectedSlot ? getSlotDayKey(rejectedSlot) : null;
+
+    setWorkflowStep("fix");
+    setWorkflowDirty(true);
+    setPickerSlotId(slotId);
+    setFocusedSlotId(slotId);
+    setHighlightedDayKey(rejectedDayKey);
+
+    if (rightCollapsed) {
+      setRightCollapsed(false);
+    }
+
+    toast.info({
+      title: "Worker rejected assignment",
+      description: rejectedSlot
+        ? `${getOutletLabel(rejectedSlot)} • ${formatSlotTimeLabel(
+          rejectedSlot
+        )} • ready for reassignment`
+        : "Rejected assignment opened for reassignment",
+    });
+  }
+
   async function handleRespondWorkerSlots(
     slotIds: string[],
     action: "accepted" | "rejected"
@@ -1420,53 +1478,71 @@ function SchedulerWorkspaceViewContent(props: {
         reason,
       };
     }
-
     respondBatchInFlightRef.current.add(actionKey);
 
-    const result = await respondLegacyAndNormalize(legacyRequests);
+    try {
+      const result = await respondLegacyAndNormalize(legacyRequests);
 
-    await refreshDispatchStatuses("manual");
-    respondBatchInFlightRef.current.delete(actionKey);
+      await refreshDispatchStatuses("manual");
 
-    if (!result.ok) {
-      toast.error({
-        title: "Response update failed",
-        description: result.reason,
-      });
+      if (!result.ok) {
+        toast.error({
+          title: "Response update failed",
+          description: result.reason,
+        });
+
+        appendAuditItem({
+          title: "Worker response failed",
+          detail: `${action} • ${legacyRequests.length} slots • ${result.reason}`,
+        });
+
+        return {
+          ok: false as const,
+          reason: result.reason ?? "Respond failed",
+        };
+      }
+
+      if (action === "rejected") {
+        appendAuditItem({
+          title: "Assignment marked as rejected",
+          detail: `${allowedSlotIds.length} slot(s) will be reopened via backend`,
+        });
+      }
 
       appendAuditItem({
-        title: "Worker response failed",
-        detail: `${action} • ${legacyRequests.length} slots • ${result.reason}`,
+        title:
+          action === "accepted"
+            ? "Worker accepted assignment"
+            : "Worker rejected assignment",
+        detail: `${legacyRequests.length} updated • blocked: ${blockedReasons.length}`,
       });
 
-      return {
-        ok: false as const,
-        reason: result.reason ?? "Respond failed",
-      };
-    }
-
-    appendAuditItem({
-      title:
-        action === "accepted"
-          ? "Worker accepted assignment"
-          : "Worker rejected assignment",
-      detail: `${legacyRequests.length} updated • blocked: ${blockedReasons.length}`,
-    });
-
-    toast.success({
-      title: action === "accepted" ? "Worker confirmed" : "Worker rejected",
-      description: `${legacyRequests.length} assignment(s) updated${blockedReasons.length > 0 ? ` • blocked: ${blockedReasons.length}` : ""
-        }`,
-    });
-
-    if (blockedReasons.length > 0) {
-      toast.info({
-        title: "Some assignments were not updated",
-        description: blockedReasons.slice(0, 2).join(" • "),
+      toast.success({
+        title: action === "accepted" ? "Worker confirmed" : "Worker rejected",
+        description: `${legacyRequests.length} assignment(s) updated${blockedReasons.length > 0 ? ` • blocked: ${blockedReasons.length}` : ""
+          }`,
       });
+
+      if (blockedReasons.length > 0) {
+        toast.info({
+          title: "Some assignments were not updated",
+          description: blockedReasons.slice(0, 2).join(" • "),
+        });
+      }
+
+      if (action === "rejected") {
+        const firstRejectedSlotId = allowedSlotIds[0];
+
+        if (firstRejectedSlotId) {
+          openRejectedSlotForReassign(firstRejectedSlotId);
+        }
+      }
+
+      return { ok: true as const };
+    } finally {
+      respondBatchInFlightRef.current.delete(actionKey);
     }
 
-    return { ok: true as const };
   }
 
   function handleOpenShiftFocus(slotId: string, dayKey: string) {
