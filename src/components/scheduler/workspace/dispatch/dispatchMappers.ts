@@ -94,10 +94,10 @@ export function toDispatchSlotLite(slot: DispatchSlotSource): SlotLite {
       normalizeText(record["assigned_worker_id"]) ||
       normalizeText(record["worker_id"]),
     worker_name:
-      normalizeText(record["assigned_worker_label"]) ||
       normalizeText(record["assigned_worker_name"]) ||
-      normalizeText(record["worker_label"]) ||
-      normalizeText(record["worker_name"]),
+      normalizeText(record["worker_name"]) ||
+      normalizeText(record["assigned_worker_label"]) ||
+      normalizeText(record["worker_label"]),
     phone:
       normalizeText(record["assigned_worker_phone"]) ||
       normalizeText(record["worker_phone"]) ||
