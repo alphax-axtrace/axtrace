@@ -223,12 +223,29 @@ export async function notifySchedulerAssignments(
   request: NotifyRequest
 ): Promise<NotifyApiResponse> {
   try {
+    const normalizedCandidates = request.candidates.map((candidate) => ({
+      ...candidate,
+      phone:
+        ("phone" in candidate && typeof candidate.phone === "string"
+          ? candidate.phone
+          : "") ||
+        ("worker_phone" in candidate && typeof candidate.worker_phone === "string"
+          ? candidate.worker_phone
+          : "") ||
+        ("workerPhone" in candidate && typeof candidate.workerPhone === "string"
+          ? candidate.workerPhone
+          : "") ||
+        "",
+    }));
+    
+    console.log("[dispatch notify payload]", normalizedCandidates);
+
     const response = await fetch("/api/scheduler/notify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         tenant_id: request.tenant_id,
-        notificationCandidates: request.candidates,
+        notificationCandidates: normalizedCandidates,
       }),
     });
 

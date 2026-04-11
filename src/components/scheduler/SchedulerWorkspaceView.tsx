@@ -128,6 +128,13 @@
      2026-04-10 — Phase 4 cleanup (Workspace dispatch contract alignment)
    - FIX: align getSlotDispatchView() with current buildSlotDispatchView frontend contract input
    - FIX: remove obsolete week_label from notifyAndNormalize request payload
+
+    2026-04-11
+   - root cause: manual phone input from confirm modal was not propagated to dispatch candidates
+   - impact: backend received empty phone → MISSING_PHONE → notify skipped
+   - fix: inject normalized phoneOverride into candidates in handleNotifyMultipleSlots
+   - scope: workspace layer only (no backend or contract changes)
+   - result: manual phone input now correctly used for WhatsApp notify
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1173,11 +1180,25 @@ function SchedulerWorkspaceViewContent(props: {
         phoneOverride: options?.phoneOverride,
       });
 
-      const candidates = buildNotifyCandidatesFromIntent({
+      let candidates = buildNotifyCandidatesFromIntent({
         intent,
         allSlots: allSlotsLite,
       });
 
+      const normalizedPhoneOverride = options?.phoneOverride?.trim() || "";
+
+      if (normalizedPhoneOverride) {
+        candidates = candidates.map((candidate) => ({
+          ...candidate,
+          phone: normalizedPhoneOverride,
+        }));
+      }
+
+      console.log("[handleNotifyMultipleSlots]", {
+        normalizedPhoneOverride,
+        candidates,
+      });
+      
       if (!candidates.length) {
         const reason = "No sendable notification candidates could be built.";
 
