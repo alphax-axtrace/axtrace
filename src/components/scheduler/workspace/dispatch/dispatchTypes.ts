@@ -184,7 +184,8 @@ export type GroupCandidatesByWorkerInput = {
 };
 
 export type LegacyRespondRequestItem = {
-  slotId?: string;
+  slotId: string;
+  tenant_id: string;
   source_pk: string;
   source_sk: string;
   dispatch_status: "accepted" | "rejected";
@@ -192,8 +193,9 @@ export type LegacyRespondRequestItem = {
 
 export type BuildLegacyRespondRequestsInput = {
   slotIds: string[];
-  allSlots: DispatchSlotSource[];
+  allSlots: Array<Record<string, unknown> & { id: string }>;
   action: "accepted" | "rejected";
+  tenantId: string;
 };
 
 export type DispatchPreviewRequest = {

@@ -135,6 +135,19 @@
    - fix: inject normalized phoneOverride into candidates in handleNotifyMultipleSlots
    - scope: workspace layer only (no backend or contract changes)
    - result: manual phone input now correctly used for WhatsApp notify
+   - REFACTOR: remove dependency on dispatchMappers.buildSlotDispatchView
+      - eliminate duplicate dispatch state derivation in workspace layer
+      - prevent inconsistent display_state across UI surfaces
+
+    - ALIGN: use dispatchClient as single source of truth for dispatch state
+      - derive display_state via normalizeItemDisplayState
+      - derive allowed actions via buildAllowedActions
+      - derive blocked_reason via buildBlockedReason
+
+    - RESULT:
+      - unify behavior across board / drawer / worker batch notify
+      - fix inconsistent button states (e.g. disabled send, flickering states)
+      - ensure UI strictly reflects backend dispatch_status and worker_response
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -165,12 +178,16 @@ import {
   buildDispatchSlotLiteList,
   buildLegacyRespondRequests,
   buildNotifyCandidatesFromIntent,
-  buildSlotDispatchView,
 } from "./workspace/dispatch/dispatchMappers";
+
 import {
+  buildAllowedActions,
+  buildBlockedReason,
+  normalizeItemDisplayState,
   notifyAndNormalize,
   respondLegacyAndNormalize,
 } from "./workspace/dispatch/dispatchClient";
+
 import type {
   DispatchIntent,
   FrontendDispatchPreview,
@@ -976,19 +993,43 @@ function SchedulerWorkspaceViewContent(props: {
 
     const record = slotItem as unknown as Record<string, unknown>;
 
-    return buildSlotDispatchView({
-      slot_id: slotItem.id,
-      raw_dispatch_status: getString(record["dispatch_status"]) || undefined,
-      raw_worker_response:
-        getString(record["worker_response"]) ||
-        getString(record["response_status"]) ||
-        undefined,
-      raw_response_status: getString(record["response_status"]) || undefined,
-      raw_skip_reason: getString(record["skip_reason"]) || undefined,
-    });
+    const displayState = normalizeItemDisplayState(
+      getString(record["dispatch_status"]) || undefined,
+      getString(record["worker_response"]) ||
+      getString(record["response_status"]) ||
+      undefined
+    );
+
+    const allowedActions = buildAllowedActions(displayState);
+
+    return {
+      display_state: displayState,
+      blocked_reason: buildBlockedReason(
+        displayState,
+        getString(record["skip_reason"]) || undefined
+      ),
+      can_notify: allowedActions.includes("notify"),
+      can_accept: allowedActions.includes("accept"),
+      can_reject: allowedActions.includes("reject"),
+    };
   }
 
   async function handleNotifySingleSlot(slotId: string) {
+    // 🚨 tenant guard (MUST HAVE)
+    if (!tenantId) {
+      console.error("[dispatch][single] tenantId missing");
+
+      toast.error({
+        title: "Tenant missing",
+        description: "Unable to resolve tenant_id",
+      });
+
+      return {
+        ok: false as const,
+        reason: "tenant_missing",
+      };
+    }
+
     const normalizedSlotId = slotId.trim();
     const slotItem =
       state.slots.find((s) => s.id === normalizedSlotId) ?? null;
@@ -1114,6 +1155,20 @@ function SchedulerWorkspaceViewContent(props: {
     slotIds: string[],
     options?: { phoneOverride?: string }
   ) {
+    // 🚨 tenant guard (MUST HAVE)
+    if (!tenantId) {
+      console.error("[dispatch][batch] tenantId missing");
+
+      toast.error({
+        title: "Tenant missing",
+        description: "Unable to resolve tenant_id",
+      });
+
+      return {
+        ok: false as const,
+        reason: "tenant_missing",
+      };
+    }
     const normalizedSlotIds = Array.from(
       new Set(slotIds.map((id) => id.trim()).filter(Boolean))
     );
@@ -1194,11 +1249,6 @@ function SchedulerWorkspaceViewContent(props: {
         }));
       }
 
-      console.log("[handleNotifyMultipleSlots]", {
-        normalizedPhoneOverride,
-        candidates,
-      });
-      
       if (!candidates.length) {
         const reason = "No sendable notification candidates could be built.";
 
@@ -1270,6 +1320,20 @@ function SchedulerWorkspaceViewContent(props: {
     slotIds: string[],
     action: "accepted" | "rejected"
   ) {
+    // 🚨 tenant guard (MUST HAVE)
+    if (!tenantId) {
+      console.error("[dispatch][respond] tenantId missing");
+
+      toast.error({
+        title: "Tenant missing",
+        description: "Unable to resolve tenant_id",
+      });
+
+      return {
+        ok: false as const,
+        reason: "tenant_missing",
+      };
+    }
     const normalizedSlotIds = Array.from(
       new Set(slotIds.map((id) => id.trim()).filter(Boolean))
     );
@@ -1332,6 +1396,7 @@ function SchedulerWorkspaceViewContent(props: {
       slotIds: allowedSlotIds,
       allSlots: state.slots as Array<Record<string, unknown> & { id: string }>,
       action,
+      tenantId,
     });
 
     if (!legacyRequests.length) {

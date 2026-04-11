@@ -249,6 +249,7 @@ export function buildLegacyRespondRequests(
 
       const request: LegacyRespondRequestItem = {
         slotId,
+        tenant_id: input.tenantId.trim(),
         source_pk: sourcePk,
         source_sk: sourceSk,
         dispatch_status: input.action,
