@@ -16,6 +16,11 @@
    - KEEP: logic unchanged (refactor only)
    - IMPROVE: centralize state mutation logic for safer maintenance
 
+  2026-04-11
+  - FIX: reset dispatch lifecycle fields when assigning or reassigning a slot
+  - CLEAR: dispatch_status, worker_response, responded/accepted/rejected timestamps, and notify_sent_at on fresh assignment
+  - KEEP: assignment state update behavior unchanged for assigned/unassigned slot transitions
+
    ====================================================================== */
 import type {
   JobSlot,
@@ -108,13 +113,29 @@ export function buildAssignedSlots(
         ? prev.workers.find((worker) => worker.id === workerId) ?? null
         : null;
 
+    const isAssigning = !!workerId;
+
     return {
       ...slot,
+
+      // ✅ assignment state
       status: workerId ? ("ASSIGNED" as const) : ("UNASSIGNED" as const),
       assigned_worker_id: workerId ?? undefined,
       assigned_worker_label: assignedWorker
         ? `${assignedWorker.id} — ${assignedWorker.name}`
         : undefined,
+
+      // ✅ CRITICAL: reset dispatch lifecycle when reassigning
+      ...(isAssigning
+        ? {
+          dispatch_status: undefined,
+          worker_response: undefined,
+          dispatch_responded_at: undefined,
+          dispatch_rejected_at: undefined,
+          dispatch_accepted_at: undefined,
+          notify_sent_at: undefined,
+        }
+        : {}),
     };
   });
 }

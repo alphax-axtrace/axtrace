@@ -164,6 +164,9 @@
     - MIGRATE: UI action control to allowed_actions
     - ALIGN: WorkerPicker / Board / Workspace to contract-driven state
     - FIX: pickerDispatch payload typing (slot_id, blocked_reason normalization)
+    - FIX: defer rejected-slot reassignment drawer reopen to next tick after dispatch refresh
+    - FIX: stabilize reject flow timing to reduce drawer stacking / overlapping behavior
+    - KEEP: existing reject → reopen reassignment UX and backend-driven refresh flow unchanged
    
     ====================================================================== */
 
@@ -390,6 +393,7 @@ function SchedulerWorkspaceViewContent(props: {
   const notifyBatchInFlightRef = useRef<Set<string>>(new Set());
   const respondBatchInFlightRef = useRef<Set<string>>(new Set());
   const singleNotifyInFlightRef = useRef<Set<string>>(new Set());
+  const suppressNextOpenShiftFocusRef = useRef(false);
 
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
@@ -1357,8 +1361,13 @@ function SchedulerWorkspaceViewContent(props: {
     const rejectedSlot = state.slots.find((s) => s.id === slotId) ?? null;
     const rejectedDayKey = rejectedSlot ? getSlotDayKey(rejectedSlot) : null;
 
+    suppressNextOpenShiftFocusRef.current = true;
+
     setWorkflowStep("fix");
     setWorkflowDirty(true);
+
+    // ✅ single drawer design:
+    // keep the same drawer open, only switch its content target
     setPickerSlotId(slotId);
     setFocusedSlotId(slotId);
     setHighlightedDayKey(rejectedDayKey);
@@ -1375,6 +1384,8 @@ function SchedulerWorkspaceViewContent(props: {
         )} • ready for reassignment`
         : "Rejected assignment opened for reassignment",
     });
+
+    suppressNextOpenShiftFocusRef.current = false;
   }
 
   async function handleRespondWorkerSlots(
@@ -1546,11 +1557,14 @@ function SchedulerWorkspaceViewContent(props: {
   }
 
   function handleOpenShiftFocus(slotId: string, dayKey: string) {
+    if (suppressNextOpenShiftFocusRef.current) {
+      return;
+    }
+
     setPickerSlotId(slotId);
     setFocusedSlotId(slotId);
     setHighlightedDayKey(dayKey);
   }
-
   const canOpenPreview = true;
   const unassigned = countUnassignedSlots(state);
   const noSendableItems = (notifyPreviewResult?.ready_to_send ?? 0) === 0;
@@ -2575,9 +2589,7 @@ function SchedulerWorkspaceViewContent(props: {
           slots={state.slots}
           dispatchDisplayState={drawerDispatchView?.display_state ?? "unknown"}
           blockedReason={drawerDispatchView?.blocked_reason}
-          canNotify={drawerDispatchView?.allowed_actions.includes("notify") ?? false}
-          canAccept={drawerDispatchView?.allowed_actions.includes("accept") ?? false}
-          canReject={drawerDispatchView?.allowed_actions.includes("reject") ?? false}
+          allowedActions={drawerDispatchView?.allowed_actions ?? []}
           notifyLoading={notifyingSlotIds.includes(slot?.id || "")}
           onNotifyCurrentAssignment={() => {
             if (slot) {
