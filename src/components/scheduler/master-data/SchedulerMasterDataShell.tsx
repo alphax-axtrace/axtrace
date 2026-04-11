@@ -8,10 +8,10 @@
    Master Data shell for AxTrace Scheduler MVP.
 
    This component provides:
-   - workspace-level workers page shell
+   - workspace-level master data shell
    - top-level tabs for workers / restaurants / requirements
-   - workers tab as the first input-layer UI entry
-   - page-level header aligned to approved workers design
+   - compact workspace-aligned page header
+   - workers tab as the primary content surface
 
    DESIGN PRINCIPLES
    ----------------------------------------------------------------------
@@ -19,16 +19,17 @@
    - no business logic
    - no engine changes
    - additive-only
-   - align shell hierarchy to approved workers workspace design
+   - align shell hierarchy to workspace compact header language
+   - keep WorkersTab strip as the primary page summary
+   - remove repeated page framing and duplicate identity cues
 
    CHANGELOG
    ----------------------------------------------------------------------
-   2026-04-05
-   - ✅ REFINE: align shell structure to approved workers workspace design
-   - ✅ REFINE: remove master-data subtitle framing from shell
-   - ✅ REFINE: place page title and tabs on the same header row
-   - ✅ REFINE: replace capsule tabs with flat navigation tabs
-   - ✅ REFINE: preserve workers tab hero summary as primary content header
+   2026-04-11
+   - REFINE: compress shell header to workspace-style compact nav
+   - REMOVE: subtitle framing from shell header
+   - REMOVE: duplicate tenant badge near page title
+   - KEEP: workers tab strip as the primary summary layer
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -78,8 +79,8 @@ type SchedulerMasterDataShellProps = {
 function getTabClass(isActive: boolean): string {
   return [
     "relative inline-flex items-center justify-center whitespace-nowrap",
-    "h-10 rounded-xl px-4",
-    "text-[14px] font-semibold leading-none",
+    "h-9 rounded-lg px-3",
+    "text-sm font-semibold leading-none",
     "transition-all",
     isActive
       ? "bg-blue-50 text-blue-700 shadow-sm ring-1 ring-blue-100 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/20"
@@ -98,6 +99,7 @@ export function SchedulerMasterDataShell({
   requirements = [],
 }: SchedulerMasterDataShellProps) {
   const [activeTab, setActiveTab] = useState<MasterDataTabKey>("workers");
+
   const pageTitle =
     activeTab === "workers"
       ? "Workers"
@@ -121,87 +123,78 @@ export function SchedulerMasterDataShell({
     [workers]
   );
 
-return (
-  <section className="flex-1 min-h-0 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] dark:bg-slate-950/40">
-    <div className="flex min-h-full flex-col">
-      {/* Mobile-first header */}
-      <div className="sticky top-0 z-10 border-b border-slate-200/80 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
-        <div className="px-4 pt-4 pb-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-[28px] font-semibold tracking-[-0.02em] text-slate-900 dark:text-slate-100">
-                {pageTitle}
-              </h2>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Workforce readiness and master data controls
-              </p>
-            </div>
+  return (
+    <section className="flex-1 min-h-0 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] dark:bg-slate-950/40">
+      <div className="flex min-h-full flex-col">
+        <div className="sticky top-0 z-10 border-b border-slate-200/80 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
+          <div className="px-4 py-2">
+            <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  {pageTitle}
+                </h2>
+              </div>
 
-            <div className="hidden sm:flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-              {tenantId.toUpperCase()}
-            </div>
-          </div>
+              <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
+                <div className="flex min-w-max items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("workers")}
+                    className={getTabClass(activeTab === "workers")}
+                  >
+                    Workers
+                  </button>
 
-          <div className="mt-4 -mx-4 overflow-x-auto px-4 [scrollbar-width:none]">
-            <div className="flex min-w-max items-center gap-2 pb-1">
-              <button
-                type="button"
-                onClick={() => setActiveTab("workers")}
-                className={getTabClass(activeTab === "workers")}
-              >
-                Workers
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("restaurants")}
+                    className={getTabClass(activeTab === "restaurants")}
+                  >
+                    Restaurants
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => setActiveTab("restaurants")}
-                className={getTabClass(activeTab === "restaurants")}
-              >
-                Restaurants
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("requirements")}
-                className={getTabClass(activeTab === "requirements")}
-              >
-                Requirements
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("requirements")}
+                    className={getTabClass(activeTab === "requirements")}
+                  >
+                    Requirements
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Content */}
-      <div className="flex-1 min-h-0 px-4 py-4 md:py-6">
-        {activeTab === "workers" ? (
-          <div className="space-y-4 md:space-y-6">
-            <SchedulerWorkersTab
-              tenantId={tenantId}
-              initialWorkers={workerRows}
-            />
-          </div>
-        ) : activeTab === "restaurants" ? (
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.06)] dark:border-slate-800 dark:bg-slate-900">
-            <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-              Restaurants
+        <div className="flex-1 min-h-0 px-4 py-4">
+          {activeTab === "workers" ? (
+            <div className="space-y-4">
+              <SchedulerWorkersTab
+                tenantId={tenantId}
+                initialWorkers={workerRows}
+              />
             </div>
-            <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              {restaurants.length} records loaded
+          ) : activeTab === "restaurants" ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Restaurants
+              </div>
+              <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+                {restaurants.length} records loaded
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.06)] dark:border-slate-800 dark:bg-slate-900">
-            <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-              Shift Requirements
+          ) : (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Shift Requirements
+              </div>
+              <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+                {requirements.length} records loaded
+              </div>
             </div>
-            <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              {requirements.length} records loaded
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-    </div>
-  </section>
-);
+    </section>
+  );
 }
