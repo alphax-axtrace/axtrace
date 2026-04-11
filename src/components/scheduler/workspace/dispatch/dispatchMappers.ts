@@ -302,15 +302,31 @@ function normalizeDispatchDisplayState(
   ).toLowerCase();
   const rawDispatchStatus = normalizeText(item.raw_dispatch_status).toLowerCase();
 
-  if (workerResponse === "accepted" || rawDispatchStatus === "accepted") {
+  if (
+    workerResponse === "accepted" ||
+    workerResponse === "confirm" ||
+    workerResponse === "confirmed" ||
+    rawDispatchStatus === "accepted" ||
+    rawDispatchStatus === "confirm" ||
+    rawDispatchStatus === "confirmed"
+  ) {
     return "accepted";
   }
 
-  if (workerResponse === "rejected" || rawDispatchStatus === "rejected") {
+  if (
+    workerResponse === "rejected" ||
+    workerResponse === "declined" ||
+    workerResponse === "reject" ||
+    rawDispatchStatus === "rejected" ||
+    rawDispatchStatus === "declined" ||
+    rawDispatchStatus === "reject"
+  ) {
     return "rejected";
   }
 
   switch (rawDispatchStatus) {
+    case "not_sent":
+      return "sendable";
     case "pending":
       return "pending";
     case "sendable":
@@ -366,8 +382,13 @@ function buildAllowedActionsForDisplayState(
   switch (displayState) {
     case "sendable":
       return ["notify", "preview", "send"];
+
     case "pending":
       return ["accept", "reject"];
+
+    case "rejected":
+      return ["notify", "send"];
+
     default:
       return [];
   }

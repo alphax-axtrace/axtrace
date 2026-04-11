@@ -223,6 +223,13 @@ type DropCellData = {
 type BoardDragData = DragCardData | DragUnassignedCardData;
 type BoardDropData = DropCellData | OpenShiftDropData;
 
+type WorkerNotifySummaryState =
+  | "sendable"
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "unavailable";
+
 const MAX_HOURS_PER_DAY = 12;
 
 function createEmptyQuickCreateDraft(): QuickAddDraft {
@@ -282,6 +289,19 @@ function getOutletLocationTokensBySlot(
   ];
 
   return tokens.filter(Boolean);
+}
+
+function getDispatchSignalScore(slot: JobSlot): number {
+  const record = slot as unknown as Record<string, unknown>;
+
+  const signals = [
+    getString(record["dispatch_status"]).trim(),
+    getString(record["worker_response"]).trim(),
+    getString(record["response_status"]).trim(),
+    getString(record["whatsapp_status"]).trim(),
+  ];
+
+  return signals.filter(Boolean).length;
 }
 
 function buildAggregatedOpenShiftGroups(args: {
@@ -986,6 +1006,126 @@ function DraggableAssignmentCard(props: {
   );
 }
 
+function getWorkerNotifySummaryState(
+  slots: JobSlot[],
+  getDispatchView: (slot: JobSlot) => FrontendSlotDispatchView
+): WorkerNotifySummaryState {
+  if (!slots.length) {
+    return "unavailable";
+  }
+
+  const dispatchViews = slots.map(getDispatchView);
+
+  const hasSendable = dispatchViews.some((view) => view.can_notify);
+  if (hasSendable) {
+    return "sendable";
+  }
+
+  const hasPending = dispatchViews.some(
+    (view) => view.display_state === "pending"
+  );
+  if (hasPending) {
+    return "pending";
+  }
+
+  const hasRejected = dispatchViews.some(
+    (view) => view.display_state === "rejected"
+  );
+  if (hasRejected) {
+    return "rejected";
+  }
+
+  const allAccepted =
+    dispatchViews.length > 0 &&
+    dispatchViews.every((view) => view.display_state === "accepted");
+
+  if (allAccepted) {
+    return "accepted";
+  }
+
+  return "unavailable";
+}
+
+function getWorkerNotifyButtonClassName(
+  summaryState: WorkerNotifySummaryState,
+  disabled: boolean
+): string {
+  const base =
+    "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150";
+
+  if (disabled) {
+    switch (summaryState) {
+      case "pending":
+        return [
+          base,
+          "cursor-not-allowed border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300",
+        ].join(" ");
+
+      case "accepted":
+        return [
+          base,
+          "cursor-not-allowed border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300",
+        ].join(" ");
+
+      case "rejected":
+        return [
+          base,
+          "cursor-not-allowed border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300",
+        ].join(" ");
+
+      default:
+        return [
+          base,
+          "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500",
+        ].join(" ");
+    }
+  }
+
+  return [
+    base,
+    "border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
+  ].join(" ");
+}
+
+function getWorkerNotifySummaryCopy(
+  summaryState: WorkerNotifySummaryState
+): {
+  buttonLabel: string;
+  helperText: string;
+} {
+  switch (summaryState) {
+    case "sendable":
+      return {
+        buttonLabel: "Send WhatsApp",
+        helperText: "",
+      };
+
+    case "pending":
+      return {
+        buttonLabel: "Waiting for response",
+        helperText: "Assignments already sent and awaiting worker response.",
+      };
+
+    case "accepted":
+      return {
+        buttonLabel: "All confirmed",
+        helperText: "All visible assignments for this worker are confirmed.",
+      };
+
+    case "rejected":
+      return {
+        buttonLabel: "Rejected assignments",
+        helperText: "This worker has rejected assignments. Review or resend if allowed.",
+      };
+
+    default:
+      return {
+        buttonLabel: "Send WhatsApp",
+        helperText: "No notify-eligible assignments",
+      };
+  }
+}
+
 function SchedulerAssignOpenShiftContent(props: {
   worker: SchedulerState["workers"][number];
   dayKey: string;
@@ -1663,7 +1803,19 @@ export default function SchedulerWeeklyBoard(props: {
 
       const businessKey = [workerId, date, outletId, start, end].join("__");
 
-      dedupedByBusinessKey.set(businessKey, slot);
+      const existing = dedupedByBusinessKey.get(businessKey);
+
+      if (!existing) {
+        dedupedByBusinessKey.set(businessKey, slot);
+        continue;
+      }
+
+      const existingScore = getDispatchSignalScore(existing);
+      const nextScore = getDispatchSignalScore(slot);
+
+      if (nextScore >= existingScore) {
+        dedupedByBusinessKey.set(businessKey, slot);
+      }
     }
 
     return Array.from(dedupedByBusinessKey.values());
@@ -1858,7 +2010,7 @@ export default function SchedulerWeeklyBoard(props: {
       display_state: slotDispatchView.display_state,
       blocked_reason: slotDispatchView.blocked_reason ?? null,
       allowed_actions: [
-        ...(slotDispatchView.can_notify ? (["notify"] as const) : []),
+        ...(slotDispatchView.can_notify ? (["notify", "send"] as const) : []),
         ...(slotDispatchView.can_accept ? (["accept"] as const) : []),
         ...(slotDispatchView.can_reject ? (["reject"] as const) : []),
       ],
@@ -3000,17 +3152,48 @@ export default function SchedulerWeeklyBoard(props: {
   ): FrontendSlotDispatchView {
     const record = slot as unknown as Record<string, unknown>;
 
-    return buildSlotDispatchView({
+    const rawDispatchStatus =
+      getString(record["dispatch_status"]) ||
+      getString(record["whatsapp_status"]) ||
+      undefined;
+
+    const rawWorkerResponse =
+      getString(record["worker_response"]) ||
+      getString(record["response_status"]) ||
+      getString(record["whatsapp_status"]) ||
+      undefined;
+
+    const rawResponseStatus =
+      getString(record["response_status"]) ||
+      getString(record["whatsapp_status"]) ||
+      undefined;
+
+    const rawSkipReason = getString(record["skip_reason"]) || undefined;
+
+    const view = buildSlotDispatchView({
       slot_id: slot.id,
-      raw_dispatch_status: getString(record["dispatch_status"]) || undefined,
-      raw_worker_response:
-        getString(record["worker_response"]) ||
-        getString(record["response_status"]) ||
-        undefined,
-      raw_response_status: getString(record["response_status"]) || undefined,
-      raw_skip_reason: getString(record["skip_reason"]) || undefined,
+      raw_dispatch_status: rawDispatchStatus,
+      raw_worker_response: rawWorkerResponse,
+      raw_response_status: rawResponseStatus,
+      raw_skip_reason: rawSkipReason,
     });
+
+    console.log("[board slot dispatch]", {
+      slotId: slot.id,
+      rawDispatchStatus,
+      rawWorkerResponse,
+      rawResponseStatus,
+      rawSkipReason,
+      displayState: view.display_state,
+      outlet: getString(record["outlet_name"]),
+      date: getString(record["date"]),
+      start: getString(record["start"]),
+      end: getString(record["end"]),
+    });
+
+    return view;
   }
+
   function getDispatchDrawerSubtitle(
     displayState: FrontendDispatchDisplayState
   ): string {
@@ -3501,12 +3684,17 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                   (slot) => getSlotDispatchViewFromBoard(slot).can_notify
                                 );
 
+                                const workerNotifySummaryState = getWorkerNotifySummaryState(
+                                  workerAssignedSlots,
+                                  getSlotDispatchViewFromBoard
+                                );
+
+                                const workerNotifyCopy =
+                                  getWorkerNotifySummaryCopy(workerNotifySummaryState);
+
                                 const workerNotifyGuard = {
                                   disabled: sendableSlots.length === 0,
-                                  reason:
-                                    sendableSlots.length === 0
-                                      ? "No notify-eligible assignments"
-                                      : "",
+                                  reason: workerNotifyCopy.helperText,
                                 };
 
                                 return (
@@ -3555,12 +3743,10 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                             });
                                           }}
                                           disabled={workerNotifyGuard.disabled}
-                                          className={[
-                                            "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
+                                          className={getWorkerNotifyButtonClassName(
+                                            workerNotifySummaryState,
                                             workerNotifyGuard.disabled
-                                              ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
-                                              : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
-                                          ].join(" ")}
+                                          )}
                                           title={
                                             workerNotifyGuard.disabled
                                               ? workerNotifyGuard.reason
@@ -3576,14 +3762,21 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                             className={[
                                               "inline-flex h-5 w-5 items-center justify-center rounded-full",
                                               workerNotifyGuard.disabled
-                                                ? "bg-slate-300 text-white dark:bg-slate-700"
+                                                ? workerNotifySummaryState === "accepted"
+                                                  ? "bg-emerald-500 text-white"
+                                                  : workerNotifySummaryState === "pending"
+                                                    ? "bg-amber-500 text-white"
+                                                    : workerNotifySummaryState === "rejected"
+                                                      ? "bg-red-500 text-white"
+                                                      : "bg-slate-300 text-white dark:bg-slate-700"
                                                 : "bg-emerald-500 text-white",
                                             ].join(" ")}
                                           >
                                             <Send className="h-3 w-3" />
                                           </span>
 
-                                          <span>{t("scheduler.sendWhatsapp")}</span>
+                                          {/* <span>{t("scheduler.sendWhatsapp")}</span> */}
+                                          <span>{workerNotifyCopy.buttonLabel}</span>
                                         </button>
 
                                         <button
@@ -3607,8 +3800,19 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                         </button>
                                       </div>
 
-                                      {workerNotifyGuard.disabled ? (
-                                        <div className="text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                                      {workerNotifyGuard.reason ? (
+                                        <div
+                                          className={[
+                                            "text-[10px] font-medium",
+                                            workerNotifySummaryState === "accepted"
+                                              ? "text-emerald-700 dark:text-emerald-300"
+                                              : workerNotifySummaryState === "pending"
+                                                ? "text-amber-700 dark:text-amber-300"
+                                                : workerNotifySummaryState === "rejected"
+                                                  ? "text-red-700 dark:text-red-300"
+                                                  : "text-slate-500 dark:text-slate-400",
+                                          ].join(" ")}
+                                        >
                                           {workerNotifyGuard.reason}
                                         </div>
                                       ) : null}
