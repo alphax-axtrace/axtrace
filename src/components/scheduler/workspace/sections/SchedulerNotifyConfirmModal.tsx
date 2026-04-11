@@ -1263,7 +1263,8 @@ function CompactReadyWorkerRow(props: {
   return (
     <div
       ref={containerRef}
-      className={[
+      onClick={onToggle}
+      className={["cursor-pointer",
         "overflow-hidden rounded-[16px] border bg-white transition-all",
         isExpanded
           ? "border-emerald-200 shadow-[0_14px_36px_rgba(15,23,42,0.08)]"
@@ -1313,7 +1314,10 @@ function CompactReadyWorkerRow(props: {
 
             <button
               type="button"
-              onClick={onToggle}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggle();
+              }}
               className={[
                 "inline-flex items-center gap-1.5 rounded-2xl border px-2.5 py-1 text-[10px] font-semibold transition",
                 isExpanded
@@ -1511,7 +1515,8 @@ function CompactNotSendingWorkerRow(props: {
   return (
     <div
       ref={containerRef}
-      className={[
+      onClick={onToggle}
+      className={["cursor-pointer",
         "overflow-hidden rounded-[16px] border bg-white transition-all",
         isExpanded
           ? isMissingPhoneWorker
@@ -1570,7 +1575,10 @@ function CompactNotSendingWorkerRow(props: {
 
             <button
               type="button"
-              onClick={onToggle}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggle();
+              }}
               className={[
                 "inline-flex items-center gap-1.5 rounded-2xl border px-2.5 py-1 text-[10px] font-semibold transition",
                 isExpanded
