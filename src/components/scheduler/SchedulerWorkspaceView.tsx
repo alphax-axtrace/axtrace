@@ -138,16 +138,21 @@
    - REFACTOR: remove dependency on dispatchMappers.buildSlotDispatchView
       - eliminate duplicate dispatch state derivation in workspace layer
       - prevent inconsistent display_state across UI surfaces
-
     - ALIGN: use dispatchClient as single source of truth for dispatch state
       - derive display_state via normalizeItemDisplayState
       - derive allowed actions via buildAllowedActions
       - derive blocked_reason via buildBlockedReason
-
     - RESULT:
       - unify behavior across board / drawer / worker batch notify
       - fix inconsistent button states (e.g. disabled send, flickering states)
       - ensure UI strictly reflects backend dispatch_status and worker_response
+    - ALIGN: stop returning legacy `can_notify` / `can_accept` / `can_reject` flags from workspace dispatch view helper
+    - ALIGN: return contract-native dispatch view shape using `slot_id`, `display_state`, `blocked_reason`, and `allowed_actions`
+    - FIX: update single notify guard to use `allowed_actions.includes("notify")`
+    - FIX: update batch notify guard to use `allowed_actions.includes("notify")`
+    - FIX: update respond guard to use `allowed_actions.includes("accept")` / `allowed_actions.includes("reject")`
+    - ALIGN: derive drawer action booleans from `allowed_actions` instead of legacy flags
+    - KEEP: workspace remains orchestration-only; backend contract unchanged
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -983,11 +988,10 @@ function SchedulerWorkspaceViewContent(props: {
   function getSlotDispatchView(slotItem: JobSlot | null) {
     if (!slotItem) {
       return {
+        slot_id: "",
         display_state: "unknown" as FrontendDispatchDisplayState,
         blocked_reason: "Unable to locate selected assignment.",
-        can_notify: false,
-        can_accept: false,
-        can_reject: false,
+        allowed_actions: [],
       };
     }
 
@@ -1003,14 +1007,13 @@ function SchedulerWorkspaceViewContent(props: {
     const allowedActions = buildAllowedActions(displayState);
 
     return {
+      slot_id: slotItem.id,
       display_state: displayState,
       blocked_reason: buildBlockedReason(
         displayState,
         getString(record["skip_reason"]) || undefined
       ),
-      can_notify: allowedActions.includes("notify"),
-      can_accept: allowedActions.includes("accept"),
-      can_reject: allowedActions.includes("reject"),
+      allowed_actions: allowedActions,
     };
   }
 
@@ -1057,7 +1060,7 @@ function SchedulerWorkspaceViewContent(props: {
 
     const dispatchView = getSlotDispatchView(slotItem);
 
-    if (!dispatchView.can_notify) {
+    if (!dispatchView.allowed_actions.includes("notify")) {
       const reason =
         dispatchView.blocked_reason || "This assignment is not dispatchable.";
 
@@ -1197,7 +1200,7 @@ function SchedulerWorkspaceViewContent(props: {
       const slotItem = state.slots.find((s) => s.id === slotId) ?? null;
       const dispatchView = getSlotDispatchView(slotItem);
 
-      if (dispatchView.can_notify) {
+      if (dispatchView.allowed_actions.includes("notify")) {
         allowedSlotIds.push(slotId);
       } else {
         blockedReasons.push(
@@ -1364,8 +1367,8 @@ function SchedulerWorkspaceViewContent(props: {
 
       const canProceed =
         action === "accepted"
-          ? dispatchView.can_accept
-          : dispatchView.can_reject;
+          ? dispatchView.allowed_actions.includes("accept")
+          : dispatchView.allowed_actions.includes("reject");
 
       if (canProceed) {
         allowedSlotIds.push(slotId);
@@ -2496,9 +2499,9 @@ function SchedulerWorkspaceViewContent(props: {
           slots={state.slots}
           dispatchDisplayState={drawerDispatchView?.display_state ?? "unknown"}
           blockedReason={drawerDispatchView?.blocked_reason}
-          canNotify={drawerDispatchView?.can_notify ?? false}
-          canAccept={drawerDispatchView?.can_accept ?? false}
-          canReject={drawerDispatchView?.can_reject ?? false}
+          canNotify={drawerDispatchView?.allowed_actions.includes("notify") ?? false}
+          canAccept={drawerDispatchView?.allowed_actions.includes("accept") ?? false}
+          canReject={drawerDispatchView?.allowed_actions.includes("reject") ?? false}
           notifyLoading={notifyingSlotIds.includes(slot?.id || "")}
           onNotifyCurrentAssignment={() => {
             if (slot) {
