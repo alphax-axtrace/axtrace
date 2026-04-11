@@ -85,6 +85,11 @@
    - REMOVE: outdated idle / no_response drawer subtitle mapping
    - REMOVE: dead code void onRespondWorkerSlots
    - ALIGN: board card state rendering with dispatch contract display_state
+   - FIX: align pickerDispatch payload with WorkerPicker shared dispatch contract
+   - ADD: include `slot_id` in pickerDispatch passed to WorkerPicker
+   - FIX: normalize `blocked_reason` to `undefined` instead of `null` for contract compatibility
+   - ALIGN: pass contract-safe dispatch payload into WorkerPicker without changing board behavior
+   - KEEP: existing board notify, respond, drag/drop, and drawer flows unchanged
   ====================================================================== */
 
 import React, {
@@ -232,7 +237,7 @@ function getWorkerNotifySummaryState(
 
   const dispatchViews = slots.map(getDispatchView);
 
-  if (dispatchViews.some((view) => view.can_notify)) {
+  if (dispatchViews.some((view) => view.allowed_actions.includes("notify"))) {
     return "sendable";
   }
 
@@ -998,13 +1003,10 @@ export default function SchedulerWeeklyBoard(props: {
     const slotDispatchView = getSlotDispatchViewFromBoard(pickerSlot);
 
     return {
+      slot_id: pickerSlot.id,
       display_state: slotDispatchView.display_state,
-      blocked_reason: slotDispatchView.blocked_reason ?? null,
-      allowed_actions: [
-        ...(slotDispatchView.can_notify ? (["notify"] as const) : []),
-        ...(slotDispatchView.can_accept ? (["accept"] as const) : []),
-        ...(slotDispatchView.can_reject ? (["reject"] as const) : []),
-      ],
+      blocked_reason: slotDispatchView.blocked_reason ?? undefined,
+      allowed_actions: slotDispatchView.allowed_actions,
     };
   }, [pickerSlot]);
 
@@ -2145,7 +2147,7 @@ export default function SchedulerWeeklyBoard(props: {
     }
 
     const dispatchView = getSlotDispatchViewFromBoard(slot);
-    if (!dispatchView.can_notify) {
+    if (!dispatchView.allowed_actions.includes("notify")) {
       return;
     }
 
@@ -2173,8 +2175,8 @@ export default function SchedulerWeeklyBoard(props: {
       const dispatchView = getSlotDispatchViewFromBoard(slot);
       const canProceed =
         action === "accepted"
-          ? dispatchView.can_accept
-          : dispatchView.can_reject;
+          ? dispatchView.allowed_actions.includes("accept")
+          : dispatchView.allowed_actions.includes("reject");
 
       if (!canProceed) {
         return {
@@ -2600,8 +2602,8 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                     return aStart.localeCompare(bStart);
                                   });
 
-                                const sendableSlots = workerAssignedSlots.filter(
-                                  (slot) => getSlotDispatchViewFromBoard(slot).can_notify
+                                const sendableSlots = workerAssignedSlots.filter((slot) =>
+                                  getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
                                 );
 
                                 const workerNotifySummaryState = getWorkerNotifySummaryState(
@@ -2637,8 +2639,8 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                                         <button
                                           type="button"
                                           onClick={() => {
-                                            const sendableSlots = workerAssignedSlots.filter(
-                                              (slot) => getSlotDispatchViewFromBoard(slot).can_notify
+                                            const sendableSlots = workerAssignedSlots.filter((slot) =>
+                                              getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
                                             );
 
                                             if (!sendableSlots.length) return;

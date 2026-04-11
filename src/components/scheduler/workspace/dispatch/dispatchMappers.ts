@@ -32,6 +32,13 @@
    2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
    - KEEP: legacy respond request construction inside mapper boundary only
    - CHANGE: keep UI unaware of legacy storage payload details
+
+   2026-04-11
+    - ALIGN: make `buildSlotDispatchView` return contract-native dispatch view shape
+    - REMOVE: mapper-level legacy boolean action derivation (`can_notify`, `can_accept`, `can_reject`)
+    - CHANGE: preserve `allowed_actions` as the single frontend actionability source
+    - KEEP: legacy respond request construction unchanged
+    - KEEP: notify candidate mapping behavior unchanged
    ====================================================================== */
 
 import type {
@@ -249,6 +256,7 @@ export function buildLegacyRespondRequests(
 
       const request: LegacyRespondRequestItem = {
         slotId,
+        tenant_id: input.tenantId.trim(),
         source_pk: sourcePk,
         source_sk: sourceSk,
         dispatch_status: input.action,
@@ -407,13 +415,11 @@ export function buildSlotDispatchView(
   }
 ): FrontendSlotDispatchView {
   const displayState = normalizeDispatchDisplayState(item);
+
   const allowedActions = buildAllowedActionsForDisplayState(
     displayState,
     item.allowed_actions
   );
-
-  const hasAction = (action: FrontendDispatchAction): boolean =>
-    allowedActions.includes(action);
 
   return {
     slot_id: item.slot_id,
@@ -423,8 +429,6 @@ export function buildSlotDispatchView(
       blockedReason: item.blocked_reason,
       rawSkipReason: item.raw_skip_reason,
     }),
-    can_notify: hasAction("notify"),
-    can_accept: hasAction("accept"),
-    can_reject: hasAction("reject"),
+    allowed_actions: allowedActions,
   };
 }

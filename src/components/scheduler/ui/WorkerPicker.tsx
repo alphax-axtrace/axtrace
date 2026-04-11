@@ -145,7 +145,7 @@
   - IMPROVE: stabilize assign drawer layout by preventing content from expanding outer container
   - IMPROVE: enhance usability by reducing visual noise and prioritizing Best Match
   - ALIGN: Alternative Options behavior with enterprise drawer patterns (progressive disclosure)
-  -  ADD: override mode to unlock assignment when dispatch_status is accepted
+  - ADD: override mode to unlock assignment when dispatch_status is accepted
   - ADD: Override CTA in Current Assignment panel (accepted state only)
   - ADD: confirmation modal before enabling override
   - UPDATE: assignment lock logic to respect override mode (accepted && !override)
@@ -153,6 +153,21 @@
   - UPDATE: reset override state on slot change to prevent leakage
   - KEEP: existing notify, respond, and assignment flows unchanged
   - KEEP: backend schema and API contracts unchanged (UI-only override)
+
+   2026-04-11
+   - ALIGN: consume shared frontend dispatch contract instead of local WorkerPicker dispatch type
+   - ALIGN: centralize assignment lock / assign / unassign gating from shared dispatch capability inputs
+   - FIX: disable Unassign when current assignment is contract-locked
+   - KEEP: existing notify/respond UI behavior and backend contract unchanged
+   - ALIGN: remove WorkerPicker-local dispatch view shape and consume shared frontend dispatch contract fields
+   - ALIGN: use shared dispatch payload fields (`slot_id`, `display_state`, `blocked_reason`, `allowed_actions`) for current assignment state
+   - FIX: centralize assignment lock gating around contract-driven dispatch capability inputs
+   - FIX: disable unassign when current assignment is contract-locked
+   - KEEP: existing notify / accept / reject behavior unchanged
+   - KEEP: existing override UX and assignment flow unchanged
+   - remove activatedSlotId gating
+   - ensure candidate evaluation runs immediately on slot change
+   - fix empty drawer content when opening pending/rejected slots
   ====================================================================== */
 
 "use client";
@@ -160,7 +175,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Hourglass, MessageCircle, Send } from "lucide-react";
 import type { JobSlot, Worker } from "../types";
-import type { FrontendDispatchDisplayState } from "../workspace/dispatch/dispatchTypes";
+import type {
+  FrontendDispatchDisplayState,
+  FrontendDispatchItem,
+} from "../workspace/dispatch/dispatchTypes";
 import type {
   ManualOverrideLevel,
   ManualVsAutoValidationResult,
@@ -314,12 +332,6 @@ function buildWorkerHoursMeta(args: {
   return `Today ${todayHours}h • Week ${weekHours}h / ${weeklyCap}`;
 }
 
-type WorkerPickerDispatchView = {
-  display_state: FrontendDispatchDisplayState;
-  allowed_actions: Array<"notify" | "accept" | "reject" | "preview" | "send">;
-  blocked_reason?: string | null;
-};
-
 function getCurrentAssignmentDispatchUi(
   state: FrontendDispatchDisplayState
 ): {
@@ -420,10 +432,7 @@ function getCurrentAssignmentDispatchUi(
 }
 
 function buildWorkerAvatarLabel(worker: Worker): string {
-  const raw =
-    worker.name?.trim() ||
-    worker.id?.trim() ||
-    "W";
+  const raw = worker.name?.trim() || worker.id?.trim() || "W";
 
   return raw.charAt(0).toUpperCase();
 }
@@ -577,7 +586,10 @@ export default function WorkerPicker(props: {
   showBulkTip?: boolean;
   currentWorker?: Worker | null;
   mode?: "assign" | "replace";
-  dispatch?: WorkerPickerDispatchView | null;
+  dispatch?: Pick<
+    FrontendDispatchItem,
+    "slot_id" | "display_state" | "blocked_reason" | "allowed_actions"
+  > | null;
   notifyLoading?: boolean;
   onNotifyCurrentAssignment?: () => void;
   onRespondWorkerSlots?: (
@@ -619,8 +631,6 @@ export default function WorkerPicker(props: {
   }, [slot, slots]);
 
   const [searchText, setSearchText] = useState<string>("");
-  const [activatedSlotId, setActivatedSlotId] = useState<string>("");
-  const [settledEvaluationKey, setSettledEvaluationKey] = useState<string>("");
 
   const [eligibleUiState, setEligibleUiState] = useState<{
     key: string;
@@ -665,16 +675,12 @@ export default function WorkerPicker(props: {
   });
 
   const isOverrideMode =
-    overrideUiState.key === slot.id
-      ? overrideUiState.isOverrideMode
-      : false;
+    overrideUiState.key === slot.id ? overrideUiState.isOverrideMode : false;
 
   const overrideConfirmOpen =
-    overrideUiState.key === slot.id
-      ? overrideUiState.confirmOpen
-      : false;
+    overrideUiState.key === slot.id ? overrideUiState.confirmOpen : false;
 
-  const ready = activatedSlotId === slot.id;
+  const ready = true;
 
   const evaluation = useMemo(() => {
     if (!ready) {
@@ -776,7 +782,7 @@ export default function WorkerPicker(props: {
       ? alternativeUiState.expanded
       : false;
 
-  const isComputing = !ready || settledEvaluationKey !== evaluationKey;
+  const isComputing = false;
 
   const {
     outlet,
@@ -1024,38 +1030,6 @@ export default function WorkerPicker(props: {
   ]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    const timer = window.setTimeout(() => {
-      if (cancelled) return;
-      setActivatedSlotId(slot.id);
-    }, 0);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [slot.id]);
-
-  useEffect(() => {
-    if (!ready) {
-      return;
-    }
-
-    let cancelled = false;
-
-    const timer = window.setTimeout(() => {
-      if (cancelled) return;
-      setSettledEvaluationKey(evaluationKey);
-    }, 0);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [ready, evaluationKey]);
-
-  useEffect(() => {
     console.log("[WorkerPicker] Candidate evaluation", {
       slotId: slot.id,
       mode,
@@ -1071,6 +1045,13 @@ export default function WorkerPicker(props: {
       })),
     });
   }, [slot.id, mode, searchText, eligible, blocked, bestMatch, blockedSummary]);
+
+  console.log("[WorkerPicker outlet missing]", {
+    slotId: slot.id,
+    slotOutletId: slot.outlet_id,
+    availableOutletIds: outlets.map((o) => o.id),
+    availableOutletNames: outlets.map((o) => o.name),
+  });
 
   if (!outlet) {
     return (
@@ -1109,11 +1090,32 @@ export default function WorkerPicker(props: {
   const canRespondCurrentAssignment =
     canAcceptCurrentAssignment || canRejectCurrentAssignment;
 
-  const canOverrideAcceptedAssignment =
-    currentDispatchState === "accepted";
+  const canOverrideAcceptedAssignment = currentDispatchState === "accepted";
 
-  const isAssignmentLocked =
-    currentDispatchState === "accepted" && !isOverrideMode;
+  const isAssignmentLocked = useMemo(() => {
+    if (isOverrideMode) {
+      return false;
+    }
+
+    const hasAnyDispatchAction =
+      allowedActions.includes("notify") ||
+      allowedActions.includes("send") ||
+      allowedActions.includes("accept") ||
+      allowedActions.includes("reject");
+
+    if (!hasAnyDispatchAction) {
+      return true;
+    }
+
+    if (currentDispatchState === "accepted") {
+      return true;
+    }
+
+    return false;
+  }, [allowedActions, currentDispatchState, isOverrideMode]);
+
+  const canAssign = !isAssignmentLocked;
+  const canUnassign = !isAssignmentLocked;
 
   const hasBottomRespondBar =
     mode === "replace" &&
@@ -1224,8 +1226,8 @@ export default function WorkerPicker(props: {
               </div>
 
               <div className="mt-3 flex items-end justify-between gap-3">
-                <div className="flex items-start gap-3 flex-1 min-w-0">
-                  <div className="h-10 w-10 flex items-center justify-center rounded-full bg-blue-100/80 text-blue-700 font-semibold ring-1 ring-blue-200 dark:ring-blue-900/40">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <div className="h-10 w-10 flex items-center justify-center rounded-full bg-blue-100/80 font-semibold text-blue-700 ring-1 ring-blue-200 dark:ring-blue-900/40">
                     {currentAssignmentAvatar}
                   </div>
 
@@ -1234,7 +1236,7 @@ export default function WorkerPicker(props: {
                       {currentWorker.name}
                     </div>
 
-                    <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">
+                    <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
                       {buildWorkerSubMeta(currentWorker)}
                     </div>
 
@@ -1260,13 +1262,15 @@ export default function WorkerPicker(props: {
                         • {currentAssignmentStatusLine.text}
                       </span>
                     </div>
+
+                    {blockedReason ? (
+                      <div className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">
+                        {blockedReason}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
-                {blockedReason ? (
-                  <div className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">
-                    {blockedReason}
-                  </div>
-                ) : null}
+
                 <div className="shrink-0 flex items-center gap-2 self-end">
                   {canOverrideAcceptedAssignment ? (
                     isOverrideMode ? (
@@ -1303,7 +1307,7 @@ export default function WorkerPicker(props: {
                         className={[
                           "inline-flex h-9 w-9 items-center justify-center rounded-full transition-all duration-150",
                           notifyLoading || !canSendCurrentAssignment
-                            ? "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none dark:bg-slate-800 dark:text-slate-500"
+                            ? "cursor-not-allowed bg-slate-200 text-slate-400 shadow-none dark:bg-slate-800 dark:text-slate-500"
                             : "bg-emerald-500 text-white shadow-[0_6px_16px_rgba(16,185,129,0.22)] hover:-translate-y-0.5 hover:bg-emerald-600 active:translate-y-0",
                         ].join(" ")}
                       >
@@ -1322,7 +1326,6 @@ export default function WorkerPicker(props: {
                 </div>
               </div>
             </div>
-
           </section>
         ) : null}
 
@@ -1339,14 +1342,24 @@ export default function WorkerPicker(props: {
           {mode === "replace" && currentWorker ? (
             <button
               type="button"
-              className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-medium text-red-700 shadow-sm transition-colors hover:bg-red-100 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/30"
-              onClick={onUnassign}
+              disabled={!canUnassign}
+              className={[
+                "inline-flex h-10 shrink-0 items-center justify-center rounded-xl border px-4 text-sm font-medium shadow-sm transition-colors",
+                !canUnassign
+                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500"
+                  : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300 dark:hover:bg-red-950/30",
+              ].join(" ")}
+              onClick={() => {
+                if (!canUnassign) return;
+                onUnassign();
+              }}
             >
               Unassign
             </button>
           ) : null}
         </div>
       </div>
+
       <div className="flex-1 min-h-0 overflow-hidden">
         <div className="h-full min-h-0 overflow-y-auto pr-1">
           <div
@@ -1414,25 +1427,25 @@ export default function WorkerPicker(props: {
               ) : bestMatch ? (
                 <div
                   role="button"
-                  tabIndex={isAssignmentLocked ? -1 : 0}
+                  tabIndex={canAssign ? 0 : -1}
                   className={[
                     "mt-3 w-full rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-left transition dark:border-emerald-900/40 dark:bg-slate-950",
-                    isAssignmentLocked
-                      ? "opacity-50 cursor-not-allowed"
-                      : "cursor-pointer hover:bg-emerald-50/50 active:scale-[0.995] dark:hover:bg-slate-900/40",
+                    canAssign
+                      ? "cursor-pointer hover:bg-emerald-50/50 active:scale-[0.995] dark:hover:bg-slate-900/40"
+                      : "cursor-not-allowed opacity-50",
                   ].join(" ")}
                   onClick={() => {
-                    if (isAssignmentLocked) return;
+                    if (!canAssign) return;
                     handleAssign(bestMatch.w.id);
                   }}
                   onKeyDown={(e) => {
-                    if (isAssignmentLocked) return;
+                    if (!canAssign) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       handleAssign(bestMatch.w.id);
                     }
                   }}
-                  aria-disabled={isAssignmentLocked}
+                  aria-disabled={!canAssign}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
@@ -1511,13 +1524,13 @@ export default function WorkerPicker(props: {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (isAssignmentLocked) return;
+                          if (!canAssign) return;
                           handleAssign(bestMatch.w.id);
                         }}
                         className={[
                           "rounded-full px-3 py-1 text-[11px] font-semibold text-white",
-                          isAssignmentLocked
-                            ? "bg-slate-300 cursor-not-allowed"
+                          !canAssign
+                            ? "cursor-not-allowed bg-slate-300"
                             : "bg-emerald-600 hover:bg-emerald-700",
                         ].join(" ")}
                       >
@@ -1615,12 +1628,12 @@ export default function WorkerPicker(props: {
                                     type="button"
                                     className={[
                                       "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
-                                      isAssignmentLocked
-                                        ? "opacity-50 cursor-not-allowed"
-                                        : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
+                                      canAssign
+                                        ? "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40"
+                                        : "cursor-not-allowed opacity-50",
                                     ].join(" ")}
                                     onClick={() => {
-                                      if (isAssignmentLocked) return;
+                                      if (!canAssign) return;
                                       handleAssign(w.id);
                                     }}
                                   >
@@ -1644,14 +1657,16 @@ export default function WorkerPicker(props: {
 
                                         {recommendedReasons.length > 0 ? (
                                           <div className="mt-2 flex flex-wrap gap-1.5">
-                                            {recommendedReasons.slice(0, 2).map((reason) => (
-                                              <span
-                                                key={`${w.id}-${reason}`}
-                                                className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                                              >
-                                                {reason}
-                                              </span>
-                                            ))}
+                                            {recommendedReasons
+                                              .slice(0, 2)
+                                              .map((reason) => (
+                                                <span
+                                                  key={`${w.id}-${reason}`}
+                                                  className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                                                >
+                                                  {reason}
+                                                </span>
+                                              ))}
                                           </div>
                                         ) : null}
 
@@ -1670,7 +1685,7 @@ export default function WorkerPicker(props: {
                                       <div
                                         className={[
                                           "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                                          isAssignmentLocked
+                                          !canAssign
                                             ? "bg-slate-200 text-slate-400"
                                             : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
                                         ].join(" ")}
@@ -1688,12 +1703,12 @@ export default function WorkerPicker(props: {
                                     type="button"
                                     className={[
                                       "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
-                                      isAssignmentLocked
-                                        ? "opacity-50 cursor-not-allowed"
-                                        : "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40",
+                                      canAssign
+                                        ? "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40"
+                                        : "cursor-not-allowed opacity-50",
                                     ].join(" ")}
                                     onClick={() => {
-                                      if (isAssignmentLocked) return;
+                                      if (!canAssign) return;
                                       handleAssign(w.id);
                                     }}
                                   >
@@ -1717,14 +1732,16 @@ export default function WorkerPicker(props: {
 
                                         {recommendedReasons.length > 0 ? (
                                           <div className="mt-2 flex flex-wrap gap-1.5">
-                                            {recommendedReasons.slice(0, 2).map((reason) => (
-                                              <span
-                                                key={`${w.id}-${reason}`}
-                                                className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                                              >
-                                                {reason}
-                                              </span>
-                                            ))}
+                                            {recommendedReasons
+                                              .slice(0, 2)
+                                              .map((reason) => (
+                                                <span
+                                                  key={`${w.id}-${reason}`}
+                                                  className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                                                >
+                                                  {reason}
+                                                </span>
+                                              ))}
                                           </div>
                                         ) : null}
 
@@ -1743,7 +1760,7 @@ export default function WorkerPicker(props: {
                                       <div
                                         className={[
                                           "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                                          isAssignmentLocked
+                                          !canAssign
                                             ? "bg-slate-200 text-slate-400"
                                             : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
                                         ].join(" ")}
@@ -1869,7 +1886,6 @@ export default function WorkerPicker(props: {
           </div>
         </div>
       </div>
-
 
       {hasBottomRespondBar ? (
         <div className="absolute bottom-0 left-0 right-0 border-t border-slate-200 bg-white px-3 py-3 dark:border-slate-800 dark:bg-slate-950">

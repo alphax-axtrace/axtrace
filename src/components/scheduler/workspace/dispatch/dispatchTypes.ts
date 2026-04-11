@@ -38,6 +38,11 @@
    - ADD: normalized frontend dispatch respond contract
    - ADD: unified frontend display/actionability fields derived from backend contract
    - KEEP: legacy respond request item for compatibility boundary only
+
+   2026-04-11
+    - ALIGN: update `FrontendSlotDispatchView` to use contract-native `allowed_actions`
+    - REMOVE: legacy boolean action fields (`can_notify`, `can_accept`, `can_reject`) from frontend dispatch view type
+    - KEEP: dispatch display state and blocked reason contract unchanged
    ====================================================================== */
 
 export type DispatchResponseStatus =
@@ -184,7 +189,8 @@ export type GroupCandidatesByWorkerInput = {
 };
 
 export type LegacyRespondRequestItem = {
-  slotId?: string;
+  slotId: string;
+  tenant_id: string;
   source_pk: string;
   source_sk: string;
   dispatch_status: "accepted" | "rejected";
@@ -192,8 +198,9 @@ export type LegacyRespondRequestItem = {
 
 export type BuildLegacyRespondRequestsInput = {
   slotIds: string[];
-  allSlots: DispatchSlotSource[];
+  allSlots: Array<Record<string, unknown> & { id: string }>;
   action: "accepted" | "rejected";
+  tenantId: string;
 };
 
 export type DispatchPreviewRequest = {
@@ -327,7 +334,5 @@ export type FrontendSlotDispatchView = {
   slot_id: string;
   display_state: FrontendDispatchDisplayState;
   blocked_reason?: string;
-  can_notify: boolean;
-  can_accept: boolean;
-  can_reject: boolean;
+  allowed_actions: FrontendDispatchAction[];
 };

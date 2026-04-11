@@ -27,6 +27,19 @@
    - KEEP: zero client-side business inference
    - KEEP: no API contract changes
    - KEEP: legacy preview/send raw transport adaptation for current backend compatibility
+
+   2026-04-11
+  - FIX: support backend dispatch_status "NOT_SENT"
+    - map NOT_SENT → sendable in normalizeItemDisplayState
+    - resolves UI mismatch where slots were incorrectly treated as non-sendable
+  - EXPORT: expose dispatch state helpers for workspace consumption
+    - normalizeItemDisplayState
+    - buildAllowedActions
+    - buildBlockedReason
+    - enables single source of truth for dispatch state mapping
+  - ALIGN: establish dispatchClient as the ONLY contract adapter
+    - UI and workspace now consume unified display_state logic
+    - removes dependency on duplicated mapping in dispatchMappers
    ====================================================================== */
 
 import type {
@@ -68,7 +81,7 @@ function normalizeText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function normalizeItemDisplayState(
+export function normalizeItemDisplayState(
   rawStatus: unknown,
   rawWorkerResponse?: unknown
 ): FrontendDispatchItem["display_state"] {
@@ -85,6 +98,7 @@ function normalizeItemDisplayState(
 
   switch (status) {
     case "SENDABLE":
+    case "NOT_SENT":
       return "sendable";
     case "ALREADY_DISPATCHED":
       return "already_dispatched";
@@ -99,7 +113,7 @@ function normalizeItemDisplayState(
   }
 }
 
-function buildAllowedActions(
+export function buildAllowedActions(
   displayState: FrontendDispatchItem["display_state"]
 ): FrontendDispatchAction[] {
   switch (displayState) {
@@ -121,7 +135,7 @@ function buildAllowedActions(
   }
 }
 
-function buildBlockedReason(
+export function buildBlockedReason(
   displayState: FrontendDispatchItem["display_state"],
   rawSkipReason?: string
 ): string | undefined {
@@ -237,7 +251,7 @@ export async function notifySchedulerAssignments(
           : "") ||
         "",
     }));
-    
+
     console.log("[dispatch notify payload]", normalizedCandidates);
 
     const response = await fetch("/api/scheduler/notify", {
@@ -296,6 +310,7 @@ export async function respondSchedulerAssignmentsLegacy(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          tenant_id: request.tenant_id,
           source_pk: request.source_pk,
           source_sk: request.source_sk,
           dispatch_status: request.dispatch_status,

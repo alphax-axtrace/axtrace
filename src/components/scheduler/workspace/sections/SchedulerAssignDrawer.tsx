@@ -38,9 +38,16 @@
    - KEEP: in-flight disable wrapper only
 
    2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
-  - REMOVE: drawer-owned notify/respond business guard logic
-  - CHANGE: consume parent-provided dispatch display state and actionability
-  - KEEP: in-flight UI disable wrapper only
+   - REMOVE: drawer-owned notify/respond business guard logic
+   - CHANGE: consume parent-provided dispatch display state and actionability
+   - KEEP: in-flight UI disable wrapper only
+
+   2026-04-11
+   - REFACTOR: make drawer dispatch props fully contract-driven
+   - REMOVE: boolean-based canNotify / canAccept / canReject props
+   - CHANGE: consume parent-provided allowedActions directly
+   - ALIGN: WorkerPicker dispatch payload with workspace dispatch contract
+   
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -53,7 +60,10 @@ import type {
   JobSlot,
 } from "@/components/scheduler/types";
 import type { ManualVsAutoValidationResult } from "@/components/scheduler/application/validateManualVsAutoAssignment";
-import type { FrontendDispatchDisplayState } from "@/components/scheduler/workspace/dispatch/dispatchTypes";
+import type {
+  FrontendDispatchAction,
+  FrontendDispatchDisplayState,
+} from "@/components/scheduler/workspace/dispatch/dispatchTypes";
 
 function getString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -144,9 +154,7 @@ export default function SchedulerAssignDrawer(props: {
 
   dispatchDisplayState?: FrontendDispatchDisplayState;
   blockedReason?: string;
-  canNotify?: boolean;
-  canAccept?: boolean;
-  canReject?: boolean;
+  allowedActions?: FrontendDispatchAction[];
 
   notifyLoading?: boolean;
   onNotifyCurrentAssignment?: () => void;
@@ -170,9 +178,7 @@ export default function SchedulerAssignDrawer(props: {
     onUnassign,
     dispatchDisplayState = "sendable",
     blockedReason,
-    canNotify = false,
-    canAccept = false,
-    canReject = false,
+    allowedActions = [],
     notifyLoading = false,
     onNotifyCurrentAssignment,
     onRespondWorkerSlots,
@@ -204,7 +210,8 @@ export default function SchedulerAssignDrawer(props: {
 
   async function handleNotifyCurrentAssignmentGuarded() {
     if (!slot || !onNotifyCurrentAssignment) return;
-    if (!canNotify || notifyLoading || respondLoading) return;
+    if (!allowedActions.includes("notify")) return;
+    if (notifyLoading || respondLoading) return;
     onNotifyCurrentAssignment();
   }
 
@@ -224,11 +231,11 @@ export default function SchedulerAssignDrawer(props: {
       return { ok: false, reason: "Action in progress" };
     }
 
-    if (action === "accepted" && !canAccept) {
+    if (action === "accepted" && !allowedActions.includes("accept")) {
       return { ok: false, reason: blockedReason || "Accept unavailable" };
     }
 
-    if (action === "rejected" && !canReject) {
+    if (action === "rejected" && !allowedActions.includes("reject")) {
       return { ok: false, reason: blockedReason || "Reject unavailable" };
     }
 
@@ -265,6 +272,7 @@ export default function SchedulerAssignDrawer(props: {
 
           <div className="min-h-0 flex-1">
             <WorkerPicker
+              key={slot.id}
               showBulkTip={true}
               mode={pickerMode}
               currentWorker={currentWorker}
@@ -274,13 +282,10 @@ export default function SchedulerAssignDrawer(props: {
               policy={policy}
               slots={slots}
               dispatch={{
+                slot_id: slot.id,
                 display_state: dispatchDisplayState,
-                blocked_reason: blockedReason ?? null,
-                allowed_actions: [
-                  ...(canNotify ? (["notify"] as const) : []),
-                  ...(canAccept ? (["accept"] as const) : []),
-                  ...(canReject ? (["reject"] as const) : []),
-                ],
+                blocked_reason: blockedReason ?? undefined,
+                allowed_actions: allowedActions,
               }}
               notifyLoading={notifyLoading || respondLoading}
               onNotifyCurrentAssignment={

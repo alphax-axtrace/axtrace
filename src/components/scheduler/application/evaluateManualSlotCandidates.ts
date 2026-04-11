@@ -25,6 +25,11 @@
    - UPDATE: manual best-match / eligible / blocked now use engine scoring
    - FIX: accept lightweight outlet input from WorkerPicker instead of full Outlet
    - NO BREAKING CHANGE: application bridge only
+
+   2026-04-11
+   - UPDATE:normalize slot.outlet_id matching
+   - ADD: fallback matching via outlet name
+   - FIX: empty drawer issue for pending/rejected slots
    ====================================================================== */
 
 import type {
@@ -325,7 +330,16 @@ export function evaluateManualSlotCandidates(args: {
 }): ManualCandidateEvaluationResult {
     const { slot, workers, outlets, policy, slots, searchText = "" } = args;
 
-    const outlet = outlets.find((o) => o.id === slot.outlet_id) ?? null;
+    const slotOutletId = String(slot.outlet_id ?? "").toLowerCase();
+
+    const outlet =
+        outlets.find(
+            (o) => String(o.id ?? "").toLowerCase() === slotOutletId
+        ) ??
+        outlets.find((o) =>
+            slotOutletId.includes(String(o.name ?? "").toLowerCase())
+        ) ??
+        null;
     const slotIndex = buildWorkerSlotIndex(slots);
 
     if (!outlet) {
