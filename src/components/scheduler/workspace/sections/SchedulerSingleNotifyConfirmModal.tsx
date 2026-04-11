@@ -46,6 +46,13 @@
    - CHANGE: remount modal inner content by key to reset local input state safely
    - FIX: eliminate conditional hook execution by moving hooks into mounted modal content component
    - KEEP: existing single notify UX, send flow, and phone override behavior unchanged
+
+   2026-04-11
+   - UI: compact layout further to reduce modal scrolling
+   - UI: embed country code selector inside phone number field
+   - FIX: exclude OFF slots from sendable preview/day-state calculation
+   - FIX: ensure OFF days count correctly in weekly summary
+   - KEEP: existing onConfirm contract by returning one normalized phone string
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -53,6 +60,7 @@ import {
   AlertTriangle,
   Calendar,
   Check,
+  ChevronDown,
   Info,
   Lock,
   MessageCircleMore,
@@ -80,6 +88,29 @@ type Props = {
 
 type DayState = "sendable" | "off" | "working" | "none";
 
+type CountryOption = {
+  code: string;
+  label: string;
+  dialCode: string;
+  flag: string;
+};
+
+const COUNTRY_OPTIONS: CountryOption[] = [
+  { code: "SG", label: "Singapore", dialCode: "+65", flag: "🇸🇬" },
+  { code: "MY", label: "Malaysia", dialCode: "+60", flag: "🇲🇾" },
+  { code: "ID", label: "Indonesia", dialCode: "+62", flag: "🇮🇩" },
+  { code: "TH", label: "Thailand", dialCode: "+66", flag: "🇹🇭" },
+  { code: "VN", label: "Vietnam", dialCode: "+84", flag: "🇻🇳" },
+  { code: "PH", label: "Philippines", dialCode: "+63", flag: "🇵🇭" },
+  { code: "CN", label: "China", dialCode: "+86", flag: "🇨🇳" },
+  { code: "HK", label: "Hong Kong", dialCode: "+852", flag: "🇭🇰" },
+  { code: "TW", label: "Taiwan", dialCode: "+886", flag: "🇹🇼" },
+  { code: "AU", label: "Australia", dialCode: "+61", flag: "🇦🇺" },
+  { code: "IN", label: "India", dialCode: "+91", flag: "🇮🇳" },
+  { code: "GB", label: "United Kingdom", dialCode: "+44", flag: "🇬🇧" },
+  { code: "US", label: "United States", dialCode: "+1", flag: "🇺🇸" },
+];
+
 function normalizeText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -97,17 +128,44 @@ function safeTranslate(
 }
 
 function normalizePhoneInput(value: string): string {
+  return value.replace(/[^\d]/g, "").trim();
+}
+
+function normalizePhoneOutput(value: string): string {
   return value.replace(/\s+/g, "").trim();
 }
 
 function isValidPhoneInput(value: string): boolean {
   const normalized = normalizePhoneInput(value);
+  return /^\d{6,14}$/.test(normalized);
+}
 
-  if (!normalized) {
-    return false;
+function buildFullPhone(dialCode: string, localNumber: string): string {
+  const normalizedLocal = normalizePhoneInput(localNumber);
+  if (!normalizedLocal) return "";
+  return `${dialCode}${normalizedLocal}`;
+}
+
+function isValidFullPhone(value: string): boolean {
+  const normalized = normalizePhoneOutput(value);
+  return /^\+\d{8,15}$/.test(normalized);
+}
+
+function inferCountryFromPhone(phone?: string): CountryOption {
+  const normalized = normalizePhoneOutput(phone ?? "");
+  const matched = [...COUNTRY_OPTIONS]
+    .sort((a, b) => b.dialCode.length - a.dialCode.length)
+    .find((option) => normalized.startsWith(option.dialCode));
+
+  return matched ?? COUNTRY_OPTIONS[0];
+}
+
+function extractLocalNumber(phone: string, dialCode: string): string {
+  const normalized = normalizePhoneOutput(phone);
+  if (!normalized.startsWith(dialCode)) {
+    return normalized.replace(/^\+/, "");
   }
-
-  return /^\+?\d{8,15}$/.test(normalized);
+  return normalized.slice(dialCode.length);
 }
 
 function toDateSortKey(value: string): number {
@@ -253,9 +311,22 @@ function SchedulerSingleNotifyConfirmModalContent({
   sendableSlots,
   t,
 }: Omit<Props, "open">) {
-  const [manualPhone, setManualPhone] = useState("");
-
   const translate: TranslateFn = t ?? ((key) => key);
+
+  const initialCountry = useMemo(() => inferCountryFromPhone(phone), [phone]);
+  const initialLocalPhone = useMemo(
+    () => (phone ? extractLocalNumber(phone, initialCountry.dialCode) : ""),
+    [phone, initialCountry.dialCode]
+  );
+
+  const [selectedCountryCode, setSelectedCountryCode] = useState(
+    initialCountry.code
+  );
+  const [manualPhone, setManualPhone] = useState(initialLocalPhone);
+
+  const selectedCountry =
+    COUNTRY_OPTIONS.find((item) => item.code === selectedCountryCode) ??
+    COUNTRY_OPTIONS[0];
 
   const normalizedManualPhone = useMemo(
     () => normalizePhoneInput(manualPhone),
@@ -263,8 +334,18 @@ function SchedulerSingleNotifyConfirmModalContent({
   );
 
   const hasSavedPhone = !!normalizeText(phone);
-  const hasValidManualPhone = isValidPhoneInput(normalizedManualPhone);
-  const effectivePhone = hasSavedPhone ? normalizeText(phone) : normalizedManualPhone;
+  const fullManualPhone = buildFullPhone(
+    selectedCountry.dialCode,
+    normalizedManualPhone
+  );
+  const hasValidManualPhone =
+    isValidPhoneInput(normalizedManualPhone) &&
+    isValidFullPhone(fullManualPhone);
+
+  const effectivePhone = hasSavedPhone
+    ? normalizeText(phone)
+    : fullManualPhone;
+
   const showPhoneInput = !hasSavedPhone;
   const showPhoneValidationError =
     showPhoneInput && manualPhone.length > 0 && !hasValidManualPhone;
@@ -278,7 +359,7 @@ function SchedulerSingleNotifyConfirmModalContent({
     subtitle: safeTranslate(
       translate,
       "scheduler.singleNotify.subtitle",
-      "You are about to notify this worker."
+      "Review this worker's weekly notification payload before sending."
     ),
 
     infoPrefix: safeTranslate(
@@ -305,7 +386,7 @@ function SchedulerSingleNotifyConfirmModalContent({
     missingPhoneWarning: safeTranslate(
       translate,
       "scheduler.singleNotify.missingPhoneWarning",
-      "No phone number found for this worker. You can review the schedule, but WhatsApp cannot be sent until a phone number is available."
+      "No phone number found for this worker. You can still review the schedule and enter a temporary phone number for this send."
     ),
 
     manualPhoneTitle: safeTranslate(
@@ -321,12 +402,17 @@ function SchedulerSingleNotifyConfirmModalContent({
     manualPhonePlaceholder: safeTranslate(
       translate,
       "scheduler.singleNotify.manualPhonePlaceholder",
-      "e.g. +65 9123 4567"
+      "e.g. 9123 4567"
     ),
     manualPhoneInvalid: safeTranslate(
       translate,
       "scheduler.singleNotify.manualPhoneInvalid",
-      "Enter a valid phone number including country code where needed."
+      "Enter a valid phone number."
+    ),
+    manualPhoneTemporary: safeTranslate(
+      translate,
+      "scheduler.singleNotify.manualPhoneTemporary",
+      "Temporary only"
     ),
 
     close: safeTranslate(translate, "scheduler.common.close", "Close"),
@@ -357,7 +443,7 @@ function SchedulerSingleNotifyConfirmModalContent({
     messagePreviewDescription: safeTranslate(
       translate,
       "scheduler.singleNotify.messagePreviewDescription",
-      "This is the content that will be sent to the worker."
+      "Only pending shifts for this send action are shown below."
     ),
     willSend: safeTranslate(
       translate,
@@ -378,12 +464,12 @@ function SchedulerSingleNotifyConfirmModalContent({
     weeklyOverviewTitle: safeTranslate(
       translate,
       "scheduler.singleNotify.weeklyOverviewTitle",
-      "Weekly Overview (for reference)"
+      "Weekly Overview"
     ),
     weeklyOverviewDescription: safeTranslate(
       translate,
       "scheduler.singleNotify.weeklyOverviewDescription",
-      "A quick view of the worker's full week."
+      "A quick view of the worker's full week for reference."
     ),
     workingDay: safeTranslate(
       translate,
@@ -402,12 +488,40 @@ function SchedulerSingleNotifyConfirmModalContent({
       "Messages will only be sent after you confirm."
     ),
 
-    cancel: safeTranslate(translate, "scheduler.admin.cancel", "Cancel"),
-    sendWhatsapp: safeTranslate(
+    missingPhoneReason: safeTranslate(
       translate,
-      "scheduler.sendWhatsapp",
-      "Send WhatsApp"
+      "scheduler.singleNotify.missingPhoneReason",
+      "Enter a phone number before sending."
     ),
+    invalidPhoneReason: safeTranslate(
+      translate,
+      "scheduler.singleNotify.invalidPhoneReason",
+      "Phone number format is invalid."
+    ),
+    noSendableReason: safeTranslate(
+      translate,
+      "scheduler.singleNotify.noSendableReason",
+      "There are no pending shifts to send."
+    ),
+
+    sendSingle: safeTranslate(
+      translate,
+      "scheduler.singleNotify.sendSingle",
+      "Send 1 Notification"
+    ),
+    sendZero: safeTranslate(
+      translate,
+      "scheduler.singleNotify.sendZero",
+      "Nothing to Send"
+    ),
+
+    phoneNumberLabel: safeTranslate(
+      translate,
+      "scheduler.singleNotify.phoneNumberLabel",
+      "Phone Number"
+    ),
+
+    cancel: safeTranslate(translate, "scheduler.admin.cancel", "Cancel"),
   };
 
   const sortedSlots = [...slots].sort((a, b) => {
@@ -433,7 +547,7 @@ function SchedulerSingleNotifyConfirmModalContent({
     return map;
   }, new Map<string, JobSlot[]>());
 
-  const sendableSlotsByDate = sendableSlots.reduce((map, slot) => {
+  const rawSendableSlotsByDate = sendableSlots.reduce((map, slot) => {
     const record = toRecord(slot);
     const date = normalizeText(record["date"]) || "Unknown date";
     const current = map.get(date) ?? [];
@@ -441,6 +555,13 @@ function SchedulerSingleNotifyConfirmModalContent({
     map.set(date, current);
     return map;
   }, new Map<string, JobSlot[]>());
+
+  const sendableSlotsByDate = new Map<string, JobSlot[]>(
+    Array.from(rawSendableSlotsByDate.entries()).map(([date, daySlots]) => [
+      date,
+      daySlots.filter((slot) => !isOffSlot(slot)),
+    ])
+  );
 
   const slotDates = Array.from(slotsByDate.keys())
     .filter((value) => value !== "Unknown date")
@@ -481,23 +602,36 @@ function SchedulerSingleNotifyConfirmModalContent({
       slots: daySlots,
       sendableSlots: daySendableSlots,
       state,
-      isOffDay: state === "off",
       isSendableDay: state === "sendable",
     };
   });
 
-  const previewDays = groupedDays.filter((day) => day.isSendableDay);
+  const previewDays = groupedDays.filter((day) => day.state !== "none");
   const workingDays = groupedDays.filter(
     (day) => day.state === "working" || day.state === "sendable"
   ).length;
   const offDays = groupedDays.filter((day) => day.state === "off").length;
   const scheduledDays = groupedDays.filter((day) => day.state !== "none").length;
-  const isDisabled =
-    !effectivePhone ||
-    (showPhoneInput && !hasValidManualPhone) ||
-    sendableSlots.length === 0;
+  const sendableDays = groupedDays.filter((day) => day.state === "sendable").length;
+  const totalSendableSlots = groupedDays.reduce(
+    (total, day) => total + day.sendableSlots.length,
+    0
+  );
+
+  let disabledReason: string | null = null;
+  if (!effectivePhone) {
+    disabledReason = copy.missingPhoneReason;
+  } else if (showPhoneInput && !hasValidManualPhone) {
+    disabledReason = copy.invalidPhoneReason;
+  } else if (totalSendableSlots === 0) {
+    disabledReason = copy.noSendableReason;
+  }
+
+  const isDisabled = !!disabledReason;
   const avatarToneClass = getAvatarToneClass(workerName);
   const scheduleRangeText = formatHeaderRange(sortedSlots);
+  const primaryCtaLabel =
+    totalSendableSlots > 0 ? copy.sendSingle : copy.sendZero;
 
   function handleConfirm() {
     if (isDisabled) return;
@@ -507,24 +641,24 @@ function SchedulerSingleNotifyConfirmModalContent({
       return;
     }
 
-    onConfirm(normalizedManualPhone);
+    onConfirm(fullManualPhone);
   }
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 px-3 py-4 sm:px-4 sm:py-6">
-      <div className="flex max-h-[94vh] w-full max-w-[1360px] flex-col overflow-hidden rounded-[30px] border border-slate-200 bg-[#fbfbfc] shadow-[0_24px_80px_rgba(15,23,42,0.18)]">
-        <div className="border-b border-slate-200 bg-white px-5 py-5 sm:px-8 sm:py-6">
-          <div className="flex items-start justify-between gap-5">
-            <div className="flex min-w-0 items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50">
-                <MessageCircleMore className="h-6 w-6 text-emerald-600" />
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 px-2 py-2 sm:px-3 sm:py-3">
+      <div className="flex max-h-[92vh] w-full max-w-[1180px] flex-col overflow-hidden rounded-[26px] border border-slate-200 bg-[#fbfbfc] shadow-[0_24px_80px_rgba(15,23,42,0.18)]">
+        <div className="border-b border-slate-200 bg-white px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50">
+                <MessageCircleMore className="h-4 w-4 text-emerald-600" />
               </div>
 
               <div className="min-w-0">
-                <div className="text-[22px] font-semibold tracking-[-0.02em] text-slate-900 sm:text-[24px]">
+                <div className="text-[20px] font-semibold tracking-[-0.02em] text-slate-900">
                   {copy.title}
                 </div>
-                <div className="mt-1 text-[14px] font-medium text-slate-500">
+                <div className="mt-0.5 text-[12px] font-medium text-slate-500">
                   {copy.subtitle}
                 </div>
               </div>
@@ -534,192 +668,271 @@ function SchedulerSingleNotifyConfirmModalContent({
               type="button"
               onClick={onClose}
               aria-label={copy.close}
-              className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
-
-          <div className="mt-5 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3.5 sm:px-5">
-            <div className="flex items-center gap-3 text-[14px] text-slate-700">
-              <Info className="h-4 w-4 shrink-0 text-sky-600" />
-              <span>
-                {copy.infoPrefix}{" "}
-                <span className="font-semibold text-sky-600">
-                  {previewDays.length === 0
-                    ? copy.zeroWhatsappMessages
-                    : copy.oneWhatsappMessage}
-                </span>{" "}
-                {copy.infoSuffix}
-              </span>
-            </div>
-          </div>
-
-          {!hasSavedPhone ? (
-            <>
-              <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 sm:px-5">
-                <div className="flex items-center gap-3 text-[14px] text-amber-900">
-                  <Phone className="h-4 w-4 shrink-0 text-amber-600" />
-                  <span>{copy.missingPhoneWarning}</span>
-                </div>
-              </div>
-
-              <div className="mt-4 rounded-2xl border border-slate-200 bg-white px-4 py-4 sm:px-5">
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-50">
-                    <Phone className="h-4 w-4 text-sky-600" />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[15px] font-semibold text-slate-900">
-                      {copy.manualPhoneTitle}
-                    </div>
-                    <div className="mt-1 text-[13px] text-slate-500">
-                      {copy.manualPhoneDescription}
-                    </div>
-
-                    <div className="mt-3">
-                      <input
-                        type="tel"
-                        inputMode="tel"
-                        value={manualPhone}
-                        onChange={(event) => setManualPhone(event.target.value)}
-                        placeholder={copy.manualPhonePlaceholder}
-                        className={[
-                          "h-12 w-full rounded-2xl border bg-white px-4 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400",
-                          showPhoneValidationError
-                            ? "border-rose-300 ring-2 ring-rose-100"
-                            : "border-slate-200 focus:border-sky-300 focus:ring-2 focus:ring-sky-100",
-                        ].join(" ")}
-                      />
-
-                      {showPhoneValidationError ? (
-                        <div className="mt-2 text-[13px] font-medium text-rose-600">
-                          {copy.manualPhoneInvalid}
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </>
-          ) : null}
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:py-6">
-          <div className="rounded-[20px] border border-emerald-200 bg-white px-5 py-4 sm:px-6">
-            <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-              <div className="flex min-w-0 items-center gap-4">
+        <div className="overflow-y-auto px-4 py-3 sm:px-6 sm:py-4">
+          <div className="rounded-[18px] border border-emerald-200 bg-white px-4 py-3">
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex min-w-0 items-center gap-3">
                 <div
-                  className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-[22px] font-semibold ${avatarToneClass}`}
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[18px] font-semibold ${avatarToneClass}`}
                 >
                   {getWorkerInitials(workerName)}
                 </div>
 
                 <div className="min-w-0">
-                  <div className="truncate text-[20px] font-semibold uppercase tracking-[0.01em] text-slate-900">
+                  <div className="truncate text-[17px] font-semibold uppercase tracking-[0.01em] text-slate-900">
                     {workerName}
                   </div>
 
-                  <div className="mt-1 flex items-center gap-2 text-[14px] font-medium text-slate-500">
-                    <Phone className="h-4 w-4" />
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] font-medium text-slate-500">
+                    <Phone className="h-3.5 w-3.5" />
                     <span>{effectivePhone || copy.noPhone}</span>
+
+                    {!hasSavedPhone ? (
+                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                        {copy.manualPhoneTemporary}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-2 text-[14px] font-semibold text-emerald-700">
-                  <Calendar className="h-4 w-4" />
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-2xl bg-emerald-50 px-3 py-1.5 text-[12px] font-semibold text-emerald-700">
+                  <Calendar className="h-3.5 w-3.5" />
                   {workingDays} {copy.daysAssigned}
                 </span>
 
-                <span className="inline-flex items-center gap-2 rounded-2xl bg-rose-50 px-4 py-2 text-[14px] font-semibold text-rose-700">
-                  <XCircle className="h-4 w-4" />
+                <span className="inline-flex items-center gap-1.5 rounded-2xl bg-amber-50 px-3 py-1.5 text-[12px] font-semibold text-amber-700">
+                  <Send className="h-3.5 w-3.5" />
+                  {sendableDays} {copy.willSend}
+                </span>
+
+                <span className="inline-flex items-center gap-1.5 rounded-2xl bg-rose-50 px-3 py-1.5 text-[12px] font-semibold text-rose-700">
+                  <XCircle className="h-3.5 w-3.5" />
                   {offDays} {copy.off}
                 </span>
 
-                <span className="inline-flex items-center gap-2 rounded-2xl bg-slate-100 px-4 py-2 text-[14px] font-semibold text-slate-600">
-                  <Users className="h-4 w-4" />
+                <span className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-100 px-3 py-1.5 text-[12px] font-semibold text-slate-600">
+                  <Users className="h-3.5 w-3.5" />
                   {scheduledDays} {copy.scheduledDays}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-3 rounded-2xl border border-sky-200 bg-sky-50 px-3 py-2.5">
+              <div className="flex items-center gap-2.5 text-[12px] text-slate-700">
+                <Info className="h-3.5 w-3.5 shrink-0 text-sky-600" />
+                <span>
+                  {copy.infoPrefix}{" "}
+                  <span className="font-semibold text-sky-600">
+                    {totalSendableSlots === 0
+                      ? copy.zeroWhatsappMessages
+                      : copy.oneWhatsappMessage}
+                  </span>{" "}
+                  {copy.infoSuffix}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="mt-5 grid gap-5 xl:grid-cols-[1.05fr_1.55fr]">
-            <div className="rounded-[18px] border border-slate-200 bg-slate-50 p-5">
+          {!hasSavedPhone ? (
+            <div className="mt-3 rounded-[16px] border border-amber-200 bg-amber-50 px-4 py-3">
               <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50">
-                  <MessageCircleMore className="h-5 w-5 text-emerald-600" />
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/70">
+                  <Phone className="h-3.5 w-3.5 text-amber-700" />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-medium text-amber-900">
+                    {copy.missingPhoneWarning}
+                  </div>
+
+                  <div className="mt-2.5 rounded-2xl border border-amber-200 bg-white px-3 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="text-[13px] font-semibold text-slate-900">
+                        {copy.manualPhoneTitle}
+                      </div>
+                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                        {copy.manualPhoneTemporary}
+                      </span>
+                    </div>
+
+                    <div className="mt-1 text-[11px] text-slate-500">
+                      {copy.manualPhoneDescription}
+                    </div>
+
+                    <div className="mt-2.5">
+                      <label className="block">
+                        <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">
+                          {copy.phoneNumberLabel}
+                        </div>
+
+                        <div className="flex h-10 overflow-hidden rounded-2xl border border-slate-200 bg-white focus-within:border-sky-300 focus-within:ring-2 focus-within:ring-sky-100">
+                          <div className="relative w-[96px] shrink-0 border-r border-slate-200 bg-slate-50">
+                            <select
+                              value={selectedCountryCode}
+                              onChange={(event) =>
+                                setSelectedCountryCode(event.target.value)
+                              }
+                              className="h-full w-full appearance-none bg-transparent pl-3 pr-7 text-[12px] font-semibold text-slate-700 outline-none"
+                            >
+                              {COUNTRY_OPTIONS.map((option) => (
+                                <option key={option.code} value={option.code}>
+                                  {option.code} {option.dialCode}
+                                </option>
+                              ))}
+                            </select>
+
+                            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                          </div>
+
+                          <input
+                            type="tel"
+                            inputMode="tel"
+                            value={manualPhone}
+                            onChange={(event) => setManualPhone(event.target.value)}
+                            placeholder={copy.manualPhonePlaceholder}
+                            className="h-full w-full bg-white px-3 text-[13px] text-slate-900 outline-none placeholder:text-slate-400"
+                          />
+                        </div>
+                      </label>
+                    </div>
+
+                    {showPhoneValidationError ? (
+                      <div className="mt-1.5 text-[11px] font-medium text-rose-600">
+                        {copy.manualPhoneInvalid}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="mt-3 grid min-h-0 gap-3 xl:grid-cols-[0.94fr_1.36fr]">
+            <div className="flex min-h-0 flex-col rounded-[16px] border border-slate-200 bg-white p-3">
+              <div className="flex items-start gap-2.5">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-50">
+                  <MessageCircleMore className="h-3.5 w-3.5 text-emerald-600" />
                 </div>
 
                 <div>
-                  <div className="text-[16px] font-semibold text-slate-900">
+                  <div className="text-[14px] font-semibold text-slate-900">
                     {copy.messagePreviewTitle}
                   </div>
-                  <div className="mt-1 text-[14px] text-slate-500">
+                  <div className="mt-0.5 text-[12px] text-slate-500">
                     {copy.messagePreviewDescription}
                   </div>
                 </div>
               </div>
 
-              <div className="mt-5 rounded-[20px] border border-emerald-200 bg-emerald-50 p-4">
+              <div className="mt-3 min-h-0 flex-1 rounded-[16px] border border-slate-200 bg-slate-50 p-2.5">
                 {previewDays.length > 0 ? (
-                  <div className="space-y-4 rounded-[16px] bg-white/55 p-4">
-                    {previewDays.map((day, index) => (
-                      <div key={day.date}>
-                        <div className="flex items-start gap-3">
-                          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100">
-                            <Send className="h-4 w-4 text-amber-700" />
-                          </div>
+                  <div className="space-y-2">
+                    {previewDays.map((day, index) => {
+                      const previewBadgeText =
+                        day.state === "sendable"
+                          ? copy.willSend
+                          : day.state === "off"
+                            ? copy.off
+                            : copy.workingDay;
 
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <div className="text-[15px] font-semibold text-slate-900">
-                                {day.dayLabel}
+                      const previewBadgeClass =
+                        day.state === "sendable"
+                          ? "bg-amber-100 text-amber-800"
+                          : day.state === "off"
+                            ? "bg-rose-100 text-rose-700"
+                            : "bg-emerald-100 text-emerald-700";
+
+                      return (
+                        <div key={day.date}>
+                          <div className="rounded-[12px] bg-white px-2.5 py-2">
+                            <div className="flex items-start gap-2">
+                              <div
+                                className={[
+                                  "mt-0.5 flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-md",
+                                  day.state === "sendable"
+                                    ? "bg-amber-100"
+                                    : day.state === "off"
+                                      ? "bg-rose-100"
+                                      : "bg-emerald-100",
+                                ].join(" ")}
+                              >
+                                {day.state === "sendable" ? (
+                                  <Send className="h-3 w-3 text-amber-700" />
+                                ) : day.state === "off" ? (
+                                  <XCircle className="h-3 w-3 text-rose-700" />
+                                ) : (
+                                  <Check className="h-3 w-3 text-emerald-700" />
+                                )}
                               </div>
 
-                              <span className="inline-flex items-center rounded-full bg-amber-100 px-3 py-1 text-[12px] font-semibold text-amber-800">
-                                {copy.willSend}
-                              </span>
-                            </div>
-
-                            <div className="mt-3 space-y-3">
-                              {day.sendableSlots.map((slot) => {
-                                const display = getSlotDisplay(slot);
-
-                                return (
-                                  <div key={slot.id} className="min-w-0">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <div className="text-[14px] font-semibold text-slate-900">
-                                        {display.outletLabel}
-                                      </div>
-
-                                      <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
-                                        {display.timeLabel}
-                                      </span>
-                                    </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <div className="text-[12px] font-semibold text-slate-900">
+                                    {day.dayLabel}
                                   </div>
-                                );
-                              })}
+
+                                  <span
+                                    className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${previewBadgeClass}`}
+                                  >
+                                    {previewBadgeText}
+                                  </span>
+                                </div>
+
+                                {day.state === "off" ? (
+                                  <div className="mt-1 text-[11px] font-semibold text-rose-700">
+                                    {copy.off}
+                                  </div>
+                                ) : (
+                                  <div className="mt-1 space-y-1">
+                                    {day.slots
+                                      .filter((slot) => !isOffSlot(slot))
+                                      .map((slot) => {
+                                        const display = getSlotDisplay(slot);
+
+                                        return (
+                                          <div
+                                            key={slot.id}
+                                            className="flex flex-wrap items-center gap-1"
+                                          >
+                                            <div className="min-w-0 text-[11px] font-semibold text-slate-900">
+                                              {display.outletLabel}
+                                            </div>
+
+                                            <span className="inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-700">
+                                              {display.timeLabel}
+                                            </span>
+                                          </div>
+                                        );
+                                      })}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </div>
+
+                          {index < previewDays.length - 1 ? (
+                            <div className="mt-2 border-t border-slate-200" />
+                          ) : null}
                         </div>
+                      );
+                    })}
 
-                        {index < previewDays.length - 1 ? (
-                          <div className="mt-4 border-t border-slate-300/70" />
-                        ) : null}
-                      </div>
-                    ))}
-
-                    <div className="pt-1 text-right text-[13px] font-medium text-slate-400">
+                    <div className="pt-0.5 text-right text-[10px] font-medium text-slate-400">
                       {copy.previewFooter}
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-[16px] bg-white/55 p-4">
-                    <div className="text-[14px] font-medium text-slate-500">
+                  <div className="rounded-[14px] bg-white p-3">
+                    <div className="text-[12px] font-medium text-slate-500">
                       {copy.noPendingItems}
                     </div>
                   </div>
@@ -727,47 +940,76 @@ function SchedulerSingleNotifyConfirmModalContent({
               </div>
             </div>
 
-            <div className="rounded-[18px] border border-slate-200 bg-white p-5">
-              <div className="flex items-start justify-between gap-4">
+            <div className="flex min-h-0 flex-col rounded-[16px] border border-slate-200 bg-white p-3">
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="text-[16px] font-semibold text-slate-900">
+                  <div className="text-[14px] font-semibold text-slate-900">
                     {copy.weeklyOverviewTitle}
                   </div>
-                  <div className="mt-1 text-[14px] text-slate-500">
+                  <div className="mt-0.5 text-[12px] text-slate-500">
                     {copy.weeklyOverviewDescription}
                   </div>
                 </div>
 
                 {scheduleRangeText ? (
-                  <div className="hidden rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 sm:inline-flex">
+                  <div className="hidden rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-500 sm:inline-flex">
                     {scheduleRangeText}
                   </div>
                 ) : null}
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center gap-5 text-[14px] font-medium text-slate-500">
-                <div className="inline-flex items-center gap-2">
-                  <Check className="h-4 w-4 text-emerald-600" />
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-[12px] font-medium text-slate-500">
+                <div className="inline-flex items-center gap-1.5">
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
                   <span>{copy.workingDay}</span>
                 </div>
 
-                <div className="inline-flex items-center gap-2">
-                  <XCircle className="h-4 w-4 text-rose-600" />
+                <div className="inline-flex items-center gap-1.5">
+                  <XCircle className="h-3.5 w-3.5 text-rose-600" />
                   <span>{copy.off}</span>
                 </div>
 
-                <div className="inline-flex items-center gap-2">
-                  <Send className="h-4 w-4 text-amber-600" />
+                <div className="inline-flex items-center gap-1.5">
+                  <Send className="h-3.5 w-3.5 text-amber-600" />
                   <span>{copy.willSend}</span>
                 </div>
 
-                <div className="inline-flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-slate-400" />
+                <div className="inline-flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 text-slate-400" />
                   <span>{copy.noShift}</span>
                 </div>
               </div>
 
-              <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+              {/* <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-emerald-700">
+                    {copy.workingDay}
+                  </div>
+                  <div className="mt-0.5 text-[17px] font-semibold text-emerald-900">
+                    {workingDays}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-700">
+                    {copy.willSend}
+                  </div>
+                  <div className="mt-0.5 text-[17px] font-semibold text-amber-900">
+                    {sendableDays}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-rose-700">
+                    {copy.off}
+                  </div>
+                  <div className="mt-0.5 text-[17px] font-semibold text-rose-900">
+                    {offDays}
+                  </div>
+                </div>
+              </div> */}
+
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
                 {groupedDays.map((day) => {
                   const tileTone =
                     day.state === "sendable"
@@ -781,49 +1023,47 @@ function SchedulerSingleNotifyConfirmModalContent({
                   return (
                     <div
                       key={day.date}
-                      className={`flex min-h-[188px] flex-col items-center rounded-[16px] border px-3 py-4 text-center ${tileTone}`}
+                      className={`flex min-h-[108px] flex-col items-center rounded-[14px] border px-2 py-2.5 text-center ${tileTone}`}
                     >
-                      <div className="text-[14px] font-semibold tracking-[0.02em] text-slate-900">
+                      <div className="text-[11px] font-semibold tracking-[0.02em] text-slate-900">
                         {day.weekdayShort}
                       </div>
 
-                      <div className="mt-7">
+                      <div className="mt-2.5">
                         {day.state === "sendable" ? (
-                          <Send className="mx-auto h-6 w-6 text-amber-600" />
+                          <Send className="mx-auto h-4.5 w-4.5 text-amber-600" />
                         ) : day.state === "off" ? (
-                          <XCircle className="mx-auto h-6 w-6 text-rose-600" />
+                          <XCircle className="mx-auto h-4.5 w-4.5 text-rose-600" />
                         ) : day.state === "working" ? (
-                          <Check className="mx-auto h-6 w-6 text-emerald-600" />
+                          <Check className="mx-auto h-4.5 w-4.5 text-emerald-600" />
                         ) : (
-                          <AlertTriangle className="mx-auto h-6 w-6 text-slate-400" />
+                          <AlertTriangle className="mx-auto h-4.5 w-4.5 text-slate-400" />
                         )}
                       </div>
 
                       <div className="mt-auto">
                         <div
-                          className={`text-[14px] font-semibold ${
-                            day.state === "sendable"
-                              ? "text-amber-700"
-                              : day.state === "off"
-                                ? "text-rose-700"
-                                : day.state === "working"
-                                  ? "text-slate-500"
-                                  : "text-slate-400"
-                          }`}
+                          className={`text-[11px] font-semibold ${day.state === "sendable"
+                            ? "text-amber-700"
+                            : day.state === "off"
+                              ? "text-rose-700"
+                              : day.state === "working"
+                                ? "text-slate-500"
+                                : "text-slate-400"
+                            }`}
                         >
                           {day.dayMonthShort}
                         </div>
 
                         <div
-                          className={`mt-1 text-[13px] font-medium ${
-                            day.state === "sendable"
-                              ? "text-amber-700"
-                              : day.state === "off"
-                                ? "text-rose-600"
-                                : day.state === "working"
-                                  ? "text-transparent select-none"
-                                  : "text-slate-400"
-                          }`}
+                          className={`mt-0.5 text-[10px] font-medium ${day.state === "sendable"
+                            ? "text-amber-700"
+                            : day.state === "off"
+                              ? "text-rose-600"
+                              : day.state === "working"
+                                ? "text-transparent select-none"
+                                : "text-slate-400"
+                            }`}
                         >
                           {day.state === "sendable"
                             ? copy.willSend
@@ -841,38 +1081,45 @@ function SchedulerSingleNotifyConfirmModalContent({
             </div>
           </div>
 
-          <div className="mt-5 rounded-[16px] border border-amber-200 bg-amber-50 px-5 py-4">
-            <div className="flex items-center gap-3 text-[14px] font-medium text-amber-900">
-              <Lock className="h-4 w-4 shrink-0 text-amber-600" />
+          <div className="mt-3 rounded-[14px] border border-amber-200 bg-amber-50 px-3 py-2.5">
+            <div className="flex items-center gap-2.5 text-[12px] font-medium text-amber-900">
+              <Lock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
               <span>{copy.confirmWarning}</span>
             </div>
           </div>
         </div>
 
-        <div className="border-t border-slate-200 bg-white px-5 py-4 sm:px-8">
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex h-12 items-center justify-center rounded-2xl border border-slate-300 bg-white px-6 text-[15px] font-semibold text-slate-700 transition hover:bg-slate-50"
-            >
-              {copy.cancel}
-            </button>
+        <div className="border-t border-slate-200 bg-white px-4 py-3 sm:px-6">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-h-[16px] text-[11px] font-medium text-amber-700">
+              {disabledReason ?? ""}
+            </div>
 
-            <button
-              type="button"
-              onClick={handleConfirm}
-              disabled={isDisabled}
-              className={[
-                "inline-flex h-12 items-center justify-center gap-2 rounded-2xl px-6 text-[15px] font-semibold text-white transition",
-                isDisabled
-                  ? "cursor-not-allowed bg-slate-300"
-                  : "bg-emerald-600 hover:bg-emerald-700",
-              ].join(" ")}
-            >
-              <MessageCircleMore className="h-4 w-4" />
-              {copy.sendWhatsapp}
-            </button>
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex h-10 items-center justify-center rounded-2xl border border-slate-300 bg-white px-4 text-[13px] font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                {copy.cancel}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleConfirm}
+                disabled={isDisabled}
+                title={disabledReason ?? ""}
+                className={[
+                  "inline-flex h-10 items-center justify-center gap-2 rounded-2xl px-4 text-[13px] font-semibold text-white transition",
+                  isDisabled
+                    ? "cursor-not-allowed bg-slate-300"
+                    : "bg-emerald-600 hover:bg-emerald-700",
+                ].join(" ")}
+              >
+                <MessageCircleMore className="h-3.5 w-3.5" />
+                {primaryCtaLabel}
+              </button>
+            </div>
           </div>
         </div>
       </div>
