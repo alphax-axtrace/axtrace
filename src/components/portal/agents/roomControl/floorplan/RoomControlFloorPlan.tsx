@@ -52,16 +52,12 @@
    - REFINE: overlays to feel more operational and less static
    - KEEP: same props contract
 
-   2026-04-12 (hover detail refine)
-   - ADD: desktop hover detail card for room booking visibility
-   - ADD: local derived room detail metadata without changing props contract
-   - ADD: i18n for hover detail labels
-   - KEEP: mobile-safe behavior with hover hidden on small screens
-
-   2026-04-12 (hover edge fix)
-   - FIX: support left/right hover card placement
-   - FIX: Room C hover opens inward from right edge
-   - KEEP: same props contract
+   2026-04-12 (hover compact wow refine)
+   - REPLACE: large detail bubble with compact premium quick-peek tooltip
+   - REFINE: reduce hover footprint significantly
+   - REFINE: show only highest-value booking details
+   - FIX: keep hover inside tighter floor plan layout
+   - KEEP: i18n-safe visible labels
    ====================================================================== */
 
 "use client";
@@ -95,12 +91,9 @@ type FloorPlanTranslations = {
   extended: string;
   signal: string;
   empty: string;
-  hoverBookedBy: string;
   hoverGuest: string;
-  hoverSource: string;
   hoverTime: string;
   hoverPayment: string;
-  hoverNote: string;
   hoverAvailableTitle: string;
   hoverAvailableSubtitle: string;
   paymentPaid: string;
@@ -108,12 +101,9 @@ type FloorPlanTranslations = {
 };
 
 type RoomHoverDetail = {
-  bookedBy: string;
   guest: string;
-  source: string;
   timeRange: string;
   paymentStatus: string;
-  note: string;
 };
 
 function getToneClasses(status: RoomStatus): ToneClasses {
@@ -419,37 +409,47 @@ function getRoomHoverDetail(
 
   if (roomName === "room a") {
     return {
-      bookedBy: "Alicia Goh",
       guest: "Acme Design Team",
-      source: "Membership",
       timeRange: "08:30 - 20:30",
       paymentStatus:
         room.status === "occupied"
           ? translations.paymentPaid
           : translations.paymentPendingLabel,
-      note: room.note ?? "",
     };
   }
 
   if (roomName === "room b") {
     return {
-      bookedBy: "John Tan",
       guest: "Nimbus Labs",
-      source: "Website",
       timeRange: "10:00 - 11:00",
       paymentStatus: translations.paymentPendingLabel,
-      note: room.note ?? "",
     };
   }
 
   return {
-    bookedBy: "Walk-in Lead",
     guest: "Pending Assignment",
-    source: "Front Desk",
     timeRange: "Flexible",
     paymentStatus: translations.paymentPendingLabel,
-    note: room.note ?? "",
   };
+}
+
+function HoverMetric({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[9px] font-semibold uppercase tracking-[0.04em] text-neutral-400">
+        {label}
+      </div>
+      <div className="mt-0.5 truncate text-[11px] font-medium text-neutral-800">
+        {value}
+      </div>
+    </div>
+  );
 }
 
 function HoverDetailCard({
@@ -463,21 +463,21 @@ function HoverDetailCard({
 }) {
   const positionClass =
     side === "left"
-      ? "right-full top-1/2 mr-3 -translate-y-1/2"
-      : "left-full top-1/2 ml-3 -translate-y-1/2";
+      ? "right-full top-1/2 mr-2 -translate-y-1/2"
+      : "left-full top-1/2 ml-2 -translate-y-1/2";
 
   if (!detail) {
     return (
       <div
         className={[
-          "hidden pointer-events-none absolute z-30 w-[220px] rounded-[18px] border border-emerald-200 bg-white/96 p-3 opacity-0 shadow-[0_18px_40px_rgba(15,23,42,0.12)] backdrop-blur-sm transition-all duration-200 group-hover:opacity-100 lg:block",
+          "hidden pointer-events-none absolute z-30 w-[150px] rounded-[14px] border border-emerald-200 bg-white/96 px-2.5 py-2 opacity-0 shadow-[0_12px_24px_rgba(15,23,42,0.10)] backdrop-blur-sm transition-all duration-150 group-hover:opacity-100 lg:block",
           positionClass,
         ].join(" ")}
       >
-        <div className="text-[12px] font-semibold uppercase tracking-[0.05em] text-emerald-700">
+        <div className="text-[10px] font-semibold text-emerald-700">
           {translations.hoverAvailableTitle}
         </div>
-        <div className="mt-1 text-[12px] leading-5 text-neutral-600">
+        <div className="mt-0.5 text-[10px] leading-4 text-neutral-600">
           {translations.hoverAvailableSubtitle}
         </div>
       </div>
@@ -487,38 +487,17 @@ function HoverDetailCard({
   return (
     <div
       className={[
-        "hidden pointer-events-none absolute z-30 w-[220px] rounded-[18px] border border-neutral-200 bg-white/96 p-3 opacity-0 shadow-[0_18px_40px_rgba(15,23,42,0.12)] backdrop-blur-sm transition-all duration-200 group-hover:opacity-100 lg:block",
+        "hidden pointer-events-none absolute z-30 w-[150px] rounded-[14px] border border-neutral-200 bg-white/96 px-2.5 py-2 opacity-0 shadow-[0_12px_24px_rgba(15,23,42,0.10)] backdrop-blur-sm transition-all duration-150 group-hover:opacity-100 lg:block",
         positionClass,
       ].join(" ")}
     >
-      <div className="space-y-2">
-        <div>
-          <div className="text-[10px] font-semibold uppercase tracking-[0.05em] text-neutral-400">
-            {translations.hoverBookedBy}
-          </div>
-          <div className="mt-0.5 text-[13px] font-semibold text-neutral-900">
-            {detail.bookedBy}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-[66px_1fr] gap-2 text-[12px] leading-5">
-          <div className="text-neutral-500">{translations.hoverGuest}</div>
-          <div className="font-medium text-neutral-800">{detail.guest}</div>
-
-          <div className="text-neutral-500">{translations.hoverSource}</div>
-          <div className="font-medium text-neutral-800">{detail.source}</div>
-
-          <div className="text-neutral-500">{translations.hoverTime}</div>
-          <div className="font-medium text-neutral-800">{detail.timeRange}</div>
-
-          <div className="text-neutral-500">{translations.hoverPayment}</div>
-          <div className="font-medium text-neutral-800">
-            {detail.paymentStatus}
-          </div>
-
-          <div className="text-neutral-500">{translations.hoverNote}</div>
-          <div className="font-medium text-neutral-800">{detail.note}</div>
-        </div>
+      <div className="space-y-1.5">
+        <HoverMetric label={translations.hoverGuest} value={detail.guest} />
+        <HoverMetric label={translations.hoverTime} value={detail.timeRange} />
+        <HoverMetric
+          label={translations.hoverPayment}
+          value={detail.paymentStatus}
+        />
       </div>
     </div>
   );
@@ -664,12 +643,9 @@ export function RoomControlFloorPlan({
       extended: t("roomControl.floorPlan.extended"),
       signal: t("roomControl.floorPlan.signal"),
       empty: t("roomControl.floorPlan.empty"),
-      hoverBookedBy: t("roomControl.floorPlan.hoverBookedBy"),
       hoverGuest: t("roomControl.floorPlan.hoverGuest"),
-      hoverSource: t("roomControl.floorPlan.hoverSource"),
       hoverTime: t("roomControl.floorPlan.hoverTime"),
       hoverPayment: t("roomControl.floorPlan.hoverPayment"),
-      hoverNote: t("roomControl.floorPlan.hoverNote"),
       hoverAvailableTitle: t("roomControl.floorPlan.hoverAvailableTitle"),
       hoverAvailableSubtitle: t("roomControl.floorPlan.hoverAvailableSubtitle"),
       paymentPaid: t("roomControl.floorPlan.paymentPaid"),

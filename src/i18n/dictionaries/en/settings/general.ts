@@ -18,6 +18,7 @@ export const settingsGeneral = {
   language: "Language",
   english: "English",
   simplifiedChinese: "Simplified Chinese",
+  bahasaMelayu: "Bahasa Melayu",
 
   appearance: "Appearance",
   light: "Light",

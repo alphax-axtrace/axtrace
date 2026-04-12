@@ -47,6 +47,7 @@ const platform = {
   schedulerAgent: "排班代理",
   claimsAgent: "理赔代理",
   controlTowerAgent: "控制塔",
+  roomControlAgent: "房间控制",
 };
 
 export default platform;

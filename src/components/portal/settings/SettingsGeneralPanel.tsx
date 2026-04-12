@@ -12,7 +12,7 @@ export default function SettingsGeneralPanel({
 }: {
   t: (key: string) => string;
   lang: string;
-  setLang: (lang: "en" | "zh-CN") => void;
+  setLang: (lang: "en" | "zh-CN" | "ms-MY") => void;
   themePref: ThemePref;
   onSelectTheme: (pref: ThemePref) => void;
 }) {
@@ -30,7 +30,7 @@ export default function SettingsGeneralPanel({
               value={lang}
               onChange={(e) => {
                 const next = e.target.value;
-                if (next === "zh-CN" || next === "en") {
+                if (next === "zh-CN" || next === "en" || next === "ms-MY") {
                   setLang(next);
                 }
               }}
@@ -38,12 +38,13 @@ export default function SettingsGeneralPanel({
             >
               <option value="en">{t("settings.english")}</option>
               <option value="zh-CN">{t("settings.simplifiedChinese")}</option>
+              <option value="ms-MY">{t("settings.bahasaMelayu")}</option>
             </select>
           </div>
         </div>
       </section>
-
-      <section>
+{/*
+      <section>C
         <div className="text-sm font-semibold">{t("settings.appearance")}</div>
         <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <ThemeCard
@@ -66,7 +67,7 @@ export default function SettingsGeneralPanel({
           />
         </div>
       </section>
-
+*/}
       <section className="border-t border-[var(--ax-border-active)] pt-4">
         <div className="ax-muted text-sm">
           {t("settings.preferenceSavedPerBrowser")}

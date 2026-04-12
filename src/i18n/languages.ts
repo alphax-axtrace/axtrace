@@ -9,6 +9,9 @@
    - ADD: future-ready ms-MY / th-TH entries
    - KEEP: no breaking changes to existing language resolution logic
    - KEEP: strict typing only (no any)
+
+   2026-04-12
+   - FIX: enable ms-MY for active usage (language switch support)
    ====================================================================== */
 
 import type { AppLanguage } from "./config";
@@ -43,7 +46,7 @@ export const LANGUAGE_CONFIGS: Record<AppLanguage, LanguageConfig> = {
     code: "ms-MY",
     label: "Malay",
     nativeLabel: "Bahasa Melayu",
-    enabled: false,
+    enabled: true, // ✅ FIXED
     editableByTenant: true,
     fallback: "en",
   },

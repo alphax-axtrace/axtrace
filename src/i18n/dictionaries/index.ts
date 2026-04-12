@@ -14,10 +14,15 @@
    - ADD: ms-MY and th-TH support (safe fallback to EN)
    - KEEP: strict typing (no any)
    - NOTE: future languages reuse EN until proper dictionaries are added
+
+   2026-04-12
+   - FIX: wire real ms-MY dictionary instead of EN fallback
+   - KEEP: th-TH on safe EN fallback
    ====================================================================== */
 
 import en from "./en";
 import zhCN from "./zh-CN";
+import msMY from "./ms-MY";
 
 import type { AppLanguage } from "../config";
 
@@ -45,12 +50,11 @@ export type Dictionary = {
 
 /**
  * IMPORTANT:
- * ms-MY and th-TH fallback to EN for now
+ * th-TH fallback to EN for now
  * → prevents runtime crash
  * → ensures ZERO breaking change
  * → allows gradual rollout
  */
-const msMY: Dictionary = en;
 const thTH: Dictionary = en;
 
 /* ================= REGISTRY ================= */
@@ -58,8 +62,6 @@ const thTH: Dictionary = en;
 export const DICTIONARIES: Record<AppLanguage, Dictionary> = {
   en,
   "zh-CN": zhCN,
-
-  /* future-ready (safe fallback) */
   "ms-MY": msMY,
   "th-TH": thTH,
 };
