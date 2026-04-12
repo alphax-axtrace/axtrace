@@ -60,6 +60,11 @@ export type NotifyCandidate = {
   worker_name?: string;
   phone?: string;
   phone_override?: string;
+
+  // 🔥 ADD THIS (CRITICAL)
+  source_pk?: string;
+  source_sk?: string;
+
   date?: string;
   start?: string;
   end?: string;
@@ -128,14 +133,16 @@ export type WorkerLite = {
 
 export type SlotLite = {
   id: string;
-  date?: string;
-  start?: string;
-  end?: string;
+  date: string;
+  source_pk?: string;
+  source_sk?: string;
+  start: string;
+  end: string;
   outlet_code?: string;
   outlet_name?: string;
-  worker_id?: string | null;
-  worker_name?: string | null;
-  phone?: string | null;
+  worker_id?: string;
+  worker_name?: string;
+  phone?: string;
 };
 
 export type DispatchSlotSource = {

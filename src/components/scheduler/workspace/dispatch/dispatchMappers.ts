@@ -93,23 +93,37 @@ export function toDispatchSlotLite(slot: DispatchSlotSource): SlotLite {
   return {
     id: normalizeText(slot.id),
     date: normalizeText(record["date"]),
+
+    source_pk:
+      normalizeText(record["source_pk"]) ||
+      normalizeText(record["pk"]),
+
+    source_sk:
+      normalizeText(record["source_sk"]) ||
+      normalizeText(record["sk"]),
+
     start: normalizeText(record["start"]) || normalizeText(slot.start),
     end: normalizeText(record["end"]) || normalizeText(slot.end),
+
     outlet_code:
       normalizeText(record["outlet_code"]) ||
       normalizeText(record["outletCode"]),
+
     outlet_name:
       normalizeText(record["outlet_name"]) ||
       normalizeText(record["restaurant_name"]) ||
       normalizeText(record["restaurantName"]),
+
     worker_id:
       normalizeText(record["assigned_worker_id"]) ||
       normalizeText(record["worker_id"]),
+
     worker_name:
       normalizeText(record["assigned_worker_name"]) ||
       normalizeText(record["worker_name"]) ||
       normalizeText(record["assigned_worker_label"]) ||
       normalizeText(record["worker_label"]),
+
     phone:
       normalizeText(record["assigned_worker_phone"]) ||
       normalizeText(record["worker_phone"]) ||
@@ -149,6 +163,11 @@ export function buildNotifyCandidates(
         worker_name: slotWorkerName,
         phone: overridePhone || workerPhone || slotPhone,
         phone_override: overridePhone,
+
+        // 🔥 ADD THIS
+        source_pk: slot.source_pk,
+        source_sk: slot.source_sk,
+
         date: slot.date,
         start: slot.start,
         end: slot.end,
