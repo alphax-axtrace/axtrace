@@ -61,6 +61,11 @@
    - CHANGE: increase visual hierarchy between primary Message Preview and supporting Weekly Overview
    - CHANGE: make missing_phone feel more actionable and already_notified feel calmer
    - KEEP: all existing logic, grouping, overrides, and confirm payload unchanged
+
+   2026-04-12
+   - FIX: make row expansion header-only for both Ready and Not Sending sections
+   - FIX: move expanded content outside clickable header to prevent accidental collapse
+   - FIX: stabilize worker grouping key so temporary phone override does not remount worker cards
    ====================================================================== */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -364,12 +369,26 @@ function getAvatarToneClass(seed: string): string {
   );
 }
 
-function makeWorkerGroupKey(item: PreviewItem | SkippedItem): string {
-  const workerPhone = normalizeText(item.worker_phone);
-  const workerName = normalizeText(item.worker_name);
+/* ==========================================================================
+   IMPORTANT
+   --------------------------------------------------------------------------
+   Worker group key MUST remain stable while temporary phone override changes.
 
-  if (workerPhone) return `phone:${workerPhone}`;
+   Previous behavior:
+   - missing phone worker used name:xxx
+   - after entering valid override, recovered item used phone:+65...
+   - key changed, row remounted, expanded state/input seemed to disappear
+
+   Minimal fix:
+   - prioritize stable worker_name first
+   - only fallback to phone when name is unavailable
+   ========================================================================== */
+function makeWorkerGroupKey(item: PreviewItem | SkippedItem): string {
+  const workerName = normalizeText(item.worker_name);
+  const workerPhone = normalizeText(item.worker_phone);
+
   if (workerName) return `name:${workerName}`;
+  if (workerPhone) return `phone:${workerPhone}`;
 
   return `slot:${normalizeText(item.slot_id)}`;
 }
@@ -812,7 +831,9 @@ function buildNotSendingWorkerGroups(
 
           const state: OverviewDayState =
             worker.alreadyNotifiedCount > 0 &&
-              dayItems.some((item) => isAlreadyNotifiedReason(resolveSkipReason(item)))
+            dayItems.some((item) =>
+              isAlreadyNotifiedReason(resolveSkipReason(item))
+            )
               ? "already_notified"
               : isOffDay
                 ? "off"
@@ -972,29 +993,31 @@ function OverviewTiles(props: {
 
             <div className="mt-auto">
               <div
-                className={`text-[11px] font-semibold ${day.state === "will_notify"
-                  ? "text-amber-700"
-                  : day.state === "off"
-                    ? "text-rose-700"
-                    : day.state === "none"
-                      ? "text-slate-400"
-                      : "text-slate-500"
-                  }`}
+                className={`text-[11px] font-semibold ${
+                  day.state === "will_notify"
+                    ? "text-amber-700"
+                    : day.state === "off"
+                      ? "text-rose-700"
+                      : day.state === "none"
+                        ? "text-slate-400"
+                        : "text-slate-500"
+                }`}
               >
                 {day.dayMonthShort}
               </div>
 
               <div
-                className={`mt-0.5 text-[10px] font-medium ${day.state === "will_notify"
-                  ? "text-amber-700"
-                  : day.state === "off"
-                    ? "text-rose-600"
-                    : day.state === "none"
-                      ? "text-slate-400"
-                      : day.state === "already_notified"
-                        ? "text-slate-500"
-                        : "text-slate-500"
-                  }`}
+                className={`mt-0.5 text-[10px] font-medium ${
+                  day.state === "will_notify"
+                    ? "text-amber-700"
+                    : day.state === "off"
+                      ? "text-rose-600"
+                      : day.state === "none"
+                        ? "text-slate-400"
+                        : day.state === "already_notified"
+                          ? "text-slate-500"
+                          : "text-slate-500"
+                }`}
               >
                 {day.state === "will_notify"
                   ? copy.willNotify
@@ -1263,15 +1286,17 @@ function CompactReadyWorkerRow(props: {
   return (
     <div
       ref={containerRef}
-      onClick={onToggle}
-      className={["cursor-pointer",
+      className={[
         "overflow-hidden rounded-[16px] border bg-white transition-all",
         isExpanded
           ? "border-emerald-200 shadow-[0_14px_36px_rgba(15,23,42,0.08)]"
           : "border-slate-200",
       ].join(" ")}
     >
-      <div className="px-3 py-2.5 sm:px-4 sm:py-3">
+      <div
+        onClick={onToggle}
+        className="cursor-pointer px-3 py-2.5 sm:px-4 sm:py-3"
+      >
         <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <div
@@ -1351,8 +1376,10 @@ function CompactReadyWorkerRow(props: {
             </span>
           ) : null}
         </div>
+      </div>
 
-        {isExpanded ? (
+      {isExpanded ? (
+        <div className="px-3 pb-3 sm:px-4 sm:pb-4">
           <ExpandedWorkerPanels
             left={
               <MessagePreviewPanel
@@ -1408,8 +1435,8 @@ function CompactReadyWorkerRow(props: {
               </div>
             }
           />
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1515,8 +1542,7 @@ function CompactNotSendingWorkerRow(props: {
   return (
     <div
       ref={containerRef}
-      onClick={onToggle}
-      className={["cursor-pointer",
+      className={[
         "overflow-hidden rounded-[16px] border bg-white transition-all",
         isExpanded
           ? isMissingPhoneWorker
@@ -1526,7 +1552,10 @@ function CompactNotSendingWorkerRow(props: {
         isAlreadyNotifiedWorker ? "bg-slate-50/40" : "bg-white",
       ].join(" ")}
     >
-      <div className="px-3 py-2.5 sm:px-4 sm:py-3">
+      <div
+        onClick={onToggle}
+        className="cursor-pointer px-3 py-2.5 sm:px-4 sm:py-3"
+      >
         <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <div
@@ -1614,159 +1643,168 @@ function CompactNotSendingWorkerRow(props: {
             </span>
           ) : null}
         </div>
+      </div>
 
-        {isExpanded ? (
-          <>
-            {isMissingPhoneWorker ? (
-              <div className="mt-3 rounded-[18px] border border-amber-200 bg-gradient-to-b from-amber-50 to-white px-4 py-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]">
-                <div className="mx-auto max-w-[1220px]">
-                  <div className="flex items-start gap-3">
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80 shadow-sm">
-                      <Phone className="h-3.5 w-3.5 text-amber-700" />
+      {isExpanded ? (
+        <div className="px-3 pb-3 sm:px-4 sm:pb-4">
+          {isMissingPhoneWorker ? (
+            <div
+              className="mt-3 rounded-[18px] border border-amber-200 bg-gradient-to-b from-amber-50 to-white px-4 py-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]"
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onFocus={(e) => e.stopPropagation()}
+            >
+              <div className="mx-auto max-w-[1220px]">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80 shadow-sm">
+                    <Phone className="h-3.5 w-3.5 text-amber-700" />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-medium text-amber-900">
+                      {copy.addTemporaryPhone}
                     </div>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[13px] font-medium text-amber-900">
-                        {copy.addTemporaryPhone}
+                    <div className="mt-2.5 rounded-2xl border border-amber-200 bg-white px-3 py-3 shadow-[0_8px_24px_rgba(245,158,11,0.08)]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="text-[13px] font-semibold text-slate-900">
+                          {copy.phoneNumber}
+                        </div>
+                        <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                          {copy.temporaryOnly}
+                        </span>
                       </div>
 
-                      <div className="mt-2.5 rounded-2xl border border-amber-200 bg-white px-3 py-3 shadow-[0_8px_24px_rgba(245,158,11,0.08)]">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className="text-[13px] font-semibold text-slate-900">
-                            {copy.phoneNumber}
-                          </div>
-                          <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                            {copy.temporaryOnly}
-                          </span>
-                        </div>
-
-                        <div className="mt-2">
-                          <label className="block">
-                            <div className="flex h-10 overflow-hidden rounded-2xl border border-slate-200 bg-white focus-within:border-sky-300 focus-within:ring-2 focus-within:ring-sky-100">
-                              <div className="relative w-[96px] shrink-0 border-r border-slate-200 bg-slate-50">
-                                <select
-                                  value={selectedCountryCode}
-                                  onChange={(event) =>
-                                    onOverrideCountryChange(
-                                      worker.key,
-                                      event.target.value
-                                    )
-                                  }
-                                  className="h-full w-full appearance-none bg-transparent pl-3 pr-7 text-[12px] font-semibold text-slate-700 outline-none"
-                                >
-                                  {COUNTRY_OPTIONS.map((option) => (
-                                    <option key={option.code} value={option.code}>
-                                      {option.code} {option.dialCode}
-                                    </option>
-                                  ))}
-                                </select>
-
-                                <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                              </div>
-
-                              <input
-                                type="tel"
-                                inputMode="numeric"
-                                value={phoneInput}
-                                placeholder={selectedCountry.placeholder}
+                      <div className="mt-2">
+                        <label className="block">
+                          <div className="flex h-10 overflow-hidden rounded-2xl border border-slate-200 bg-white focus-within:border-sky-300 focus-within:ring-2 focus-within:ring-sky-100">
+                            <div className="relative w-[96px] shrink-0 border-r border-slate-200 bg-slate-50">
+                              <select
+                                value={selectedCountryCode}
+                                onClick={(e) => e.stopPropagation()}
+                                onMouseDown={(e) => e.stopPropagation()}
                                 onChange={(event) =>
-                                  onOverridePhoneChange(
+                                  onOverrideCountryChange(
                                     worker.key,
                                     event.target.value
                                   )
                                 }
-                                className="h-full w-full bg-white px-3 text-[13px] text-slate-900 outline-none placeholder:text-slate-400"
-                              />
-                            </div>
-                          </label>
-                        </div>
+                                className="h-full w-full appearance-none bg-transparent pl-3 pr-7 text-[12px] font-semibold text-slate-700 outline-none"
+                              >
+                                {COUNTRY_OPTIONS.map((option) => (
+                                  <option key={option.code} value={option.code}>
+                                    {option.code} {option.dialCode}
+                                  </option>
+                                ))}
+                              </select>
 
-                        <div className="mt-1.5 text-[11px]">
-                          {hasInput ? (
-                            phoneValidation.isValid ? (
-                              <span className="font-medium text-emerald-700">
-                                {copy.validTemporaryPhone}
-                              </span>
-                            ) : (
-                              <span className="font-medium text-rose-600">
-                                {phoneValidation.error}
-                              </span>
-                            )
-                          ) : (
-                            <span className="font-medium text-slate-500">
-                              {copy.missingPhone}
+                              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                            </div>
+
+                            <input
+                              type="tel"
+                              inputMode="numeric"
+                              value={phoneInput}
+                              placeholder={selectedCountry.placeholder}
+                              onClick={(e) => e.stopPropagation()}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onChange={(event) =>
+                                onOverridePhoneChange(
+                                  worker.key,
+                                  event.target.value
+                                )
+                              }
+                              className="h-full w-full bg-white px-3 text-[13px] text-slate-900 outline-none placeholder:text-slate-400"
+                            />
+                          </div>
+                        </label>
+                      </div>
+
+                      <div className="mt-1.5 text-[11px]">
+                        {hasInput ? (
+                          phoneValidation.isValid ? (
+                            <span className="font-medium text-emerald-700">
+                              {copy.validTemporaryPhone}
                             </span>
-                          )}
-                        </div>
+                          ) : (
+                            <span className="font-medium text-rose-600">
+                              {phoneValidation.error}
+                            </span>
+                          )
+                        ) : (
+                          <span className="font-medium text-slate-500">
+                            {copy.missingPhone}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
-            ) : null}
+            </div>
+          ) : null}
 
-            <ExpandedWorkerPanels
-              left={
-                <MessagePreviewPanel
-                  title={copy.messagePreviewTitle}
-                  description={
-                    isAlreadyNotifiedWorker
-                      ? copy.alreadyNotifiedPreviewDescription
-                      : copy.blockedPreviewDescription
-                  }
-                  emptyText={copy.noSchedulePreview}
-                  previewDays={worker.previewDays}
-                  copy={copy}
-                />
-              }
-              right={
-                <div className="flex min-h-0 flex-col rounded-[18px] border border-slate-200 bg-white p-3.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-[14px] font-semibold text-slate-900">
-                        {copy.weeklyOverviewTitle}
-                      </div>
-                      <div className="mt-0.5 text-[12px] text-slate-500">
-                        {copy.weeklyOverviewDescription}
-                      </div>
+          <ExpandedWorkerPanels
+            left={
+              <MessagePreviewPanel
+                title={copy.messagePreviewTitle}
+                description={
+                  isAlreadyNotifiedWorker
+                    ? copy.alreadyNotifiedPreviewDescription
+                    : copy.blockedPreviewDescription
+                }
+                emptyText={copy.noSchedulePreview}
+                previewDays={worker.previewDays}
+                copy={copy}
+              />
+            }
+            right={
+              <div className="flex min-h-0 flex-col rounded-[18px] border border-slate-200 bg-white p-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-semibold text-slate-900">
+                      {copy.weeklyOverviewTitle}
                     </div>
-
-                    {headerRangeText ? (
-                      <div className="hidden rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-500 sm:inline-flex">
-                        {headerRangeText}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-3 text-[12px] font-medium text-slate-500">
-                    <div className="inline-flex items-center gap-1.5">
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      <span>{copy.workingDay}</span>
-                    </div>
-
-                    <div className="inline-flex items-center gap-1.5">
-                      <XCircle className="h-3.5 w-3.5 text-rose-600" />
-                      <span>{copy.off}</span>
-                    </div>
-
-                    <div className="inline-flex items-center gap-1.5">
-                      <Send className="h-3.5 w-3.5 text-amber-600" />
-                      <span>{copy.willNotify}</span>
-                    </div>
-
-                    <div className="inline-flex items-center gap-1.5">
-                      <AlertTriangle className="h-3.5 w-3.5 text-slate-400" />
-                      <span>{copy.noShift}</span>
+                    <div className="mt-0.5 text-[12px] text-slate-500">
+                      {copy.weeklyOverviewDescription}
                     </div>
                   </div>
 
-                  <OverviewTiles days={worker.overviewDays} copy={copy} />
+                  {headerRangeText ? (
+                    <div className="hidden rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-500 sm:inline-flex">
+                      {headerRangeText}
+                    </div>
+                  ) : null}
                 </div>
-              }
-            />
-          </>
-        ) : null}
-      </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-[12px] font-medium text-slate-500">
+                  <div className="inline-flex items-center gap-1.5">
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>{copy.workingDay}</span>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1.5">
+                    <XCircle className="h-3.5 w-3.5 text-rose-600" />
+                    <span>{copy.off}</span>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1.5">
+                    <Send className="h-3.5 w-3.5 text-amber-600" />
+                    <span>{copy.willNotify}</span>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5 text-slate-400" />
+                    <span>{copy.noShift}</span>
+                  </div>
+                </div>
+
+                <OverviewTiles days={worker.overviewDays} copy={copy} />
+              </div>
+            }
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -2508,10 +2546,11 @@ function SchedulerNotifyConfirmModalContent(props: {
             <div className="min-h-[16px] text-[10px] font-medium text-slate-500">
               {effectiveNoSendableItems
                 ? copy.none
-                : `${readyCount} ${readyCount === 1
-                  ? copy.sendNotificationSingular
-                  : copy.sendNotificationPlural
-                }`}
+                : `${readyCount} ${
+                    readyCount === 1
+                      ? copy.sendNotificationSingular
+                      : copy.sendNotificationPlural
+                  }`}
             </div>
 
             <div className="flex items-center justify-end gap-2">
@@ -2539,10 +2578,11 @@ function SchedulerNotifyConfirmModalContent(props: {
                   ? copy.sending
                   : effectiveNoSendableItems
                     ? copy.none
-                    : `Send ${readyCount} ${readyCount === 1
-                      ? copy.sendNotificationSingular
-                      : copy.sendNotificationPlural
-                    }`}
+                    : `Send ${readyCount} ${
+                        readyCount === 1
+                          ? copy.sendNotificationSingular
+                          : copy.sendNotificationPlural
+                      }`}
               </button>
             </div>
           </div>

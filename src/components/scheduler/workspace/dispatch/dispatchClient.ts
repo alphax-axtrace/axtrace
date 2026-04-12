@@ -29,17 +29,21 @@
    - KEEP: legacy preview/send raw transport adaptation for current backend compatibility
 
    2026-04-11
-  - FIX: support backend dispatch_status "NOT_SENT"
-    - map NOT_SENT → sendable in normalizeItemDisplayState
-    - resolves UI mismatch where slots were incorrectly treated as non-sendable
-  - EXPORT: expose dispatch state helpers for workspace consumption
-    - normalizeItemDisplayState
-    - buildAllowedActions
-    - buildBlockedReason
-    - enables single source of truth for dispatch state mapping
-  - ALIGN: establish dispatchClient as the ONLY contract adapter
-    - UI and workspace now consume unified display_state logic
-    - removes dependency on duplicated mapping in dispatchMappers
+   - FIX: support backend dispatch_status "NOT_SENT"
+     - map NOT_SENT → sendable in normalizeItemDisplayState
+     - resolves UI mismatch where slots were incorrectly treated as non-sendable
+   - EXPORT: expose dispatch state helpers for workspace consumption
+     - normalizeItemDisplayState
+     - buildAllowedActions
+     - buildBlockedReason
+     - enables single source of truth for dispatch state mapping
+   - ALIGN: establish dispatchClient as the ONLY contract adapter
+     - UI and workspace now consume unified display_state logic
+     - removes dependency on duplicated mapping in dispatchMappers
+
+   2026-04-12
+   - FIX: preserve optional send overrides from workflow dispatch intent
+   - KEEP: preview contract unchanged
    ====================================================================== */
 
 import type {
@@ -79,6 +83,24 @@ function buildRequestId(prefix: string): string {
 
 function normalizeText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function normalizeOverrides(
+  value: unknown
+): Record<string, string> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const entries = Object.entries(value as Record<string, unknown>)
+    .map(([key, raw]) => [key.trim(), normalizeText(raw)] as const)
+    .filter(([key, phone]) => key.length > 0 && phone.length > 0);
+
+  if (!entries.length) {
+    return undefined;
+  }
+
+  return Object.fromEntries(entries);
 }
 
 export function normalizeItemDisplayState(
@@ -200,13 +222,11 @@ function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
     raw_response_status: normalizeText(raw.response_status) || undefined,
     raw_skip_reason: normalizeText(raw.skip_reason) || undefined,
 
-    // ✅ backend status only, safely normalized
     display_state: normalizeItemDisplayState(
       raw.dispatch_status,
       raw.worker_response ?? raw.response_status
     ),
 
-    // ✅ actionability derived from backend contract state only
     blocked_reason: buildBlockedReason(
       normalizeItemDisplayState(
         raw.dispatch_status,
@@ -243,7 +263,8 @@ export async function notifySchedulerAssignments(
         ("phone" in candidate && typeof candidate.phone === "string"
           ? candidate.phone
           : "") ||
-        ("worker_phone" in candidate && typeof candidate.worker_phone === "string"
+        ("worker_phone" in candidate &&
+        typeof candidate.worker_phone === "string"
           ? candidate.worker_phone
           : "") ||
         ("workerPhone" in candidate && typeof candidate.workerPhone === "string"
@@ -396,14 +417,13 @@ export async function previewDispatchAssignments(
       ready_to_send: Number(data?.ready_to_send ?? 0),
       skipped: Number(data?.skipped ?? 0),
 
-      // transport adaptation only; no business interpretation
       items: toFrontendDispatchItems(
         Array.isArray(data?.items)
           ? (data.items as RawDispatchItem[])
           : [
-            ...((data?.preview_items as RawDispatchItem[] | undefined) ?? []),
-            ...((data?.skipped_items as RawDispatchItem[] | undefined) ?? []),
-          ]
+              ...((data?.preview_items as RawDispatchItem[] | undefined) ?? []),
+              ...((data?.skipped_items as RawDispatchItem[] | undefined) ?? []),
+            ]
       ),
 
       reason: data?.error,
@@ -429,7 +449,9 @@ export async function previewDispatchAssignments(
    ========================= */
 
 export async function sendDispatchAssignments(
-  request: DispatchSendRequest
+  request: DispatchSendRequest & {
+    overrides?: Record<string, string>;
+  }
 ): Promise<FrontendDispatchSend> {
   try {
     const response = await fetch("/api/messaging/dispatch/send", {
@@ -454,23 +476,23 @@ export async function sendDispatchAssignments(
         Array.isArray(data?.items)
           ? (data.items as RawDispatchItem[])
           : [
-            ...((data?.sent_items as RawDispatchItem[] | undefined) ?? []),
-            ...((data?.skipped_items as RawDispatchItem[] | undefined) ?? []),
-            ...(
-              ((data?.failed_items as Array<Record<string, unknown>> | undefined) ?? []).map(
-                (item) =>
-                  ({
-                    ...item,
-                    dispatch_status:
-                      normalizeText(item.dispatch_status) || "SKIPPED",
-                    skip_reason:
-                      normalizeText(item.skip_reason) ||
-                      normalizeText(item.reason) ||
-                      "INVALID_STATE",
-                  }) as RawDispatchItem
-              )
-            ),
-          ]
+              ...((data?.sent_items as RawDispatchItem[] | undefined) ?? []),
+              ...((data?.skipped_items as RawDispatchItem[] | undefined) ?? []),
+              ...(
+                ((data?.failed_items as Array<Record<string, unknown>> | undefined) ?? []).map(
+                  (item) =>
+                    ({
+                      ...item,
+                      dispatch_status:
+                        normalizeText(item.dispatch_status) || "SKIPPED",
+                      skip_reason:
+                        normalizeText(item.skip_reason) ||
+                        normalizeText(item.reason) ||
+                        "INVALID_STATE",
+                    }) as RawDispatchItem
+                )
+              ),
+            ]
       ),
 
       reason: data?.error || data?.reason,
@@ -529,6 +551,9 @@ export async function sendDispatchFromIntent(
 ): Promise<FrontendDispatchSend> {
   const startDate = intent.options?.start_date?.trim();
   const endDate = intent.options?.end_date?.trim();
+  const overrides = normalizeOverrides(
+    (intent.options as Record<string, unknown> | undefined)?.["overrides"]
+  );
 
   if (!startDate || !endDate) {
     return {
@@ -550,5 +575,6 @@ export async function sendDispatchFromIntent(
     start_date: startDate,
     end_date: endDate,
     mode: "send",
+    ...(overrides ? { overrides } : {}),
   });
 }
