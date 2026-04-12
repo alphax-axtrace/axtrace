@@ -879,6 +879,8 @@ function SchedulerWorkspaceViewContent(props: {
               nextDispatchRespondedAt ||
               getString(currentRecord["notify_sent_at"]) !== nextNotifySentAt ||
               getString(currentRecord["updated_at"]) !== nextUpdatedAt ||
+              getString(currentRecord["source_pk"]) !== nextSourcePk ||
+              getString(currentRecord["source_sk"]) !== nextSourceSk ||
               slotItem.status !== nextAssignmentStatus ||
               slotItem.assigned_worker_id !== nextAssignedWorkerId ||
               slotItem.assigned_worker_label !== nextAssignedWorkerLabel;
