@@ -28,6 +28,7 @@ const platform = {
   claims: "理赔",
   scheduler: "排班",
   controlTower: "控制塔",
+ roomControl: "房间控制",
 
   /* ===== SHORT LABELS ===== */
   tracey: "TRACEY",

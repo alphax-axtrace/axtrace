@@ -8,6 +8,7 @@ import inspector from "./inspector";
 import workspace from "./workspace";
 import appShell from "./appShell";
 import controlTower from "./controlTower";
+import roomControl  from "./roomControl";
 
 const zhCN = {
   common,
@@ -20,6 +21,7 @@ const zhCN = {
   workspace,
   appShell,
   controlTower,
+  roomControl,
 };
 
 export default zhCN;
