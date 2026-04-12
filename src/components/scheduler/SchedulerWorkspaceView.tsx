@@ -942,6 +942,7 @@ function SchedulerWorkspaceViewContent(props: {
     [tenantId, scheduleStartDate, scheduleEndDate, appendAuditItem]
   );
 
+
   async function persistWorkspaceState(
     nextState: SchedulerState,
     reason: "manual_assign" | "manual_unassign" | "board_move_swap"
@@ -1322,8 +1323,6 @@ function SchedulerWorkspaceViewContent(props: {
     }
 
     const normalizedSlotId = slotId.trim();
-    const slotItem =
-      state.slots.find((s) => s.id === normalizedSlotId) ?? null;
 
     if (!normalizedSlotId) {
       return {
@@ -1346,7 +1345,25 @@ function SchedulerWorkspaceViewContent(props: {
       };
     }
 
-    const dispatchView = getSlotDispatchView(slotItem);
+    const readySlot = await ensureSlotIdentityReady({
+      slotId: normalizedSlotId,
+      stateRef: dispatchAutoRefreshStateRef,
+      refresh: () => refreshDispatchStatuses("manual"),
+    });
+
+    if (!readySlot) {
+      toast.error({
+        title: "Assignment not ready",
+        description: "Please wait a moment and try again.",
+      });
+
+      return {
+        ok: false as const,
+        reason: "missing_source_identity",
+      };
+    }
+
+    const dispatchView = getSlotDispatchView(readySlot);
 
     if (!dispatchView.allowed_actions.includes("notify")) {
       const reason =
@@ -1372,8 +1389,10 @@ function SchedulerWorkspaceViewContent(props: {
           : [...current, normalizedSlotId]
       );
 
+      const latestSlots = dispatchAutoRefreshStateRef.current?.slots || [];
+
       const allSlotsLite = buildDispatchSlotLiteList(
-        state.slots as Array<Record<string, unknown> & { id: string }>
+        latestSlots as Array<Record<string, unknown> & { id: string }>
       );
 
       const intent = buildDispatchIntent({
@@ -1382,18 +1401,22 @@ function SchedulerWorkspaceViewContent(props: {
         phoneOverride: options?.phoneOverride,
       });
 
-      const candidates = buildNotifyCandidatesFromIntent({
+      let candidates = buildNotifyCandidatesFromIntent({
         intent,
         allSlots: allSlotsLite,
+      });
+
+      candidates = candidates.filter((candidate) => {
+        return Boolean(candidate.source_pk && candidate.source_sk);
       });
 
       const normalizedPhoneOverride = options?.phoneOverride?.trim() || "";
 
       const finalCandidates = normalizedPhoneOverride
         ? candidates.map((candidate) => ({
-          ...candidate,
-          phone: normalizedPhoneOverride,
-        }))
+            ...candidate,
+            phone: normalizedPhoneOverride,
+          }))
         : candidates;
 
       if (!finalCandidates.length) {
@@ -2134,6 +2157,33 @@ function SchedulerWorkspaceViewContent(props: {
       getString(row["id"]) ||
       ""
     ).trim();
+  }
+
+
+  async function ensureSlotIdentityReady(params: {
+    slotId: string;
+    stateRef: React.MutableRefObject<SchedulerState | null>;
+    refresh: () => Promise<void>;
+  }): Promise<JobSlot | null> {
+    const { slotId, stateRef, refresh } = params;
+
+    const currentSlots = stateRef.current?.slots || [];
+    const existing = currentSlots.find((s) => s.id === slotId) ?? null;
+
+    if (existing?.source_pk && existing?.source_sk) {
+      return existing;
+    }
+
+    await refresh();
+
+    const latestSlots = stateRef.current?.slots || [];
+    const refreshed = latestSlots.find((s) => s.id === slotId) ?? null;
+
+    if (refreshed?.source_pk && refreshed?.source_sk) {
+      return refreshed;
+    }
+
+    return null;
   }
 
   const desktopHeaderActions = headerActionsTarget

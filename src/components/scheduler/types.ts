@@ -181,7 +181,6 @@ export type JobSlot = {
   outlet_name: string;
 
   dow: DayOfWeek;
-
   date: string;
 
   shift: ShiftValue;
@@ -195,6 +194,19 @@ export type JobSlot = {
   assigned_worker_label?: string;
 
   status: "ASSIGNED" | "UNASSIGNED";
+
+  source_pk?: string;
+  source_sk?: string;
+
+  dispatch_status?: string;
+  worker_response?: string;
+  response_status?: string;
+  whatsapp_status?: string;
+
+  // 🔥 timestamps
+  dispatch_responded_at?: string;
+  notify_sent_at?: string;
+  updated_at?: string;
 
   flags?: Array<{
     level: "warn" | "block";
