@@ -37,7 +37,7 @@
    - UPDATE: normalize outlet text color so WhatsApp state colors remain the primary visual signal
    - UPDATE: replace technical WhatsApp queued message with concise product-facing success feedback
    - IMPROVE: align no_response ring styling with orange attention state
-   
+
    2026-04-07
    - FIX: stop using local WhatsApp UI state as primary assignment status source
    - FIX: derive scheduler WhatsApp status primarily from backend response fields
@@ -62,22 +62,22 @@
    - KEEP: existing single-slot notify behavior unchanged for slot cards and drawer
 
    2026-04-08
-  - ADD: required onRespondWorkerSlots prop to SchedulerWeeklyBoard contract
-  - ALIGN: board props contract with upcoming worker response flow
-  - KEEP: no UI trigger changes yet for accept / reject actions
-  - KEEP: no change to notify, drag/drop, quick add, or assignment behavior
-  - PREP: safe placeholder contract for backend-driven response flow
-  - FIX: allow notify action for no_response slot states on weekly board
-  - FIX: allow worker-level weekly notify when assignments are no_response and otherwise sendable
-  - FIX: align board slot and worker notify guards with workspace dispatch execution rules
-  - KEEP: existing board interactions, notify modal flow, and drag/drop behavior unchanged
-   
-  2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
-  - REMOVE: board-owned dispatch business guard/state inference
-  - CHANGE: consume backend-driven dispatch actionability from workspace contract
-  - KEEP: board as UI consumer only for notify/respond availability
+   - ADD: required onRespondWorkerSlots prop to SchedulerWeeklyBoard contract
+   - ALIGN: board props contract with upcoming worker response flow
+   - KEEP: no UI trigger changes yet for accept / reject actions
+   - KEEP: no change to notify, drag/drop, quick add, or assignment behavior
+   - PREP: safe placeholder contract for backend-driven response flow
+   - FIX: allow notify action for no_response slot states on weekly board
+   - FIX: allow worker-level weekly notify when assignments are no_response and otherwise sendable
+   - FIX: align board slot and worker notify guards with workspace dispatch execution rules
+   - KEEP: existing board interactions, notify modal flow, and drag/drop behavior unchanged
 
-  2026-04-10 — Phase 4 cleanup (Contract-Driven Dispatch alignment)
+   2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
+   - REMOVE: board-owned dispatch business guard/state inference
+   - CHANGE: consume backend-driven dispatch actionability from workspace contract
+   - KEEP: board as UI consumer only for notify/respond availability
+
+   2026-04-10 — Phase 4 cleanup (Contract-Driven Dispatch alignment)
    - REMOVE: duplicated board-local dispatch helper/type definitions
    - FIX: keep single getSlotDispatchViewFromBoard() using raw dispatch_status / worker_response
    - FIX: import FrontendDispatchDisplayState for contract-typed drawer subtitle rendering
@@ -90,7 +90,13 @@
    - FIX: normalize `blocked_reason` to `undefined` instead of `null` for contract compatibility
    - ALIGN: pass contract-safe dispatch payload into WorkerPicker without changing board behavior
    - KEEP: existing board notify, respond, drag/drop, and drawer flows unchanged
-  ====================================================================== */
+
+   2026-04-12
+   - FIX: worker-level notify summary uses contract-native `notify` action only
+   - FIX: worker weekly notify button no longer depends on legacy `send` semantics
+   - FIX: board-level respond guard remains contract-driven through allowed_actions
+   - ALIGN: board becomes pure UI consumer of backend dispatch contract
+   ====================================================================== */
 
 import React, {
   useCallback,
@@ -105,9 +111,9 @@ import { createPortal } from "react-dom";
 import { Send } from "lucide-react";
 import {
   DndContext,
+  type DragCancelEvent,
   type DragEndEvent,
   type DragStartEvent,
-  type DragCancelEvent,
 } from "@dnd-kit/core";
 import type {
   DayOfWeek,
@@ -135,14 +141,13 @@ import {
 } from "../application/logSchedulerGovernanceEvent";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
-  quickAddSchedulerApi,
   copyPreviousWeekSchedulerApi,
   deleteSlotSchedulerApi,
+  quickAddSchedulerApi,
 } from "../workspace/api/schedulerWorkspaceApi";
 import {
   QUICK_ADD_TIME_OPTIONS,
   addHoursToTimeOption,
-  formatTimeOptionLabel,
   getEndTimeOptionsAfter,
 } from "../workspace/utils/quickAddTime";
 import {
@@ -154,26 +159,19 @@ import {
   getEligibleOpenSlotsForWorkerDay,
   getOutletLabel,
   getOutletZoneBySlot,
-  getShiftLabel,
   getSlotDurationHours,
   getString,
-  getStringArray,
   getWorkerDisplayLabel,
   getWorkerId,
   getWorkerLabel,
-  getWorkerLocationPreferences,
   getWorkerPersonName,
   getWorkerType,
   isAssignedSlot,
   isTodayBoardDay,
   isUnassignedSlot,
-  parseHourMinutes,
   parseIsoDateAsUtc,
-  rangesOverlap,
-  slotConflictsWithAssignedSlot,
   sortAssignedSlots,
   type WeeklyBoardDay,
-  workerAllowsSlotLocation,
 } from "../workspace/utils/weeklyBoardHelpers";
 import type { FrontendSlotDispatchView } from "../workspace/dispatch/dispatchTypes";
 import {
@@ -224,7 +222,6 @@ type WorkerNotifySummaryState =
   | "sendable"
   | "pending"
   | "accepted"
-  | "rejected"
   | "unavailable";
 
 function getWorkerNotifySummaryState(
@@ -243,10 +240,6 @@ function getWorkerNotifySummaryState(
 
   if (dispatchViews.some((view) => view.display_state === "pending")) {
     return "pending";
-  }
-
-  if (dispatchViews.some((view) => view.display_state === "rejected")) {
-    return "rejected";
   }
 
   if (
@@ -277,11 +270,6 @@ function getWorkerNotifyButtonClassName(
         return [
           base,
           "cursor-not-allowed border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300",
-        ].join(" ");
-      case "rejected":
-        return [
-          base,
-          "cursor-not-allowed border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300",
         ].join(" ");
       default:
         return [
@@ -318,11 +306,6 @@ function getWorkerNotifySummaryCopy(
       return {
         buttonLabel: "All confirmed",
         helperText: "All visible assignments for this worker are confirmed.",
-      };
-    case "rejected":
-      return {
-        buttonLabel: "Rejected assignments",
-        helperText: "This worker has rejected assignments. Review or resend if allowed.",
       };
     default:
       return {
@@ -368,39 +351,6 @@ type CellAssignTarget = {
   dayKey: string;
 };
 
-function getOutletLocationTokensBySlot(
-  slot: JobSlot,
-  outlets: SchedulerState["outlets"]
-): string[] {
-  const record = slot as unknown as Record<string, unknown>;
-  const slotOutletId = getString(record["outlet_id"]).trim();
-  const slotOutletName =
-    (getString(record["outlet_name"]) || getString(record["outlet"])).trim();
-
-  const outlet =
-    outlets.find((o) => {
-      const outletRecord = o as unknown as Record<string, unknown>;
-      const outletId = getString(outletRecord["id"]).trim();
-      const outletName = getString(outletRecord["name"]).trim();
-      return (
-        (slotOutletId && outletId === slotOutletId) ||
-        (slotOutletName && outletName === slotOutletName)
-      );
-    }) ?? null;
-
-  const outletRecord = outlet as unknown as Record<string, unknown> | null;
-
-  const tokens = [
-    slotOutletId,
-    slotOutletName,
-    outletRecord ? getString(outletRecord["zone"]).trim() : "",
-    outletRecord ? getString(outletRecord["location"]).trim() : "",
-    outletRecord ? getString(outletRecord["name"]).trim() : "",
-  ];
-
-  return tokens.filter(Boolean);
-}
-
 function getDispatchSignalScore(slot: JobSlot): number {
   const record = slot as unknown as Record<string, unknown>;
 
@@ -424,7 +374,8 @@ export default function SchedulerWeeklyBoard(props: {
     targetDayKey: string
   ) => void;
   onNotifySlot: (
-    slotId: string
+    slotId: string,
+    options?: { phoneOverride?: string }
   ) => Promise<{ ok: boolean; reason?: string }>;
   onNotifyWorkerSlots: (
     slotIds: string[],
@@ -487,10 +438,10 @@ export default function SchedulerWeeklyBoard(props: {
     open: boolean;
     payload?: {
       type:
-      | "replace_assign"
-      | "open_shift_assign"
-      | "drag_open_shift"
-      | "drag_assigned_swap";
+        | "replace_assign"
+        | "open_shift_assign"
+        | "drag_open_shift"
+        | "drag_assigned_swap";
       slotId: string;
       workerId: string | null;
       targetDayKey?: string;
@@ -521,7 +472,6 @@ export default function SchedulerWeeklyBoard(props: {
   const [deletingSlotIds, setDeletingSlotIds] = useState<string[]>([]);
   const [hiddenDeletedSlotIds, setHiddenDeletedSlotIds] = useState<string[]>([]);
 
-  // copy system
   const [copyingWorkerId, setCopyingWorkerId] = useState<string | null>(null);
   const [workerCopyProgress, setWorkerCopyProgress] = useState<{
     workerId: string;
@@ -657,6 +607,19 @@ export default function SchedulerWeeklyBoard(props: {
       (state.week as unknown as Record<string, unknown>)["week_start"]
     );
   }, [state.week]);
+
+  function getBoardDateIso(weekStartIsoValue: string, dayKey: string): string {
+    const base = parseIsoDateAsUtc(weekStartIsoValue);
+    if (!base) return "";
+
+    const next = addDaysUtc(base, Number(dayKey));
+
+    const y = next.getUTCFullYear();
+    const m = String(next.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(next.getUTCDate()).padStart(2, "0");
+
+    return `${y}-${m}-${d}`;
+  }
 
   const visibleQuickCreatedSlots = useMemo(() => {
     const base = parseIsoDateAsUtc(weekStartIso);
@@ -1145,6 +1108,7 @@ export default function SchedulerWeeklyBoard(props: {
 
       return false;
     }
+
     onManualAssign(slotId, workerId);
     return true;
   }
@@ -1452,107 +1416,6 @@ export default function SchedulerWeeklyBoard(props: {
         return [...withoutSameId, newSlot];
       });
 
-      try {
-        const workerId = quickCreateTarget.workerId;
-
-        type RecentQuickAddItem = {
-          workerId: string;
-          outletId: string;
-          outletName: string;
-          startTime: string;
-          endTime: string;
-          mode: QuickAddDraft["mode"];
-          updatedAt: number;
-        };
-
-        type RecentQuickAddStore = Record<string, RecentQuickAddItem[]>;
-
-        const selectedOutletOption =
-          quickCreateOutletOptions.find(
-            (item) => item.id === quickCreateDraft.locationId
-          ) ?? null;
-
-        const raw = window.localStorage.getItem(
-          "axtrace.scheduler.quickadd.recent.v1"
-        );
-
-        let store: RecentQuickAddStore = {};
-
-        if (raw) {
-          try {
-            const parsed = JSON.parse(raw) as unknown;
-
-            if (
-              parsed &&
-              typeof parsed === "object" &&
-              !Array.isArray(parsed)
-            ) {
-              store = parsed as RecentQuickAddStore;
-            }
-          } catch {
-            // ignore parse error
-          }
-        }
-
-        const currentItems = Array.isArray(store[workerId])
-          ? store[workerId]
-          : [];
-
-        const normalizedOutletId =
-          quickCreateDraft.mode === "off"
-            ? "OFF"
-            : quickCreateDraft.mode === "discipline_issue"
-              ? "DISCIPLINE_ISSUE"
-              : quickCreateDraft.locationId;
-
-        const normalizedOutletName =
-          quickCreateDraft.mode === "off"
-            ? t("scheduler.quickAddSpecialOff")
-            : quickCreateDraft.mode === "discipline_issue"
-              ? t("scheduler.quickAddSpecialDisciplineIssue")
-              : selectedOutletOption?.name || quickCreateDraft.locationId;
-
-        const nextItem: RecentQuickAddItem = {
-          workerId,
-          outletId: normalizedOutletId,
-          outletName: normalizedOutletName,
-          startTime: quickCreateDraft.startTime,
-          endTime: quickCreateDraft.endTime,
-          mode: quickCreateDraft.mode,
-          updatedAt: Date.now(),
-        };
-
-        const deduped = currentItems.filter((item) => {
-          return !(
-            item.workerId === nextItem.workerId &&
-            item.outletId === nextItem.outletId &&
-            item.startTime === nextItem.startTime &&
-            item.endTime === nextItem.endTime &&
-            item.mode === nextItem.mode
-          );
-        });
-
-        store[workerId] = [nextItem, ...deduped]
-          .sort((a, b) => b.updatedAt - a.updatedAt)
-          .slice(0, 5);
-
-        window.localStorage.setItem(
-          "axtrace.scheduler.quickadd.recent.v1",
-          JSON.stringify(store)
-        );
-
-        window.dispatchEvent(
-          new CustomEvent<{ workerId: string }>(
-            "axtrace.quickadd.recent.updated",
-            {
-              detail: { workerId },
-            }
-          )
-        );
-      } catch {
-        // ignore storage failure
-      }
-
       setQuickCreateOpen(false);
       setQuickCreateTarget(null);
       setQuickCreateDraft(createEmptyQuickCreateDraft());
@@ -1751,6 +1614,7 @@ export default function SchedulerWeeklyBoard(props: {
       setDeletingSlotIds((current) => current.filter((id) => id !== slotId));
     }
   }
+
   async function handleCopyPreviousWeek(
     worker: SchedulerState["workers"][number]
   ) {
@@ -1772,6 +1636,7 @@ export default function SchedulerWeeklyBoard(props: {
         current: 1,
         total: 1,
       });
+
       if (!result.ok) {
         showCopyFeedback(result.reason, "error", "copy");
         return;
@@ -1779,6 +1644,7 @@ export default function SchedulerWeeklyBoard(props: {
 
       mergeInjectedSlots(result.slots);
       setLastCopiedSlotIds(result.slots.map((slot) => slot.id));
+
       if (result.copied > 0) {
         showCopyFeedback(
           `${getWorkerDisplayLabel(worker)} • ${result.copied} ${t("scheduler.copyWorkerSuccess")}${result.skipped > 0
@@ -1813,6 +1679,7 @@ export default function SchedulerWeeklyBoard(props: {
       setWorkerCopyProgress(null);
     }
   }
+
   async function handleCopyAllWorkers() {
     if (bulkCopying) return;
 
@@ -1863,6 +1730,7 @@ export default function SchedulerWeeklyBoard(props: {
 
       mergeInjectedSlots(collectedSlots);
       setLastCopiedSlotIds(collectedSlots.map((slot) => slot.id));
+
       if (copied > 0) {
         showCopyFeedback(
           `${t("scheduler.copyAllSuccess")} • ${copied} • ${skipped}${failed > 0 ? ` • ${failed}` : ""
@@ -1900,6 +1768,7 @@ export default function SchedulerWeeklyBoard(props: {
       setBulkCopyProgress(null);
     }
   }
+
   async function handleUndoLastCopy() {
     if (undoCopyLoading) return;
     if (!lastCopiedSlotIds.length) return;
@@ -1987,6 +1856,7 @@ export default function SchedulerWeeklyBoard(props: {
       setUndoProgress(null);
     }
   }
+
   function handleDragEnd(event: DragEndEvent) {
     const activeData = event.active.data.current as BoardDragData | undefined;
     const overData = event.over?.data.current as BoardDropData | undefined;
@@ -2046,7 +1916,6 @@ export default function SchedulerWeeklyBoard(props: {
         targetDayKey: overData.targetDayKey,
         source: "drag_assigned_swap",
       });
-      return;
     }
   }
 
@@ -2054,19 +1923,6 @@ export default function SchedulerWeeklyBoard(props: {
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, "0");
     const d = String(date.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
-
-  function getBoardDateIso(weekStartIso: string, dayKey: string): string {
-    const base = parseIsoDateAsUtc(weekStartIso);
-    if (!base) return "";
-
-    const next = addDaysUtc(base, Number(dayKey));
-
-    const y = next.getUTCFullYear();
-    const m = String(next.getUTCMonth() + 1).padStart(2, "0");
-    const d = String(next.getUTCDate()).padStart(2, "0");
-
     return `${y}-${m}-${d}`;
   }
 
@@ -2140,18 +1996,29 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [quickCreateOutletOptions, quickAddOutletQuery]);
 
-  async function handleNotifySlot(slotId: string) {
+  async function handleNotifySlot(
+    slotId: string,
+    options?: { phoneOverride?: string }
+  ): Promise<{ ok: boolean; reason?: string }> {
     const slot = slotById.get(slotId) ?? null;
+
     if (!slot) {
-      return;
+      return {
+        ok: false,
+        reason: "Slot not found",
+      };
     }
 
     const dispatchView = getSlotDispatchViewFromBoard(slot);
+
     if (!dispatchView.allowed_actions.includes("notify")) {
-      return;
+      return {
+        ok: false,
+        reason: dispatchView.blocked_reason || "Notify unavailable",
+      };
     }
 
-    await onNotifySlot(slotId);
+    return await onNotifySlot(slotId, options);
   }
 
   async function handleRespondWorkerSlotsGuarded(
@@ -2211,26 +2078,10 @@ export default function SchedulerWeeklyBoard(props: {
         onDragEnd={handleDragEnd}
       >
         <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
-          <div className="
-shrink-0
-mb-3
-px-4 py-3
-flex flex-col gap-3
-
-rounded-2xl
-border border-slate-200/60 dark:border-slate-800/60
-
-bg-white/85 dark:bg-slate-950/80
-backdrop-blur-2xl
-
-shadow-[0_12px_40px_rgba(15,23,42,0.12)]
-supports-[backdrop-filter]:bg-white/70
-dark:supports-[backdrop-filter]:bg-slate-950/70
-">
+          <div className="shrink-0 mb-3 px-4 py-3 flex flex-col gap-3 rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white/85 dark:bg-slate-950/80 backdrop-blur-2xl shadow-[0_12px_40px_rgba(15,23,42,0.12)] supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-950/70">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
               <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-
                   <div className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
                     <button
                       type="button"
@@ -2316,6 +2167,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                     >
                       {t("scheduler.navigation.thisWeek")}
                     </button>
+
                     <button
                       type="button"
                       onClick={handleCopyAllWorkers}
@@ -2331,8 +2183,8 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                         ? `⏳ ${t("scheduler.copyPrevWeekAllLoading")}`
                         : `📋 ${t("scheduler.copyPrevWeekAll")}`}
                     </button>
-                  </div >
-                </div >
+                  </div>
+                </div>
 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                   <span>
@@ -2345,7 +2197,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                     {t("scheduler.boardUI.openShifts")}: {unassignedSlots.length}
                   </span>
                 </div>
-              </div >
+              </div>
 
               <SchedulerSearchBar
                 value={boardWorkerSearch || ""}
@@ -2354,126 +2206,116 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
                 placeholder={t("scheduler.filters.searchWorker")}
                 wrapperClassName="w-full max-w-md"
               />
-            </div >
+            </div>
 
-            {
-              copyWeekMessage ? (
-                <div
-                  className={
-                    [
-                      "rounded-2xl border px-3 py-2.5 text-xs font-medium shadow-sm",
-                      copyWeekMessageTone === "success"
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                        : copyWeekMessageTone === "warning"
-                          ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
-                          : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300",
-                    ].join(" ")
-                  }
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>{copyWeekMessage}</span>
+            {copyWeekMessage ? (
+              <div
+                className={[
+                  "rounded-2xl border px-3 py-2.5 text-xs font-medium shadow-sm",
+                  copyWeekMessageTone === "success"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                    : copyWeekMessageTone === "warning"
+                      ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
+                      : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300",
+                ].join(" ")}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{copyWeekMessage}</span>
 
-                    {lastCopiedSlotIds.length > 0 &&
-                      copyWeekMessage !== "" &&
-                      copyWeekMessageKind === "copy" ? (
-                      <button
-                        type="button"
-                        onClick={handleUndoLastCopy}
-                        disabled={undoCopyLoading || bulkCopying || copyingWorkerId !== null}
-                        className={[
-                          "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150",
-                          undoCopyLoading || bulkCopying || copyingWorkerId !== null
-                            ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
-                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
-                        ].join(" ")}
-                      >
-                        {undoCopyLoading
-                          ? t("scheduler.undoCopyLoading")
-                          : t("scheduler.undoCopy")}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null
-            }
-            {
-              bulkCopyProgress ? (
-                <div className="mt-2 space-y-1">
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>⚡ {t("scheduler.copyProgressLabel")}</span>
-                    <span>
-                      {bulkCopyProgress.current} / {bulkCopyProgress.total}
-                    </span>
-                  </div>
-
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                    <div
-                      className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
-                      style={{
-                        width: `${(bulkCopyProgress.current / bulkCopyProgress.total) * 100
-                          }%`,
-                      }}
+                  {lastCopiedSlotIds.length > 0 &&
+                    copyWeekMessage !== "" &&
+                    copyWeekMessageKind === "copy" ? (
+                    <button
+                      type="button"
+                      onClick={handleUndoLastCopy}
+                      disabled={undoCopyLoading || bulkCopying || copyingWorkerId !== null}
+                      className={[
+                        "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150",
+                        undoCopyLoading || bulkCopying || copyingWorkerId !== null
+                          ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
+                      ].join(" ")}
                     >
-                      <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
-                    </div>
-                  </div>
+                      {undoCopyLoading
+                        ? t("scheduler.undoCopyLoading")
+                        : t("scheduler.undoCopy")}
+                    </button>
+                  ) : null}
                 </div>
-              ) : null
-            }
-            {
-              workerCopyProgress ? (
-                <div className="mt-2 space-y-1">
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>
-                      📋 {t("scheduler.copyPrevWeekLoading")}
-                      {workerCopyProgress.workerLabel
-                        ? ` • ${workerCopyProgress.workerLabel}`
-                        : ""}
-                    </span>
-                    <span>
-                      {workerCopyProgress.current} / {workerCopyProgress.total}
-                    </span>
-                  </div>
+              </div>
+            ) : null}
 
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                    <div
-                      className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
-                      style={{
-                        width: `${(workerCopyProgress.current / workerCopyProgress.total) * 100
-                          }%`,
-                      }}
-                    >
-                      <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
-                    </div>
-                  </div>
+            {bulkCopyProgress ? (
+              <div className="mt-2 space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>⚡ {t("scheduler.copyProgressLabel")}</span>
+                  <span>
+                    {bulkCopyProgress.current} / {bulkCopyProgress.total}
+                  </span>
                 </div>
-              ) : null
-            }
-            {
-              undoProgress ? (
-                <div className="mt-2 space-y-1">
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>↩️ {t("scheduler.undoProgressLabel")}</span>
-                    <span>
-                      {undoProgress.current} / {undoProgress.total}
-                    </span>
-                  </div>
 
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                    <div
-                      className="relative h-full overflow-hidden rounded-full bg-amber-500 transition-all duration-300"
-                      style={{
-                        width: `${(undoProgress.current / undoProgress.total) * 100
-                          }%`,
-                      }}
-                    >
-                      <div className="absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
-                    </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                  <div
+                    className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
+                    style={{
+                      width: `${(bulkCopyProgress.current / bulkCopyProgress.total) * 100}%`,
+                    }}
+                  >
+                    <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
                   </div>
                 </div>
-              ) : null
-            }
-          </div >
+              </div>
+            ) : null}
+
+            {workerCopyProgress ? (
+              <div className="mt-2 space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>
+                    📋 {t("scheduler.copyPrevWeekLoading")}
+                    {workerCopyProgress.workerLabel
+                      ? ` • ${workerCopyProgress.workerLabel}`
+                      : ""}
+                  </span>
+                  <span>
+                    {workerCopyProgress.current} / {workerCopyProgress.total}
+                  </span>
+                </div>
+
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                  <div
+                    className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
+                    style={{
+                      width: `${(workerCopyProgress.current / workerCopyProgress.total) * 100}%`,
+                    }}
+                  >
+                    <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {undoProgress ? (
+              <div className="mt-2 space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>↩️ {t("scheduler.undoProgressLabel")}</span>
+                  <span>
+                    {undoProgress.current} / {undoProgress.total}
+                  </span>
+                </div>
+
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                  <div
+                    className="relative h-full overflow-hidden rounded-full bg-amber-500 transition-all duration-300"
+                    style={{
+                      width: `${(undoProgress.current / undoProgress.total) * 100}%`,
+                    }}
+                  >
+                    <div className="absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </div>
 
           {!openShiftsPortalTargetId && (
             <div className="flex flex-1 min-h-0 flex-col border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/30 p-3">
@@ -2482,467 +2324,459 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
               </div>
               {openShiftsPanelContent}
             </div>
-          )
-          }
+          )}
 
-          {
-            showAssignedBoard ? (
-              <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-[22px] border border-slate-200/70 dark:border-slate-800/80 bg-white/92 dark:bg-slate-950/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm">
-                {visibleWorkers.length === 0 ? (
-                  <div className="px-6 py-12 text-center">
-                    <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
-                      {t("scheduler.boardUI.empty.noWorkers")}
-                    </div>
-                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      {t("scheduler.filters.searchWorker")}
-                    </div>
+          {showAssignedBoard ? (
+            <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-[22px] border border-slate-200/70 dark:border-slate-800/80 bg-white/92 dark:bg-slate-950/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm">
+              {visibleWorkers.length === 0 ? (
+                <div className="px-6 py-12 text-center">
+                  <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                    {t("scheduler.boardUI.empty.noWorkers")}
                   </div>
-                ) : (
-                  <>
+                  <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    {t("scheduler.filters.searchWorker")}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div
+                    ref={boardScrollRef}
+                    className="flex-1 min-h-0 overflow-auto scroll-smooth h-full"
+                  >
                     <div
-                      ref={boardScrollRef}
-                      className="flex-1 min-h-0 overflow-auto scroll-smooth h-full"
+                      className="min-w-[1180px] grid bg-slate-50/30 dark:bg-slate-900/10"
+                      style={{
+                        gridTemplateColumns: `240px repeat(${days.length}, minmax(140px, 1fr))`,
+                      }}
                     >
-                      <div
-                        className="min-w-[1180px] grid bg-slate-50/30 dark:bg-slate-900/10"
-                        style={{
-                          gridTemplateColumns: `240px repeat(${days.length}, minmax(140px, 1fr))`,
-                        }}
-                      >
-                        <div className="sticky left-0 top-0 z-[90] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-sm">
-                          {t("scheduler.boardUI.worker")}
-                        </div>
+                      <div className="sticky left-0 top-0 z-[90] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-sm">
+                        {t("scheduler.boardUI.worker")}
+                      </div>
 
-                        {days.map((day) => {
-                          const isActiveDay = effectiveHighlightedDayKey === day.key;
-                          const isExternalFocusedDay = highlightedDayKey === day.key;
-                          const weekStartRaw = getString(
-                            (state.week as unknown as Record<string, unknown>)["week_start"]
-                          );
-                          const isTodayColumn = isTodayBoardDay(day, weekStartRaw);
+                      {days.map((day) => {
+                        const isActiveDay = effectiveHighlightedDayKey === day.key;
+                        const isExternalFocusedDay = highlightedDayKey === day.key;
+                        const weekStartRaw = getString(
+                          (state.week as unknown as Record<string, unknown>)["week_start"]
+                        );
+                        const isTodayColumn = isTodayBoardDay(day, weekStartRaw);
 
-                          return (
-                            <div
-                              key={day.key}
-                              ref={registerDayHeaderRef(day.key)}
-                              data-day-key={day.key}
-                              onMouseEnter={() => setHoverDayKey(day.key)}
-                              onMouseLeave={() =>
-                                setHoverDayKey((current) => (current === day.key ? null : current))
-                              }
-                              onClick={() => {
-                                setActiveDayKey((current) => (current === day.key ? null : day.key));
-                              }}
-                              className={[
-                                "sticky top-0 z-[80] border-b border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center backdrop-blur-md shadow-sm transition-all duration-200 cursor-pointer select-none",
-                                "bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-900/70",
-                                isTodayColumn
-                                  ? "bg-blue-50/80 dark:bg-blue-950/20 ring-1 ring-inset ring-blue-200 dark:ring-blue-900/40 shadow-[inset_0_-2px_0_rgba(59,130,246,0.25)]"
+                        return (
+                          <div
+                            key={day.key}
+                            ref={registerDayHeaderRef(day.key)}
+                            data-day-key={day.key}
+                            onMouseEnter={() => setHoverDayKey(day.key)}
+                            onMouseLeave={() =>
+                              setHoverDayKey((current) => (current === day.key ? null : current))
+                            }
+                            onClick={() => {
+                              setActiveDayKey((current) => (current === day.key ? null : day.key));
+                            }}
+                            className={[
+                              "sticky top-0 z-[80] border-b border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center backdrop-blur-md shadow-sm transition-all duration-200 cursor-pointer select-none",
+                              "bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-900/70",
+                              isTodayColumn
+                                ? "bg-blue-50/80 dark:bg-blue-950/20 ring-1 ring-inset ring-blue-200 dark:ring-blue-900/40 shadow-[inset_0_-2px_0_rgba(59,130,246,0.25)]"
+                                : "",
+                              isExternalFocusedDay
+                                ? "bg-amber-100 dark:bg-amber-950/30 ring-1 ring-amber-300/70 dark:ring-amber-700/40"
+                                : isActiveDay
+                                  ? "bg-amber-50 dark:bg-amber-950/15 ring-1 ring-amber-200 dark:ring-amber-800/30"
                                   : "",
+                            ].join(" ")}
+                          >
+                            <div
+                              className={[
+                                "text-sm font-semibold transition-colors",
                                 isExternalFocusedDay
-                                  ? "bg-amber-100 dark:bg-amber-950/30 ring-1 ring-amber-300/70 dark:ring-amber-700/40"
-                                  : isActiveDay
-                                    ? "bg-amber-50 dark:bg-amber-950/15 ring-1 ring-amber-200 dark:ring-amber-800/30"
-                                    : "",
+                                  ? "text-amber-800 dark:text-amber-200"
+                                  : isTodayColumn
+                                    ? "text-blue-700 dark:text-blue-300"
+                                    : isActiveDay
+                                      ? "text-amber-700 dark:text-amber-300"
+                                      : "text-slate-800 dark:text-slate-100",
                               ].join(" ")}
                             >
-                              <div
-                                className={[
-                                  "text-sm font-semibold transition-colors",
-                                  isExternalFocusedDay
-                                    ? "text-amber-800 dark:text-amber-200"
-                                    : isTodayColumn
-                                      ? "text-blue-700 dark:text-blue-300"
-                                      : isActiveDay
-                                        ? "text-amber-700 dark:text-amber-300"
-                                        : "text-slate-800 dark:text-slate-100",
-                                ].join(" ")}
-                              >
-                                {day.label}
-                              </div>
-
-                              <div className="mt-0.5 text-[11px] text-slate-400">
-                                {day.dateLabel || "—"}
-                              </div>
-
-                              {isTodayColumn ? (
-                                <div className="mt-1 inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-950/30 dark:text-blue-300">
-                                  {t("scheduler.navigation.today")}
-                                </div>
-                              ) : isExternalFocusedDay ? (
-                                <div className="mt-1 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-                                  {t("scheduler.boardUI.status.needAttention")}
-                                </div>
-                              ) : null}
-                            </div>
-                          );
-                        })}
-
-                        {pagedWorkers.map((worker) => (
-                          <WorkerRow key={worker.id}>
-                            <div className="sticky left-0 z-[70] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
-                              {(() => {
-                                const workerAssignedSlots = assignedSlots
-                                  .filter((slot) => getResolvedAssignedWorkerId(slot) === worker.id)
-                                  .sort((a, b) => {
-                                    const aDate = getString(
-                                      (a as unknown as Record<string, unknown>)["date"]
-                                    );
-                                    const bDate = getString(
-                                      (b as unknown as Record<string, unknown>)["date"]
-                                    );
-                                    if (aDate !== bDate) return aDate.localeCompare(bDate);
-
-                                    const aStart = getString(
-                                      (a as unknown as Record<string, unknown>)["start"]
-                                    );
-                                    const bStart = getString(
-                                      (b as unknown as Record<string, unknown>)["start"]
-                                    );
-                                    return aStart.localeCompare(bStart);
-                                  });
-
-                                const sendableSlots = workerAssignedSlots.filter((slot) =>
-                                  getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
-                                );
-
-                                const workerNotifySummaryState = getWorkerNotifySummaryState(
-                                  workerAssignedSlots,
-                                  getSlotDispatchViewFromBoard
-                                );
-
-                                const workerNotifyCopy =
-                                  getWorkerNotifySummaryCopy(workerNotifySummaryState);
-
-                                const workerNotifyGuard = {
-                                  disabled: sendableSlots.length === 0,
-                                  reason: workerNotifyCopy.helperText,
-                                };
-
-                                return (
-                                  <>
-                                    <div className="text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-4">
-                                      {getWorkerDisplayLabel(worker)}
-                                    </div>
-
-                                    <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400 whitespace-normal break-words leading-4">
-                                      {getWorkerPersonName(worker)}
-                                    </div>
-
-                                    <div className="mt-2 flex flex-col items-start gap-2">
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        <div className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                          {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)}{" "}
-                                          {t("scheduler.boardUI.assigned").toLowerCase()}
-                                        </div>
-
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const sendableSlots = workerAssignedSlots.filter((slot) =>
-                                              getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
-                                            );
-
-                                            if (!sendableSlots.length) return;
-
-                                            const firstSlot = workerAssignedSlots[0];
-                                            const firstRecord =
-                                              firstSlot as unknown as Record<string, unknown>;
-
-                                            setConfirmWorkerNotify({
-                                              workerId: worker.id,
-                                              workerName:
-                                                getString(firstRecord["assigned_worker_name"]) ||
-                                                getString(firstRecord["worker_name"]) ||
-                                                getString(firstRecord["assigned_worker_label"]) ||
-                                                getWorkerDisplayLabel(worker),
-                                              phone:
-                                                getString(firstRecord["worker_phone"]) ||
-                                                getString(firstRecord["assigned_worker_phone"]),
-                                              phoneOverride: undefined,
-                                              slots: workerAssignedSlots,
-                                              sendableSlots,
-                                            });
-                                          }}
-                                          disabled={workerNotifyGuard.disabled}
-                                          className={getWorkerNotifyButtonClassName(
-                                            workerNotifySummaryState,
-                                            workerNotifyGuard.disabled
-                                          )}
-                                          title={
-                                            workerNotifyGuard.disabled
-                                              ? workerNotifyGuard.reason
-                                              : "Send WhatsApp"
-                                          }
-                                          aria-label={
-                                            workerNotifyGuard.disabled
-                                              ? workerNotifyGuard.reason
-                                              : "Send WhatsApp"
-                                          }
-                                        >
-                                          <span
-                                            className={[
-                                              "inline-flex h-5 w-5 items-center justify-center rounded-full",
-                                              workerNotifyGuard.disabled
-                                                ? workerNotifySummaryState === "accepted"
-                                                  ? "bg-emerald-500 text-white"
-                                                  : workerNotifySummaryState === "pending"
-                                                    ? "bg-amber-500 text-white"
-                                                    : workerNotifySummaryState === "rejected"
-                                                      ? "bg-red-500 text-white"
-                                                      : "bg-slate-300 text-white dark:bg-slate-700"
-                                                : "bg-emerald-500 text-white",
-                                            ].join(" ")}
-                                          >
-                                            <Send className="h-3 w-3" />
-                                          </span>
-
-                                          {/* <span>{t("scheduler.sendWhatsapp")}</span> */}
-                                          <span>{workerNotifyCopy.buttonLabel}</span>
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          onClick={() => handleCopyPreviousWeek(worker)}
-                                          disabled={copyingWorkerId === worker.id || bulkCopying}
-                                          className={[
-                                            "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
-                                            copyingWorkerId === worker.id || bulkCopying
-                                              ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
-                                              : "border-blue-200 bg-blue-50 text-blue-700 hover:-translate-y-0.5 hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/40",
-                                          ].join(" ")}
-                                          title={t("scheduler.copyPrevWeek")}
-                                        >
-                                          <span>{copyingWorkerId === worker.id ? "⏳" : "📋"}</span>
-                                          <span>
-                                            {copyingWorkerId === worker.id
-                                              ? t("scheduler.copyPrevWeekLoading")
-                                              : t("scheduler.copyPrevWeek")}
-                                          </span>
-                                        </button>
-                                      </div>
-
-                                      {workerNotifyGuard.reason ? (
-                                        <div
-                                          className={[
-                                            "text-[10px] font-medium",
-                                            workerNotifySummaryState === "accepted"
-                                              ? "text-emerald-700 dark:text-emerald-300"
-                                              : workerNotifySummaryState === "pending"
-                                                ? "text-amber-700 dark:text-amber-300"
-                                                : workerNotifySummaryState === "rejected"
-                                                  ? "text-red-700 dark:text-red-300"
-                                                  : "text-slate-500 dark:text-slate-400",
-                                          ].join(" ")}
-                                        >
-                                          {workerNotifyGuard.reason}
-                                        </div>
-                                      ) : null}
-                                    </div>
-                                  </>
-                                );
-                              })()}
+                              {day.label}
                             </div>
 
-                            {days.map((day) => {
-                              const cellSlots =
-                                assignedSlotsIndex.get(`${worker.id}__${day.key}`) ?? [];
-                              const totalHoursForDay = cellSlots.reduce((sum, slot) => {
-                                return sum + getSlotDurationHours(slot);
-                              }, 0);
-                              const canDrop =
-                                activeDragDayKey === null || activeDragDayKey === day.key;
+                            <div className="mt-0.5 text-[11px] text-slate-400">
+                              {day.dateLabel || "—"}
+                            </div>
 
-                              const assignedHoursForCell =
-                                assignedHoursByWorkerDayMap.get(`${worker.id}__${day.key}`) ?? 0;
+                            {isTodayColumn ? (
+                              <div className="mt-1 inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-950/30 dark:text-blue-300">
+                                {t("scheduler.navigation.today")}
+                              </div>
+                            ) : isExternalFocusedDay ? (
+                              <div className="mt-1 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                                {t("scheduler.boardUI.status.needAttention")}
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
 
-                              const eligibleOpenSlotsForCell =
-                                workerDayEligibleCache.get(`${worker.id}__${day.key}`) ?? [];
+                      {pagedWorkers.map((worker) => (
+                        <WorkerRow key={worker.id}>
+                          <div className="sticky left-0 z-[70] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
+                            {(() => {
+                              const workerAssignedSlots = assignedSlots
+                                .filter((slot) => getResolvedAssignedWorkerId(slot) === worker.id)
+                                .sort((a, b) => {
+                                  const aDate = getString(
+                                    (a as unknown as Record<string, unknown>)["date"]
+                                  );
+                                  const bDate = getString(
+                                    (b as unknown as Record<string, unknown>)["date"]
+                                  );
+                                  if (aDate !== bDate) return aDate.localeCompare(bDate);
 
-                              const showInlineAdd =
-                                assignedHoursForCell < MAX_HOURS_PER_DAY &&
-                                eligibleOpenSlotsForCell.length > 0;
-
-                              const activeDraggedSlot =
-                                activeDragType === "unassigned-slot" && activeDragSlotId
-                                  ? slotById.get(activeDragSlotId) ?? null
-                                  : null;
-
-                              const draggedSlotCanAssignToCell =
-                                activeDraggedSlot !== null &&
-                                canAssignWorkerToSlot({
-                                  worker,
-                                  dayKey: day.key,
-                                  candidateSlot: activeDraggedSlot,
-                                  assignedSlots,
-                                  outlets: state.outlets,
-                                  maxHoursPerDay: MAX_HOURS_PER_DAY,
+                                  const aStart = getString(
+                                    (a as unknown as Record<string, unknown>)["start"]
+                                  );
+                                  const bStart = getString(
+                                    (b as unknown as Record<string, unknown>)["start"]
+                                  );
+                                  return aStart.localeCompare(bStart);
                                 });
 
-                              const disableInlineAdd =
-                                showInlineAdd &&
-                                activeDragType === "unassigned-slot" &&
-                                activeDragDayKey === day.key &&
-                                activeDraggedSlot !== null &&
-                                !draggedSlotCanAssignToCell;
+                              const sendableSlots = workerAssignedSlots.filter((slot) =>
+                                getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
+                              );
+
+                              const workerNotifySummaryState = getWorkerNotifySummaryState(
+                                workerAssignedSlots,
+                                getSlotDispatchViewFromBoard
+                              );
+
+                              const workerNotifyCopy =
+                                getWorkerNotifySummaryCopy(workerNotifySummaryState);
+
+                              const workerNotifyGuard = {
+                                disabled: sendableSlots.length === 0,
+                                reason: workerNotifyCopy.helperText,
+                              };
 
                               return (
-                                <WeeklyBoardCell
-                                  onClickEmpty={() => openQuickCreate(worker, day.key)}
-                                  key={`${worker.id}-${day.key}`}
-                                  workerId={worker.id}
-                                  dayKey={day.key}
-                                  canDrop={canDrop}
-                                  isDropHintVisible={activeDragDayKey === day.key}
-                                  isHighlightedDay={effectiveHighlightedDayKey === day.key}
-                                  showInlineAdd={showInlineAdd}
-                                  isDragActive={activeDragDayKey !== null}
-                                  disableInlineAdd={disableInlineAdd}
-                                  onInlineAdd={() => openQuickCreate(worker, day.key)}
-                                >
-                                  {totalHoursForDay > 0 ? (
-                                    <div className="mb-[2px] flex justify-end">
+                                <>
+                                  <div className="text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-4">
+                                    {getWorkerDisplayLabel(worker)}
+                                  </div>
+
+                                  <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400 whitespace-normal break-words leading-4">
+                                    {getWorkerPersonName(worker)}
+                                  </div>
+
+                                  <div className="mt-2 flex flex-col items-start gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <div className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                        {formatHoursLabel(workerHoursMap.get(worker.id) ?? 0)}{" "}
+                                        {t("scheduler.boardUI.assigned").toLowerCase()}
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const eligibleSendableSlots = workerAssignedSlots.filter((slot) =>
+                                            getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
+                                          );
+
+                                          if (!eligibleSendableSlots.length) return;
+
+                                          const firstSlot = workerAssignedSlots[0];
+                                          const firstRecord =
+                                            firstSlot as unknown as Record<string, unknown>;
+
+                                          setConfirmWorkerNotify({
+                                            workerId: worker.id,
+                                            workerName:
+                                              getString(firstRecord["assigned_worker_name"]) ||
+                                              getString(firstRecord["worker_name"]) ||
+                                              getString(firstRecord["assigned_worker_label"]) ||
+                                              getWorkerDisplayLabel(worker),
+                                            phone:
+                                              getString(firstRecord["worker_phone"]) ||
+                                              getString(firstRecord["assigned_worker_phone"]),
+                                            phoneOverride: undefined,
+                                            slots: workerAssignedSlots,
+                                            sendableSlots: eligibleSendableSlots,
+                                          });
+                                        }}
+                                        disabled={workerNotifyGuard.disabled}
+                                        className={getWorkerNotifyButtonClassName(
+                                          workerNotifySummaryState,
+                                          workerNotifyGuard.disabled
+                                        )}
+                                        title={
+                                          workerNotifyGuard.disabled
+                                            ? workerNotifyGuard.reason
+                                            : "Send WhatsApp"
+                                        }
+                                        aria-label={
+                                          workerNotifyGuard.disabled
+                                            ? workerNotifyGuard.reason
+                                            : "Send WhatsApp"
+                                        }
+                                      >
+                                        <span
+                                          className={[
+                                            "inline-flex h-5 w-5 items-center justify-center rounded-full",
+                                            workerNotifyGuard.disabled
+                                              ? workerNotifySummaryState === "accepted"
+                                                ? "bg-emerald-500 text-white"
+                                                : workerNotifySummaryState === "pending"
+                                                  ? "bg-amber-500 text-white"
+                                                  : "bg-slate-300 text-white dark:bg-slate-700"
+                                              : "bg-emerald-500 text-white",
+                                          ].join(" ")}
+                                        >
+                                          <Send className="h-3 w-3" />
+                                        </span>
+
+                                        <span>{workerNotifyCopy.buttonLabel}</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyPreviousWeek(worker)}
+                                        disabled={copyingWorkerId === worker.id || bulkCopying}
+                                        className={[
+                                          "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
+                                          copyingWorkerId === worker.id || bulkCopying
+                                            ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+                                            : "border-blue-200 bg-blue-50 text-blue-700 hover:-translate-y-0.5 hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/40",
+                                        ].join(" ")}
+                                        title={t("scheduler.copyPrevWeek")}
+                                      >
+                                        <span>{copyingWorkerId === worker.id ? "⏳" : "📋"}</span>
+                                        <span>
+                                          {copyingWorkerId === worker.id
+                                            ? t("scheduler.copyPrevWeekLoading")
+                                            : t("scheduler.copyPrevWeek")}
+                                        </span>
+                                      </button>
+                                    </div>
+
+                                    {workerNotifyGuard.reason ? (
                                       <div
                                         className={[
-                                          "inline-flex items-center rounded-full px-2 py-[2px] text-[10px] font-semibold",
-                                          totalHoursForDay >= 10
-                                            ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)] dark:bg-rose-900/30 dark:text-rose-300"
-                                            : totalHoursForDay >= 8
-                                              ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)] dark:bg-amber-900/30 dark:text-amber-300"
-                                              : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)] dark:bg-emerald-900/30 dark:text-emerald-300",
+                                          "text-[10px] font-medium",
+                                          workerNotifySummaryState === "accepted"
+                                            ? "text-emerald-700 dark:text-emerald-300"
+                                            : workerNotifySummaryState === "pending"
+                                              ? "text-amber-700 dark:text-amber-300"
+                                              : "text-slate-500 dark:text-slate-400",
                                         ].join(" ")}
-                                        title={`${formatHoursLabel(totalHoursForDay)}`}
                                       >
-                                        {formatHoursLabel(totalHoursForDay)}
+                                        {workerNotifyGuard.reason}
                                       </div>
-                                    </div>
-                                  ) : null}
-
-                                  {cellSlots.length ? (
-                                    <div>
-                                      <div className="mb-1 flex justify-end">
-                                        <button
-                                          type="button"
-                                          onClick={() => openQuickCreate(worker, day.key)}
-                                          className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                                        >
-                                          {t("scheduler.addShift")}
-                                        </button>
-                                      </div>
-
-                                      <div className="flex flex-col gap-1.5">
-                                        {cellSlots.map((slot) => (
-                                          <WeeklyBoardAssignmentCard
-                                            key={slot.id}
-                                            dispatchView={getSlotDispatchViewFromBoard(slot)}
-                                            slot={slot}
-                                            onEdit={(slotId) => setPickerSlotId(slotId)}
-                                            onDelete={(slotId) => handleDeleteSlot(slotId)}
-                                            onNotify={(slotId) => {
-                                              handleNotifySlot(slotId);
-                                            }}
-                                            deleting={deletingSlotIds.includes(slot.id)}
-                                            notifying={
-                                              notifyingSlotIds.includes(slot.id) ||
-                                              respondingSlotIds.includes(slot.id)
-                                            }
-                                          />
-                                        ))}
-                                      </div>
-                                    </div>
-                                  ) : null}
-                                </WeeklyBoardCell>
+                                    ) : null}
+                                  </div>
+                                </>
                               );
-                            })}
-                          </WorkerRow>
-                        ))}
-                      </div>
-                    </div>
+                            })()}
+                          </div>
 
-                    <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">
-                      <div className="flex items-center gap-3 text-xs text-slate-500">
-                        <span>
-                          {t("common.showing")}{" "}
-                          {visibleWorkers.length === 0
-                            ? 0
-                            : (safeWorkerPage - 1) * workerPageSize + 1}
-                          –{Math.min(safeWorkerPage * workerPageSize, visibleWorkers.length)}{" "}
-                          {t("common.of")} {visibleWorkers.length}
-                        </span>
+                          {days.map((day) => {
+                            const cellSlots =
+                              assignedSlotsIndex.get(`${worker.id}__${day.key}`) ?? [];
+                            const totalHoursForDay = cellSlots.reduce((sum, slot) => {
+                              return sum + getSlotDurationHours(slot);
+                            }, 0);
+                            const canDrop =
+                              activeDragDayKey === null || activeDragDayKey === day.key;
 
-                        <select
-                          value={workerPageSize}
-                          onChange={(e) => {
-                            setWorkerPageSize(Number(e.target.value));
-                            setWorkerPage(1);
-                          }}
-                          className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs text-slate-700 dark:text-slate-200 outline-none"
-                        >
-                          <option value={10}>10</option>
-                          <option value={15}>15</option>
-                          <option value={25}>25</option>
-                          <option value={50}>50</option>
-                          <option value={100}>100</option>
-                        </select>
-                      </div>
+                            const assignedHoursForCell =
+                              assignedHoursByWorkerDayMap.get(`${worker.id}__${day.key}`) ?? 0;
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setWorkerPage((p) => Math.max(1, p - 1))}
-                          disabled={safeWorkerPage <= 1 || forcedFirstPage}
-                          className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {t("common.prev")}
-                        </button>
+                            const eligibleOpenSlotsForCell =
+                              workerDayEligibleCache.get(`${worker.id}__${day.key}`) ?? [];
 
-                        {workerPaginationItems.map((item, index) => {
-                          if (item === "...") {
+                            const showInlineAdd =
+                              assignedHoursForCell < MAX_HOURS_PER_DAY &&
+                              eligibleOpenSlotsForCell.length > 0;
+
+                            const activeDraggedSlot =
+                              activeDragType === "unassigned-slot" && activeDragSlotId
+                                ? slotById.get(activeDragSlotId) ?? null
+                                : null;
+
+                            const draggedSlotCanAssignToCell =
+                              activeDraggedSlot !== null &&
+                              canAssignWorkerToSlot({
+                                worker,
+                                dayKey: day.key,
+                                candidateSlot: activeDraggedSlot,
+                                assignedSlots,
+                                outlets: state.outlets,
+                                maxHoursPerDay: MAX_HOURS_PER_DAY,
+                              });
+
+                            const disableInlineAdd =
+                              showInlineAdd &&
+                              activeDragType === "unassigned-slot" &&
+                              activeDragDayKey === day.key &&
+                              activeDraggedSlot !== null &&
+                              !draggedSlotCanAssignToCell;
+
                             return (
-                              <div
-                                key={`ellipsis-${index}`}
-                                className="inline-flex h-8 min-w-[24px] items-center justify-center px-1 text-xs text-slate-400"
+                              <WeeklyBoardCell
+                                onClickEmpty={() => openQuickCreate(worker, day.key)}
+                                key={`${worker.id}-${day.key}`}
+                                workerId={worker.id}
+                                dayKey={day.key}
+                                canDrop={canDrop}
+                                isDropHintVisible={activeDragDayKey === day.key}
+                                isHighlightedDay={effectiveHighlightedDayKey === day.key}
+                                showInlineAdd={showInlineAdd}
+                                isDragActive={activeDragDayKey !== null}
+                                disableInlineAdd={disableInlineAdd}
+                                onInlineAdd={() => openQuickCreate(worker, day.key)}
                               >
-                                ...
-                              </div>
+                                {totalHoursForDay > 0 ? (
+                                  <div className="mb-[2px] flex justify-end">
+                                    <div
+                                      className={[
+                                        "inline-flex items-center rounded-full px-2 py-[2px] text-[10px] font-semibold",
+                                        totalHoursForDay >= 10
+                                          ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)] dark:bg-rose-900/30 dark:text-rose-300"
+                                          : totalHoursForDay >= 8
+                                            ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)] dark:bg-amber-900/30 dark:text-amber-300"
+                                            : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)] dark:bg-emerald-900/30 dark:text-emerald-300",
+                                      ].join(" ")}
+                                      title={`${formatHoursLabel(totalHoursForDay)}`}
+                                    >
+                                      {formatHoursLabel(totalHoursForDay)}
+                                    </div>
+                                  </div>
+                                ) : null}
+
+                                {cellSlots.length ? (
+                                  <div>
+                                    <div className="mb-1 flex justify-end">
+                                      <button
+                                        type="button"
+                                        onClick={() => openQuickCreate(worker, day.key)}
+                                        className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                                      >
+                                        {t("scheduler.addShift")}
+                                      </button>
+                                    </div>
+
+                                    <div className="flex flex-col gap-1.5">
+                                      {cellSlots.map((slot) => (
+                                        <WeeklyBoardAssignmentCard
+                                          key={slot.id}
+                                          dispatchView={getSlotDispatchViewFromBoard(slot)}
+                                          slot={slot}
+                                          onEdit={(slotId) => setPickerSlotId(slotId)}
+                                          onDelete={(slotId) => handleDeleteSlot(slotId)}
+                                          onNotify={(slotId) => {
+                                            handleNotifySlot(slotId);
+                                          }}
+                                          deleting={deletingSlotIds.includes(slot.id)}
+                                          notifying={
+                                            notifyingSlotIds.includes(slot.id) ||
+                                            respondingSlotIds.includes(slot.id)
+                                          }
+                                        />
+                                      ))}
+                                    </div>
+                                  </div>
+                                ) : null}
+                              </WeeklyBoardCell>
                             );
-                          }
-
-                          const isActive = item === safeWorkerPage;
-
-                          return (
-                            <button
-                              key={item}
-                              type="button"
-                              onClick={() => setWorkerPage(item)}
-                              disabled={forcedFirstPage}
-                              className={[
-                                "inline-flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs disabled:opacity-50 disabled:cursor-not-allowed",
-                                isActive
-                                  ? "bg-blue-600 font-semibold text-white"
-                                  : "border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900/30",
-                              ].join(" ")}
-                            >
-                              {item}
-                            </button>
-                          );
-                        })}
-
-                        <button
-                          type="button"
-                          onClick={() => setWorkerPage((p) => Math.min(totalWorkerPages, p + 1))}
-                          disabled={safeWorkerPage >= totalWorkerPages || forcedFirstPage}
-                          className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {t("common.next")}
-                        </button>
-                      </div>
+                          })}
+                        </WorkerRow>
+                      ))}
                     </div>
-                  </>
-                )}
-              </div>
-            ) : null
-          }
+                  </div>
+
+                  <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">
+                    <div className="flex items-center gap-3 text-xs text-slate-500">
+                      <span>
+                        {t("common.showing")}{" "}
+                        {visibleWorkers.length === 0
+                          ? 0
+                          : (safeWorkerPage - 1) * workerPageSize + 1}
+                        –{Math.min(safeWorkerPage * workerPageSize, visibleWorkers.length)}{" "}
+                        {t("common.of")} {visibleWorkers.length}
+                      </span>
+
+                      <select
+                        value={workerPageSize}
+                        onChange={(e) => {
+                          setWorkerPageSize(Number(e.target.value));
+                          setWorkerPage(1);
+                        }}
+                        className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs text-slate-700 dark:text-slate-200 outline-none"
+                      >
+                        <option value={10}>10</option>
+                        <option value={15}>15</option>
+                        <option value={25}>25</option>
+                        <option value={50}>50</option>
+                        <option value={100}>100</option>
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setWorkerPage((p) => Math.max(1, p - 1))}
+                        disabled={safeWorkerPage <= 1 || forcedFirstPage}
+                        className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {t("common.prev")}
+                      </button>
+
+                      {workerPaginationItems.map((item, index) => {
+                        if (item === "...") {
+                          return (
+                            <div
+                              key={`ellipsis-${index}`}
+                              className="inline-flex h-8 min-w-[24px] items-center justify-center px-1 text-xs text-slate-400"
+                            >
+                              ...
+                            </div>
+                          );
+                        }
+
+                        const isActive = item === safeWorkerPage;
+
+                        return (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => setWorkerPage(item)}
+                            disabled={forcedFirstPage}
+                            className={[
+                              "inline-flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs disabled:opacity-50 disabled:cursor-not-allowed",
+                              isActive
+                                ? "bg-blue-600 font-semibold text-white"
+                                : "border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900/30",
+                            ].join(" ")}
+                          >
+                            {item}
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        onClick={() => setWorkerPage((p) => Math.min(totalWorkerPages, p + 1))}
+                        disabled={safeWorkerPage >= totalWorkerPages || forcedFirstPage}
+                        className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {t("common.next")}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
 
           <SchedulerDrawer
             open={!!pickerSlot}
@@ -3071,20 +2905,19 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
             onConfirm={handleConfirmOverride}
             onCancel={handleCancelOverride}
           />
-        </div >
+        </div>
 
-        {
-          openShiftsPortalTargetId
-            ? (() => {
-              const el =
-                typeof document !== "undefined"
-                  ? document.getElementById(openShiftsPortalTargetId)
-                  : null;
+        {openShiftsPortalTargetId
+          ? (() => {
+            const el =
+              typeof document !== "undefined"
+                ? document.getElementById(openShiftsPortalTargetId)
+                : null;
 
-              return el ? createPortal(openShiftsPanelContent, el) : null;
-            })()
-            : null}
-      </DndContext >
+            return el ? createPortal(openShiftsPanelContent, el) : null;
+          })()
+          : null}
+      </DndContext>
 
       <SchedulerQuickAddModal
         key={`${quickCreateTarget?.workerId || "no-worker"}-${quickCreateDateIso || "no-date"}`}
@@ -3121,6 +2954,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
         workerId={quickCreateTarget?.workerId || ""}
         dateLabel={quickCreateDateIso || ""}
       />
+
       <SchedulerSingleNotifyConfirmModal
         open={!!confirmWorkerNotify}
         onClose={() => {
@@ -3155,6 +2989,7 @@ dark:supports-[backdrop-filter]:bg-slate-950/70
             const notifyResult = await onNotifyWorkerSlots(slotIds, {
               phoneOverride: normalizedPhoneOverride || undefined,
             });
+
             if (!notifyResult.ok) return;
 
             setConfirmWorkerNotify(null);

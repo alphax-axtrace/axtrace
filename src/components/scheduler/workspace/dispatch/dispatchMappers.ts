@@ -34,11 +34,16 @@
    - CHANGE: keep UI unaware of legacy storage payload details
 
    2026-04-11
-    - ALIGN: make `buildSlotDispatchView` return contract-native dispatch view shape
-    - REMOVE: mapper-level legacy boolean action derivation (`can_notify`, `can_accept`, `can_reject`)
-    - CHANGE: preserve `allowed_actions` as the single frontend actionability source
-    - KEEP: legacy respond request construction unchanged
-    - KEEP: notify candidate mapping behavior unchanged
+   - ALIGN: make `buildSlotDispatchView` return contract-native dispatch view shape
+   - REMOVE: mapper-level legacy boolean action derivation (`can_notify`, `can_accept`, `can_reject`)
+   - CHANGE: preserve `allowed_actions` as the single frontend actionability source
+   - KEEP: legacy respond request construction unchanged
+   - KEEP: notify candidate mapping behavior unchanged
+
+   2026-04-12
+   - FIX: stop frontend from overriding backend-provided display_state
+   - FIX: stop frontend from re-deriving allowed_actions from local assumptions
+   - ALIGN: treat backend dispatch contract as single source of truth
    ====================================================================== */
 
 import type {
@@ -272,7 +277,9 @@ export function buildLegacyRespondRequests(
 }
 
 export function hasSendablePhone(candidate: NotifyCandidate): boolean {
-  return Boolean(normalizePhone(candidate.phone) || normalizePhone(candidate.phone_override));
+  return Boolean(
+    normalizePhone(candidate.phone) || normalizePhone(candidate.phone_override)
+  );
 }
 
 export function splitCandidatesByPhone(candidates: NotifyCandidate[]): {
@@ -296,57 +303,53 @@ export function splitCandidatesByPhone(candidates: NotifyCandidate[]): {
   };
 }
 
+/* ==========================================================================
+   CONTRACT RULE
+   --------------------------------------------------------------------------
+   Frontend must NOT override backend-provided dispatch contract.
 
-function normalizeDispatchDisplayState(
-  item: {
-    display_state?: FrontendDispatchDisplayState;
-    raw_dispatch_status?: string;
-    raw_worker_response?: string;
-    raw_response_status?: string;
+   Priority:
+   1. item.display_state from backend
+   2. minimal fallback from raw_dispatch_status only
+   3. never infer terminal accepted/rejected from stale historical fields
+   ========================================================================== */
+function normalizeDispatchDisplayState(item: {
+  display_state?: FrontendDispatchDisplayState;
+  raw_dispatch_status?: string;
+}): FrontendDispatchDisplayState {
+  if (item.display_state) {
+    return item.display_state;
   }
-): FrontendDispatchDisplayState {
-  const workerResponse = normalizeText(
-    item.raw_worker_response || item.raw_response_status
-  ).toLowerCase();
+
   const rawDispatchStatus = normalizeText(item.raw_dispatch_status).toLowerCase();
-
-  if (
-    workerResponse === "accepted" ||
-    workerResponse === "confirm" ||
-    workerResponse === "confirmed" ||
-    rawDispatchStatus === "accepted" ||
-    rawDispatchStatus === "confirm" ||
-    rawDispatchStatus === "confirmed"
-  ) {
-    return "accepted";
-  }
-
-  if (
-    workerResponse === "rejected" ||
-    workerResponse === "declined" ||
-    workerResponse === "reject" ||
-    rawDispatchStatus === "rejected" ||
-    rawDispatchStatus === "declined" ||
-    rawDispatchStatus === "reject"
-  ) {
-    return "rejected";
-  }
 
   switch (rawDispatchStatus) {
     case "not_sent":
       return "sendable";
+
     case "pending":
       return "pending";
-    case "sendable":
-      return "sendable";
+
+    case "accepted":
+      return "accepted";
+
+    case "rejected":
+      return "rejected";
+
     case "already_dispatched":
       return "already_dispatched";
+
     case "skipped":
       return "skipped";
+
     case "ignored":
       return "ignored";
+
+    case "sendable":
+      return "sendable";
+
     default:
-      return item.display_state || "unknown";
+      return "unknown";
   }
 }
 
@@ -366,58 +369,56 @@ function buildBlockedReasonForDisplayState(args: {
   switch (args.displayState) {
     case "already_dispatched":
       return "ALREADY_DISPATCHED";
+
     case "accepted":
       return "ACCEPTED";
+
     case "rejected":
       return "REJECTED";
+
     case "skipped":
       return "SKIPPED";
+
     case "unknown":
       return "UNKNOWN";
+
     default:
       return undefined;
   }
 }
 
+/* ==========================================================================
+   CONTRACT RULE
+   --------------------------------------------------------------------------
+   allowed_actions must come from backend.
+   Frontend fallback is empty array only.
+   ========================================================================== */
 function buildAllowedActionsForDisplayState(
-  displayState: FrontendDispatchDisplayState,
   explicitActions?: FrontendDispatchAction[]
 ): FrontendDispatchAction[] {
   if (Array.isArray(explicitActions) && explicitActions.length > 0) {
     return explicitActions;
   }
 
-  switch (displayState) {
-    case "sendable":
-      return ["notify", "preview", "send"];
-
-    case "pending":
-      return ["accept", "reject"];
-
-    case "rejected":
-      return ["notify", "send"];
-
-    default:
-      return [];
-  }
+  return [];
 }
 
-export function buildSlotDispatchView(
-  item: {
-    slot_id: string;
-    display_state?: FrontendDispatchDisplayState;
-    allowed_actions?: FrontendDispatchAction[];
-    blocked_reason?: string;
-    raw_dispatch_status?: string;
-    raw_worker_response?: string;
-    raw_response_status?: string;
-    raw_skip_reason?: string;
-  }
-): FrontendSlotDispatchView {
-  const displayState = normalizeDispatchDisplayState(item);
+export function buildSlotDispatchView(item: {
+  slot_id: string;
+  display_state?: FrontendDispatchDisplayState;
+  allowed_actions?: FrontendDispatchAction[];
+  blocked_reason?: string;
+  raw_dispatch_status?: string;
+  raw_worker_response?: string;
+  raw_response_status?: string;
+  raw_skip_reason?: string;
+}): FrontendSlotDispatchView {
+  const displayState = normalizeDispatchDisplayState({
+    display_state: item.display_state,
+    raw_dispatch_status: item.raw_dispatch_status,
+  });
 
   const allowedActions = buildAllowedActionsForDisplayState(
-    displayState,
     item.allowed_actions
   );
 

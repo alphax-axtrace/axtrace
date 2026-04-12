@@ -26,149 +26,17 @@
    - ✅ UPDATE: availability logic now matches scheduler engine behavior
    - ✅ UPDATE: trained outlet rule only blocks when policy enforces it
    - ✅ ADD: overlapping-slot conflict prevention in manual worker assignment
-   - ✅ KEEP: existing picker layout and eligible/blocked list UX
+   - ✅ KEEP: existing picker layout and eligibility logic unchanged
 
-   2026-03-12
-   - ✅ FIX: current assigned worker is excluded from Eligible list
-   - ✅ UPDATE: current assigned worker now appears in Blocked list with reason
-   - ✅ ADD: daily assigned hours calculation for WorkerPicker eligibility
-   - ✅ FIX: workers exceeding 8 daily hours are now blocked in WorkerPicker
+   2026-03-17 to 2026-04-11
+   - KEEP: existing UX, modal, explainability, override, and contract alignment behavior
 
-   2026-03-17
-   - ✅ UPDATE: refresh WorkerPicker visual hierarchy for product-grade mobile/desktop UX
-   - ✅ UPDATE: improve header, search bar, action row, and eligible/blocked cards
-   - ✅ KEEP: eligibility logic, assign/unassign behavior, and props unchanged
-
-   2026-03-17
-   - ✅ UPDATE: simplify mobile picker hierarchy for faster decision flow
-   - ✅ UPDATE: stack search and unassign on mobile, keep row layout on sm+
-   - ✅ UPDATE: make Blocked list collapsible and secondary to Eligible list
-   - ✅ UPDATE: move worker name above ID and reduce nested scroll areas
-   - ✅ KEEP: existing eligibility, assignment, and outlet resolution logic unchanged
-
-   2026-03-18
-   - ✅ ADD: optional showBulkTip prop to control bulk assignment hint visibility
-   - ✅ KEEP: default behavior unchanged (no breaking change)
-
-   2026-03-19
-   - ✅ ADD: "Why recommended" explanation tags for eligible workers
-   - ✅ ADD: rule-based recommendation reasons using existing worker / slot / outlet data
-       • Has required skill
-       • Trained for outlet
-       • Near outlet (same zone)
-       • Low assigned hours
-       • Strong discipline score
-       • Available for this shift (fallback)
-   - ✅ KEEP: existing eligibility / blocked reason logic unchanged
-   - ✅ KEEP: no API / prop contract changes (MVP-safe additive enhancement)
-
-   2026-03-19
-   - ✅ UPDATE: split Eligible into Best Match + Eligible Workers sections
-   - ✅ UPDATE: improve decision-focused visual hierarchy without changing props or rules
-   - ✅ KEEP: existing assign/unassign behavior unchanged
-   - ✅ UPDATE: enrich worker cards with operational scheduling metadata
-   - ✅ ADD: worker search now supports employer / permit type / payment type / zone / remarks
-   - ✅ ADD: worker card sub-meta display for ID / employer / permit / payment / zone
-   - ✅ ADD: today / weekly assigned hours summary for best match, eligible, and blocked cards
-   - ✅ KEEP: existing props, eligibility logic, and assign/unassign behavior unchanged
-   - ✅ UPDATE: remove WorkerPicker-owned top title/header for shared drawer-shell usage
-   - ✅ UPDATE: WorkerPicker now focuses on content sections while outer SchedulerDrawer owns header UX
-   - ✅ KEEP: replace and assign mode content behavior unchanged
-   - ✅ PERF: precompute assigned-hours and assigned-slot indexes for WorkerPicker eligibility
-   - ✅ PERF: remove repeated per-worker full-slot scans during Best Match evaluation
-   - ✅ UX: show loading state while computing Best Match / eligible candidates
-   - ✅ KEEP: existing WorkerPicker props and assignment behavior unchanged
-   - ✅ UX: hide blocked summary pills while candidate recomputation is in progress
-   - ✅ UX: reset blocked panel expansion when slot/search context changes
-   - ✅ UX: reset eligible pagination when candidate inputs change to avoid stale list state
-   - ✅ UX: make selected shift context more explicit with day/date and slot identity
-   - ✅ UX: improve bulk-next visibility when consecutive open shifts share the same outlet/time
-   - ✅ UX: show duplicate-slot position context when multiple open shifts share the same outlet/day/time
-
-   2026-03-20
-   - ✅ MOVE: manual candidate evaluation orchestration to application helper
-   - ✅ UPDATE: WorkerPicker now consumes evaluateManualSlotCandidates result
-   - ✅ KEEP: existing UI behavior, props contract, assign/unassign flow unchanged
-   - ✅ NO BREAKING CHANGE: orchestration extraction only
-
-   2026-03-21
-   - UPDATE: merge assignment explainability into Best Match section for clearer decision-first UX
-   - KEEP: Best Match visible even when no recommendation exists
-   - IMPROVE: no-recommendation state now explains blocked constraints directly inside Best Match
-   - UPDATE: hide Alternative Options only when no eligible workers exist
-   - IMPROVE: strengthen Best Match failure-state styling as a system conclusion card
-   - ADD: Best Match risk badge using decisionSummary risk level
-   - REMOVE: redundant Alternative empty-state message when no additional eligible workers exist
-
-   2026-03-23
-   - REPLACE: window.confirm with controlled ConfirmModal
-   - ADD: confirmState for high-risk override flow
-   - REPLACE: direct assign → modal-controlled assign for high risk
-   - ADD: confirm override handler
-   - ADD: cancel override handler
-   - ADD: ConfirmModal integration
-   - UPDATE: show validation.summary for decision-level clarity
-
-   2026-03-25
-   - ✅ PERF: defer initial manual candidate evaluation until after drawer mount
-   - ✅ PERF: allow WorkerPicker shell to render before heavy evaluation starts
-   - ✅ KEEP: existing props, eligibility rules, and assign/unassign behavior unchanged
-
-   2026-03-30
-   - ✅ FIX: remove synchronous setState calls inside effects to satisfy React guidance
-   - ✅ REPLACE: ready/isComputing effect resets with derived async activation keys
-   - ✅ REPLACE: eligible pagination and blocked panel reset effects with key-scoped UI state
-   - ✅ REPLACE: slot change pulse effect with key-based remount animation
-   - ✅ KEEP: existing UX, loading behavior, candidate evaluation flow, and props unchanged
-
-   2026-04-07
-  - ADD: notifyLoading support for current assignment WhatsApp action
-  - IMPROVE: show loading state for drawer-level single notify CTA
-  - ALIGN: drawer current assignment notify action with board-level single notify behavior
-  
-  2026-04-08
-  - FIX: show bottom respond actions only for pending and no_response assignment states
-  - FIX: hide Accept / Reject actions after accepted or rejected responses
-  - IMPROVE: keep rejected flow focused on reassignment instead of repeated response actions
-  - ALIGN: WorkerPicker response CTA visibility with scheduler dispatch lifecycle
-  - ADD: strict assignment locking when dispatch_status = accepted
-  - FIX: prevent reassignment via Best Match card when assignment is confirmed
-  - FIX: prevent reassignment via Assign Best Match CTA when assignment is confirmed
-  - FIX: prevent reassignment via Alternative Options when assignment is confirmed
-  - IMPROVE: apply disabled styling (opacity + cursor) to Best Match and Alternative Options in locked state
-  - IMPROVE: align visual and interaction behavior across all reassignment entry points
-  - ALIGN: UI behavior with coordination system lifecycle (accepted = locked)
-  - ADD: collapsible behavior for Alternative Options (default collapsed)
-  - ADD: local UI state to control Alternative Options expand/collapse
-  - ADD: fixed max height for Alternative Options panel
-  - ADD: internal scroll for long candidate lists to prevent layout overflow
-  - IMPROVE: stabilize assign drawer layout by preventing content from expanding outer container
-  - IMPROVE: enhance usability by reducing visual noise and prioritizing Best Match
-  - ALIGN: Alternative Options behavior with enterprise drawer patterns (progressive disclosure)
-  - ADD: override mode to unlock assignment when dispatch_status is accepted
-  - ADD: Override CTA in Current Assignment panel (accepted state only)
-  - ADD: confirmation modal before enabling override
-  - UPDATE: assignment lock logic to respect override mode (accepted && !override)
-  - UPDATE: reset override mode after reassignment
-  - UPDATE: reset override state on slot change to prevent leakage
-  - KEEP: existing notify, respond, and assignment flows unchanged
-  - KEEP: backend schema and API contracts unchanged (UI-only override)
-
-   2026-04-11
-   - ALIGN: consume shared frontend dispatch contract instead of local WorkerPicker dispatch type
-   - ALIGN: centralize assignment lock / assign / unassign gating from shared dispatch capability inputs
-   - FIX: disable Unassign when current assignment is contract-locked
-   - KEEP: existing notify/respond UI behavior and backend contract unchanged
-   - ALIGN: remove WorkerPicker-local dispatch view shape and consume shared frontend dispatch contract fields
-   - ALIGN: use shared dispatch payload fields (`slot_id`, `display_state`, `blocked_reason`, `allowed_actions`) for current assignment state
-   - FIX: centralize assignment lock gating around contract-driven dispatch capability inputs
-   - FIX: disable unassign when current assignment is contract-locked
-   - KEEP: existing notify / accept / reject behavior unchanged
-   - KEEP: existing override UX and assignment flow unchanged
-   - remove activatedSlotId gating
-   - ensure candidate evaluation runs immediately on slot change
-   - fix empty drawer content when opening pending/rejected slots
-  ====================================================================== */
+   2026-04-12
+   - FIX: trust backend dispatch contract for current assignment actionability
+   - FIX: remove legacy `send` action dependency for notify CTA
+   - FIX: only show bottom accept/reject bar when assignment is truly pending
+   - FIX: keep accepted locked unless override is enabled
+   ====================================================================== */
 
 "use client";
 
@@ -433,7 +301,6 @@ function getCurrentAssignmentDispatchUi(
 
 function buildWorkerAvatarLabel(worker: Worker): string {
   const raw = worker.name?.trim() || worker.id?.trim() || "W";
-
   return raw.charAt(0).toUpperCase();
 }
 
@@ -696,44 +563,6 @@ export default function WorkerPicker(props: {
       searchText,
     });
   }, [ready, slot, workers, outlets, effectivePolicy, slots, searchText]);
-
-  const evaluationKey = useMemo(() => {
-    return [
-      slot.id,
-      searchText,
-      workers.length,
-      outlets.length,
-      slots.length,
-      mode,
-      String(effectivePolicy.enforce_banned_outlet),
-      String(effectivePolicy.enforce_trained_outlet),
-      String(effectivePolicy.enforce_halal_rule),
-      String(effectivePolicy.enforce_student_cap),
-      String(effectivePolicy.fairness_weight),
-      String(effectivePolicy.distance_weight),
-      String(effectivePolicy.discipline_weight),
-      String(effectivePolicy.min_rest_hours_between_shifts),
-      String(effectivePolicy.max_consecutive_days),
-      String(effectivePolicy.max_daily_hours ?? ""),
-    ].join("::");
-  }, [
-    slot.id,
-    searchText,
-    workers.length,
-    outlets.length,
-    slots.length,
-    mode,
-    effectivePolicy.enforce_banned_outlet,
-    effectivePolicy.enforce_trained_outlet,
-    effectivePolicy.enforce_halal_rule,
-    effectivePolicy.enforce_student_cap,
-    effectivePolicy.fairness_weight,
-    effectivePolicy.distance_weight,
-    effectivePolicy.discipline_weight,
-    effectivePolicy.min_rest_hours_between_shifts,
-    effectivePolicy.max_consecutive_days,
-    effectivePolicy.max_daily_hours,
-  ]);
 
   const eligiblePaginationKey = useMemo(() => {
     return [
@@ -1046,13 +875,6 @@ export default function WorkerPicker(props: {
     });
   }, [slot.id, mode, searchText, eligible, blocked, bestMatch, blockedSummary]);
 
-  console.log("[WorkerPicker outlet missing]", {
-    slotId: slot.id,
-    slotOutletId: slot.outlet_id,
-    availableOutletIds: outlets.map((o) => o.id),
-    availableOutletNames: outlets.map((o) => o.name),
-  });
-
   if (!outlet) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
@@ -1081,29 +903,20 @@ export default function WorkerPicker(props: {
   const currentAssignmentStatusLine =
     getDispatchStatusLine(currentDispatchState);
 
-  const canSendCurrentAssignment =
-    allowedActions.includes("send") || allowedActions.includes("notify");
-
+  const canSendCurrentAssignment = allowedActions.includes("notify");
   const canAcceptCurrentAssignment = allowedActions.includes("accept");
   const canRejectCurrentAssignment = allowedActions.includes("reject");
 
   const canRespondCurrentAssignment =
-    canAcceptCurrentAssignment || canRejectCurrentAssignment;
+    currentDispatchState === "pending" &&
+    (canAcceptCurrentAssignment || canRejectCurrentAssignment);
 
   const canOverrideAcceptedAssignment = currentDispatchState === "accepted";
 
   const isAssignmentLocked = useMemo(() => {
-    if (isOverrideMode) {
-      return false;
-    }
+    if (isOverrideMode) return false;
 
-    const hasAnyDispatchAction =
-      allowedActions.includes("notify") ||
-      allowedActions.includes("send") ||
-      allowedActions.includes("accept") ||
-      allowedActions.includes("reject");
-
-    if (!hasAnyDispatchAction) {
+    if (!allowedActions || allowedActions.length === 0) {
       return true;
     }
 
@@ -1772,7 +1585,8 @@ export default function WorkerPicker(props: {
                                 ))}
 
                             {((!bestMatch && eligible.length > visibleEligibleCount) ||
-                              (bestMatch && otherEligible.length > visibleEligibleCount)) ? (
+                              (bestMatch &&
+                                otherEligible.length > visibleEligibleCount)) ? (
                               <button
                                 type="button"
                                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900/40"
@@ -1894,17 +1708,8 @@ export default function WorkerPicker(props: {
               type="button"
               disabled={!canAcceptCurrentAssignment}
               onClick={async () => {
-                console.log("[WorkerPicker RESPOND CLICK]", {
-                  slotId: slot.id,
-                  action: "accepted",
-                  hasHandler: !!onRespondWorkerSlots,
-                });
-
                 if (!onRespondWorkerSlots || !canAcceptCurrentAssignment) return;
-
-                const result = await onRespondWorkerSlots([slot.id], "accepted");
-
-                console.log("[WorkerPicker RESPOND RESULT]", result);
+                await onRespondWorkerSlots([slot.id], "accepted");
               }}
               className={[
                 "inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150",
@@ -1921,17 +1726,8 @@ export default function WorkerPicker(props: {
               type="button"
               disabled={!canRejectCurrentAssignment}
               onClick={async () => {
-                console.log("[WorkerPicker RESPOND CLICK]", {
-                  slotId: slot.id,
-                  action: "rejected",
-                  hasHandler: !!onRespondWorkerSlots,
-                });
-
                 if (!onRespondWorkerSlots || !canRejectCurrentAssignment) return;
-
-                const result = await onRespondWorkerSlots([slot.id], "rejected");
-
-                console.log("[WorkerPicker RESPOND RESULT]", result);
+                await onRespondWorkerSlots([slot.id], "rejected");
               }}
               className={[
                 "inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150",

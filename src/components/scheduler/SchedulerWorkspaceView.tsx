@@ -1284,7 +1284,10 @@ function SchedulerWorkspaceViewContent(props: {
     };
   }
 
-  async function handleNotifySingleSlot(slotId: string) {
+  async function handleNotifySingleSlot(
+    slotId: string,
+    options?: { phoneOverride?: string }
+  ) {
     if (!tenantId) {
       console.error("[dispatch][single] tenantId missing");
 
@@ -1357,6 +1360,7 @@ function SchedulerWorkspaceViewContent(props: {
       const intent = buildDispatchIntent({
         slotIds: [normalizedSlotId],
         scope: "single_slot",
+        phoneOverride: options?.phoneOverride,
       });
 
       const candidates = buildNotifyCandidatesFromIntent({
@@ -1364,7 +1368,16 @@ function SchedulerWorkspaceViewContent(props: {
         allSlots: allSlotsLite,
       });
 
-      if (!candidates.length) {
+      const normalizedPhoneOverride = options?.phoneOverride?.trim() || "";
+
+      const finalCandidates = normalizedPhoneOverride
+        ? candidates.map((candidate) => ({
+            ...candidate,
+            phone: normalizedPhoneOverride,
+          }))
+        : candidates;
+
+      if (!finalCandidates.length) {
         const reason = "No sendable notification candidate could be built.";
 
         toast.error({
@@ -1378,7 +1391,7 @@ function SchedulerWorkspaceViewContent(props: {
       const result = await notifyAndNormalize({
         tenant_id: tenantId,
         mode: "send",
-        candidates,
+        candidates: finalCandidates,
       });
 
       await refreshDispatchStatuses("notify");
