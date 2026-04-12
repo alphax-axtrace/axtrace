@@ -44,6 +44,12 @@
    2026-04-12
    - FIX: preserve optional send overrides from workflow dispatch intent
    - KEEP: preview contract unchanged
+
+   2026-04-12 (MVP HARDENING)
+   - ADD: assignment-status fallback in normalizeItemDisplayState
+   - FIX: map assigned + empty dispatch/response → sendable
+   - KEEP: backend as source of truth
+   - KEEP: no API contract changes
    ====================================================================== */
 
 import type {
@@ -105,10 +111,12 @@ function normalizeOverrides(
 
 export function normalizeItemDisplayState(
   rawStatus: unknown,
-  rawWorkerResponse?: unknown
+  rawWorkerResponse?: unknown,
+  rawAssignmentStatus?: unknown
 ): FrontendDispatchItem["display_state"] {
   const status = normalizeText(rawStatus).toUpperCase();
   const workerResponse = normalizeText(rawWorkerResponse).toUpperCase();
+  const assignmentStatus = normalizeText(rawAssignmentStatus).toUpperCase();
 
   if (workerResponse === "ACCEPTED" || status === "ACCEPTED") {
     return "accepted";
@@ -131,8 +139,22 @@ export function normalizeItemDisplayState(
     case "IGNORED":
       return "ignored";
     default:
-      return "unknown";
+      break;
   }
+
+  /**
+   * MVP hardening fallback:
+   *
+   * Results rows may return assignment.status=assigned while dispatch_status is
+   * still empty/not yet normalized. These rows are operationally sendable and
+   * must not degrade into "unknown", otherwise the UI will incorrectly disable
+   * notify actions and show inconsistent state across board/drawer surfaces.
+   */
+  if (!status && !workerResponse && assignmentStatus === "ASSIGNED") {
+    return "sendable";
+  }
+
+  return "unknown";
 }
 
 export function buildAllowedActions(
@@ -203,6 +225,12 @@ function normalizeRespondDisplayState(
    ========================= */
 
 function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
+  const displayState = normalizeItemDisplayState(
+    raw.dispatch_status,
+    raw.worker_response ?? raw.response_status,
+    (raw as RawDispatchItem & { status?: unknown }).status
+  );
+
   return {
     slot_id: normalizeText(raw.slot_id),
     worker_id: normalizeText(raw.worker_id),
@@ -222,24 +250,13 @@ function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
     raw_response_status: normalizeText(raw.response_status) || undefined,
     raw_skip_reason: normalizeText(raw.skip_reason) || undefined,
 
-    display_state: normalizeItemDisplayState(
-      raw.dispatch_status,
-      raw.worker_response ?? raw.response_status
-    ),
+    display_state: displayState,
 
     blocked_reason: buildBlockedReason(
-      normalizeItemDisplayState(
-        raw.dispatch_status,
-        raw.worker_response ?? raw.response_status
-      ),
+      displayState,
       normalizeText(raw.skip_reason) || undefined
     ),
-    allowed_actions: buildAllowedActions(
-      normalizeItemDisplayState(
-        raw.dispatch_status,
-        raw.worker_response ?? raw.response_status
-      )
-    ),
+    allowed_actions: buildAllowedActions(displayState),
   };
 }
 

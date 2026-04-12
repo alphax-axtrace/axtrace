@@ -404,6 +404,8 @@ function SchedulerWorkspaceViewContent(props: {
   const dispatchAutoRefreshTimerRef = useRef<number | null>(null);
   const dispatchAutoRefreshDeadlineRef = useRef<number>(0);
   const dispatchAutoRefreshStateRef = useRef<SchedulerState | null>(null);
+  const manualPublishInFlightRef = useRef(false);
+  const manualPublishQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
@@ -698,21 +700,6 @@ function SchedulerWorkspaceViewContent(props: {
     [appendAuditItem, t]
   );
 
-  const onManualAssign = useCallback(
-    (slotId: string, workerId: string | null) => {
-      setState((prev) => ({
-        ...prev,
-        slots: buildAssignedSlots(prev, slotId, workerId),
-      }));
-
-      markScheduleChanged(
-        workerId
-          ? `${t("scheduler.audit.manualAssignmentUpdated")} • ${t("scheduler.boardUI.shift")}: ${slotId} • ${t("scheduler.boardUI.worker")}: ${workerId}`
-          : `${t("scheduler.audit.manualUnassignmentUpdated")} • ${t("scheduler.boardUI.shift")}: ${slotId}`
-      );
-    },
-    [markScheduleChanged, t]
-  );
 
   const buildWorkerDisplayLabel = useCallback(
     (workerId: string, workers: SchedulerState["workers"]): string => {
@@ -735,75 +722,6 @@ function SchedulerWorkspaceViewContent(props: {
     []
   );
 
-  const onBoardMoveOrSwap = useCallback(
-    (sourceSlotId: string, targetWorkerId: string, targetDayKey: string) => {
-      setState((prev) => {
-        const sourceSlot = prev.slots.find(
-          (slotItem) => slotItem.id === sourceSlotId
-        );
-        if (!sourceSlot) return prev;
-
-        const sourceDayKey = String(sourceSlot.dow);
-        if (sourceDayKey !== String(targetDayKey)) {
-          return prev;
-        }
-
-        const sourceWorkerId = String(sourceSlot.assigned_worker_id ?? "");
-        if (!sourceWorkerId) return prev;
-
-        if (sourceWorkerId === targetWorkerId) {
-          return prev;
-        }
-
-        const targetSlot =
-          prev.slots.find(
-            (slotItem) =>
-              slotItem.id !== sourceSlotId &&
-              slotItem.status === "ASSIGNED" &&
-              String(slotItem.dow) === String(targetDayKey) &&
-              String(slotItem.assigned_worker_id ?? "") === targetWorkerId
-          ) ?? null;
-
-        const nextSlots: JobSlot[] = prev.slots.map((slotItem) => {
-          if (slotItem.id === sourceSlotId) {
-            return {
-              ...slotItem,
-              status: "ASSIGNED" as const,
-              assigned_worker_id: targetWorkerId,
-              assigned_worker_label: buildWorkerDisplayLabel(
-                targetWorkerId,
-                prev.workers
-              ),
-            };
-          }
-
-          if (targetSlot && slotItem.id === targetSlot.id) {
-            return {
-              ...slotItem,
-              status: "ASSIGNED" as const,
-              assigned_worker_id: sourceWorkerId,
-              assigned_worker_label: buildWorkerDisplayLabel(
-                sourceWorkerId,
-                prev.workers
-              ),
-            };
-          }
-
-          return slotItem;
-        });
-
-        return {
-          ...prev,
-          slots: nextSlots,
-        };
-      });
-
-      markScheduleChanged(
-        `${t("scheduler.audit.boardMoveSwapUpdated")} • ${t("scheduler.audit.sourceSlot")}: ${sourceSlotId} • ${t("scheduler.audit.targetWorker")}: ${targetWorkerId} • ${t("scheduler.audit.day")}: ${targetDayKey}`
-      );
-    },
-    [buildWorkerDisplayLabel, markScheduleChanged, t]
-  );
 
   function handleOpenMiniDetail(detail: SchedulerMiniDetailData) {
     setMiniDetail(detail);
@@ -827,6 +745,7 @@ function SchedulerWorkspaceViewContent(props: {
       reason: "init" | "notify" | "publish" | "rerun" | "manual" = "manual"
     ) => {
       if (dispatchRefreshInFlightRef.current) return;
+      if (manualPublishInFlightRef.current) return;
       if (!tenantId || !scheduleStartDate || !scheduleEndDate) return;
 
       try {
@@ -1002,6 +921,208 @@ function SchedulerWorkspaceViewContent(props: {
       }
     },
     [tenantId, scheduleStartDate, scheduleEndDate, appendAuditItem]
+  );
+
+  async function persistWorkspaceState(
+    nextState: SchedulerState,
+    reason: "manual_assign" | "manual_unassign" | "board_move_swap"
+  ): Promise<void> {
+    if (!tenantId || !scheduleStartDate) {
+      return;
+    }
+
+    const nextOutputJson: SchedulerDemoOutputJson = {
+      ...outputJson,
+      policy,
+      state: nextState,
+    };
+
+    manualPublishQueueRef.current = manualPublishQueueRef.current
+      .catch(() => undefined)
+      .then(async () => {
+        manualPublishInFlightRef.current = true;
+
+        try {
+          const response = await fetch("/api/scheduler/publish", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+            body: JSON.stringify({
+              tenant_id: tenantId,
+              schedule_date: scheduleStartDate,
+              start_date: scheduleStartDate,
+              end_date: scheduleEndDate,
+              week_label: weekLabel,
+              output_json: nextOutputJson,
+            }),
+          });
+
+          const json = (await response.json().catch(() => null)) as
+            | {
+                ok?: boolean;
+                reason?: string;
+              }
+            | null;
+
+          if (!response.ok || !json?.ok) {
+            toast.error({
+              title: "Schedule persist failed",
+              description: json?.reason || "Unable to publish latest board state",
+            });
+
+            appendAuditItem({
+              title: "Schedule persist failed",
+              detail: `${reason} • ${json?.reason || "publish failed"}`,
+            });
+
+            manualPublishInFlightRef.current = false;
+            await refreshDispatchStatuses("publish");
+            return;
+          }
+
+          appendAuditItem({
+            title: "Schedule persisted",
+            detail: `${reason} • ${tenantId} • ${scheduleStartDate} → ${scheduleEndDate}`,
+          });
+
+          manualPublishInFlightRef.current = false;
+          await refreshDispatchStatuses("publish");
+        } catch (error) {
+          console.error("[scheduler][manual-publish] failed", {
+            tenantId,
+            scheduleStartDate,
+            scheduleEndDate,
+            reason,
+            error,
+          });
+
+          toast.error({
+            title: "Schedule persist failed",
+            description: "Unable to publish latest board state",
+          });
+
+          appendAuditItem({
+            title: "Schedule persist failed",
+            detail: `${reason} • request error`,
+          });
+
+          manualPublishInFlightRef.current = false;
+          await refreshDispatchStatuses("publish");
+        } finally {
+          manualPublishInFlightRef.current = false;
+        }
+      });
+
+    return manualPublishQueueRef.current;
+  }
+
+  const onManualAssign = useCallback(
+    (slotId: string, workerId: string | null) => {
+      let nextStateSnapshot: SchedulerState | null = null;
+
+      setState((prev) => {
+        const nextState = {
+          ...prev,
+          slots: buildAssignedSlots(prev, slotId, workerId),
+        };
+
+        nextStateSnapshot = nextState;
+        return nextState;
+      });
+
+      markScheduleChanged(
+        workerId
+          ? `${t("scheduler.audit.manualAssignmentUpdated")} • ${t("scheduler.boardUI.shift")}: ${slotId} • ${t("scheduler.boardUI.worker")}: ${workerId}`
+          : `${t("scheduler.audit.manualUnassignmentUpdated")} • ${t("scheduler.boardUI.shift")}: ${slotId}`
+      );
+
+      if (nextStateSnapshot) {
+        void persistWorkspaceState(
+          nextStateSnapshot,
+          workerId ? "manual_assign" : "manual_unassign"
+        );
+      }
+    },
+    [markScheduleChanged, t, tenantId, scheduleStartDate, scheduleEndDate, weekLabel, outputJson, policy]
+  );
+
+  const onBoardMoveOrSwap = useCallback(
+    (sourceSlotId: string, targetWorkerId: string, targetDayKey: string) => {
+      let nextStateSnapshot: SchedulerState | null = null;
+
+      setState((prev) => {
+        const sourceSlot = prev.slots.find(
+          (slotItem) => slotItem.id === sourceSlotId
+        );
+        if (!sourceSlot) return prev;
+
+        const sourceDayKey = String(sourceSlot.dow);
+        if (sourceDayKey !== String(targetDayKey)) {
+          return prev;
+        }
+
+        const sourceWorkerId = String(sourceSlot.assigned_worker_id ?? "");
+        if (!sourceWorkerId) return prev;
+
+        if (sourceWorkerId === targetWorkerId) {
+          return prev;
+        }
+
+        const targetSlot =
+          prev.slots.find(
+            (slotItem) =>
+              slotItem.id !== sourceSlotId &&
+              slotItem.status === "ASSIGNED" &&
+              String(slotItem.dow) === String(targetDayKey) &&
+              String(slotItem.assigned_worker_id ?? "") === targetWorkerId
+          ) ?? null;
+
+        const nextSlots: JobSlot[] = prev.slots.map((slotItem) => {
+          if (slotItem.id === sourceSlotId) {
+            return {
+              ...slotItem,
+              status: "ASSIGNED" as const,
+              assigned_worker_id: targetWorkerId,
+              assigned_worker_label: buildWorkerDisplayLabel(
+                targetWorkerId,
+                prev.workers
+              ),
+            };
+          }
+
+          if (targetSlot && slotItem.id === targetSlot.id) {
+            return {
+              ...slotItem,
+              status: "ASSIGNED" as const,
+              assigned_worker_id: sourceWorkerId,
+              assigned_worker_label: buildWorkerDisplayLabel(
+                sourceWorkerId,
+                prev.workers
+              ),
+            };
+          }
+
+          return slotItem;
+        });
+
+        const nextState = {
+          ...prev,
+          slots: nextSlots,
+        };
+
+        nextStateSnapshot = nextState;
+        return nextState;
+      });
+
+      markScheduleChanged(
+        `${t("scheduler.audit.boardMoveSwapUpdated")} • ${t("scheduler.audit.sourceSlot")}: ${sourceSlotId} • ${t("scheduler.audit.targetWorker")}: ${targetWorkerId} • ${t("scheduler.audit.day")}: ${targetDayKey}`
+      );
+
+      if (nextStateSnapshot) {
+        void persistWorkspaceState(nextStateSnapshot, "board_move_swap");
+      }
+    },
+    [buildWorkerDisplayLabel, markScheduleChanged, t, tenantId, scheduleStartDate, scheduleEndDate, weekLabel, outputJson, policy]
   );
 
   function hasPendingDispatchSlots(slots: JobSlot[]): boolean {
@@ -2743,10 +2864,12 @@ function SchedulerWorkspaceViewContent(props: {
               ? getSlotDayKey(nextSlot)
               : null;
 
-            setState((prev) => ({
-              ...prev,
+            const nextStateSnapshot: SchedulerState = {
+              ...state,
               slots: nextSlots,
-            }));
+            };
+
+            setState(nextStateSnapshot);
 
             setWorkflowStep("fix");
             setWorkflowDirty(true);
@@ -2759,6 +2882,11 @@ function SchedulerWorkspaceViewContent(props: {
                 ? `${t("scheduler.boardUI.shift")}: ${slot.id} • ${t("scheduler.boardUI.worker")}: ${workerId} • ${validation.summary}`
                 : `${t("scheduler.boardUI.shift")}: ${slot.id}`,
             });
+
+            void persistWorkspaceState(
+              nextStateSnapshot,
+              workerId ? "manual_assign" : "manual_unassign"
+            );
 
             setPickerSlotId(nextPickerSlotId);
             setFocusedSlotId(nextPickerSlotId);

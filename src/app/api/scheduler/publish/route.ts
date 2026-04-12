@@ -40,6 +40,10 @@
    - ✅ ADD: propagate required_skill through publish slot typing
    - ✅ KEEP: passthrough publish request without removing existing fields
    - ✅ KEEP: notification candidate generation unchanged
+
+   2026-04-12
+   - ✅ ADD: passthrough reset_dispatch_slot_ids to gateway publish payload
+   - ✅ ALIGN: frontend-driven reassign lifecycle reset contract
    ====================================================================== */
 
 import { NextResponse } from "next/server";
@@ -55,6 +59,7 @@ type SchedulerRunRequest = {
   end_date?: string;
   outputJson?: unknown;
   output_json?: unknown;
+  reset_dispatch_slot_ids?: string[];
 };
 
 type SchedulerPublishApiResponse = {
@@ -268,6 +273,11 @@ function normalizeRequestBody(value: unknown): SchedulerRunRequest {
     end_date: asString(obj.end_date),
     outputJson: obj.outputJson,
     output_json: obj.output_json,
+    reset_dispatch_slot_ids: Array.isArray(obj.reset_dispatch_slot_ids)
+      ? obj.reset_dispatch_slot_ids
+          .map((value) => asString(value))
+          .filter((value) => value.length > 0)
+      : undefined,
   };
 }
 
@@ -606,6 +616,7 @@ function buildGatewayRequestBody(
     schedule_date: scheduleDate,
     date: scheduleDate,
     week_label: weekLabel,
+    reset_dispatch_slot_ids: body.reset_dispatch_slot_ids,
   };
 }
 
@@ -630,13 +641,13 @@ function mapGatewayPublishResponse(
       },
       notificationCandidates: Array.isArray(data.notificationCandidates)
         ? data.notificationCandidates
-          .filter((item) => item && item.workerId)
-          .map((item) => ({
-            workerId: asString(item.workerId),
-            workerLabel: asString(item.workerLabel),
-            phone: asString(item.phone) || undefined,
-            slotIds: Array.isArray(item.slotIds) ? item.slotIds : [],
-          }))
+            .filter((item) => item && item.workerId)
+            .map((item) => ({
+              workerId: asString(item.workerId),
+              workerLabel: asString(item.workerLabel),
+              phone: asString(item.phone) || undefined,
+              slotIds: Array.isArray(item.slotIds) ? item.slotIds : [],
+            }))
         : [],
     };
   }
