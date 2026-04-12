@@ -22,7 +22,15 @@
    - ADD: intelligence banner above actions
    - REFINE: stronger action scanning and visual hierarchy
    - KEEP: existing data contract and badge logic
+
+   2026-04-12
+   - FIX: remove hardcoded English i18n leaks
+   - FIX: support titleKey / noteKey fallback rendering
+   - REFINE: improve premium card polish without changing action logic
+   - REFINE: keep mobile spacing compact and readable
    ====================================================================== */
+
+"use client";
 
 import {
   AlertTriangle,
@@ -30,6 +38,9 @@ import {
   CreditCard,
   LogIn,
 } from "lucide-react";
+
+import { useI18n } from "@/i18n/LanguageProvider";
+
 import { getPriorityBadgeClasses } from "../selectors";
 import type { RoomActionItem } from "../types";
 
@@ -88,6 +99,22 @@ function getPriorityIconClasses(
   }
 }
 
+function getPriorityLabel(
+  priority: RoomActionItem["priority"],
+  t: (key: string) => string,
+): string {
+  switch (priority) {
+    case "high":
+      return t("roomControl.priority.high");
+    case "medium":
+      return t("roomControl.priority.medium");
+    case "low":
+      return t("roomControl.priority.low");
+    default:
+      return priority;
+  }
+}
+
 function PriorityIcon({
   iconKey,
 }: {
@@ -111,29 +138,46 @@ function PriorityIcon({
 export function RoomControlPriorityActionsSection({
   actions,
 }: RoomControlPriorityActionsSectionProps) {
+  const { t } = useI18n();
+
+  const resolvedActions = actions.map((action) => ({
+    ...action,
+    resolvedTitle: action.titleKey ? t(action.titleKey) : action.title,
+    resolvedNote: action.noteKey ? t(action.noteKey) : action.note,
+  }));
+
+  const bannerTitle = resolvedActions[0]?.resolvedTitle;
+  const bannerText = bannerTitle
+    ? `${t("roomControl.priority.nextCritical")} ${bannerTitle}`
+    : t("roomControl.priority.noCritical");
+
   return (
-    <section className="overflow-hidden rounded-[28px] border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <div className="px-5 pb-3 pt-5">
-        <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-neutral-900">
-          Priority Actions
+    <section className="overflow-hidden rounded-[24px] border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_28px_rgba(16,24,40,0.05)] xl:rounded-[28px]">
+      <div className="px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
+        <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-neutral-900 sm:text-[18px]">
+          {t("roomControl.priority.title")}
         </h2>
 
-        <div className="mt-3 rounded-[16px] border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] font-medium text-amber-700">
-          Next critical: Room B check-in in 10 mins
+        <div className="mt-3 rounded-[16px] border border-amber-200 bg-[linear-gradient(180deg,rgba(255,251,235,1)_0%,rgba(254,243,199,0.76)_100%)] px-3 py-2 text-[12px] font-medium text-amber-700 shadow-[0_1px_2px_rgba(16,24,40,0.03)] sm:px-3.5 sm:py-2.5 sm:text-[13px]">
+          {bannerText}
         </div>
       </div>
 
-      <div className="space-y-3 px-4 pb-4">
-        {actions.map((action) => {
-          const iconKey = getPriorityIconKey(action.priority, action.title);
+      <div className="space-y-3 px-3 pb-3 sm:px-4 sm:pb-4">
+        {resolvedActions.map((action) => {
+          const iconKey = getPriorityIconKey(
+            action.priority,
+            action.resolvedTitle,
+          );
 
           return (
             <div
               key={action.id}
               className={[
-                "rounded-[22px] border border-neutral-200 bg-white px-4 py-4",
+                "rounded-[20px] border border-neutral-200 bg-[linear-gradient(180deg,rgba(255,255,255,1)_0%,rgba(250,250,250,0.92)_100%)] px-3.5 py-3.5",
                 "shadow-[0_1px_2px_rgba(16,24,40,0.03)]",
                 "border-l-4",
+                "sm:rounded-[22px] sm:px-4 sm:py-4",
                 getPriorityAccent(action.priority),
               ].join(" ")}
             >
@@ -141,7 +185,7 @@ export function RoomControlPriorityActionsSection({
                 <div className="flex min-w-0 items-start gap-3">
                   <div
                     className={[
-                      "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border",
+                      "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border sm:h-10 sm:w-10",
                       getPriorityIconClasses(action.priority),
                     ].join(" ")}
                   >
@@ -149,13 +193,13 @@ export function RoomControlPriorityActionsSection({
                   </div>
 
                   <div className="min-w-0">
-                    <div className="text-[15px] font-semibold leading-6 text-neutral-900">
-                      {action.title}
+                    <div className="text-[14px] font-semibold leading-5 text-neutral-900 sm:text-[15px] sm:leading-6">
+                      {action.resolvedTitle}
                     </div>
 
-                    {action.note ? (
-                      <div className="mt-1 text-sm leading-5 text-neutral-500">
-                        {action.note}
+                    {action.resolvedNote ? (
+                      <div className="mt-1 text-[12px] leading-5 text-neutral-500 sm:text-sm">
+                        {action.resolvedNote}
                       </div>
                     ) : null}
                   </div>
@@ -163,12 +207,12 @@ export function RoomControlPriorityActionsSection({
 
                 <span
                   className={[
-                    "shrink-0 rounded-full px-3 py-1",
-                    "text-[11px] font-semibold uppercase tracking-[0.04em]",
+                    "shrink-0 rounded-full px-2.5 py-1",
+                    "text-[10px] font-semibold uppercase tracking-[0.04em] sm:px-3 sm:text-[11px]",
                     getPriorityBadgeClasses(action.priority),
                   ].join(" ")}
                 >
-                  {action.priority}
+                  {getPriorityLabel(action.priority, t)}
                 </span>
               </div>
             </div>
