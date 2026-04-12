@@ -38,6 +38,11 @@
    - FIX: map workspace slot shape into publish-compatible backend slot contract
    - FIX: avoid passing raw workspace runtime slot shape directly to publish route
    - KEEP: preserve outputJson base structure while overriding slots only
+
+   2026-04-12
+   - CHANGE: allow partial publish even when pre-publish check returns blocking issues
+   - KEEP: surface pre-publish issues as warnings/audit instead of hard-blocking publish
+   - FIX: accept notify confirm modal payload and forward temporary phone overrides into send intent
    ====================================================================== */
 
 import type { Dispatch, SetStateAction } from "react";
@@ -83,6 +88,10 @@ type ToastApi = {
 type AuditAppendItem = {
   title: string;
   detail?: string;
+};
+
+type SendNotifyConfirmPayload = {
+  overrides?: Record<string, string>;
 };
 
 type UseSchedulerWorkflowDeps = {
@@ -193,6 +202,24 @@ function mapSlotsForPublish(slots: JobSlot[]): PublishSlot[] {
   });
 }
 
+function normalizeOverrides(
+  value: unknown
+): Record<string, string> | undefined {
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+
+  const entries = Object.entries(value as Record<string, unknown>)
+    .map(([key, raw]) => [key.trim(), asString(raw)] as const)
+    .filter(([key, phone]) => key.length > 0 && phone.length > 0);
+
+  if (!entries.length) {
+    return undefined;
+  }
+
+  return Object.fromEntries(entries);
+}
+
 export function useSchedulerWorkflow({
   tenantId,
   scheduleStartDate,
@@ -224,7 +251,12 @@ export function useSchedulerWorkflow({
   setPublishMessage,
   setPublishError,
 }: UseSchedulerWorkflowDeps) {
-  function buildWorkflowDispatchIntent(mode: "preview" | "send"): DispatchIntent {
+  function buildWorkflowDispatchIntent(
+    mode: "preview" | "send",
+    payload?: SendNotifyConfirmPayload
+  ): DispatchIntent {
+    const overrides = normalizeOverrides(payload?.overrides);
+
     return {
       tenant_id: tenantId,
       slot_ids: [],
@@ -233,7 +265,8 @@ export function useSchedulerWorkflow({
       options: {
         start_date: scheduleStartDate,
         end_date: scheduleEndDate,
-      },
+        ...(overrides ? { overrides } : {}),
+      } as DispatchIntent["options"],
     };
   }
 
@@ -389,9 +422,21 @@ export function useSchedulerWorkflow({
         });
       }
 
+      /* ------------------------------------------------------------------
+         PARTIAL PUBLISH POLICY
+         ------------------------------------------------------------------
+         Previous behavior:
+         - hard-block publish when ENABLE_PRE_PUBLISH_BLOCK && blocking issues
+
+         New minimal behavior:
+         - keep all warnings visible
+         - keep audit trail
+         - DO NOT hard-return
+         - allow partial publish + downstream partial notify
+         ------------------------------------------------------------------ */
       if (ENABLE_PRE_PUBLISH_BLOCK && currentBlockingIssues.length > 0) {
-        toast.error({
-          title: t("scheduler.errors.cannotPublishSchedule"),
+        toast.info({
+          title: t("scheduler.toast.prePublishCheck"),
           description: currentBlockingIssues
             .map((issue) => issue.message)
             .join(" • "),
@@ -399,12 +444,10 @@ export function useSchedulerWorkflow({
 
         appendAuditItem({
           title: t("scheduler.audit.publishBlocked"),
-          detail: currentBlockingIssues
+          detail: `Proceeding with partial publish • ${currentBlockingIssues
             .map((issue) => issue.message)
-            .join(" • "),
+            .join(" • ")}`,
         });
-
-        return;
       }
 
       if (!tenantId) {
@@ -445,6 +488,7 @@ export function useSchedulerWorkflow({
         week_label: weekLabel,
         outputJson: payload as unknown as SchedulerDemoOutputJson,
       });
+
       if (!json.ok) {
         throw new Error(json.reason || t("scheduler.errors.publishFailed"));
       }
@@ -498,7 +542,9 @@ export function useSchedulerWorkflow({
     }
   }
 
-  async function onSendNotifications(): Promise<void> {
+  async function onSendNotifications(
+    payload?: SendNotifyConfirmPayload
+  ): Promise<void> {
     try {
       setSendLoading(true);
       setSendError("");
@@ -507,7 +553,7 @@ export function useSchedulerWorkflow({
         throw new Error(t("scheduler.errors.tenantDateRequiredForWhatsApp"));
       }
 
-      const intent = buildWorkflowDispatchIntent("send");
+      const intent = buildWorkflowDispatchIntent("send", payload);
       const json = await sendDispatchFromIntent(intent);
 
       if (!json.ok) {

@@ -3,17 +3,27 @@
 
    PURPOSE
    ----------------------------------------------------------------------
-   Extracted board-local dispatch view helpers from SchedulerWeeklyBoard.
+   Board-local dispatch view helpers for SchedulerWeeklyBoard.
 
    CHANGELOG
    ----------------------------------------------------------------------
    2026-04-11
    - EXTRACT: move getSlotDispatchViewFromBoard and drawer subtitle helper
    - KEEP: raw field normalization and buildSlotDispatchView contract unchanged
+
+   2026-04-12
+   - FIX: align board dispatch mapping with dispatchClient as single contract adapter
+   - ADD: assignment.status fallback so reassigned ASSIGNED slots with cleared
+          dispatch fields resolve to sendable instead of unknown
+   - REMOVE: dependency on dispatchMappers.buildSlotDispatchView for board view mapping
    ====================================================================== */
 
 import type { JobSlot } from "../../types";
-import { buildSlotDispatchView } from "../dispatch/dispatchMappers";
+import {
+  buildAllowedActions,
+  buildBlockedReason,
+  normalizeItemDisplayState,
+} from "../dispatch/dispatchClient";
 import type {
   FrontendDispatchDisplayState,
   FrontendSlotDispatchView,
@@ -33,23 +43,27 @@ export function getSlotDispatchViewFromBoard(
   const rawWorkerResponse =
     getString(record["worker_response"]) ||
     getString(record["response_status"]) ||
-    getString(record["whatsapp_status"]) ||
     undefined;
 
-  const rawResponseStatus =
-    getString(record["response_status"]) ||
-    getString(record["whatsapp_status"]) ||
+  const rawAssignmentStatus =
+    getString(record["status"]) ||
+    getString(record["assignment_status"]) ||
     undefined;
 
   const rawSkipReason = getString(record["skip_reason"]) || undefined;
 
-  return buildSlotDispatchView({
+  const displayState = normalizeItemDisplayState(
+    rawDispatchStatus,
+    rawWorkerResponse,
+    rawAssignmentStatus
+  );
+
+  return {
     slot_id: slot.id,
-    raw_dispatch_status: rawDispatchStatus,
-    raw_worker_response: rawWorkerResponse,
-    raw_response_status: rawResponseStatus,
-    raw_skip_reason: rawSkipReason,
-  });
+    display_state: displayState,
+    blocked_reason: buildBlockedReason(displayState, rawSkipReason),
+    allowed_actions: buildAllowedActions(displayState),
+  };
 }
 
 export function getDispatchDrawerSubtitle(

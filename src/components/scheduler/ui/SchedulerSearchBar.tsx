@@ -106,16 +106,6 @@ export default function SchedulerSearchBar(props: {
           </button>
         ) : null}
       </div>
-
-      {hasValue ? (
-        <button
-          type="button"
-          onClick={onReset}
-          className="hidden shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-600 transition-colors duration-200 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100 sm:inline-flex"
-        >
-          Reset
-        </button>
-      ) : null}
     </div>
   );
 }

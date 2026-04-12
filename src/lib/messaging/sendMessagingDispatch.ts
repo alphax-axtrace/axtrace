@@ -34,6 +34,10 @@
    - HARDEN: return debug-safe upstream metadata for easier troubleshooting
    - IMPROVE: handle non-JSON upstream responses without throwing
    - KEEP: request / response contract unchanged for callers
+
+   2026-04-12
+   - FIX: preserve and forward optional temporary phone overrides for partial notify flow
+   - KEEP: backward compatibility for callers without overrides
    ====================================================================== */
 
 export type DispatchMode = "preview" | "send";
@@ -43,6 +47,7 @@ export type DispatchRequestBody = {
   start_date?: string;
   end_date?: string;
   mode?: DispatchMode;
+  overrides?: Record<string, string>;
 };
 
 export type MessagingDispatchProxyResult = {
@@ -56,6 +61,24 @@ function asString(value: unknown): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeOverrides(
+  value: unknown
+): Record<string, string> | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const entries = Object.entries(value)
+    .map(([key, raw]) => [key.trim(), asString(raw)] as const)
+    .filter(([key, phone]) => key.length > 0 && phone.length > 0);
+
+  if (!entries.length) {
+    return undefined;
+  }
+
+  return Object.fromEntries(entries);
 }
 
 function resolveGatewayBase(): string {
@@ -142,6 +165,7 @@ export async function sendMessagingDispatch(
   const startDate = asString(body.start_date);
   const endDate = asString(body.end_date);
   const mode = body.mode;
+  const overrides = normalizeOverrides(body.overrides);
 
   if (!tenantId || !startDate || !endDate || !mode) {
     return {
@@ -181,6 +205,7 @@ export async function sendMessagingDispatch(
         start_date: startDate,
         end_date: endDate,
         mode,
+        ...(overrides ? { overrides } : {}),
       }),
     });
   } catch (error: unknown) {
