@@ -21,6 +21,20 @@
    - HARDEN: derive board dispatch state strictly from assignment.status + dispatch_status
    - REMOVE: rejected/legacy lifecycle residue from board subtitle mapping
    - ALIGN: keep board display contract consistent with hardened dispatchClient
+   
+   2026-04-13 (PHASE 2 — ATTEMPT MODEL INTRODUCTION)
+
+  - ADD: extract attempt_count from slot record
+  - ADD: extract latest_attempt_no from slot record
+  - ADD: deriveAttemptAwareDisplayState()
+    → pending + attempt_count > 1 => retrying
+  - CHANGE: display_state now attempt-aware (retrying supported)
+  - CHANGE: return attempt_count and latest_attempt_no in dispatch view
+  - UPDATE: drawer subtitle mapping
+    → ADD: retrying = "Retrying notification"
+  - KEEP: normalizeItemDisplayState as base source of truth
+  - KEEP: allowed_actions and blocked_reason contract unchanged
+  - ALIGN: board dispatch view remains adapter layer only
    ====================================================================== */
 
 import type { JobSlot } from "../../types";
@@ -50,10 +64,25 @@ export function getSlotDispatchViewFromBoard(
     getString(record["assignment_status"]) ||
     undefined;
 
-  const displayState = normalizeItemDisplayState(
+  const baseState = normalizeItemDisplayState(
     rawDispatchStatus,
     undefined,
     rawAssignmentStatus
+  );
+
+  const attemptCount =
+    typeof record["attempt_count"] === "number"
+      ? (record["attempt_count"] as number)
+      : undefined;
+
+  const latestAttemptNo =
+    typeof record["latest_attempt_no"] === "number"
+      ? (record["latest_attempt_no"] as number)
+      : undefined;
+
+  const displayState = deriveAttemptAwareDisplayState(
+    baseState,
+    attemptCount
   );
 
   const allowedActions = buildAllowedActions(
@@ -65,6 +94,10 @@ export function getSlotDispatchViewFromBoard(
   return {
     slot_id: slot.id,
     display_state: displayState,
+
+    attempt_count: attemptCount,
+    latest_attempt_no: latestAttemptNo,
+
     blocked_reason: buildBlockedReason(
       displayState,
       rawAssignmentStatus,
@@ -72,6 +105,16 @@ export function getSlotDispatchViewFromBoard(
     ),
     allowed_actions: allowedActions,
   };
+}
+
+function deriveAttemptAwareDisplayState(
+  state: FrontendDispatchDisplayState,
+  attemptCount?: number
+): FrontendDispatchDisplayState {
+  if (state === "pending" && (attemptCount ?? 0) > 1) {
+    return "retrying";
+  }
+  return state;
 }
 
 export function getDispatchDrawerSubtitle(
@@ -84,6 +127,8 @@ export function getDispatchDrawerSubtitle(
       return "Pending confirmation";
     case "accepted":
       return "Confirmed";
+    case "retrying":
+      return "Retrying notification";
     default:
       return "";
   }

@@ -231,6 +231,16 @@ function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
 
     display_state: displayState,
 
+    attempt_count:
+      typeof (raw as any).attempt_count === "number"
+        ? (raw as any).attempt_count
+        : undefined,
+
+    latest_attempt_no:
+      typeof (raw as any).latest_attempt_no === "number"
+        ? (raw as any).latest_attempt_no
+        : undefined,
+
     blocked_reason: buildBlockedReason(
       displayState,
       (raw as any).status,

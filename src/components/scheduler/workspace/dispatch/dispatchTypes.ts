@@ -257,6 +257,7 @@ export type FrontendDispatchDisplayState =
   | "sendable"
   | "pending"
   | "accepted"
+  | "retrying"
   | "unknown";
 
 export type FrontendDispatchAction =
@@ -287,6 +288,9 @@ export type FrontendDispatchItem = {
   display_state: FrontendDispatchDisplayState;
   blocked_reason?: string;
   allowed_actions: FrontendDispatchAction[];
+
+  attempt_count?: number;
+  latest_attempt_no?: number;
 };
 
 export type FrontendDispatchPreview = {
@@ -343,4 +347,6 @@ export type FrontendSlotDispatchView = {
   display_state: FrontendDispatchDisplayState;
   blocked_reason?: string;
   allowed_actions: FrontendDispatchAction[];
+  attempt_count?: number;
+  latest_attempt_no?: number;
 };

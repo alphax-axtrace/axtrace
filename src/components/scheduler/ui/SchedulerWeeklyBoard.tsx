@@ -101,6 +101,18 @@
    - HARDEN: remove rejected-state dependency from board UI logic
    - HARDEN: worker summary priority now follows pending > accepted > sendable
    - ALIGN: board consumes hardened dispatch state model strictly via getSlotDispatchViewFromBoard
+   
+   2026-04-13 (PHASE 2 — ATTEMPT UI CONSUMPTION)
+  - CHANGE: board now reads attempt metadata from dispatchView
+  - ADD: pass attempt_count and latest_attempt_no to card component
+  - ADD: drawer subtitle enhancement:
+    → "Attempt X of Y • <state>"
+  - CHANGE: picker drawer subtitle uses attempt-aware display
+  - KEEP: getSlotDispatchViewFromBoard as single source for UI state
+  - REMOVE: any implicit UI inference from worker_response / legacy fields
+  - ALIGN: board fully consumes dispatch contract (no local logic)
+  - GUARANTEE: no change to notify / respond / drag / assign flows
+    
    ====================================================================== */
 
 import React, {
@@ -442,10 +454,10 @@ export default function SchedulerWeeklyBoard(props: {
     open: boolean;
     payload?: {
       type:
-        | "replace_assign"
-        | "open_shift_assign"
-        | "drag_open_shift"
-        | "drag_assigned_swap";
+      | "replace_assign"
+      | "open_shift_assign"
+      | "drag_open_shift"
+      | "drag_assigned_swap";
       slotId: string;
       workerId: string | null;
       targetDayKey?: string;
@@ -2670,23 +2682,31 @@ export default function SchedulerWeeklyBoard(props: {
                                     </div>
 
                                     <div className="flex flex-col gap-1.5">
-                                      {cellSlots.map((slot) => (
-                                        <WeeklyBoardAssignmentCard
-                                          key={slot.id}
-                                          dispatchView={getSlotDispatchViewFromBoard(slot)}
-                                          slot={slot}
-                                          onEdit={(slotId) => setPickerSlotId(slotId)}
-                                          onDelete={(slotId) => handleDeleteSlot(slotId)}
-                                          onNotify={(slotId) => {
-                                            handleNotifySlot(slotId);
-                                          }}
-                                          deleting={deletingSlotIds.includes(slot.id)}
-                                          notifying={
-                                            notifyingSlotIds.includes(slot.id) ||
-                                            respondingSlotIds.includes(slot.id)
-                                          }
-                                        />
-                                      ))}
+                                      {cellSlots.map((slot) => {
+                                        const dispatchView = getSlotDispatchViewFromBoard(slot); // 👈 就加这一行
+
+                                        return (
+                                          <WeeklyBoardAssignmentCard
+                                            key={slot.id}
+                                            dispatchView={dispatchView}
+
+                                            attemptCount={dispatchView.attempt_count}
+                                            latestAttemptNo={dispatchView.latest_attempt_no}
+
+                                            slot={slot}
+                                            onEdit={(slotId) => setPickerSlotId(slotId)}
+                                            onDelete={(slotId) => handleDeleteSlot(slotId)}
+                                            onNotify={(slotId) => {
+                                              handleNotifySlot(slotId);
+                                            }}
+                                            deleting={deletingSlotIds.includes(slot.id)}
+                                            notifying={
+                                              notifyingSlotIds.includes(slot.id) ||
+                                              respondingSlotIds.includes(slot.id)
+                                            }
+                                          />
+                                        );
+                                      })}
                                     </div>
                                   </div>
                                 ) : null}
@@ -2787,9 +2807,17 @@ export default function SchedulerWeeklyBoard(props: {
             title={t("scheduler.boardUI.assign")}
             subtitle={
               pickerSlot
-                ? getDispatchDrawerSubtitle(
-                  getSlotDispatchViewFromBoard(pickerSlot).display_state
-                )
+                ? (() => {
+                  const view = getSlotDispatchViewFromBoard(pickerSlot);
+
+                  const base = getDispatchDrawerSubtitle(view.display_state);
+
+                  if (view.attempt_count && view.latest_attempt_no) {
+                    return `Attempt ${view.latest_attempt_no} of ${view.attempt_count} • ${base}`;
+                  }
+
+                  return base;
+                })()
                 : t("scheduler.boardUI.drawerSubtitle")
             }
             onClose={() => {
