@@ -19,6 +19,15 @@
    - REMOVE: legacy display_state branches (rejected/skipped/ignored/already_dispatched)
    - CHANGE: derive blocked/already-notified UI from blocked_reason instead of legacy UI-only states
    - KEEP: drag, edit, delete, and visual structure unchanged
+  2026-04-13 (PHASE 2 — ATTEMPT CONTRACT SUPPORT)
+  - ADD: new props:
+    → attemptCount?: number
+    → latestAttemptNo?: number
+  - CHANGE: component now accepts attempt metadata from parent
+  - KEEP: existing UI rendering unchanged (no attempt badge yet)
+  - KEEP: display_state remains primary UI driver
+  - KEEP: no logic duplication from dispatch layer
+  - ALIGN: card is pure UI consumer of dispatchView
    ====================================================================== */
 
 import React from "react";
@@ -73,6 +82,8 @@ export default function WeeklyBoardAssignmentCard(props: {
   onNotify: (slotId: string) => void;
   deleting?: boolean;
   notifying?: boolean;
+  attemptCount?: number;
+  latestAttemptNo?: number;
 }) {
   const {
     slot,
@@ -137,9 +148,9 @@ export default function WeeklyBoardAssignmentCard(props: {
 
   const style = transform
     ? {
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-        zIndex: 30,
-      }
+      transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+      zIndex: 30,
+    }
     : undefined;
 
   const duration = getSlotDurationHours(slot);
@@ -425,7 +436,7 @@ export default function WeeklyBoardAssignmentCard(props: {
                 ) : null}
 
                 {(slot as unknown as Record<string, unknown>)["source"] ===
-                "COPY_WEEK" ? (
+                  "COPY_WEEK" ? (
                   <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
                     {t("scheduler.copiedBadge")}
                   </span>
@@ -456,10 +467,10 @@ export default function WeeklyBoardAssignmentCard(props: {
           deleting
             ? "cursor-not-allowed bg-slate-200 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
             : [
-                "translate-y-1 scale-90 opacity-0",
-                "group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100",
-                "bg-white/95 text-red-500 shadow-sm backdrop-blur hover:bg-red-50 hover:text-red-600 hover:shadow-md dark:bg-slate-950/90 dark:text-red-400 dark:hover:bg-red-950/30",
-              ].join(" "),
+              "translate-y-1 scale-90 opacity-0",
+              "group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100",
+              "bg-white/95 text-red-500 shadow-sm backdrop-blur hover:bg-red-50 hover:text-red-600 hover:shadow-md dark:bg-slate-950/90 dark:text-red-400 dark:hover:bg-red-950/30",
+            ].join(" "),
         ].join(" ")}
         title={deleting ? "Deleting..." : "Delete"}
       >
