@@ -168,6 +168,12 @@
     - FIX: stabilize reject flow timing to reduce drawer stacking / overlapping behavior
     - KEEP: existing reject → reopen reassignment UX and backend-driven refresh flow unchanged
 
+    2026-04-13
+    - HARDEN: derive dispatch view strictly from assignment.status + dispatch_status
+    - FIX: remove worker_response dependency from workspace-side dispatch state mapping
+    - FIX: align buildBlockedReason call with hardened dispatch client contract
+    - FIX: defer rejected-slot reassignment reopen to next tick to reduce drawer overlap risk
+
     2026-04-12
     - ADD: short-window dispatch auto-refresh after notify / respond success
     - ADD: stop auto-refresh automatically after timeout or when no pending slots remain
@@ -175,6 +181,20 @@
     - ADD: initial pending-window bootstrap for existing pending slots already present in workspace
     - KEEP: backend as source of truth via /api/scheduler/results
     - KEEP: no contract, API, or architecture changes
+
+
+    2026-04-13
+    - HARDEN: derive workspace dispatch state from assignment.status + dispatch_status only
+    - FIX: remove worker_response dependency from workspace dispatch view helper
+    - FIX: align blocked_reason builder with hardened dispatch client contract
+    - FIX: defer rejected-slot reopen to next tick to reduce drawer overlap risk
+
+    2026-04-13 — Phase 1 lifecycle reset lock
+    - ADD: reset_dispatch_slot_ids support on manual publish after assignment ownership changes
+    - ADD: local lifecycle reset helper to clear stale dispatch residue before authoritative refresh
+    - FIX: normalize refreshed open slots to OPEN + not_sent instead of UNASSIGNED
+    - FIX: pending-window detection now depends on current assignment state + dispatch_status only
+    - ADD: immediate local pending / accepted / rejected outcome patching to reduce UI flicker before /results refresh
     ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -217,6 +237,7 @@ import {
 
 import type {
   DispatchIntent,
+  FrontendDispatchItem,
   FrontendDispatchPreview,
   FrontendDispatchDisplayState,
 } from "./workspace/dispatch/dispatchTypes";
@@ -312,6 +333,139 @@ const workspaceRailShellClass =
 
 const workspaceRailBodyClass =
   "h-full min-h-0 overflow-y-auto overflow-x-hidden";
+
+function normalizeAssignmentStatusForDispatch(status: unknown): "ASSIGNED" | "OPEN" | "UNKNOWN" {
+  const normalized = getString(status)?.trim().toUpperCase() || "";
+
+  if (normalized === "ASSIGNED") {
+    return "ASSIGNED";
+  }
+
+  if (normalized === "OPEN" || normalized === "UNASSIGNED") {
+    return "OPEN";
+  }
+
+  return "UNKNOWN";
+}
+
+function resetDispatchLifecycleFields(slotItem: JobSlot): JobSlot {
+  const normalizedStatus = normalizeAssignmentStatusForDispatch(slotItem.status);
+  const shouldRemainAssigned = normalizedStatus === "ASSIGNED";
+
+  return {
+    ...slotItem,
+    status: shouldRemainAssigned ? "ASSIGNED" : "OPEN",
+    dispatch_status: "not_sent",
+    worker_response: undefined,
+    response_status: undefined,
+    whatsapp_status: undefined,
+    dispatch_responded_at: undefined,
+    notify_sent_at: undefined,
+    updated_at: undefined,
+  } as JobSlot;
+}
+
+function resetDispatchLifecycleForSlotIds(
+  slots: JobSlot[],
+  slotIds: string[]
+): JobSlot[] {
+  const resetSet = new Set(slotIds.map((id) => id.trim()).filter(Boolean));
+
+  if (!resetSet.size) {
+    return slots;
+  }
+
+  return slots.map((slotItem) => {
+    if (!resetSet.has(slotItem.id)) {
+      return slotItem;
+    }
+
+    return resetDispatchLifecycleFields(slotItem);
+  });
+}
+
+function applyDispatchItemsToSlots(
+  slots: JobSlot[],
+  items: FrontendDispatchItem[],
+  defaultDispatchStatus?: "pending" | "accepted"
+): JobSlot[] {
+  if (!items.length && !defaultDispatchStatus) {
+    return slots;
+  }
+
+  const itemMap = new Map<string, FrontendDispatchItem>();
+  for (const item of items) {
+    if (item.slot_id.trim()) {
+      itemMap.set(item.slot_id.trim(), item);
+    }
+  }
+
+  return slots.map((slotItem) => {
+    const item = itemMap.get(slotItem.id);
+    if (!item && !defaultDispatchStatus) {
+      return slotItem;
+    }
+
+    if (item) {
+      const rawDispatchStatus = item.raw_dispatch_status.trim().toLowerCase();
+      const nextDispatchStatus =
+        rawDispatchStatus === "accepted"
+          ? "accepted"
+          : rawDispatchStatus === "pending"
+            ? "pending"
+            : defaultDispatchStatus || "not_sent";
+
+      return {
+        ...slotItem,
+        dispatch_status: nextDispatchStatus,
+        worker_response:
+          nextDispatchStatus === "accepted" ? "accepted" : undefined,
+        response_status:
+          nextDispatchStatus === "accepted" ? "accepted" : undefined,
+      } as JobSlot;
+    }
+
+    return {
+      ...slotItem,
+      dispatch_status: defaultDispatchStatus,
+      worker_response:
+        defaultDispatchStatus === "accepted" ? "accepted" : undefined,
+      response_status:
+        defaultDispatchStatus === "accepted" ? "accepted" : undefined,
+    } as JobSlot;
+  });
+}
+
+function applyRejectedOutcomeToSlots(
+  slots: JobSlot[],
+  slotIds: string[]
+): JobSlot[] {
+  const rejectedSet = new Set(slotIds.map((id) => id.trim()).filter(Boolean));
+
+  if (!rejectedSet.size) {
+    return slots;
+  }
+
+  return slots.map((slotItem) => {
+    if (!rejectedSet.has(slotItem.id)) {
+      return slotItem;
+    }
+
+    return {
+      ...slotItem,
+      status: "OPEN",
+      assigned_worker_id: undefined,
+      assigned_worker_label: undefined,
+      dispatch_status: "not_sent",
+      worker_response: undefined,
+      response_status: undefined,
+      whatsapp_status: undefined,
+      dispatch_responded_at: undefined,
+      notify_sent_at: undefined,
+      updated_at: undefined,
+    } as JobSlot;
+  });
+}
 
 function SchedulerWorkspaceViewContent(props: {
   outputJson: SchedulerDemoOutputJson;
@@ -859,25 +1013,51 @@ function SchedulerWorkspaceViewContent(props: {
               resultStatus === "unassigned" || resultStatus === "open";
 
             const nextAssignmentStatus = isResultUnassigned
-              ? "UNASSIGNED"
-              : slotItem.status;
+              ? "OPEN"
+              : "ASSIGNED";
 
             const nextAssignedWorkerId = isResultUnassigned
               ? undefined
-              : slotItem.assigned_worker_id;
+              : getString(resultRow["worker_id"]) || slotItem.assigned_worker_id;
 
             const nextAssignedWorkerLabel = isResultUnassigned
               ? undefined
-              : slotItem.assigned_worker_label;
+              : getString(resultRow["worker_label"]) ||
+              getString(resultRow["worker_name"]) ||
+              slotItem.assigned_worker_label;
+
+            const normalizedDispatchStatus = isResultUnassigned
+              ? "not_sent"
+              : nextDispatchStatus;
+
+            const normalizedWorkerResponse = isResultUnassigned
+              ? ""
+              : nextWorkerResponse;
+
+            const normalizedResponseStatus = isResultUnassigned
+              ? ""
+              : nextResponseStatus;
+
+            const normalizedWhatsappStatus = isResultUnassigned
+              ? ""
+              : nextWhatsappStatus;
+
+            const normalizedDispatchRespondedAt = isResultUnassigned
+              ? ""
+              : nextDispatchRespondedAt;
+
+            const normalizedNotifySentAt = isResultUnassigned
+              ? ""
+              : nextNotifySentAt;
 
             const hasChanged =
-              getString(currentRecord["dispatch_status"]) !== nextDispatchStatus ||
-              getString(currentRecord["worker_response"]) !== nextWorkerResponse ||
-              getString(currentRecord["response_status"]) !== nextResponseStatus ||
-              getString(currentRecord["whatsapp_status"]) !== nextWhatsappStatus ||
+              getString(currentRecord["dispatch_status"]) !== normalizedDispatchStatus ||
+              getString(currentRecord["worker_response"]) !== normalizedWorkerResponse ||
+              getString(currentRecord["response_status"]) !== normalizedResponseStatus ||
+              getString(currentRecord["whatsapp_status"]) !== normalizedWhatsappStatus ||
               getString(currentRecord["dispatch_responded_at"]) !==
-              nextDispatchRespondedAt ||
-              getString(currentRecord["notify_sent_at"]) !== nextNotifySentAt ||
+              normalizedDispatchRespondedAt ||
+              getString(currentRecord["notify_sent_at"]) !== normalizedNotifySentAt ||
               getString(currentRecord["updated_at"]) !== nextUpdatedAt ||
               getString(currentRecord["source_pk"]) !== nextSourcePk ||
               getString(currentRecord["source_sk"]) !== nextSourceSk ||
@@ -897,12 +1077,12 @@ function SchedulerWorkspaceViewContent(props: {
               assigned_worker_id: nextAssignedWorkerId,
               assigned_worker_label: nextAssignedWorkerLabel,
 
-              dispatch_status: nextDispatchStatus || undefined,
-              worker_response: nextWorkerResponse || undefined,
-              response_status: nextResponseStatus || undefined,
-              whatsapp_status: nextWhatsappStatus || undefined,
-              dispatch_responded_at: nextDispatchRespondedAt || undefined,
-              notify_sent_at: nextNotifySentAt || undefined,
+              dispatch_status: normalizedDispatchStatus || undefined,
+              worker_response: normalizedWorkerResponse || undefined,
+              response_status: normalizedResponseStatus || undefined,
+              whatsapp_status: normalizedWhatsappStatus || undefined,
+              dispatch_responded_at: normalizedDispatchRespondedAt || undefined,
+              notify_sent_at: normalizedNotifySentAt || undefined,
               updated_at: nextUpdatedAt || undefined,
 
               // 🔥 ADD THIS (CRITICAL)
@@ -945,7 +1125,8 @@ function SchedulerWorkspaceViewContent(props: {
 
   async function persistWorkspaceState(
     nextState: SchedulerState,
-    reason: "manual_assign" | "manual_unassign" | "board_move_swap"
+    reason: "manual_assign" | "manual_unassign" | "board_move_swap",
+    resetDispatchSlotIds: string[] = []
   ): Promise<void> {
     if (!tenantId || !scheduleStartDate) {
       return;
@@ -973,6 +1154,9 @@ function SchedulerWorkspaceViewContent(props: {
               start_date: scheduleStartDate,
               end_date: scheduleEndDate,
               week_label: weekLabel,
+              reset_dispatch_slot_ids: Array.from(
+                new Set(resetDispatchSlotIds.map((id) => id.trim()).filter(Boolean))
+              ),
               output_json: nextOutputJson,
             }),
           });
@@ -1039,11 +1223,17 @@ function SchedulerWorkspaceViewContent(props: {
   const onManualAssign = useCallback(
     (slotId: string, workerId: string | null) => {
       let nextStateSnapshot: SchedulerState | null = null;
+      const resetDispatchSlotIds = [slotId];
 
       setState((prev) => {
+        const nextSlots = resetDispatchLifecycleForSlotIds(
+          buildAssignedSlots(prev, slotId, workerId),
+          resetDispatchSlotIds
+        );
+
         const nextState = {
           ...prev,
-          slots: buildAssignedSlots(prev, slotId, workerId),
+          slots: nextSlots,
         };
 
         nextStateSnapshot = nextState;
@@ -1059,16 +1249,18 @@ function SchedulerWorkspaceViewContent(props: {
       if (nextStateSnapshot) {
         void persistWorkspaceState(
           nextStateSnapshot,
-          workerId ? "manual_assign" : "manual_unassign"
+          workerId ? "manual_assign" : "manual_unassign",
+          resetDispatchSlotIds
         );
       }
     },
-    [markScheduleChanged, t, tenantId, scheduleStartDate, scheduleEndDate, weekLabel, outputJson, policy]
+    [markScheduleChanged, t]
   );
 
   const onBoardMoveOrSwap = useCallback(
     (sourceSlotId: string, targetWorkerId: string, targetDayKey: string) => {
       let nextStateSnapshot: SchedulerState | null = null;
+      let resetDispatchSlotIds: string[] = [sourceSlotId];
 
       setState((prev) => {
         const sourceSlot = prev.slots.find(
@@ -1085,7 +1277,15 @@ function SchedulerWorkspaceViewContent(props: {
         if (!sourceWorkerId) return prev;
 
         if (sourceWorkerId === targetWorkerId) {
-          return prev;
+          const nextSlots = resetDispatchLifecycleForSlotIds(prev.slots, [sourceSlotId]);
+          const nextState = {
+            ...prev,
+            slots: nextSlots,
+          };
+
+          nextStateSnapshot = nextState;
+          resetDispatchSlotIds = [sourceSlotId];
+          return nextState;
         }
 
         const targetSlot =
@@ -1097,7 +1297,7 @@ function SchedulerWorkspaceViewContent(props: {
               String(slotItem.assigned_worker_id ?? "") === targetWorkerId
           ) ?? null;
 
-        const nextSlots: JobSlot[] = prev.slots.map((slotItem) => {
+        const nextSlotsBeforeReset: JobSlot[] = prev.slots.map((slotItem) => {
           if (slotItem.id === sourceSlotId) {
             return {
               ...slotItem,
@@ -1125,9 +1325,17 @@ function SchedulerWorkspaceViewContent(props: {
           return slotItem;
         });
 
+        resetDispatchSlotIds = [
+          sourceSlotId,
+          ...(targetSlot ? [targetSlot.id] : []),
+        ];
+
         const nextState = {
           ...prev,
-          slots: nextSlots,
+          slots: resetDispatchLifecycleForSlotIds(
+            nextSlotsBeforeReset,
+            resetDispatchSlotIds
+          ),
         };
 
         nextStateSnapshot = nextState;
@@ -1139,10 +1347,14 @@ function SchedulerWorkspaceViewContent(props: {
       );
 
       if (nextStateSnapshot) {
-        void persistWorkspaceState(nextStateSnapshot, "board_move_swap");
+        void persistWorkspaceState(
+          nextStateSnapshot,
+          "board_move_swap",
+          resetDispatchSlotIds
+        );
       }
     },
-    [buildWorkerDisplayLabel, markScheduleChanged, t, tenantId, scheduleStartDate, scheduleEndDate, weekLabel, outputJson, policy]
+    [buildWorkerDisplayLabel, markScheduleChanged, t]
   );
 
   function hasPendingDispatchSlots(slots: JobSlot[]): boolean {
@@ -1152,20 +1364,11 @@ function SchedulerWorkspaceViewContent(props: {
       const dispatchStatus =
         (getString(record["dispatch_status"]) || "").trim().toLowerCase();
 
-      const workerResponse =
-        (
-          getString(record["worker_response"]) ||
-          getString(record["response_status"]) ||
-          ""
-        )
-          .trim()
-          .toLowerCase();
-
-      return (
-        dispatchStatus === "pending" &&
-        workerResponse !== "accepted" &&
-        workerResponse !== "rejected"
+      const assignmentStatus = normalizeAssignmentStatusForDispatch(
+        getString(record["status"]) || getString(record["assignment_status"]) || slotItem.status
       );
+
+      return assignmentStatus === "ASSIGNED" && dispatchStatus === "pending";
     });
   }
 
@@ -1284,21 +1487,36 @@ function SchedulerWorkspaceViewContent(props: {
 
     const record = slotItem as unknown as Record<string, unknown>;
 
+    const rawDispatchStatus =
+      getString(record["dispatch_status"]) ||
+      getString(record["whatsapp_status"]) ||
+      undefined;
+
+    const rawAssignmentStatus =
+      getString(record["status"]) ||
+      getString(record["assignment_status"]) ||
+      slotItem.status ||
+      undefined;
+
     const displayState = normalizeItemDisplayState(
-      getString(record["dispatch_status"]) || undefined,
-      getString(record["worker_response"]) ||
-      getString(record["response_status"]) ||
-      undefined
+      rawDispatchStatus,
+      undefined,
+      rawAssignmentStatus
     );
 
-    const allowedActions = buildAllowedActions(displayState);
+    const allowedActions = buildAllowedActions(
+      displayState,
+      rawAssignmentStatus,
+      rawDispatchStatus
+    );
 
     return {
       slot_id: slotItem.id,
       display_state: displayState,
       blocked_reason: buildBlockedReason(
         displayState,
-        getString(record["skip_reason"]) || undefined
+        rawAssignmentStatus,
+        rawDispatchStatus
       ),
       allowed_actions: allowedActions,
     };
@@ -1414,9 +1632,9 @@ function SchedulerWorkspaceViewContent(props: {
 
       const finalCandidates = normalizedPhoneOverride
         ? candidates.map((candidate) => ({
-            ...candidate,
-            phone: normalizedPhoneOverride,
-          }))
+          ...candidate,
+          phone: normalizedPhoneOverride,
+        }))
         : candidates;
 
       if (!finalCandidates.length) {
@@ -1435,6 +1653,13 @@ function SchedulerWorkspaceViewContent(props: {
         mode: "send",
         candidates: finalCandidates,
       });
+
+      if (result.ok) {
+        setState((prev) => ({
+          ...prev,
+          slots: applyDispatchItemsToSlots(prev.slots, result.items, "pending"),
+        }));
+      }
 
       await refreshDispatchStatuses("notify");
 
@@ -1595,6 +1820,13 @@ function SchedulerWorkspaceViewContent(props: {
         mode: "send",
         candidates,
       });
+
+      if (result.ok) {
+        setState((prev) => ({
+          ...prev,
+          slots: applyDispatchItemsToSlots(prev.slots, result.items, "pending"),
+        }));
+      }
 
       await refreshDispatchStatuses("notify");
 
@@ -1777,6 +2009,25 @@ function SchedulerWorkspaceViewContent(props: {
     try {
       const result = await respondLegacyAndNormalize(legacyRequests);
 
+      if (result.ok) {
+        setState((prev) => ({
+          ...prev,
+          slots:
+            action === "accepted"
+              ? prev.slots.map((slotItem) =>
+                allowedSlotIds.includes(slotItem.id)
+                  ? ({
+                    ...slotItem,
+                    dispatch_status: "accepted",
+                    worker_response: "accepted",
+                    response_status: "accepted",
+                  } as JobSlot)
+                  : slotItem
+              )
+              : applyRejectedOutcomeToSlots(prev.slots, allowedSlotIds),
+        }));
+      }
+
       await refreshDispatchStatuses("manual");
 
       if (!result.ok) {
@@ -1830,7 +2081,9 @@ function SchedulerWorkspaceViewContent(props: {
         const firstRejectedSlotId = allowedSlotIds[0];
 
         if (firstRejectedSlotId) {
-          openRejectedSlotForReassign(firstRejectedSlotId);
+          window.setTimeout(() => {
+            openRejectedSlotForReassign(firstRejectedSlotId);
+          }, 0);
         }
       }
 
@@ -2932,7 +3185,11 @@ function SchedulerWorkspaceViewContent(props: {
               return;
             }
 
-            const nextSlots = buildAssignedSlots(state, slot.id, workerId);
+            const resetDispatchSlotIds = [slot.id];
+            const nextSlots = resetDispatchLifecycleForSlotIds(
+              buildAssignedSlots(state, slot.id, workerId),
+              resetDispatchSlotIds
+            );
             const nextPickerSlotId = nextUnassignedSlotIdFromSlots(
               nextSlots,
               slot.id
@@ -2966,7 +3223,8 @@ function SchedulerWorkspaceViewContent(props: {
 
             void persistWorkspaceState(
               nextStateSnapshot,
-              workerId ? "manual_assign" : "manual_unassign"
+              workerId ? "manual_assign" : "manual_unassign",
+              resetDispatchSlotIds
             );
 
             setPickerSlotId(nextPickerSlotId);

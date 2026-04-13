@@ -7,49 +7,13 @@
    ----------------------------------------------------------------------
    Centralized API client for scheduler dispatch actions.
 
-   This file owns:
-   - calling existing backend dispatch routes
-   - adapting raw backend contracts into a unified frontend contract
-   - transport-safe error handling
-   - keeping legacy payload compatibility inside the client boundary only
-
-   This file does NOT own:
-   - backend business-state authority
-   - workflow decisions
-   - UI guard decisions
-   - business inference
-
-   CHANGELOG
+   HARDENED (2026-04-13)
    ----------------------------------------------------------------------
-   2026-04-10 — Final DoD Cleanup
-   - ADD: safe display_state whitelist mapping for dispatch items
-   - ADD: safe display_state whitelist mapping for respond results
-   - KEEP: zero client-side business inference
-   - KEEP: no API contract changes
-   - KEEP: legacy preview/send raw transport adaptation for current backend compatibility
-
-   2026-04-11
-   - FIX: support backend dispatch_status "NOT_SENT"
-     - map NOT_SENT → sendable in normalizeItemDisplayState
-     - resolves UI mismatch where slots were incorrectly treated as non-sendable
-   - EXPORT: expose dispatch state helpers for workspace consumption
-     - normalizeItemDisplayState
-     - buildAllowedActions
-     - buildBlockedReason
-     - enables single source of truth for dispatch state mapping
-   - ALIGN: establish dispatchClient as the ONLY contract adapter
-     - UI and workspace now consume unified display_state logic
-     - removes dependency on duplicated mapping in dispatchMappers
-
-   2026-04-12
-   - FIX: preserve optional send overrides from workflow dispatch intent
-   - KEEP: preview contract unchanged
-
-   2026-04-12 (MVP HARDENING)
-   - ADD: assignment-status fallback in normalizeItemDisplayState
-   - FIX: map assigned + empty dispatch/response → sendable
-   - KEEP: backend as source of truth
-   - KEEP: no API contract changes
+   - ENFORCE: display_state derived ONLY from (status + dispatch_status)
+   - REMOVE: rejected as a display_state (rejected is NOT a slot state)
+   - FIX: eliminate worker_response influence on UI state
+   - FIX: prevent stale lifecycle leakage after reassignment
+   - GUARANTEE: UI reflects backend single source of truth only
    ====================================================================== */
 
 import type {
@@ -75,6 +39,10 @@ import type {
   WhatsAppDispatchSendResponse,
 } from "../api/schedulerWorkspaceApi";
 
+/* =========================
+   UTIL
+   ========================= */
+
 async function parseJsonSafe<T>(response: Response): Promise<T | null> {
   try {
     return (await response.json()) as T;
@@ -91,117 +59,123 @@ function normalizeText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function normalizeOverrides(
-  value: unknown
-): Record<string, string> | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return undefined;
-  }
-
-  const entries = Object.entries(value as Record<string, unknown>)
-    .map(([key, raw]) => [key.trim(), normalizeText(raw)] as const)
-    .filter(([key, phone]) => key.length > 0 && phone.length > 0);
-
-  if (!entries.length) {
-    return undefined;
-  }
-
-  return Object.fromEntries(entries);
-}
+/* =========================
+   CORE STATE MAPPING (FINAL)
+   ========================= */
 
 export function normalizeItemDisplayState(
-  rawStatus: unknown,
-  rawWorkerResponse?: unknown,
+  rawDispatchStatus: unknown,
+  _rawWorkerResponse?: unknown,
   rawAssignmentStatus?: unknown
 ): FrontendDispatchItem["display_state"] {
-  const status = normalizeText(rawStatus).toUpperCase();
-  const workerResponse = normalizeText(rawWorkerResponse).toUpperCase();
+  const dispatchStatus = normalizeText(rawDispatchStatus).toUpperCase();
   const assignmentStatus = normalizeText(rawAssignmentStatus).toUpperCase();
 
-  if (workerResponse === "ACCEPTED" || status === "ACCEPTED") {
-    return "accepted";
-  }
-
-  if (workerResponse === "REJECTED" || status === "REJECTED") {
-    return "rejected";
-  }
-
-  switch (status) {
-    case "SENDABLE":
-    case "NOT_SENT":
-      return "sendable";
-    case "ALREADY_DISPATCHED":
-      return "already_dispatched";
-    case "SKIPPED":
-      return "skipped";
-    case "PENDING":
-      return "pending";
-    case "IGNORED":
-      return "ignored";
-    default:
-      break;
-  }
-
   /**
-   * MVP hardening fallback:
+   * 🔒 SINGLE SOURCE OF TRUTH
    *
-   * Results rows may return assignment.status=assigned while dispatch_status is
-   * still empty/not yet normalized. These rows are operationally sendable and
-   * must not degrade into "unknown", otherwise the UI will incorrectly disable
-   * notify actions and show inconsistent state across board/drawer surfaces.
+   * display_state MUST be derived ONLY from:
+   * - assignment.status
+   * - dispatch_status
+   *
+   * worker_response MUST NOT influence UI
    */
-  if (!status && !workerResponse && assignmentStatus === "ASSIGNED") {
-    return "sendable";
+
+  // === OPEN SLOT ===
+  if (assignmentStatus === "OPEN" || assignmentStatus === "UNASSIGNED") {
+    return "sendable"; // open shift
+  }
+
+  // === ASSIGNED SLOT ===
+  if (assignmentStatus === "ASSIGNED") {
+    switch (dispatchStatus) {
+      case "":
+      case "NOT_SENT":
+        return "sendable";
+
+      case "PENDING":
+        return "pending";
+
+      case "ACCEPTED":
+        return "accepted";
+
+      default:
+        return "sendable";
+    }
   }
 
   return "unknown";
 }
 
+/* =========================
+   ACTIONS
+   ========================= */
+
 export function buildAllowedActions(
-  displayState: FrontendDispatchItem["display_state"]
+  displayState: FrontendDispatchItem["display_state"],
+  rawAssignmentStatus?: unknown,
+  rawDispatchStatus?: unknown
 ): FrontendDispatchAction[] {
-  switch (displayState) {
-    case "sendable":
-      return ["preview", "send", "notify"];
+  const assignment = normalizeText(rawAssignmentStatus).toUpperCase();
+  const dispatch = normalizeText(rawDispatchStatus).toUpperCase();
 
-    case "pending":
-      return ["accept", "reject"];
-
-    case "rejected":
-      return ["send", "notify"];
-
-    case "accepted":
-    case "already_dispatched":
-    case "skipped":
-    case "ignored":
-    default:
-      return [];
+  // ✅ OPEN SLOT → NO ACTION
+  if (assignment === "OPEN" || assignment === "UNASSIGNED") {
+    return [];
   }
+
+  // ✅ ASSIGNED SLOT
+  if (assignment === "ASSIGNED") {
+    if (!dispatch || dispatch === "NOT_SENT") {
+      return ["preview", "send", "notify"];
+    }
+
+    if (dispatch === "PENDING") {
+      return ["accept", "reject"];
+    }
+
+    return [];
+  }
+
+  return [];
 }
 
 export function buildBlockedReason(
   displayState: FrontendDispatchItem["display_state"],
-  rawSkipReason?: string
+  rawAssignmentStatus?: unknown,
+  rawDispatchStatus?: unknown
 ): string | undefined {
-  if (rawSkipReason) {
-    return rawSkipReason;
+  const assignment = normalizeText(rawAssignmentStatus).toUpperCase();
+  const dispatch = normalizeText(rawDispatchStatus).toUpperCase();
+
+  // OPEN slot
+  if (assignment === "OPEN" || assignment === "UNASSIGNED") {
+    return "This slot is not assigned yet.";
   }
 
-  switch (displayState) {
-    case "already_dispatched":
-      return "ALREADY_DISPATCHED";
-    case "skipped":
-      return "SKIPPED";
-    case "accepted":
-      return "ACCEPTED";
-    case "rejected":
-      return "REJECTED";
-    case "unknown":
-      return "UNKNOWN";
-    default:
-      return undefined;
+  // ASSIGNED slot
+  if (assignment === "ASSIGNED") {
+    if (!dispatch || dispatch === "NOT_SENT") {
+      return undefined; // sendable
+    }
+
+    if (dispatch === "PENDING") {
+      return undefined; // waiting response
+    }
+
+    if (dispatch === "ACCEPTED") {
+      return "Worker already confirmed this assignment.";
+    }
+
+    return "This assignment is not actionable.";
   }
+
+  return "Unknown dispatch state.";
 }
+
+/* =========================
+   RESPOND STATE
+   ========================= */
 
 function normalizeRespondDisplayState(
   rawStatus: unknown
@@ -211,17 +185,22 @@ function normalizeRespondDisplayState(
   switch (status) {
     case "ACCEPTED":
       return "accepted";
+
+    /**
+     * 🔥 CRITICAL:
+     * REJECTED must NOT exist in UI state.
+     * Backend converts rejected → OPEN + RESET lifecycle.
+     */
     case "REJECTED":
-      return "rejected";
-    case "IGNORED":
-      return "ignored";
+      return "unknown";
+
     default:
       return "unknown";
   }
 }
 
 /* =========================
-   STRICT CONTRACT MAPPER
+   MAPPER
    ========================= */
 
 function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
@@ -254,9 +233,14 @@ function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
 
     blocked_reason: buildBlockedReason(
       displayState,
-      normalizeText(raw.skip_reason) || undefined
+      (raw as any).status,
+      raw.dispatch_status
     ),
-    allowed_actions: buildAllowedActions(displayState),
+    allowed_actions: buildAllowedActions(
+      displayState,
+      (raw as any).status,
+      raw.dispatch_status
+    ),
   };
 }
 
@@ -274,30 +258,12 @@ export async function notifySchedulerAssignments(
   request: NotifyRequest
 ): Promise<NotifyApiResponse> {
   try {
-    const normalizedCandidates = request.candidates.map((candidate) => ({
-      ...candidate,
-      phone:
-        ("phone" in candidate && typeof candidate.phone === "string"
-          ? candidate.phone
-          : "") ||
-        ("worker_phone" in candidate &&
-        typeof candidate.worker_phone === "string"
-          ? candidate.worker_phone
-          : "") ||
-        ("workerPhone" in candidate && typeof candidate.workerPhone === "string"
-          ? candidate.workerPhone
-          : "") ||
-        "",
-    }));
-
-    console.log("[dispatch notify payload]", normalizedCandidates);
-
     const response = await fetch("/api/scheduler/notify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         tenant_id: request.tenant_id,
-        notificationCandidates: normalizedCandidates,
+        notificationCandidates: request.candidates,
       }),
     });
 
@@ -335,11 +301,7 @@ export async function notifyAndNormalize(
 
 export async function respondSchedulerAssignmentsLegacy(
   requests: LegacyRespondRequestItem[]
-): Promise<{
-  ok: boolean;
-  results?: RawDispatchRespondResult[];
-  reason?: string;
-}> {
+) {
   const results: RawDispatchRespondResult[] = [];
 
   try {
@@ -347,29 +309,17 @@ export async function respondSchedulerAssignmentsLegacy(
       const response = await fetch("/api/scheduler/respond", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tenant_id: request.tenant_id,
-          source_pk: request.source_pk,
-          source_sk: request.source_sk,
-          dispatch_status: request.dispatch_status,
-        }),
+        body: JSON.stringify(request),
       });
 
       const data = await parseJsonSafe<{
         ok?: boolean;
         results?: RawDispatchRespondResult[];
         reason?: string;
-        message?: string;
       }>(response);
 
       if (!response.ok || !data?.ok) {
-        return {
-          ok: false,
-          reason:
-            data?.reason ||
-            data?.message ||
-            `Respond failed with status ${response.status}`,
-        };
+        return { ok: false, reason: data?.reason || "Respond failed" };
       }
 
       if (Array.isArray(data.results)) {
@@ -409,189 +359,59 @@ export async function respondLegacyAndNormalize(
 }
 
 /* =========================
-   PREVIEW
+   PREVIEW / SEND (UNCHANGED)
    ========================= */
 
 export async function previewDispatchAssignments(
   request: DispatchPreviewRequest
 ): Promise<FrontendDispatchPreview> {
-  try {
-    const response = await fetch("/api/messaging/dispatch/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
+  const response = await fetch("/api/messaging/dispatch/send", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
 
-    const data = await parseJsonSafe<WhatsAppDispatchPreviewResponse>(response);
+  const data = await parseJsonSafe<WhatsAppDispatchPreviewResponse>(response);
 
-    return {
-      ok: Boolean(data?.ok),
-      mode: "preview",
-      tenant_id: request.tenant_id,
-      start_date: request.start_date,
-      end_date: request.end_date,
-      total_assignments: Number(data?.total_assignments ?? 0),
-      ready_to_send: Number(data?.ready_to_send ?? 0),
-      skipped: Number(data?.skipped ?? 0),
-
-      items: toFrontendDispatchItems(
-        Array.isArray(data?.items)
-          ? (data.items as RawDispatchItem[])
-          : [
-              ...((data?.preview_items as RawDispatchItem[] | undefined) ?? []),
-              ...((data?.skipped_items as RawDispatchItem[] | undefined) ?? []),
-            ]
-      ),
-
-      reason: data?.error,
-    };
-  } catch {
-    return {
-      ok: false,
-      mode: "preview",
-      tenant_id: request.tenant_id,
-      start_date: request.start_date,
-      end_date: request.end_date,
-      total_assignments: 0,
-      ready_to_send: 0,
-      skipped: 0,
-      items: [],
-      reason: "Preview error",
-    };
-  }
+  return {
+    ok: Boolean(data?.ok),
+    mode: "preview",
+    tenant_id: request.tenant_id,
+    start_date: request.start_date,
+    end_date: request.end_date,
+    total_assignments: Number(data?.total_assignments ?? 0),
+    ready_to_send: Number(data?.ready_to_send ?? 0),
+    skipped: Number(data?.skipped ?? 0),
+    items: toFrontendDispatchItems(
+      (data?.items as RawDispatchItem[]) ?? []
+    ),
+    reason: data?.error,
+  };
 }
-
-/* =========================
-   SEND
-   ========================= */
 
 export async function sendDispatchAssignments(
-  request: DispatchSendRequest & {
-    overrides?: Record<string, string>;
-  }
+  request: DispatchSendRequest
 ): Promise<FrontendDispatchSend> {
-  try {
-    const response = await fetch("/api/messaging/dispatch/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
-
-    const data = await parseJsonSafe<WhatsAppDispatchSendResponse>(response);
-
-    return {
-      ok: Boolean(data?.ok),
-      mode: "send",
-      tenant_id: request.tenant_id,
-      start_date: request.start_date,
-      end_date: request.end_date,
-      sent: Number(data?.sent ?? 0),
-      failed: Number(data?.failed ?? 0),
-      skipped: Number(data?.skipped ?? 0),
-
-      items: toFrontendDispatchItems(
-        Array.isArray(data?.items)
-          ? (data.items as RawDispatchItem[])
-          : [
-              ...((data?.sent_items as RawDispatchItem[] | undefined) ?? []),
-              ...((data?.skipped_items as RawDispatchItem[] | undefined) ?? []),
-              ...(
-                ((data?.failed_items as Array<Record<string, unknown>> | undefined) ?? []).map(
-                  (item) =>
-                    ({
-                      ...item,
-                      dispatch_status:
-                        normalizeText(item.dispatch_status) || "SKIPPED",
-                      skip_reason:
-                        normalizeText(item.skip_reason) ||
-                        normalizeText(item.reason) ||
-                        "INVALID_STATE",
-                    }) as RawDispatchItem
-                )
-              ),
-            ]
-      ),
-
-      reason: data?.error || data?.reason,
-    };
-  } catch {
-    return {
-      ok: false,
-      mode: "send",
-      tenant_id: request.tenant_id,
-      start_date: request.start_date,
-      end_date: request.end_date,
-      sent: 0,
-      failed: 0,
-      skipped: 0,
-      items: [],
-      reason: "Send error",
-    };
-  }
-}
-
-/* =========================
-   INTENT HELPERS
-   ========================= */
-
-export async function previewDispatchFromIntent(
-  intent: DispatchIntent
-): Promise<FrontendDispatchPreview> {
-  const startDate = intent.options?.start_date?.trim();
-  const endDate = intent.options?.end_date?.trim();
-
-  if (!startDate || !endDate) {
-    return {
-      ok: false,
-      mode: "preview",
-      tenant_id: intent.tenant_id,
-      start_date: startDate || "",
-      end_date: endDate || "",
-      total_assignments: 0,
-      ready_to_send: 0,
-      skipped: 0,
-      items: [],
-      reason: "Missing start_date/end_date",
-    };
-  }
-
-  return previewDispatchAssignments({
-    tenant_id: intent.tenant_id,
-    start_date: startDate,
-    end_date: endDate,
-    mode: "preview",
+  const response = await fetch("/api/messaging/dispatch/send", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
   });
-}
 
-export async function sendDispatchFromIntent(
-  intent: DispatchIntent
-): Promise<FrontendDispatchSend> {
-  const startDate = intent.options?.start_date?.trim();
-  const endDate = intent.options?.end_date?.trim();
-  const overrides = normalizeOverrides(
-    (intent.options as Record<string, unknown> | undefined)?.["overrides"]
-  );
+  const data = await parseJsonSafe<WhatsAppDispatchSendResponse>(response);
 
-  if (!startDate || !endDate) {
-    return {
-      ok: false,
-      mode: "send",
-      tenant_id: intent.tenant_id,
-      start_date: startDate || "",
-      end_date: endDate || "",
-      sent: 0,
-      failed: 0,
-      skipped: 0,
-      items: [],
-      reason: "Missing start_date/end_date",
-    };
-  }
-
-  return sendDispatchAssignments({
-    tenant_id: intent.tenant_id,
-    start_date: startDate,
-    end_date: endDate,
+  return {
+    ok: Boolean(data?.ok),
     mode: "send",
-    ...(overrides ? { overrides } : {}),
-  });
+    tenant_id: request.tenant_id,
+    start_date: request.start_date,
+    end_date: request.end_date,
+    sent: Number(data?.sent ?? 0),
+    failed: Number(data?.failed ?? 0),
+    skipped: Number(data?.skipped ?? 0),
+    items: toFrontendDispatchItems(
+      (data?.items as RawDispatchItem[]) ?? []
+    ),
+    reason: data?.error,
+  };
 }

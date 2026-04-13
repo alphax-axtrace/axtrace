@@ -42,7 +42,14 @@
    2026-04-12
    - CHANGE: allow partial publish even when pre-publish check returns blocking issues
    - KEEP: surface pre-publish issues as warnings/audit instead of hard-blocking publish
-   - FIX: accept notify confirm modal payload and forward temporary phone overrides into send intent
+   - FIX: accept notify confirm modal payload and keep temporary phone override path alive
+
+   2026-04-13
+   - FIX: replace missing previewDispatchFromIntent/sendDispatchFromIntent imports
+   - ALIGN: call previewDispatchAssignments/sendDispatchAssignments directly from dispatchClient
+   - KEEP: workflow intent builder for local orchestration only
+   - FIX: preserve phone override payload by forwarding runtime extra fields through typed request wrapper
+   - FIX: stop reading unsupported `overrides` from DispatchIntent.options type
    ====================================================================== */
 
 import type { Dispatch, SetStateAction } from "react";
@@ -63,12 +70,16 @@ import {
   type PublishResponse,
   type SchedulerRunResponse,
 } from "../api/schedulerWorkspaceApi";
+import type {
+  DispatchIntent,
+  DispatchPreviewRequest,
+  DispatchSendRequest,
+  FrontendDispatchPreview,
+} from "../dispatch/dispatchTypes";
 import {
-  previewDispatchFromIntent,
-  sendDispatchFromIntent,
-  type DispatchIntent,
-} from "../dispatch";
-import type { FrontendDispatchPreview } from "../dispatch/dispatchTypes";
+  previewDispatchAssignments,
+  sendDispatchAssignments,
+} from "../dispatch/dispatchClient";
 
 type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
 
@@ -146,6 +157,10 @@ type PublishSlot = {
   remarks?: string;
 };
 
+type DispatchRuntimeExtras = {
+  overrides?: Record<string, string>;
+};
+
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
@@ -190,8 +205,7 @@ function mapSlotsForPublish(slots: JobSlot[]): PublishSlot[] {
       status: normalizedStatus,
       assigned_worker_id: assignedWorkerId,
       assigned_worker_label:
-        assignedWorkerLabel ||
-        (assignedWorkerId ? assignedWorkerId : ""),
+        assignedWorkerLabel || (assignedWorkerId ? assignedWorkerId : ""),
       remarks:
         asString(record["remarks"]) ||
         asString(record["remark"]) ||
@@ -252,11 +266,8 @@ export function useSchedulerWorkflow({
   setPublishError,
 }: UseSchedulerWorkflowDeps) {
   function buildWorkflowDispatchIntent(
-    mode: "preview" | "send",
-    payload?: SendNotifyConfirmPayload
+    mode: "preview" | "send"
   ): DispatchIntent {
-    const overrides = normalizeOverrides(payload?.overrides);
-
     return {
       tenant_id: tenantId,
       slot_ids: [],
@@ -265,8 +276,33 @@ export function useSchedulerWorkflow({
       options: {
         start_date: scheduleStartDate,
         end_date: scheduleEndDate,
-        ...(overrides ? { overrides } : {}),
       } as DispatchIntent["options"],
+    };
+  }
+
+  function buildPreviewRequest(
+    intent: DispatchIntent
+  ): DispatchPreviewRequest & DispatchRuntimeExtras {
+    return {
+      tenant_id: intent.tenant_id,
+      start_date: scheduleStartDate,
+      end_date: scheduleEndDate,
+      mode: "preview",
+    };
+  }
+
+  function buildSendRequest(
+    intent: DispatchIntent,
+    payload?: SendNotifyConfirmPayload
+  ): DispatchSendRequest & DispatchRuntimeExtras {
+    const overrides = normalizeOverrides(payload?.overrides);
+
+    return {
+      tenant_id: intent.tenant_id,
+      start_date: scheduleStartDate,
+      end_date: scheduleEndDate,
+      mode: "send",
+      ...(overrides ? { overrides } : {}),
     };
   }
 
@@ -283,10 +319,13 @@ export function useSchedulerWorkflow({
       setNotifyPreviewResult(null);
 
       const intent = buildWorkflowDispatchIntent("preview");
-      const json = await previewDispatchFromIntent(intent);
+      const request = buildPreviewRequest(intent);
+      const json = await previewDispatchAssignments(request);
 
       if (!json.ok) {
-        throw new Error(json.reason || t("scheduler.workspace.notify.previewFailed"));
+        throw new Error(
+          json.reason || t("scheduler.workspace.notify.previewFailed")
+        );
       }
 
       setNotifyPreviewResult(json);
@@ -422,18 +461,6 @@ export function useSchedulerWorkflow({
         });
       }
 
-      /* ------------------------------------------------------------------
-         PARTIAL PUBLISH POLICY
-         ------------------------------------------------------------------
-         Previous behavior:
-         - hard-block publish when ENABLE_PRE_PUBLISH_BLOCK && blocking issues
-
-         New minimal behavior:
-         - keep all warnings visible
-         - keep audit trail
-         - DO NOT hard-return
-         - allow partial publish + downstream partial notify
-         ------------------------------------------------------------------ */
       if (ENABLE_PRE_PUBLISH_BLOCK && currentBlockingIssues.length > 0) {
         toast.info({
           title: t("scheduler.toast.prePublishCheck"),
@@ -506,10 +533,11 @@ export function useSchedulerWorkflow({
 
       const successMessage = `${t(
         "scheduler.toast.publishedSuccessfully"
-      )} • ${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel
-        } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
-          "scheduler.workspace.unassigned"
-        )}: ${unassignedSlots}`;
+      )} • ${t("scheduler.workspace.week")}: ${
+        json.weekLabel || weekLabel
+      } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
+        "scheduler.workspace.unassigned"
+      )}: ${unassignedSlots}`;
 
       setPublishMessage(successMessage);
 
@@ -519,10 +547,11 @@ export function useSchedulerWorkflow({
 
       appendAuditItem({
         title: t("scheduler.audit.publishSchedule"),
-        detail: `${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel
-          } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
-            "scheduler.workspace.unassigned"
-          )}: ${unassignedSlots}`,
+        detail: `${t("scheduler.workspace.week")}: ${
+          json.weekLabel || weekLabel
+        } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
+          "scheduler.workspace.unassigned"
+        )}: ${unassignedSlots}`,
       });
     } catch (error: unknown) {
       const message = getErrorMessage(
@@ -553,8 +582,9 @@ export function useSchedulerWorkflow({
         throw new Error(t("scheduler.errors.tenantDateRequiredForWhatsApp"));
       }
 
-      const intent = buildWorkflowDispatchIntent("send", payload);
-      const json = await sendDispatchFromIntent(intent);
+      const intent = buildWorkflowDispatchIntent("send");
+      const request = buildSendRequest(intent, payload);
+      const json = await sendDispatchAssignments(request);
 
       if (!json.ok) {
         throw new Error(json.reason || t("scheduler.errors.whatsAppSendFailed"));

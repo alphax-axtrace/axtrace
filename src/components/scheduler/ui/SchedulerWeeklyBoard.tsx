@@ -96,6 +96,11 @@
    - FIX: worker weekly notify button no longer depends on legacy `send` semantics
    - FIX: board-level respond guard remains contract-driven through allowed_actions
    - ALIGN: board becomes pure UI consumer of backend dispatch contract
+
+   2026-04-13
+   - HARDEN: remove rejected-state dependency from board UI logic
+   - HARDEN: worker summary priority now follows pending > accepted > sendable
+   - ALIGN: board consumes hardened dispatch state model strictly via getSlotDispatchViewFromBoard
    ====================================================================== */
 
 import React, {
@@ -126,7 +131,6 @@ import SchedulerDateRangePicker from "./SchedulerDateRangePicker";
 
 import WorkerPicker from "./WorkerPicker";
 import SchedulerOpenShiftsContent, {
-  type AggregatedOpenShiftCard,
   type OpenShiftGroup,
 } from "./SchedulerOpenShiftsContent";
 import WeeklyBoardAssignmentCard from "./WeeklyBoardAssignmentCard";
@@ -234,10 +238,6 @@ function getWorkerNotifySummaryState(
 
   const dispatchViews = slots.map(getDispatchView);
 
-  if (dispatchViews.some((view) => view.allowed_actions.includes("notify"))) {
-    return "sendable";
-  }
-
   if (dispatchViews.some((view) => view.display_state === "pending")) {
     return "pending";
   }
@@ -247,6 +247,10 @@ function getWorkerNotifySummaryState(
     dispatchViews.every((view) => view.display_state === "accepted")
   ) {
     return "accepted";
+  }
+
+  if (dispatchViews.some((view) => view.allowed_actions.includes("notify"))) {
+    return "sendable";
   }
 
   return "unavailable";
@@ -890,7 +894,7 @@ export default function SchedulerWeeklyBoard(props: {
   const showAssignedBoard =
     selectedStatus === "all" || selectedStatus === "assigned";
 
-  const aggregatedOpenShiftGroups = useMemo(() => {
+  const aggregatedOpenShiftGroups = useMemo<OpenShiftGroup[]>(() => {
     if (!showOpenShifts || !limitedUnassignedSlots.length) return [];
 
     return buildAggregatedOpenShiftGroups({

@@ -16,6 +16,11 @@
    - ADD: assignment.status fallback so reassigned ASSIGNED slots with cleared
           dispatch fields resolve to sendable instead of unknown
    - REMOVE: dependency on dispatchMappers.buildSlotDispatchView for board view mapping
+
+   2026-04-13
+   - HARDEN: derive board dispatch state strictly from assignment.status + dispatch_status
+   - REMOVE: rejected/legacy lifecycle residue from board subtitle mapping
+   - ALIGN: keep board display contract consistent with hardened dispatchClient
    ====================================================================== */
 
 import type { JobSlot } from "../../types";
@@ -40,29 +45,32 @@ export function getSlotDispatchViewFromBoard(
     getString(record["whatsapp_status"]) ||
     undefined;
 
-  const rawWorkerResponse =
-    getString(record["worker_response"]) ||
-    getString(record["response_status"]) ||
-    undefined;
-
   const rawAssignmentStatus =
     getString(record["status"]) ||
     getString(record["assignment_status"]) ||
     undefined;
 
-  const rawSkipReason = getString(record["skip_reason"]) || undefined;
-
   const displayState = normalizeItemDisplayState(
     rawDispatchStatus,
-    rawWorkerResponse,
+    undefined,
     rawAssignmentStatus
+  );
+
+  const allowedActions = buildAllowedActions(
+    displayState,
+    rawAssignmentStatus,
+    rawDispatchStatus
   );
 
   return {
     slot_id: slot.id,
     display_state: displayState,
-    blocked_reason: buildBlockedReason(displayState, rawSkipReason),
-    allowed_actions: buildAllowedActions(displayState),
+    blocked_reason: buildBlockedReason(
+      displayState,
+      rawAssignmentStatus,
+      rawDispatchStatus
+    ),
+    allowed_actions: allowedActions,
   };
 }
 
@@ -76,14 +84,6 @@ export function getDispatchDrawerSubtitle(
       return "Pending confirmation";
     case "accepted":
       return "Confirmed";
-    case "rejected":
-      return "Rejected";
-    case "skipped":
-      return "Skipped";
-    case "ignored":
-      return "Ignored";
-    case "already_dispatched":
-      return "Already dispatched";
     default:
       return "";
   }
