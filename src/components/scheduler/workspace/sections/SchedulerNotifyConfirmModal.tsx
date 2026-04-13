@@ -66,6 +66,13 @@
    - FIX: make row expansion header-only for both Ready and Not Sending sections
    - FIX: move expanded content outside clickable header to prevent accidental collapse
    - FIX: stabilize worker grouping key so temporary phone override does not remount worker cards
+   
+   2026-04-13
+   - remove usage of rejected/skipped/already_dispatched from display_state
+   - derive rejected state from assignment.status
+   - derive blocked and already-notified states from blocked_reason
+   - restrict drawer UI to Phase 2 display_state model (sendable/pending/accepted)
+   - ensure drawer UI consistency with board and notify modal
    ====================================================================== */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -483,7 +490,7 @@ function resolveSkipReason(item: SkippedItem): string {
     return blockedReason;
   }
 
-  if (item.display_state === "already_dispatched") {
+  if (item.display_state === "accepted") {
     return "already_notified";
   }
 
@@ -513,10 +520,7 @@ function isSendableItem(item: FrontendDispatchItem): boolean {
 }
 
 function isSkippedItem(item: FrontendDispatchItem): boolean {
-  return (
-    item.display_state === "skipped" ||
-    item.display_state === "already_dispatched"
-  );
+  return item.display_state === "accepted";
 }
 
 function addDays(date: Date, days: number): Date {
@@ -831,9 +835,9 @@ function buildNotSendingWorkerGroups(
 
           const state: OverviewDayState =
             worker.alreadyNotifiedCount > 0 &&
-            dayItems.some((item) =>
-              isAlreadyNotifiedReason(resolveSkipReason(item))
-            )
+              dayItems.some((item) =>
+                isAlreadyNotifiedReason(resolveSkipReason(item))
+              )
               ? "already_notified"
               : isOffDay
                 ? "off"
@@ -993,31 +997,29 @@ function OverviewTiles(props: {
 
             <div className="mt-auto">
               <div
-                className={`text-[11px] font-semibold ${
-                  day.state === "will_notify"
-                    ? "text-amber-700"
-                    : day.state === "off"
-                      ? "text-rose-700"
-                      : day.state === "none"
-                        ? "text-slate-400"
-                        : "text-slate-500"
-                }`}
+                className={`text-[11px] font-semibold ${day.state === "will_notify"
+                  ? "text-amber-700"
+                  : day.state === "off"
+                    ? "text-rose-700"
+                    : day.state === "none"
+                      ? "text-slate-400"
+                      : "text-slate-500"
+                  }`}
               >
                 {day.dayMonthShort}
               </div>
 
               <div
-                className={`mt-0.5 text-[10px] font-medium ${
-                  day.state === "will_notify"
-                    ? "text-amber-700"
-                    : day.state === "off"
-                      ? "text-rose-600"
-                      : day.state === "none"
-                        ? "text-slate-400"
-                        : day.state === "already_notified"
-                          ? "text-slate-500"
-                          : "text-slate-500"
-                }`}
+                className={`mt-0.5 text-[10px] font-medium ${day.state === "will_notify"
+                  ? "text-amber-700"
+                  : day.state === "off"
+                    ? "text-rose-600"
+                    : day.state === "none"
+                      ? "text-slate-400"
+                      : day.state === "already_notified"
+                        ? "text-slate-500"
+                        : "text-slate-500"
+                  }`}
               >
                 {day.state === "will_notify"
                   ? copy.willNotify
@@ -2546,11 +2548,10 @@ function SchedulerNotifyConfirmModalContent(props: {
             <div className="min-h-[16px] text-[10px] font-medium text-slate-500">
               {effectiveNoSendableItems
                 ? copy.none
-                : `${readyCount} ${
-                    readyCount === 1
-                      ? copy.sendNotificationSingular
-                      : copy.sendNotificationPlural
-                  }`}
+                : `${readyCount} ${readyCount === 1
+                  ? copy.sendNotificationSingular
+                  : copy.sendNotificationPlural
+                }`}
             </div>
 
             <div className="flex items-center justify-end gap-2">
@@ -2578,11 +2579,10 @@ function SchedulerNotifyConfirmModalContent(props: {
                   ? copy.sending
                   : effectiveNoSendableItems
                     ? copy.none
-                    : `Send ${readyCount} ${
-                        readyCount === 1
-                          ? copy.sendNotificationSingular
-                          : copy.sendNotificationPlural
-                      }`}
+                    : `Send ${readyCount} ${readyCount === 1
+                      ? copy.sendNotificationSingular
+                      : copy.sendNotificationPlural
+                    }`}
               </button>
             </div>
           </div>

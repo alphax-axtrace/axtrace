@@ -13,10 +13,22 @@
    - EXTRACT: move DraggableAssignmentCard out of SchedulerWeeklyBoard
    - KEEP: UI, dnd behavior, dispatch-state rendering unchanged
    - FIX: restore formatTimeOptionLabel import from quickAddTime
+
+   2026-04-13
+   - HARDEN: align card badge/state rendering with Phase 2 final dispatch model
+   - REMOVE: legacy display_state branches (rejected/skipped/ignored/already_dispatched)
+   - CHANGE: derive blocked/already-notified UI from blocked_reason instead of legacy UI-only states
+   - KEEP: drag, edit, delete, and visual structure unchanged
    ====================================================================== */
 
 import React from "react";
-import { Send, Hourglass, CircleCheck, CircleX, AlertCircle } from "lucide-react";
+import {
+  Send,
+  Hourglass,
+  CircleCheck,
+  CircleX,
+  AlertCircle,
+} from "lucide-react";
 import { useDraggable } from "@dnd-kit/core";
 
 import { useI18n } from "@/i18n/LanguageProvider";
@@ -94,16 +106,21 @@ export default function WeeklyBoardAssignmentCard(props: {
     shiftLabel === "DISCIPLINE_ISSUE";
 
   const displayState = dispatchView.display_state;
+  const blockedReason = getString(dispatchView.blocked_reason);
 
   const isSendable = displayState === "sendable";
   const isPending = displayState === "pending";
   const isAccepted = displayState === "accepted";
-  const isRejected = displayState === "rejected";
-  const isSkipped = displayState === "skipped";
-  const isIgnored = displayState === "ignored";
-  const isAlreadyDispatched = displayState === "already_dispatched";
 
-  const isNonSendableState = isSkipped || isIgnored || isAlreadyDispatched;
+  const isRejected = getSlotStatus(slot) === "REJECTED";
+
+  const isAlreadyNotified =
+    blockedReason === "already_notified" ||
+    blockedReason === "already_dispatched";
+
+  const isBlocked = Boolean(blockedReason) && !isAlreadyNotified && !isRejected;
+
+  const isNonSendableState = !isSendable && !isPending && !isAccepted;
 
   const showWhatsappControls = false;
 
@@ -218,7 +235,9 @@ export default function WeeklyBoardAssignmentCard(props: {
       title={t("scheduler.boardUI.assign")}
     >
       <div
-        className={["absolute bottom-0 left-0 top-0 w-1", accentClass].join(" ")}
+        className={["absolute bottom-0 left-0 top-0 w-1", accentClass].join(
+          " "
+        )}
       />
 
       {!isOff ? (
@@ -247,34 +266,34 @@ export default function WeeklyBoardAssignmentCard(props: {
                     Ready
                   </span>
                 ) : null}
+
                 {isPending ? (
                   <span className="inline-flex rounded-full border border-yellow-200 bg-yellow-50 px-2 py-0.5 text-[10px] font-semibold text-yellow-700 dark:border-yellow-800/70 dark:bg-yellow-950/20 dark:text-yellow-300">
                     Pending
                   </span>
                 ) : null}
+
                 {isAccepted ? (
                   <span className="inline-flex rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
                     Confirmed
                   </span>
                 ) : null}
+
                 {isRejected ? (
                   <span className="inline-flex rounded-full border border-red-300 bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
                     Rejected
                   </span>
                 ) : null}
-                {isSkipped ? (
+
+                {isAlreadyNotified ? (
                   <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
-                    Skipped
+                    Already notified
                   </span>
                 ) : null}
-                {isIgnored ? (
+
+                {isBlocked ? (
                   <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
-                    Ignored
-                  </span>
-                ) : null}
-                {isAlreadyDispatched ? (
-                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
-                    Already dispatched
+                    Blocked
                   </span>
                 ) : null}
               </div>
@@ -297,7 +316,9 @@ export default function WeeklyBoardAssignmentCard(props: {
                         onNotify(slot.id);
                       }}
                       title={notifying ? "Sending WhatsApp..." : "Send WhatsApp"}
-                      aria-label={notifying ? "Sending WhatsApp..." : "Send WhatsApp"}
+                      aria-label={
+                        notifying ? "Sending WhatsApp..." : "Send WhatsApp"
+                      }
                       className={[
                         "inline-flex h-9 w-9 items-center justify-center rounded-full transition-all duration-150",
                         notifying
@@ -305,7 +326,11 @@ export default function WeeklyBoardAssignmentCard(props: {
                           : "bg-emerald-500 text-white shadow-[0_4px_12px_rgba(16,185,129,0.18)] hover:-translate-y-0.5 hover:bg-emerald-600 active:translate-y-0",
                       ].join(" ")}
                     >
-                      {notifying ? <Hourglass className="h-4 w-4" /> : <Send className="h-3.5 w-3.5" />}
+                      {notifying ? (
+                        <Hourglass className="h-4 w-4" />
+                      ) : (
+                        <Send className="h-3.5 w-3.5" />
+                      )}
                     </button>
                   ) : isPending ? (
                     <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-700">
@@ -346,7 +371,8 @@ export default function WeeklyBoardAssignmentCard(props: {
             <>
               <div className="space-y-1">
                 <div className="whitespace-nowrap text-[11px] font-semibold text-slate-800 dark:text-slate-100">
-                  {formatTimeOptionLabel(slot.start)} → {formatTimeOptionLabel(slot.end)}
+                  {formatTimeOptionLabel(slot.start)} →{" "}
+                  {formatTimeOptionLabel(slot.end)}
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
@@ -398,7 +424,8 @@ export default function WeeklyBoardAssignmentCard(props: {
                   </div>
                 ) : null}
 
-                {(slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK" ? (
+                {(slot as unknown as Record<string, unknown>)["source"] ===
+                "COPY_WEEK" ? (
                   <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
                     {t("scheduler.copiedBadge")}
                   </span>

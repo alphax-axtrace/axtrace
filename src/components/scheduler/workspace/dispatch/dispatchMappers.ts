@@ -44,6 +44,14 @@
    - FIX: stop frontend from overriding backend-provided display_state
    - FIX: stop frontend from re-deriving allowed_actions from local assumptions
    - ALIGN: treat backend dispatch contract as single source of truth
+   
+   2026-04-13 — Phase 2 FINAL (Dispatch Contract Enforcement)
+   - REMOVE: frontend derivation of legacy display_state values from raw_dispatch_status
+   - REMOVE: mapper support for rejected / skipped / ignored / already_dispatched states
+   - CHANGE: restrict display_state fallback to sendable / pending / accepted only
+   - REMOVE: mapper-level blocked_reason derivation from display_state
+   - ALIGN: treat backend dispatch contract as single source of truth
+   - HARDEN: prevent frontend/backend state divergence in dispatch mapping
    ====================================================================== */
 
 import type {
@@ -336,10 +344,12 @@ function normalizeDispatchDisplayState(item: {
   display_state?: FrontendDispatchDisplayState;
   raw_dispatch_status?: string;
 }): FrontendDispatchDisplayState {
+  // ✅ PRIORITY 1: TRUST BACKEND
   if (item.display_state) {
     return item.display_state;
   }
 
+  // ✅ PRIORITY 2: MINIMAL SAFE FALLBACK
   const rawDispatchStatus = normalizeText(item.raw_dispatch_status).toLowerCase();
 
   switch (rawDispatchStatus) {
@@ -352,21 +362,6 @@ function normalizeDispatchDisplayState(item: {
     case "accepted":
       return "accepted";
 
-    case "rejected":
-      return "rejected";
-
-    case "already_dispatched":
-      return "already_dispatched";
-
-    case "skipped":
-      return "skipped";
-
-    case "ignored":
-      return "ignored";
-
-    case "sendable":
-      return "sendable";
-
     default:
       return "unknown";
   }
@@ -377,6 +372,7 @@ function buildBlockedReasonForDisplayState(args: {
   blockedReason?: string;
   rawSkipReason?: string;
 }): string | undefined {
+  // ✅ PRIORITY: backend first
   if (args.blockedReason) {
     return args.blockedReason;
   }
@@ -385,25 +381,8 @@ function buildBlockedReasonForDisplayState(args: {
     return args.rawSkipReason;
   }
 
-  switch (args.displayState) {
-    case "already_dispatched":
-      return "ALREADY_DISPATCHED";
-
-    case "accepted":
-      return "ACCEPTED";
-
-    case "rejected":
-      return "REJECTED";
-
-    case "skipped":
-      return "SKIPPED";
-
-    case "unknown":
-      return "UNKNOWN";
-
-    default:
-      return undefined;
-  }
+  // ❌ DO NOT derive business meaning from display_state anymore
+  return undefined;
 }
 
 /* ==========================================================================

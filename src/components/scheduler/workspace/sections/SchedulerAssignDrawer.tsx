@@ -50,6 +50,14 @@
    - FIX: remount drawer content when slot target changes to prevent stacked drawer state
    - KEEP: contract-driven dispatch props unchanged
    - KEEP: WorkerPicker replace/assign behavior unchanged
+
+   2026-04-13 — Phase 2 FINAL (Drawer Dispatch State Alignment)
+   - REMOVE: legacy drawer banner handling for rejected / skipped / already_dispatched display states
+   - CHANGE: derive rejected drawer state from assignment.status instead of display_state
+   - CHANGE: derive already-notified and blocked banner states from blocked_reason
+   - ALIGN: restrict drawer dispatch UI to Phase 2 display_state model (sendable / pending / accepted)
+   - FIX: keep drawer banner behavior consistent with board card and notify modal
+   - HARDEN: prevent drawer UI from diverging from backend dispatch contract
    
    ====================================================================== */
 
@@ -75,58 +83,69 @@ function getString(value: unknown): string {
 function getStatusBannerCopy(args: {
   displayState: FrontendDispatchDisplayState;
   blockedReason?: string;
+  slot?: JobSlot | null;
 }): {
   toneClass: string;
   title: string;
   description: string;
 } {
-  const { displayState, blockedReason } = args;
+  const { displayState, blockedReason, slot } = args;
 
+  const assignmentStatus =
+    typeof slot === "object" && slot
+      ? (slot as unknown as Record<string, unknown>)["status"]
+      : undefined;
+
+  // ✅ BLOCKED (highest priority)
   if (blockedReason) {
+    if (
+      blockedReason === "already_notified" ||
+      blockedReason === "already_dispatched"
+    ) {
+      return {
+        toneClass:
+          "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-200",
+        title: "Already notified",
+        description: "This assignment has already been dispatched.",
+      };
+    }
+
     return {
       toneClass:
-        "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200",
-      title: "Dispatch status",
+        "border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-900/40 dark:bg-orange-950/20 dark:text-orange-200",
+      title: "Blocked",
       description: blockedReason,
     };
   }
 
+  // ✅ REJECTED (from assignment.status)
+  if (assignmentStatus === "REJECTED") {
+    return {
+      toneClass:
+        "border-red-200 bg-red-50 text-red-800 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-200",
+      title: "Worker rejected",
+      description: "This assignment has been rejected.",
+    };
+  }
+
+  // ✅ DISPLAY STATE (ONLY 3 VALID STATES)
   switch (displayState) {
     case "pending":
       return {
         toneClass:
           "border-yellow-200 bg-yellow-50 text-yellow-800 dark:border-yellow-900/40 dark:bg-yellow-950/20 dark:text-yellow-200",
         title: "Pending worker response",
-        description: "Awaiting worker response from backend dispatch state.",
+        description: "Awaiting worker response.",
       };
+
     case "accepted":
       return {
         toneClass:
           "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-200",
         title: "Worker confirmed",
-        description: "This assignment is already confirmed.",
+        description: "This assignment is confirmed.",
       };
-    case "rejected":
-      return {
-        toneClass:
-          "border-red-200 bg-red-50 text-red-800 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-200",
-        title: "Worker rejected",
-        description: "This assignment is already rejected.",
-      };
-    case "already_dispatched":
-      return {
-        toneClass:
-          "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-200",
-        title: "Already dispatched",
-        description: "This assignment has already been dispatched.",
-      };
-    case "skipped":
-      return {
-        toneClass:
-          "border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-900/40 dark:bg-orange-950/20 dark:text-orange-200",
-        title: "Dispatch skipped",
-        description: "This assignment is currently not dispatchable.",
-      };
+
     case "sendable":
     default:
       return {
@@ -209,6 +228,7 @@ export default function SchedulerAssignDrawer(props: {
   const bannerCopy = getStatusBannerCopy({
     displayState: dispatchDisplayState,
     blockedReason,
+    slot,
   });
 
   async function handleNotifyCurrentAssignmentGuarded() {
