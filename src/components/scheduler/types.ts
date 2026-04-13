@@ -193,7 +193,7 @@ export type JobSlot = {
   assigned_worker_id?: string;
   assigned_worker_label?: string;
 
-  status: "ASSIGNED" | "UNASSIGNED";
+  status: "ASSIGNED" | "UNASSIGNED" | "OPEN";
 
   source_pk?: string;
   source_sk?: string;

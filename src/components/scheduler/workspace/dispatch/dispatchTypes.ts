@@ -43,6 +43,11 @@
     - ALIGN: update `FrontendSlotDispatchView` to use contract-native `allowed_actions`
     - REMOVE: legacy boolean action fields (`can_notify`, `can_accept`, `can_reject`) from frontend dispatch view type
     - KEEP: dispatch display state and blocked reason contract unchanged
+
+   2026-04-13 — Phase 1 state-model lock
+   - REMOVE: legacy frontend-only display states that no longer exist in the hardened lifecycle model
+   - ENFORCE: display_state union now represents current assignment truth only
+   - KEEP: sendable / pending / accepted / unknown as the only valid frontend display states
    ====================================================================== */
 
 export type DispatchResponseStatus =
@@ -250,12 +255,8 @@ export type RawDispatchRespondResult = {
 
 export type FrontendDispatchDisplayState =
   | "sendable"
-  | "already_dispatched"
-  | "skipped"
   | "pending"
   | "accepted"
-  | "rejected"
-  | "ignored"
   | "unknown";
 
 export type FrontendDispatchAction =
