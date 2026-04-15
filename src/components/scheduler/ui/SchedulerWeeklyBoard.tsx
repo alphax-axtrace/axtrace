@@ -649,30 +649,59 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [quickCreatedSlots, weekStartIso]);
 
-  const mergedSlots = useMemo(() => {
-    const hiddenSet = new Set(hiddenDeletedSlotIds);
-    const map = new Map<string, JobSlot>();
+const mergedSlots = useMemo(() => {
+  const hiddenSet = new Set(hiddenDeletedSlotIds);
+  const map = new Map<string, JobSlot>();
 
-    function isHidden(slot: JobSlot) {
-      const record = slot as unknown as Record<string, unknown>;
-      const id = getString(record["id"]);
-      const slotId = getString(record["slot_id"]);
+  function getSlotIdentity(slot: JobSlot): { id: string; slotId: string } {
+    const record = slot as unknown as Record<string, unknown>;
+    return {
+      id: getString(record["id"]),
+      slotId: getString(record["slot_id"]),
+    };
+  }
 
-      return hiddenSet.has(id) || hiddenSet.has(slotId);
+  const reappearedIds = new Set<string>();
+
+  for (const slot of state.slots) {
+    const { id, slotId } = getSlotIdentity(slot);
+    if (id) reappearedIds.add(id);
+    if (slotId) reappearedIds.add(slotId);
+  }
+
+  for (const slot of visibleQuickCreatedSlots) {
+    const { id, slotId } = getSlotIdentity(slot);
+    if (id) reappearedIds.add(id);
+    if (slotId) reappearedIds.add(slotId);
+  }
+
+  function isHidden(slot: JobSlot): boolean {
+    const { id, slotId } = getSlotIdentity(slot);
+    const hiddenById = id ? hiddenSet.has(id) : false;
+    const hiddenBySlotId = slotId ? hiddenSet.has(slotId) : false;
+
+    const hasReappeared =
+      (id && reappearedIds.has(id)) || (slotId && reappearedIds.has(slotId));
+
+    if (hasReappeared) {
+      return false;
     }
 
-    for (const slot of state.slots) {
-      if (isHidden(slot)) continue;
-      map.set(slot.id, slot);
-    }
+    return hiddenById || hiddenBySlotId;
+  }
 
-    for (const slot of visibleQuickCreatedSlots) {
-      if (isHidden(slot)) continue;
-      map.set(slot.id, slot);
-    }
+  for (const slot of state.slots) {
+    if (isHidden(slot)) continue;
+    map.set(slot.id, slot);
+  }
 
-    return Array.from(map.values());
-  }, [state.slots, visibleQuickCreatedSlots, hiddenDeletedSlotIds]);
+  for (const slot of visibleQuickCreatedSlots) {
+    if (isHidden(slot)) continue;
+    map.set(slot.id, slot);
+  }
+
+  return Array.from(map.values());
+}, [state.slots, visibleQuickCreatedSlots, hiddenDeletedSlotIds]);
 
   const baseAssignedSlots = useMemo(
     () => mergedSlots.filter((slot) => isAssignedSlot(slot)),
