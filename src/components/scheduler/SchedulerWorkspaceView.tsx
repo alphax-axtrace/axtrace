@@ -195,6 +195,17 @@
     - FIX: normalize refreshed open slots to OPEN + not_sent instead of UNASSIGNED
     - FIX: pending-window detection now depends on current assignment state + dispatch_status only
     - ADD: immediate local pending / accepted / rejected outcome patching to reduce UI flicker before /results refresh
+
+    2026-04-15 — Phase 2 Copilot UI binding
+    - ADD: workspace-level scheduler copilot intent bridge via window event
+    - ADD: bind INTENT:SHOW_UNASSIGNED to open-shift focus and right-rail opening
+    - ADD: bind INTENT:EXPLAIN_UNASSIGNED to board focus + drawer targeting
+    - ADD: bind INTENT:SUMMARIZE_OFF_DAYS to insights tab navigation
+    - KEEP: no backend, board core logic, or assignment mutation contract changes
+    - ADD: consume pending scheduler copilot intent on workspace mount
+    - ADD: auto-run workspace copilot intent after operational mode opens
+    - KEEP: existing event-driven copilot intent listener unchanged
+    - KEEP: no backend or board core logic changes
     ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -316,6 +327,16 @@ import { SchedulerMiniWeekPickerSheet } from "./ui/SchedulerMiniWeekPickerSheet"
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
 type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
+type SchedulerCopilotIntent =
+  | "INTENT:SHOW_UNASSIGNED"
+  | "INTENT:EXPLAIN_UNASSIGNED"
+  | "INTENT:SUMMARIZE_OFF_DAYS";
+
+type SchedulerCopilotIntentDetail = {
+  intent: SchedulerCopilotIntent;
+};
+
+const SCHEDULER_PENDING_INTENT_KEY = "ax:scheduler-copilot-pending-intent";
 
 const workspaceIconButtonClass =
   "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
@@ -2103,16 +2124,177 @@ function SchedulerWorkspaceViewContent(props: {
     setHighlightedDayKey(dayKey);
   }
 
-  const canOpenPreview = true;
-  const unassigned = countUnassignedSlots(state);
-  const noSendableItems = (notifyPreviewResult?.ready_to_send ?? 0) === 0;
-  const notifyReadyCount = notifyPreviewResult?.ready_to_send ?? 0;
+  function focusWorkspaceSlot(slotItem: JobSlot | null, nextTab: Tab = "board") {
+    if (!slotItem) {
+      return;
+    }
+
+    const dayKey = getSlotDayKey(slotItem);
+
+    setTab(nextTab);
+    setWorkflowStep("fix");
+    setPickerSlotId(slotItem.id);
+    setFocusedSlotId(slotItem.id);
+    setHighlightedDayKey(dayKey);
+
+    if (rightCollapsed) {
+      setRightCollapsed(false);
+    }
+  }
 
   const criticalSlots = useMemo(() => {
     return state.slots.filter((slotItem) => isSlotUnassigned(slotItem));
   }, [state.slots]);
 
   const firstCriticalSlot = criticalSlots[0] ?? null;
+
+  const runCopilotWorkspaceIntent = useCallback(
+    (intent: SchedulerCopilotIntent) => {
+      const criticalSlotsLocal = state.slots.filter((s) =>
+        isSlotUnassigned(s)
+      );
+
+      const firstCriticalSlotLocal = criticalSlotsLocal[0] ?? null;
+
+      if (intent === "INTENT:SUMMARIZE_OFF_DAYS") {
+        setTab("insights");
+
+        if (leftCollapsed) {
+          setLeftCollapsed(false);
+        }
+
+        toast.info({
+          title: "Copilot opened weekly insights",
+        });
+
+        return;
+      }
+
+      const nextOpenSlotId = firstUnassignedSlotId(state);
+      const firstOpenSlot = nextOpenSlotId
+        ? state.slots.find((slotItem) => slotItem.id === nextOpenSlotId) ?? null
+        : null;
+
+      const targetSlot =
+        firstCriticalSlotLocal ?? firstOpenSlot ?? null;
+
+      if (!targetSlot) {
+        toast.info({
+          title: "No open shifts found in current workspace",
+        });
+        return;
+      }
+
+      if (intent === "INTENT:SHOW_UNASSIGNED") {
+        focusWorkspaceSlot(targetSlot, "gaps");
+
+        toast.info({
+          title: `Copilot focused open shift • ${getOutletLabel(
+            targetSlot
+          )} • ${formatSlotTimeLabel(targetSlot)}`,
+        });
+
+        return;
+      }
+
+      if (intent === "INTENT:EXPLAIN_UNASSIGNED") {
+        focusWorkspaceSlot(targetSlot, "board");
+
+        toast.info({
+          title: `Copilot opened gap diagnosis • ${getOutletLabel(
+            targetSlot
+          )} • ${formatSlotTimeLabel(targetSlot)}`,
+        });
+      }
+    },
+    [state, leftCollapsed, rightCollapsed, toast]
+  );
+
+  const consumePendingCopilotIntent = useCallback((): SchedulerCopilotIntent | null => {
+    try {
+      const raw = sessionStorage.getItem(SCHEDULER_PENDING_INTENT_KEY);
+      if (!raw) {
+        return null;
+      }
+
+      sessionStorage.removeItem(SCHEDULER_PENDING_INTENT_KEY);
+
+      const parsed = JSON.parse(raw) as {
+        intent?: string;
+        createdAt?: number;
+      };
+
+      const intent = (parsed.intent || "").trim() as SchedulerCopilotIntent;
+      const createdAt =
+        typeof parsed.createdAt === "number" ? parsed.createdAt : 0;
+
+      const isFresh = createdAt > 0 && Date.now() - createdAt < 60_000;
+
+      if (!isFresh) {
+        return null;
+      }
+
+      if (
+        intent === "INTENT:SHOW_UNASSIGNED" ||
+        intent === "INTENT:EXPLAIN_UNASSIGNED" ||
+        intent === "INTENT:SUMMARIZE_OFF_DAYS"
+      ) {
+        return intent;
+      }
+
+      return null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    function handleSchedulerCopilotIntent(event: Event) {
+      const customEvent = event as CustomEvent<SchedulerCopilotIntentDetail>;
+      const intent = customEvent.detail?.intent;
+
+      if (!intent) {
+        return;
+      }
+
+      runCopilotWorkspaceIntent(intent);
+    }
+
+    window.addEventListener(
+      "ax:scheduler-copilot-intent",
+      handleSchedulerCopilotIntent as EventListener
+    );
+
+    return () => {
+      window.removeEventListener(
+        "ax:scheduler-copilot-intent",
+        handleSchedulerCopilotIntent as EventListener
+      );
+    };
+  }, [runCopilotWorkspaceIntent]);
+
+  useEffect(() => {
+    const pendingIntent = consumePendingCopilotIntent();
+
+    if (!pendingIntent) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      runCopilotWorkspaceIntent(pendingIntent);
+    }, 120);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [consumePendingCopilotIntent, runCopilotWorkspaceIntent]);
+
+
+  const canOpenPreview = true;
+  const unassigned = countUnassignedSlots(state);
+  const noSendableItems = (notifyPreviewResult?.ready_to_send ?? 0) === 0;
+  const notifyReadyCount = notifyPreviewResult?.ready_to_send ?? 0;
+
   const confidence = getConfidencePctSafe(outputJson, state);
 
   const totalSlots = state.slots.length;
