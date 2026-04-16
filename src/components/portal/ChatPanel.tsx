@@ -263,6 +263,11 @@ function toCanonicalMode(v: unknown): CanonicalMode | null {
 }
 
 function readCanonicalModeClient(): CanonicalMode {
+  // ✅ SSR SAFE GUARD
+  if (typeof window === "undefined") {
+    return "operational"; // MUST match server default
+  }
+
   try {
     const sp = new URLSearchParams(window.location.search);
     const m = toCanonicalMode(sp.get("mode"));
@@ -280,7 +285,6 @@ function readCanonicalModeClient(): CanonicalMode {
 
   return "operational";
 }
-
 /* =========================================================
    Quick Prompt deterministic promptId (for cache key)
    ========================================================= */
@@ -1170,8 +1174,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
       try {
         const modeNow = readCanonicalModeClient();
+        const isClient = typeof window !== "undefined";
 
-        if (appDef.type === "demo") {
+        if (
+          isClient  &&
+          (appDef.type === "demo" || appKey === "scheduler" || appKey === "room_control")
+        ) {
           const cid = conversationId || `demo-${appKey}`;
           if (!conversationId) setConversationId(cid);
 
@@ -1226,6 +1234,29 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
               (demo.outputs ? demo.outputs["output_json"] : null) ??
               (demo.outputs ? demo.outputs["structured_output"] : null) ??
               (isRecord(demo.raw) ? demo.raw : null);
+
+          } else if (appKey === "room_control") {
+            const q = text.toLowerCase();
+
+            if (q.includes("today") && q.includes("room")) {
+              answerText = t("roomControl.demo.todayRooms");
+            } else if (q.includes("attention")) {
+              answerText = t("roomControl.demo.attention");
+            } else if (q.includes("arrival")) {
+              answerText = t("roomControl.demo.arrivals");
+            } else if (
+              q.includes("invoice") ||
+              q.includes("long") ||
+              q.includes("short")
+            ) {
+              answerText = t("roomControl.demo.invoice");
+            } else {
+              answerText = t("roomControl.demo.default");
+            }
+
+            chartJsonRaw = "";
+            outputJson = null;
+
           } else {
             answerText = JSON.stringify(
               {

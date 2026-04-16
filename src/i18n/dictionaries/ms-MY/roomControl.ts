@@ -301,6 +301,22 @@ const roomControl = {
     shortTerm: "Tempahan Jangka Pendek",
     shortTermNote: "Setiap sesi · tempahan ad-hoc",
     },
+  demo: {
+    todayRooms:
+      "Operasi bilik hari ini: 24 ditempah, 6 ketibaan, 3 berlepas, 2 sedang dibersihkan, dan 1 isu penyelenggaraan tertunggak.",
+
+    attention:
+      "Bilik yang memerlukan perhatian: Bilik 1203 perlu pembersihan mendalam, Bilik 1508 mempunyai tiket penyelenggaraan, dan Bilik 908 lewat daftar keluar.",
+
+    arrivals:
+      "Ketibaan akan datang: 6 daftar masuk hari ini, termasuk 2 ketibaan awal dan 1 tetamu VIP yang memerlukan persiapan keutamaan.",
+
+    invoice:
+      "Wawasan invois: Penginapan jangka panjang memberikan pendapatan stabil, manakala jangka pendek meningkatkan kadar pusingan dan beban operasi.",
+
+    default:
+      "Demo Kawalan Bilik sedia digunakan. Anda boleh tanya tentang operasi bilik, ketibaan, perkara yang perlu perhatian, pembersihan, penyelenggaraan atau wawasan invois.",
+  },
 };
 
 export default roomControl;

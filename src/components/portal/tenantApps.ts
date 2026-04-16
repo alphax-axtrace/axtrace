@@ -40,7 +40,7 @@ import type { AppKey } from "./apps";
  * only the listed apps will be visible.
  */
 export const TENANT_ALLOWED_APPS: Partial<Record<string, AppKey[]>> = {
-  infinix: ["scheduler"],
+  infinix: ["scheduler", "workforce_insight"],
 };
 
 /**

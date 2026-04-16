@@ -9,6 +9,7 @@ import workspace from "./workspace";
 import appShell from "./appShell";
 import controlTower from "./controlTower";
 import roomControl  from "./roomControl";
+import workforceInsight  from "./workforceInsight";
 
 const msMY = {
   common,
@@ -22,6 +23,7 @@ const msMY = {
   appShell,
   controlTower,
   roomControl,
+  workforceInsight,
 };
 
 export default msMY;

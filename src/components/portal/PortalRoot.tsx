@@ -51,7 +51,7 @@ import {
 import type { AppKey } from "@/components/portal/apps";
 import { getAllowedAppsForTenant } from "@/components/portal/tenantApps";
 import { isWeChatBrowser } from "@/lib/device/isWeChat";
-import { isDemoContext } from "@/lib/runtime/isDemoContext";
+import { isDemoContext } from "@/lib/host/isDemoContext";
 import { detectPreferredLanguage } from "@/i18n/detectPreferredLanguage";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { SchedulerMiniShell } from "@/components/scheduler/ui/SchedulerMiniShell";
@@ -202,7 +202,10 @@ function appFromParams(sp: URLSearchParams | null): AppKey | null {
     raw === "finance_flow" ||
     raw === "seo_flow" ||
     raw === "scheduler" ||
-    raw === "claims"
+    raw === "claims" ||
+    raw === "control_tower" ||
+    raw === "room_control" ||
+    raw === "workforce_insight"
   ) {
     return raw as AppKey;
   }
@@ -593,7 +596,10 @@ function InnerPortalRoot({
     <div className="h-full w-full transition-all duration-200 ease-out">
       {variant === "workspace" ? (
         <WorkspaceAccessGate>
-          <WorkspaceRoot isMiniMode={isMiniMode} />
+          <WorkspaceRoot
+  isMiniMode={isMiniMode}
+  forcedAppKey={effectiveApp}
+/>
         </WorkspaceAccessGate>
       ) : (
         <ClassicRoot isMiniMode={isMiniMode} />

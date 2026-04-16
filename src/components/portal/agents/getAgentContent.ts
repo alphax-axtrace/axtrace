@@ -15,6 +15,11 @@
    - FIX: keep lang strictly typed as AppLanguage for Record indexing
    - FIX: remove string-based indexing warning on claimsContent
    - KEEP: no logic change
+
+   2026-04-16
+   - KEEP: only resolve agent content modules that actually exist
+   - KEEP: scheduler and workforce_insight return null until dedicated
+           content modules are added
    ====================================================================== */
 
 import type { AppKey } from "../apps";
@@ -38,6 +43,12 @@ export function getAgentContent(
   switch (appKey) {
     case "claims":
       return claimsContent[normalizedLang];
+
+    case "scheduler":
+      return null;
+
+    case "workforce_insight":
+      return null;
 
     default:
       return null;

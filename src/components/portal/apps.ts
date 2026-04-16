@@ -50,7 +50,9 @@ export type AppKey =
   | "scheduler"
   | "claims"
   | "control_tower"
-  | "room_control";
+  | "room_control"
+  | "workforce_insight"
+  ;
 
 export type AppDef = {
   readonly key: AppKey;
@@ -182,20 +184,34 @@ export const APPS: readonly AppDef[] = [
       "Highlight output impact across plants",
     ],
   },
-{
-  key: "room_control",
-  name: "Room Control",
-  labelKey: "platform.roomControl",
-  shortLabelKey: "platform.roomControlShort",
-  type: "workspace",
-  envKey: "DIFY_APP_ROOM_CONTROL_UNUSED",
-  prompts: [
-    "Show today's room operations",
-    "Which rooms require attention?",
-    "Show upcoming arrivals",
-    "Compare long-term vs short-term invoices",
-  ],
-},
+  {
+    key: "room_control",
+    name: "Room Control",
+    labelKey: "platform.roomControl",
+    shortLabelKey: "platform.roomControlShort",
+    type: "workspace",
+    envKey: "DIFY_APP_ROOM_CONTROL_UNUSED",
+    prompts: [
+      "Show today's room operations",
+      "Which rooms require attention?",
+      "Show upcoming arrivals",
+      "Compare long-term vs short-term invoices",
+    ],
+  },
+  {
+    key: "workforce_insight",
+    name: "Workforce Insight",
+    labelKey: "platform.workforceInsight",
+    shortLabelKey: "platform.workforceInsightShort",
+    type: "workspace",
+    envKey: "DIFY_APP_WORKFORCE_INSIGHT_UNUSED",
+    prompts: [
+      "Show top performing workers",
+      "Which workers have discipline issues?",
+      "Summarize workforce utilization",
+      "Show workforce traceability",
+    ],
+  },
 ];
 
 /* =========================================================

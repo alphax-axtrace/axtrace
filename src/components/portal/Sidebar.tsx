@@ -58,6 +58,7 @@ import {
   CreditCard,
   Radar,
   HousePlus,
+  ContactRound,
 } from "lucide-react";
 
 import { APPS, type AppKey } from "./apps";
@@ -99,6 +100,8 @@ function iconFor(key: AppKey) {
       return Radar;
     case "room_control":
       return HousePlus;
+    case "workforce_insight":
+      return ContactRound;
     default:
       return Bot;
   }
@@ -272,6 +275,8 @@ function getAppLabel(key: AppKey, t: (key: string) => string): string {
       return t("platform.controlTowerAgent");
     case "room_control":
       return t("platform.roomControlAgent");
+    case "workforce_insight":
+      return t("platform.workforceInsightAgent");
     default:
       return key;
   }

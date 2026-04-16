@@ -33,7 +33,7 @@ import { useMemo } from "react";
 import { ChevronLeft, SlidersHorizontal } from "lucide-react";
 
 import { isWeChatBrowser } from "@/lib/device/isWeChat";
-import { isDemoContext } from "@/lib/runtime/isDemoContext";
+import { isDemoContext } from "@/lib/host/isDemoContext";
 import { useI18n } from "@/i18n/LanguageProvider";
 
 export function SchedulerMiniShell({

@@ -108,7 +108,18 @@ type ApiRunResponse = CachedPayload & {
    ========================================================= */
 
 function isAppKey(x: string): x is AppKey {
-  return ["tracey", "hr", "finance_flow", "seo_flow", "asset", "scheduler"].includes(x);
+  return [
+    "tracey",
+    "asset",
+    "hr",
+    "finance_flow",
+    "seo_flow",
+    "scheduler",
+    "claims",
+    "control_tower",
+    "room_control",
+    "workforce_insight",
+  ].includes(x);
 }
 
 function isAudience(x: unknown): x is AudienceMode {

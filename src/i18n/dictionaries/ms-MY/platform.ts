@@ -27,6 +27,7 @@ const platform = {
   scheduler: "Penjadual",
   controlTower: "Menara Kawalan",
   roomControl: "Kawalan Bilik",
+  workforceInsight: "Wawasan Tenaga Kerja",
 
   /* ===== SHORT LABELS ===== */
   tracey: "TRACEY",
@@ -35,6 +36,7 @@ const platform = {
   finance: "Kewangan",
   seo: "AI SEO",
   controlTowerShort: "Menara",
+  workforceInsightShort: "Tenaga Kerja",
 
   /* ===== AGENT LABELS (PRIMARY DISPLAY SOURCE) ===== */
   traceyAgent: "Ejen TRACEY",
@@ -46,6 +48,7 @@ const platform = {
   claimsAgent: "Ejen Tuntutan",
   controlTowerAgent: "Menara Kawalan",
   roomControlAgent: "Kawalan Bilik",
+  workforceInsightAgent: "Wawasan Tenaga Kerja",
 };
 
 export default platform;

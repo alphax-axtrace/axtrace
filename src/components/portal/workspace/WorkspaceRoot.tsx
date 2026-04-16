@@ -41,6 +41,7 @@
    ====================================================================== */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Menu,
   Settings2,
@@ -84,12 +85,6 @@ function audienceStorageKey(appKey: AppKey) {
 function uiStorageKey(k: string) {
   return `axtrace:ui:${k}`;
 }
-function defaultAppKey(): AppKey {
-  const hasTracey = APPS.some((a) => a.key === "tracey");
-  if (hasTracey) return "tracey";
-  return (APPS[0]?.key ?? "tracey") as AppKey;
-}
-
 function safePrettyJson(v: unknown): string {
   if (typeof v === "string") return v;
   if (typeof v === "number" || typeof v === "boolean") return String(v);
@@ -103,25 +98,64 @@ function safePrettyJson(v: unknown): string {
   return "";
 }
 
+type WorkspaceRootProps = {
+  isMiniMode?: boolean;
+  forcedAppKey?: AppKey | null;
+};
+
 export default function WorkspaceRoot({
   isMiniMode = false,
-}: {
-  isMiniMode?: boolean;
-}) {
-  const { t } = useI18n();
-  const { selectedAppKey: rawSelectedAppKey, setSelectedAppKey } = usePortalSession();
+  forcedAppKey = null,
+}: WorkspaceRootProps) {
+const { t } = useI18n();
+const router = useRouter();
+const pathname = usePathname();
+const searchParams = useSearchParams();
 
-  const selectedAppKey: AppKey = (rawSelectedAppKey as AppKey) || defaultAppKey();
+const { selectedAppKey: rawSelectedAppKey, setSelectedAppKey } = usePortalSession();
 
-  useEffect(() => {
-    if (!rawSelectedAppKey) setSelectedAppKey(selectedAppKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rawSelectedAppKey]);
+  const selectedAppKey: AppKey | null = forcedAppKey ?? rawSelectedAppKey;
 
-  const selectedApp = useMemo(
-    () => APPS.find((a) => a.key === selectedAppKey) ?? APPS[0],
-    [selectedAppKey]
-  );
+useEffect(() => {
+  if (rawSelectedAppKey) return;
+  if (typeof window === "undefined") return;
+
+  const params = new URLSearchParams(window.location.search);
+  const app = (params.get("app") || "").trim().toLowerCase();
+
+  const validApps: AppKey[] = [
+    "tracey",
+    "asset",
+    "hr",
+    "finance_flow",
+    "seo_flow",
+    "scheduler",
+    "claims",
+    "control_tower",
+    "room_control",
+    "workforce_insight",
+  ];
+
+  if (validApps.includes(app as AppKey)) {
+    setSelectedAppKey(app as AppKey);
+  }
+}, [rawSelectedAppKey, setSelectedAppKey]);
+
+const selectedApp = useMemo(() => {
+  if (!selectedAppKey) {
+    return null;
+  }
+
+  const app = APPS.find((a) => a.key === selectedAppKey);
+
+  if (!app) {
+    throw new Error(`[WorkspaceRoot] Unknown appKey=${selectedAppKey}`);
+  }
+
+  return app;
+}, [selectedAppKey]);
+
+const activeAppKey: AppKey | null = selectedApp?.key ?? null;
 
   const resolvedAppName = useMemo(() => {
     if (!selectedApp) return "AxTrace";
@@ -233,32 +267,46 @@ export default function WorkspaceRoot({
   }, [anyDrawerOpen]);
 
   // Load persisted audience
-  useEffect(() => {
-    try {
-      const key = audienceStorageKey(selectedAppKey);
-      const saved = localStorage.getItem(key);
-      if (saved === "employee" || saved === "hr") setAudience(saved);
-      else setAudience("employee");
-    } catch {
-      setAudience("employee");
-    }
-  }, [selectedAppKey]);
+useEffect(() => {
+  if (!activeAppKey) return;
+
+  try {
+    const key = audienceStorageKey(activeAppKey);
+    const saved = localStorage.getItem(key);
+    if (saved === "employee" || saved === "hr") setAudience(saved);
+    else setAudience("employee");
+  } catch {
+    setAudience("employee");
+  }
+}, [activeAppKey]);
 
   // Persist audience
-  useEffect(() => {
-    try {
-      const key = audienceStorageKey(selectedAppKey);
-      localStorage.setItem(key, audience);
-    } catch {}
-  }, [selectedAppKey, audience]);
+useEffect(() => {
+  if (!activeAppKey) return;
 
-  function onSelectApp(nextKey: AppKey) {
-    setSelectedAppKey(nextKey);
-    setConversationId("");
-    setInspectorCharts([]);
-    setInspectorChartJsonRaw("");
-    setLastPrompt("");
-  }
+  try {
+    const key = audienceStorageKey(activeAppKey);
+    localStorage.setItem(key, audience);
+  } catch {}
+}, [activeAppKey, audience]);
+
+function onSelectApp(nextKey: AppKey) {
+  setSelectedAppKey(nextKey);
+
+  const params = new URLSearchParams(searchParams?.toString() ?? "");
+  params.set("app", nextKey);
+
+  const nextUrl = params.toString()
+    ? `${pathname}?${params.toString()}`
+    : pathname;
+
+  router.replace(nextUrl, { scroll: false });
+
+  setConversationId("");
+  setInspectorCharts([]);
+  setInspectorChartJsonRaw("");
+  setLastPrompt("");
+}
 
   async function onAudienceChange(next: AudienceMode) {
     setAudience(next);
@@ -310,9 +358,11 @@ export default function WorkspaceRoot({
   const taskLog = taskLogByApp[selectedApp.key] ?? [];
   const statusLabel = statusByApp[selectedApp.key]?.label ?? "Ready";
 const showChatPanel =
-  (selectedApp.key !== "scheduler" &&
-    selectedApp.key !== "control_tower" &&
-    selectedApp.key !== "room_control") ||
+  (selectedApp.key !== "scheduler" 
+    && selectedApp.key !== "control_tower" 
+    && selectedApp.key !== "room_control"
+    && selectedApp.key !== "workforce_insight"
+  ) ||
   ENABLE_SCHEDULER_CHAT;
 
 const isSchedulerApp = selectedApp.key === "scheduler";
@@ -335,7 +385,7 @@ const workspaceCanvasScrollClass = isSchedulerApp
       >
         <div className="min-w-0 flex-1 h-full overflow-hidden">
           <Sidebar
-            selectedKey={selectedAppKey}
+            selectedKey={activeAppKey ?? "scheduler"}
             onSelect={onSelectApp}
             collapsed={sidebarCollapsed}
             tenantLabel={tenantLabel}
@@ -584,7 +634,7 @@ const workspaceCanvasScrollClass = isSchedulerApp
 
             <div className="h-[calc(100%-3rem)] bg-[var(--ax-panel)]">
               <Sidebar
-                selectedKey={selectedAppKey}
+                selectedKey={activeAppKey ?? "scheduler"}
                 collapsed={false}
                 tenantLabel={tenantLabel}
                 onSelect={(k) => {
