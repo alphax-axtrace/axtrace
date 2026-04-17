@@ -1350,7 +1350,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         const modeNow = readCanonicalModeClient();
         const isClient = typeof window !== "undefined";
 
-const isSchedulerCopilot = appKey === "scheduler" && uiVariant === "classic";
+        const isSchedulerCopilot = appKey === "scheduler" && uiVariant === "classic";
 
         const normalizedIntent = isSchedulerCopilot
           ? normalizeSchedulerIntent(text)
