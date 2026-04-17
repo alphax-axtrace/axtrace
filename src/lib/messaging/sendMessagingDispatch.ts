@@ -38,6 +38,16 @@
    2026-04-12
    - FIX: preserve and forward optional temporary phone overrides for partial notify flow
    - KEEP: backward compatibility for callers without overrides
+
+   2026-04-17
+   - KEEP: gateway-first proxy design
+   - KEEP: existing preview / send request contract
+   - KEEP: preview normalization that builds items[] from preview_items and
+          skipped_items when upstream items[] is absent
+   - FIX: preserve worker-level skipped items during preview normalization
+          by removing slot_id-only filtering
+   - KEEP: no Twilio logic, no DynamoDB access, no messaging business logic
+   - KEEP: no response contract breaking change for callers
    ====================================================================== */
 
 export type DispatchMode = "preview" | "send";
@@ -267,8 +277,53 @@ export async function sendMessagingDispatch(
     };
   }
 
+  // ✅ ADD normalize (ONLY for preview mode)
+  let finalBody = parsed;
+
+  if (
+    mode === "preview" &&
+    isRecord(parsed) &&
+    !Array.isArray(parsed.items)
+  ) {
+    const previewItems = Array.isArray(parsed.preview_items)
+      ? parsed.preview_items
+      : [];
+
+    const skippedItems = Array.isArray(parsed.skipped_items)
+      ? parsed.skipped_items
+      : [];
+
+    const toRawItem = (item: Record<string, unknown>) => ({
+      slot_id: asString(item.slot_id),
+      worker_id: asString(item.worker_id),
+      worker_name: asString(item.worker_name),
+      worker_phone: asString(item.worker_phone),
+      restaurant_id: asString(item.restaurant_id),
+      restaurant_name: asString(item.restaurant_name),
+      date: asString(item.date),
+      shift: asString(item.shift),
+
+      // 🔥 REQUIRED FOR dispatchClient
+      status: asString(item.status) || "ASSIGNED",
+      dispatch_status: asString(item.dispatch_status) || "NOT_SENT",
+      response_status: asString(item.response_status) || "",
+      worker_response: asString(item.worker_response) || "",
+      skip_reason: asString(item.skip_reason) || "",
+    });
+
+    finalBody = {
+      ...parsed,
+
+      items: [
+        ...previewItems.map((i) => toRawItem(i)),
+
+        ...skippedItems.map((i) => toRawItem(i)),
+      ],
+    };
+  }
+
   return {
     status: upstreamRes.status,
-    body: parsed,
+    body: finalBody,
   };
 }

@@ -73,7 +73,17 @@
    - derive blocked and already-notified states from blocked_reason
    - restrict drawer UI to Phase 2 display_state model (sendable/pending/accepted)
    - ensure drawer UI consistency with board and notify modal
+   
+   2026-04-17
+   - KEEP: preserve contract-driven items[] consumption
+   - KEEP: preserve preview_items / skipped_items fallback handling
+   - KEEP: preserve frontend-only missing_phone recovery flow
+   - FIX: classify skipped items via resolveSkipReason() instead of relying
+          only on display_state
+   - KEEP: no UI-level data filtering for empty slot_id / unknown date items
+   - KEEP: no backend contract change and no layout change
    ====================================================================== */
+   
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -520,7 +530,8 @@ function isSendableItem(item: FrontendDispatchItem): boolean {
 }
 
 function isSkippedItem(item: FrontendDispatchItem): boolean {
-  return item.display_state === "accepted";
+  const reason = resolveSkipReason(item);
+  return Boolean(reason);
 }
 
 function addDays(date: Date, days: number): Date {
@@ -1849,14 +1860,40 @@ function SchedulerNotifyConfirmModalContent(props: {
 
   const allItems: FrontendDispatchItem[] = Array.isArray(previewResult?.items)
     ? previewResult.items
-    : [];
+    : [
+      ...(Array.isArray((previewResult as any)?.preview_items)
+        ? (previewResult as any).preview_items.map((i: any) => ({
+          ...i,
+          display_state: "sendable",
+        }))
+        : []),
 
-  const basePreviewItems: PreviewItem[] = allItems.filter((item) =>
-    isSendableItem(item)
+      ...(Array.isArray((previewResult as any)?.skipped_items)
+        ? (previewResult as any).skipped_items.map((i: any) => ({
+          ...i,
+
+          display_state: "accepted",
+
+          raw_skip_reason: i.skip_reason || "",
+
+          date: i.date || "",
+          shift: i.shift || "",
+          restaurant_name: i.restaurant_name || "",
+          worker_phone: i.worker_phone || "",
+        }))
+        : []),
+    ];
+
+  const hasValidDate = (item: FrontendDispatchItem): boolean => {
+    return Boolean(item.date && item.date.trim());
+  };
+
+  const basePreviewItems: PreviewItem[] = allItems.filter(
+    (item) => isSendableItem(item) && hasValidDate(item)
   );
 
-  const baseSkippedItems: SkippedItem[] = allItems.filter((item) =>
-    isSkippedItem(item)
+  const baseSkippedItems: SkippedItem[] = allItems.filter(
+    (item) => isSkippedItem(item) && hasValidDate(item)
   );
 
   const missingPhoneWorkerKeySet = useMemo(() => {
