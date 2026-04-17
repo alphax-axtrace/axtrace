@@ -14,6 +14,12 @@
    - FIX: eliminate worker_response influence on UI state
    - FIX: prevent stale lifecycle leakage after reassignment
    - GUARANTEE: UI reflects backend single source of truth only
+
+   2026-04-17 — Phase 2 preview-contract alignment
+  - FIX: preserve backend preview_items in previewDispatchAssignments response mapping
+  - FIX: preserve backend skipped_items in previewDispatchAssignments response mapping
+  - KEEP: existing normalized items[] mapping for backward compatibility
+  - ALIGN: stop dropping backend preview truth fields before workspace/modal consumption
    ====================================================================== */
 
 import type {
@@ -392,9 +398,21 @@ export async function previewDispatchAssignments(
     total_assignments: Number(data?.total_assignments ?? 0),
     ready_to_send: Number(data?.ready_to_send ?? 0),
     skipped: Number(data?.skipped ?? 0),
+
+    // ✅ preserve backend preview truth
+    preview_items: Array.isArray((data as any)?.preview_items)
+      ? ((data as any).preview_items as Array<Record<string, unknown>>)
+      : [],
+
+    skipped_items: Array.isArray((data as any)?.skipped_items)
+      ? ((data as any).skipped_items as Array<Record<string, unknown>>)
+      : [],
+
+    // ✅ keep legacy normalized items
     items: toFrontendDispatchItems(
       (data?.items as RawDispatchItem[]) ?? []
     ),
+
     reason: data?.error,
   };
 }

@@ -322,6 +322,44 @@ export function useSchedulerWorkflow({
       const request = buildPreviewRequest(intent);
       const json = await previewDispatchAssignments(request);
 
+      // 🔥 DEBUG LOG START
+      const raw = json as Record<string, unknown>;
+
+      console.log("[notify-preview][raw-response]", raw);
+
+      console.log(
+        "[notify-preview][preview_items]",
+        Array.isArray(raw["preview_items"]) ? raw["preview_items"] : []
+      );
+
+      console.log(
+        "[notify-preview][skipped_items]",
+        Array.isArray(raw["skipped_items"]) ? raw["skipped_items"] : []
+      );
+
+      console.log(
+        "[notify-preview][items]",
+        Array.isArray(raw["items"]) ? raw["items"] : []
+      );
+
+      // 👇 只看名字（最关键）
+      console.log(
+        "[notify-preview][names][preview_items]",
+        (Array.isArray(raw["preview_items"]) ? raw["preview_items"] : []).map(
+          (i: any) => i?.worker_name
+        )
+      );
+
+      console.log(
+        "[notify-preview][names][skipped_items]",
+        (Array.isArray(raw["skipped_items"]) ? raw["skipped_items"] : []).map(
+          (i: any) => i?.worker_name
+        )
+      );
+      // 🔥 DEBUG LOG END
+
+      setNotifyPreviewResult(json);
+
       if (!json.ok) {
         throw new Error(
           json.reason || t("scheduler.workspace.notify.previewFailed")
@@ -533,11 +571,10 @@ export function useSchedulerWorkflow({
 
       const successMessage = `${t(
         "scheduler.toast.publishedSuccessfully"
-      )} • ${t("scheduler.workspace.week")}: ${
-        json.weekLabel || weekLabel
-      } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
-        "scheduler.workspace.unassigned"
-      )}: ${unassignedSlots}`;
+      )} • ${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel
+        } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
+          "scheduler.workspace.unassigned"
+        )}: ${unassignedSlots}`;
 
       setPublishMessage(successMessage);
 
@@ -547,11 +584,10 @@ export function useSchedulerWorkflow({
 
       appendAuditItem({
         title: t("scheduler.audit.publishSchedule"),
-        detail: `${t("scheduler.workspace.week")}: ${
-          json.weekLabel || weekLabel
-        } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
-          "scheduler.workspace.unassigned"
-        )}: ${unassignedSlots}`,
+        detail: `${t("scheduler.workspace.week")}: ${json.weekLabel || weekLabel
+          } • ${t("scheduler.boardUI.assigned")}: ${assigned}/${nextTotal} • ${t(
+            "scheduler.workspace.unassigned"
+          )}: ${unassignedSlots}`,
       });
     } catch (error: unknown) {
       const message = getErrorMessage(

@@ -206,6 +206,12 @@
     - ADD: auto-run workspace copilot intent after operational mode opens
     - KEEP: existing event-driven copilot intent listener unchanged
     - KEEP: no backend or board core logic changes
+
+    2026-04-17 — Phase 2 preview truth consumption
+    - CHANGE: prefer backend preview_items and skipped_items as modal preview truth inputs
+    - KEEP: legacy items[] fallback only when preview-specific arrays are unavailable
+    - FIX: avoid relying on dropped preview fields from upstream client mapping
+    - KEEP: existing missing_phone recovery flow and modal layout unchanged
     ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -956,6 +962,7 @@ function SchedulerWorkspaceViewContent(props: {
         }
 
         const rows = extractResultsRows(json);
+
         if (!rows.length) {
           return;
         }
@@ -3420,6 +3427,19 @@ function SchedulerWorkspaceViewContent(props: {
           }}
         />
       </div>
+      console.log("[workspace][notifyPreviewResult]", notifyPreviewResult);
+      console.log(
+      "[workspace][notifyPreviewResult][preview_items]",
+      notifyPreviewResult?.preview_items
+      );
+      console.log(
+      "[workspace][notifyPreviewResult][skipped_items]",
+      notifyPreviewResult?.skipped_items
+      );
+      console.log(
+      "[workspace][notifyPreviewResult][items]",
+      notifyPreviewResult?.items
+      );
 
       <SchedulerNotifyConfirmModal
         open={showNotifyConfirmModal}
