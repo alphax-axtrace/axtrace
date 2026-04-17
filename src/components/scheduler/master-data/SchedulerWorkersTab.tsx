@@ -82,7 +82,7 @@
    - ✅ REFINE: simplify worker records header to reduce repeated explanatory copy
    ====================================================================== */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ban, ChevronDown, Pencil, RotateCcw } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
@@ -602,25 +602,6 @@ function getQuickFilterDotClass(tone: "green" | "slate" | "red"): string {
   if (tone === "green") return "bg-emerald-500";
   if (tone === "red") return "bg-rose-500";
   return "bg-slate-400";
-}
-
-function buildPageNumbers(
-  currentPage: number,
-  totalPages: number
-): Array<number | "..."> {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-
-  if (currentPage <= 3) {
-    return [1, 2, 3, "...", totalPages];
-  }
-
-  if (currentPage >= totalPages - 2) {
-    return [1, "...", totalPages - 2, totalPages - 1, totalPages];
-  }
-
-  return [1, "...", currentPage - 1, currentPage, currentPage + 1, "...", totalPages];
 }
 
 function getDrawerMetricToneClass(
@@ -1536,6 +1517,9 @@ function MobileWorkerCards({
     </div>
   );
 }
+const INITIAL_VISIBLE_ROWS = 24;
+const LOAD_MORE_ROWS_STEP = 24;
+const LOAD_MORE_THRESHOLD_PX = 320;
 
 export function SchedulerWorkersTab({
   tenantId,
@@ -1561,12 +1545,13 @@ export function SchedulerWorkersTab({
   const [employmentFilter, setEmploymentFilter] =
     useState<WorkerEmploymentFilter>("all");
   const [isToolbarExpanded, setIsToolbarExpanded] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<WorkerStatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<WorkerStatusFilter>("active");
   const [reliabilityFilter, setReliabilityFilter] =
     useState<WorkerReliabilityFilter>("all");
-  const [locationFilter, setLocationFilter] = useState("all");
-  const [pageSize, setPageSize] = useState(10);
-  const [currentPage, setCurrentPage] = useState(1);
+
+const [locationFilter, setLocationFilter] = useState("all");
+const [visibleRowCount, setVisibleRowCount] = useState(INITIAL_VISIBLE_ROWS);
+const workersScrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setLocalWorkers(initialWorkers);
@@ -1658,36 +1643,19 @@ export function SchedulerWorkersTab({
     locationFilter,
   ]);
 
-  const totalPages = useMemo(() => {
-    return Math.max(1, Math.ceil(filteredWorkers.length / pageSize));
-  }, [filteredWorkers.length, pageSize]);
+useEffect(() => {
+  setVisibleRowCount(INITIAL_VISIBLE_ROWS);
+}, [searchQuery, employmentFilter, statusFilter, reliabilityFilter, locationFilter]);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, employmentFilter, statusFilter, reliabilityFilter, locationFilter, pageSize]);
+const visibleWorkers = useMemo(() => {
+  return filteredWorkers.slice(0, visibleRowCount);
+}, [filteredWorkers, visibleRowCount]);
 
-  useEffect(() => {
-    setCurrentPage((prev) => Math.min(prev, totalPages));
-  }, [totalPages]);
+const visibleEndIndex = useMemo(() => {
+  return Math.min(visibleWorkers.length, filteredWorkers.length);
+}, [visibleWorkers.length, filteredWorkers.length]);
 
-  const paginatedWorkers = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
-    return filteredWorkers.slice(startIndex, startIndex + pageSize);
-  }, [filteredWorkers, currentPage, pageSize]);
-
-  const pageStartIndex = useMemo(() => {
-    if (filteredWorkers.length === 0) return 0;
-    return (currentPage - 1) * pageSize;
-  }, [filteredWorkers.length, currentPage, pageSize]);
-
-  const pageEndIndex = useMemo(() => {
-    if (filteredWorkers.length === 0) return 0;
-    return Math.min(currentPage * pageSize, filteredWorkers.length);
-  }, [filteredWorkers.length, currentPage, pageSize]);
-
-  const pageNumbers = useMemo(() => {
-    return buildPageNumbers(currentPage, totalPages);
-  }, [currentPage, totalPages]);
+const hasMoreWorkersToShow = visibleWorkers.length < filteredWorkers.length;
 
   const hasActiveFilters = useMemo(() => {
     return (
@@ -1720,6 +1688,37 @@ export function SchedulerWorkersTab({
     reliabilityFilter,
     locationFilter,
   ]);
+
+const loadMoreWorkers = useCallback(() => {
+  setVisibleRowCount((prev) => {
+    if (prev >= filteredWorkers.length) {
+      return prev;
+    }
+
+    return Math.min(prev + LOAD_MORE_ROWS_STEP, filteredWorkers.length);
+  });
+}, [filteredWorkers.length]);
+
+const handleWorkersScroll = useCallback((): void => {
+  const container = workersScrollContainerRef.current;
+
+  if (!container) return;
+  if (isLoadingWorkers) return;
+  if (filteredWorkers.length === 0) return;
+  if (visibleRowCount >= filteredWorkers.length) return;
+
+  const scrollBottom = container.scrollTop + container.clientHeight;
+  const contentBottom = container.scrollHeight;
+
+  if (contentBottom - scrollBottom <= LOAD_MORE_THRESHOLD_PX) {
+    loadMoreWorkers();
+  }
+}, [
+  filteredWorkers.length,
+  isLoadingWorkers,
+  loadMoreWorkers,
+  visibleRowCount,
+]);
 
   const reloadWorkers = useCallback(async () => {
     if (!tenantId.trim()) return;
@@ -1789,9 +1788,30 @@ export function SchedulerWorkersTab({
     }
   }, [tenantId, t]);
 
-  useEffect(() => {
-    void reloadWorkers();
-  }, [reloadWorkers]);
+useEffect(() => {
+  void reloadWorkers();
+}, [reloadWorkers]);
+
+useEffect(() => {
+  const container = workersScrollContainerRef.current;
+
+  if (!container) return;
+  if (isLoadingWorkers) return;
+  if (filteredWorkers.length === 0) return;
+  if (visibleRowCount >= filteredWorkers.length) return;
+
+  const containerHasScrollableOverflow =
+    container.scrollHeight > container.clientHeight + 8;
+
+  if (!containerHasScrollableOverflow) {
+    loadMoreWorkers();
+  }
+}, [
+  filteredWorkers.length,
+  isLoadingWorkers,
+  loadMoreWorkers,
+  visibleRowCount,
+]);
 
   function openAddWorkerModal(): void {
     setErrorMessage("");
@@ -1813,14 +1833,14 @@ export function SchedulerWorkersTab({
     setWorkerForm(EMPTY_WORKER_FORM);
   }
 
-  function clearAllFilters(): void {
-    setSearchQuery("");
-    setEmploymentFilter("all");
-    setStatusFilter("all");
-    setReliabilityFilter("all");
-    setLocationFilter("all");
-    setCurrentPage(1);
-  }
+function clearAllFilters(): void {
+  setSearchQuery("");
+  setEmploymentFilter("all");
+  setStatusFilter("all");
+  setReliabilityFilter("all");
+  setLocationFilter("all");
+  setVisibleRowCount(INITIAL_VISIBLE_ROWS);
+}
 
   function handleFormChange<K extends keyof WorkerFormState>(
     key: K,
@@ -2095,7 +2115,7 @@ export function SchedulerWorkersTab({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950/20">
+        <div className="sticky top-2 z-20 rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950/20">
           <div className="p-3">
             <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
               <SchedulerSearchBar
@@ -2146,7 +2166,7 @@ export function SchedulerWorkersTab({
             </div>
 
             {isToolbarExpanded ? (
-              <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-5">
+              <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4">
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     {t("scheduler.masterData.workers.filters.employment")}
@@ -2175,9 +2195,9 @@ export function SchedulerWorkersTab({
                     }
                     className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
                   >
-                    <option value="all">{t("scheduler.masterData.workers.filters.allStatuses")}</option>
-                    <option value="active">{t("scheduler.masterData.workers.status.active")}</option>
-                    <option value="inactive">{t("scheduler.masterData.workers.status.inactive")}</option>
+<option value="active">{t("scheduler.masterData.workers.status.active")}</option>
+<option value="all">{t("scheduler.masterData.workers.filters.allStatuses")}</option>
+<option value="inactive">{t("scheduler.masterData.workers.status.inactive")}</option>
                   </select>
                 </div>
 
@@ -2214,22 +2234,6 @@ export function SchedulerWorkersTab({
                         {location}
                       </option>
                     ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    {t("scheduler.masterData.workers.filters.pageSize")}
-                  </label>
-                  <select
-                    value={pageSize}
-                    onChange={(event) => setPageSize(Number(event.target.value))}
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
-                  >
-                    <option value={10}>10 / {t("scheduler.masterData.workers.filters.page")}</option>
-                    <option value={20}>20 / {t("scheduler.masterData.workers.filters.page")}</option>
-                    <option value={50}>50 / {t("scheduler.masterData.workers.filters.page")}</option>
-                    <option value={100}>100 / {t("scheduler.masterData.workers.filters.page")}</option>
                   </select>
                 </div>
               </div>
@@ -2297,7 +2301,7 @@ export function SchedulerWorkersTab({
             onClearFilters={clearAllFilters}
           />
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950/20">
+          <div className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950/20">
             <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -2324,286 +2328,259 @@ export function SchedulerWorkersTab({
               </div>
             </div>
 
-            <div className="p-3 md:hidden">
-              <MobileWorkerCards
-                t={t}
-                workers={paginatedWorkers}
-                selectedWorkerId={selectedWorker?.workerId}
-                isDisablingWorker={isDisablingWorker}
-                onSelect={(worker) => setSelectedWorker(worker)}
-                onEdit={openEditWorkerModal}
-                onDisable={async (worker) => {
-                  if (worker.status.toLowerCase() === "active") {
-                    setWorkerToDisable(worker);
-                    return;
-                  }
+<div
+  ref={workersScrollContainerRef}
+  onScroll={handleWorkersScroll}
+  className="flex-1 min-h-0 overflow-y-auto"
+>
+  <div className="p-3 md:hidden">
+    <MobileWorkerCards
+      t={t}
+      workers={visibleWorkers}
+      selectedWorkerId={selectedWorker?.workerId}
+      isDisablingWorker={isDisablingWorker}
+      onSelect={(worker) => setSelectedWorker(worker)}
+      onEdit={openEditWorkerModal}
+      onDisable={async (worker) => {
+        if (worker.status.toLowerCase() === "active") {
+          setWorkerToDisable(worker);
+          return;
+        }
 
-                  await handleToggleWorkerStatus(worker, "active");
-                }}
-              />
-            </div>
+        await handleToggleWorkerStatus(worker, "active");
+      }}
+    />
+  </div>
 
-            <div className="hidden overflow-auto md:block">
-              <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
-                <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur dark:bg-slate-900/95">
-                  <tr>
-                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        {t("scheduler.masterData.workers.columns.worker")}
-                        <span className="text-slate-300 dark:text-slate-600">↕</span>
-                      </span>
-                    </th>
-                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        {t("scheduler.masterData.workers.columns.preferredLocation")}
-                      </span>
-                    </th>
-                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        {t("scheduler.masterData.workers.columns.employmentType")}
-                        <span className="text-slate-300 dark:text-slate-600">↕</span>
-                      </span>
-                    </th>
-                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        {t("scheduler.masterData.workers.columns.status")}
-                        <span className="text-slate-300 dark:text-slate-600">↕</span>
-                      </span>
-                    </th>
-                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        {t("scheduler.masterData.workers.columns.reliability")}
-                        <span className="text-slate-300 dark:text-slate-600">↕</span>
-                      </span>
-                    </th>
-                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        {t("scheduler.masterData.workers.columns.skills")}
-                        <span className="text-slate-300 dark:text-slate-600">↕</span>
-                      </span>
-                    </th>
-                    <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      {t("scheduler.masterData.workers.columns.actions")}
-                    </th>
-                  </tr>
-                </thead>
+  <div className="hidden overflow-x-auto md:block">
+    <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
+      <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur dark:bg-slate-900/95">
+        <tr>
+          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              {t("scheduler.masterData.workers.columns.worker")}
+              <span className="text-slate-300 dark:text-slate-600">↕</span>
+            </span>
+          </th>
+          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              {t("scheduler.masterData.workers.columns.preferredLocation")}
+            </span>
+          </th>
+          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              {t("scheduler.masterData.workers.columns.employmentType")}
+              <span className="text-slate-300 dark:text-slate-600">↕</span>
+            </span>
+          </th>
+          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              {t("scheduler.masterData.workers.columns.status")}
+              <span className="text-slate-300 dark:text-slate-600">↕</span>
+            </span>
+          </th>
+          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              {t("scheduler.masterData.workers.columns.reliability")}
+              <span className="text-slate-300 dark:text-slate-600">↕</span>
+            </span>
+          </th>
+          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              {t("scheduler.masterData.workers.columns.skills")}
+              <span className="text-slate-300 dark:text-slate-600">↕</span>
+            </span>
+          </th>
+          <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            {t("scheduler.masterData.workers.columns.actions")}
+          </th>
+        </tr>
+      </thead>
 
-                <tbody className="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-950/20">
-                  {paginatedWorkers.map((worker) => {
-                    const reliabilityBadge = getReliabilityBadge(worker.reliability, t);
-                    const isSelected = selectedWorker?.workerId === worker.workerId;
-                    const topSkills = (worker.skills ?? []).slice(0, 2);
-                    const remainingSkillCount = Math.max(
-                      0,
-                      (worker.skills ?? []).length - topSkills.length
-                    );
+      <tbody className="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-950/20">
+        {visibleWorkers.map((worker) => {
+          const reliabilityBadge = getReliabilityBadge(worker.reliability, t);
+          const isSelected = selectedWorker?.workerId === worker.workerId;
+          const topSkills = (worker.skills ?? []).slice(0, 2);
+          const remainingSkillCount = Math.max(
+            0,
+            (worker.skills ?? []).length - topSkills.length
+          );
 
-                    return (
-                      <tr
-                        key={worker.workerId}
-                        onClick={() => setSelectedWorker(worker)}
-                        className={`group relative cursor-pointer transition hover:bg-blue-50/50 dark:hover:bg-blue-950/20 ${isSelected ? "bg-blue-50/70 dark:bg-blue-950/20" : ""
-                          }`}
-                      >
-                        <td className="relative px-4 py-3 text-sm">
-                          {isSelected ? (
-                            <span className="absolute bottom-0 left-0 top-0 w-1 rounded-r-full bg-blue-500" />
-                          ) : null}
+          return (
+            <tr
+              key={worker.workerId}
+              onClick={() => setSelectedWorker(worker)}
+              className={`group relative cursor-pointer transition hover:bg-blue-50/50 dark:hover:bg-blue-950/20 ${
+                isSelected ? "bg-blue-50/70 dark:bg-blue-950/20" : ""
+              }`}
+            >
+              <td className="relative px-4 py-3 text-sm">
+                {isSelected ? (
+                  <span className="absolute bottom-0 left-0 top-0 w-1 rounded-r-full bg-blue-500" />
+                ) : null}
 
-                          <div className="flex items-center gap-3 pl-2">
-                            <div
-                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${getWorkerAvatarToneClass(
-                                worker.workerId
-                              )}`}
-                            >
-                              {getWorkerInitials(worker)}
-                            </div>
-
-                            <div className="min-w-0 flex flex-col">
-                              <span className="truncate font-semibold text-slate-900 dark:text-slate-100">
-                                {worker.workerName}
-                              </span>
-                              <span className="truncate text-xs text-slate-500 dark:text-slate-400">
-                                {worker.workerId}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-3 text-sm">
-                          <div className="flex flex-col">
-                            <span className="font-medium text-slate-700 dark:text-slate-200">
-                              {formatLabel(worker.preferredLocation)}
-                            </span>
-                            {(worker.preferredLocations ?? []).length > 1 ? (
-                              <span className="text-xs text-slate-500 dark:text-slate-400">
-                                +{(worker.preferredLocations ?? []).length - 1}
-                              </span>
-                            ) : null}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-3 text-sm">
-                          <span
-                            className={`inline-flex items-center rounded-lg px-2 py-1 text-xs font-medium ${getEmploymentTypeBadgeClass(
-                              worker.employmentType
-                            )}`}
-                          >
-                            {worker.employmentType}
-                          </span>
-                        </td>
-
-                        <td className="px-4 py-3 text-sm">
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusBadgeClass(
-                              worker.status
-                            )}`}
-                          >
-                            {t(
-                              `scheduler.masterData.workers.status.${worker.status.toLowerCase()}`
-                            )}
-                          </span>
-                        </td>
-
-                        <td className="px-4 py-3 text-sm">
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${reliabilityBadge.pillClassName}`}
-                          >
-                            {reliabilityBadge.label}
-                          </span>
-                        </td>
-
-                        <td className="px-4 py-3 text-sm">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {topSkills.length > 0 ? (
-                              <>
-                                {topSkills.map((skill) => (
-                                  <span
-                                    key={skill}
-                                    className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                                  >
-                                    {skill}
-                                  </span>
-                                ))}
-                                {remainingSkillCount > 0 ? (
-                                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                    +{remainingSkillCount}
-                                  </span>
-                                ) : null}
-                              </>
-                            ) : (
-                              <span className="text-xs text-slate-400 dark:text-slate-500">
-                                —
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-3 text-right text-sm">
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                openEditWorkerModal(worker);
-                              }}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-                              aria-label={t("scheduler.common.edit")}
-                              title={t("scheduler.common.edit")}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-
-                            {worker.status.toLowerCase() === "active" ? (
-                              <button
-                                type="button"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  setWorkerToDisable(worker);
-                                }}
-                                disabled={isDisablingWorker}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300 dark:hover:bg-rose-950/30"
-                                aria-label={t("scheduler.common.disable")}
-                                title={t("scheduler.common.disable")}
-                              >
-                                <Ban className="h-3.5 w-3.5" />
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={async (event) => {
-                                  event.stopPropagation();
-                                  await handleToggleWorkerStatus(worker, "active");
-                                }}
-                                disabled={isDisablingWorker}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
-                                aria-label="Enable"
-                                title="Enable"
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div className="text-sm text-slate-600 dark:text-slate-300">
-                  {formatRangeLabel(pageStartIndex, pageEndIndex, filteredWorkers.length, t)}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
-                    disabled={currentPage <= 1}
-                    className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                <div className="flex items-center gap-3 pl-2">
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${getWorkerAvatarToneClass(
+                      worker.workerId
+                    )}`}
                   >
-                    {t("scheduler.common.previous")}
-                  </button>
+                    {getWorkerInitials(worker)}
+                  </div>
 
-                  {pageNumbers.map((pageNumber, index) =>
-                    pageNumber === "..." ? (
-                      <span
-                        key={`ellipsis-${index}`}
-                        className="px-2 text-sm text-slate-400 dark:text-slate-500"
-                      >
-                        ...
-                      </span>
-                    ) : (
-                      <button
-                        key={pageNumber}
-                        type="button"
-                        onClick={() => setCurrentPage(pageNumber)}
-                        className={`inline-flex h-9 min-w-[36px] items-center justify-center rounded-lg border px-3 text-sm font-medium transition ${currentPage === pageNumber
-                          ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-300"
-                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                          }`}
-                      >
-                        {pageNumber}
-                      </button>
-                    )
+                  <div className="min-w-0 flex flex-col">
+                    <span className="truncate font-semibold text-slate-900 dark:text-slate-100">
+                      {worker.workerName}
+                    </span>
+                    <span className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      {worker.workerId}
+                    </span>
+                  </div>
+                </div>
+              </td>
+
+              <td className="px-4 py-3 text-sm">
+                <div className="flex flex-col">
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {formatLabel(worker.preferredLocation)}
+                  </span>
+                  {(worker.preferredLocations ?? []).length > 1 ? (
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      +{(worker.preferredLocations ?? []).length - 1}
+                    </span>
+                  ) : null}
+                </div>
+              </td>
+
+              <td className="px-4 py-3 text-sm">
+                <span
+                  className={`inline-flex items-center rounded-lg px-2 py-1 text-xs font-medium ${getEmploymentTypeBadgeClass(
+                    worker.employmentType
+                  )}`}
+                >
+                  {worker.employmentType}
+                </span>
+              </td>
+
+              <td className="px-4 py-3 text-sm">
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusBadgeClass(
+                    worker.status
+                  )}`}
+                >
+                  {t(
+                    `scheduler.masterData.workers.status.${worker.status.toLowerCase()}`
                   )}
+                </span>
+              </td>
 
+              <td className="px-4 py-3 text-sm">
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${reliabilityBadge.pillClassName}`}
+                >
+                  {reliabilityBadge.label}
+                </span>
+              </td>
+
+              <td className="px-4 py-3 text-sm">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {topSkills.length > 0 ? (
+                    <>
+                      {topSkills.map((skill) => (
+                        <span
+                          key={skill}
+                          className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                      {remainingSkillCount > 0 ? (
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          +{remainingSkillCount}
+                        </span>
+                      ) : null}
+                    </>
+                  ) : (
+                    <span className="text-xs text-slate-400 dark:text-slate-500">
+                      —
+                    </span>
+                  )}
+                </div>
+              </td>
+
+              <td className="px-4 py-3 text-right text-sm">
+                <div className="flex justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      setCurrentPage((prev) => Math.min(totalPages, prev + 1))
-                    }
-                    disabled={currentPage >= totalPages}
-                    className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openEditWorkerModal(worker);
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                    aria-label={t("scheduler.common.edit")}
+                    title={t("scheduler.common.edit")}
                   >
-                    {t("scheduler.common.next")}
+                    <Pencil className="h-3.5 w-3.5" />
                   </button>
+
+                  {worker.status.toLowerCase() === "active" ? (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setWorkerToDisable(worker);
+                      }}
+                      disabled={isDisablingWorker}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300 dark:hover:bg-rose-950/30"
+                      aria-label={t("scheduler.common.disable")}
+                      title={t("scheduler.common.disable")}
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={async (event) => {
+                        event.stopPropagation();
+                        await handleToggleWorkerStatus(worker, "active");
+                      }}
+                      disabled={isDisablingWorker}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
+                      aria-label="Enable"
+                      title="Enable"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
-              </div>
-            </div>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+</div>
+<div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
+  <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+    <div className="text-sm text-slate-600 dark:text-slate-300">
+      {formatRangeLabel(0, visibleEndIndex, filteredWorkers.length, t)}
+    </div>
+
+    <div className="text-xs text-slate-500 dark:text-slate-400">
+      {hasMoreWorkersToShow
+        ? `${t("scheduler.pagination.showing")} ${visibleWorkers.length} ${t("scheduler.header.of")} ${filteredWorkers.length}`
+        : `${t("scheduler.pagination.showing")} ${filteredWorkers.length} ${t("scheduler.header.of")} ${filteredWorkers.length}`}
+    </div>
+  </div>
+
+  {hasMoreWorkersToShow ? (
+    <div className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500">
+      Loading more...
+    </div>
+  ) : null}
+</div>
           </div>
         )}
       </div>

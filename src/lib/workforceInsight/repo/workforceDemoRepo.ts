@@ -478,9 +478,13 @@ const DEMO_SHIFTS: ShiftRecord[] = [
   },
 ];
 
+type GetShiftsParams = {
+  tenantId?: string | null;
+  scheduleDate?: string | null;
+};
+
 export const workforceDemoRepo = {
-  async getShifts(tenantId?: string | null): Promise<ShiftRecord[]> {
-    void tenantId;
+  async getShifts(_params?: GetShiftsParams): Promise<ShiftRecord[]> {
     return DEMO_SHIFTS;
   },
 };

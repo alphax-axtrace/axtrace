@@ -281,6 +281,7 @@ export default function SchedulerDateRangePicker(props: Props) {
   const popupRef = useRef<HTMLDivElement | null>(null);
 
   const [open, setOpen] = useState<boolean>(false);
+  const [hoverDate, setHoverDate] = useState<Date | null>(null);
   const [popupPosition, setPopupPosition] = useState<PopupPosition | null>(null);
 
   const selectedRange = useMemo<DateRange | undefined>(() => {
@@ -502,26 +503,42 @@ export default function SchedulerDateRangePicker(props: Props) {
                     mode="single"
                     selected={selectedAnchorDate}
                     onSelect={handleSelect}
+onDayMouseEnter={(date) => setHoverDate(date)}
+onDayMouseLeave={() => setHoverDate(null)}                    
                     numberOfMonths={1}
                     weekStartsOn={1}
                     showOutsideDays
                     showWeekNumber={false}
-                    modifiersClassNames={{
-                      weekStart: "rdp-range_start",
-                      weekEnd: "rdp-range_end",
-                      weekMiddle: "rdp-range_middle",
-                    }}
-                    modifiers={{
-                      weekStart: selectedRange?.from,
-                      weekEnd: selectedRange?.to,
-                      weekMiddle:
-                        selectedRange?.from && selectedRange?.to
-                          ? {
-                              from: addDays(selectedRange.from, 1),
-                              to: addDays(selectedRange.to, -1),
-                            }
-                          : undefined,
-                    }}
+modifiersClassNames={{
+  weekStart: "rdp-range_start",
+  weekEnd: "rdp-range_end",
+  weekMiddle: "rdp-range_middle",
+  hoverStart: "rdp-hover_start",
+  hoverEnd: "rdp-hover_end",
+  hoverMiddle: "rdp-hover_middle",
+}}
+modifiers={{
+  weekStart: selectedRange?.from,
+  weekEnd: selectedRange?.to,
+  weekMiddle:
+    selectedRange?.from && selectedRange?.to
+      ? {
+          from: addDays(selectedRange.from, 1),
+          to: addDays(selectedRange.to, -1),
+        }
+      : undefined,
+
+  // 👇 HOVER PREVIEW
+  hoverStart: hoverDate ? getStartOfWeek(hoverDate) : undefined,
+  hoverEnd: hoverDate ? getEndOfWeek(hoverDate) : undefined,
+  hoverMiddle:
+    hoverDate
+      ? {
+          from: addDays(getStartOfWeek(hoverDate), 1),
+          to: addDays(getEndOfWeek(hoverDate), -1),
+        }
+      : undefined,
+}}
                     classNames={{
                       months: "flex flex-col",
                       month: "space-y-3",
@@ -663,26 +680,43 @@ export default function SchedulerDateRangePicker(props: Props) {
                     mode="single"
                     selected={selectedAnchorDate}
                     onSelect={handleSelect}
+onDayMouseEnter={(date) => setHoverDate(date)}
+onDayMouseLeave={() => setHoverDate(null)}
                     numberOfMonths={1}
                     weekStartsOn={1}
                     showOutsideDays
                     showWeekNumber={false}
-                    modifiersClassNames={{
-                      weekStart: "rdp-range_start",
-                      weekEnd: "rdp-range_end",
-                      weekMiddle: "rdp-range_middle",
-                    }}
-                    modifiers={{
-                      weekStart: selectedRange?.from,
-                      weekEnd: selectedRange?.to,
-                      weekMiddle:
-                        selectedRange?.from && selectedRange?.to
-                          ? {
-                              from: addDays(selectedRange.from, 1),
-                              to: addDays(selectedRange.to, -1),
-                            }
-                          : undefined,
-                    }}
+modifiersClassNames={{
+  weekStart: "rdp-range_start",
+  weekEnd: "rdp-range_end",
+  weekMiddle: "rdp-range_middle",
+
+  // 👇 hover styles
+  hoverStart: "rdp-hover_start",
+  hoverEnd: "rdp-hover_end",
+  hoverMiddle: "rdp-hover_middle",
+}}
+modifiers={{
+  weekStart: selectedRange?.from,
+  weekEnd: selectedRange?.to,
+  weekMiddle:
+    selectedRange?.from && selectedRange?.to
+      ? {
+          from: addDays(selectedRange.from, 1),
+          to: addDays(selectedRange.to, -1),
+        }
+      : undefined,
+
+  hoverStart: hoverDate ? getStartOfWeek(hoverDate) : undefined,
+  hoverEnd: hoverDate ? getEndOfWeek(hoverDate) : undefined,
+  hoverMiddle:
+    hoverDate
+      ? {
+          from: addDays(getStartOfWeek(hoverDate), 1),
+          to: addDays(getEndOfWeek(hoverDate), -1),
+        }
+      : undefined,
+}}
                     classNames={{
                       months: "flex flex-col",
                       month: "space-y-3",
@@ -714,36 +748,50 @@ export default function SchedulerDateRangePicker(props: Props) {
         )
       : null;
 
-  return (
-    <div ref={rootRef} className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition-colors hover:bg-slate-50"
-        aria-expanded={open}
-        aria-label={t("scheduler.workspace.datePicker.openWeeklyDatePicker")}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium text-slate-900">
-              {triggerLabel}
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-600">
-              {t("scheduler.workspace.datePicker.weeklySelectionHelper")}
-            </div>
+return (
+  <div ref={rootRef} className="relative">
+    <button
+      ref={triggerRef}
+      type="button"
+      onClick={() => setOpen((v) => !v)}
+      className={[
+        "w-full text-left transition-colors",
+        "rounded-full border border-slate-200 bg-white",
+        "px-3 py-2",
+        "hover:border-slate-300 hover:bg-slate-50",
+        "focus:outline-none focus:ring-2 focus:ring-blue-100",
+        open ? "border-blue-300 bg-blue-50/50" : "",
+      ].join(" ")}
+      aria-expanded={open}
+      aria-label={t("scheduler.workspace.datePicker.openWeeklyDatePicker")}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-medium text-slate-900">
+            {triggerLabel}
           </div>
 
-          <div
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-blue-300 bg-blue-100 text-[10px] text-blue-700"
-            aria-hidden="true"
-          >
-            {open ? "▴" : "▾"}
+          <div className="mt-0.5 text-[11px] text-slate-600 lg:hidden">
+            {t("scheduler.workspace.datePicker.weeklySelectionHelper")}
           </div>
         </div>
-      </button>
 
-      {popupContent}
-    </div>
-  );
+        <div
+          className={[
+            "flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
+            "border text-[10px] transition-colors",
+            open
+              ? "border-blue-300 bg-blue-100 text-blue-700"
+              : "border-slate-200 bg-slate-50 text-slate-500",
+          ].join(" ")}
+          aria-hidden="true"
+        >
+          {open ? "▴" : "▾"}
+        </div>
+      </div>
+    </button>
+
+    {popupContent}
+  </div>
+);
 }
