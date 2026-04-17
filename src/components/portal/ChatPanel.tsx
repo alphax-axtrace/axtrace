@@ -1385,6 +1385,41 @@ const isSchedulerCopilot = appKey === "scheduler" && uiVariant === "classic";
           return;
         }
 
+        const isSchedulerCopilot = appKey === "scheduler" && uiVariant === "classic";
+
+        const normalizedIntent = isSchedulerCopilot
+          ? normalizeSchedulerIntent(text)
+          : null;
+
+        const routedIntent =
+          isSchedulerCopilot && normalizedIntent
+            ? routeSchedulerIntent(normalizedIntent, schedulerSnapRef.current)
+            : null;
+
+        // BLOCK non-intent usage
+        if (isSchedulerCopilot && !normalizedIntent) {
+          replaceLastThinkingWith(
+            "Unsupported action. Please use the available actions in Scheduler Copilot."
+          );
+          return;
+        }
+
+        if (routedIntent != null && normalizedIntent) {
+          persistSchedulerPendingIntent(normalizedIntent);
+
+          replaceLastThinkingWith(routedIntent);
+
+          onAssistantAnswer?.({
+            appKey,
+            answer: routedIntent,
+            ts: nowTime(),
+            conversationId: conversationId || `demo-${appKey}`,
+          });
+
+          openSchedulerOperationalMode();
+          return;
+        }
+
         if (appDef.type === "demo") {
           const cid = conversationId || `demo-${appKey}`;
           if (!conversationId) setConversationId(cid);
