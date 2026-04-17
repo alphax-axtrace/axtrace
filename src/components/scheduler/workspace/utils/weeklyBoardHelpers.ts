@@ -14,6 +14,7 @@
 
    2026-04-17
    - FIX: Slot duration calculation missing for shift-only schedules
+   - FIX: Normalize time handling for shift-based schedules across Weekly Board
    ====================================================================== */
 
 import type { DayOfWeek, JobSlot, SchedulerState } from "../../types";
@@ -100,17 +101,25 @@ function parseShiftToTimeRange(shift?: string): {
   };
 }
 
-export function getSlotDurationHours(slot: JobSlot): number {
+function getEffectiveSlotStartEnd(slot: JobSlot): {
+  start: string;
+  end: string;
+} {
   const record = slot as unknown as Record<string, unknown>;
 
   const startRaw = getString(record["start"]);
   const endRaw = getString(record["end"]);
   const shiftRaw = getString(record["shift"]);
-
   const parsed = parseShiftToTimeRange(shiftRaw);
 
-  const start = startRaw || parsed.start || "";
-  const end = endRaw || parsed.end || "";
+  return {
+    start: startRaw || parsed.start || "",
+    end: endRaw || parsed.end || "",
+  };
+}
+
+export function getSlotDurationHours(slot: JobSlot): number {
+  const { start, end } = getEffectiveSlotStartEnd(slot);
 
   const startMin = parseHourMinutes(start);
   const endMin = parseHourMinutes(end);
@@ -297,9 +306,10 @@ export function sortAssignedSlots(slots: JobSlot[]): JobSlot[] {
   const next = [...slots];
 
   next.sort((a, b) => {
-    const aStart = getString((a as unknown as Record<string, unknown>)["start"]);
-    const bStart = getString((b as unknown as Record<string, unknown>)["start"]);
-    return aStart.localeCompare(bStart) || a.id.localeCompare(b.id);
+    const aTime = getEffectiveSlotStartEnd(a);
+    const bTime = getEffectiveSlotStartEnd(b);
+
+    return aTime.start.localeCompare(bTime.start) || a.id.localeCompare(b.id);
   });
 
   return next;
@@ -309,10 +319,10 @@ export function sortSlotsWithinDay(slots: JobSlot[]): JobSlot[] {
   const next = [...slots];
 
   next.sort((a, b) => {
-    const aStart = getString((a as unknown as Record<string, unknown>)["start"]);
-    const bStart = getString((b as unknown as Record<string, unknown>)["start"]);
+    const aTime = getEffectiveSlotStartEnd(a);
+    const bTime = getEffectiveSlotStartEnd(b);
 
-    const timeCompare = aStart.localeCompare(bStart);
+    const timeCompare = aTime.start.localeCompare(bTime.start);
     if (timeCompare !== 0) return timeCompare;
 
     const outletCompare = getOutletLabel(a).localeCompare(getOutletLabel(b));
@@ -325,11 +335,13 @@ export function sortSlotsWithinDay(slots: JobSlot[]): JobSlot[] {
 }
 
 export function buildOpenShiftAggregateKey(slot: JobSlot): string {
+  const time = getEffectiveSlotStartEnd(slot);
+
   return [
     String(slot.dow),
     getOutletLabel(slot),
-    getString((slot as unknown as Record<string, unknown>)["start"]),
-    getString((slot as unknown as Record<string, unknown>)["end"]),
+    time.start,
+    time.end,
     getShiftLabel(slot),
   ].join("||");
 }
@@ -361,15 +373,15 @@ export function slotConflictsWithAssignedSlot(
   candidateSlot: JobSlot,
   assignedSlot: JobSlot
 ): boolean {
-  const candidateRecord = candidateSlot as unknown as Record<string, unknown>;
-  const assignedRecord = assignedSlot as unknown as Record<string, unknown>;
+  const candidateTime = getEffectiveSlotStartEnd(candidateSlot);
+  const assignedTime = getEffectiveSlotStartEnd(assignedSlot);
 
-  const candidateStart = getString(candidateRecord["start"]);
-  const candidateEnd = getString(candidateRecord["end"]);
-  const assignedStart = getString(assignedRecord["start"]);
-  const assignedEnd = getString(assignedRecord["end"]);
-
-  return rangesOverlap(candidateStart, candidateEnd, assignedStart, assignedEnd);
+  return rangesOverlap(
+    candidateTime.start,
+    candidateTime.end,
+    assignedTime.start,
+    assignedTime.end
+  );
 }
 
 export function canAssignWorkerToSlot(args: {
