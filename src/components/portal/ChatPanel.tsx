@@ -1350,41 +1350,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         const modeNow = readCanonicalModeClient();
         const isClient = typeof window !== "undefined";
 
-const isSchedulerCopilot = appKey === "scheduler" && uiVariant === "classic";
-
-        const normalizedIntent = isSchedulerCopilot
-          ? normalizeSchedulerIntent(text)
-          : null;
-
-        const routedIntent =
-          isSchedulerCopilot && normalizedIntent
-            ? routeSchedulerIntent(normalizedIntent, schedulerSnapRef.current)
-            : null;
-
-        // BLOCK non-intent usage
-        if (isSchedulerCopilot && !normalizedIntent) {
-          replaceLastThinkingWith(
-            "Unsupported action. Please use the available actions in Scheduler Copilot."
-          );
-          return;
-        }
-
-        if (routedIntent != null && normalizedIntent) {
-          persistSchedulerPendingIntent(normalizedIntent);
-
-          replaceLastThinkingWith(routedIntent);
-
-          onAssistantAnswer?.({
-            appKey,
-            answer: routedIntent,
-            ts: nowTime(),
-            conversationId: conversationId || `demo-${appKey}`,
-          });
-
-          openSchedulerOperationalMode();
-          return;
-        }
-
         const isSchedulerCopilot = appKey === "scheduler" && uiVariant === "classic";
 
         const normalizedIntent = isSchedulerCopilot
