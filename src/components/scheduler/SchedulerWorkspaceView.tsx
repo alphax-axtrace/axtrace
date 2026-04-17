@@ -212,6 +212,22 @@
     - KEEP: legacy items[] fallback only when preview-specific arrays are unavailable
     - FIX: avoid relying on dropped preview fields from upstream client mapping
     - KEEP: existing missing_phone recovery flow and modal layout unchanged
+
+    2026-04-18
+   ----------------------------------------------------------------------
+   - KEEP: workspace remains orchestration-only for confirm/notify flow
+   - KEEP: backend preview_items / skipped_items remain the source of modal preview truth
+   - KEEP: refreshDispatchStatuses continues to patch slot state from /api/scheduler/results as backend source of truth
+   - FIX: preserve source_pk / source_sk during dispatch status refresh for downstream notify/respond actions
+   - KEEP: no UI layout change
+   - KEEP: no dispatch contract change
+   - KEEP: no local preview truth inference added in workspace layer
+
+   IMPACT
+   ----------------------------------------------------------------------
+   - keeps SchedulerWorkspaceView aligned with backend-driven dispatch flow
+   - preserves slot identity required by downstream dispatch actions
+   - avoids workspace-side preview reclassification drift
     ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -3427,19 +3443,6 @@ function SchedulerWorkspaceViewContent(props: {
           }}
         />
       </div>
-      console.log("[workspace][notifyPreviewResult]", notifyPreviewResult);
-      console.log(
-      "[workspace][notifyPreviewResult][preview_items]",
-      notifyPreviewResult?.preview_items
-      );
-      console.log(
-      "[workspace][notifyPreviewResult][skipped_items]",
-      notifyPreviewResult?.skipped_items
-      );
-      console.log(
-      "[workspace][notifyPreviewResult][items]",
-      notifyPreviewResult?.items
-      );
 
       <SchedulerNotifyConfirmModal
         open={showNotifyConfirmModal}

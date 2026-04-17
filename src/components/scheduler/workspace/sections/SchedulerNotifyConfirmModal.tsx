@@ -86,6 +86,17 @@
    - FIX: add missing previewDates and previewAssignmentCount fields to fallback object
    - KEEP: no change to scheduling logic, preview generation, or UI behavior
    - KEEP: maintain backward compatibility with existing DynamoDB and API contracts
+
+   2026-04-18
+   ----------------------------------------------------------------------
+   - FIX: preserve backend preview_items / skipped_items as modal truth inputs
+   - FIX: classify skipped items through resolveSkipReason() instead of relying only on display_state
+   - FIX: treat pending / accepted items as already_notified fallback when skip reason is missing
+   - FIX: support stable Not Sending grouping for already_notified workers
+   - FIX: preserve frontend-only missing_phone recovery behavior without changing modal layout or backend contract
+   - KEEP: no contract change
+   - KEEP: no layout change
+   - KEEP: backward compatibility with existing preview payloads
    ====================================================================== */
 
 
@@ -512,7 +523,10 @@ function resolveSkipReason(item: SkippedItem): string {
     return blockedReason;
   }
 
-  if (item.display_state === "accepted") {
+  if (
+    item.display_state === "pending" ||
+    item.display_state === "accepted"
+  ) {
     return "already_notified";
   }
 
@@ -2036,31 +2050,54 @@ function SchedulerNotifyConfirmModalContent(props: {
   const rawPreviewItems: PreviewItem[] = Array.isArray(
     (previewResult as any)?.preview_items
   )
-    ? (previewResult as any).preview_items.map((i: any) => ({
-      slot_id: "",
-      worker_id: normalizeText(i.worker_id),
-      worker_name: normalizeText(i.worker_name) || "Unknown worker",
-      worker_phone: normalizeText(i.worker_phone),
-      restaurant_id: "",
-      restaurant_name: "",
-      date: Array.isArray(i.dates) ? normalizeText(i.dates[0]) : "",
-      shift: "",
-      status: "ASSIGNED",
-      display_state: "sendable" as FrontendDispatchItem["display_state"],
-      dispatch_status: "sendable",
-      response_status: "",
-      worker_response: "",
-      skip_reason: "",
-      raw_skip_reason: "",
-      message_body: normalizeText(i.message_body),
-      _preview_dates: Array.isArray(i.dates)
-        ? i.dates.map((value: unknown) => normalizeText(value)).filter(Boolean)
-        : [],
-      _preview_slot_ids: Array.isArray(i.slot_ids)
-        ? i.slot_ids.map((value: unknown) => normalizeText(value)).filter(Boolean)
-        : [],
-      _assignment_count: Number(i.assignment_count || 0),
-    }))
+    ? (previewResult as any).preview_items.map((i: any) => {
+      const normalizedDispatchStatus = normalizeText(
+        i.dispatch_status
+      ).toLowerCase();
+
+      const normalizedDisplayState = normalizeText(
+        i.display_state
+      ).toLowerCase();
+
+      const displayState: FrontendDispatchItem["display_state"] =
+        normalizedDisplayState === "pending"
+          ? "pending"
+          : normalizedDisplayState === "accepted"
+            ? "accepted"
+            : normalizedDisplayState === "sendable"
+              ? "sendable"
+              : normalizedDispatchStatus === "pending"
+                ? "pending"
+                : normalizedDispatchStatus === "accepted"
+                  ? "accepted"
+                  : "sendable";
+
+      return {
+        slot_id: "",
+        worker_id: normalizeText(i.worker_id),
+        worker_name: normalizeText(i.worker_name) || "Unknown worker",
+        worker_phone: normalizeText(i.worker_phone),
+        restaurant_id: "",
+        restaurant_name: "",
+        date: Array.isArray(i.dates) ? normalizeText(i.dates[0]) : "",
+        shift: "",
+        status: "ASSIGNED",
+        display_state: displayState,
+        dispatch_status: normalizedDispatchStatus || "",
+        response_status: "",
+        worker_response: "",
+        skip_reason: normalizeText(i.skip_reason),
+        raw_skip_reason: normalizeText(i.skip_reason),
+        message_body: normalizeText(i.message_body),
+        _preview_dates: Array.isArray(i.dates)
+          ? i.dates.map((value: unknown) => normalizeText(value)).filter(Boolean)
+          : [],
+        _preview_slot_ids: Array.isArray(i.slot_ids)
+          ? i.slot_ids.map((value: unknown) => normalizeText(value)).filter(Boolean)
+          : [],
+        _assignment_count: Number(i.assignment_count || 0),
+      };
+    })
     : Array.isArray(previewResult?.items)
       ? previewResult.items.filter((item) => isSendableItem(item))
       : [];
@@ -2068,14 +2105,22 @@ function SchedulerNotifyConfirmModalContent(props: {
   const rawSkippedItems: SkippedItem[] = Array.isArray(
     (previewResult as any)?.skipped_items
   )
-    ? (previewResult as any).skipped_items.map((i: any) => ({
-      ...i,
-      raw_skip_reason: normalizeText(i.skip_reason),
-      date: normalizeText(i.date),
-      shift: normalizeText(i.shift),
-      restaurant_name: normalizeText(i.restaurant_name),
-      worker_phone: normalizeText(i.worker_phone),
-    }))
+    ? [
+      ...(previewResult as any).skipped_items.map((i: any) => ({
+        ...i,
+        raw_skip_reason: normalizeText(i.skip_reason),
+        date: normalizeText(i.date),
+        shift: normalizeText(i.shift),
+        restaurant_name: normalizeText(i.restaurant_name),
+        worker_phone: normalizeText(i.worker_phone),
+      })),
+      ...rawPreviewItems
+        .filter((item) => item.display_state !== "sendable")
+        .map((item) => ({
+          ...item,
+          raw_skip_reason: resolveSkipReason(item),
+        })),
+    ]
     : Array.isArray(previewResult?.items)
       ? previewResult.items.filter((item) => isSkippedItem(item))
       : [];
@@ -2142,12 +2187,17 @@ function SchedulerNotifyConfirmModalContent(props: {
           ...item,
           worker_phone: overridePhone,
           display_state: "sendable" as FrontendDispatchItem["display_state"],
+          skip_reason: "",
+          raw_skip_reason: "",
         };
       });
   }, [baseSkippedItems, validOverrideMap]);
 
   const effectivePreviewItems: PreviewItem[] = useMemo(
-    () => [...basePreviewItems, ...recoveredSkippedItems],
+    () =>
+      [...basePreviewItems, ...recoveredSkippedItems].filter((item) => {
+        return item.display_state === "sendable";
+      }),
     [basePreviewItems, recoveredSkippedItems]
   );
 
@@ -2157,11 +2207,11 @@ function SchedulerNotifyConfirmModalContent(props: {
         const reason = resolveSkipReason(item);
         const workerKey = makeWorkerGroupKey(item);
 
-        if (!isMissingPhoneReason(reason)) {
-          return true;
+        if (isMissingPhoneReason(reason)) {
+          return normalizeText(validOverrideMap[workerKey]).length === 0;
         }
 
-        return !normalizeText(validOverrideMap[workerKey]);
+        return true;
       }),
     [baseSkippedItems, validOverrideMap]
   );
@@ -2200,15 +2250,10 @@ function SchedulerNotifyConfirmModalContent(props: {
     );
   }, [searchText, notSendingWorkers]);
 
-  const readyCount =
-    typeof previewResult?.ready_to_send === "number"
-      ? previewResult.ready_to_send
-      : readyWorkers.length;
+  const readyCount = readyWorkers.length;
 
-  const notSendingCount =
-    typeof previewResult?.skipped === "number"
-      ? previewResult.skipped
-      : notSendingWorkers.length;
+  const notSendingCount = notSendingWorkers.length;
+
   const totalCount = new Set([
     ...readyWorkers.map((worker) => worker.key),
     ...notSendingWorkers.map((worker) => worker.key),
