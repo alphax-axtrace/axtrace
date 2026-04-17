@@ -22,6 +22,14 @@
    - UPDATE: message now shows "Day Date Time — Outlet"
    - FIX: preserve worker mobile for notification candidates
    - FIX: restore workerNameMap for worker label resolution
+
+   2026-04-17
+   ----------------------------------------------------------------------
+   - FIX: prevent duplicate notification candidates caused by duplicate slot entries
+   - ADD: deduplication guard by slotId before returning notificationCandidates
+   - IMPROVE: ensure publish output does not produce duplicate keys downstream
+   - ADD: support UI projection states ("READY", "PENDING") in isAssigned()
+   - FIX: align publish candidate detection with frontend display_state mapping
    ====================================================================== */
 
 type PublishSlot = {
@@ -102,8 +110,13 @@ function asString(v: unknown): string {
 
 function isAssigned(slot: PublishSlot): boolean {
   const status = asString(slot.status).toUpperCase()
+
   if (status === "ASSIGNED") return true
   if (asString(slot.assigned_worker_id)) return true
+
+  if (status === "READY") return true
+  if (status === "PENDING") return true
+
   return false
 }
 
@@ -282,7 +295,7 @@ export function publishSchedule(input: SchedulerPublishInput): SchedulerPublishR
 
   const summary = summarizeSlots(slots)
 
-  const notificationCandidates: SchedulerNotificationCandidate[] = slots
+  const rawNotificationCandidates: SchedulerNotificationCandidate[] = slots
     .filter((slot) => isAssigned(slot))
     .map((slot) => {
       const slotId = slot.id || ""
@@ -318,6 +331,18 @@ export function publishSchedule(input: SchedulerPublishInput): SchedulerPublishR
       }
     })
     .filter((x) => x.slotId && x.workerId)
+
+  const seenSlotIds = new Set<string>()
+
+  const notificationCandidates: SchedulerNotificationCandidate[] =
+    rawNotificationCandidates.filter((candidate) => {
+      if (seenSlotIds.has(candidate.slotId)) {
+        return false
+      }
+
+      seenSlotIds.add(candidate.slotId)
+      return true
+    })
 
   return {
     weekLabel,
