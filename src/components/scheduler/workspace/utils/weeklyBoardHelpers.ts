@@ -11,6 +11,9 @@
    - no React hooks
    - no component rendering
    - safe to reuse across desktop / mobile / workspace layers
+
+   2026-04-17
+   - FIX: Slot duration calculation missing for shift-only schedules
    ====================================================================== */
 
 import type { DayOfWeek, JobSlot, SchedulerState } from "../../types";
@@ -82,9 +85,32 @@ export function parseHourMinutes(value: string): number | null {
   return hh * 60 + mm;
 }
 
+function parseShiftToTimeRange(shift?: string): {
+  start?: string;
+  end?: string;
+} {
+  if (!shift) return {};
+
+  const parts = shift.split("-");
+  if (parts.length !== 2) return {};
+
+  return {
+    start: parts[0]?.trim(),
+    end: parts[1]?.trim(),
+  };
+}
+
 export function getSlotDurationHours(slot: JobSlot): number {
-  const start = getString((slot as unknown as Record<string, unknown>)["start"]);
-  const end = getString((slot as unknown as Record<string, unknown>)["end"]);
+  const record = slot as unknown as Record<string, unknown>;
+
+  const startRaw = getString(record["start"]);
+  const endRaw = getString(record["end"]);
+  const shiftRaw = getString(record["shift"]);
+
+  const parsed = parseShiftToTimeRange(shiftRaw);
+
+  const start = startRaw || parsed.start || "";
+  const end = endRaw || parsed.end || "";
 
   const startMin = parseHourMinutes(start);
   const endMin = parseHourMinutes(end);
