@@ -10,11 +10,19 @@
    - keep values in 24h format (backend safe)
    - display in 12h AM/PM (user friendly)
    - reusable across scheduler UI
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   - ADD: Null/undefined guard in formatTimeOptionLabel
+   - FIX: Prevent runtime crash when value is null (e.g. OFF slots without time)
+   - KEEP: Existing time formatting logic unchanged
+   - KEEP: 24h → 12h conversion behavior intact
+   - KEEP: No change to time options, API, or data contract
    ====================================================================== */
 
 export const QUICK_ADD_TIME_OPTIONS: string[] = [
   "07:00",
-  "07:30",  
+  "07:30",
   "08:00",
   "08:30",
   "09:00",
@@ -49,7 +57,11 @@ export const QUICK_ADD_TIME_OPTIONS: string[] = [
   "23:30",
 ];
 
-export function formatTimeOptionLabel(value: string): string {
+export function formatTimeOptionLabel(value?: string | null): string {
+  if (!value || typeof value !== "string") {
+    return "";
+  }
+
   const match = value.match(/^(\d{2}):(\d{2})$/);
   if (!match) return value;
 
@@ -61,6 +73,7 @@ export function formatTimeOptionLabel(value: string): string {
 
   return `${hour12}:${minute} ${suffix}`;
 }
+
 export function toMinutes(value: string): number | null {
   const match = value.match(/^(\d{2}):(\d{2})$/);
   if (!match) return null;
