@@ -116,7 +116,7 @@ export default function WorkforceInsightView() {
                 }
                 className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-700"
               >
-                <option value="active">{t("scheduler.workspace.status")}</option>
+                <option value="active">{t("scheduler.admin.active")}</option>
                 <option value="inactive">{t("scheduler.admin.inactive")}</option>
                 <option value="all">{t("scheduler.workspace.all")}</option>
               </select>
