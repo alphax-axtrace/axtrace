@@ -222,12 +222,7 @@
    - KEEP: no UI layout change
    - KEEP: no dispatch contract change
    - KEEP: no local preview truth inference added in workspace layer
-
-   IMPACT
-   ----------------------------------------------------------------------
-   - keeps SchedulerWorkspaceView aligned with backend-driven dispatch flow
-   - preserves slot identity required by downstream dispatch actions
-   - avoids workspace-side preview reclassification drift
+   - FIX: Prevent Confirm & Notify from overwriting backend assignments (including COPY_WEEK slots)
     ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -2328,7 +2323,7 @@ function SchedulerWorkspaceViewContent(props: {
 
   const {
     onAutoAssign,
-    onPublish,
+    // onPublish,
     onSendNotifications,
     handleOpenNotifyPreview,
   } = useSchedulerWorkflow({
@@ -2772,7 +2767,7 @@ function SchedulerWorkspaceViewContent(props: {
           }
           onClick={async () => {
             try {
-              await onPublish();
+              // await onPublish();
               await refreshDispatchStatuses("publish");
               await handleOpenNotifyPreview();
             } catch (err) {

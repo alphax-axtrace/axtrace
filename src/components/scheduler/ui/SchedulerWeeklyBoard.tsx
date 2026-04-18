@@ -888,25 +888,25 @@ export default function SchedulerWeeklyBoard(props: {
   }, [mergedSlots]);
 
   const assignedSlots = useMemo(() => {
-  if (!boardHydrated) return [];
+    if (!boardHydrated) return [];
 
-  const filtered = baseAssignedSlots.filter((slot) => {
-    const workerId = getResolvedAssignedWorkerId(slot);
+    const filtered = baseAssignedSlots.filter((slot) => {
+      const workerId = getResolvedAssignedWorkerId(slot);
 
-    if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
-      return false;
-    }
+      if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
+        return false;
+      }
 
-    if (selectedZone !== "all") {
-      const outletZone = getOutletZoneBySlot(slot, state.outlets);
-      if (outletZone !== selectedZone) return false;
-    }
+      if (selectedZone !== "all") {
+        const outletZone = getOutletZoneBySlot(slot, state.outlets);
+        if (outletZone !== selectedZone) return false;
+      }
 
-    return true;
-  });
+      return true;
+    });
 
-  return filtered;
-}, [baseAssignedSlots, selectedOutlet, selectedZone, boardHydrated]);
+    return filtered;
+  }, [baseAssignedSlots, selectedOutlet, selectedZone, boardHydrated]);
 
   const assignedSlotsIndex = useMemo(() => {
     if (!boardHydrated) return new Map<string, JobSlot[]>();
@@ -916,11 +916,21 @@ export default function SchedulerWeeklyBoard(props: {
       const workerId = getResolvedAssignedWorkerId(slot);
       const slotDate = getString((slot as unknown as Record<string, unknown>)["date"]);
       const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
-      if (!dayKey) continue;
 
       if (!workerId) continue;
 
-      const key = `${workerId}__${dayKey}`;
+      const rawDow = (slot as unknown as Record<string, unknown>)["dow"];
+
+      const fallbackDayKey =
+        typeof rawDow === "number"
+          ? String(rawDow)
+          : getString(rawDow);
+
+      const resolvedDayKey = dayKey || fallbackDayKey;
+
+      if (!resolvedDayKey) continue;
+
+      const key = `${workerId}__${resolvedDayKey}`;
       const current = map.get(key) ?? [];
       current.push(slot);
       map.set(key, current);
