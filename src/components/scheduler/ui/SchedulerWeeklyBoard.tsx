@@ -448,8 +448,8 @@ export default function SchedulerWeeklyBoard(props: {
   const [activeDragDayKey, setActiveDragDayKey] = useState<string | null>(null);
   const [activeDragType, setActiveDragType] = useState<BoardDragData["type"] | null>(null);
   const [activeDragSlotId, setActiveDragSlotId] = useState<string | null>(null);
-  const INITIAL_VISIBLE_WORKERS = 20;
-  const LOAD_MORE_WORKERS_STEP = 20;
+const INITIAL_VISIBLE_WORKERS = 6;
+const LOAD_MORE_WORKERS_STEP = 8;
 
   const [visibleWorkerCount, setVisibleWorkerCount] = useState(
     INITIAL_VISIBLE_WORKERS
@@ -457,8 +457,9 @@ export default function SchedulerWeeklyBoard(props: {
   const [isAutoLoadingMore, setIsAutoLoadingMore] = useState(false);
   const [boardScrollTop, setBoardScrollTop] = useState(0);
   const [boardViewportHeight, setBoardViewportHeight] = useState(0);
-  const [boardHydrated, setBoardHydrated] = useState(true);
-  const [openShiftHydrated, setOpenShiftHydrated] = useState(true);
+const [boardHydrated, setBoardHydrated] = useState(false);
+const [openShiftHydrated, setOpenShiftHydrated] = useState(false);
+const [boardUiReady, setBoardUiReady] = useState(false);
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -555,7 +556,7 @@ export default function SchedulerWeeklyBoard(props: {
     },
     []
   );
-
+const [dndReady, setDndReady] = useState(false);
   const effectiveHighlightedDayKey = highlightedDayKey ?? activeDayKey ?? hoverDayKey;
 
   const days = useMemo<WeeklyBoardDay[]>(() => {
@@ -596,17 +597,58 @@ export default function SchedulerWeeklyBoard(props: {
     );
   }, [state.week]);
 
-  useEffect(() => {
+useEffect(() => {
+  setBoardHydrated(false);
+  setOpenShiftHydrated(false);
+  setBoardUiReady(false);
+
+  const boardFrame = window.requestAnimationFrame(() => {
     setBoardHydrated(true);
+
+    const uiFrame = window.requestAnimationFrame(() => {
+      setBoardUiReady(true);
+    });
+
+    (window as typeof window & { __schedulerBoardUiFrame?: number }).__schedulerBoardUiFrame =
+      uiFrame;
+  });
+
+  const openShiftFrame = window.requestAnimationFrame(() => {
     setOpenShiftHydrated(true);
-  }, [
-    weekStartIso,
-    deferredBoardWorkerSearch,
-    selectedWorkerType,
-    selectedZone,
-    selectedOutlet,
-    selectedStatus,
-  ]);
+  });
+
+  return () => {
+    window.cancelAnimationFrame(boardFrame);
+    window.cancelAnimationFrame(openShiftFrame);
+
+    const uiFrame = (window as typeof window & {
+      __schedulerBoardUiFrame?: number;
+    }).__schedulerBoardUiFrame;
+
+    if (typeof uiFrame === "number") {
+      window.cancelAnimationFrame(uiFrame);
+    }
+  };
+}, [
+  weekStartIso,
+  deferredBoardWorkerSearch,
+  selectedWorkerType,
+  selectedZone,
+  selectedOutlet,
+  selectedStatus,
+]);
+
+useEffect(() => {
+  setDndReady(false);
+
+  const id = window.requestAnimationFrame(() => {
+    setDndReady(true);
+  });
+
+  return () => {
+    window.cancelAnimationFrame(id);
+  };
+}, [weekStartIso]);
 
   function getBoardDateIso(weekStartIsoValue: string, dayKey: string): string {
     const base = parseIsoDateAsUtc(weekStartIsoValue);
@@ -737,17 +779,23 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [deferredBoardWorkerSearch, selectedWorkerType, state.workers]);
 
-  useEffect(() => {
-    setVisibleWorkerCount(INITIAL_VISIBLE_WORKERS);
-  }, [
-    deferredBoardWorkerSearch,
-    selectedWorkerType,
-    selectedZone,
-    selectedOutlet,
-    selectedStatus,
-    startDate,
-    endDate,
-  ]);
+useEffect(() => {
+  setVisibleWorkerCount(INITIAL_VISIBLE_WORKERS);
+  setBoardScrollTop(0);
+
+  if (boardScrollRef.current) {
+    boardScrollRef.current.scrollTop = 0;
+  }
+}, [
+  weekStartIso,
+  deferredBoardWorkerSearch,
+  selectedWorkerType,
+  selectedZone,
+  selectedOutlet,
+  selectedStatus,
+  startDate,
+  endDate,
+]);
 
   const progressiveWorkers = useMemo(() => {
     return visibleWorkers.slice(0, visibleWorkerCount);
@@ -887,12 +935,10 @@ export default function SchedulerWeeklyBoard(props: {
     return map;
   }, [mergedSlots]);
 
-  const assignedSlots = useMemo(() => {
+const assignedSlots = useMemo(() => {
   if (!boardHydrated) return [];
 
   const filtered = baseAssignedSlots.filter((slot) => {
-    const workerId = getResolvedAssignedWorkerId(slot);
-
     if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
       return false;
     }
@@ -906,7 +952,7 @@ export default function SchedulerWeeklyBoard(props: {
   });
 
   return filtered;
-}, [baseAssignedSlots, selectedOutlet, selectedZone, boardHydrated]);
+}, [baseAssignedSlots, selectedOutlet, selectedZone, boardHydrated, state.outlets]);
 
   const assignedSlotsIndex = useMemo(() => {
     if (!boardHydrated) return new Map<string, JobSlot[]>();
@@ -1140,44 +1186,45 @@ export default function SchedulerWeeklyBoard(props: {
     return map;
   }, [assignedSlots, viewportWorkers]);
 
-  const assignedSlotsByWorker = useMemo(() => {
-    const map = new Map<string, JobSlot[]>();
+const assignedSlotsByWorker = useMemo(() => {
+  const map = new Map<string, JobSlot[]>();
+  const viewportWorkerSet = new Set(viewportWorkers.map((worker) => worker.id));
 
-    for (const slot of assignedSlots) {
-      const workerId = getResolvedAssignedWorkerId(slot);
-      if (!workerId) continue;
+  for (const slot of assignedSlots) {
+    const workerId = getResolvedAssignedWorkerId(slot);
+    if (!workerId || !viewportWorkerSet.has(workerId)) continue;
 
-      const current = map.get(workerId) ?? [];
-      current.push(slot);
-      map.set(workerId, current);
-    }
+    const current = map.get(workerId) ?? [];
+    current.push(slot);
+    map.set(workerId, current);
+  }
 
-    for (const [workerId, slots] of map.entries()) {
-      const sortedSlots = [...slots].sort((a, b) => {
-        const aDate = getString(
-          (a as unknown as Record<string, unknown>)["date"]
-        );
-        const bDate = getString(
-          (b as unknown as Record<string, unknown>)["date"]
-        );
+  for (const [workerId, slots] of map.entries()) {
+    const sortedSlots = [...slots].sort((a, b) => {
+      const aDate = getString(
+        (a as unknown as Record<string, unknown>)["date"]
+      );
+      const bDate = getString(
+        (b as unknown as Record<string, unknown>)["date"]
+      );
 
-        if (aDate !== bDate) return aDate.localeCompare(bDate);
+      if (aDate !== bDate) return aDate.localeCompare(bDate);
 
-        const aStart = getString(
-          (a as unknown as Record<string, unknown>)["start"]
-        );
-        const bStart = getString(
-          (b as unknown as Record<string, unknown>)["start"]
-        );
+      const aStart = getString(
+        (a as unknown as Record<string, unknown>)["start"]
+      );
+      const bStart = getString(
+        (b as unknown as Record<string, unknown>)["start"]
+      );
 
-        return aStart.localeCompare(bStart);
-      });
+      return aStart.localeCompare(bStart);
+    });
 
-      map.set(workerId, sortedSlots);
-    }
+    map.set(workerId, sortedSlots);
+  }
 
-    return map;
-  }, [assignedSlots]);
+  return map;
+}, [assignedSlots, viewportWorkers]);
 
   const pickerSlot = useMemo(() => {
     if (!pickerSlotId) return null;
@@ -2302,15 +2349,52 @@ export default function SchedulerWeeklyBoard(props: {
       );
     }
   }
+const boardLoadingContent = (
+  <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-[22px] border border-slate-200/70 dark:border-slate-800/80 bg-white/92 dark:bg-slate-950/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm">
+    <div className="grid min-w-[1180px]" style={{ gridTemplateColumns: `240px repeat(${days.length}, minmax(140px, 1fr))` }}>
+      <div className="sticky left-0 top-0 z-[90] border-b border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
+        {t("scheduler.boardUI.worker")}
+      </div>
 
-  return (
-    <>
-      <DndContext
-        onDragStart={handleDragStart}
-        onDragCancel={handleDragCancel}
-        onDragEnd={handleDragEnd}
-      >
-        <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
+      {days.map((day) => (
+        <div
+          key={day.key}
+          className="sticky top-0 z-[80] border-b border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-3 text-center"
+        >
+          <div className="text-sm font-semibold text-slate-400">{day.label}</div>
+          <div className="mt-0.5 text-[11px] text-slate-300 dark:text-slate-600">
+            {day.dateLabel || "—"}
+          </div>
+        </div>
+      ))}
+
+      {Array.from({ length: 5 }).map((_, index) => (
+        <React.Fragment key={`skeleton-row-${index}`}>
+          <div className="sticky left-0 z-[70] border-b border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-3">
+            <div className="h-3 w-24 rounded bg-slate-200 dark:bg-slate-800" />
+            <div className="mt-2 h-2.5 w-32 rounded bg-slate-100 dark:bg-slate-900" />
+            <div className="mt-3 h-5 w-20 rounded-full bg-slate-100 dark:bg-slate-900" />
+          </div>
+
+          {days.map((day) => (
+            <div
+              key={`skeleton-cell-${index}-${day.key}`}
+              className="min-h-[180px] border-b border-r border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/60 p-3"
+            >
+              <div className="space-y-2">
+                <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
+                <div className="h-10 rounded-2xl bg-slate-50 dark:bg-slate-900/60" />
+              </div>
+            </div>
+          ))}
+        </React.Fragment>
+      ))}
+    </div>
+  </div>
+);
+
+const boardContent = (
+  <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
           <div className="shrink-0 mb-3 px-4 py-3 flex flex-col gap-3 rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white/85 dark:bg-slate-950/80 backdrop-blur-2xl shadow-[0_12px_40px_rgba(15,23,42,0.12)] supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-950/70">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
               <div className="flex min-w-0 flex-col gap-2">
@@ -2550,17 +2634,28 @@ export default function SchedulerWeeklyBoard(props: {
             ) : null}
           </div>
 
-          {!openShiftsPortalTargetId && (
-            <div className="flex flex-1 min-h-0 flex-col border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/30 p-3">
-              <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
-                {t("scheduler.boardUI.openShifts")}
-              </div>
-              {openShiftsPanelContent}
-            </div>
-          )}
+{!openShiftsPortalTargetId && (
+  <div className="flex flex-1 min-h-0 flex-col border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/30 p-3">
+    <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
+      {t("scheduler.boardUI.openShifts")}
+    </div>
 
-          {showAssignedBoard ? (
-            <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-[22px] border border-slate-200/70 dark:border-slate-800/80 bg-white/92 dark:bg-slate-950/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm">
+    {boardUiReady ? (
+      openShiftsPanelContent
+    ) : (
+      <div className="space-y-2">
+        <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
+        <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
+        <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
+      </div>
+    )}
+  </div>
+)}
+{showAssignedBoard ? (
+  !boardUiReady ? (
+    boardLoadingContent
+  ) : (
+    <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-[22px] border border-slate-200/70 dark:border-slate-800/80 bg-white/92 dark:bg-slate-950/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm">
               {visibleWorkers.length === 0 ? (
                 <div className="px-6 py-12 text-center">
                   <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
@@ -2949,8 +3044,9 @@ export default function SchedulerWeeklyBoard(props: {
                   </div>
                 </>
               )}
-            </div>
-          ) : null}
+    </div>
+  )
+) : null}
 
           <SchedulerDrawer
             open={!!pickerSlot}
@@ -3087,21 +3183,34 @@ export default function SchedulerWeeklyBoard(props: {
             onConfirm={handleConfirmOverride}
             onCancel={handleCancelOverride}
           />
-        </div>
+    {openShiftsPortalTargetId &&
+      (() => {
+        const el =
+          typeof document !== "undefined"
+            ? document.getElementById(openShiftsPortalTargetId)
+            : null;
 
-        {openShiftsPortalTargetId
-          ? (() => {
-            const el =
-              typeof document !== "undefined"
-                ? document.getElementById(openShiftsPortalTargetId)
-                : null;
+        return el ? createPortal(openShiftsPanelContent, el) : null;
+      })()}
 
-            return el ? createPortal(openShiftsPanelContent, el) : null;
-          })()
-          : null}
+  </div>
+);
+
+return (
+  <>
+    {dndReady ? (
+      <DndContext
+        onDragStart={handleDragStart}
+        onDragCancel={handleDragCancel}
+        onDragEnd={handleDragEnd}
+      >
+        {boardContent}
       </DndContext>
+    ) : (
+      boardContent
+    )}
 
-      <SchedulerQuickAddModal
+    <SchedulerQuickAddModal
         key={`${quickCreateTarget?.workerId || "no-worker"}-${quickCreateDateIso || "no-date"}`}
         open={quickCreateOpen}
         onClose={() => {
