@@ -23,7 +23,6 @@ import { Send } from "lucide-react";
 import {
   DndContext,
   DragOverlay,
-  type DragCancelEvent,
   type DragEndEvent,
   type DragMoveEvent,
   type DragStartEvent,
@@ -347,7 +346,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
   const [cellAssignTarget, setCellAssignTarget] = useState<CellAssignTarget | null>(null);
   const [activeDragDayKey, setActiveDragDayKey] = useState<string | null>(null);
   const [activeDragType, setActiveDragType] = useState<BoardDragData["type"] | null>(null);
-  const [activeDragSlotId, setActiveDragSlotId] = useState<string | null>(null);
   const [activeDragSlot, setActiveDragSlot] = useState<JobSlot | null>(null);
   const [activeDropTarget, setActiveDropTarget] = useState<{
     workerId: string | null;
@@ -1325,7 +1323,6 @@ const canUnassignDrop = isAssignedCardDrag;
 
     setActiveDragDayKey(data.dayKey ?? null);
     setActiveDragType(data.type);
-    setActiveDragSlotId(data.slotId ?? null);
 
     if (data.type === "slot-card" && data.slotId) {
       const slot = slotById.get(data.slotId) ?? null;
@@ -1382,10 +1379,9 @@ const canUnassignDrop = isAssignedCardDrag;
     });
   }
 
-  function handleDragCancel(_event: DragCancelEvent) {
+function handleDragCancel() {
     setActiveDragDayKey(null);
     setActiveDragType(null);
-    setActiveDragSlotId(null);
     setActiveDragSlot(null);
     setActiveDropTarget({
       workerId: null,
@@ -1682,7 +1678,6 @@ const canUnassignDrop = isAssignedCardDrag;
 
     setActiveDragDayKey(null);
     setActiveDragType(null);
-    setActiveDragSlotId(null);
     setActiveDragSlot(null);
     setActiveDropTarget({
       workerId: null,

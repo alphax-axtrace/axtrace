@@ -229,7 +229,13 @@ export default function WeeklyBoardAssignmentCard(props: {
   return (
     <div
       ref={setNodeRef}
-style={undefined}
+style={
+  transform
+    ? {
+        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+      }
+    : undefined
+}
       className={[
         "group relative w-full overflow-hidden rounded-2xl border transition-all duration-200",
         isOff
