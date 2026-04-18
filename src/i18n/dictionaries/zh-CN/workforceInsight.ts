@@ -69,7 +69,10 @@ const workforceInsight = {
       "奖励更稳定、且跨较少门店的排班表现。",
     disciplinePenaltyHint:
       "当存在纪律相关事件时，将扣减评分。",
-
+    disciplineAlertTitle: "检测到纪律事件",
+    disciplineAlertSubtitle: "这会影响运营评分和员工可靠性。",
+    disciplineAlertHint: "建议检查出勤模式，如重复发生请跟进。",
+    statusReasonDiscipline: "由纪律事件驱动",
     howScoringWorksTitle: "评分如何计算",
     formulaTitle: "公式",
     howScoringWorksProductivity:

@@ -3,6 +3,14 @@
 
    CHANGELOG
    ----------------------------------------------------------------------
+   2026-04-18
+   - REFINE: compress KPI strip into tighter desktop control bar
+   - REFINE: reduce card height, padding, icon size, and value size
+   - REMOVE: desktop hint text to save vertical space
+   - REFINE: separate active filter highlight from warning tint
+   - KEEP: clickable KPI filter behavior for discipline / attention / watch
+   - KEEP: existing overview contract unchanged
+
    2026-04-17
    - REFINE: compress mobile KPI cards for faster above-the-fold scanning
    - REFINE: reduce card height, icon size, and hint spacing on small screens
@@ -35,12 +43,31 @@ import {
   AlertTriangle,
 } from "lucide-react";
 
+type KpiFilter = "all" | "discipline" | "attention" | "watch";
+
 export default function WorkforceKpiStrip({
   overview,
+  activeFilter = "all",
+  onDisciplineClick,
+  onAttentionClick,
+  onWatchClick,
 }: {
   overview: WorkforceOverview;
+  activeFilter?: KpiFilter;
+  onDisciplineClick?: () => void;
+  onAttentionClick?: () => void;
+  onWatchClick?: () => void;
 }) {
   const { t } = useI18n();
+
+  const attentionCount = overview.workers.filter(
+    (worker) => worker.operationalScore < 60
+  ).length;
+
+  const watchCount = overview.workers.filter(
+    (worker) =>
+      worker.operationalScore >= 60 && worker.operationalScore < 75
+  ).length;
 
   return (
     <>
@@ -48,78 +75,115 @@ export default function WorkforceKpiStrip({
       <div className="space-y-2 lg:hidden">
         <div className="grid grid-cols-2 gap-2">
           <KpiCard
-            icon={<Users size={12} />}
+            icon={<Users size={10} />}
             label={t("workforceInsight.kpi.workers")}
             value={overview.totalWorkers}
           />
 
           <KpiCard
-            icon={<Clock size={12} />}
+            icon={<Clock size={10} />}
             label={t("workforceInsight.kpi.hours")}
             value={overview.totalHours.toFixed(1)}
             suffix="h"
           />
         </div>
 
-        <div className="flex items-center justify-between px-1 py-1 text-[11px]">
+        <div className="grid grid-cols-5 gap-1.5">
           <InlineStat
             label={t("workforceInsight.kpi.shifts")}
             value={overview.totalShifts}
           />
+
           <InlineStat
             label={t("workforceInsight.kpi.avgHours")}
             value={`${overview.avgHoursPerShift.toFixed(2)}h`}
           />
+
           <InlineStat
             label={t("workforceInsight.kpi.discipline")}
             value={overview.disciplineEvents}
             danger={overview.disciplineEvents > 0}
+            onClick={onDisciplineClick}
+            isActive={activeFilter === "discipline"}
+          />
+
+          <InlineStat
+            label="Attention"
+            value={attentionCount}
+            danger={attentionCount > 0}
+            onClick={onAttentionClick}
+            isActive={activeFilter === "attention"}
+          />
+
+          <InlineStat
+            label="Watch"
+            value={watchCount}
+            danger={watchCount > 0}
+            onClick={onWatchClick}
+            isActive={activeFilter === "watch"}
           />
         </div>
       </div>
 
       {/* DESKTOP */}
-      <div className="hidden lg:grid lg:grid-cols-5 lg:gap-3">
+      <div className="hidden lg:grid lg:grid-cols-7 lg:gap-2">
         <KpiCard
-          icon={<Users size={12} />}
+          icon={<Users size={10} />}
           label={t("workforceInsight.kpi.workers")}
           value={overview.totalWorkers}
-          hint={t("workforceInsight.kpi.workersHint")}
         />
 
         <KpiCard
-          icon={<Clock size={12} />}
+          icon={<Clock size={10} />}
           label={t("workforceInsight.kpi.hours")}
           value={overview.totalHours.toFixed(1)}
           suffix="h"
-          hint={t("workforceInsight.kpi.hoursHint")}
         />
 
         <KpiCard
-          icon={<CalendarDays size={12} />}
+          icon={<CalendarDays size={10} />}
           label={t("workforceInsight.kpi.shifts")}
           value={overview.totalShifts}
-          hint={t("workforceInsight.kpi.shiftsHint")}
         />
 
         <KpiCard
-          icon={<BarChart3 size={12} />}
+          icon={<BarChart3 size={10} />}
           label={t("workforceInsight.kpi.avgHours")}
           value={overview.avgHoursPerShift.toFixed(2)}
           suffix="h"
-          hint={t("workforceInsight.kpi.avgHoursHint")}
         />
 
         <KpiCard
-          icon={<AlertTriangle size={12} />}
+          icon={<AlertTriangle size={10} />}
           label={t("workforceInsight.kpi.discipline")}
           value={overview.disciplineEvents}
-          hint={t("workforceInsight.kpi.disciplineHint")}
           tone={overview.disciplineEvents > 0 ? "danger" : "neutral"}
+          onClick={onDisciplineClick}
+          isInteractive={overview.disciplineEvents > 0}
+          isActive={activeFilter === "discipline"}
+        />
+
+        <KpiCard
+          icon={<AlertTriangle size={10} />}
+          label="Attention"
+          value={attentionCount}
+          tone={attentionCount > 0 ? "danger" : "neutral"}
+          onClick={onAttentionClick}
+          isInteractive={attentionCount > 0}
+          isActive={activeFilter === "attention"}
+        />
+
+        <KpiCard
+          icon={<AlertTriangle size={10} />}
+          label="Watch"
+          value={watchCount}
+          tone={watchCount > 0 ? "danger" : "neutral"}
+          onClick={onWatchClick}
+          isInteractive={watchCount > 0}
+          isActive={activeFilter === "watch"}
         />
       </div>
-    </>    
-
+    </>
   );
 }
 
@@ -127,33 +191,69 @@ type KpiCardProps = {
   icon: ReactNode;
   label: string;
   value: number | string;
-  hint?: string;
   suffix?: string;
   tone?: "neutral" | "danger";
+  onClick?: () => void;
+  isInteractive?: boolean;
+  isActive?: boolean;
 };
 
 function InlineStat({
   label,
   value,
   danger = false,
+  onClick,
+  isActive = false,
 }: {
   label: string;
   value: number | string;
   danger?: boolean;
+  onClick?: () => void;
+  isActive?: boolean;
 }) {
+  const clickable = typeof onClick === "function";
+
   return (
-    <div className="flex min-w-0 flex-1 flex-col items-center text-center gap-0.5">
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!clickable}
+      className={[
+        "flex min-w-0 flex-col items-center justify-center rounded-lg border px-1.5 py-2 text-center transition",
+        isActive
+          ? "border-slate-300 bg-slate-100 ring-1 ring-slate-300"
+          : danger
+          ? "border-rose-200 bg-rose-50/70"
+          : "border-slate-200 bg-white",
+        clickable ? "cursor-pointer hover:shadow-sm" : "cursor-default",
+      ].join(" ")}
+    >
       <div
-        className={`text-[13px] font-semibold leading-none ${
-          danger ? "text-rose-600" : "text-slate-900"
-        }`}
+        className={[
+          "text-[13px] font-semibold leading-none",
+          isActive
+            ? "text-slate-900"
+            : danger
+            ? "text-rose-600"
+            : "text-slate-900",
+        ].join(" ")}
       >
         {value}
       </div>
-      <div className="mt-1 text-[10px] leading-3 text-slate-500">
+
+      <div
+        className={[
+          "mt-1 line-clamp-2 text-[9px] leading-3",
+          isActive
+            ? "text-slate-700"
+            : danger
+            ? "text-rose-600"
+            : "text-slate-500",
+        ].join(" ")}
+      >
         {label}
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -161,73 +261,83 @@ function KpiCard({
   icon,
   label,
   value,
-  hint,
   suffix,
   tone = "neutral",
+  onClick,
+  isInteractive = false,
+  isActive = false,
 }: KpiCardProps) {
   const isDanger = tone === "danger";
 
-  const cardClass = isDanger
-    ? "border-rose-200 bg-rose-50/90"
+  const cardClass = isActive
+    ? "border-slate-300 bg-slate-100 ring-1 ring-slate-300"
+    : isDanger
+    ? "border-rose-200 bg-rose-50/70"
     : "border-slate-200 bg-white";
 
-  const iconWrapClass = isDanger
+  const iconWrapClass = isActive
+    ? "bg-slate-200 text-slate-700"
+    : isDanger
     ? "bg-rose-100 text-rose-600"
     : "bg-slate-100 text-slate-600";
 
-  const valueClass = isDanger ? "text-rose-700" : "text-slate-900";
-  const labelClass = isDanger ? "text-rose-700/90" : "text-slate-700";
-  const hintClass = isDanger ? "text-rose-500/80" : "text-slate-400";
+  const valueClass = isActive
+    ? "text-slate-900"
+    : isDanger
+    ? "text-rose-600"
+    : "text-slate-900";
+
+  const labelClass = isActive
+    ? "text-slate-700"
+    : isDanger
+    ? "text-rose-600"
+    : "text-slate-600";
 
   return (
-    <div
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!isInteractive}
       className={[
-        "rounded-lg border shadow-sm transition",
-        "px-2 py-1 sm:px-2.5 sm:py-2 lg:px-3 lg:py-2.5",
-        "min-h-[52px] sm:min-h-[70px] lg:min-h-[82px]",
-        "hover:shadow-md",
+        "w-full rounded-xl border px-2 py-2 shadow-sm transition",
+        "min-h-[60px]",
+        isInteractive
+          ? "cursor-pointer hover:-translate-y-[1px] hover:shadow-md"
+          : "cursor-default",
         cardClass,
       ].join(" ")}
     >
       <div className="flex items-start justify-between gap-2">
         <div
-          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md sm:h-6 sm:w-6 ${iconWrapClass}`}
+          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-md ${iconWrapClass}`}
         >
           {icon}
         </div>
 
-        {isDanger ? (
-          <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500 animate-pulse" />
+        {isActive ? (
+          <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-700" />
+        ) : isDanger ? (
+          <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" />
         ) : null}
       </div>
 
-      <div className="mt-1 flex items-end gap-1">
-        <div
-          className={`text-[16px] font-semibold leading-none sm:text-[24px] lg:text-[28px] ${valueClass}`}
-        >
+      <div className="mt-1.5 flex items-end gap-1">
+        <div className={`text-[18px] font-semibold leading-none ${valueClass}`}>
           {value}
         </div>
 
         {suffix ? (
-          <div className="pb-0.5 text-[10px] font-medium leading-none text-slate-400 sm:text-[11px]">
+          <div className="pb-0.5 text-[10px] font-medium leading-none text-slate-400">
             {suffix}
           </div>
         ) : null}
       </div>
 
-<div
-  className={`mt-0.5 text-[10px] font-medium leading-4 sm:mt-1 sm:text-[12px] ${labelClass}`}
->
+      <div
+        className={`mt-1 text-left text-[11px] font-medium leading-4 ${labelClass}`}
+      >
         {label}
       </div>
-
-{hint ? (
-  <div
-    className={`mt-0.5 hidden line-clamp-1 text-[10px] leading-3.5 sm:block ${hintClass}`}
-  >
-    {hint}
-  </div>
-) : null}
-    </div>
+    </button>
   );
 }

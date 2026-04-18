@@ -64,13 +64,40 @@ export default function WorkforceInsightView() {
     closeWorker,
   } = useWorkforceInsightData();
 
-  if (loading || !overview) {
-    return (
-      <div className="px-4 py-4 sm:px-5 sm:py-5 lg:px-6 lg:py-6">
-        Loading workforce insight...
-      </div>
+const [kpiFilter, setKpiFilter] = useState<
+  "all" | "discipline" | "attention" | "watch"
+>("all");
+
+const filteredWorkers = useMemo(() => {
+  if (!overview) {
+    return [];
+  }
+
+  if (kpiFilter === "discipline") {
+    return overview.workers.filter((worker) => worker.disciplineCount > 0);
+  }
+
+  if (kpiFilter === "attention") {
+    return overview.workers.filter((worker) => worker.operationalScore < 60);
+  }
+
+  if (kpiFilter === "watch") {
+    return overview.workers.filter(
+      (worker) =>
+        worker.operationalScore >= 60 && worker.operationalScore < 75
     );
   }
+
+  return overview.workers;
+}, [kpiFilter, overview]);
+
+if (loading || !overview) {
+  return (
+    <div className="px-4 py-4 sm:px-5 sm:py-5 lg:px-6 lg:py-6">
+      Loading workforce insight...
+    </div>
+  );
+}
 
   return (
     <div className="space-y-3 px-3 py-3 sm:space-y-5 sm:px-5 sm:py-5 lg:space-y-6 lg:px-6 lg:py-6">
@@ -125,7 +152,25 @@ export default function WorkforceInsightView() {
         </div>
       </div>
 
-      <WorkforceKpiStrip overview={overview} />
+<WorkforceKpiStrip
+  overview={overview}
+  activeFilter={kpiFilter}
+  onDisciplineClick={() =>
+    setKpiFilter((current) =>
+      current === "discipline" ? "all" : "discipline"
+    )
+  }
+  onAttentionClick={() =>
+    setKpiFilter((current) =>
+      current === "attention" ? "all" : "attention"
+    )
+  }
+  onWatchClick={() =>
+    setKpiFilter((current) =>
+      current === "watch" ? "all" : "watch"
+    )
+  }
+/>
 
       <div className="sticky top-0 z-20 -mx-3 sm:-mx-5 lg:-mx-6">
         <div className="border-y border-slate-200/70 bg-white/90 px-3 py-1 backdrop-blur supports-[backdrop-filter]:bg-white/75 sm:px-5 lg:px-6">
@@ -133,11 +178,27 @@ export default function WorkforceInsightView() {
         </div>
       </div>
 
-      <WorkforceWorkerRankingSection
-        workers={overview.workers}
-        onSelectWorker={selectWorker}
-      />
+{kpiFilter !== "all" && (
+  <div className="flex items-center gap-2 text-xs">
+    <span className="rounded-full bg-slate-100 px-2 py-1 font-medium text-slate-700">
+      {kpiFilter === "discipline" && "⚠ Discipline filter active"}
+      {kpiFilter === "attention" && "🔴 Attention filter active"}
+      {kpiFilter === "watch" && "🟠 Watch filter active"}
+    </span>
 
+    <button
+      type="button"
+      className="text-slate-500 underline hover:text-slate-700"
+      onClick={() => setKpiFilter("all")}
+    >
+      Clear
+    </button>
+  </div>
+)}
+<WorkforceWorkerRankingSection
+  workers={filteredWorkers}
+  onSelectWorker={selectWorker}
+/>
       {selectedWorker ? (
         <WorkforceScoreDrawer
           detail={selectedWorker}

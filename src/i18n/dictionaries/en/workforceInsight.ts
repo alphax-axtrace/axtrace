@@ -71,6 +71,13 @@ const workforceInsight = {
     disciplinePenaltyHint:
       "Deducts score when discipline-related incidents are recorded.",
 
+    disciplineAlertTitle: "Discipline issue detected",
+    disciplineAlertSubtitle:
+      "This affects operational score and worker reliability.",
+    disciplineAlertHint:
+      "Review attendance pattern and follow up if repeated.",
+    statusReasonDiscipline: "Driven by discipline issue",
+
     howScoringWorksTitle: "How scoring works",
     formulaTitle: "Formula",
     howScoringWorksProductivity:

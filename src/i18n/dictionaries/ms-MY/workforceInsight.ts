@@ -69,7 +69,10 @@ const workforceInsight = {
       "Memberi ganjaran kepada jadual yang lebih stabil merentas lebih sedikit outlet.",
     disciplinePenaltyHint:
       "Menolak skor apabila terdapat insiden berkaitan disiplin.",
-
+    disciplineAlertTitle: "Insiden disiplin dikesan",
+    disciplineAlertSubtitle: "Ini memberi kesan kepada skor operasi dan kebolehpercayaan pekerja.",
+    disciplineAlertHint: "Disyorkan untuk menyemak corak kehadiran dan membuat susulan jika berulang.",
+    statusReasonDiscipline: "Didorong oleh insiden disiplin",
     howScoringWorksTitle: "Cara skor dikira",
     formulaTitle: "Formula",
     howScoringWorksProductivity:

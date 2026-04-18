@@ -181,7 +181,34 @@ export default function WorkforceScoreDrawer({
             />
           </div>
         </div>
+{detail.disciplinePenalty > 0 && (
+  <div className="mb-6 rounded-3xl border border-rose-200 bg-rose-50 p-5 shadow-sm">
+    <div className="flex items-start justify-between gap-4">
+      <div>
+        <div className="flex items-center gap-2 text-sm font-semibold text-rose-700">
+          ⚠ {t("workforceInsight.drawer.disciplineAlertTitle") || "Discipline issue detected"}
+        </div>
 
+        <div className="mt-1 text-xs text-rose-600">
+          {t("workforceInsight.drawer.disciplineAlertSubtitle") || "This affects operational score and worker reliability"}
+        </div>
+      </div>
+
+      <div className="text-right">
+        <div className="text-[11px] uppercase tracking-wide text-rose-500">
+          Impact
+        </div>
+        <div className="text-xl font-semibold text-rose-700">
+          -{detail.disciplinePenalty}
+        </div>
+      </div>
+    </div>
+
+    <div className="mt-4 text-sm text-rose-800">
+      {t("workforceInsight.drawer.disciplineAlertHint") || "Review attendance pattern and follow up if repeated"}
+    </div>
+  </div>
+)}
         <div className="mb-6 rounded-3xl border bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between gap-3">
             <div>
