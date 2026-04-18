@@ -448,17 +448,17 @@ export default function SchedulerWeeklyBoard(props: {
   const [activeDragDayKey, setActiveDragDayKey] = useState<string | null>(null);
   const [activeDragType, setActiveDragType] = useState<BoardDragData["type"] | null>(null);
   const [activeDragSlotId, setActiveDragSlotId] = useState<string | null>(null);
-const INITIAL_VISIBLE_WORKERS = 20;
-const LOAD_MORE_WORKERS_STEP = 20;
+  const INITIAL_VISIBLE_WORKERS = 20;
+  const LOAD_MORE_WORKERS_STEP = 20;
 
-const [visibleWorkerCount, setVisibleWorkerCount] = useState(
-  INITIAL_VISIBLE_WORKERS
-);
-const [isAutoLoadingMore, setIsAutoLoadingMore] = useState(false);
-const [boardScrollTop, setBoardScrollTop] = useState(0);
-const [boardViewportHeight, setBoardViewportHeight] = useState(0);
-const [boardHydrated, setBoardHydrated] = useState(true);
-const [openShiftHydrated, setOpenShiftHydrated] = useState(true);
+  const [visibleWorkerCount, setVisibleWorkerCount] = useState(
+    INITIAL_VISIBLE_WORKERS
+  );
+  const [isAutoLoadingMore, setIsAutoLoadingMore] = useState(false);
+  const [boardScrollTop, setBoardScrollTop] = useState(0);
+  const [boardViewportHeight, setBoardViewportHeight] = useState(0);
+  const [boardHydrated, setBoardHydrated] = useState(true);
+  const [openShiftHydrated, setOpenShiftHydrated] = useState(true);
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -541,9 +541,9 @@ const [openShiftHydrated, setOpenShiftHydrated] = useState(true);
   const [confirmWorkerNotifySubmitting, setConfirmWorkerNotifySubmitting] =
     useState(false);
 
-const boardScrollRef = useRef<HTMLDivElement | null>(null);
-const autoLoadTimeoutRef = useRef<number | null>(null);
-const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const boardScrollRef = useRef<HTMLDivElement | null>(null);
+  const autoLoadTimeoutRef = useRef<number | null>(null);
+  const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const [hoverDayKey, setHoverDayKey] = useState<string | null>(null);
   const [activeDayKey, setActiveDayKey] = useState<string | null>(null);
@@ -596,17 +596,17 @@ const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
     );
   }, [state.week]);
 
-useEffect(() => {
-  setBoardHydrated(true);
-  setOpenShiftHydrated(true);
-}, [
-  weekStartIso,
-  deferredBoardWorkerSearch,
-  selectedWorkerType,
-  selectedZone,
-  selectedOutlet,
-  selectedStatus,
-]);
+  useEffect(() => {
+    setBoardHydrated(true);
+    setOpenShiftHydrated(true);
+  }, [
+    weekStartIso,
+    deferredBoardWorkerSearch,
+    selectedWorkerType,
+    selectedZone,
+    selectedOutlet,
+    selectedStatus,
+  ]);
 
   function getBoardDateIso(weekStartIsoValue: string, dayKey: string): string {
     const base = parseIsoDateAsUtc(weekStartIsoValue);
@@ -621,6 +621,23 @@ useEffect(() => {
     return `${y}-${m}-${d}`;
   }
 
+  function getBoardDayKeyFromSlotDate(
+    weekStartIsoValue: string,
+    slotDate: string
+  ): string {
+    const weekStart = parseIsoDateAsUtc(weekStartIsoValue);
+    const date = parseIsoDateAsUtc(slotDate);
+
+    if (!weekStart || !date) return "";
+
+    const diffMs = date.getTime() - weekStart.getTime();
+    const diffDays = Math.floor(diffMs / (24 * 60 * 60 * 1000));
+
+    if (diffDays < 0 || diffDays > 6) return "";
+
+    return String(diffDays);
+  }
+
   const visibleQuickCreatedSlots = useMemo(() => {
     const base = parseIsoDateAsUtc(weekStartIso);
     if (!base) return quickCreatedSlots;
@@ -633,59 +650,59 @@ useEffect(() => {
     });
   }, [quickCreatedSlots, weekStartIso]);
 
-const mergedSlots = useMemo(() => {
-  const hiddenSet = new Set(hiddenDeletedSlotIds);
-  const map = new Map<string, JobSlot>();
+  const mergedSlots = useMemo(() => {
+    const hiddenSet = new Set(hiddenDeletedSlotIds);
+    const map = new Map<string, JobSlot>();
 
-  function getSlotIdentity(slot: JobSlot): { id: string; slotId: string } {
-    const record = slot as unknown as Record<string, unknown>;
-    return {
-      id: getString(record["id"]),
-      slotId: getString(record["slot_id"]),
-    };
-  }
-
-  const reappearedIds = new Set<string>();
-
-  for (const slot of state.slots) {
-    const { id, slotId } = getSlotIdentity(slot);
-    if (id) reappearedIds.add(id);
-    if (slotId) reappearedIds.add(slotId);
-  }
-
-  for (const slot of visibleQuickCreatedSlots) {
-    const { id, slotId } = getSlotIdentity(slot);
-    if (id) reappearedIds.add(id);
-    if (slotId) reappearedIds.add(slotId);
-  }
-
-  function isHidden(slot: JobSlot): boolean {
-    const { id, slotId } = getSlotIdentity(slot);
-    const hiddenById = id ? hiddenSet.has(id) : false;
-    const hiddenBySlotId = slotId ? hiddenSet.has(slotId) : false;
-
-    const hasReappeared =
-      (id && reappearedIds.has(id)) || (slotId && reappearedIds.has(slotId));
-
-    if (hasReappeared) {
-      return false;
+    function getSlotIdentity(slot: JobSlot): { id: string; slotId: string } {
+      const record = slot as unknown as Record<string, unknown>;
+      return {
+        id: getString(record["id"]),
+        slotId: getString(record["slot_id"]),
+      };
     }
 
-    return hiddenById || hiddenBySlotId;
-  }
+    const reappearedIds = new Set<string>();
 
-  for (const slot of state.slots) {
-    if (isHidden(slot)) continue;
-    map.set(slot.id, slot);
-  }
+    for (const slot of state.slots) {
+      const { id, slotId } = getSlotIdentity(slot);
+      if (id) reappearedIds.add(id);
+      if (slotId) reappearedIds.add(slotId);
+    }
 
-  for (const slot of visibleQuickCreatedSlots) {
-    if (isHidden(slot)) continue;
-    map.set(slot.id, slot);
-  }
+    for (const slot of visibleQuickCreatedSlots) {
+      const { id, slotId } = getSlotIdentity(slot);
+      if (id) reappearedIds.add(id);
+      if (slotId) reappearedIds.add(slotId);
+    }
 
-  return Array.from(map.values());
-}, [state.slots, visibleQuickCreatedSlots, hiddenDeletedSlotIds]);
+    function isHidden(slot: JobSlot): boolean {
+      const { id, slotId } = getSlotIdentity(slot);
+      const hiddenById = id ? hiddenSet.has(id) : false;
+      const hiddenBySlotId = slotId ? hiddenSet.has(slotId) : false;
+
+      const hasReappeared =
+        (id && reappearedIds.has(id)) || (slotId && reappearedIds.has(slotId));
+
+      if (hasReappeared) {
+        return false;
+      }
+
+      return hiddenById || hiddenBySlotId;
+    }
+
+    for (const slot of state.slots) {
+      if (isHidden(slot)) continue;
+      map.set(slot.id, slot);
+    }
+
+    for (const slot of visibleQuickCreatedSlots) {
+      if (isHidden(slot)) continue;
+      map.set(slot.id, slot);
+    }
+
+    return Array.from(map.values());
+  }, [state.slots, visibleQuickCreatedSlots, hiddenDeletedSlotIds]);
 
   const baseAssignedSlots = useMemo(
     () => mergedSlots.filter((slot) => isAssignedSlot(slot)),
@@ -720,147 +737,147 @@ const mergedSlots = useMemo(() => {
     });
   }, [deferredBoardWorkerSearch, selectedWorkerType, state.workers]);
 
-useEffect(() => {
-  setVisibleWorkerCount(INITIAL_VISIBLE_WORKERS);
-}, [
-  deferredBoardWorkerSearch,
-  selectedWorkerType,
-  selectedZone,
-  selectedOutlet,
-  selectedStatus,
-  startDate,
-  endDate,
-]);
+  useEffect(() => {
+    setVisibleWorkerCount(INITIAL_VISIBLE_WORKERS);
+  }, [
+    deferredBoardWorkerSearch,
+    selectedWorkerType,
+    selectedZone,
+    selectedOutlet,
+    selectedStatus,
+    startDate,
+    endDate,
+  ]);
 
-const progressiveWorkers = useMemo(() => {
-  return visibleWorkers.slice(0, visibleWorkerCount);
-}, [visibleWorkers, visibleWorkerCount]);
+  const progressiveWorkers = useMemo(() => {
+    return visibleWorkers.slice(0, visibleWorkerCount);
+  }, [visibleWorkers, visibleWorkerCount]);
 
-const hasMoreWorkers = progressiveWorkers.length < visibleWorkers.length;
+  const hasMoreWorkers = progressiveWorkers.length < visibleWorkers.length;
 
-const viewportWindow = useMemo(() => {
-  const totalRows = progressiveWorkers.length;
+  const viewportWindow = useMemo(() => {
+    const totalRows = progressiveWorkers.length;
 
-  if (totalRows === 0) {
+    if (totalRows === 0) {
+      return {
+        startIndex: 0,
+        endIndex: 0,
+        topSpacerHeight: 0,
+        bottomSpacerHeight: 0,
+      };
+    }
+
+    const safeViewportHeight =
+      boardViewportHeight > 0 ? boardViewportHeight : BOARD_ROW_HEIGHT_PX * 6;
+
+    const visibleRowCount = Math.ceil(safeViewportHeight / BOARD_ROW_HEIGHT_PX);
+    const rawStartIndex = Math.floor(boardScrollTop / BOARD_ROW_HEIGHT_PX);
+
+    const startIndex = Math.max(0, rawStartIndex - BOARD_OVERSCAN_ROWS);
+    const endIndex = Math.min(
+      totalRows,
+      rawStartIndex + visibleRowCount + BOARD_OVERSCAN_ROWS
+    );
+
+    const topSpacerHeight = startIndex * BOARD_ROW_HEIGHT_PX;
+    const bottomSpacerHeight = Math.max(
+      0,
+      (totalRows - endIndex) * BOARD_ROW_HEIGHT_PX
+    );
+
     return {
-      startIndex: 0,
-      endIndex: 0,
-      topSpacerHeight: 0,
-      bottomSpacerHeight: 0,
+      startIndex,
+      endIndex,
+      topSpacerHeight,
+      bottomSpacerHeight,
     };
-  }
+  }, [progressiveWorkers.length, boardScrollTop, boardViewportHeight]);
 
-  const safeViewportHeight =
-    boardViewportHeight > 0 ? boardViewportHeight : BOARD_ROW_HEIGHT_PX * 6;
+  const viewportWorkers = useMemo(() => {
+    return progressiveWorkers.slice(
+      viewportWindow.startIndex,
+      viewportWindow.endIndex
+    );
+  }, [progressiveWorkers, viewportWindow]);
 
-  const visibleRowCount = Math.ceil(safeViewportHeight / BOARD_ROW_HEIGHT_PX);
-  const rawStartIndex = Math.floor(boardScrollTop / BOARD_ROW_HEIGHT_PX);
+  useEffect(() => {
+    const scrollContainer = boardScrollRef.current;
+    if (!scrollContainer) return;
 
-  const startIndex = Math.max(0, rawStartIndex - BOARD_OVERSCAN_ROWS);
-  const endIndex = Math.min(
-    totalRows,
-    rawStartIndex + visibleRowCount + BOARD_OVERSCAN_ROWS
-  );
+    let isScrollFramePending = false;
 
-  const topSpacerHeight = startIndex * BOARD_ROW_HEIGHT_PX;
-  const bottomSpacerHeight = Math.max(
-    0,
-    (totalRows - endIndex) * BOARD_ROW_HEIGHT_PX
-  );
-
-  return {
-    startIndex,
-    endIndex,
-    topSpacerHeight,
-    bottomSpacerHeight,
-  };
-}, [progressiveWorkers.length, boardScrollTop, boardViewportHeight]);
-
-const viewportWorkers = useMemo(() => {
-  return progressiveWorkers.slice(
-    viewportWindow.startIndex,
-    viewportWindow.endIndex
-  );
-}, [progressiveWorkers, viewportWindow]);
-
-useEffect(() => {
-  const scrollContainer = boardScrollRef.current;
-  if (!scrollContainer) return;
-
-  let isScrollFramePending = false;
-
-  function clearPendingAutoLoad() {
-    if (autoLoadTimeoutRef.current !== null) {
-      window.clearTimeout(autoLoadTimeoutRef.current);
-      autoLoadTimeoutRef.current = null;
-    }
-  }
-
-  function updateViewportMetrics(container: HTMLDivElement) {
-    setBoardScrollTop(container.scrollTop);
-    setBoardViewportHeight(container.clientHeight);
-  }
-
-  function handleScroll() {
-    const currentContainer = boardScrollRef.current;
-    if (!currentContainer) return;
-
-    if (!isScrollFramePending) {
-      isScrollFramePending = true;
-
-      window.requestAnimationFrame(() => {
-        const latestContainer = boardScrollRef.current;
-        if (latestContainer) {
-          updateViewportMetrics(latestContainer);
-        }
-        isScrollFramePending = false;
-      });
+    function clearPendingAutoLoad() {
+      if (autoLoadTimeoutRef.current !== null) {
+        window.clearTimeout(autoLoadTimeoutRef.current);
+        autoLoadTimeoutRef.current = null;
+      }
     }
 
-    if (!hasMoreWorkers) {
+    function updateViewportMetrics(container: HTMLDivElement) {
+      setBoardScrollTop(container.scrollTop);
+      setBoardViewportHeight(container.clientHeight);
+    }
+
+    function handleScroll() {
+      const currentContainer = boardScrollRef.current;
+      if (!currentContainer) return;
+
+      if (!isScrollFramePending) {
+        isScrollFramePending = true;
+
+        window.requestAnimationFrame(() => {
+          const latestContainer = boardScrollRef.current;
+          if (latestContainer) {
+            updateViewportMetrics(latestContainer);
+          }
+          isScrollFramePending = false;
+        });
+      }
+
+      if (!hasMoreWorkers) {
+        clearPendingAutoLoad();
+        return;
+      }
+
+      if (isAutoLoadingMore) return;
+
+      const distanceFromBottom =
+        currentContainer.scrollHeight -
+        currentContainer.scrollTop -
+        currentContainer.clientHeight;
+
+      if (distanceFromBottom > 240) {
+        clearPendingAutoLoad();
+        return;
+      }
+
+      if (autoLoadTimeoutRef.current !== null) return;
+
+      autoLoadTimeoutRef.current = window.setTimeout(() => {
+        setIsAutoLoadingMore(true);
+
+        setVisibleWorkerCount((current) => {
+          const next = Math.min(
+            current + LOAD_MORE_WORKERS_STEP,
+            visibleWorkers.length
+          );
+          return next;
+        });
+
+        setIsAutoLoadingMore(false);
+        autoLoadTimeoutRef.current = null;
+      }, 120);
+    }
+
+    updateViewportMetrics(scrollContainer);
+
+    scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
+
+    return () => {
+      scrollContainer.removeEventListener("scroll", handleScroll);
       clearPendingAutoLoad();
-      return;
-    }
-
-    if (isAutoLoadingMore) return;
-
-    const distanceFromBottom =
-      currentContainer.scrollHeight -
-      currentContainer.scrollTop -
-      currentContainer.clientHeight;
-
-    if (distanceFromBottom > 240) {
-      clearPendingAutoLoad();
-      return;
-    }
-
-    if (autoLoadTimeoutRef.current !== null) return;
-
-    autoLoadTimeoutRef.current = window.setTimeout(() => {
-      setIsAutoLoadingMore(true);
-
-      setVisibleWorkerCount((current) => {
-        const next = Math.min(
-          current + LOAD_MORE_WORKERS_STEP,
-          visibleWorkers.length
-        );
-        return next;
-      });
-
-      setIsAutoLoadingMore(false);
-      autoLoadTimeoutRef.current = null;
-    }, 120);
-  }
-
-  updateViewportMetrics(scrollContainer);
-
-  scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
-
-  return () => {
-    scrollContainer.removeEventListener("scroll", handleScroll);
-    clearPendingAutoLoad();
-  };
-}, [hasMoreWorkers, isAutoLoadingMore, visibleWorkers.length]);
+    };
+  }, [hasMoreWorkers, isAutoLoadingMore, visibleWorkers.length]);
 
   const slotById = useMemo(() => {
     const map = new Map<string, JobSlot>();
@@ -870,18 +887,11 @@ useEffect(() => {
     return map;
   }, [mergedSlots]);
 
-const assignedSlots = useMemo(() => {
+  const assignedSlots = useMemo(() => {
   if (!boardHydrated) return [];
-
-  const viewportWorkerSet = new Set(
-    viewportWorkers.map((w) => w.id)
-  );
 
   const filtered = baseAssignedSlots.filter((slot) => {
     const workerId = getResolvedAssignedWorkerId(slot);
-
-    // 🔥 KEY FIX
-    if (!viewportWorkerSet.has(workerId)) return false;
 
     if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
       return false;
@@ -895,45 +905,8 @@ const assignedSlots = useMemo(() => {
     return true;
   });
 
-  const deduped = new Map<string, JobSlot>();
-
-  for (const slot of filtered) {
-    const record = slot as unknown as Record<string, unknown>;
-
-    const workerId = getResolvedAssignedWorkerId(slot);
-    const date = getString(record["date"]).trim();
-    const outletId =
-      getString(record["outlet_id"]).trim() ||
-      getString(record["restaurant_id"]).trim();
-    const start = getString(record["start"]).trim();
-    const end = getString(record["end"]).trim();
-
-    const key = [workerId, date, outletId, start, end].join("__");
-
-    const existing = deduped.get(key);
-
-    if (!existing) {
-      deduped.set(key, slot);
-      continue;
-    }
-
-    const existingScore = getDispatchSignalScore(existing);
-    const nextScore = getDispatchSignalScore(slot);
-
-    if (nextScore >= existingScore) {
-      deduped.set(key, slot);
-    }
-  }
-
-  return Array.from(deduped.values());
-}, [
-  baseAssignedSlots,
-  viewportWorkers,
-  selectedOutlet,
-  selectedZone,
-  state.outlets,
-  boardHydrated,
-]);
+  return filtered;
+}, [baseAssignedSlots, selectedOutlet, selectedZone, boardHydrated]);
 
   const assignedSlotsIndex = useMemo(() => {
     if (!boardHydrated) return new Map<string, JobSlot[]>();
@@ -941,7 +914,9 @@ const assignedSlots = useMemo(() => {
 
     for (const slot of assignedSlots) {
       const workerId = getResolvedAssignedWorkerId(slot);
-      const dayKey = String(slot.dow);
+      const slotDate = getString((slot as unknown as Record<string, unknown>)["date"]);
+      const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
+      if (!dayKey) continue;
 
       if (!workerId) continue;
 
@@ -956,32 +931,32 @@ const assignedSlots = useMemo(() => {
     }
 
     return map;
-  }, [assignedSlots, boardHydrated]);
+  }, [assignedSlots, boardHydrated, weekStartIso]);
 
-const unassignedSlots = useMemo(() => {
-  if (!openShiftHydrated) return [];
+  const unassignedSlots = useMemo(() => {
+    if (!openShiftHydrated) return [];
 
-  return baseUnassignedSlots.filter((slot) => {
-    if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
-      return false;
-    }
-
-    if (selectedZone !== "all") {
-      const outletZone = getOutletZoneBySlot(slot, state.outlets);
-      if (outletZone !== selectedZone) {
+    return baseUnassignedSlots.filter((slot) => {
+      if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
         return false;
       }
-    }
 
-    return true;
-  });
-}, [
-  openShiftHydrated,
-  baseUnassignedSlots,
-  selectedOutlet,
-  selectedZone,
-  state.outlets,
-]);
+      if (selectedZone !== "all") {
+        const outletZone = getOutletZoneBySlot(slot, state.outlets);
+        if (outletZone !== selectedZone) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [
+    openShiftHydrated,
+    baseUnassignedSlots,
+    selectedOutlet,
+    selectedZone,
+    state.outlets,
+  ]);
 
   const dayLabelMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -993,60 +968,65 @@ const unassignedSlots = useMemo(() => {
 
   const MAX_OPEN_SHIFTS_PER_DAY = 20;
 
-const limitedUnassignedSlots = useMemo(() => {
-  if (!openShiftHydrated) return [];
+  const limitedUnassignedSlots = useMemo(() => {
+    if (!openShiftHydrated) return [];
 
-  const byDay = new Map<string, JobSlot[]>();
+    const byDay = new Map<string, JobSlot[]>();
 
-  for (const day of days) {
-    byDay.set(day.key, []);
-  }
-
-  for (const slot of unassignedSlots) {
-    const dayKey = String(slot.dow);
-    const list = byDay.get(dayKey);
-
-    if (!list) continue;
-    if (list.length >= MAX_OPEN_SHIFTS_PER_DAY) continue;
-
-    list.push(slot);
-  }
-
-  return days.flatMap((day) => byDay.get(day.key) ?? []);
-}, [openShiftHydrated, unassignedSlots, days]);
-
-const unassignedSlotsByDay = useMemo(() => {
-  if (!openShiftHydrated) return new Map<string, JobSlot[]>();
-
-  const map = new Map<string, JobSlot[]>();
-
-  for (const slot of limitedUnassignedSlots) {
-    const key = String(slot.dow);
-    if (!map.has(key)) map.set(key, []);
-    map.get(key)!.push(slot);
-  }
-
-  return map;
-}, [openShiftHydrated, limitedUnassignedSlots]);
-
-const openShiftDayKeys = useMemo(() => {
-  const keys = new Set<string>();
-
-  for (const [dayKey, slots] of unassignedSlotsByDay.entries()) {
-    if (slots.length > 0) {
-      keys.add(dayKey);
+    for (const day of days) {
+      byDay.set(day.key, []);
     }
-  }
 
-  return keys;
-}, [unassignedSlotsByDay]);
+    for (const slot of unassignedSlots) {
+      const slotDate = getString((slot as unknown as Record<string, unknown>)["date"]);
+      const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
+      const list = byDay.get(dayKey);
+
+      if (!dayKey || !list) continue;
+      if (list.length >= MAX_OPEN_SHIFTS_PER_DAY) continue;
+
+      list.push(slot);
+    }
+
+    return days.flatMap((day) => byDay.get(day.key) ?? []);
+  }, [openShiftHydrated, unassignedSlots, days, weekStartIso]);
+
+  const unassignedSlotsByDay = useMemo(() => {
+    if (!openShiftHydrated) return new Map<string, JobSlot[]>();
+
+    const map = new Map<string, JobSlot[]>();
+
+    for (const slot of limitedUnassignedSlots) {
+      const slotDate = getString((slot as unknown as Record<string, unknown>)["date"]);
+      const key = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
+      if (!key) continue;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(slot);
+    }
+
+    return map;
+  }, [openShiftHydrated, limitedUnassignedSlots, weekStartIso]);
+
+  const openShiftDayKeys = useMemo(() => {
+    const keys = new Set<string>();
+
+    for (const [dayKey, slots] of unassignedSlotsByDay.entries()) {
+      if (slots.length > 0) {
+        keys.add(dayKey);
+      }
+    }
+
+    return keys;
+  }, [unassignedSlotsByDay]);
 
   const assignedHoursByWorkerDayMap = useMemo(() => {
     const map = new Map<string, number>();
 
     for (const slot of assignedSlots) {
       const workerId = getResolvedAssignedWorkerId(slot);
-      const dayKey = String(slot.dow);
+      const slotDate = getString((slot as unknown as Record<string, unknown>)["date"]);
+      const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
+      if (!dayKey) continue;
 
       if (!workerId) continue;
 
@@ -1056,148 +1036,148 @@ const openShiftDayKeys = useMemo(() => {
     }
 
     return map;
-  }, [assignedSlots]);
-  
-const workerDayEligibleCache = useMemo(() => {
-  if (!openShiftHydrated) return new Map<string, JobSlot[]>();
+  }, [assignedSlots, weekStartIso]);
 
-  const map = new Map<string, JobSlot[]>();
+  const workerDayEligibleCache = useMemo(() => {
+    if (!openShiftHydrated) return new Map<string, JobSlot[]>();
 
-  for (const worker of viewportWorkers) {
-    for (const day of days) {
-      const key = `${worker.id}__${day.key}`;
+    const map = new Map<string, JobSlot[]>();
 
-      // Skip days with no open shifts
-      if (!openShiftDayKeys.has(day.key)) {
-        map.set(key, []);
-        continue;
+    for (const worker of viewportWorkers) {
+      for (const day of days) {
+        const key = `${worker.id}__${day.key}`;
+
+        // Skip days with no open shifts
+        if (!openShiftDayKeys.has(day.key)) {
+          map.set(key, []);
+          continue;
+        }
+
+        // Skip expensive eligibility checks if worker already at max hours
+        const assignedHoursForDay =
+          assignedHoursByWorkerDayMap.get(`${worker.id}__${day.key}`) ?? 0;
+
+        if (assignedHoursForDay >= MAX_HOURS_PER_DAY) {
+          map.set(key, []);
+          continue;
+        }
+
+        const slotsForDay = unassignedSlotsByDay.get(day.key) ?? [];
+
+        if (!slotsForDay.length) {
+          map.set(key, []);
+          continue;
+        }
+
+        map.set(
+          key,
+          getEligibleOpenSlotsForWorkerDay({
+            worker,
+            dayKey: day.key,
+            unassignedSlots: slotsForDay,
+            assignedSlots,
+            outlets: state.outlets,
+            maxHoursPerDay: MAX_HOURS_PER_DAY,
+          })
+        );
       }
-
-      // Skip expensive eligibility checks if worker already at max hours
-      const assignedHoursForDay =
-        assignedHoursByWorkerDayMap.get(`${worker.id}__${day.key}`) ?? 0;
-
-      if (assignedHoursForDay >= MAX_HOURS_PER_DAY) {
-        map.set(key, []);
-        continue;
-      }
-
-      const slotsForDay = unassignedSlotsByDay.get(day.key) ?? [];
-
-      if (!slotsForDay.length) {
-        map.set(key, []);
-        continue;
-      }
-
-      map.set(
-        key,
-        getEligibleOpenSlotsForWorkerDay({
-          worker,
-          dayKey: day.key,
-          unassignedSlots: slotsForDay,
-          assignedSlots,
-          outlets: state.outlets,
-          maxHoursPerDay: MAX_HOURS_PER_DAY,
-        })
-      );
     }
-  }
 
-  return map;
-}, [
-  openShiftHydrated,
-  viewportWorkers,
-  days,
-  openShiftDayKeys,
-  unassignedSlotsByDay,
-  assignedHoursByWorkerDayMap,
-  assignedSlots,
-  state.outlets,
-]);
+    return map;
+  }, [
+    openShiftHydrated,
+    viewportWorkers,
+    days,
+    openShiftDayKeys,
+    unassignedSlotsByDay,
+    assignedHoursByWorkerDayMap,
+    assignedSlots,
+    state.outlets,
+  ]);
 
   const showOpenShifts = selectedStatus === "all" || selectedStatus === "open";
   const showAssignedBoard =
     selectedStatus === "all" || selectedStatus === "assigned";
 
-const aggregatedOpenShiftGroups = useMemo<OpenShiftGroup[]>(() => {
-  if (!openShiftHydrated) return [];
-  if (!showOpenShifts || !limitedUnassignedSlots.length) return [];
+  const aggregatedOpenShiftGroups = useMemo<OpenShiftGroup[]>(() => {
+    if (!openShiftHydrated) return [];
+    if (!showOpenShifts || !limitedUnassignedSlots.length) return [];
 
-  return buildAggregatedOpenShiftGroups({
-    visibleAssignedSlots: assignedSlots,
-    visibleUnassignedSlots: limitedUnassignedSlots,
+    return buildAggregatedOpenShiftGroups({
+      visibleAssignedSlots: assignedSlots,
+      visibleUnassignedSlots: limitedUnassignedSlots,
+      days,
+      dayLabelMap,
+      weekStartIso,
+    });
+  }, [
+    openShiftHydrated,
+    showOpenShifts,
+    assignedSlots,
+    limitedUnassignedSlots,
     days,
     dayLabelMap,
     weekStartIso,
-  });
-}, [
-  openShiftHydrated,
-  showOpenShifts,
-  assignedSlots,
-  limitedUnassignedSlots,
-  days,
-  dayLabelMap,
-  weekStartIso,
-]);
+  ]);
 
-const workerHoursMap = useMemo(() => {
-  const map = new Map<string, number>();
+  const workerHoursMap = useMemo(() => {
+    const map = new Map<string, number>();
 
-  for (const worker of viewportWorkers) {
-    map.set(worker.id, 0);
-  }
+    for (const worker of viewportWorkers) {
+      map.set(worker.id, 0);
+    }
 
-  const viewportWorkerSet = new Set(viewportWorkers.map((w) => w.id));
+    const viewportWorkerSet = new Set(viewportWorkers.map((w) => w.id));
 
-  for (const slot of assignedSlots) {
-    const workerId = getResolvedAssignedWorkerId(slot);
-    if (!workerId || !viewportWorkerSet.has(workerId)) continue;
+    for (const slot of assignedSlots) {
+      const workerId = getResolvedAssignedWorkerId(slot);
+      if (!workerId || !viewportWorkerSet.has(workerId)) continue;
 
-    const current = map.get(workerId) ?? 0;
-    map.set(workerId, current + getSlotDurationHours(slot));
-  }
+      const current = map.get(workerId) ?? 0;
+      map.set(workerId, current + getSlotDurationHours(slot));
+    }
 
-  return map;
-}, [assignedSlots, viewportWorkers]);
+    return map;
+  }, [assignedSlots, viewportWorkers]);
 
-const assignedSlotsByWorker = useMemo(() => {
-  const map = new Map<string, JobSlot[]>();
+  const assignedSlotsByWorker = useMemo(() => {
+    const map = new Map<string, JobSlot[]>();
 
-  for (const slot of assignedSlots) {
-    const workerId = getResolvedAssignedWorkerId(slot);
-    if (!workerId) continue;
+    for (const slot of assignedSlots) {
+      const workerId = getResolvedAssignedWorkerId(slot);
+      if (!workerId) continue;
 
-    const current = map.get(workerId) ?? [];
-    current.push(slot);
-    map.set(workerId, current);
-  }
+      const current = map.get(workerId) ?? [];
+      current.push(slot);
+      map.set(workerId, current);
+    }
 
-  for (const [workerId, slots] of map.entries()) {
-    const sortedSlots = [...slots].sort((a, b) => {
-      const aDate = getString(
-        (a as unknown as Record<string, unknown>)["date"]
-      );
-      const bDate = getString(
-        (b as unknown as Record<string, unknown>)["date"]
-      );
+    for (const [workerId, slots] of map.entries()) {
+      const sortedSlots = [...slots].sort((a, b) => {
+        const aDate = getString(
+          (a as unknown as Record<string, unknown>)["date"]
+        );
+        const bDate = getString(
+          (b as unknown as Record<string, unknown>)["date"]
+        );
 
-      if (aDate !== bDate) return aDate.localeCompare(bDate);
+        if (aDate !== bDate) return aDate.localeCompare(bDate);
 
-      const aStart = getString(
-        (a as unknown as Record<string, unknown>)["start"]
-      );
-      const bStart = getString(
-        (b as unknown as Record<string, unknown>)["start"]
-      );
+        const aStart = getString(
+          (a as unknown as Record<string, unknown>)["start"]
+        );
+        const bStart = getString(
+          (b as unknown as Record<string, unknown>)["start"]
+        );
 
-      return aStart.localeCompare(bStart);
-    });
+        return aStart.localeCompare(bStart);
+      });
 
-    map.set(workerId, sortedSlots);
-  }
+      map.set(workerId, sortedSlots);
+    }
 
-  return map;
-}, [assignedSlots]);
+    return map;
+  }, [assignedSlots]);
 
   const pickerSlot = useMemo(() => {
     if (!pickerSlotId) return null;
@@ -2579,8 +2559,8 @@ const assignedSlotsByWorker = useMemo(() => {
             </div>
           )}
 
-{showAssignedBoard ? (
-    <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-[22px] border border-slate-200/70 dark:border-slate-800/80 bg-white/92 dark:bg-slate-950/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm">
+          {showAssignedBoard ? (
+            <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-[22px] border border-slate-200/70 dark:border-slate-800/80 bg-white/92 dark:bg-slate-950/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm">
               {visibleWorkers.length === 0 ? (
                 <div className="px-6 py-12 text-center">
                   <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
@@ -2671,20 +2651,20 @@ const assignedSlotsByWorker = useMemo(() => {
                         );
                       })}
 
-{viewportWindow.topSpacerHeight > 0 ? (
-  <div
-    style={{
-      gridColumn: `1 / span ${days.length + 1}`,
-      height: `${viewportWindow.topSpacerHeight}px`,
-    }}
-  />
-) : null}
+                      {viewportWindow.topSpacerHeight > 0 ? (
+                        <div
+                          style={{
+                            gridColumn: `1 / span ${days.length + 1}`,
+                            height: `${viewportWindow.topSpacerHeight}px`,
+                          }}
+                        />
+                      ) : null}
 
-{viewportWorkers.map((worker) => (
-  <WorkerRow key={worker.id}>
+                      {viewportWorkers.map((worker) => (
+                        <WorkerRow key={worker.id}>
                           <div className="sticky left-0 z-[70] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
                             {(() => {
-const workerAssignedSlots = assignedSlotsByWorker.get(worker.id) ?? [];
+                              const workerAssignedSlots = assignedSlotsByWorker.get(worker.id) ?? [];
 
                               const sendableSlots = workerAssignedSlots.filter((slot) =>
                                 getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
@@ -2838,10 +2818,10 @@ const workerAssignedSlots = assignedSlotsByWorker.get(worker.id) ?? [];
                             const eligibleOpenSlotsForCell =
                               workerDayEligibleCache.get(`${worker.id}__${day.key}`) ?? [];
 
-const showInlineAdd =
-  openShiftHydrated &&
-  assignedHoursForCell < MAX_HOURS_PER_DAY &&
-  eligibleOpenSlotsForCell.length > 0;
+                            const showInlineAdd =
+                              openShiftHydrated &&
+                              assignedHoursForCell < MAX_HOURS_PER_DAY &&
+                              eligibleOpenSlotsForCell.length > 0;
 
                             const activeDraggedSlot =
                               activeDragType === "unassigned-slot" && activeDragSlotId
@@ -2942,35 +2922,35 @@ const showInlineAdd =
                               </WeeklyBoardCell>
                             );
                           })}
-  </WorkerRow>
-))}
+                        </WorkerRow>
+                      ))}
 
-{viewportWindow.bottomSpacerHeight > 0 ? (
-  <div
-    style={{
-      gridColumn: `1 / span ${days.length + 1}`,
-      height: `${viewportWindow.bottomSpacerHeight}px`,
-    }}
-  />
-) : null}
+                      {viewportWindow.bottomSpacerHeight > 0 ? (
+                        <div
+                          style={{
+                            gridColumn: `1 / span ${days.length + 1}`,
+                            height: `${viewportWindow.bottomSpacerHeight}px`,
+                          }}
+                        />
+                      ) : null}
                     </div>
                   </div>
 
-<div className="shrink-0 flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800">
-  <div className="text-xs text-slate-500 dark:text-slate-400">
-    Showing {progressiveWorkers.length} of {visibleWorkers.length}
-  </div>
+                  <div className="shrink-0 flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Showing {progressiveWorkers.length} of {visibleWorkers.length}
+                    </div>
 
-  {hasMoreWorkers ? (
-    <div className="text-xs text-slate-400 dark:text-slate-500">
-      Scroll to load more
-    </div>
-  ) : null}
-</div>
+                    {hasMoreWorkers ? (
+                      <div className="text-xs text-slate-400 dark:text-slate-500">
+                        Scroll to load more
+                      </div>
+                    ) : null}
+                  </div>
                 </>
               )}
             </div>
-) : null}
+          ) : null}
 
           <SchedulerDrawer
             open={!!pickerSlot}
