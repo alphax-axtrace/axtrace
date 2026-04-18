@@ -9,9 +9,12 @@
 
    CHANGELOG
    ----------------------------------------------------------------------
-   2026-04-11
-   - EXTRACT: move InlineAddSlotButton and DroppableBoardCell out of SchedulerWeeklyBoard
-   - KEEP: cell visuals, dropzone behavior, empty-state rendering unchanged
+   2026-04-18
+   - REFINE: premium active drop styling for populated and empty cells
+   - REFINE: replace flat drop hint with floating chip treatment
+   - REFINE: soften emerald highlight and add subtle motion / glow
+   - KEEP: existing droppable behavior and empty-state rendering logic
+   - KEEP: no business logic changes
    ====================================================================== */
 
 import React, { useCallback } from "react";
@@ -107,22 +110,44 @@ const WeeklyBoardCell = React.memo(function WeeklyBoardCell(props: {
     [setNodeRef]
   );
 
-  const hasChildren = React.Children.toArray(children).some(Boolean);
+  const hasChildren = !!children;
+  const isActiveDrop = isDropHintVisible && canDrop;
 
   return (
     <div
       ref={attachNodeRef}
       className={[
-        "relative min-h-[58px] border-b border-r border-slate-200 bg-white/90 p-1.5 transition-colors dark:border-slate-800 dark:bg-slate-950/90",
+        "relative min-h-[58px] border-b border-r border-slate-200 bg-white/90 p-1.5 transition-all duration-150 dark:border-slate-800 dark:bg-slate-950/90",
         isHighlightedDay ? "bg-amber-50/40 dark:bg-amber-950/10" : "",
+        isActiveDrop
+          ? [
+              "bg-emerald-50/15 ring-1 ring-inset ring-emerald-300/90",
+              "shadow-[inset_0_0_0_1px_rgba(52,211,153,0.08),0_0_0_1px_rgba(52,211,153,0.06)]",
+              "scale-[1.01]",
+              "dark:bg-emerald-950/10 dark:ring-emerald-700/45",
+            ].join(" ")
+          : "",
         isDragActive && !canDrop
           ? "bg-slate-50/70 opacity-55 dark:bg-slate-900/30"
           : "",
       ].join(" ")}
     >
       {hasChildren ? (
-        <div className="flex flex-col gap-1.5">
+        <div className="relative flex flex-col gap-1.5 transition-all duration-150">
+          {isActiveDrop ? (
+            <>
+              <div className="pointer-events-none absolute inset-x-1 top-1 z-10 h-px bg-gradient-to-r from-transparent via-emerald-400/70 to-transparent dark:via-emerald-500/50" />
+              <div className="pointer-events-none absolute right-2 top-2 z-20">
+                <div className="inline-flex items-center gap-1 rounded-full border border-emerald-300/70 bg-white/96 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 shadow-[0_4px_14px_rgba(16,185,129,0.14)] backdrop-blur-sm dark:border-emerald-700/50 dark:bg-slate-950/96 dark:text-emerald-300">
+                  <span className="text-[10px] leading-none">↘</span>
+                  <span>{t("scheduler.boardUI.dropHere")}</span>
+                </div>
+              </div>
+            </>
+          ) : null}
+
           {children}
+
           {showInlineAdd ? (
             <InlineAddSlotButton
               onClick={onInlineAdd}
@@ -133,7 +158,10 @@ const WeeklyBoardCell = React.memo(function WeeklyBoardCell(props: {
         </div>
       ) : showInlineAdd ? (
         <div className="flex h-full">
-          <InlineAddSlotButton onClick={onInlineAdd} disabled={disableInlineAdd} />
+          <InlineAddSlotButton
+            onClick={onInlineAdd}
+            disabled={disableInlineAdd}
+          />
         </div>
       ) : (
         <button
@@ -143,23 +171,33 @@ const WeeklyBoardCell = React.memo(function WeeklyBoardCell(props: {
         >
           <div
             className={[
-              "flex h-full items-center justify-center rounded-xl border px-3 py-2 text-center transition-colors",
-              isDragActive && !canDrop
+              "relative flex h-full items-center justify-center rounded-xl border px-3 py-2 text-center transition-all duration-150",
+              isActiveDrop
+                ? [
+                    "border-emerald-300 bg-gradient-to-br from-emerald-50/90 to-white",
+                    "shadow-[inset_0_0_0_1px_rgba(16,185,129,0.10),0_6px_18px_rgba(16,185,129,0.08)]",
+                    "dark:border-emerald-700/60 dark:from-emerald-950/20 dark:to-slate-950",
+                  ].join(" ")
+                : isDragActive && !canDrop
                 ? "border-dashed border-slate-200 bg-slate-100/80 dark:border-slate-800 dark:bg-slate-900/30"
                 : isHighlightedDay
-                  ? "border-amber-200 bg-amber-50/60 dark:border-amber-900/40 dark:bg-amber-950/10"
-                  : "border-dashed border-slate-200 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-900/10",
+                ? "border-amber-200 bg-amber-50/60 dark:border-amber-900/40 dark:bg-amber-950/10"
+                : "border-dashed border-slate-200 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-900/10",
             ].join(" ")}
           >
-            {isDropHintVisible && canDrop ? (
-              <div>
-                <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                  {t("scheduler.boardUI.dropHere")}
+            {isActiveDrop ? (
+              <>
+                <div className="pointer-events-none absolute inset-x-3 top-2 h-px bg-gradient-to-r from-transparent via-emerald-400/70 to-transparent dark:via-emerald-500/50" />
+                <div>
+                  <div className="inline-flex items-center gap-1 rounded-full border border-emerald-300/70 bg-white/96 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 shadow-[0_4px_14px_rgba(16,185,129,0.14)] backdrop-blur-sm dark:border-emerald-700/50 dark:bg-slate-950/96 dark:text-emerald-300">
+                    <span className="text-[10px] leading-none">↘</span>
+                    <span>{t("scheduler.boardUI.dropHere")}</span>
+                  </div>
+                  <div className="mt-2 text-[10px] text-slate-500 dark:text-slate-400">
+                    {t("scheduler.boardUI.dragHint")}
+                  </div>
                 </div>
-                <div className="mt-1 text-[10px] text-slate-500">
-                  {t("scheduler.boardUI.dragHint")}
-                </div>
-              </div>
+              </>
             ) : isDragActive && !canDrop ? (
               <div>
                 <div className="text-[11px] text-slate-400">
