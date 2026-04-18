@@ -277,6 +277,96 @@ export default function SchedulerWeeklyBoard(props: {
     });
 
     return () => {
+      scrollContainer.removeEventListener("scroll", handleScroll);
+      clearPendingAutoLoad();
+    };
+  }, [hasMoreWorkers, isAutoLoadingMore, visibleWorkers.length]);
+
+  const slotById = useMemo(() => {
+    const map = new Map<string, JobSlot>();
+    for (const s of mergedSlots) {
+      map.set(s.id, s);
+    }
+    return map;
+  }, [mergedSlots]);
+
+  const assignedSlots = useMemo(() => {
+    if (!boardHydrated) return [];
+
+    const filtered = baseAssignedSlots.filter((slot) => {
+      const workerId = getResolvedAssignedWorkerId(slot);
+
+      if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
+        return false;
+      }
+
+      if (selectedZone !== "all") {
+        const outletZone = getOutletZoneBySlot(slot, state.outlets);
+        if (outletZone !== selectedZone) return false;
+      }
+
+      return true;
+    });
+
+    return filtered;
+  }, [baseAssignedSlots, selectedOutlet, selectedZone, boardHydrated]);
+
+  const assignedSlotsIndex = useMemo(() => {
+    if (!boardHydrated) return new Map<string, JobSlot[]>();
+    const map = new Map<string, JobSlot[]>();
+
+    for (const slot of assignedSlots) {
+      const workerId = getResolvedAssignedWorkerId(slot);
+      const slotDate = getString((slot as unknown as Record<string, unknown>)["date"]);
+      const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
+
+      if (!workerId) continue;
+
+      const rawDow = (slot as unknown as Record<string, unknown>)["dow"];
+
+      const fallbackDayKey =
+        typeof rawDow === "number"
+          ? String(rawDow)
+          : getString(rawDow);
+
+      const resolvedDayKey = dayKey || fallbackDayKey;
+
+      if (!resolvedDayKey) continue;
+
+      const key = `${workerId}__${resolvedDayKey}`;
+      const current = map.get(key) ?? [];
+      current.push(slot);
+      map.set(key, current);
+    }
+
+    for (const [key, slots] of map.entries()) {
+      map.set(key, sortAssignedSlots(slots));
+    }
+
+    return map;
+  }, [assignedSlots, boardHydrated, weekStartIso]);
+
+  const unassignedSlots = useMemo(() => {
+    if (!openShiftHydrated) return [];
+
+    return baseUnassignedSlots.filter((slot) => {
+      if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
+        return false;
+      }
+
+      if (selectedZone !== "all") {
+        const outletZone = getOutletZoneBySlot(slot, state.outlets);
+        if (outletZone !== selectedZone) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [
+    openShiftHydrated,
+    baseUnassignedSlots,
+    selectedOutlet,
       window.cancelAnimationFrame(firstFrame);
 
       const secondFrame = (
