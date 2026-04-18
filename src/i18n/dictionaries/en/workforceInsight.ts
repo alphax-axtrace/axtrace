@@ -3,6 +3,15 @@
 
    CHANGELOG
    ----------------------------------------------------------------------
+   2026-04-18
+   - ADD: KPI labels for attention / watch
+   - ADD: drawer discipline alert messaging
+   - ADD: banner expand / hide labels
+   - ADD: filter active labels
+   - ADD: loading label
+   - ADD: insight keys for fully i18n-driven expanded analysis
+   - KEEP: 1-1 structure for CN / MY parity
+
    2026-04-16
    - INIT: workforce insight labels
    - KEEP: default export pattern aligned to workspace.ts
@@ -20,6 +29,18 @@ const workforceInsight = {
 
   weekLabel: "Week of {{date}}",
   dataSource: "Based on scheduler snapshot",
+  loading: "Loading workforce insight...",
+
+  banner: {
+    expand: "Expand",
+    hide: "Hide",
+  },
+
+  filters: {
+    disciplineActive: "Discipline filter active",
+    attentionActive: "Attention filter active",
+    watchActive: "Watch filter active",
+  },
 
   kpi: {
     workers: "Workers",
@@ -27,12 +48,16 @@ const workforceInsight = {
     shifts: "Shifts",
     avgHours: "Avg Hours / Shift",
     discipline: "Discipline",
+    attention: "Attention",
+    watch: "Watch",
 
     workersHint: "Total active workers in selected week",
     hoursHint: "Total productive hours logged",
     shiftsHint: "Total assigned shifts",
     avgHoursHint: "Average hours per shift",
     disciplineHint: "Discipline-related incidents",
+    attentionHint: "Workers below stable threshold",
+    watchHint: "Workers needing closer monitoring",
   },
 
   rankingTitle: "Worker Ranking",
@@ -96,32 +121,47 @@ const workforceInsight = {
     traceCount: "{{count}} shifts",
     traceCountSuffix: "shifts",
   },
-insights: {
-  summary: "{{shifts}} shifts assigned across {{workers}} active workers.",
 
-  sections: {
-    topPerformer: "Top Performer",
-    statusMix: "Status Mix",
-    discipline: "Discipline",
-    shiftLoad: "Shift Load",
-    recommendation: "Recommendation",
+  insights: {
+    summary: "{{shifts}} shifts assigned across {{workers}} active workers.",
+
+    sections: {
+      topPerformer: "Top Performer",
+      statusMix: "Status Mix",
+      discipline: "Discipline",
+      shiftLoad: "Shift Load",
+      recommendation: "Recommendation",
+    },
+
+    topPerformerDesc:
+      "{{name}} leads with score {{score}} and {{hours}}h worked.",
+
+    statusMixDesc:
+      "{{stable}} stable, {{watch}} watch, {{attention}} attention.",
+
+    disciplineDesc:
+      "No discipline incidents recorded in the current week.",
+
+    disciplineDescWithCount:
+      "{{count}} discipline incidents recorded in the current week.",
+
+    shiftLoadDesc:
+      "{{count}} shifts assigned with {{avg}}h average per shift and {{total}}h total logged.",
+
+    noTopPerformer: "No top performer data available.",
+
+    recommendationAttention:
+      "Review {{count}} workers in attention status first.",
+
+    recommendationHighLoad:
+      "{{count}} workers are carrying high load. Consider balancing future allocation.",
+
+    recommendationUnderUtilized:
+      "{{count}} workers appear under-utilized. Consider redistribution.",
+
+    recommendationHealthy:
+      "Workforce distribution looks healthy overall.",
   },
-
-  topPerformerDesc:
-    "{{name}} leads with score {{score}} and {{hours}}h worked.",
-
-  statusMixDesc:
-    "{{stable}} stable, {{watch}} watch, {{attention}} attention.",
-
-  disciplineDesc:
-    "No discipline incidents recorded in the current week.",
-
-  shiftLoadDesc:
-    "{{count}} shifts assigned with {{avg}}h average per shift and {{total}}h total logged.",
-
-  recommendationAttention:
-    "Review {{count}} workers in attention status first.",
-}
 };
 
 export default workforceInsight;

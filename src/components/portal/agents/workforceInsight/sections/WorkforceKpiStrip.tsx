@@ -108,7 +108,7 @@ export default function WorkforceKpiStrip({
           />
 
           <InlineStat
-            label="Attention"
+            label={t("workforceInsight.kpi.attention")}
             value={attentionCount}
             danger={attentionCount > 0}
             onClick={onAttentionClick}
@@ -116,7 +116,7 @@ export default function WorkforceKpiStrip({
           />
 
           <InlineStat
-            label="Watch"
+            label={t("workforceInsight.kpi.watch")}
             value={watchCount}
             danger={watchCount > 0}
             onClick={onWatchClick}
@@ -165,7 +165,7 @@ export default function WorkforceKpiStrip({
 
         <KpiCard
           icon={<AlertTriangle size={10} />}
-          label="Attention"
+          label={t("workforceInsight.kpi.attention")}
           value={attentionCount}
           tone={attentionCount > 0 ? "danger" : "neutral"}
           onClick={onAttentionClick}
@@ -175,7 +175,7 @@ export default function WorkforceKpiStrip({
 
         <KpiCard
           icon={<AlertTriangle size={10} />}
-          label="Watch"
+          label={t("workforceInsight.kpi.watch")}
           value={watchCount}
           tone={watchCount > 0 ? "danger" : "neutral"}
           onClick={onWatchClick}

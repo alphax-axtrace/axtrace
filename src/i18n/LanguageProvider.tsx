@@ -96,7 +96,7 @@ type I18nContextValue = {
   lang: AppLanguage;
   setLang: (lang: AppLanguage) => void;
   dict: Dictionary;
-  t: (key: string) => string;
+  t: (key: string, vars?: Record<string, string | number>) => string;
   get: <T = DictionaryValue>(key: string) => T | undefined;
 
   tenantId: string | null;
@@ -317,26 +317,30 @@ export function LanguageProvider({
    * String translator
    * Falls back to base dictionary, then raw key
    */
-  const t = useCallback(
-    (key: string): string => {
-      const mergedValue = getValueAtPath(dict, key);
-      const mergedText = toTranslationString(mergedValue);
+const t = useCallback(
+  (
+    key: string,
+    vars?: Record<string, string | number>
+  ): string => {
+    const mergedValue = getValueAtPath(dict, key);
+    const mergedText = toTranslationString(mergedValue);
 
-      if (mergedText !== null) {
-        return mergedText;
-      }
+    const template =
+      mergedText ??
+      toTranslationString(getValueAtPath(baseDict, key)) ??
+      key;
 
-      const baseValue = getValueAtPath(baseDict, key);
-      const baseText = toTranslationString(baseValue);
+    if (!vars) {
+      return template;
+    }
 
-      if (baseText !== null) {
-        return baseText;
-      }
-
-      return key;
-    },
-    [dict, baseDict]
-  );
+    return template.replace(/\{\{(.*?)\}\}/g, (_, k) => {
+      const value = vars[k.trim()];
+      return value !== undefined ? String(value) : "";
+    });
+  },
+  [dict, baseDict]
+);
 
   /**
    * Enabled languages for future switcher usage
