@@ -106,9 +106,20 @@ function getWelcomeSection(lang: AppLanguage, key: string): WelcomeConfig {
   const dict = getDict(lang);
   const welcomeRoot = getWelcomeRoot(dict);
 
-  const section = welcomeRoot[key] ?? welcomeRoot.default;
+  const section = welcomeRoot[key];
 
-  return toWelcomeConfig(section);
+  if (section) {
+    return toWelcomeConfig(section);
+  }
+
+  if (key === "default") {
+    return toWelcomeConfig(welcomeRoot.default);
+  }
+
+  return {
+    title: "AxTrace Platform",
+    bullets: [],
+  };
 }
 
 /* ================= PUBLIC API ================= */
@@ -141,4 +152,5 @@ export const WELCOME_BY_APP: Partial<Record<AppKey, WelcomeConfig>> = {
   claims: getWelcomeConfig("claims", "en"),
   control_tower: getWelcomeConfig("control_tower", "en"),
   room_control: getWelcomeConfig("room_control", "en"),
+  workforce_insight: getWelcomeConfig("workforce_insight", "en"),
 };

@@ -123,16 +123,20 @@ const UnifiedComposer = forwardRef<HTMLDivElement, Props>(function UnifiedCompos
 ) {
   const { t, lang } = useI18n();
 
-  const resolvedQuickPrompts = useMemo(() => {
-    if (!appKey) return quickPrompts;
+const resolvedQuickPrompts = useMemo(() => {
+  if (!appKey) return quickPrompts;
 
-    const agentContent = getAgentContent(appKey, lang);
-    if (agentContent?.prompts && agentContent.prompts.length > 0) {
-      return agentContent.prompts;
-    }
+  const agentContent = getAgentContent(appKey, lang);
+  if (agentContent?.prompts && agentContent.prompts.length > 0) {
+    return agentContent.prompts;
+  }
 
+  if (appKey === "claims") {
     return quickPrompts;
-  }, [appKey, lang, quickPrompts]);
+  }
+
+  return [];
+}, [appKey, lang, quickPrompts]);
 
   const sharedTasksText = useMemo(() => {
     const out: string[] = [];

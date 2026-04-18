@@ -1,4 +1,3 @@
-// src/components/portal/ChatPanel.tsx
 /* ======================================================================
    src/components/portal/ChatPanel.tsx
 
@@ -85,6 +84,27 @@
    - ✅ ENABLE: Claims quick prompts can resolve from hybrid agent content
    - ✅ KEEP: existing quickPrompts prop remains as fallback
    - ✅ NO BREAK: no chat logic, send flow, demo flow, layout, or handlers changed
+
+   2026-04-15
+  - ADD: scheduler classic conversational override path
+  - ADD: mount SchedulerConversationalRoot when appKey === "scheduler" and uiVariant === "classic"
+  - KEEP: ChatPanel remains shared shell for all apps
+  - KEEP: existing sendText / task log / /api/run / workspace flow unchanged
+  - KEEP: all non-scheduler agents continue using existing transcript renderer
+  - ADD: initial scheduler snapshot hydration for classic conversational mode
+  - ADD: bootstrap schedulerSnapRef from scheduler demo snapshot on first load
+  - KEEP: no backend contract changes
+  - KEEP: no operational output_json flow changes
+  - UPDATE: hide shared UnifiedComposer quick prompts for scheduler classic copilot mode
+  - ADD: routeSchedulerIntent() for scheduler classic structured intent handling
+  - ADD: intercept scheduler classic intents before demo/api responder path
+  - KEEP: fallback demo and API text flow unchanged for non-intent inputs
+  - ADD: strict scheduler copilot intent whitelist for classic mode
+  - FIX: intercept only INTENT:SHOW_UNASSIGNED / INTENT:EXPLAIN_UNASSIGNED / INTENT:SUMMARIZE_OFF_DAYS
+  - BLOCK: natural-language input from entering scheduler copilot intent path
+  - KEEP: non-scheduler apps and existing shared shell behavior unchanged
+  - KEEP: scheduler workspace / operational flows unchanged
+  - ADD: persist scheduler copilot intent and defer execution to Workspace layer
    ====================================================================== */
 
 "use client";
@@ -114,10 +134,10 @@ import UnifiedComposer from "./UnifiedComposer";
 import { tryParseHrReport } from "@/components/hr/adapters/tryParseHrReport";
 import HrReportView from "@/components/hr/HrReportView";
 import HrChatStructuredView from "@/components/hr/HrChatStructuredView";
+import SchedulerConversationalRoot from "@/components/scheduler/ui/SchedulerConversationalRoot";
 
 import { hydrateAssetAgentReportForDemo } from "@/components/tracey/adapters/hydrateAssetAgentReportForDemo";
 
-// ✅ Scheduler demo runner
 import { runSchedulerDemo } from "@/components/scheduler/demo/runSchedulerDemo";
 import { useI18n } from "@/i18n/LanguageProvider";
 import type { AppLanguage } from "@/i18n/config";
@@ -142,11 +162,8 @@ type Outputs = {
   result?: string;
   chart_json?: string;
   suggested_questions?: string;
-
-  // ✅ Operational structured outputs (Dify / tools)
   output_json?: unknown;
   structured_output?: unknown;
-
   [k: string]: unknown;
 };
 
@@ -165,6 +182,11 @@ type RunResponse = {
 };
 
 export type UiVariant = "classic" | "workspace";
+
+type SchedulerCopilotIntent =
+  | "INTENT:SHOW_UNASSIGNED"
+  | "INTENT:EXPLAIN_UNASSIGNED"
+  | "INTENT:SUMMARIZE_OFF_DAYS";
 
 export type AssistantAnswerEvent = {
   appKey: AppKey;
@@ -249,7 +271,7 @@ function makeId(): string {
 }
 
 /* =========================================================
-   ✅ Canonical mode sender for /api/run
+   Canonical mode sender for /api/run
    ========================================================= */
 
 type CanonicalMode = "operational" | "conversation";
@@ -263,6 +285,11 @@ function toCanonicalMode(v: unknown): CanonicalMode | null {
 }
 
 function readCanonicalModeClient(): CanonicalMode {
+  // ✅ SSR SAFE GUARD
+  if (typeof window === "undefined") {
+    return "operational"; // MUST match server default
+  }
+
   try {
     const sp = new URLSearchParams(window.location.search);
     const m = toCanonicalMode(sp.get("mode"));
@@ -280,9 +307,8 @@ function readCanonicalModeClient(): CanonicalMode {
 
   return "operational";
 }
-
 /* =========================================================
-   Quick Prompt deterministic promptId (for cache key)
+   Quick Prompt deterministic promptId
    ========================================================= */
 
 function fnv1a32(input: string): string {
@@ -369,7 +395,7 @@ const markdownComponents: Components = {
 };
 
 /* =========================================================
-   Small helpers (no any)
+   Small helpers
    ========================================================= */
 
 function autoGrow(el: HTMLTextAreaElement | null) {
@@ -433,7 +459,7 @@ function readPublicFlag(name: string): boolean {
 }
 
 /* =========================================================
-   ✅ Operational output_json picker (workspace renderer)
+   Operational output_json picker
    ========================================================= */
 
 function pickOperationalOutputJson(payload: unknown): unknown | null {
@@ -489,7 +515,7 @@ function extractOperationalOutputFromRunResponse(data: RunResponse): unknown | n
 }
 
 /* =========================================================
-   ✅ Demo runner safe extraction (no any)
+   Demo runner safe extraction
    ========================================================= */
 
 type DemoResult = { answer: string; outputs?: Record<string, unknown>; raw?: unknown };
@@ -506,7 +532,7 @@ function runSchedulerDemoSafe(message: string): DemoResult {
 }
 
 /* =========================================================
-   ✅ Scheduler demo conversational responder (local)
+   Scheduler demo conversational responder (local)
    ========================================================= */
 
 type SchedulerSnapshot = {
@@ -528,10 +554,14 @@ function getSchedulerSnapshotFromDemo(demo: DemoResult): SchedulerSnapshot {
     undefined;
 
   const state =
-    (outputJson ? getRec(outputJson["state"]) : null) || (out ? getRec(out["state"]) : null) || undefined;
+    (outputJson ? getRec(outputJson["state"]) : null) ||
+    (out ? getRec(out["state"]) : null) ||
+    undefined;
 
   const policy =
-    (outputJson ? getRec(outputJson["policy"]) : null) || (out ? getRec(out["policy"]) : null) || undefined;
+    (outputJson ? getRec(outputJson["policy"]) : null) ||
+    (out ? getRec(out["policy"]) : null) ||
+    undefined;
 
   const meta =
     (outputJson ? getRec(outputJson["meta"]) : null) ||
@@ -671,8 +701,8 @@ function schedulerConversationAnswer(prompt: string, snap: SchedulerSnapshot): s
     typeof snap.unassignedSlots === "number"
       ? `Unassigned **${snap.unassignedSlots}**`
       : unassigned.length
-      ? `Unassigned **${unassigned.length}**`
-      : "",
+        ? `Unassigned **${unassigned.length}**`
+        : "",
     typeof snap.confidencePct === "number" ? `Confidence **${snap.confidencePct}%**` : "",
   ].filter(Boolean);
 
@@ -681,16 +711,16 @@ function schedulerConversationAnswer(prompt: string, snap: SchedulerSnapshot): s
   if (
     s.includes("why") &&
     s.includes("unassigned") &&
-    (s.includes("outlet a") || s.includes("fri") || s.includes("NIGHT"))
+    (s.includes("outlet a") || s.includes("fri") || s.includes("night"))
   ) {
     const matches = unassigned.filter((slot) => {
       const outlet = (getString(slot["outlet_name"]) ?? "").toLowerCase();
       const shift = (getString(slot["shift"]) ?? "").toLowerCase();
       const dow = (getString(slot["dow"]) ?? "").toLowerCase();
       const okOutlet = outlet.includes("outlet a") || outlet === "a" || outlet.endsWith(" a");
-      const okNIGHT = shift.includes("NIGHT");
+      const okNight = shift.includes("night");
       const okFri = dow.includes("fri");
-      return (okOutlet && (okNIGHT || okFri)) || (okNIGHT && okFri && outlet.includes("a"));
+      return (okOutlet && (okNight || okFri)) || (okNight && okFri && outlet.includes("a"));
     });
 
     const reasons: string[] = [];
@@ -775,8 +805,139 @@ function schedulerConversationAnswer(prompt: string, snap: SchedulerSnapshot): s
 - **Summarize off-days and part-timer submissions**`;
 }
 
+function routeSchedulerIntent(
+  intent: string,
+  snap: SchedulerSnapshot | null
+): string | null {
+  if (!intent.startsWith("INTENT:")) return null;
+
+  if (!snap?.state) {
+    return "No scheduler data loaded.";
+  }
+
+  if (intent === "INTENT:SHOW_UNASSIGNED") {
+    const unassigned = collectUnassignedSlots(snap.state);
+
+    if (!unassigned.length) {
+      return "## Open Shift Insight\n\nNo unassigned slots found in current scheduler snapshot.";
+    }
+
+    const buckets: Record<string, number> = {};
+
+    for (const slot of unassigned) {
+      const key = [
+        getString(slot["outlet_name"]) ?? "Outlet",
+        getString(slot["dow"]) ?? "?",
+        getString(slot["shift"]) ?? "Shift",
+      ].join(" • ");
+
+      buckets[key] = (buckets[key] ?? 0) + 1;
+    }
+
+    const lines = Object.entries(buckets)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([label, count]) => `- **${label}** — ${count} slot(s)`);
+
+    return [
+      "## Open Shift Insight",
+      "",
+      ...lines,
+      "",
+      "Next action: inspect the highest-volume gap first.",
+    ].join("\n");
+  }
+
+  if (intent === "INTENT:EXPLAIN_UNASSIGNED") {
+    const reasons: string[] = [];
+    const insights = getRec(snap.state["insights"]);
+    const conflicts = insights ? getArr(insights["conflicts"]) : null;
+
+    if (conflicts) {
+      for (const c of conflicts) {
+        const cr = getRec(c);
+        if (!cr) continue;
+        const reason = getString(cr["reason"]) ?? getString(cr["message"]) ?? "";
+        if (reason) reasons.push(reason);
+      }
+    }
+
+    if (!reasons.length) {
+      return [
+        "## Diagnosis",
+        "",
+        "- No eligible worker matched current constraints.",
+        "- Common blockers include training, ban, visa cap, or fairness limits.",
+        "",
+        "Next action: review candidate eligibility or relax policy for urgent coverage.",
+      ].join("\n");
+    }
+
+    return [
+      "## Diagnosis",
+      "",
+      ...reasons.slice(0, 6).map((r) => `- ${r}`),
+      "",
+      "Next action: inspect blocked slots and review whether override is allowed.",
+    ].join("\n");
+  }
+
+  if (intent === "INTENT:SUMMARIZE_OFF_DAYS") {
+    return summarizeOffDaysAndPt(snap.state);
+  }
+
+  return "Unsupported scheduler intent.";
+}
+
+function normalizeSchedulerIntent(text: string): SchedulerCopilotIntent | null {
+  const normalized = text.trim().toUpperCase();
+
+  if (
+    normalized === "INTENT:SHOW_UNASSIGNED" ||
+    normalized === "INTENT:EXPLAIN_UNASSIGNED" ||
+    normalized === "INTENT:SUMMARIZE_OFF_DAYS"
+  ) {
+    return normalized;
+  }
+
+  return null;
+}
+
+const SCHEDULER_PENDING_INTENT_KEY = "ax:scheduler-copilot-pending-intent";
+
+function persistSchedulerPendingIntent(intent: SchedulerCopilotIntent) {
+  try {
+    const payload: SchedulerCopilotPendingIntent = {
+      intent,
+      createdAt: Date.now(),
+    };
+    sessionStorage.setItem(
+      SCHEDULER_PENDING_INTENT_KEY,
+      JSON.stringify(payload)
+    );
+  } catch {
+    // ignore
+  }
+}
+
+function openSchedulerOperationalMode() {
+  try {
+    localStorage.setItem("ax_mode", "operational");
+  } catch {
+    // ignore
+  }
+
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("mode", "operational");
+    window.location.assign(url.toString());
+  } catch {
+    window.location.reload();
+  }
+}
+
 /* =========================================================
-   Answer extraction (Operational-safe)
+   Answer extraction
    ========================================================= */
 
 function pickFromOutputs(outputs?: Outputs | null): string {
@@ -852,7 +1013,7 @@ function parseChartsFromChartJsonRaw(raw: string): ChartSpec[] {
 }
 
 /* =========================================================
-   Asset demo payload (for classic conversation card)
+   Asset demo payload
    ========================================================= */
 
 type AssetDemoPayload = {
@@ -894,6 +1055,11 @@ function tryParseAssetDemoPayload(text: string): AssetDemoPayload | null {
 
 type InsertPromptDetail = { appKey?: AppKey; text?: string };
 
+type SchedulerCopilotPendingIntent = {
+  intent: SchedulerCopilotIntent;
+  createdAt: number;
+};
+
 /* =========================================================
    Component
    ========================================================= */
@@ -927,7 +1093,6 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const { lang, t } = useI18n();
 
   const isWorkspace = uiVariant === "workspace";
-
   const transcriptOn = isWorkspace ? showTranscript === true : true;
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -935,6 +1100,19 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const schedulerSnapRef = useRef<SchedulerSnapshot | null>(null);
+
+  useEffect(() => {
+    if (appKey !== "scheduler") return;
+    if (uiVariant !== "classic") return;
+    if (schedulerSnapRef.current?.state) return;
+
+    const demo = runSchedulerDemoSafe("show unassigned shifts for next week");
+    const snap = getSchedulerSnapshotFromDemo(demo);
+
+    if (snap.state) {
+      schedulerSnapRef.current = snap;
+    }
+  }, [appKey, uiVariant]);
 
   const [messagesByApp, setMessagesByApp] = useState<Record<string, Msg[]>>({});
   const [uiByApp, setUiByApp] = useState<Record<string, UiState>>({});
@@ -1170,6 +1348,42 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
 
       try {
         const modeNow = readCanonicalModeClient();
+        const isClient = typeof window !== "undefined";
+
+        const isSchedulerCopilot = appKey === "scheduler" && uiVariant === "classic";
+
+        const normalizedIntent = isSchedulerCopilot
+          ? normalizeSchedulerIntent(text)
+          : null;
+
+        const routedIntent =
+          isSchedulerCopilot && normalizedIntent
+            ? routeSchedulerIntent(normalizedIntent, schedulerSnapRef.current)
+            : null;
+
+        // BLOCK non-intent usage
+        if (isSchedulerCopilot && !normalizedIntent) {
+          replaceLastThinkingWith(
+            "Unsupported action. Please use the available actions in Scheduler Copilot."
+          );
+          return;
+        }
+
+        if (routedIntent != null && normalizedIntent) {
+          persistSchedulerPendingIntent(normalizedIntent);
+
+          replaceLastThinkingWith(routedIntent);
+
+          onAssistantAnswer?.({
+            appKey,
+            answer: routedIntent,
+            ts: nowTime(),
+            conversationId: conversationId || `demo-${appKey}`,
+          });
+
+          openSchedulerOperationalMode();
+          return;
+        }
 
         if (appDef.type === "demo") {
           const cid = conversationId || `demo-${appKey}`;
@@ -1226,6 +1440,29 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
               (demo.outputs ? demo.outputs["output_json"] : null) ??
               (demo.outputs ? demo.outputs["structured_output"] : null) ??
               (isRecord(demo.raw) ? demo.raw : null);
+
+          } else if (appKey === "room_control") {
+            const q = text.toLowerCase();
+
+            if (q.includes("today") && q.includes("room")) {
+              answerText = t("roomControl.demo.todayRooms");
+            } else if (q.includes("attention")) {
+              answerText = t("roomControl.demo.attention");
+            } else if (q.includes("arrival")) {
+              answerText = t("roomControl.demo.arrivals");
+            } else if (
+              q.includes("invoice") ||
+              q.includes("long") ||
+              q.includes("short")
+            ) {
+              answerText = t("roomControl.demo.invoice");
+            } else {
+              answerText = t("roomControl.demo.default");
+            }
+
+            chartJsonRaw = "";
+            outputJson = null;
+
           } else {
             answerText = JSON.stringify(
               {
@@ -1401,6 +1638,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     if (!taskText) return;
     setPinnedTask(taskText);
   }
+
   function unpinTask() {
     setPinnedTask("");
   }
@@ -1644,6 +1882,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
     autoGrow(inputRef.current);
   }, [input]);
 
+  const isSchedulerClassic = appKey === "scheduler" && uiVariant === "classic";
+
   return (
     <main className={["relative flex min-w-0 flex-col", transcriptOn ? "h-full" : "h-auto"].join(" ")}>
       {transcriptOn ? (
@@ -1669,23 +1909,51 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
             style={{ WebkitOverflowScrolling: "touch", overscrollBehavior: "contain" }}
           >
             <div className="mx-auto w-full max-w-3xl">
-              {messages.map((m, i) => {
-                const isUser = m.role === "user";
-                const prev = messages[i - 1];
-                const grouped = Boolean(prev && prev.role === m.role && !m.isWelcome);
+              {isSchedulerClassic ? (
+                <SchedulerConversationalRoot
+                  appName={appName}
+                  lang={lang}
+                  messages={messages}
+                  schedulerSnap={schedulerSnapRef.current}
+                  onRunCommand={(text: string, kind?: "quick_prompt" | "user_send") => {
+                    void sendText(text, { kind: kind ?? "user_send", forceFocus: true });
+                  }}
+                />
+              ) : (
+                messages.map((m, i) => {
+                  const isUser = m.role === "user";
+                  const prev = messages[i - 1];
+                  const grouped = Boolean(prev && prev.role === m.role && !m.isWelcome);
 
-                const fadeIn =
-                  !isUser && !m.isWelcome && lastAppendedAssistantIdRef.current === m.id
-                    ? "animate-[axFadeIn_220ms_ease-out]"
-                    : "";
+                  const fadeIn =
+                    !isUser && !m.isWelcome && lastAppendedAssistantIdRef.current === m.id
+                      ? "animate-[axFadeIn_220ms_ease-out]"
+                      : "";
 
-                const shouldTryHrStructured = appKey === "hr" && !isUser && !m.isThinking && !m.isWelcome;
-                const hrReport = shouldTryHrStructured ? tryParseHrReport(m.content) : null;
+                  const shouldTryHrStructured =
+                    appKey === "hr" && !isUser && !m.isThinking && !m.isWelcome;
+                  const hrReport = shouldTryHrStructured ? tryParseHrReport(m.content) : null;
 
-                if (hrReport) {
-                  const prevPrompt = prevUserById[m.id] ?? "";
+                  if (hrReport) {
+                    const prevPrompt = prevUserById[m.id] ?? "";
 
-                  if (uiVariant === "classic") {
+                    if (uiVariant === "classic") {
+                      return (
+                        <div
+                          key={m.id}
+                          className={[grouped ? "mt-2" : "mt-4"].join(" ")}
+                          style={{ color: "var(--ax-text)" }}
+                        >
+                          <div className={fadeIn}>
+                            <HrChatStructuredView report={hrReport} />
+                          </div>
+                          <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                            {m.ts}
+                          </div>
+                        </div>
+                      );
+                    }
+
                     return (
                       <div
                         key={m.id}
@@ -1693,7 +1961,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                         style={{ color: "var(--ax-text)" }}
                       >
                         <div className={fadeIn}>
-                          <HrChatStructuredView report={hrReport} />
+                          <HrReportView
+                            report={hrReport}
+                            title={appName}
+                            prompt={prevPrompt}
+                            variant="conversation"
+                          />
                         </div>
                         <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
                           {m.ts}
@@ -1702,146 +1975,149 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
                     );
                   }
 
-                  return (
-                    <div
-                      key={m.id}
-                      className={[grouped ? "mt-2" : "mt-4"].join(" ")}
-                      style={{ color: "var(--ax-text)" }}
-                    >
-                      <div className={fadeIn}>
-                        <HrReportView report={hrReport} title={appName} prompt={prevPrompt} variant="conversation" />
-                      </div>
-                      <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
-                        {m.ts}
-                      </div>
-                    </div>
-                  );
-                }
+                  const shouldTryAssetCard =
+                    appKey === "asset" &&
+                    uiVariant === "classic" &&
+                    !isUser &&
+                    !m.isThinking &&
+                    !m.isWelcome;
 
-                const shouldTryAssetCard =
-                  appKey === "asset" && uiVariant === "classic" && !isUser && !m.isThinking && !m.isWelcome;
+                  const assetPayload = shouldTryAssetCard ? tryParseAssetDemoPayload(m.content) : null;
 
-                const assetPayload = shouldTryAssetCard ? tryParseAssetDemoPayload(m.content) : null;
+                  if (assetPayload) {
+                    const title = assetPayload.title ?? t("common.assetInsight");
+                    const summary = assetPayload.summary ?? "";
+                    const score =
+                      typeof assetPayload.tcgi_score === "number"
+                        ? Math.round(assetPayload.tcgi_score)
+                        : null;
+                    const label = assetPayload.confidence_label ?? t("common.confidence");
 
-                if (assetPayload) {
-                  const title = assetPayload.title ?? t("common.assetInsight");
-                  const summary = assetPayload.summary ?? "";
-                  const score = typeof assetPayload.tcgi_score === "number" ? Math.round(assetPayload.tcgi_score) : null;
-                  const label = assetPayload.confidence_label ?? t("common.confidence");
-
-                  return (
-                    <div
-                      key={m.id}
-                      className={[grouped ? "mt-2" : "mt-4"].join(" ")}
-                      style={{ color: "var(--ax-text)" }}
-                    >
+                    return (
                       <div
-                        className={["relative rounded-2xl border p-4", fadeIn].join(" ")}
-                        style={{
-                          borderColor: "var(--ax-border-active)",
-                          background: "var(--ax-panel)",
-                        }}
+                        key={m.id}
+                        className={[grouped ? "mt-2" : "mt-4"].join(" ")}
+                        style={{ color: "var(--ax-text)" }}
                       >
-                        <button
-                          type="button"
-                          onClick={() => void copyToClipboard(m.content, m.id)}
-                          className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-md opacity-70 hover:opacity-100"
-                          aria-label={t("common.copyJson")}
-                          title={t("common.copyJson")}
+                        <div
+                          className={["relative rounded-2xl border p-4", fadeIn].join(" ")}
+                          style={{
+                            borderColor: "var(--ax-border-active)",
+                            background: "var(--ax-panel)",
+                          }}
                         >
-                          {copiedId === m.id ? <Check size={16} /> : <Copy size={16} />}
-                        </button>
-
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold truncate">{title}</div>
-                            {summary ? <div className="text-xs mt-1 opacity-80 leading-relaxed">{summary}</div> : null}
-                          </div>
-
-                          <div className="shrink-0 text-right">
-                            {score != null ? <div className="text-xs opacity-70">TCGI</div> : null}
-                            {score != null ? (
-                              <div className="text-lg font-semibold leading-none">{score}</div>
-                            ) : (
-                              <div className="text-xs opacity-70">{label}</div>
-                            )}
-                            {score != null ? <div className="text-[11px] mt-1 opacity-70">{label}</div> : null}
-                          </div>
-                        </div>
-
-                        {assetPayload.highlights?.length ? (
-                          <div className="mt-3">
-                            <div className="text-xs font-semibold opacity-80 mb-1">{t("common.keyFindings")}</div>
-                            <ul className="text-xs list-disc pl-5 space-y-1 opacity-90">
-                              {assetPayload.highlights.map((h) => (
-                                <li key={h}>{h}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        ) : null}
-
-                        {assetPayload.recommendations?.length ? (
-                          <div className="mt-3">
-                            <div className="text-xs font-semibold opacity-80 mb-1">{t("common.recommendedActions")}</div>
-                            <ul className="text-xs list-disc pl-5 space-y-1 opacity-90">
-                              {assetPayload.recommendations.map((r) => (
-                                <li key={r}>{r}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        ) : null}
-                      </div>
-
-                      <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
-                        {m.ts}
-                      </div>
-                    </div>
-                  );
-                }
-
-                const bubbleBg = isUser ? "var(--ax-panel-2)" : "var(--ax-panel)";
-
-                return (
-                  <div key={m.id} className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(" ")}>
-                    <div className="inline-block max-w-[92vw] md:max-w-[720px]">
-                      <div
-                        className={["relative rounded-2xl border px-4 py-3 text-sm", fadeIn].join(" ")}
-                        style={{
-                          borderColor: "var(--ax-border-active)",
-                          background: bubbleBg,
-                          color: "var(--ax-text)",
-                        }}
-                      >
-                        {!isUser && !m.isThinking && !m.isWelcome ? (
                           <button
                             type="button"
                             onClick={() => void copyToClipboard(m.content, m.id)}
                             className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-md opacity-70 hover:opacity-100"
-                            aria-label={t("common.copyMessage")}
-                            title={t("common.copy")}
+                            aria-label={t("common.copyJson")}
+                            title={t("common.copyJson")}
                           >
                             {copiedId === m.id ? <Check size={16} /> : <Copy size={16} />}
                           </button>
-                        ) : null}
 
-                        {m.isWelcome ? <WelcomeHeader title={m.welcomeTitle ?? appName} /> : null}
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold truncate">{title}</div>
+                              {summary ? (
+                                <div className="text-xs mt-1 opacity-80 leading-relaxed">{summary}</div>
+                              ) : null}
+                            </div>
 
-                        {m.isThinking ? (
-                          thinkingLine
-                        ) : (
-                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-                            {m.content}
-                          </ReactMarkdown>
-                        )}
+                            <div className="shrink-0 text-right">
+                              {score != null ? <div className="text-xs opacity-70">TCGI</div> : null}
+                              {score != null ? (
+                                <div className="text-lg font-semibold leading-none">{score}</div>
+                              ) : (
+                                <div className="text-xs opacity-70">{label}</div>
+                              )}
+                              {score != null ? (
+                                <div className="text-[11px] mt-1 opacity-70">{label}</div>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          {assetPayload.highlights?.length ? (
+                            <div className="mt-3">
+                              <div className="text-xs font-semibold opacity-80 mb-1">
+                                {t("common.keyFindings")}
+                              </div>
+                              <ul className="text-xs list-disc pl-5 space-y-1 opacity-90">
+                                {assetPayload.highlights.map((h) => (
+                                  <li key={h}>{h}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : null}
+
+                          {assetPayload.recommendations?.length ? (
+                            <div className="mt-3">
+                              <div className="text-xs font-semibold opacity-80 mb-1">
+                                {t("common.recommendedActions")}
+                              </div>
+                              <ul className="text-xs list-disc pl-5 space-y-1 opacity-90">
+                                {assetPayload.recommendations.map((r) => (
+                                  <li key={r}>{r}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : null}
+                        </div>
+
+                        <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                          {m.ts}
+                        </div>
                       </div>
+                    );
+                  }
 
-                      <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
-                        {m.ts}
+                  const bubbleBg = isUser ? "var(--ax-panel-2)" : "var(--ax-panel)";
+
+                  return (
+                    <div
+                      key={m.id}
+                      className={[isUser ? "text-right" : "text-left", grouped ? "mt-1" : "mt-4"].join(" ")}
+                    >
+                      <div className="inline-block max-w-[92vw] md:max-w-[720px]">
+                        <div
+                          className={["relative rounded-2xl border px-4 py-3 text-sm", fadeIn].join(" ")}
+                          style={{
+                            borderColor: "var(--ax-border-active)",
+                            background: bubbleBg,
+                            color: "var(--ax-text)",
+                          }}
+                        >
+                          {!isUser && !m.isThinking && !m.isWelcome ? (
+                            <button
+                              type="button"
+                              onClick={() => void copyToClipboard(m.content, m.id)}
+                              className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-md opacity-70 hover:opacity-100"
+                              aria-label={t("common.copyMessage")}
+                              title={t("common.copy")}
+                            >
+                              {copiedId === m.id ? <Check size={16} /> : <Copy size={16} />}
+                            </button>
+                          ) : null}
+
+                          {m.isWelcome ? <WelcomeHeader title={m.welcomeTitle ?? appName} /> : null}
+
+                          {m.isThinking ? (
+                            thinkingLine
+                          ) : (
+                            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                              {m.content}
+                            </ReactMarkdown>
+                          )}
+                        </div>
+
+                        <div className="mt-1 text-[11px]" style={{ color: "var(--ax-muted)" }}>
+                          {m.ts}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
 
@@ -1932,7 +2208,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         showHelper={true}
         helperText={t("common.sendHelperText")}
         showPinnedAndShared={isWorkspace}
-        showQuickPrompts={true}
+        showQuickPrompts={!isSchedulerClassic}
       />
 
       <style jsx global>{`

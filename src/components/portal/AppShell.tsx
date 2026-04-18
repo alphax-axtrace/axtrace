@@ -192,7 +192,30 @@ export default function AppShell({
   isMiniMode = false,
 }: AppShellProps) {
 
-  const { t } = useI18n();
+const { t } = useI18n();
+
+// ✅ STEP 1 — URL APP PARSER (ADD RIGHT HERE)
+const urlAppKey = useMemo<AppKey | null>(() => {
+  if (typeof window === "undefined") return null;
+
+  const params = new URLSearchParams(window.location.search);
+  const app = params.get("app");
+
+  const validApps: AppKey[] = [
+    "tracey",
+    "asset",
+    "hr",
+    "finance_flow",
+    "seo_flow",
+    "scheduler",
+    "claims",
+    "control_tower",
+    "room_control",
+    "workforce_insight",
+  ];
+
+  return validApps.includes(app as AppKey) ? (app as AppKey) : null;
+}, []);
 
   const {
     mode,
@@ -209,18 +232,31 @@ export default function AppShell({
   const tenantLabel = useTenantLabel();
   const hasMounted = useHasMounted();
 
-  const fallbackKey = (APPS?.[0]?.key ?? "tracey") as AppKey;
-  const selectedAppKey: AppKey = hasMounted ? (rawSelectedAppKey || fallbackKey) : fallbackKey;
+const fallbackKey = "tracey" as AppKey;
 
-  useEffect(() => {
-    if (!hasMounted) return;
-    if (!rawSelectedAppKey) setSelectedAppKey(fallbackKey);
-  }, [hasMounted, rawSelectedAppKey, fallbackKey, setSelectedAppKey]);
+const selectedAppKey: AppKey = hasMounted
+  ? (urlAppKey || rawSelectedAppKey || fallbackKey)
+  : (urlAppKey || fallbackKey);
 
-  const selectedApp = useMemo(
-    () => APPS.find((a) => a.key === selectedAppKey) ?? APPS[0],
-    [selectedAppKey]
-  );
+useEffect(() => {
+  if (!hasMounted) return;
+
+  const nextKey = urlAppKey || rawSelectedAppKey || fallbackKey;
+
+  if (rawSelectedAppKey !== nextKey) {
+    setSelectedAppKey(nextKey);
+  }
+}, [hasMounted, rawSelectedAppKey, urlAppKey, fallbackKey, setSelectedAppKey]);
+
+const selectedApp = useMemo(() => {
+  const app = APPS.find((a) => a.key === selectedAppKey);
+
+  if (!app) {
+    throw new Error(`[AppShell] Unknown appKey=${selectedAppKey}`);
+  }
+
+  return app;
+}, [selectedAppKey]);
 
   const appDisplayName = useMemo(() => {
     if (!selectedApp) return "";

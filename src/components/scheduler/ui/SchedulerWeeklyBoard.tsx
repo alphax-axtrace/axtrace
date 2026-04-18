@@ -168,7 +168,6 @@ import {
 } from "../workspace/utils/quickAddTime";
 import {
   addDaysUtc,
-  buildPaginationItems,
   canAssignWorkerToSlot,
   formatHoursLabel,
   formatShortDateUtc,
@@ -340,6 +339,8 @@ const WorkerRow = React.memo(function WorkerRow({
 });
 
 const MAX_HOURS_PER_DAY = 12;
+const BOARD_ROW_HEIGHT_PX = 180;
+const BOARD_OVERSCAN_ROWS = 6;
 
 function createEmptyQuickCreateDraft(): QuickAddDraft {
   return {
@@ -447,8 +448,17 @@ export default function SchedulerWeeklyBoard(props: {
   const [activeDragDayKey, setActiveDragDayKey] = useState<string | null>(null);
   const [activeDragType, setActiveDragType] = useState<BoardDragData["type"] | null>(null);
   const [activeDragSlotId, setActiveDragSlotId] = useState<string | null>(null);
-  const [workerPage, setWorkerPage] = useState(1);
-  const [workerPageSize, setWorkerPageSize] = useState(10);
+  const INITIAL_VISIBLE_WORKERS = 20;
+  const LOAD_MORE_WORKERS_STEP = 20;
+
+  const [visibleWorkerCount, setVisibleWorkerCount] = useState(
+    INITIAL_VISIBLE_WORKERS
+  );
+  const [isAutoLoadingMore, setIsAutoLoadingMore] = useState(false);
+  const [boardScrollTop, setBoardScrollTop] = useState(0);
+  const [boardViewportHeight, setBoardViewportHeight] = useState(0);
+  const [boardHydrated, setBoardHydrated] = useState(true);
+  const [openShiftHydrated, setOpenShiftHydrated] = useState(true);
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -532,6 +542,7 @@ export default function SchedulerWeeklyBoard(props: {
     useState(false);
 
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
+  const autoLoadTimeoutRef = useRef<number | null>(null);
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const [hoverDayKey, setHoverDayKey] = useState<string | null>(null);
@@ -544,45 +555,6 @@ export default function SchedulerWeeklyBoard(props: {
     },
     []
   );
-
-  useEffect(() => {
-    if (!highlightedDayKey) return;
-
-    const scrollContainer = boardScrollRef.current;
-    const targetHeader = dayHeaderRefs.current[highlightedDayKey];
-
-    if (!scrollContainer || !targetHeader) return;
-
-    const containerRect = scrollContainer.getBoundingClientRect();
-    const targetRect = targetHeader.getBoundingClientRect();
-
-    const currentScrollLeft = scrollContainer.scrollLeft;
-    const targetLeftWithinContainer =
-      targetRect.left - containerRect.left + currentScrollLeft;
-    const targetRightWithinContainer = targetLeftWithinContainer + targetRect.width;
-
-    const visibleLeft = currentScrollLeft;
-    const visibleRight = currentScrollLeft + scrollContainer.clientWidth;
-
-    const horizontalPadding = 24;
-
-    if (
-      targetLeftWithinContainer >= visibleLeft + horizontalPadding &&
-      targetRightWithinContainer <= visibleRight - horizontalPadding
-    ) {
-      return;
-    }
-
-    const nextScrollLeft = Math.max(
-      0,
-      targetLeftWithinContainer - 240 - horizontalPadding
-    );
-
-    scrollContainer.scrollTo({
-      left: nextScrollLeft,
-      behavior: "smooth",
-    });
-  }, [highlightedDayKey]);
 
   const effectiveHighlightedDayKey = highlightedDayKey ?? activeDayKey ?? hoverDayKey;
 
@@ -624,6 +596,18 @@ export default function SchedulerWeeklyBoard(props: {
     );
   }, [state.week]);
 
+  useEffect(() => {
+    setBoardHydrated(true);
+    setOpenShiftHydrated(true);
+  }, [
+    weekStartIso,
+    deferredBoardWorkerSearch,
+    selectedWorkerType,
+    selectedZone,
+    selectedOutlet,
+    selectedStatus,
+  ]);
+
   function getBoardDateIso(weekStartIsoValue: string, dayKey: string): string {
     const base = parseIsoDateAsUtc(weekStartIsoValue);
     if (!base) return "";
@@ -635,6 +619,23 @@ export default function SchedulerWeeklyBoard(props: {
     const d = String(next.getUTCDate()).padStart(2, "0");
 
     return `${y}-${m}-${d}`;
+  }
+
+  function getBoardDayKeyFromSlotDate(
+    weekStartIsoValue: string,
+    slotDate: string
+  ): string {
+    const weekStart = parseIsoDateAsUtc(weekStartIsoValue);
+    const date = parseIsoDateAsUtc(slotDate);
+
+    if (!weekStart || !date) return "";
+
+    const diffMs = date.getTime() - weekStart.getTime();
+    const diffDays = Math.floor(diffMs / (24 * 60 * 60 * 1000));
+
+    if (diffDays < 0 || diffDays > 6) return "";
+
+    return String(diffDays);
   }
 
   const visibleQuickCreatedSlots = useMemo(() => {
@@ -653,12 +654,41 @@ export default function SchedulerWeeklyBoard(props: {
     const hiddenSet = new Set(hiddenDeletedSlotIds);
     const map = new Map<string, JobSlot>();
 
-    function isHidden(slot: JobSlot) {
+    function getSlotIdentity(slot: JobSlot): { id: string; slotId: string } {
       const record = slot as unknown as Record<string, unknown>;
-      const id = getString(record["id"]);
-      const slotId = getString(record["slot_id"]);
+      return {
+        id: getString(record["id"]),
+        slotId: getString(record["slot_id"]),
+      };
+    }
 
-      return hiddenSet.has(id) || hiddenSet.has(slotId);
+    const reappearedIds = new Set<string>();
+
+    for (const slot of state.slots) {
+      const { id, slotId } = getSlotIdentity(slot);
+      if (id) reappearedIds.add(id);
+      if (slotId) reappearedIds.add(slotId);
+    }
+
+    for (const slot of visibleQuickCreatedSlots) {
+      const { id, slotId } = getSlotIdentity(slot);
+      if (id) reappearedIds.add(id);
+      if (slotId) reappearedIds.add(slotId);
+    }
+
+    function isHidden(slot: JobSlot): boolean {
+      const { id, slotId } = getSlotIdentity(slot);
+      const hiddenById = id ? hiddenSet.has(id) : false;
+      const hiddenBySlotId = slotId ? hiddenSet.has(slotId) : false;
+
+      const hasReappeared =
+        (id && reappearedIds.has(id)) || (slotId && reappearedIds.has(slotId));
+
+      if (hasReappeared) {
+        return false;
+      }
+
+      return hiddenById || hiddenBySlotId;
     }
 
     for (const slot of state.slots) {
@@ -707,37 +737,147 @@ export default function SchedulerWeeklyBoard(props: {
     });
   }, [deferredBoardWorkerSearch, selectedWorkerType, state.workers]);
 
-  const totalWorkerPages = Math.max(
-    1,
-    Math.ceil(visibleWorkers.length / workerPageSize)
-  );
+  useEffect(() => {
+    setVisibleWorkerCount(INITIAL_VISIBLE_WORKERS);
+  }, [
+    deferredBoardWorkerSearch,
+    selectedWorkerType,
+    selectedZone,
+    selectedOutlet,
+    selectedStatus,
+    startDate,
+    endDate,
+  ]);
 
-  const forcedFirstPage =
-    deferredBoardWorkerSearch.trim().length > 0 ||
-    selectedWorkerType !== "all" ||
-    selectedZone !== "all" ||
-    selectedOutlet !== "all" ||
-    selectedStatus !== "all";
+  const progressiveWorkers = useMemo(() => {
+    return visibleWorkers.slice(0, visibleWorkerCount);
+  }, [visibleWorkers, visibleWorkerCount]);
 
-  const resolvedWorkerPage = forcedFirstPage ? 1 : workerPage;
-  const safeWorkerPage = Math.min(resolvedWorkerPage, totalWorkerPages);
+  const hasMoreWorkers = progressiveWorkers.length < visibleWorkers.length;
 
-  const pagedWorkers = useMemo(() => {
-    const start = (safeWorkerPage - 1) * workerPageSize;
-    const end = start + workerPageSize;
-    return visibleWorkers.slice(start, end);
-  }, [visibleWorkers, safeWorkerPage, workerPageSize]);
+  const viewportWindow = useMemo(() => {
+    const totalRows = progressiveWorkers.length;
 
-  const workerPaginationItems = useMemo(() => {
-    return buildPaginationItems(safeWorkerPage, totalWorkerPages);
-  }, [safeWorkerPage, totalWorkerPages]);
+    if (totalRows === 0) {
+      return {
+        startIndex: 0,
+        endIndex: 0,
+        topSpacerHeight: 0,
+        bottomSpacerHeight: 0,
+      };
+    }
+
+    const safeViewportHeight =
+      boardViewportHeight > 0 ? boardViewportHeight : BOARD_ROW_HEIGHT_PX * 6;
+
+    const visibleRowCount = Math.ceil(safeViewportHeight / BOARD_ROW_HEIGHT_PX);
+    const rawStartIndex = Math.floor(boardScrollTop / BOARD_ROW_HEIGHT_PX);
+
+    const startIndex = Math.max(0, rawStartIndex - BOARD_OVERSCAN_ROWS);
+    const endIndex = Math.min(
+      totalRows,
+      rawStartIndex + visibleRowCount + BOARD_OVERSCAN_ROWS
+    );
+
+    const topSpacerHeight = startIndex * BOARD_ROW_HEIGHT_PX;
+    const bottomSpacerHeight = Math.max(
+      0,
+      (totalRows - endIndex) * BOARD_ROW_HEIGHT_PX
+    );
+
+    return {
+      startIndex,
+      endIndex,
+      topSpacerHeight,
+      bottomSpacerHeight,
+    };
+  }, [progressiveWorkers.length, boardScrollTop, boardViewportHeight]);
+
+  const viewportWorkers = useMemo(() => {
+    return progressiveWorkers.slice(
+      viewportWindow.startIndex,
+      viewportWindow.endIndex
+    );
+  }, [progressiveWorkers, viewportWindow]);
 
   useEffect(() => {
-    boardScrollRef.current?.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
-  }, [safeWorkerPage]);
+    const scrollContainer = boardScrollRef.current;
+    if (!scrollContainer) return;
+
+    let isScrollFramePending = false;
+
+    function clearPendingAutoLoad() {
+      if (autoLoadTimeoutRef.current !== null) {
+        window.clearTimeout(autoLoadTimeoutRef.current);
+        autoLoadTimeoutRef.current = null;
+      }
+    }
+
+    function updateViewportMetrics(container: HTMLDivElement) {
+      setBoardScrollTop(container.scrollTop);
+      setBoardViewportHeight(container.clientHeight);
+    }
+
+    function handleScroll() {
+      const currentContainer = boardScrollRef.current;
+      if (!currentContainer) return;
+
+      if (!isScrollFramePending) {
+        isScrollFramePending = true;
+
+        window.requestAnimationFrame(() => {
+          const latestContainer = boardScrollRef.current;
+          if (latestContainer) {
+            updateViewportMetrics(latestContainer);
+          }
+          isScrollFramePending = false;
+        });
+      }
+
+      if (!hasMoreWorkers) {
+        clearPendingAutoLoad();
+        return;
+      }
+
+      if (isAutoLoadingMore) return;
+
+      const distanceFromBottom =
+        currentContainer.scrollHeight -
+        currentContainer.scrollTop -
+        currentContainer.clientHeight;
+
+      if (distanceFromBottom > 240) {
+        clearPendingAutoLoad();
+        return;
+      }
+
+      if (autoLoadTimeoutRef.current !== null) return;
+
+      autoLoadTimeoutRef.current = window.setTimeout(() => {
+        setIsAutoLoadingMore(true);
+
+        setVisibleWorkerCount((current) => {
+          const next = Math.min(
+            current + LOAD_MORE_WORKERS_STEP,
+            visibleWorkers.length
+          );
+          return next;
+        });
+
+        setIsAutoLoadingMore(false);
+        autoLoadTimeoutRef.current = null;
+      }, 120);
+    }
+
+    updateViewportMetrics(scrollContainer);
+
+    scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
+
+    return () => {
+      scrollContainer.removeEventListener("scroll", handleScroll);
+      clearPendingAutoLoad();
+    };
+  }, [hasMoreWorkers, isAutoLoadingMore, visibleWorkers.length]);
 
   const slotById = useMemo(() => {
     const map = new Map<string, JobSlot>();
@@ -748,64 +888,49 @@ export default function SchedulerWeeklyBoard(props: {
   }, [mergedSlots]);
 
   const assignedSlots = useMemo(() => {
+    if (!boardHydrated) return [];
+
     const filtered = baseAssignedSlots.filter((slot) => {
+      const workerId = getResolvedAssignedWorkerId(slot);
+
       if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
         return false;
       }
 
       if (selectedZone !== "all") {
         const outletZone = getOutletZoneBySlot(slot, state.outlets);
-        if (outletZone !== selectedZone) {
-          return false;
-        }
+        if (outletZone !== selectedZone) return false;
       }
 
       return true;
     });
 
-    const dedupedByBusinessKey = new Map<string, JobSlot>();
-
-    for (const slot of filtered) {
-      const record = slot as unknown as Record<string, unknown>;
-
-      const workerId = getResolvedAssignedWorkerId(slot);
-      const date = getString(record["date"]).trim();
-      const outletId =
-        getString(record["outlet_id"]).trim() ||
-        getString(record["restaurant_id"]).trim();
-      const start = getString(record["start"]).trim();
-      const end = getString(record["end"]).trim();
-
-      const businessKey = [workerId, date, outletId, start, end].join("__");
-
-      const existing = dedupedByBusinessKey.get(businessKey);
-
-      if (!existing) {
-        dedupedByBusinessKey.set(businessKey, slot);
-        continue;
-      }
-
-      const existingScore = getDispatchSignalScore(existing);
-      const nextScore = getDispatchSignalScore(slot);
-
-      if (nextScore >= existingScore) {
-        dedupedByBusinessKey.set(businessKey, slot);
-      }
-    }
-
-    return Array.from(dedupedByBusinessKey.values());
-  }, [baseAssignedSlots, selectedOutlet, selectedZone, state.outlets]);
+    return filtered;
+  }, [baseAssignedSlots, selectedOutlet, selectedZone, boardHydrated]);
 
   const assignedSlotsIndex = useMemo(() => {
+    if (!boardHydrated) return new Map<string, JobSlot[]>();
     const map = new Map<string, JobSlot[]>();
 
     for (const slot of assignedSlots) {
       const workerId = getResolvedAssignedWorkerId(slot);
-      const dayKey = String(slot.dow);
+      const slotDate = getString((slot as unknown as Record<string, unknown>)["date"]);
+      const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
 
       if (!workerId) continue;
 
-      const key = `${workerId}__${dayKey}`;
+      const rawDow = (slot as unknown as Record<string, unknown>)["dow"];
+
+      const fallbackDayKey =
+        typeof rawDow === "number"
+          ? String(rawDow)
+          : getString(rawDow);
+
+      const resolvedDayKey = dayKey || fallbackDayKey;
+
+      if (!resolvedDayKey) continue;
+
+      const key = `${workerId}__${resolvedDayKey}`;
       const current = map.get(key) ?? [];
       current.push(slot);
       map.set(key, current);
@@ -816,9 +941,11 @@ export default function SchedulerWeeklyBoard(props: {
     }
 
     return map;
-  }, [assignedSlots]);
+  }, [assignedSlots, boardHydrated, weekStartIso]);
 
   const unassignedSlots = useMemo(() => {
+    if (!openShiftHydrated) return [];
+
     return baseUnassignedSlots.filter((slot) => {
       if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
         return false;
@@ -833,7 +960,13 @@ export default function SchedulerWeeklyBoard(props: {
 
       return true;
     });
-  }, [baseUnassignedSlots, selectedOutlet, selectedZone, state.outlets]);
+  }, [
+    openShiftHydrated,
+    baseUnassignedSlots,
+    selectedOutlet,
+    selectedZone,
+    state.outlets,
+  ]);
 
   const dayLabelMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -846,6 +979,8 @@ export default function SchedulerWeeklyBoard(props: {
   const MAX_OPEN_SHIFTS_PER_DAY = 20;
 
   const limitedUnassignedSlots = useMemo(() => {
+    if (!openShiftHydrated) return [];
+
     const byDay = new Map<string, JobSlot[]>();
 
     for (const day of days) {
@@ -853,37 +988,96 @@ export default function SchedulerWeeklyBoard(props: {
     }
 
     for (const slot of unassignedSlots) {
-      const dayKey = String(slot.dow);
+      const slotDate = getString((slot as unknown as Record<string, unknown>)["date"]);
+      const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
       const list = byDay.get(dayKey);
 
-      if (!list) continue;
+      if (!dayKey || !list) continue;
       if (list.length >= MAX_OPEN_SHIFTS_PER_DAY) continue;
 
       list.push(slot);
     }
 
     return days.flatMap((day) => byDay.get(day.key) ?? []);
-  }, [unassignedSlots, days]);
+  }, [openShiftHydrated, unassignedSlots, days, weekStartIso]);
 
   const unassignedSlotsByDay = useMemo(() => {
+    if (!openShiftHydrated) return new Map<string, JobSlot[]>();
+
     const map = new Map<string, JobSlot[]>();
 
     for (const slot of limitedUnassignedSlots) {
-      const key = String(slot.dow);
+      const slotDate = getString((slot as unknown as Record<string, unknown>)["date"]);
+      const key = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
+      if (!key) continue;
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(slot);
     }
 
     return map;
-  }, [limitedUnassignedSlots]);
+  }, [openShiftHydrated, limitedUnassignedSlots, weekStartIso]);
+
+  const openShiftDayKeys = useMemo(() => {
+    const keys = new Set<string>();
+
+    for (const [dayKey, slots] of unassignedSlotsByDay.entries()) {
+      if (slots.length > 0) {
+        keys.add(dayKey);
+      }
+    }
+
+    return keys;
+  }, [unassignedSlotsByDay]);
+
+  const assignedHoursByWorkerDayMap = useMemo(() => {
+    const map = new Map<string, number>();
+
+    for (const slot of assignedSlots) {
+      const workerId = getResolvedAssignedWorkerId(slot);
+      const slotDate = getString((slot as unknown as Record<string, unknown>)["date"]);
+      const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
+      if (!dayKey) continue;
+
+      if (!workerId) continue;
+
+      const key = `${workerId}__${dayKey}`;
+      const current = map.get(key) ?? 0;
+      map.set(key, current + getSlotDurationHours(slot));
+    }
+
+    return map;
+  }, [assignedSlots, weekStartIso]);
 
   const workerDayEligibleCache = useMemo(() => {
+    if (!openShiftHydrated) return new Map<string, JobSlot[]>();
+
     const map = new Map<string, JobSlot[]>();
 
-    for (const worker of pagedWorkers) {
+    for (const worker of viewportWorkers) {
       for (const day of days) {
         const key = `${worker.id}__${day.key}`;
+
+        // Skip days with no open shifts
+        if (!openShiftDayKeys.has(day.key)) {
+          map.set(key, []);
+          continue;
+        }
+
+        // Skip expensive eligibility checks if worker already at max hours
+        const assignedHoursForDay =
+          assignedHoursByWorkerDayMap.get(`${worker.id}__${day.key}`) ?? 0;
+
+        if (assignedHoursForDay >= MAX_HOURS_PER_DAY) {
+          map.set(key, []);
+          continue;
+        }
+
         const slotsForDay = unassignedSlotsByDay.get(day.key) ?? [];
+
+        if (!slotsForDay.length) {
+          map.set(key, []);
+          continue;
+        }
 
         map.set(
           key,
@@ -900,13 +1094,23 @@ export default function SchedulerWeeklyBoard(props: {
     }
 
     return map;
-  }, [pagedWorkers, days, unassignedSlotsByDay, assignedSlots, state.outlets]);
+  }, [
+    openShiftHydrated,
+    viewportWorkers,
+    days,
+    openShiftDayKeys,
+    unassignedSlotsByDay,
+    assignedHoursByWorkerDayMap,
+    assignedSlots,
+    state.outlets,
+  ]);
 
   const showOpenShifts = selectedStatus === "all" || selectedStatus === "open";
   const showAssignedBoard =
     selectedStatus === "all" || selectedStatus === "assigned";
 
   const aggregatedOpenShiftGroups = useMemo<OpenShiftGroup[]>(() => {
+    if (!openShiftHydrated) return [];
     if (!showOpenShifts || !limitedUnassignedSlots.length) return [];
 
     return buildAggregatedOpenShiftGroups({
@@ -917,6 +1121,7 @@ export default function SchedulerWeeklyBoard(props: {
       weekStartIso,
     });
   }, [
+    openShiftHydrated,
     showOpenShifts,
     assignedSlots,
     limitedUnassignedSlots,
@@ -928,35 +1133,57 @@ export default function SchedulerWeeklyBoard(props: {
   const workerHoursMap = useMemo(() => {
     const map = new Map<string, number>();
 
-    for (const worker of pagedWorkers) {
+    for (const worker of viewportWorkers) {
       map.set(worker.id, 0);
     }
 
-    const pagedWorkerSet = new Set(pagedWorkers.map((w) => w.id));
+    const viewportWorkerSet = new Set(viewportWorkers.map((w) => w.id));
 
     for (const slot of assignedSlots) {
       const workerId = getResolvedAssignedWorkerId(slot);
-      if (!workerId || !pagedWorkerSet.has(workerId)) continue;
+      if (!workerId || !viewportWorkerSet.has(workerId)) continue;
 
       const current = map.get(workerId) ?? 0;
       map.set(workerId, current + getSlotDurationHours(slot));
     }
 
     return map;
-  }, [assignedSlots, pagedWorkers]);
+  }, [assignedSlots, viewportWorkers]);
 
-  const assignedHoursByWorkerDayMap = useMemo(() => {
-    const map = new Map<string, number>();
+  const assignedSlotsByWorker = useMemo(() => {
+    const map = new Map<string, JobSlot[]>();
 
     for (const slot of assignedSlots) {
       const workerId = getResolvedAssignedWorkerId(slot);
-      const dayKey = String(slot.dow);
-
       if (!workerId) continue;
 
-      const key = `${workerId}__${dayKey}`;
-      const current = map.get(key) ?? 0;
-      map.set(key, current + getSlotDurationHours(slot));
+      const current = map.get(workerId) ?? [];
+      current.push(slot);
+      map.set(workerId, current);
+    }
+
+    for (const [workerId, slots] of map.entries()) {
+      const sortedSlots = [...slots].sort((a, b) => {
+        const aDate = getString(
+          (a as unknown as Record<string, unknown>)["date"]
+        );
+        const bDate = getString(
+          (b as unknown as Record<string, unknown>)["date"]
+        );
+
+        if (aDate !== bDate) return aDate.localeCompare(bDate);
+
+        const aStart = getString(
+          (a as unknown as Record<string, unknown>)["start"]
+        );
+        const bStart = getString(
+          (b as unknown as Record<string, unknown>)["start"]
+        );
+
+        return aStart.localeCompare(bStart);
+      });
+
+      map.set(workerId, sortedSlots);
     }
 
     return map;
@@ -2206,7 +2433,7 @@ export default function SchedulerWeeklyBoard(props: {
                   <span>
                     {visibleWorkers.length} {t("scheduler.boardUI.workers").toLowerCase()} •{" "}
                     {days.length} {t("scheduler.shifts").toLowerCase()} • {t("common.page")}{" "}
-                    {safeWorkerPage} {t("common.of")} {totalWorkerPages}
+                    {progressiveWorkers.length} / {visibleWorkers.length} {t("scheduler.boardUI.workers").toLowerCase()}
                   </span>
                   <span>
                     {t("scheduler.boardUI.assigned")}: {assignedSlots.length} •{" "}
@@ -2434,29 +2661,20 @@ export default function SchedulerWeeklyBoard(props: {
                         );
                       })}
 
-                      {pagedWorkers.map((worker) => (
+                      {viewportWindow.topSpacerHeight > 0 ? (
+                        <div
+                          style={{
+                            gridColumn: `1 / span ${days.length + 1}`,
+                            height: `${viewportWindow.topSpacerHeight}px`,
+                          }}
+                        />
+                      ) : null}
+
+                      {viewportWorkers.map((worker) => (
                         <WorkerRow key={worker.id}>
                           <div className="sticky left-0 z-[70] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
                             {(() => {
-                              const workerAssignedSlots = assignedSlots
-                                .filter((slot) => getResolvedAssignedWorkerId(slot) === worker.id)
-                                .sort((a, b) => {
-                                  const aDate = getString(
-                                    (a as unknown as Record<string, unknown>)["date"]
-                                  );
-                                  const bDate = getString(
-                                    (b as unknown as Record<string, unknown>)["date"]
-                                  );
-                                  if (aDate !== bDate) return aDate.localeCompare(bDate);
-
-                                  const aStart = getString(
-                                    (a as unknown as Record<string, unknown>)["start"]
-                                  );
-                                  const bStart = getString(
-                                    (b as unknown as Record<string, unknown>)["start"]
-                                  );
-                                  return aStart.localeCompare(bStart);
-                                });
+                              const workerAssignedSlots = assignedSlotsByWorker.get(worker.id) ?? [];
 
                               const sendableSlots = workerAssignedSlots.filter((slot) =>
                                 getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
@@ -2611,6 +2829,7 @@ export default function SchedulerWeeklyBoard(props: {
                               workerDayEligibleCache.get(`${worker.id}__${day.key}`) ?? [];
 
                             const showInlineAdd =
+                              openShiftHydrated &&
                               assignedHoursForCell < MAX_HOURS_PER_DAY &&
                               eligibleOpenSlotsForCell.length > 0;
 
@@ -2715,87 +2934,28 @@ export default function SchedulerWeeklyBoard(props: {
                           })}
                         </WorkerRow>
                       ))}
+
+                      {viewportWindow.bottomSpacerHeight > 0 ? (
+                        <div
+                          style={{
+                            gridColumn: `1 / span ${days.length + 1}`,
+                            height: `${viewportWindow.bottomSpacerHeight}px`,
+                          }}
+                        />
+                      ) : null}
                     </div>
                   </div>
 
-                  <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-4 py-3 bg-white dark:bg-slate-950">
-                    <div className="flex items-center gap-3 text-xs text-slate-500">
-                      <span>
-                        {t("common.showing")}{" "}
-                        {visibleWorkers.length === 0
-                          ? 0
-                          : (safeWorkerPage - 1) * workerPageSize + 1}
-                        –{Math.min(safeWorkerPage * workerPageSize, visibleWorkers.length)}{" "}
-                        {t("common.of")} {visibleWorkers.length}
-                      </span>
-
-                      <select
-                        value={workerPageSize}
-                        onChange={(e) => {
-                          setWorkerPageSize(Number(e.target.value));
-                          setWorkerPage(1);
-                        }}
-                        className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs text-slate-700 dark:text-slate-200 outline-none"
-                      >
-                        <option value={10}>10</option>
-                        <option value={15}>15</option>
-                        <option value={25}>25</option>
-                        <option value={50}>50</option>
-                        <option value={100}>100</option>
-                      </select>
+                  <div className="shrink-0 flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Showing {progressiveWorkers.length} of {visibleWorkers.length}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setWorkerPage((p) => Math.max(1, p - 1))}
-                        disabled={safeWorkerPage <= 1 || forcedFirstPage}
-                        className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {t("common.prev")}
-                      </button>
-
-                      {workerPaginationItems.map((item, index) => {
-                        if (item === "...") {
-                          return (
-                            <div
-                              key={`ellipsis-${index}`}
-                              className="inline-flex h-8 min-w-[24px] items-center justify-center px-1 text-xs text-slate-400"
-                            >
-                              ...
-                            </div>
-                          );
-                        }
-
-                        const isActive = item === safeWorkerPage;
-
-                        return (
-                          <button
-                            key={item}
-                            type="button"
-                            onClick={() => setWorkerPage(item)}
-                            disabled={forcedFirstPage}
-                            className={[
-                              "inline-flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs disabled:opacity-50 disabled:cursor-not-allowed",
-                              isActive
-                                ? "bg-blue-600 font-semibold text-white"
-                                : "border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900/30",
-                            ].join(" ")}
-                          >
-                            {item}
-                          </button>
-                        );
-                      })}
-
-                      <button
-                        type="button"
-                        onClick={() => setWorkerPage((p) => Math.min(totalWorkerPages, p + 1))}
-                        disabled={safeWorkerPage >= totalWorkerPages || forcedFirstPage}
-                        className="inline-flex h-8 items-center rounded-lg border border-slate-200 dark:border-slate-800 px-3 text-xs text-slate-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {t("common.next")}
-                      </button>
-                    </div>
+                    {hasMoreWorkers ? (
+                      <div className="text-xs text-slate-400 dark:text-slate-500">
+                        Scroll to load more
+                      </div>
+                    ) : null}
                   </div>
                 </>
               )}

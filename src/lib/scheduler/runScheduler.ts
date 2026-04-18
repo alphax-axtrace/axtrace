@@ -1068,9 +1068,9 @@ const mappedPayloadOutput = mapGatewayPayloadToOutputJson({
   payload: data?.payload,
 });
 
-// Prefer normalized mapped payload when available.
-// Fall back to direct output_json only when payload mapping produced nothing.
-const finalOutputJson = mappedPayloadOutput ?? directOutputJson;
+// ✅ FIX: Always prefer upstream output_json (source of truth)
+// Only fallback to payload mapping if upstream does NOT provide output_json
+const finalOutputJson = directOutputJson ?? mappedPayloadOutput;
 
   if (!finalOutputJson) {
     throw new Error("Missing output_json from scheduler run");

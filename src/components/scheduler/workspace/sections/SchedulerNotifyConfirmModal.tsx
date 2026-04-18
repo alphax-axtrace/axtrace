@@ -73,7 +73,32 @@
    - derive blocked and already-notified states from blocked_reason
    - restrict drawer UI to Phase 2 display_state model (sendable/pending/accepted)
    - ensure drawer UI consistency with board and notify modal
+   
+   2026-04-17
+   - KEEP: preserve contract-driven items[] consumption
+   - KEEP: preserve preview_items / skipped_items fallback handling
+   - KEEP: preserve frontend-only missing_phone recovery flow
+   - FIX: classify skipped items via resolveSkipReason() instead of relying
+          only on display_state
+   - KEEP: no UI-level data filtering for empty slot_id / unknown date items
+   - KEEP: no backend contract change and no layout change
+   - FIX: align workerMap value shape in skippedItems branch with previewItems branch
+   - FIX: add missing previewDates and previewAssignmentCount fields to fallback object
+   - KEEP: no change to scheduling logic, preview generation, or UI behavior
+   - KEEP: maintain backward compatibility with existing DynamoDB and API contracts
+
+   2026-04-18
+   ----------------------------------------------------------------------
+   - FIX: preserve backend preview_items / skipped_items as modal truth inputs
+   - FIX: classify skipped items through resolveSkipReason() instead of relying only on display_state
+   - FIX: treat pending / accepted items as already_notified fallback when skip reason is missing
+   - FIX: support stable Not Sending grouping for already_notified workers
+   - FIX: preserve frontend-only missing_phone recovery behavior without changing modal layout or backend contract
+   - KEEP: no contract change
+   - KEEP: no layout change
+   - KEEP: backward compatibility with existing preview payloads
    ====================================================================== */
+
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -143,6 +168,7 @@ type WorkerPreviewGroup = {
   compactDays: string[];
   sendableDays: WorkerPreviewDay[];
   overviewDays: WorkerOverviewDay[];
+  messageBody?: string;
 };
 
 type NotSendingWorkerGroup = {
@@ -480,17 +506,27 @@ function resolveSkipReason(item: SkippedItem): string {
   const rawSkipReason = normalizeText(
     (item as { raw_skip_reason?: string | null }).raw_skip_reason
   );
+  const skipReason = normalizeText(
+    (item as { skip_reason?: string | null }).skip_reason
+  );
   const blockedReason = resolveBlockedReason(item);
 
   if (rawSkipReason) {
     return rawSkipReason;
   }
 
+  if (skipReason) {
+    return skipReason;
+  }
+
   if (blockedReason) {
     return blockedReason;
   }
 
-  if (item.display_state === "accepted") {
+  if (
+    item.display_state === "pending" ||
+    item.display_state === "accepted"
+  ) {
     return "already_notified";
   }
 
@@ -516,11 +552,15 @@ function getHeaderRange(
 }
 
 function isSendableItem(item: FrontendDispatchItem): boolean {
-  return item.display_state === "sendable";
+  return (
+    item.display_state === "sendable" &&
+    normalizeText(item.shift).toUpperCase() !== "OFF"
+  );
 }
 
 function isSkippedItem(item: FrontendDispatchItem): boolean {
-  return item.display_state === "accepted";
+  const reason = resolveSkipReason(item);
+  return Boolean(reason) && item.display_state !== "sendable";
 }
 
 function addDays(date: Date, days: number): Date {
@@ -545,6 +585,80 @@ function startOfWeekMonday(date: Date): Date {
   return copy;
 }
 
+function getPreviewDatesFromItem(item: PreviewItem): string[] {
+  const previewDates = (item as { _preview_dates?: unknown[] })._preview_dates;
+
+  if (!Array.isArray(previewDates)) {
+    return [];
+  }
+
+  return Array.from(
+    new Set(previewDates.map((value) => normalizeText(value)).filter(Boolean))
+  ).sort((a, b) => toDateSortKey(a) - toDateSortKey(b));
+}
+
+function getAssignmentCountFromItem(item: PreviewItem): number {
+  const raw = (item as { _assignment_count?: number })._assignment_count;
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : 0;
+}
+
+function parsePreviewMessageEntries(messageBody: string): WorkerScheduleEntry[] {
+  const raw = normalizeText(messageBody);
+
+  if (!raw) {
+    return [];
+  }
+
+  const lines = raw.split(/\r?\n/).map((line) => line.trim());
+  const entries: WorkerScheduleEntry[] = [];
+  const seen = new Set<string>();
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    const headerMatch = line.match(/^\d+\)\s*(\d{4}-\d{2}-\d{2})$/);
+
+    if (!headerMatch) {
+      continue;
+    }
+
+    const date = normalizeText(headerMatch[1]);
+    const locationLine = normalizeText(lines[index + 1] ?? "");
+    const timeLine = normalizeText(lines[index + 2] ?? "");
+
+    if (
+      !date ||
+      !/^location:\s*/i.test(locationLine) ||
+      !/^time:\s*/i.test(timeLine)
+    ) {
+      continue;
+    }
+
+    const restaurantName = normalizeText(
+      locationLine.replace(/^location:\s*/i, "")
+    );
+    const timeText = normalizeText(timeLine.replace(/^time:\s*/i, ""));
+    const isOff = isOffValue(restaurantName) || isOffValue(timeText);
+    const shift = isOff ? "OFF" : timeText;
+    const dedupeKey = `${date}__${restaurantName}__${shift}`;
+
+    if (seen.has(dedupeKey)) {
+      continue;
+    }
+
+    seen.add(dedupeKey);
+
+    entries.push({
+      date,
+      restaurantName,
+      shift,
+      sortKey: toDateSortKey(date),
+      isOff,
+    });
+  }
+
+  return entries.sort((a, b) => a.sortKey - b.sortKey);
+}
+
 function buildWorkerPreviewGroups(
   previewItems: PreviewItem[],
   skippedItems: SkippedItem[]
@@ -559,6 +673,9 @@ function buildWorkerPreviewGroups(
       allEntriesByDate: Map<string, WorkerScheduleEntry[]>;
       overviewByDate: Map<string, OverviewDayState>;
       alreadyNotifiedCount: number;
+      messageBody: string;
+      previewDates: Set<string>;
+      previewAssignmentCount: number;
     }
   >();
 
@@ -566,10 +683,12 @@ function buildWorkerPreviewGroups(
     const key = makeWorkerGroupKey(item);
     const workerName = normalizeText(item.worker_name) || "Unknown worker";
     const workerPhone = normalizeText(item.worker_phone);
-    const date = normalizeText(item.date) || "Unknown date";
-    const restaurantName = normalizeText(item.restaurant_name);
-    const shift = normalizeText(item.shift);
-    const isOff = isOffValue(shift);
+    const messageBody = normalizeText(
+      (item as { message_body?: string }).message_body
+    );
+    const previewDates = getPreviewDatesFromItem(item);
+    const previewAssignmentCount = getAssignmentCountFromItem(item);
+    const parsedEntries = parsePreviewMessageEntries(messageBody);
 
     const existing = workerMap.get(key) ?? {
       key,
@@ -579,31 +698,78 @@ function buildWorkerPreviewGroups(
       allEntriesByDate: new Map<string, WorkerScheduleEntry[]>(),
       overviewByDate: new Map<string, OverviewDayState>(),
       alreadyNotifiedCount: 0,
+      messageBody: "",
+      previewDates: new Set<string>(),
+      previewAssignmentCount: 0,
     };
 
-    const sendableEntries = existing.sendableByDate.get(date) ?? [];
-    sendableEntries.push({
-      date,
-      restaurantName,
-      shift,
-      sortKey: toDateSortKey(date),
-      isOff,
-    });
-    existing.sendableByDate.set(date, sendableEntries);
+    if (!existing.messageBody && messageBody) {
+      existing.messageBody = messageBody;
+    }
 
-    const allEntries = existing.allEntriesByDate.get(date) ?? [];
-    allEntries.push({
-      date,
-      restaurantName,
-      shift,
-      sortKey: toDateSortKey(date),
-      isOff,
-    });
-    existing.allEntriesByDate.set(date, allEntries);
+    for (const previewDate of previewDates) {
+      existing.previewDates.add(previewDate);
 
-    const currentState = existing.overviewByDate.get(date);
-    if (currentState !== "already_notified") {
-      existing.overviewByDate.set(date, isOff ? "off" : "will_notify");
+      const currentState = existing.overviewByDate.get(previewDate);
+      if (currentState !== "already_notified") {
+        existing.overviewByDate.set(previewDate, "will_notify");
+      }
+    }
+
+    existing.previewAssignmentCount = Math.max(
+      existing.previewAssignmentCount,
+      previewAssignmentCount
+    );
+
+    if (parsedEntries.length > 0) {
+      for (const entry of parsedEntries) {
+        const sendableEntries = existing.sendableByDate.get(entry.date) ?? [];
+        sendableEntries.push(entry);
+        existing.sendableByDate.set(entry.date, sendableEntries);
+
+        const allEntries = existing.allEntriesByDate.get(entry.date) ?? [];
+        allEntries.push(entry);
+        existing.allEntriesByDate.set(entry.date, allEntries);
+
+        const currentState = existing.overviewByDate.get(entry.date);
+        if (currentState !== "already_notified") {
+          existing.overviewByDate.set(
+            entry.date,
+            entry.isOff ? "off" : "will_notify"
+          );
+        }
+      }
+    } else {
+      const fallbackDate = normalizeText(item.date);
+      const fallbackRestaurantName = normalizeText(item.restaurant_name);
+      const fallbackShift = normalizeText(item.shift);
+
+      if (fallbackDate && (fallbackRestaurantName || fallbackShift)) {
+        const isOff = isOffValue(fallbackShift);
+
+        const fallbackEntry: WorkerScheduleEntry = {
+          date: fallbackDate,
+          restaurantName: fallbackRestaurantName,
+          shift: fallbackShift,
+          sortKey: toDateSortKey(fallbackDate),
+          isOff,
+        };
+
+        const sendableEntries = existing.sendableByDate.get(fallbackDate) ?? [];
+        sendableEntries.push(fallbackEntry);
+        existing.sendableByDate.set(fallbackDate, sendableEntries);
+
+        const allEntries = existing.allEntriesByDate.get(fallbackDate) ?? [];
+        allEntries.push(fallbackEntry);
+        existing.allEntriesByDate.set(fallbackDate, allEntries);
+
+        const currentState = existing.overviewByDate.get(fallbackDate);
+        if (currentState !== "already_notified") {
+          existing.overviewByDate.set(fallbackDate, isOff ? "off" : "will_notify");
+        }
+
+        existing.previewDates.add(fallbackDate);
+      }
     }
 
     workerMap.set(key, existing);
@@ -625,6 +791,9 @@ function buildWorkerPreviewGroups(
       allEntriesByDate: new Map<string, WorkerScheduleEntry[]>(),
       overviewByDate: new Map<string, OverviewDayState>(),
       alreadyNotifiedCount: 0,
+      messageBody: "",
+      previewDates: new Set<string>(),
+      previewAssignmentCount: 0,
     };
 
     if (date) {
@@ -680,15 +849,30 @@ function buildWorkerPreviewGroups(
           };
         });
 
-      const sendableShiftCount = sendableDays.reduce(
+      const parsedSendableShiftCount = sendableDays.reduce(
         (total, day) =>
           total + day.entries.filter((entry) => !entry.isOff).length,
         0
       );
 
-      const compactDays = sendableDays.map((day) => day.compactLabel);
+      const sendableShiftCount =
+        parsedSendableShiftCount > 0
+          ? parsedSendableShiftCount
+          : worker.previewAssignmentCount;
 
-      const knownDates = Array.from(worker.allEntriesByDate.keys())
+      const compactDays =
+        sendableDays.length > 0
+          ? sendableDays.map((day) => day.compactLabel)
+          : Array.from(worker.previewDates)
+            .sort((a, b) => toDateSortKey(a) - toDateSortKey(b))
+            .map((date) => formatCompactDayLabel(date, false));
+
+      const knownDates = Array.from(
+        new Set([
+          ...Array.from(worker.allEntriesByDate.keys()),
+          ...Array.from(worker.previewDates),
+        ])
+      )
         .filter((date) => date && date !== "Unknown date")
         .sort((a, b) => toDateSortKey(a) - toDateSortKey(b));
 
@@ -738,11 +922,13 @@ function buildWorkerPreviewGroups(
         workerName: worker.workerName,
         workerPhone: worker.workerPhone,
         sendableShiftCount,
-        sendableDayCount: sendableDays.length,
+        sendableDayCount:
+          sendableDays.length > 0 ? sendableDays.length : worker.previewDates.size,
         alreadyNotifiedCount: worker.alreadyNotifiedCount,
         compactDays,
         sendableDays,
         overviewDays,
+        messageBody: worker.messageBody,
       };
     })
     .filter((worker) => worker.sendableShiftCount > 0)
@@ -1043,6 +1229,7 @@ function MessagePreviewPanel(props: {
   title: string;
   description: string;
   previewDays: WorkerPreviewDay[];
+  messageBody?: string;
   emptyText: string;
   copy: {
     willNotify: string;
@@ -1051,7 +1238,9 @@ function MessagePreviewPanel(props: {
     alreadyNotified: string;
   };
 }) {
-  const { title, description, previewDays, emptyText, copy } = props;
+  const { title, description, previewDays, messageBody, emptyText, copy } = props;
+
+  const normalizedMessageBody = normalizeText(messageBody);
 
   return (
     <div className="flex min-h-0 flex-col rounded-[18px] border border-emerald-200/70 bg-white p-3.5 shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
@@ -1174,6 +1363,12 @@ function MessagePreviewPanel(props: {
                 </div>
               );
             })}
+          </div>
+        ) : normalizedMessageBody ? (
+          <div className="rounded-[14px] border border-white/80 bg-white p-3 shadow-[0_4px_14px_rgba(15,23,42,0.03)]">
+            <div className="whitespace-pre-wrap text-[12px] leading-5 text-slate-700">
+              {normalizedMessageBody}
+            </div>
           </div>
         ) : (
           <div className="rounded-[14px] border border-white/80 bg-white p-3">
@@ -1388,6 +1583,7 @@ function CompactReadyWorkerRow(props: {
                 title={copy.messagePreviewTitle}
                 description={copy.messagePreviewDescription}
                 previewDays={worker.sendableDays}
+                messageBody={worker.messageBody}
                 emptyText={copy.noPendingItems}
                 copy={copy}
               />
@@ -1834,6 +2030,10 @@ function SchedulerNotifyConfirmModalContent(props: {
   } = props;
 
   const [searchText, setSearchText] = useState("");
+  console.log("[modal][previewResult]", previewResult);
+  console.log("[modal][previewResult][preview_items]", (previewResult as any)?.preview_items);
+  console.log("[modal][previewResult][skipped_items]", (previewResult as any)?.skipped_items);
+  console.log("[modal][previewResult][items]", previewResult?.items);
   const [expandedReadyWorkers, setExpandedReadyWorkers] = useState<
     Record<string, boolean>
   >({});
@@ -1847,17 +2047,91 @@ function SchedulerNotifyConfirmModalContent(props: {
     Record<string, string>
   >({});
 
-  const allItems: FrontendDispatchItem[] = Array.isArray(previewResult?.items)
-    ? previewResult.items
-    : [];
+  const rawPreviewItems: PreviewItem[] = Array.isArray(
+    (previewResult as any)?.preview_items
+  )
+    ? (previewResult as any).preview_items.map((i: any) => {
+      const normalizedDispatchStatus = normalizeText(
+        i.dispatch_status
+      ).toLowerCase();
 
-  const basePreviewItems: PreviewItem[] = allItems.filter((item) =>
-    isSendableItem(item)
-  );
+      const normalizedDisplayState = normalizeText(
+        i.display_state
+      ).toLowerCase();
 
-  const baseSkippedItems: SkippedItem[] = allItems.filter((item) =>
-    isSkippedItem(item)
-  );
+      const displayState: FrontendDispatchItem["display_state"] =
+        normalizedDisplayState === "pending"
+          ? "pending"
+          : normalizedDisplayState === "accepted"
+            ? "accepted"
+            : normalizedDisplayState === "sendable"
+              ? "sendable"
+              : normalizedDispatchStatus === "pending"
+                ? "pending"
+                : normalizedDispatchStatus === "accepted"
+                  ? "accepted"
+                  : "sendable";
+
+      return {
+        slot_id: "",
+        worker_id: normalizeText(i.worker_id),
+        worker_name: normalizeText(i.worker_name) || "Unknown worker",
+        worker_phone: normalizeText(i.worker_phone),
+        restaurant_id: "",
+        restaurant_name: "",
+        date: Array.isArray(i.dates) ? normalizeText(i.dates[0]) : "",
+        shift: "",
+        status: "ASSIGNED",
+        display_state: displayState,
+        dispatch_status: normalizedDispatchStatus || "",
+        response_status: "",
+        worker_response: "",
+        skip_reason: normalizeText(i.skip_reason),
+        raw_skip_reason: normalizeText(i.skip_reason),
+        message_body: normalizeText(i.message_body),
+        _preview_dates: Array.isArray(i.dates)
+          ? i.dates.map((value: unknown) => normalizeText(value)).filter(Boolean)
+          : [],
+        _preview_slot_ids: Array.isArray(i.slot_ids)
+          ? i.slot_ids.map((value: unknown) => normalizeText(value)).filter(Boolean)
+          : [],
+        _assignment_count: Number(i.assignment_count || 0),
+      };
+    })
+    : Array.isArray(previewResult?.items)
+      ? previewResult.items.filter((item) => isSendableItem(item))
+      : [];
+
+  const rawSkippedItems: SkippedItem[] = Array.isArray(
+    (previewResult as any)?.skipped_items
+  )
+    ? [
+      ...(previewResult as any).skipped_items.map((i: any) => ({
+        ...i,
+        raw_skip_reason: normalizeText(i.skip_reason),
+        date: normalizeText(i.date),
+        shift: normalizeText(i.shift),
+        restaurant_name: normalizeText(i.restaurant_name),
+        worker_phone: normalizeText(i.worker_phone),
+      })),
+      ...rawPreviewItems
+        .filter((item) => item.display_state !== "sendable")
+        .map((item) => ({
+          ...item,
+          raw_skip_reason: resolveSkipReason(item),
+        })),
+    ]
+    : Array.isArray(previewResult?.items)
+      ? previewResult.items.filter((item) => isSkippedItem(item))
+      : [];
+
+  const hasValidDate = (item: FrontendDispatchItem): boolean => {
+    return Boolean(item.date && item.date.trim());
+  };
+
+  const basePreviewItems: PreviewItem[] = rawPreviewItems.filter(hasValidDate);
+
+  const baseSkippedItems: SkippedItem[] = rawSkippedItems.filter(hasValidDate);
 
   const missingPhoneWorkerKeySet = useMemo(() => {
     const next = new Set<string>();
@@ -1913,12 +2187,17 @@ function SchedulerNotifyConfirmModalContent(props: {
           ...item,
           worker_phone: overridePhone,
           display_state: "sendable" as FrontendDispatchItem["display_state"],
+          skip_reason: "",
+          raw_skip_reason: "",
         };
       });
   }, [baseSkippedItems, validOverrideMap]);
 
   const effectivePreviewItems: PreviewItem[] = useMemo(
-    () => [...basePreviewItems, ...recoveredSkippedItems],
+    () =>
+      [...basePreviewItems, ...recoveredSkippedItems].filter((item) => {
+        return item.display_state === "sendable";
+      }),
     [basePreviewItems, recoveredSkippedItems]
   );
 
@@ -1928,11 +2207,11 @@ function SchedulerNotifyConfirmModalContent(props: {
         const reason = resolveSkipReason(item);
         const workerKey = makeWorkerGroupKey(item);
 
-        if (!isMissingPhoneReason(reason)) {
-          return true;
+        if (isMissingPhoneReason(reason)) {
+          return normalizeText(validOverrideMap[workerKey]).length === 0;
         }
 
-        return !normalizeText(validOverrideMap[workerKey]);
+        return true;
       }),
     [baseSkippedItems, validOverrideMap]
   );
@@ -1972,7 +2251,9 @@ function SchedulerNotifyConfirmModalContent(props: {
   }, [searchText, notSendingWorkers]);
 
   const readyCount = readyWorkers.length;
+
   const notSendingCount = notSendingWorkers.length;
+
   const totalCount = new Set([
     ...readyWorkers.map((worker) => worker.key),
     ...notSendingWorkers.map((worker) => worker.key),

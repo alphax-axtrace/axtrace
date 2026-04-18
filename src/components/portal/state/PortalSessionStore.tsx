@@ -36,8 +36,8 @@ export type SessionState = {
   mode: Mode;
   setMode: (m: Mode) => void;
 
-  selectedAppKey: AppKey;
-  setSelectedAppKey: (k: AppKey) => void;
+  selectedAppKey: AppKey | null;
+  setSelectedAppKey: (k: AppKey | null) => void;
 
   lastPrompt: string;
   lastAnswer: string;
@@ -96,8 +96,8 @@ function defaultMode(): Mode {
   return "operational";
 }
 
-function defaultAppKey(): AppKey {
-  return "tracey" as AppKey;
+function defaultAppKey(): AppKey | null {
+  return null;
 }
 
 /* =========================================================
@@ -170,7 +170,7 @@ export function PortalSessionProvider({
   initialAppKey?: AppKey;
 }) {
   const serverMode = initialMode ?? defaultMode();
-  const serverApp = initialAppKey ?? defaultAppKey();
+  const serverApp: AppKey | null = initialAppKey ?? defaultAppKey();
 
   const modeStore = useMemo(
     () =>
@@ -186,12 +186,12 @@ export function PortalSessionProvider({
 
   const appStore = useMemo(
     () =>
-      createLocalStorageStore<AppKey>(
+      createLocalStorageStore<AppKey | null>(
         STORAGE_APP,
         serverApp,
-        (raw) => ((raw as AppKey) || serverApp),
-        (v) => String(v),
-        serverApp
+        (raw) => (raw ? (raw as AppKey) : serverApp),
+        (v) => (v ? String(v) : ""),
+        undefined
       ),
     [serverApp]
   );
@@ -223,7 +223,7 @@ export function PortalSessionProvider({
   );
 
   const setSelectedAppKey = useCallback(
-    (k: AppKey) => {
+    (k: AppKey | null) => {
       appStore.set(k);
     },
     [appStore]

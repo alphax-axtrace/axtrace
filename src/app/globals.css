@@ -308,3 +308,26 @@ html[data-theme="dark"]{
     transform: translateX(100%);
   }
 }
+/* =========================================
+   Scheduler Date Picker — Hover Week Preview
+   ========================================= */
+
+/* unified hover highlight */
+
+.rdp-hover_start,
+.rdp-hover_middle,
+.rdp-hover_end {
+  background-color: #dbeafe;
+  color: #1d4ed8;
+}
+
+/* keep rounded edges */
+.rdp-hover_start {
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
+}
+
+.rdp-hover_end {
+  border-top-right-radius: 9999px;
+  border-bottom-right-radius: 9999px;
+}

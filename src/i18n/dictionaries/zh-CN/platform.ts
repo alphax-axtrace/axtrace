@@ -28,7 +28,8 @@ const platform = {
   claims: "理赔",
   scheduler: "排班",
   controlTower: "控制塔",
- roomControl: "房间控制",
+  roomControl: "房间控制",
+  workforceInsight: "劳动力洞察",
 
   /* ===== SHORT LABELS ===== */
   tracey: "TRACEY",
@@ -37,6 +38,7 @@ const platform = {
   finance: "财务",
   seo: "AI SEO",
   controlTowerShort: "控制塔",
+  workforceInsightShort: "劳动",
 
   /* ===== AGENT LABELS (PRIMARY DISPLAY SOURCE) ===== */
   traceyAgent: "TRACEY 代理",
@@ -48,6 +50,7 @@ const platform = {
   claimsAgent: "理赔代理",
   controlTowerAgent: "控制塔",
   roomControlAgent: "房间控制",
+  workforceInsightAgent: "劳动力洞察",
 };
 
 export default platform;

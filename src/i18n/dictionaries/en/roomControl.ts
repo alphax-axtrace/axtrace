@@ -306,6 +306,22 @@ const roomControl = {
     shortTerm: "Short-Term Booking",
     shortTermNote: "Per session · ad-hoc booking",
   },
+  demo: {
+  todayRooms:
+    "Today’s room operations: 24 occupied, 6 arrivals, 3 departures, 2 cleaning in progress, and 1 maintenance issue pending.",
+
+  attention:
+    "Rooms requiring attention: Room 1203 pending deep cleaning, Room 1508 has a maintenance ticket, and Room 908 has delayed checkout.",
+
+  arrivals:
+    "Upcoming arrivals: 6 check-ins today, including 2 early arrivals and 1 VIP guest requiring priority preparation.",
+
+  invoice:
+    "Invoice insight: Long-term stays provide stable recurring revenue, while short-term stays drive higher turnover and operational load.",
+
+  default:
+    "Room Control demo is ready. Ask about room operations, arrivals, attention items, housekeeping, maintenance, or invoice insights.",
+},
 };
 
 export default roomControl;

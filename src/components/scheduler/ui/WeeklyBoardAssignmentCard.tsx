@@ -28,6 +28,13 @@
   - KEEP: display_state remains primary UI driver
   - KEEP: no logic duplication from dispatch layer
   - ALIGN: card is pure UI consumer of dispatchView
+
+  2026-04-17
+  - FIX: Slot time display missing for copied schedules (Copy Prev Week)
+  - FIX: Time display now falls back to shift when start/end are missing
+  - ADD: parseShiftToTimeRange helper
+  - CHANGE: Time rendering now uses computed displayStart / displayEnd
+  - KEEP: Existing UI layout and styling unchanged
    ====================================================================== */
 
 import React from "react";
@@ -56,6 +63,7 @@ import {
 } from "../workspace/utils/weeklyBoardHelpers";
 import { formatTimeOptionLabel } from "../workspace/utils/quickAddTime";
 
+
 export type DragCardData = {
   type: "slot-card";
   slotId: string;
@@ -72,6 +80,21 @@ function getResolvedAssignedWorkerId(slot: JobSlot): string {
     getWorkerId(slot) ||
     `UNKNOWN_${slot.id}`
   );
+}
+
+function parseShiftToTimeRange(shift?: string): {
+  start?: string;
+  end?: string;
+} {
+  if (!shift) return {};
+
+  const parts = shift.split("-");
+  if (parts.length !== 2) return {};
+
+  return {
+    start: parts[0]?.trim(),
+    end: parts[1]?.trim(),
+  };
 }
 
 export default function WeeklyBoardAssignmentCard(props: {
@@ -152,6 +175,20 @@ export default function WeeklyBoardAssignmentCard(props: {
       zIndex: 30,
     }
     : undefined;
+
+  const parsedTimeRange = parseShiftToTimeRange(
+    getString((slot as unknown as Record<string, unknown>)["shift"])
+  );
+
+  const displayStart =
+    getString((slot as unknown as Record<string, unknown>)["start"]) ||
+    parsedTimeRange.start ||
+    "";
+
+  const displayEnd =
+    getString((slot as unknown as Record<string, unknown>)["end"]) ||
+    parsedTimeRange.end ||
+    "";
 
   const duration = getSlotDurationHours(slot);
   const progressWidth = `${Math.min(100, (duration / 12) * 100)}%`;
@@ -382,8 +419,8 @@ export default function WeeklyBoardAssignmentCard(props: {
             <>
               <div className="space-y-1">
                 <div className="whitespace-nowrap text-[11px] font-semibold text-slate-800 dark:text-slate-100">
-                  {formatTimeOptionLabel(slot.start)} →{" "}
-                  {formatTimeOptionLabel(slot.end)}
+                  {formatTimeOptionLabel(displayStart)} →{" "}
+                  {formatTimeOptionLabel(displayEnd)}
                 </div>
 
                 <div className="flex items-center justify-between gap-2">

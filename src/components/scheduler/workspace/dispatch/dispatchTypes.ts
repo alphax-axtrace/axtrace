@@ -48,6 +48,12 @@
    - REMOVE: legacy frontend-only display states that no longer exist in the hardened lifecycle model
    - ENFORCE: display_state union now represents current assignment truth only
    - KEEP: sendable / pending / accepted / unknown as the only valid frontend display states
+
+   2026-04-17 — Phase 2 preview-contract alignment
+    - ADD: preview_items to FrontendDispatchPreview for backend preview worker summaries
+    - ADD: skipped_items to FrontendDispatchPreview for backend preview skipped worker groups
+    - KEEP: legacy items[] field for backward compatibility with existing preview consumers
+    - ALIGN: frontend preview type with current /api/messaging/dispatch/send preview response contract
    ====================================================================== */
 
 export type DispatchResponseStatus =
@@ -303,6 +309,10 @@ export type FrontendDispatchPreview = {
   ready_to_send: number;
   skipped: number;
   items: FrontendDispatchItem[];
+
+  preview_items?: Array<Record<string, unknown>>;
+  skipped_items?: Array<Record<string, unknown>>;
+
   reason?: string;
 };
 
