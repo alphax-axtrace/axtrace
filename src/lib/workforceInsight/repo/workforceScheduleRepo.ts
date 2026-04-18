@@ -16,6 +16,7 @@
    - Read worker names from:
      output_json.state.workers
    - Normalize slots into ShiftRecord[]
+   - Allow Workforce Insight to request a selected week dynamically
 
    CHANGELOG
    ----------------------------------------------------------------------
@@ -26,6 +27,11 @@
    - ADD: worker name lookup from output_json.state.workers
    - KEEP: thin repo, no direct DynamoDB access
    - FIX: fallback to existing client tenant (no duplicate resolver)
+
+   2026-04-17
+   - ADD: dynamic scheduleDate input for Workforce Insight week filter
+   - REMOVE: hardcoded schedule_date payload
+   - KEEP: scheduler init contract unchanged
    ====================================================================== */
 
 import { normalizeShift } from "../mappers/normalizeShift";
@@ -69,6 +75,11 @@ type SchedulerGatewayResponse = {
   output_json?: SchedulerGatewayOutput;
 };
 
+type GetShiftsParams = {
+  tenantId?: string | null;
+  scheduleDate?: string | null;
+};
+
 function buildWorkerNameMap(
   workers: SchedulerWorker[]
 ): Record<string, string> {
@@ -93,7 +104,6 @@ function resolveTenantFallback(): string {
     return "";
   }
 
-  // ✅ use existing global tenant if already resolved elsewhere
   const w = window as unknown as {
     __AXTRACE_TENANT__?: string;
   };
@@ -102,7 +112,6 @@ function resolveTenantFallback(): string {
     return w.__AXTRACE_TENANT__.trim().toLowerCase();
   }
 
-  // ✅ fallback to demo ONLY if nothing else is available
   const hostname = window.location.hostname.toLowerCase();
 
   if (
@@ -116,12 +125,22 @@ function resolveTenantFallback(): string {
   return "";
 }
 
-export const workforceScheduleRepo = {
-  async getShifts(tenantId?: string | null): Promise<ShiftRecord[]> {
-    try {
-      let tenant = (tenantId ?? "").trim().toLowerCase();
+function resolveScheduleDate(scheduleDate?: string | null): string {
+  const normalized = (scheduleDate ?? "").trim();
 
-      // ✅ FIX: use existing resolved tenant (NOT re-implement logic)
+  if (normalized) {
+    return normalized;
+  }
+
+  // ✅ MVP default week (demo-safe)
+  return "2026-04-09";
+}
+
+export const workforceScheduleRepo = {
+  async getShifts(params?: GetShiftsParams): Promise<ShiftRecord[]> {
+    try {
+      let tenant = (params?.tenantId ?? "").trim().toLowerCase();
+
       if (!tenant) {
         tenant = resolveTenantFallback();
       }
@@ -133,8 +152,8 @@ export const workforceScheduleRepo = {
 
       const payload = {
         tenant_id: tenant,
-        schedule_date: "2026-04-09",
-        mode: "init",
+        schedule_date: resolveScheduleDate(params?.scheduleDate),
+        mode: "init" as const,
       };
 
       const response = await fetch("/api/scheduler/run", {

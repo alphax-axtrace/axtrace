@@ -75,86 +75,100 @@ export default function WorkforceWorkerRankingSection({
       {/* =========================
          MOBILE (CARDS)
       ========================= */}
-      <div className="divide-y sm:hidden">
-        {workers.map((w, index) => {
-          const rank = index + 1;
-          const starCount = getStarCount(w.operationalScore);
-          const statusTone = getStatusTone(w.operationalScore);
-          const statusLabel = getStatusLabel(w.operationalScore, t);
+{/* =========================
+   MOBILE (COMPACT CARDS)
+========================= */}
+<div className="divide-y sm:hidden">
+  {workers.map((w, index) => {
+    const rank = index + 1;
+    const starCount = getStarCount(w.operationalScore);
+    const statusTone = getStatusTone(w.operationalScore);
+    const statusLabel = getStatusLabel(w.operationalScore, t);
 
-          return (
-            <div
-              key={w.workerId}
-              className="cursor-pointer px-4 py-3 transition hover:bg-gray-50"
-              onClick={() => onSelectWorker(w.workerId)}
-            >
-              <div className="flex items-center gap-3">
-                <div
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-semibold ${getRankBadgeClass(
-                    rank
-                  )}`}
-                >
-                  {rank}
-                </div>
+    return (
+      <div
+        key={w.workerId}
+        className="cursor-pointer px-3 py-2.5 transition hover:bg-gray-50"
+        onClick={() => onSelectWorker(w.workerId)}
+      >
+        {/* TOP ROW */}
+        <div className="flex items-center gap-2">
+          <div
+            className={`flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-semibold ${getRankBadgeClass(
+              rank
+            )}`}
+          >
+            {rank}
+          </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-gray-900">
-                    {w.workerName || w.workerId}
-                  </div>
-                  <div className="truncate text-xs text-gray-500">
-                    {w.workerId}
-                  </div>
-                </div>
-
-                <div className="text-right">
-                  <div className="text-base font-semibold text-gray-900">
-                    {w.operationalScore}
-                  </div>
-                  <div className="text-xs text-gray-500">{starCount}/5</div>
-                </div>
-              </div>
-
-              <div className="mt-2 flex items-center justify-between">
-                <div className="text-sm text-amber-500">
-                  {"★".repeat(starCount)}
-                  <span className="text-slate-300">
-                    {"★".repeat(5 - starCount)}
-                  </span>
-                </div>
-
-                <div
-                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${statusTone}`}
-                >
-                  {statusLabel}
-                </div>
-              </div>
-
-              <div className="mt-2 grid grid-cols-3 text-xs text-gray-600">
-                <div>
-                  {t("workforceInsight.table.hours")}
-                  <div className="font-medium text-gray-900">
-                    {w.totalHours.toFixed(1)}
-                  </div>
-                </div>
-
-                <div>
-                  {t("workforceInsight.table.shifts")}
-                  <div className="font-medium text-gray-900">
-                    {w.totalShifts}
-                  </div>
-                </div>
-
-                <div>
-                  {t("workforceInsight.table.discipline")}
-                  <div className="font-medium text-gray-900">
-                    {w.disciplineCount}
-                  </div>
-                </div>
-              </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold text-gray-900">
+              {w.workerName || w.workerId}
             </div>
-          );
-        })}
+            <div className="truncate text-[11px] text-gray-500">
+              {w.workerId}
+            </div>
+          </div>
+
+          <div className="text-right">
+            <div className="text-lg font-semibold text-gray-900">
+              {w.operationalScore}
+            </div>
+            <div className="text-[10px] text-gray-500">
+              {starCount}/5
+            </div>
+          </div>
+        </div>
+
+        {/* STATUS ROW */}
+        <div className="mt-1 flex items-center justify-between">
+          <div className="text-[12px] text-amber-500">
+            {"★".repeat(starCount)}
+            <span className="text-slate-300">
+              {"★".repeat(5 - starCount)}
+            </span>
+          </div>
+
+          <div
+            className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase ${statusTone}`}
+          >
+            {statusLabel}
+          </div>
+        </div>
+
+        {/* STATS ROW */}
+        <div className="mt-1.5 grid grid-cols-3 text-[11px]">
+          <div>
+            <div className="text-gray-400">
+              {t("workforceInsight.table.hours")}
+            </div>
+            <div className="font-semibold text-gray-900">
+              {w.totalHours.toFixed(1)}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-gray-400">
+              {t("workforceInsight.table.shifts")}
+            </div>
+            <div className="font-semibold text-gray-900">
+              {w.totalShifts}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-gray-400">
+              {t("workforceInsight.table.discipline")}
+            </div>
+            <div className="font-semibold text-gray-900">
+              {w.disciplineCount}
+            </div>
+          </div>
+        </div>
       </div>
+    );
+  })}
+</div>
 
       {/* =========================
          DESKTOP (TABLE)
