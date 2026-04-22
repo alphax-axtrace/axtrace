@@ -38,6 +38,8 @@
    ====================================================================== */
 
 import React, { useMemo, useRef, useState, useEffect, useSyncExternalStore } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation"; 
+
 import {
   Menu,
   Settings2,
@@ -194,28 +196,9 @@ export default function AppShell({
 
 const { t } = useI18n();
 
-// ✅ STEP 1 — URL APP PARSER (ADD RIGHT HERE)
-const urlAppKey = useMemo<AppKey | null>(() => {
-  if (typeof window === "undefined") return null;
-
-  const params = new URLSearchParams(window.location.search);
-  const app = params.get("app");
-
-  const validApps: AppKey[] = [
-    "tracey",
-    "asset",
-    "hr",
-    "finance_flow",
-    "seo_flow",
-    "scheduler",
-    "claims",
-    "control_tower",
-    "room_control",
-    "workforce_insight",
-  ];
-
-  return validApps.includes(app as AppKey) ? (app as AppKey) : null;
-}, []);
+const router = useRouter();
+const pathname = usePathname();
+const searchParams = useSearchParams();
 
   const {
     mode,
@@ -235,18 +218,8 @@ const urlAppKey = useMemo<AppKey | null>(() => {
 const fallbackKey = "tracey" as AppKey;
 
 const selectedAppKey: AppKey = hasMounted
-  ? (urlAppKey || rawSelectedAppKey || fallbackKey)
-  : (urlAppKey || fallbackKey);
-
-useEffect(() => {
-  if (!hasMounted) return;
-
-  const nextKey = urlAppKey || rawSelectedAppKey || fallbackKey;
-
-  if (rawSelectedAppKey !== nextKey) {
-    setSelectedAppKey(nextKey);
-  }
-}, [hasMounted, rawSelectedAppKey, urlAppKey, fallbackKey, setSelectedAppKey]);
+  ? (rawSelectedAppKey || fallbackKey)
+  : fallbackKey;
 
 const selectedApp = useMemo(() => {
   const app = APPS.find((a) => a.key === selectedAppKey);
@@ -420,18 +393,27 @@ const selectedApp = useMemo(() => {
     };
   }, []);
 
-  function onSelectApp(nextKey: AppKey) {
-    setSelectedAppKey(nextKey);
+function onSelectApp(nextKey: AppKey) {
+  setSelectedAppKey(nextKey);
 
-    setConversationIdState("");
-    setInspectorCharts([]);
-    setInspectorChartJsonRaw("");
+  const params = new URLSearchParams(searchParams?.toString() ?? "");
+  params.set("app", nextKey);
 
-    setSidebarOpen(false);
-    setWorkspaceStatus({ isThinking: false, seconds: 0, label: t("common.ready") });
+  const nextUrl = params.toString()
+    ? `${pathname}?${params.toString()}`
+    : pathname;
 
-    hydrateChatFromLastExecution();
-  }
+  router.replace(nextUrl, { scroll: false });
+
+  setConversationIdState("");
+  setInspectorCharts([]);
+  setInspectorChartJsonRaw("");
+
+  setSidebarOpen(false);
+  setWorkspaceStatus({ isThinking: false, seconds: 0, label: t("common.ready") });
+
+  hydrateChatFromLastExecution();
+}
 
   async function onAudienceChange(next: AudienceMode) {
     setAudience(next);

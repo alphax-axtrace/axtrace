@@ -33,7 +33,6 @@
 import React, {
   useMemo,
   useEffect,
-  useRef,
   useSyncExternalStore,
   useState,
 } from "react";
@@ -282,24 +281,6 @@ function tenantLabelFromInfo(info: TenantInfo): string {
   return `${info.tenant} · ${envShort(info.env)}`;
 }
 
-function subscribeLocation(cb: () => void) {
-  window.addEventListener("popstate", cb);
-  window.addEventListener("hashchange", cb);
-
-  return () => {
-    window.removeEventListener("popstate", cb);
-    window.removeEventListener("hashchange", cb);
-  };
-}
-
-function getLocationSnapshot(): string {
-  return window.location.href;
-}
-
-function getServerSnapshot(): string {
-  return "";
-}
-
 function formatAccessReason(reason?: string): string {
   switch ((reason || "").trim()) {
     case "login_required":
@@ -465,33 +446,25 @@ function InnerPortalRoot({
     [resolvedMode]
   );
 
-  const syncedRef = useRef(false);
+useEffect(() => {
+  setMode(resolvedMode);
 
-  useEffect(() => {
-    if (syncedRef.current) return;
+  if (resolvedMode === "conversation") {
+    hydrateChatFromLastExecution();
+  }
+}, [resolvedMode, setMode, hydrateChatFromLastExecution]);
 
-    syncedRef.current = true;
+const tenantInfo = useMemo(() => {
+  if (typeof window === "undefined") {
+    return { tenant: "multi", env: "prod" as const };
+  }
 
-    setMode(resolvedMode);
-
-    if (resolvedMode === "conversation") {
-      hydrateChatFromLastExecution();
-    }
-  }, [resolvedMode, setMode, hydrateChatFromLastExecution]);
-
-  useSyncExternalStore(
-    subscribeLocation,
-    getLocationSnapshot,
-    getServerSnapshot
-  );
-
-  const tenantInfo = useMemo(() => {
-    try {
-      return parseTenantInfo();
-    } catch {
-      return { tenant: "multi", env: "prod" as const };
-    }
-  }, []);
+  try {
+    return parseTenantInfo();
+  } catch {
+    return { tenant: "multi", env: "prod" as const };
+  }
+}, []);
 
   const tenantLabel = useMemo(() => {
     return tenantLabelFromInfo(tenantInfo);
@@ -612,64 +585,69 @@ function PortalRootInner({ initialMode }: Props) {
   const sp = useSearchParams();
   const { setLang } = useI18n();
   const [toolsOpen, setToolsOpen] = useState(false);
-  const mounted = useSyncExternalStore(
-    subscribeClientReady,
-    getClientReadySnapshot,
-    getClientReadyServerSnapshot
-  );
+const mounted = useSyncExternalStore(
+  subscribeClientReady,
+  getClientReadySnapshot,
+  getClientReadyServerSnapshot
+);
 
-  const tenantInfo = useMemo(() => {
-    if (typeof window === "undefined") {
-      return { tenant: "multi", env: "prod" as const };
-    }
+const tenantInfo = useMemo(() => {
+  if (typeof window === "undefined") {
+    return { tenant: "multi", env: "prod" as const };
+  }
 
-    try {
-      return parseTenantInfo();
-    } catch {
-      return { tenant: "multi", env: "prod" as const };
-    }
-  }, []);
+  try {
+    return parseTenantInfo();
+  } catch {
+    return { tenant: "multi", env: "prod" as const };
+  }
+}, []);
 
-  const allowedApps = useMemo(() => {
-    return getAllowedAppsForTenant(tenantInfo.tenant);
-  }, [tenantInfo]);
+const allowedApps = useMemo(() => {
+  return getAllowedAppsForTenant(tenantInfo.tenant);
+}, [tenantInfo]);
 
-  const isDemoWechat = useMemo(() => {
-    if (!mounted) {
-      return false;
-    }
+const isDemoWechat = useMemo(() => {
+  if (!mounted) {
+    return false;
+  }
 
-    return isDemoContext() && isWeChatBrowser();
-  }, [mounted]);
+  return isDemoContext() && isWeChatBrowser();
+}, [mounted]);
 
-  useEffect(() => {
-    if (!isDemoWechat) return;
+useEffect(() => {
+  if (!mounted) return;
+  if (!isDemoWechat) return;
 
-    const preferred = detectPreferredLanguage();
-    setLang(preferred);
-  }, [isDemoWechat, setLang]);
+  const preferred = detectPreferredLanguage();
+  setLang(preferred);
+}, [isDemoWechat, mounted, setLang]);
 
-  const isMiniMode = useMemo(() => {
-    return mounted && isDemoWechat;
-  }, [mounted, isDemoWechat]);
+const isMiniMode = useMemo(() => {
+  return mounted && isDemoWechat;
+}, [mounted, isDemoWechat]);
 
-  const resolvedApp = useMemo(() => {
-    const requested = appFromParams(sp);
+const resolvedApp = useMemo(() => {
+  const requested = appFromParams(sp);
 
-    if (isDemoWechat && !requested) {
-      return "scheduler" as AppKey;
-    }
+  if (isDemoWechat && !requested) {
+    return "scheduler" as AppKey;
+  }
 
-    if (allowedApps.length === 0) {
-      return requested ?? undefined;
-    }
+  if (allowedApps.length === 0) {
+    return requested ?? undefined;
+  }
 
-    if (requested && allowedApps.includes(requested)) {
-      return requested;
-    }
+  if (requested && allowedApps.includes(requested)) {
+    return requested;
+  }
 
-    return allowedApps[0] ?? undefined;
-  }, [sp, allowedApps, isDemoWechat]);
+  return allowedApps[0] ?? undefined;
+}, [sp, allowedApps, isDemoWechat]);
+
+if (!mounted) {
+  return null;
+}
 
   return (
     <PortalSessionProvider
