@@ -70,18 +70,6 @@ import { useTenantLabel } from "@/components/portal/tenantLabel";
 import { useI18n } from "@/i18n/LanguageProvider";
 
 /* =========================================================
-   Stable "mounted" signal WITHOUT setState/useEffect
-   ========================================================= */
-
-function useHasMounted(): boolean {
-  return useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false
-  );
-}
-
-/* =========================================================
    Helpers
    ========================================================= */
 
@@ -188,10 +176,12 @@ function TaskLogMini() {
 
 type AppShellProps = {
   isMiniMode?: boolean;
+  forcedAppKey?: AppKey;
 };
 
 export default function AppShell({
   isMiniMode = false,
+  forcedAppKey,
 }: AppShellProps) {
 
 const { t } = useI18n();
@@ -208,18 +198,13 @@ const searchParams = useSearchParams();
     setLastExecution,
     tasks,
 
-    selectedAppKey: rawSelectedAppKey,
-    setSelectedAppKey,
   } = usePortalSession();
 
   const tenantLabel = useTenantLabel();
-  const hasMounted = useHasMounted();
 
 const fallbackKey = "tracey" as AppKey;
 
-const selectedAppKey: AppKey = hasMounted
-  ? (rawSelectedAppKey || fallbackKey)
-  : fallbackKey;
+const selectedAppKey: AppKey = forcedAppKey ?? fallbackKey;
 
 const selectedApp = useMemo(() => {
   const app = APPS.find((a) => a.key === selectedAppKey);
@@ -394,8 +379,6 @@ const selectedApp = useMemo(() => {
   }, []);
 
 function onSelectApp(nextKey: AppKey) {
-  setSelectedAppKey(nextKey);
-
   const params = new URLSearchParams(searchParams?.toString() ?? "");
   params.set("app", nextKey);
 
