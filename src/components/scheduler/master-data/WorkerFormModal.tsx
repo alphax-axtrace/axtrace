@@ -37,6 +37,24 @@ import { useEffect, useMemo, useState } from "react";
 
 export type SchedulerWorkerReliability = "good" | "warning" | "risk";
 
+
+type SkillCode =
+  | "DW"
+  | "KH"
+  | "CS"
+  | "SV"
+  | "CL"
+  | "RN"
+  | "BR"
+  | "PR"
+  | "PK"
+  | "SR";
+
+type SkillSuggestion = {
+  code: SkillCode;
+  label: string;
+};
+
 export type SchedulerWorkerRow = {
   workerId: string;
   workerCode?: string;
@@ -190,17 +208,30 @@ const PREFERRED_LOCATION_SUGGESTIONS: string[] = [
   "SOMERSET",
 ];
 
-const SKILL_SUGGESTIONS: string[] = [
-  "Cashier",
-  "Kitchen",
-  "Service",
-  "Cleaning",
-  "Dishwashing",
-  "Runner",
-  "Barista",
-  "Prep",
-  "Packing",
-  "Stock Replenishment",
+const SKILL_MAP: Record<SkillCode, string> = {
+  DW: "Dishwashing",
+  KH: "Kitchen Helper",
+  CS: "Cashier",
+  SV: "Service",
+  CL: "Cleaning",
+  RN: "Runner",
+  BR: "Barista",
+  PR: "Prep",
+  PK: "Packing",
+  SR: "Stock Replenishment",
+};
+
+const SKILL_SUGGESTIONS: SkillSuggestion[] = [
+  { code: "DW", label: "Dishwashing" },
+  { code: "KH", label: "Kitchen Helper" },
+  { code: "CS", label: "Cashier" },
+  { code: "SV", label: "Service" },
+  { code: "CL", label: "Cleaning" },
+  { code: "RN", label: "Runner" },
+  { code: "BR", label: "Barista" },
+  { code: "PR", label: "Prep" },
+  { code: "PK", label: "Packing" },
+  { code: "SR", label: "Stock Replenishment" },
 ];
 
 export function toFormState(worker: SchedulerWorkerRow): WorkerFormState {
@@ -353,22 +384,22 @@ function PreferredLocationsTagInput({
     return dedupeLocations(parseCommaSeparatedList(value));
   }, [value]);
 
-  const filteredSuggestions = useMemo(() => {
-    const normalizedDraft = normalizeLocationLabel(draft);
+const filteredSuggestions = useMemo(() => {
+  const normalizedDraft = normalizeLocationLabel(draft);
 
-    if (!normalizedDraft) {
-      return PREFERRED_LOCATION_SUGGESTIONS.filter(
-        (suggestion) => !locations.includes(suggestion)
-      ).slice(0, 8);
-    }
+  if (!normalizedDraft) {
+    return PREFERRED_LOCATION_SUGGESTIONS.filter(
+      (suggestion) => !locations.includes(suggestion)
+    ).slice(0, 8);
+  }
 
-    return PREFERRED_LOCATION_SUGGESTIONS.filter((suggestion) => {
-      return (
-        suggestion.includes(normalizedDraft) &&
-        !locations.includes(suggestion)
-      );
-    }).slice(0, 8);
-  }, [draft, locations]);
+  return PREFERRED_LOCATION_SUGGESTIONS.filter((suggestion) => {
+    return (
+      suggestion.includes(normalizedDraft) &&
+      !locations.includes(suggestion)
+    );
+  }).slice(0, 8);
+}, [draft, locations]);
 
   useEffect(() => {
     if (!disabled && draft && draft.includes(",")) {
@@ -467,19 +498,19 @@ function PreferredLocationsTagInput({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {filteredSuggestions.map((suggestion) => (
-          <button
-            key={suggestion}
-            type="button"
-            disabled={disabled}
-            onClick={() => commitLocation(suggestion)}
-            className="inline-flex items-center rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-900/50 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
-          >
-            + {suggestion}
-          </button>
-        ))}
-      </div>
+<div className="flex flex-wrap gap-2">
+  {filteredSuggestions.map((suggestion) => (
+    <button
+      key={suggestion}
+      type="button"
+      disabled={disabled}
+      onClick={() => commitLocation(suggestion)}
+      className="inline-flex items-center rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-900/50 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
+    >
+      + {suggestion}
+    </button>
+  ))}
+</div>
 
       <div className="text-xs text-slate-500 dark:text-slate-400">
         The first tag will be used as the primary preferred location for backend compatibility.
@@ -499,23 +530,22 @@ function SkillsTagInput({
     return dedupeSkills(parseCommaSeparatedList(value));
   }, [value]);
 
-  const filteredSuggestions = useMemo(() => {
-    const normalizedDraft = normalizeSkillLabel(draft).toLowerCase();
+const filteredSuggestions = useMemo<SkillSuggestion[]>(() => {
+  const normalizedDraft = normalizeSkillLabel(draft).toLowerCase();
 
-    if (!normalizedDraft) {
-      return SKILL_SUGGESTIONS.filter(
-        (suggestion) =>
-          !skills.some((skill) => skill.toLowerCase() === suggestion.toLowerCase())
-      ).slice(0, 8);
-    }
+  if (!normalizedDraft) {
+    return SKILL_SUGGESTIONS.filter(
+      (suggestion) => !skills.some((skill: string) => skill === suggestion.code)
+    ).slice(0, 8);
+  }
 
-    return SKILL_SUGGESTIONS.filter((suggestion) => {
-      return (
-        suggestion.toLowerCase().includes(normalizedDraft) &&
-        !skills.some((skill) => skill.toLowerCase() === suggestion.toLowerCase())
-      );
-    }).slice(0, 8);
-  }, [draft, skills]);
+  return SKILL_SUGGESTIONS.filter((suggestion) => {
+    return (
+      suggestion.label.toLowerCase().includes(normalizedDraft) ||
+      suggestion.code.toLowerCase().includes(normalizedDraft)
+    ) && !skills.some((skill: string) => skill === suggestion.code);
+  }).slice(0, 8);
+}, [draft, skills]);
 
   useEffect(() => {
     if (!disabled && draft && draft.includes(",")) {
@@ -531,7 +561,7 @@ function SkillsTagInput({
     }
   }, [draft, disabled, skills, onChange]);
 
-  function commitSkill(rawValue: string): void {
+  function commitSkill(rawValue: string | SkillCode): void {
     const normalized = normalizeSkillLabel(rawValue);
     if (!normalized) return;
 
@@ -553,81 +583,78 @@ function SkillsTagInput({
           : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
           }`}
       >
-        <div className="flex flex-wrap gap-2">
-          {skills.map((skill) => (
-            <span
-              key={skill}
-              className="inline-flex items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300"
-            >
-              <span>{skill}</span>
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => removeSkill(skill)}
-                className="inline-flex h-4 w-4 items-center justify-center rounded-full text-violet-600 transition hover:bg-violet-100 hover:text-violet-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-violet-300 dark:hover:bg-violet-900/40 dark:hover:text-violet-200"
-                aria-label={`Remove ${skill}`}
-              >
-                ×
-              </button>
-            </span>
-          ))}
+<div className="flex flex-wrap gap-2">
+  {skills.map((skill) => (
+    <span
+      key={skill}
+      className="inline-flex items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300"
+    >
+      <span>{SKILL_MAP[skill as SkillCode] ?? skill}</span>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => removeSkill(skill)}
+        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-violet-600 transition hover:bg-violet-100 hover:text-violet-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-violet-300 dark:hover:bg-violet-900/40 dark:hover:text-violet-200"
+        aria-label={`Remove ${skill}`}
+      >
+        ×
+      </button>
+    </span>
+  ))}
 
-          <input
-            type="text"
-            value={draft}
-            disabled={disabled}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                commitSkill(draft);
-              }
+  <input
+    type="text"
+    value={draft}
+    disabled={disabled}
+    onChange={(e) => setDraft(e.target.value)}
+    onKeyDown={(e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commitSkill(draft);
+      }
 
-              if (e.key === "," || e.key === "Tab") {
-                if (draft.trim()) {
-                  e.preventDefault();
-                  commitSkill(draft);
-                }
-              }
+      if (e.key === "," || e.key === "Tab") {
+        if (draft.trim()) {
+          e.preventDefault();
+          commitSkill(draft);
+        }
+      }
 
-              if (
-                e.key === "Backspace" &&
-                !draft.trim() &&
-                skills.length > 0
-              ) {
-                e.preventDefault();
-                removeSkill(skills[skills.length - 1]);
-              }
-            }}
-            className="min-w-[180px] flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
-            placeholder={
-              skills.length === 0
-                ? "Type a skill and press Enter"
-                : "Add another skill"
-            }
-          />
-        </div>
-      </div>
+      if (
+        e.key === "Backspace" &&
+        !draft.trim() &&
+        skills.length > 0
+      ) {
+        e.preventDefault();
+        removeSkill(skills[skills.length - 1]);
+      }
+    }}
+    className="min-w-[180px] flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+    placeholder={
+      skills.length === 0
+        ? "Type a skill and press Enter"
+        : "Add another skill"
+    }
+  />
+</div>
 
       <div className="flex flex-wrap gap-2">
-        {filteredSuggestions.map((suggestion) => (
-          <button
-            key={suggestion}
-            type="button"
-            disabled={disabled}
-            onClick={() => commitSkill(suggestion)}
-            className="inline-flex items-center rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-violet-900/50 dark:hover:bg-violet-950/30 dark:hover:text-violet-300"
-          >
-            + {suggestion}
-          </button>
-        ))}
+{filteredSuggestions.map((suggestion) => (
+  <button
+    key={suggestion.code}
+    onClick={() => commitSkill(suggestion.code)}
+  >
+    + {suggestion.label}
+  </button>
+))}
       </div>
 
       <div className="text-xs text-slate-500 dark:text-slate-400">
         Skills improve worker-to-shift matching quality and future recommendation accuracy.
       </div>
     </div>
-  );
+  </div>
+);
 }
 
 export function WorkerFormModal({
@@ -656,7 +683,7 @@ export function WorkerFormModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-4 py-6 backdrop-blur-[2px]">
-      <div className="flex h-[min(92vh,980px)] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.28)] dark:border-slate-800 dark:bg-slate-950">
+      <div className="flex h-[min(90vh,860px)] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.28)] dark:border-slate-800 dark:bg-slate-950">
         <div className="relative border-b border-slate-200 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-950">
           <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-cyan-400 to-indigo-500" />
 
@@ -892,7 +919,7 @@ export function WorkerFormModal({
                   <textarea
                     value={form.remarks}
                     onChange={(e) => onChange("remarks", e.target.value)}
-                    rows={8}
+                    rows={4}
                     className={`${inputClassName(isSaving)} resize-none`}
                     placeholder="Add manager notes or worker remarks"
                     disabled={isSaving}
@@ -950,33 +977,37 @@ export function WorkerFormModal({
                 />
 
                 <div className="grid gap-4">
-                  <FieldShell>
-                    <label className="flex flex-col gap-2">
-                      <FieldLabel>Preferred Language</FieldLabel>
-                      <input
-                        type="text"
-                        value={form.preferredLanguage}
-                        onChange={(e) =>
-                          onChange("preferredLanguage", e.target.value)
-                        }
-                        className={inputClassName(isSaving)}
-                        placeholder="English"
-                        disabled={isSaving}
-                      />
-                    </label>
-                  </FieldShell>
+<FieldShell>
+  <label className="flex flex-col gap-2">
+    <FieldLabel>Preferred Language</FieldLabel>
+    <select
+      value={form.preferredLanguage}
+      onChange={(e) => onChange("preferredLanguage", e.target.value)}
+      className={inputClassName(isSaving)}
+      disabled={isSaving}
+    >
+      <option value="">Select language</option>
+      <option value="en">English</option>
+      <option value="zh">Chinese</option>
+      <option value="ms">Malay</option>
+      <option value="ta">Tamil</option>
+    </select>
+  </label>
+</FieldShell>
 
                   <FieldShell>
                     <label className="flex flex-col gap-2">
                       <FieldLabel>Gender</FieldLabel>
-                      <input
-                        type="text"
-                        value={form.gender}
-                        onChange={(e) => onChange("gender", e.target.value)}
-                        className={inputClassName(isSaving)}
-                        placeholder="Male / Female"
-                        disabled={isSaving}
-                      />
+<select
+  value={form.gender}
+  onChange={(e) => onChange("gender", e.target.value)}
+  className={inputClassName(isSaving)}
+  disabled={isSaving}
+>
+  <option value="">Select gender</option>
+  <option value="Male">Male</option>
+  <option value="Female">Female</option>
+</select>
                     </label>
                   </FieldShell>
                 </div>

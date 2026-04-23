@@ -16,6 +16,11 @@
    - ADD: workerNameMap support for real name resolution
    - REMOVE: DynamoDB-only parsing
    - ALIGN: Workforce Insight → Scheduler output
+
+   2026-04-18
+   - FIX: normalize discipline issue and OFF using status / shift / remarks
+   - FIX: prevent discipline issue and OFF slots from being treated as productive
+   - KEEP: single normalization source for scoring and UI consistency
    ====================================================================== */
 
 import type { ShiftRecord } from "../types";
@@ -34,14 +39,39 @@ type SchedulerSlot = {
   remarks?: string;
 };
 
+function normalizeToken(value?: string | null): string {
+  return (value ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+}
+
+function includesDiscipline(value?: string | null): boolean {
+  const normalized = normalizeToken(value);
+  return (
+    normalized === "discipline_issue" ||
+    normalized.includes("discipline")
+  );
+}
+
+function isOffToken(value?: string | null): boolean {
+  return normalizeToken(value) === "off";
+}
+
 export function normalizeShift(
   slot: SchedulerSlot,
   workerNameMap: Record<string, string> = {}
 ): ShiftRecord {
-  const status = (slot.status ?? "").toLowerCase();
+  const status = normalizeToken(slot.status);
+  const shift = normalizeToken(slot.shift);
+  const remarks = normalizeToken(slot.remarks);
 
-  const isOff = status === "off";
-  const isDisciplineIssue = status === "discipline_issue";
+  const isOff =
+    isOffToken(slot.status) ||
+    isOffToken(slot.shift) ||
+    isOffToken(slot.remarks);
+
+  const isDisciplineIssue =
+    includesDiscipline(slot.status) ||
+    includesDiscipline(slot.shift) ||
+    includesDiscipline(slot.remarks);
 
   const workerId =
     (slot.assigned_worker_id ?? "").trim() || "UNKNOWN";

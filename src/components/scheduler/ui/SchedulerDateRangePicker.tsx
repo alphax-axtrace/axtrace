@@ -73,7 +73,14 @@
    - ✅ KEEP: no logic change, only translation access fix
    ====================================================================== */
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { DayPicker, type DateRange } from "react-day-picker";
 import { format } from "date-fns";
@@ -283,7 +290,12 @@ export default function SchedulerDateRangePicker(props: Props) {
   const [open, setOpen] = useState<boolean>(false);
   const [hoverDate, setHoverDate] = useState<Date | null>(null);
   const [popupPosition, setPopupPosition] = useState<PopupPosition | null>(null);
-
+const [visibleMonth, setVisibleMonth] = useState<Date>(() => {
+  const selected = fromIsoDate(startDate);
+  return selected
+    ? new Date(selected.getFullYear(), selected.getMonth(), 1)
+    : new Date();
+});
   const selectedRange = useMemo<DateRange | undefined>(() => {
     const from = fromIsoDate(startDate);
     const to = fromIsoDate(endDate);
@@ -294,6 +306,7 @@ export default function SchedulerDateRangePicker(props: Props) {
   const selectedAnchorDate = useMemo(() => {
     return fromIsoDate(startDate);
   }, [startDate]);
+
 
   const activePreset = useMemo(() => {
     return detectActivePreset(startDate, endDate, presetMode);
@@ -374,6 +387,11 @@ export default function SchedulerDateRangePicker(props: Props) {
 
     applyRange(start, end);
   }
+const openPicker = useCallback(() => {
+  const selected = selectedAnchorDate ?? new Date();
+  setVisibleMonth(new Date(selected.getFullYear(), selected.getMonth(), 1));
+  setOpen(true);
+}, [selectedAnchorDate]);
 
   const isSidebar = variant === "sidebar";
   const showMonthPresets = presetMode === "all";
@@ -499,10 +517,12 @@ export default function SchedulerDateRangePicker(props: Props) {
                 </div>
 
                 <div className="rounded-xl border border-slate-200 bg-white p-3">
-                  <DayPicker
-                    mode="single"
-                    selected={selectedAnchorDate}
-                    onSelect={handleSelect}
+<DayPicker
+  mode="single"
+  month={visibleMonth}
+  onMonthChange={setVisibleMonth}
+  selected={selectedAnchorDate}
+  onSelect={handleSelect}
 onDayMouseEnter={(date) => setHoverDate(date)}
 onDayMouseLeave={() => setHoverDate(null)}                    
                     numberOfMonths={1}
@@ -676,10 +696,12 @@ modifiers={{
                     </div>
                   </div>
 
-                  <DayPicker
-                    mode="single"
-                    selected={selectedAnchorDate}
-                    onSelect={handleSelect}
+<DayPicker
+  mode="single"
+  month={visibleMonth}
+  onMonthChange={setVisibleMonth}
+  selected={selectedAnchorDate}
+  onSelect={handleSelect}
 onDayMouseEnter={(date) => setHoverDate(date)}
 onDayMouseLeave={() => setHoverDate(null)}
                     numberOfMonths={1}
@@ -753,7 +775,14 @@ return (
     <button
       ref={triggerRef}
       type="button"
-      onClick={() => setOpen((v) => !v)}
+onClick={() => {
+  if (open) {
+    setOpen(false);
+    return;
+  }
+
+  openPicker();
+}}
       className={[
         "w-full text-left transition-colors",
         "rounded-full border border-slate-200 bg-white",

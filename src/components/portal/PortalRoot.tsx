@@ -33,7 +33,6 @@
 import React, {
   useMemo,
   useEffect,
-  useRef,
   useSyncExternalStore,
   useState,
 } from "react";
@@ -56,6 +55,8 @@ import { detectPreferredLanguage } from "@/i18n/detectPreferredLanguage";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { SchedulerMiniShell } from "@/components/scheduler/ui/SchedulerMiniShell";
 import { SchedulerMiniToolsSheet } from "@/components/scheduler/ui/SchedulerMiniToolsSheet";
+import { appFromParams } from "@/lib/portal/resolveEffectiveApp";
+import { resolveInitialPortalRoute } from "@/lib/portal/resolveInitialPortalRoute";
 
 export type UiVariant = "classic" | "workspace";
 export type InitialMode = "operational" | "conversation";
@@ -147,34 +148,6 @@ function buildDebugContextUrl(): string {
   return `${apiUrl.pathname}${apiUrl.search}`;
 }
 
-function normalizeModeFromUrl(raw: string): Mode | null {
-  const m = raw.toLowerCase().trim();
-
-  if (m === URL_MODE_OPERATIONAL) return "operational";
-  if (m === URL_MODE_CONVERSATION) return "conversation";
-  if (m === URL_MODE_CONVERSATIONAL_LEGACY) return "conversation";
-
-  return null;
-}
-
-function modeFromParams(sp: URLSearchParams | null): Mode | null {
-  if (!sp) return null;
-
-  const modeRaw = sp.get(URL_MODE_KEY);
-
-  if (modeRaw) {
-    const normalized = normalizeModeFromUrl(modeRaw);
-    if (normalized) return normalized;
-  }
-
-  const ui = (sp.get(URL_UI_KEY) || "").toLowerCase().trim();
-
-  if (ui === "workspace") return "operational";
-  if (ui === "classic") return "conversation";
-
-  return null;
-}
-
 function modeToUrlValue(m: Mode): string {
   return m === "operational"
     ? URL_MODE_OPERATIONAL
@@ -188,29 +161,6 @@ function variantFromMode(mode: Mode): UiVariant {
 function buildUrl(pathname: string, params: URLSearchParams): string {
   const qs = params.toString();
   return qs ? `${pathname}?${qs}` : pathname;
-}
-
-function appFromParams(sp: URLSearchParams | null): AppKey | null {
-  if (!sp) return null;
-
-  const raw = (sp.get("app") || "").trim().toLowerCase();
-
-  if (
-    raw === "tracey" ||
-    raw === "asset" ||
-    raw === "hr" ||
-    raw === "finance_flow" ||
-    raw === "seo_flow" ||
-    raw === "scheduler" ||
-    raw === "claims" ||
-    raw === "control_tower" ||
-    raw === "room_control" ||
-    raw === "workforce_insight"
-  ) {
-    return raw as AppKey;
-  }
-
-  return null;
 }
 
 type TenantEnv = "prod" | "staging" | "local";
@@ -282,24 +232,6 @@ function tenantLabelFromInfo(info: TenantInfo): string {
   return `${info.tenant} · ${envShort(info.env)}`;
 }
 
-function subscribeLocation(cb: () => void) {
-  window.addEventListener("popstate", cb);
-  window.addEventListener("hashchange", cb);
-
-  return () => {
-    window.removeEventListener("popstate", cb);
-    window.removeEventListener("hashchange", cb);
-  };
-}
-
-function getLocationSnapshot(): string {
-  return window.location.href;
-}
-
-function getServerSnapshot(): string {
-  return "";
-}
-
 function formatAccessReason(reason?: string): string {
   switch ((reason || "").trim()) {
     case "login_required":
@@ -319,8 +251,10 @@ function formatAccessReason(reason?: string): string {
 
 function WorkspaceAccessGate({
   children,
+  bypass = false,
 }: {
   children: React.ReactNode;
+  bypass?: boolean;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -332,6 +266,13 @@ function WorkspaceAccessGate({
     let cancelled = false;
 
     async function run() {
+      if (bypass) {
+        setAllowed(true);
+        setReason("");
+        setLoading(false);
+        return;
+      }
+
       try {
         setLoading(true);
 
@@ -378,26 +319,32 @@ function WorkspaceAccessGate({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [bypass]);
 
   useEffect(() => {
+    if (bypass) return;
     if (loading) return;
     if (allowed) return;
 
     if (reason === "login_required") {
       router.replace(buildLoginHref());
     }
-  }, [allowed, loading, reason, router]);
+  }, [allowed, loading, reason, router, bypass]);
 
-  if (loading) {
-    return (
-      <div className="flex h-full w-full items-center justify-center">
-        <div className="rounded-xl border border-neutral-200 bg-white px-6 py-5 text-sm text-neutral-600 shadow-sm">
-          Checking workspace access...
-        </div>
+// 🔑 unify render logic
+if (bypass) {
+  return <>{children}</>;
+}
+
+if (loading) {
+  return (
+    <div className="flex h-full w-full items-center justify-center">
+      <div className="rounded-xl border border-neutral-200 bg-white px-6 py-5 text-sm text-neutral-600 shadow-sm">
+        Checking workspace access...
       </div>
-    );
-  }
+    </div>
+  );
+}
 
   if (!allowed) {
     return (
@@ -448,50 +395,25 @@ function WorkspaceAccessGate({
 function InnerPortalRoot({
   initialMode,
   isMiniMode = false,
-}: Props & { isMiniMode?: boolean }) {
+  isDemoWechat = false,
+}: Props & { isMiniMode?: boolean; isDemoWechat?: boolean }) {
   const sp = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
 
   const { setMode, hydrateChatFromLastExecution } = usePortalSession();
 
-  const resolvedMode: Mode = useMemo(() => {
-    const fromUrl = modeFromParams(sp);
-    return fromUrl ?? initialMode;
-  }, [sp, initialMode]);
+const tenantInfo = useMemo(() => {
+  if (typeof window === "undefined") {
+    return { tenant: "multi", env: "prod" as const };
+  }
 
-  const variant = useMemo(
-    () => variantFromMode(resolvedMode),
-    [resolvedMode]
-  );
-
-  const syncedRef = useRef(false);
-
-  useEffect(() => {
-    if (syncedRef.current) return;
-
-    syncedRef.current = true;
-
-    setMode(resolvedMode);
-
-    if (resolvedMode === "conversation") {
-      hydrateChatFromLastExecution();
-    }
-  }, [resolvedMode, setMode, hydrateChatFromLastExecution]);
-
-  useSyncExternalStore(
-    subscribeLocation,
-    getLocationSnapshot,
-    getServerSnapshot
-  );
-
-  const tenantInfo = useMemo(() => {
-    try {
-      return parseTenantInfo();
-    } catch {
-      return { tenant: "multi", env: "prod" as const };
-    }
-  }, []);
+  try {
+    return parseTenantInfo();
+  } catch {
+    return { tenant: "multi", env: "prod" as const };
+  }
+}, []);
 
   const tenantLabel = useMemo(() => {
     return tenantLabelFromInfo(tenantInfo);
@@ -501,21 +423,31 @@ function InnerPortalRoot({
     return getAllowedAppsForTenant(tenantInfo.tenant);
   }, [tenantInfo]);
 
-  const requestedApp = useMemo(() => {
-    return appFromParams(sp);
-  }, [sp]);
+const routeState = useMemo(() => {
+  return resolveInitialPortalRoute({
+    sp,
+    allowedApps,
+    initialMode,
+    isDemoHost: isDemoContext(),
+    isDemoWechat,
+  });
+}, [sp, allowedApps, initialMode, isDemoWechat]);
 
-  const effectiveApp = useMemo<AppKey | null>(() => {
-    if (allowedApps.length === 0) {
-      return requestedApp;
-    }
+const resolvedMode: Mode = routeState.effectiveMode;
+const effectiveApp = routeState.effectiveApp;
 
-    if (requestedApp && allowedApps.includes(requestedApp)) {
-      return requestedApp;
-    }
+const variant = useMemo(
+  () => variantFromMode(resolvedMode),
+  [resolvedMode]
+);
 
-    return allowedApps[0] ?? null;
-  }, [allowedApps, requestedApp]);
+useEffect(() => {
+  setMode(resolvedMode);
+
+  if (resolvedMode === "conversation") {
+    hydrateChatFromLastExecution();
+  }
+}, [resolvedMode, setMode, hydrateChatFromLastExecution]);
 
   useEffect(() => {
     const w = window as WindowWithAx;
@@ -529,7 +461,7 @@ function InnerPortalRoot({
   useEffect(() => {
     if (allowedApps.length === 0) return;
 
-    const currentApp = requestedApp;
+const currentApp = appFromParams(sp);
     const nextApp = effectiveApp;
 
     if (!nextApp) return;
@@ -547,7 +479,7 @@ function InnerPortalRoot({
     if (nextUrl !== currentUrl) {
       router.replace(nextUrl, { scroll: false });
     }
-  }, [allowedApps, effectiveApp, pathname, requestedApp, router, sp]);
+}, [allowedApps, effectiveApp, pathname, router, sp]);
 
   useEffect(() => {
     const w = window as WindowWithAx;
@@ -595,14 +527,17 @@ function InnerPortalRoot({
   return (
     <div className="h-full w-full transition-all duration-200 ease-out">
       {variant === "workspace" ? (
-        <WorkspaceAccessGate>
+        <WorkspaceAccessGate bypass={isDemoContext()}>
           <WorkspaceRoot
   isMiniMode={isMiniMode}
   forcedAppKey={effectiveApp}
 />
         </WorkspaceAccessGate>
       ) : (
-        <ClassicRoot isMiniMode={isMiniMode} />
+        <ClassicRoot
+  isMiniMode={isMiniMode}
+  forcedAppKey={effectiveApp}
+/>
       )}
     </div>
   );
@@ -612,69 +547,68 @@ function PortalRootInner({ initialMode }: Props) {
   const sp = useSearchParams();
   const { setLang } = useI18n();
   const [toolsOpen, setToolsOpen] = useState(false);
-  const mounted = useSyncExternalStore(
-    subscribeClientReady,
-    getClientReadySnapshot,
-    getClientReadyServerSnapshot
-  );
+const mounted = useSyncExternalStore(
+  subscribeClientReady,
+  getClientReadySnapshot,
+  getClientReadyServerSnapshot
+);
 
-  const tenantInfo = useMemo(() => {
-    if (typeof window === "undefined") {
-      return { tenant: "multi", env: "prod" as const };
-    }
+const tenantInfo = useMemo(() => {
+  if (typeof window === "undefined") {
+    return { tenant: "multi", env: "prod" as const };
+  }
 
-    try {
-      return parseTenantInfo();
-    } catch {
-      return { tenant: "multi", env: "prod" as const };
-    }
-  }, []);
+  try {
+    return parseTenantInfo();
+  } catch {
+    return { tenant: "multi", env: "prod" as const };
+  }
+}, []);
 
-  const allowedApps = useMemo(() => {
-    return getAllowedAppsForTenant(tenantInfo.tenant);
-  }, [tenantInfo]);
+const allowedApps = useMemo(() => {
+  return getAllowedAppsForTenant(tenantInfo.tenant);
+}, [tenantInfo]);
 
-  const isDemoWechat = useMemo(() => {
-    if (!mounted) {
-      return false;
-    }
+const isDemoWechat = useMemo(() => {
+  if (!mounted) {
+    return false;
+  }
 
-    return isDemoContext() && isWeChatBrowser();
-  }, [mounted]);
+  return isDemoContext() && isWeChatBrowser();
+}, [mounted]);
 
-  useEffect(() => {
-    if (!isDemoWechat) return;
+useEffect(() => {
+  if (!mounted) return;
+  if (!isDemoWechat) return;
 
-    const preferred = detectPreferredLanguage();
-    setLang(preferred);
-  }, [isDemoWechat, setLang]);
+  const preferred = detectPreferredLanguage();
+  setLang(preferred);
+}, [isDemoWechat, mounted, setLang]);
 
-  const isMiniMode = useMemo(() => {
-    return mounted && isDemoWechat;
-  }, [mounted, isDemoWechat]);
+const isMiniMode = useMemo(() => {
+  return mounted && isDemoWechat;
+}, [mounted, isDemoWechat]);
 
-  const resolvedApp = useMemo(() => {
-    const requested = appFromParams(sp);
+const routeState = useMemo(() => {
+  return resolveInitialPortalRoute({
+    sp,
+    allowedApps,
+    initialMode,
+    isDemoHost: isDemoContext(),
+    isDemoWechat,
+  });
+}, [sp, allowedApps, initialMode, isDemoWechat]);
 
-    if (isDemoWechat && !requested) {
-      return "scheduler" as AppKey;
-    }
+const effectiveApp = routeState.effectiveApp;
 
-    if (allowedApps.length === 0) {
-      return requested ?? undefined;
-    }
-
-    if (requested && allowedApps.includes(requested)) {
-      return requested;
-    }
-
-    return allowedApps[0] ?? undefined;
-  }, [sp, allowedApps, isDemoWechat]);
+if (!mounted) {
+  return null;
+}
 
   return (
     <PortalSessionProvider
       initialMode={initialMode}
-      initialAppKey={resolvedApp}
+      initialAppKey={effectiveApp}
     >
     {isMiniMode ? (
       <>
@@ -688,10 +622,11 @@ function PortalRootInner({ initialMode }: Props) {
             setToolsOpen(true);
           }}
         >
-          <InnerPortalRoot
-            initialMode={initialMode}
-            isMiniMode={isMiniMode}
-          />
+<InnerPortalRoot
+  initialMode={initialMode}
+  isMiniMode={isMiniMode}
+  isDemoWechat={isDemoWechat}
+/>
         </SchedulerMiniShell>
 
 <SchedulerMiniToolsSheet

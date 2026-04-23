@@ -169,13 +169,6 @@ export default function WeeklyBoardAssignmentCard(props: {
       } satisfies DragCardData,
     });
 
-  const style = transform
-    ? {
-      transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-      zIndex: 30,
-    }
-    : undefined;
-
   const parsedTimeRange = parseShiftToTimeRange(
     getString((slot as unknown as Record<string, unknown>)["shift"])
   );
@@ -236,7 +229,13 @@ export default function WeeklyBoardAssignmentCard(props: {
   return (
     <div
       ref={setNodeRef}
-      style={style}
+style={
+  transform
+    ? {
+        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+      }
+    : undefined
+}
       className={[
         "group relative w-full overflow-hidden rounded-2xl border transition-all duration-200",
         isOff
@@ -276,8 +275,8 @@ export default function WeeklyBoardAssignmentCard(props: {
         isNonSendableState
           ? "ring-1 ring-orange-200/80 shadow-[0_6px_18px_rgba(249,115,22,0.10)]"
           : "",
-        isDragging
-          ? "opacity-90 shadow-lg"
+isDragging
+  ? "opacity-40"
           : "shadow-[0_4px_14px_rgba(15,23,42,0.08)] hover:-translate-y-[1px] hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)]",
       ].join(" ")}
       title={t("scheduler.boardUI.assign")}
