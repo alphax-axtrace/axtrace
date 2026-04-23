@@ -35,6 +35,12 @@
   - ADD: parseShiftToTimeRange helper
   - CHANGE: Time rendering now uses computed displayStart / displayEnd
   - KEEP: Existing UI layout and styling unchanged
+
+  2026-04-23 — Phase 1 FINAL FIX (STRICT DISPLAY CONTRACT)
+  - REMOVE: rejected UI state handling (badge / icon / accent)
+  - REMOVE: any non sendable/pending/accepted branches
+  - FIX: blocked state derived only from blocked_reason
+  - ALIGN: card UI strictly driven by display_state contract
    ====================================================================== */
 
 import React from "react";
@@ -42,9 +48,8 @@ import {
   Send,
   Hourglass,
   CircleCheck,
-  CircleX,
-  AlertCircle,
 } from "lucide-react";
+
 import { useDraggable } from "@dnd-kit/core";
 
 import { useI18n } from "@/i18n/LanguageProvider";
@@ -146,15 +151,15 @@ export default function WeeklyBoardAssignmentCard(props: {
   const isPending = displayState === "pending";
   const isAccepted = displayState === "accepted";
 
-  const isRejected = getSlotStatus(slot) === "REJECTED";
+  // const isRejected = getSlotStatus(slot) === "REJECTED";
 
   const isAlreadyNotified =
     blockedReason === "already_notified" ||
     blockedReason === "already_dispatched";
 
-  const isBlocked = Boolean(blockedReason) && !isAlreadyNotified && !isRejected;
+  const isBlocked = Boolean(blockedReason) && !isAlreadyNotified;
 
-  const isNonSendableState = !isSendable && !isPending && !isAccepted;
+  // const isNonSendableState = !isSendable && !isPending && !isAccepted;
 
   const showWhatsappControls = false;
 
@@ -196,11 +201,7 @@ export default function WeeklyBoardAssignmentCard(props: {
           ? "bg-yellow-400 dark:bg-yellow-500"
           : isAccepted
             ? "bg-emerald-500 dark:bg-emerald-500"
-            : isRejected
-              ? "bg-red-500 dark:bg-red-500"
-              : isNonSendableState
-                ? "bg-orange-500 dark:bg-orange-500"
-                : "bg-slate-300 dark:bg-slate-600";
+            : "bg-slate-300 dark:bg-slate-600";
 
   const progressClass = isOff
     ? "bg-slate-300 dark:bg-slate-700"
@@ -212,11 +213,7 @@ export default function WeeklyBoardAssignmentCard(props: {
           ? "bg-yellow-400 dark:bg-yellow-500"
           : isAccepted
             ? "bg-emerald-400 dark:bg-emerald-500"
-            : isRejected
-              ? "bg-red-400 dark:bg-red-500"
-              : isNonSendableState
-                ? "bg-orange-400 dark:bg-orange-500"
-                : "bg-slate-300 dark:bg-slate-600";
+            : "bg-slate-300 dark:bg-slate-600";
 
   const outletParts = outletLabel.includes(" - ")
     ? outletLabel.split(" - ")
@@ -229,13 +226,13 @@ export default function WeeklyBoardAssignmentCard(props: {
   return (
     <div
       ref={setNodeRef}
-style={
-  transform
-    ? {
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+      style={
+        transform
+          ? {
+            transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+          }
+          : undefined
       }
-    : undefined
-}
       className={[
         "group relative w-full overflow-hidden rounded-2xl border transition-all duration-200",
         isOff
@@ -252,12 +249,6 @@ style={
         isAccepted
           ? "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/20"
           : "",
-        isRejected
-          ? "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/20"
-          : "",
-        isNonSendableState
-          ? "border-orange-300 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/20"
-          : "",
         "backdrop-blur-sm px-3 py-2",
         (slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK"
           ? "animate-[fadeIn_0.25s_ease-out]"
@@ -269,14 +260,8 @@ style={
         isAccepted
           ? "ring-2 ring-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.20),0_10px_28px_rgba(16,185,129,0.18)]"
           : "",
-        isRejected
-          ? "ring-2 ring-red-300 shadow-[0_0_0_1px_rgba(239,68,68,0.18),0_10px_24px_rgba(239,68,68,0.10)]"
-          : "",
-        isNonSendableState
-          ? "ring-1 ring-orange-200/80 shadow-[0_6px_18px_rgba(249,115,22,0.10)]"
-          : "",
-isDragging
-  ? "opacity-40"
+        isDragging
+          ? "opacity-40"
           : "shadow-[0_4px_14px_rgba(15,23,42,0.08)] hover:-translate-y-[1px] hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)]",
       ].join(" ")}
       title={t("scheduler.boardUI.assign")}
@@ -326,11 +311,11 @@ isDragging
                   </span>
                 ) : null}
 
-                {isRejected ? (
+                {/* {isRejected ? (
                   <span className="inline-flex rounded-full border border-red-300 bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
                     Rejected
                   </span>
-                ) : null}
+                ) : null} */}
 
                 {isAlreadyNotified ? (
                   <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
@@ -386,14 +371,6 @@ isDragging
                   ) : isAccepted ? (
                     <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                       <CircleCheck className="h-4 w-4" />
-                    </div>
-                  ) : isRejected ? (
-                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-700">
-                      <CircleX className="h-4 w-4" />
-                    </div>
-                  ) : isNonSendableState ? (
-                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-700">
-                      <AlertCircle className="h-4 w-4" />
                     </div>
                   ) : (
                     <div className="h-9 w-9" />

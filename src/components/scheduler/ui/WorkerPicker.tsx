@@ -47,6 +47,13 @@
    - REMOVE: legacy skipped / ignored current-assignment visual states
    - ENFORCE: picker current-assignment UI only renders sendable / pending / accepted / unknown
    - KEEP: notify / accept / reject action guards contract-driven via allowed_actions
+   
+   2026-04-23 — Phase 1 FINAL FIX (UI STATE CLEANUP)
+    - REMOVE: retrying state usage in UI
+    - REMOVE: unknown state fallback logic
+    - FIX: fallback display_state → sendable
+    - FIX: respond actions gated ONLY by pending
+    - ALIGN: UI strictly uses allowed_actions
    ====================================================================== */
 
 "use client";
@@ -258,19 +265,6 @@ function getCurrentAssignmentDispatchUi(
         helperText: "Assignment is set and ready for worker notification.",
       };
 
-    case "retrying":
-      return {
-        containerClassName:
-          "border-orange-200 bg-orange-50/40 dark:border-orange-900/40 dark:bg-orange-950/10",
-        accentClassName: "bg-orange-500 dark:bg-orange-400",
-        eyebrowClassName: "text-orange-700 dark:text-orange-300",
-        badgeClassName:
-          "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300",
-        badgeLabel: "Retrying",
-        helperText: "Previous attempt failed. Retrying worker notification.",
-      };
-
-    case "unknown":
     default:
       return {
         containerClassName:
@@ -279,8 +273,8 @@ function getCurrentAssignmentDispatchUi(
         eyebrowClassName: "text-slate-700 dark:text-slate-300",
         badgeClassName:
           "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300",
-        badgeLabel: "Unknown",
-        helperText: "Dispatch state is unavailable for this assignment.",
+        badgeLabel: "Ready",
+        helperText: "Assignment is set and ready for worker notification.",
       };
   }
 }
@@ -317,14 +311,6 @@ function getDispatchStatusLine(state: FrontendDispatchDisplayState): {
         textClassName: "text-emerald-700 dark:text-emerald-300",
       };
 
-    case "retrying":
-      return {
-        icon: <Hourglass className="h-3.5 w-3.5" />,
-        text: "Retrying WhatsApp notification after a previous failed attempt.",
-        textClassName: "text-orange-700 dark:text-orange-300",
-      };
-
-    case "unknown":
     default:
       return {
         icon: <MessageCircle className="h-3.5 w-3.5" />,
@@ -332,16 +318,6 @@ function getDispatchStatusLine(state: FrontendDispatchDisplayState): {
         textClassName: "text-slate-700 dark:text-slate-300",
       };
   }
-}
-
-function deriveAttemptAwareDisplayState(
-  displayState: FrontendDispatchDisplayState,
-  attemptCount?: number
-): FrontendDispatchDisplayState {
-  if (displayState === "pending" && (attemptCount ?? 0) > 1) {
-    return "retrying";
-  }
-  return displayState;
 }
 
 function getOverrideBadgeLabel(level: ManualOverrideLevel): string {
@@ -874,10 +850,7 @@ export default function WorkerPicker(props: {
   const alternativeCount = bestMatch ? otherEligible.length : eligible.length;
   const isNoEligibleState = !isComputing && !bestMatch && eligible.length === 0;
   const currentDispatchState: FrontendDispatchDisplayState =
-    deriveAttemptAwareDisplayState(
-      dispatch?.display_state ?? "unknown",
-      dispatch?.attempt_count
-    );
+    dispatch?.display_state ?? "sendable";
 
   const allowedActions = dispatch?.allowed_actions ?? [];
   const blockedReason = dispatch?.blocked_reason ?? null;
@@ -897,8 +870,7 @@ export default function WorkerPicker(props: {
   const canRejectCurrentAssignment = allowedActions.includes("reject");
 
   const canRespondCurrentAssignment =
-    (currentDispatchState === "pending" ||
-      currentDispatchState === "retrying") &&
+    currentDispatchState === "pending" &&
     (canAcceptCurrentAssignment || canRejectCurrentAssignment);
 
   const canOverrideAcceptedAssignment = currentDispatchState === "accepted";
