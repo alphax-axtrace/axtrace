@@ -106,11 +106,11 @@ export function normalizeItemDisplayState(
         return "accepted";
 
       default:
-        return "sendable";
+        return "pending";
     }
   }
 
-  return "unknown";
+  return "sendable";
 }
 
 /* =========================
@@ -198,10 +198,10 @@ function normalizeRespondDisplayState(
      * Backend converts rejected → OPEN + RESET lifecycle.
      */
     case "REJECTED":
-      return "unknown";
+      return "sendable";
 
     default:
-      return "unknown";
+      return "accepted";
   }
 }
 
@@ -212,9 +212,13 @@ function normalizeRespondDisplayState(
 function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
   const displayState = normalizeItemDisplayState(
     raw.dispatch_status,
-    raw.worker_response ?? raw.response_status,
+    undefined,
     (raw as RawDispatchItem & { status?: unknown }).status
   );
+
+  const hasValidPhone = Boolean((raw as any).has_valid_phone);
+  const notifyBlockReason =
+    normalizeText((raw as any).notify_block_reason) || undefined;
 
   return {
     slot_id: normalizeText(raw.slot_id),
@@ -230,10 +234,8 @@ function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
     source_sk: normalizeText(raw.source_sk) || undefined,
     is_off: Boolean(raw.is_off),
 
-    raw_dispatch_status: normalizeText(raw.dispatch_status),
-    raw_worker_response: normalizeText(raw.worker_response) || undefined,
-    raw_response_status: normalizeText(raw.response_status) || undefined,
-    raw_skip_reason: normalizeText(raw.skip_reason) || undefined,
+    has_valid_phone: hasValidPhone,
+    notify_block_reason: notifyBlockReason,
 
     display_state: displayState,
 
@@ -247,16 +249,13 @@ function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
         ? (raw as any).latest_attempt_no
         : undefined,
 
-    blocked_reason: buildBlockedReason(
-      displayState,
-      (raw as any).status,
-      raw.dispatch_status
-    ),
-    allowed_actions: buildAllowedActions(
-      displayState,
-      (raw as any).status,
-      raw.dispatch_status
-    ),
+    blocked_reason:
+      notifyBlockReason ||
+      buildBlockedReason(displayState, (raw as any).status, raw.dispatch_status),
+
+    allowed_actions: hasValidPhone
+      ? buildAllowedActions(displayState, (raw as any).status, raw.dispatch_status)
+      : [],
   };
 }
 

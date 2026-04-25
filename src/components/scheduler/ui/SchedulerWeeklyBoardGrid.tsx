@@ -9,6 +9,14 @@
    - INIT: extracted heavy weekly board grid from SchedulerWeeklyBoard
    - IMPROVE: heavy slot grouping, worker windowing, drawers, and DnD now mount after parent shell paint
    - KEEP: existing board UI behaviors, quick add, delete, notify, copy, and drawer flows
+   
+   2026-04-23 — Phase 1 FINAL FIX (REMOVE WORKER-LEVEL DISPATCH LOGIC)
+    - REMOVE: workerNotifySummaryState
+    - REMOVE: worker-level dispatch aggregation (pending / accepted / sendable)
+    - REMOVE: UI inference of dispatch lifecycle at worker level
+    - FIX: notify button uses sendableSlots.length only
+    - FIX: eliminate duplicate sendableSlots declarations
+    - ALIGN: dispatch logic stays at slot-level contract only
    ====================================================================== */
 
 import React, {
@@ -123,12 +131,6 @@ type DropCellData = {
 type BoardDragData = DragCardData | DragUnassignedCardData;
 type BoardDropData = DropCellData | OpenShiftDropData;
 
-type WorkerNotifySummaryState =
-  | "sendable"
-  | "pending"
-  | "accepted"
-  | "unavailable";
-
 type CellAssignTarget = {
   workerId: string;
   dayKey: string;
@@ -169,96 +171,96 @@ function getResolvedAssignedWorkerId(slot: JobSlot): string {
   );
 }
 
-function getWorkerNotifySummaryState(
-  slots: JobSlot[],
-  getDispatchView: (slot: JobSlot) => FrontendSlotDispatchView
-): WorkerNotifySummaryState {
-  if (!slots.length) {
-    return "unavailable";
-  }
+// function getWorkerNotifySummaryState(
+//   slots: JobSlot[],
+//   getDispatchView: (slot: JobSlot) => FrontendSlotDispatchView
+// ): WorkerNotifySummaryState {
+//   if (!slots.length) {
+//     return "unavailable";
+//   }
 
-  const dispatchViews = slots.map(getDispatchView);
+//   const dispatchViews = slots.map(getDispatchView);
 
-  if (dispatchViews.some((view) => view.display_state === "pending")) {
-    return "pending";
-  }
+//   if (dispatchViews.some((view) => view.display_state === "pending")) {
+//     return "pending";
+//   }
 
-  if (
-    dispatchViews.length > 0 &&
-    dispatchViews.every((view) => view.display_state === "accepted")
-  ) {
-    return "accepted";
-  }
+//   if (
+//     dispatchViews.length > 0 &&
+//     dispatchViews.every((view) => view.display_state === "accepted")
+//   ) {
+//     return "accepted";
+//   }
 
-  if (dispatchViews.some((view) => view.allowed_actions.includes("notify"))) {
-    return "sendable";
-  }
+//   if (dispatchViews.some((view) => view.allowed_actions.includes("notify"))) {
+//     return "sendable";
+//   }
 
-  return "unavailable";
-}
+//   return "unavailable";
+// }
 
-function getWorkerNotifyButtonClassName(
-  summaryState: WorkerNotifySummaryState,
-  disabled: boolean
-): string {
-  const base =
-    "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150";
+// function getWorkerNotifyButtonClassName(
+//   summaryState: WorkerNotifySummaryState,
+//   disabled: boolean
+// ): string {
+//   const base =
+//     "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150";
 
-  if (disabled) {
-    switch (summaryState) {
-      case "pending":
-        return [
-          base,
-          "cursor-not-allowed border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300",
-        ].join(" ");
-      case "accepted":
-        return [
-          base,
-          "cursor-not-allowed border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300",
-        ].join(" ");
-      default:
-        return [
-          base,
-          "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500",
-        ].join(" ");
-    }
-  }
+//   if (disabled) {
+//     switch (summaryState) {
+//       case "pending":
+//         return [
+//           base,
+//           "cursor-not-allowed border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300",
+//         ].join(" ");
+//       case "accepted":
+//         return [
+//           base,
+//           "cursor-not-allowed border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300",
+//         ].join(" ");
+//       default:
+//         return [
+//           base,
+//           "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500",
+//         ].join(" ");
+//     }
+//   }
 
-  return [
-    base,
-    "border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
-  ].join(" ");
-}
+//   return [
+//     base,
+//     "border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
+//   ].join(" ");
+// }
 
-function getWorkerNotifySummaryCopy(
-  summaryState: WorkerNotifySummaryState
-): {
-  buttonLabel: string;
-  helperText: string;
-} {
-  switch (summaryState) {
-    case "sendable":
-      return {
-        buttonLabel: "Send WhatsApp",
-        helperText: "",
-      };
-    case "pending":
-      return {
-        buttonLabel: "Waiting for response",
-        helperText: "Assignments already sent and awaiting worker response.",
-      };
-    case "accepted":
-      return {
-        buttonLabel: "All confirmed",
-        helperText: "All visible assignments for this worker are confirmed.",
-      };
-    default:
-      return {
-        buttonLabel: "Send WhatsApp",
-        helperText: "No notify-eligible assignments",
-      };
-  }
-}
+// function getWorkerNotifySummaryCopy(
+//   summaryState: WorkerNotifySummaryState
+// ): {
+//   buttonLabel: string;
+//   helperText: string;
+// } {
+//   switch (summaryState) {
+//     case "sendable":
+//       return {
+//         buttonLabel: "Send WhatsApp",
+//         helperText: "",
+//       };
+//     case "pending":
+//       return {
+//         buttonLabel: "Waiting for response",
+//         helperText: "Assignments already sent and awaiting worker response.",
+//       };
+//     case "accepted":
+//       return {
+//         buttonLabel: "All confirmed",
+//         helperText: "All visible assignments for this worker are confirmed.",
+//       };
+//     default:
+//       return {
+//         buttonLabel: "Send WhatsApp",
+//         helperText: "No notify-eligible assignments",
+//       };
+//   }
+// }
 
 export default function SchedulerWeeklyBoardGrid(props: {
   state: SchedulerState;
@@ -366,10 +368,10 @@ export default function SchedulerWeeklyBoardGrid(props: {
     open: boolean;
     payload?: {
       type:
-        | "replace_assign"
-        | "open_shift_assign"
-        | "drag_open_shift"
-        | "drag_assigned_swap";
+      | "replace_assign"
+      | "open_shift_assign"
+      | "drag_open_shift"
+      | "drag_assigned_swap";
       slotId: string;
       workerId: string | null;
       targetDayKey?: string;
@@ -1079,11 +1081,11 @@ export default function SchedulerWeeklyBoardGrid(props: {
     [policy]
   );
 
-const isDragActive = activeDragType !== null;
-const isAssignedCardDrag = activeDragType === "slot-card";
+  const isDragActive = activeDragType !== null;
+  const isAssignedCardDrag = activeDragType === "slot-card";
 
-const showUnassignDropHint = isAssignedCardDrag;
-const canUnassignDrop = isAssignedCardDrag;
+  const showUnassignDropHint = isAssignedCardDrag;
+  const canUnassignDrop = isAssignedCardDrag;
 
   const openShiftsPanelContent = (
     <SchedulerOpenShiftsContent
@@ -1379,7 +1381,7 @@ const canUnassignDrop = isAssignedCardDrag;
     });
   }
 
-function handleDragCancel() {
+  function handleDragCancel() {
     setActiveDragDayKey(null);
     setActiveDragType(null);
     setActiveDragSlot(null);
@@ -1462,8 +1464,8 @@ function handleDragCancel() {
     const effectiveLocationId = isOffMode
       ? "OFF"
       : isDisciplineIssue
-      ? "DISCIPLINE_ISSUE"
-      : locationId;
+        ? "DISCIPLINE_ISSUE"
+        : locationId;
 
     const outlet =
       state.outlets.find((item) => {
@@ -1802,8 +1804,8 @@ function handleDragCancel() {
                       isExternalFocusedDay
                         ? "bg-amber-100 dark:bg-amber-950/30 ring-1 ring-amber-300/70 dark:ring-amber-700/40"
                         : isActiveDay
-                        ? "bg-amber-50 dark:bg-amber-950/15 ring-1 ring-amber-200 dark:ring-amber-800/30"
-                        : "",
+                          ? "bg-amber-50 dark:bg-amber-950/15 ring-1 ring-amber-200 dark:ring-amber-800/30"
+                          : "",
                     ].join(" ")}
                   >
                     <div
@@ -1812,10 +1814,10 @@ function handleDragCancel() {
                         isExternalFocusedDay
                           ? "text-amber-800 dark:text-amber-200"
                           : isTodayColumn
-                          ? "text-blue-700 dark:text-blue-300"
-                          : isActiveDay
-                          ? "text-amber-700 dark:text-amber-300"
-                          : "text-slate-800 dark:text-slate-100",
+                            ? "text-blue-700 dark:text-blue-300"
+                            : isActiveDay
+                              ? "text-amber-700 dark:text-amber-300"
+                              : "text-slate-800 dark:text-slate-100",
                       ].join(" ")}
                     >
                       {day.label}
@@ -1855,24 +1857,15 @@ function handleDragCancel() {
                         assignedSlotsByWorker.get(worker.id) ?? [];
 
                       const sendableSlots = workerAssignedSlots.filter((slot) =>
-                        getSlotDispatchViewFromBoard(slot).allowed_actions.includes(
-                          "notify"
-                        )
-                      );
-
-                      const workerNotifySummaryState =
-                        getWorkerNotifySummaryState(
-                          workerAssignedSlots,
-                          getSlotDispatchViewFromBoard
-                        );
-
-                      const workerNotifyCopy = getWorkerNotifySummaryCopy(
-                        workerNotifySummaryState
+                        getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
                       );
 
                       const workerNotifyGuard = {
                         disabled: sendableSlots.length === 0,
-                        reason: workerNotifyCopy.helperText,
+                        reason:
+                          sendableSlots.length === 0
+                            ? "No notify-eligible assignments"
+                            : "",
                       };
 
                       return (
@@ -1932,10 +1925,12 @@ function handleDragCancel() {
                                   });
                                 }}
                                 disabled={workerNotifyGuard.disabled}
-                                className={getWorkerNotifyButtonClassName(
-                                  workerNotifySummaryState,
+                                className={[
+                                  "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
                                   workerNotifyGuard.disabled
-                                )}
+                                    ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+                                    : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
+                                ].join(" ")}
                                 title={
                                   workerNotifyGuard.disabled
                                     ? workerNotifyGuard.reason
@@ -1951,18 +1946,14 @@ function handleDragCancel() {
                                   className={[
                                     "inline-flex h-5 w-5 items-center justify-center rounded-full",
                                     workerNotifyGuard.disabled
-                                      ? workerNotifySummaryState === "accepted"
-                                        ? "bg-emerald-500 text-white"
-                                        : workerNotifySummaryState === "pending"
-                                        ? "bg-amber-500 text-white"
-                                        : "bg-slate-300 text-white dark:bg-slate-700"
+                                      ? "bg-slate-300 text-white dark:bg-slate-700"
                                       : "bg-emerald-500 text-white",
                                   ].join(" ")}
                                 >
                                   <Send className="h-3 w-3" />
                                 </span>
 
-                                <span>{workerNotifyCopy.buttonLabel}</span>
+                                <span>Send WhatsApp</span>
                               </button>
 
                               <button
@@ -1991,16 +1982,7 @@ function handleDragCancel() {
                             </div>
 
                             {workerNotifyGuard.reason ? (
-                              <div
-                                className={[
-                                  "text-[10px] font-medium",
-                                  workerNotifySummaryState === "accepted"
-                                    ? "text-emerald-700 dark:text-emerald-300"
-                                    : workerNotifySummaryState === "pending"
-                                    ? "text-amber-700 dark:text-amber-300"
-                                    : "text-slate-500 dark:text-slate-400",
-                                ].join(" ")}
-                              >
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400">
                                 {workerNotifyGuard.reason}
                               </div>
                             ) : null}
@@ -2063,8 +2045,8 @@ function handleDragCancel() {
                                 totalHoursForDay >= 10
                                   ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)] dark:bg-rose-900/30 dark:text-rose-300"
                                   : totalHoursForDay >= 8
-                                  ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)] dark:bg-amber-900/30 dark:text-amber-300"
-                                  : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)] dark:bg-emerald-900/30 dark:text-emerald-300",
+                                    ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)] dark:bg-amber-900/30 dark:text-amber-300"
+                                    : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)] dark:bg-emerald-900/30 dark:text-emerald-300",
                               ].join(" ")}
                               title={`${formatHoursLabel(totalHoursForDay)}`}
                             >
@@ -2167,15 +2149,15 @@ function handleDragCancel() {
         subtitle={
           pickerSlot
             ? (() => {
-                const view = getSlotDispatchViewFromBoard(pickerSlot);
-                const base = getDispatchDrawerSubtitle(view.display_state);
+              const view = getSlotDispatchViewFromBoard(pickerSlot);
+              const base = getDispatchDrawerSubtitle(view.display_state);
 
-                if (view.attempt_count && view.latest_attempt_no) {
-                  return `Attempt ${view.latest_attempt_no} of ${view.attempt_count} • ${base}`;
-                }
+              if (view.attempt_count && view.latest_attempt_no) {
+                return `Attempt ${view.latest_attempt_no} of ${view.attempt_count} • ${base}`;
+              }
 
-                return base;
-              })()
+              return base;
+            })()
             : t("scheduler.boardUI.drawerSubtitle")
         }
         onClose={() => {
@@ -2227,10 +2209,9 @@ function handleDragCancel() {
         title={t("scheduler.boardUI.drawerTitle")}
         subtitle={
           cellAssignWorker && cellAssignTarget
-            ? `${getWorkerLabel(cellAssignWorker)} • ${
-                dayLabelMap.get(cellAssignTarget.dayKey) ||
-                cellAssignTarget.dayKey
-              }`
+            ? `${getWorkerLabel(cellAssignWorker)} • ${dayLabelMap.get(cellAssignTarget.dayKey) ||
+            cellAssignTarget.dayKey
+            }`
             : t("scheduler.boardUI.drawerSubtitle")
         }
         onClose={() => setCellAssignTarget(null)}
@@ -2301,19 +2282,18 @@ function handleDragCancel() {
 
       {openShiftsPortalTargetId
         ? (() => {
-            const el =
-              typeof document !== "undefined"
-                ? document.getElementById(openShiftsPortalTargetId)
-                : null;
+          const el =
+            typeof document !== "undefined"
+              ? document.getElementById(openShiftsPortalTargetId)
+              : null;
 
-            return el ? createPortal(openShiftsPanelContent, el) : null;
-          })()
+          return el ? createPortal(openShiftsPanelContent, el) : null;
+        })()
         : null}
 
       <SchedulerQuickAddModal
-        key={`${quickCreateTarget?.workerId || "no-worker"}-${
-          quickCreateDateIso || "no-date"
-        }`}
+        key={`${quickCreateTarget?.workerId || "no-worker"}-${quickCreateDateIso || "no-date"
+          }`}
         open={quickCreateOpen}
         onClose={() => {
           setQuickCreateOpen(false);
@@ -2396,10 +2376,10 @@ function handleDragCancel() {
             setConfirmWorkerNotify((current) =>
               current
                 ? {
-                    ...current,
-                    phone: nextPhone,
-                    phoneOverride: normalizedPhoneOverride || undefined,
-                  }
+                  ...current,
+                  phone: nextPhone,
+                  phoneOverride: normalizedPhoneOverride || undefined,
+                }
                 : current
             );
 

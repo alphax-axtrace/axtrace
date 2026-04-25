@@ -223,7 +223,16 @@
    - KEEP: no dispatch contract change
    - KEEP: no local preview truth inference added in workspace layer
    - FIX: Prevent Confirm & Notify from overwriting backend assignments (including COPY_WEEK slots)
-    ====================================================================== */
+    
+   2026-04-23 — Phase 1 VALIDATION FIX
+    - VERIFY: no usage of raw_dispatch_status
+    - VERIFY: all dispatch decisions use:
+      → display_state
+      → allowed_actions
+      → blocked_reason
+    - KEEP: workspace orchestration only
+    - ALIGN: backend remains single source of truth
+   ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -445,11 +454,10 @@ function applyDispatchItemsToSlots(
     }
 
     if (item) {
-      const rawDispatchStatus = item.raw_dispatch_status.trim().toLowerCase();
       const nextDispatchStatus =
-        rawDispatchStatus === "accepted"
+        item.display_state === "accepted"
           ? "accepted"
-          : rawDispatchStatus === "pending"
+          : item.display_state === "pending"
             ? "pending"
             : defaultDispatchStatus || "not_sent";
 
@@ -1518,7 +1526,7 @@ function SchedulerWorkspaceViewContent(props: {
     if (!slotItem) {
       return {
         slot_id: "",
-        display_state: "unknown" as FrontendDispatchDisplayState,
+        display_state: "sendable" as FrontendDispatchDisplayState,
         blocked_reason: "Unable to locate selected assignment.",
         allowed_actions: [],
       };
@@ -3344,7 +3352,7 @@ function SchedulerWorkspaceViewContent(props: {
           outlets={state.outlets}
           policy={policy}
           slots={state.slots}
-          dispatchDisplayState={drawerDispatchView?.display_state ?? "unknown"}
+          dispatchDisplayState={drawerDispatchView?.display_state ?? "sendable"}
           blockedReason={drawerDispatchView?.blocked_reason}
           allowedActions={drawerDispatchView?.allowed_actions ?? []}
           notifyLoading={notifyingSlotIds.includes(slot?.id || "")}
