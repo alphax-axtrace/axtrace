@@ -31,12 +31,20 @@
    - ✅ UPGRADE: lighter visual density and cleaner hierarchy
    - ✅ UPGRADE: header metadata strip for fast scanning
    - ✅ KEEP: Worker Code hidden from UI while preserving state contract
+
+   2026-04-23
+   - ✅ UPGRADE: mobile-first full-screen / sheet-style modal behavior
+   - ✅ UPGRADE: compact mobile spacing and sticky-feel footer
+   - ✅ UPGRADE: improved suggestion dropdown UX
+   - ✅ ADD: select-with-add-more pattern for permit / employer / payment / school
+   - ✅ ADD: i18n support via scheduler dictionary keys
    ====================================================================== */
 
-import { useEffect, useMemo, useState } from "react";
+import { Check, ChevronDown, Plus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useI18n } from "@/i18n/LanguageProvider";
 
 export type SchedulerWorkerReliability = "good" | "warning" | "risk";
-
 
 type SkillCode =
   | "DW"
@@ -137,6 +145,21 @@ function normalizeLocationLabel(value: string): string {
 function normalizeSkillLabel(value: string): string {
   const normalized = value.trim().replace(/\s+/g, " ");
   if (!normalized) return "";
+
+  const directCode = normalized.toUpperCase();
+  if (directCode in SKILL_MAP) {
+    return directCode;
+  }
+
+  const lowerNormalized = normalized.toLowerCase();
+  const mappedEntry = Object.entries(SKILL_MAP).find(
+    ([, label]) => label.toLowerCase() === lowerNormalized
+  );
+
+  if (mappedEntry) {
+    return mappedEntry[0];
+  }
+
   return normalized
     .split(" ")
     .map((part) =>
@@ -207,6 +230,16 @@ const PREFERRED_LOCATION_SUGGESTIONS: string[] = [
   "BUONA VISTA",
   "SOMERSET",
 ];
+
+const PERMIT_TYPE_SUGGESTIONS = ["WP", "SP", "EP", "TWP", "PR", "LTVP"];
+const EMPLOYER_SUGGESTIONS = ["DA", "IFM", "IHM"];
+const PAYMENT_TYPE_SUGGESTIONS = [
+  "Cash",
+  "Bank",
+  "Payroll",
+  "GIRO",
+];
+const SCHOOL_SUGGESTIONS = ["AAC", "LSBF", "SSTC", "Kaplan", "MDIS", "NA"];
 
 const SKILL_MAP: Record<SkillCode, string> = {
   DW: "Dishwashing",
@@ -296,6 +329,15 @@ type SkillsTagInputProps = {
   onChange: (nextValue: string) => void;
 };
 
+type SelectWithAddProps = {
+  value: string;
+  disabled?: boolean;
+  placeholder: string;
+  suggestions: string[];
+  addLabel: string;
+  onChange: (nextValue: string) => void;
+};
+
 function getStatusPillClass(status: string): string {
   return status === "active"
     ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
@@ -304,7 +346,19 @@ function getStatusPillClass(status: string): string {
 
 function inputClassName(disabled = false): string {
   return [
-    "w-full rounded-2xl border px-3.5 py-2.5 text-sm outline-none transition-all duration-150",
+    "h-12 w-full rounded-2xl border px-3.5 text-sm outline-none transition-all duration-150",
+    "focus:border-blue-500 focus:ring-4 focus:ring-blue-100",
+    "hover:border-slate-300",
+    "dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-blue-950/40",
+    disabled
+      ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+      : "border-slate-200 bg-white",
+  ].join(" ");
+}
+
+function textareaClassName(disabled = false): string {
+  return [
+    "w-full rounded-2xl border px-3.5 py-3 text-sm outline-none transition-all duration-150 resize-none",
     "focus:border-blue-500 focus:ring-4 focus:ring-blue-100",
     "hover:border-slate-300",
     "dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-blue-950/40",
@@ -316,7 +370,7 @@ function inputClassName(disabled = false): string {
 
 function sectionCardClassName(): string {
   return [
-    "rounded-3xl p-5",
+    "rounded-[24px] p-4 sm:rounded-3xl sm:p-5",
     "border border-slate-200/70 bg-white",
     "shadow-[0_8px_24px_rgba(15,23,42,0.05)]",
     "dark:border-slate-800 dark:bg-slate-950",
@@ -367,8 +421,93 @@ function FieldShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl bg-slate-50/70 p-3 dark:bg-slate-900/40">
+    <div className="rounded-2xl bg-slate-50/70 p-2.5 sm:p-3 dark:bg-slate-900/40">
       {children}
+    </div>
+  );
+}
+
+function SelectWithAdd({
+  value,
+  disabled = false,
+  placeholder,
+  suggestions,
+  addLabel,
+  onChange,
+}: SelectWithAddProps) {
+  const [isAddingCustom, setIsAddingCustom] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  const normalizedSuggestions = useMemo(() => {
+    return Array.from(new Set(suggestions.map((item) => item.trim()).filter(Boolean)));
+  }, [suggestions]);
+
+  const showCustomInput = isAddingCustom || !normalizedSuggestions.includes(value);
+
+  return (
+    <div className="space-y-2.5">
+      <div className="relative">
+        <select
+          value={normalizedSuggestions.includes(value) ? value : ""}
+          disabled={disabled}
+          onChange={(event) => {
+            const nextValue = event.target.value;
+
+            if (nextValue === "__add_more__") {
+              setIsAddingCustom(true);
+              return;
+            }
+
+            setIsAddingCustom(false);
+            onChange(nextValue);
+          }}
+          className={`${inputClassName(disabled)} appearance-none pr-11`}
+        >
+          <option value="">{placeholder}</option>
+          {normalizedSuggestions.map((suggestion) => (
+            <option key={suggestion} value={suggestion}>
+              {suggestion}
+            </option>
+          ))}
+          <option value="__add_more__">{addLabel}</option>
+        </select>
+
+        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      </div>
+
+      {showCustomInput ? (
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <input
+              type="text"
+              value={draft || value}
+              disabled={disabled}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                onChange(event.target.value);
+              }}
+              className={inputClassName(disabled)}
+              placeholder={placeholder}
+            />
+          </div>
+
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              const nextValue = (draft || value).trim();
+              onChange(nextValue);
+              setDraft("");
+              setIsAddingCustom(nextValue.length === 0);
+            }}
+            className="inline-flex h-12 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            aria-label={addLabel}
+            title={addLabel}
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -378,42 +517,29 @@ function PreferredLocationsTagInput({
   disabled = false,
   onChange,
 }: PreferredLocationsTagInputProps) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState("");
+  const [isFocused, setIsFocused] = useState(false);
 
   const locations = useMemo(() => {
     return dedupeLocations(parseCommaSeparatedList(value));
   }, [value]);
 
-const filteredSuggestions = useMemo(() => {
-  const normalizedDraft = normalizeLocationLabel(draft);
+  const filteredSuggestions = useMemo(() => {
+    const normalizedDraft = normalizeLocationLabel(draft);
 
-  if (!normalizedDraft) {
-    return PREFERRED_LOCATION_SUGGESTIONS.filter(
-      (suggestion) => !locations.includes(suggestion)
-    ).slice(0, 8);
-  }
-
-  return PREFERRED_LOCATION_SUGGESTIONS.filter((suggestion) => {
-    return (
-      suggestion.includes(normalizedDraft) &&
-      !locations.includes(suggestion)
-    );
-  }).slice(0, 8);
-}, [draft, locations]);
-
-  useEffect(() => {
-    if (!disabled && draft && draft.includes(",")) {
-      const nextValues = dedupeLocations([
-        ...locations,
-        ...parseCommaSeparatedList(draft),
-      ]);
-      onChange(nextValues.join(", "), nextValues[0] ?? "");
-
-      setTimeout(() => {
-        setDraft("");
-      }, 0);
+    if (!normalizedDraft) {
+      return PREFERRED_LOCATION_SUGGESTIONS.filter(
+        (suggestion) => !locations.includes(suggestion)
+      ).slice(0, 6);
     }
-  }, [draft, disabled, locations, onChange]);
+
+    return PREFERRED_LOCATION_SUGGESTIONS.filter((suggestion) => {
+      return (
+        suggestion.includes(normalizedDraft) && !locations.includes(suggestion)
+      );
+    }).slice(0, 6);
+  }, [draft, locations]);
 
   function commitLocation(rawValue: string): void {
     const normalized = normalizeLocationLabel(rawValue);
@@ -429,91 +555,140 @@ const filteredSuggestions = useMemo(() => {
     onChange(nextValues.join(", "), nextValues[0] ?? "");
   }
 
+  const showDropdown =
+    !disabled && isFocused && (filteredSuggestions.length > 0 || draft.trim().length > 0);
+
   return (
     <div className="space-y-3">
-      <div
-        className={`rounded-2xl border px-3.5 py-3 transition ${disabled
-          ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
-          : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
+      <div className="relative">
+        <div
+          className={`rounded-2xl border px-3.5 py-3 transition ${
+            disabled
+              ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
+              : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
           }`}
-      >
-        <div className="flex flex-wrap gap-2">
-          {locations.map((location, index) => (
-            <span
-              key={location}
-              className="inline-flex items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300"
-            >
-              <span>{location}</span>
-              {index === 0 ? (
-                <span className="rounded-lg bg-white/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-slate-900/70 dark:text-blue-300">
-                  Primary
-                </span>
-              ) : null}
+        >
+          <div className="flex flex-wrap gap-2">
+            {locations.map((location, index) => (
+              <span
+                key={location}
+                className="inline-flex items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300"
+              >
+                <span>{location}</span>
+
+                {index === 0 ? (
+                  <span className="rounded-lg bg-white/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-slate-900/70 dark:text-blue-300">
+                    {t("scheduler.masterData.workers.form.primary")}
+                  </span>
+                ) : null}
+
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => removeLocation(location)}
+                  className="inline-flex h-4 w-4 items-center justify-center rounded-full text-blue-600 transition hover:bg-blue-100 hover:text-blue-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-blue-300 dark:hover:bg-blue-900/40 dark:hover:text-blue-200"
+                  aria-label={t("scheduler.masterData.workers.form.removeItemAria", {
+                    item: location,
+                  })}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+
+<input
+  type="text"
+  value={draft}
+  disabled={disabled}
+  onFocus={() => setIsFocused(true)}
+  onBlur={() => {
+    window.setTimeout(() => {
+      setIsFocused(false);
+    }, 120);
+  }}
+  onChange={(event) => {
+    const nextDraft = event.target.value;
+
+    if (!disabled && nextDraft.includes(",")) {
+      const nextValues = dedupeLocations([
+        ...locations,
+        ...parseCommaSeparatedList(nextDraft),
+      ]);
+      onChange(nextValues.join(", "), nextValues[0] ?? "");
+      setDraft("");
+      return;
+    }
+
+    setDraft(nextDraft);
+  }}
+  onKeyDown={(event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitLocation(draft);
+    }
+
+    if (event.key === "," || event.key === "Tab") {
+      if (draft.trim()) {
+        event.preventDefault();
+        commitLocation(draft);
+      }
+    }
+
+    if (
+      event.key === "Backspace" &&
+      !draft.trim() &&
+      locations.length > 0
+    ) {
+      event.preventDefault();
+      removeLocation(locations[locations.length - 1]);
+    }
+  }}
+              className="min-w-[180px] flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+              placeholder={
+                locations.length === 0
+                  ? t("scheduler.masterData.workers.form.placeholders.typeLocation")
+                  : t("scheduler.masterData.workers.form.placeholders.addAnotherLocation")
+              }
+            />
+          </div>
+        </div>
+
+        {showDropdown ? (
+          <div className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
+            {draft.trim() ? (
               <button
                 type="button"
-                disabled={disabled}
-                onClick={() => removeLocation(location)}
-                className="inline-flex h-4 w-4 items-center justify-center rounded-full text-blue-600 transition hover:bg-blue-100 hover:text-blue-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-blue-300 dark:hover:bg-blue-900/40 dark:hover:text-blue-200"
-                aria-label={`Remove ${location}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => commitLocation(draft)}
+                className="flex w-full items-center justify-between px-3 py-3 text-left text-sm text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
               >
-                ×
+                <span>{normalizeLocationLabel(draft)}</span>
+                <span className="text-xs text-slate-400">
+                  {t("scheduler.masterData.workers.form.add")}
+                </span>
               </button>
-            </span>
-          ))}
+            ) : null}
 
-          <input
-            type="text"
-            value={draft}
-            disabled={disabled}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                commitLocation(draft);
-              }
-
-              if (e.key === "," || e.key === "Tab") {
-                if (draft.trim()) {
-                  e.preventDefault();
-                  commitLocation(draft);
-                }
-              }
-
-              if (
-                e.key === "Backspace" &&
-                !draft.trim() &&
-                locations.length > 0
-              ) {
-                e.preventDefault();
-                removeLocation(locations[locations.length - 1]);
-              }
-            }}
-            className="min-w-[180px] flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
-            placeholder={
-              locations.length === 0
-                ? "Type a location and press Enter"
-                : "Add another location"
-            }
-          />
-        </div>
+            {filteredSuggestions.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => commitLocation(suggestion)}
+                className="flex w-full items-center justify-between px-3 py-3 text-left text-sm text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
+              >
+                <span>{suggestion}</span>
+                <span className="text-xs text-slate-400">
+                  {t("scheduler.masterData.workers.form.add")}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
-<div className="flex flex-wrap gap-2">
-  {filteredSuggestions.map((suggestion) => (
-    <button
-      key={suggestion}
-      type="button"
-      disabled={disabled}
-      onClick={() => commitLocation(suggestion)}
-      className="inline-flex items-center rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-900/50 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
-    >
-      + {suggestion}
-    </button>
-  ))}
-</div>
-
       <div className="text-xs text-slate-500 dark:text-slate-400">
-        The first tag will be used as the primary preferred location for backend compatibility.
+        {t("scheduler.masterData.workers.form.preferredLocationsHelp")}
       </div>
     </div>
   );
@@ -524,42 +699,30 @@ function SkillsTagInput({
   disabled = false,
   onChange,
 }: SkillsTagInputProps) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState("");
+  const [isFocused, setIsFocused] = useState(false);
 
   const skills = useMemo(() => {
     return dedupeSkills(parseCommaSeparatedList(value));
   }, [value]);
 
-const filteredSuggestions = useMemo<SkillSuggestion[]>(() => {
-  const normalizedDraft = normalizeSkillLabel(draft).toLowerCase();
+  const filteredSuggestions = useMemo<SkillSuggestion[]>(() => {
+    const normalizedDraft = normalizeSkillLabel(draft).toLowerCase();
 
-  if (!normalizedDraft) {
-    return SKILL_SUGGESTIONS.filter(
-      (suggestion) => !skills.some((skill: string) => skill === suggestion.code)
-    ).slice(0, 8);
-  }
-
-  return SKILL_SUGGESTIONS.filter((suggestion) => {
-    return (
-      suggestion.label.toLowerCase().includes(normalizedDraft) ||
-      suggestion.code.toLowerCase().includes(normalizedDraft)
-    ) && !skills.some((skill: string) => skill === suggestion.code);
-  }).slice(0, 8);
-}, [draft, skills]);
-
-  useEffect(() => {
-    if (!disabled && draft && draft.includes(",")) {
-      const nextValues = dedupeSkills([
-        ...skills,
-        ...parseCommaSeparatedList(draft),
-      ]);
-      onChange(nextValues.join(", "));
-
-      setTimeout(() => {
-        setDraft("");
-      }, 0);
+    if (!normalizedDraft) {
+      return SKILL_SUGGESTIONS.filter(
+        (suggestion) => !skills.some((skill) => skill === suggestion.code)
+      ).slice(0, 6);
     }
-  }, [draft, disabled, skills, onChange]);
+
+    return SKILL_SUGGESTIONS.filter((suggestion) => {
+      return (
+        suggestion.label.toLowerCase().includes(normalizedDraft) ||
+        suggestion.code.toLowerCase().includes(normalizedDraft)
+      ) && !skills.some((skill) => skill === suggestion.code);
+    }).slice(0, 6);
+  }, [draft, skills]);
 
   function commitSkill(rawValue: string | SkillCode): void {
     const normalized = normalizeSkillLabel(rawValue);
@@ -575,86 +738,136 @@ const filteredSuggestions = useMemo<SkillSuggestion[]>(() => {
     onChange(nextValues.join(", "));
   }
 
+  const showDropdown =
+    !disabled && isFocused && (filteredSuggestions.length > 0 || draft.trim().length > 0);
+
   return (
     <div className="space-y-3">
-      <div
-        className={`rounded-2xl border px-3.5 py-3 transition ${disabled
-          ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
-          : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
+      <div className="relative">
+        <div
+          className={`rounded-2xl border px-3.5 py-3 transition ${
+            disabled
+              ? "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60"
+              : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40"
           }`}
-      >
-<div className="flex flex-wrap gap-2">
-  {skills.map((skill) => (
-    <span
-      key={skill}
-      className="inline-flex items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300"
-    >
-      <span>{SKILL_MAP[skill as SkillCode] ?? skill}</span>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => removeSkill(skill)}
-        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-violet-600 transition hover:bg-violet-100 hover:text-violet-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-violet-300 dark:hover:bg-violet-900/40 dark:hover:text-violet-200"
-        aria-label={`Remove ${skill}`}
-      >
-        ×
-      </button>
-    </span>
-  ))}
+        >
+          <div className="flex flex-wrap gap-2">
+            {skills.map((skill) => (
+              <span
+                key={skill}
+                className="inline-flex items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300"
+              >
+                <span>{SKILL_MAP[skill as SkillCode] ?? skill}</span>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => removeSkill(skill)}
+                  className="inline-flex h-4 w-4 items-center justify-center rounded-full text-violet-600 transition hover:bg-violet-100 hover:text-violet-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-violet-300 dark:hover:bg-violet-900/40 dark:hover:text-violet-200"
+                  aria-label={t("scheduler.masterData.workers.form.removeItemAria", {
+                    item: SKILL_MAP[skill as SkillCode] ?? skill,
+                  })}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
 
-  <input
-    type="text"
-    value={draft}
-    disabled={disabled}
-    onChange={(e) => setDraft(e.target.value)}
-    onKeyDown={(e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
+<input
+  type="text"
+  value={draft}
+  disabled={disabled}
+  onFocus={() => setIsFocused(true)}
+  onBlur={() => {
+    window.setTimeout(() => {
+      setIsFocused(false);
+    }, 120);
+  }}
+  onChange={(event) => {
+    const nextDraft = event.target.value;
+
+    if (!disabled && nextDraft.includes(",")) {
+      const nextValues = dedupeSkills([
+        ...skills,
+        ...parseCommaSeparatedList(nextDraft),
+      ]);
+      onChange(nextValues.join(", "));
+      setDraft("");
+      return;
+    }
+
+    setDraft(nextDraft);
+  }}
+  onKeyDown={(event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitSkill(draft);
+    }
+
+    if (event.key === "," || event.key === "Tab") {
+      if (draft.trim()) {
+        event.preventDefault();
         commitSkill(draft);
       }
-
-      if (e.key === "," || e.key === "Tab") {
-        if (draft.trim()) {
-          e.preventDefault();
-          commitSkill(draft);
-        }
-      }
-
-      if (
-        e.key === "Backspace" &&
-        !draft.trim() &&
-        skills.length > 0
-      ) {
-        e.preventDefault();
-        removeSkill(skills[skills.length - 1]);
-      }
-    }}
-    className="min-w-[180px] flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
-    placeholder={
-      skills.length === 0
-        ? "Type a skill and press Enter"
-        : "Add another skill"
     }
-  />
-</div>
 
-      <div className="flex flex-wrap gap-2">
-{filteredSuggestions.map((suggestion) => (
-  <button
-    key={suggestion.code}
-    onClick={() => commitSkill(suggestion.code)}
-  >
-    + {suggestion.label}
-  </button>
-))}
+    if (
+      event.key === "Backspace" &&
+      !draft.trim() &&
+      skills.length > 0
+    ) {
+      event.preventDefault();
+      removeSkill(skills[skills.length - 1]);
+    }
+  }}
+              className="min-w-[180px] flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+              placeholder={
+                skills.length === 0
+                  ? t("scheduler.masterData.workers.form.placeholders.typeSkill")
+                  : t("scheduler.masterData.workers.form.placeholders.addAnotherSkill")
+              }
+            />
+          </div>
+        </div>
+
+        {showDropdown ? (
+          <div className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
+            {draft.trim() ? (
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => commitSkill(draft)}
+                className="flex w-full items-center justify-between px-3 py-3 text-left text-sm text-slate-700 transition hover:bg-violet-50 hover:text-violet-700 dark:text-slate-300 dark:hover:bg-violet-950/30 dark:hover:text-violet-300"
+              >
+                <span>{draft.trim()}</span>
+                <span className="text-xs text-slate-400">
+                  {t("scheduler.masterData.workers.form.add")}
+                </span>
+              </button>
+            ) : null}
+
+            {filteredSuggestions.map((suggestion) => (
+              <button
+                key={suggestion.code}
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => commitSkill(suggestion.code)}
+                className="flex w-full items-center justify-between px-3 py-3 text-left text-sm text-slate-700 transition hover:bg-violet-50 hover:text-violet-700 dark:text-slate-300 dark:hover:bg-violet-950/30 dark:hover:text-violet-300"
+              >
+                <span>{suggestion.label}</span>
+                <span className="text-xs font-medium text-slate-400">
+                  {suggestion.code}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <div className="text-xs text-slate-500 dark:text-slate-400">
-        Skills improve worker-to-shift matching quality and future recommendation accuracy.
+        {t("scheduler.masterData.workers.form.skillsHelp")}
       </div>
     </div>
-  </div>
-);
+  );
 }
 
 export function WorkerFormModal({
@@ -666,6 +879,8 @@ export function WorkerFormModal({
   onSave,
   onChange,
 }: WorkerFormModalProps) {
+  const { t } = useI18n();
+
   if (!isOpen) return null;
 
   const primaryLocation =
@@ -673,25 +888,24 @@ export function WorkerFormModal({
     parseCommaSeparatedList(form.preferredLocationsInput)[0] ||
     "—";
 
-  const skillCount = dedupeSkills(parseCommaSeparatedList(form.skillsInput)).length;
-
-  const headerMeta = [
-    formatFieldValue(form.employmentType),
-    form.status === "active" ? "Active" : "Inactive",
-    formatFieldValue(primaryLocation),
-  ].join(" • ");
+  const footerText =
+    mode === "add"
+      ? t("scheduler.masterData.workers.form.footer.createHint")
+      : t("scheduler.masterData.workers.form.footer.editHint");
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-4 py-6 backdrop-blur-[2px]">
-      <div className="flex h-[min(90vh,860px)] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.28)] dark:border-slate-800 dark:bg-slate-950">
-        <div className="relative border-b border-slate-200 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-950">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 px-0 py-0 backdrop-blur-[2px] sm:items-center sm:px-4 sm:py-6">
+      <div className="flex h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-white shadow-none dark:bg-slate-950 sm:h-[min(90vh,860px)] sm:max-w-5xl sm:rounded-[28px] sm:border sm:border-slate-200 sm:shadow-[0_24px_80px_rgba(15,23,42,0.28)] dark:sm:border-slate-800">
+        <div className="relative border-b border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-950 sm:px-6 sm:py-5">
           <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-cyan-400 to-indigo-500" />
 
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
-                  {mode === "add" ? "New Worker" : "Worker Profile"}
+                  {mode === "add"
+                    ? t("scheduler.masterData.workers.form.header.newWorker")
+                    : t("scheduler.masterData.workers.form.header.workerProfile")}
                 </span>
 
                 <span
@@ -699,23 +913,22 @@ export function WorkerFormModal({
                     form.status
                   )}`}
                 >
-                  {form.status === "active" ? "Active" : "Inactive"}
+                  {form.status === "active"
+                    ? t("scheduler.masterData.workers.status.active")
+                    : t("scheduler.masterData.workers.status.inactive")}
                 </span>
               </div>
 
-              <h3 className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+              <h3 className="mt-2 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 sm:mt-3 sm:text-2xl">
                 {mode === "add"
-                  ? "Create Worker Profile"
-                  : form.workerName || "Edit Worker Profile"}
+                  ? t("scheduler.masterData.workers.form.header.createTitle")
+                  : form.workerName ||
+                    t("scheduler.masterData.workers.form.header.editTitle")}
               </h3>
 
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Structured worker master data editor for employment, matching, and communication readiness.
+              <p className="mt-1 pr-8 text-sm leading-5 text-slate-500 dark:text-slate-400 sm:pr-0">
+                {t("scheduler.masterData.workers.form.header.subtitle")}
               </p>
-
-              {/* <div className="mt-3 text-sm font-medium text-slate-600 dark:text-slate-400">
-                {headerMeta}
-              </div> */}
             </div>
 
             <button
@@ -723,31 +936,39 @@ export function WorkerFormModal({
               onClick={onClose}
               disabled={isSaving}
               className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
+              aria-label={t("scheduler.common.close")}
+              title={t("scheduler.common.close")}
             >
               ×
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-            <div className="space-y-6">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
+          <div className="grid gap-4 sm:gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+            <div className="space-y-4 sm:space-y-6">
               <section className={sectionCardClassName()}>
                 <SectionHeader
-                  title="Basic Info"
-                  subtitle="Core worker identity and admin control."
+                  title={t("scheduler.masterData.workers.form.sections.basic.title")}
+                  subtitle={t(
+                    "scheduler.masterData.workers.form.sections.basic.subtitle"
+                  )}
                 />
 
                 <div className="grid gap-4 md:grid-cols-2">
                   <FieldShell>
                     <label className="flex flex-col gap-2">
-                      <FieldLabel>Worker Name</FieldLabel>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.workerName")}
+                      </FieldLabel>
                       <input
                         type="text"
                         value={form.workerName}
-                        onChange={(e) => onChange("workerName", e.target.value)}
+                        onChange={(event) => onChange("workerName", event.target.value)}
                         className={inputClassName(isSaving)}
-                        placeholder="Enter worker name"
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.workerName"
+                        )}
                         disabled={isSaving}
                       />
                     </label>
@@ -756,33 +977,50 @@ export function WorkerFormModal({
                   <FieldShell>
                     <label className="flex flex-col gap-2">
                       <FieldLabel
-                        hint={mode === "edit" ? "Locked in edit mode" : undefined}
+                        hint={
+                          mode === "edit"
+                            ? t(
+                                "scheduler.masterData.workers.form.hints.lockedInEditMode"
+                              )
+                            : undefined
+                        }
                       >
-                        Worker ID
+                        {t("scheduler.masterData.workers.form.fields.workerId")}
                       </FieldLabel>
                       <input
                         type="text"
                         value={form.workerId}
-                        onChange={(e) => onChange("workerId", e.target.value)}
+                        onChange={(event) => onChange("workerId", event.target.value)}
                         disabled={mode === "edit" || isSaving}
                         className={inputClassName(mode === "edit" || isSaving)}
-                        placeholder="Enter worker ID"
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.workerId"
+                        )}
                       />
                     </label>
                   </FieldShell>
 
                   <FieldShell>
                     <label className="flex flex-col gap-2">
-                      <FieldLabel>Status</FieldLabel>
-                      <select
-                        value={form.status}
-                        onChange={(e) => onChange("status", e.target.value)}
-                        className={inputClassName(isSaving)}
-                        disabled={isSaving}
-                      >
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                      </select>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.status")}
+                      </FieldLabel>
+                      <div className="relative">
+                        <select
+                          value={form.status}
+                          onChange={(event) => onChange("status", event.target.value)}
+                          className={`${inputClassName(isSaving)} appearance-none pr-11`}
+                          disabled={isSaving}
+                        >
+                          <option value="active">
+                            {t("scheduler.masterData.workers.status.active")}
+                          </option>
+                          <option value="inactive">
+                            {t("scheduler.masterData.workers.status.inactive")}
+                          </option>
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      </div>
                     </label>
                   </FieldShell>
                 </div>
@@ -790,91 +1028,128 @@ export function WorkerFormModal({
 
               <section className={sectionCardClassName()}>
                 <SectionHeader
-                  title="Employment Info"
-                  subtitle="Employment identity, permit, employer, and communication fields."
+                  title={t(
+                    "scheduler.masterData.workers.form.sections.employment.title"
+                  )}
+                  subtitle={t(
+                    "scheduler.masterData.workers.form.sections.employment.subtitle"
+                  )}
                 />
 
                 <div className="grid gap-4 md:grid-cols-2">
                   <FieldShell>
                     <label className="flex flex-col gap-2">
-                      <FieldLabel>Employment Type</FieldLabel>
-                      <select
-                        value={form.employmentType}
-                        onChange={(e) => onChange("employmentType", e.target.value)}
-                        className={inputClassName(isSaving)}
-                        disabled={isSaving}
-                      >
-                        <option value="Part-time">Part-time</option>
-                        <option value="Full-time">Full-time</option>
-                      </select>
+                      <FieldLabel>
+                        {t(
+                          "scheduler.masterData.workers.form.fields.employmentType"
+                        )}
+                      </FieldLabel>
+                      <div className="relative">
+                        <select
+                          value={form.employmentType}
+                          onChange={(event) =>
+                            onChange("employmentType", event.target.value)
+                          }
+                          className={`${inputClassName(isSaving)} appearance-none pr-11`}
+                          disabled={isSaving}
+                        >
+                          <option value="Part-time">
+                            {t("scheduler.masterData.workers.filters.partTime")}
+                          </option>
+                          <option value="Full-time">
+                            {t("scheduler.masterData.workers.filters.fullTime")}
+                          </option>
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      </div>
                     </label>
                   </FieldShell>
 
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
-                      <FieldLabel>Permit Type</FieldLabel>
-                      <input
-                        type="text"
+                    <div className="flex flex-col gap-2">
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.permitType")}
+                      </FieldLabel>
+                      <SelectWithAdd
                         value={form.permitType}
-                        onChange={(e) => onChange("permitType", e.target.value)}
-                        className={inputClassName(isSaving)}
-                        placeholder="WP / SP / EP / TWP"
                         disabled={isSaving}
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.permitType"
+                        )}
+                        suggestions={PERMIT_TYPE_SUGGESTIONS}
+                        addLabel={t("scheduler.masterData.workers.form.addMore")}
+                        onChange={(nextValue) => onChange("permitType", nextValue)}
                       />
-                    </label>
+                    </div>
                   </FieldShell>
 
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
-                      <FieldLabel>Employer</FieldLabel>
-                      <input
-                        type="text"
+                    <div className="flex flex-col gap-2">
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.employer")}
+                      </FieldLabel>
+                      <SelectWithAdd
                         value={form.employer}
-                        onChange={(e) => onChange("employer", e.target.value)}
-                        className={inputClassName(isSaving)}
-                        placeholder="DA / IFM / IHM"
                         disabled={isSaving}
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.employer"
+                        )}
+                        suggestions={EMPLOYER_SUGGESTIONS}
+                        addLabel={t("scheduler.masterData.workers.form.addMore")}
+                        onChange={(nextValue) => onChange("employer", nextValue)}
                       />
-                    </label>
+                    </div>
                   </FieldShell>
 
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
-                      <FieldLabel>Payment Type</FieldLabel>
-                      <input
-                        type="text"
+                    <div className="flex flex-col gap-2">
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.paymentType")}
+                      </FieldLabel>
+                      <SelectWithAdd
                         value={form.paymentType}
-                        onChange={(e) => onChange("paymentType", e.target.value)}
-                        className={inputClassName(isSaving)}
-                        placeholder="Cash / Bank / Payroll"
                         disabled={isSaving}
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.paymentType"
+                        )}
+                        suggestions={PAYMENT_TYPE_SUGGESTIONS}
+                        addLabel={t("scheduler.masterData.workers.form.addMore")}
+                        onChange={(nextValue) => onChange("paymentType", nextValue)}
                       />
-                    </label>
+                    </div>
                   </FieldShell>
 
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
-                      <FieldLabel>School</FieldLabel>
-                      <input
-                        type="text"
+                    <div className="flex flex-col gap-2">
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.school")}
+                      </FieldLabel>
+                      <SelectWithAdd
                         value={form.school}
-                        onChange={(e) => onChange("school", e.target.value)}
-                        className={inputClassName(isSaving)}
-                        placeholder="AAC / LSBF / SSTC"
                         disabled={isSaving}
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.school"
+                        )}
+                        suggestions={SCHOOL_SUGGESTIONS}
+                        addLabel={t("scheduler.masterData.workers.form.addMore")}
+                        onChange={(nextValue) => onChange("school", nextValue)}
                       />
-                    </label>
+                    </div>
                   </FieldShell>
 
                   <FieldShell>
                     <label className="flex flex-col gap-2">
-                      <FieldLabel>Phone</FieldLabel>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.phone")}
+                      </FieldLabel>
                       <input
                         type="text"
                         value={form.phone}
-                        onChange={(e) => onChange("phone", e.target.value)}
+                        onChange={(event) => onChange("phone", event.target.value)}
                         className={inputClassName(isSaving)}
-                        placeholder="+65 91234567"
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.phone"
+                        )}
                         disabled={isSaving}
                       />
                     </label>
@@ -882,11 +1157,13 @@ export function WorkerFormModal({
 
                   <FieldShell>
                     <label className="flex flex-col gap-2">
-                      <FieldLabel>Join Date</FieldLabel>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.joinDate")}
+                      </FieldLabel>
                       <input
                         type="date"
                         value={form.joinDate}
-                        onChange={(e) => onChange("joinDate", e.target.value)}
+                        onChange={(event) => onChange("joinDate", event.target.value)}
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
                       />
@@ -895,11 +1172,13 @@ export function WorkerFormModal({
 
                   <FieldShell>
                     <label className="flex flex-col gap-2">
-                      <FieldLabel>End Date</FieldLabel>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.endDate")}
+                      </FieldLabel>
                       <input
                         type="date"
                         value={form.endDate}
-                        onChange={(e) => onChange("endDate", e.target.value)}
+                        onChange={(event) => onChange("endDate", event.target.value)}
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
                       />
@@ -910,36 +1189,50 @@ export function WorkerFormModal({
 
               <section className={sectionCardClassName()}>
                 <SectionHeader
-                  title="Notes"
-                  subtitle="Manager-only context, operational notes, or special remarks."
+                  title={t("scheduler.masterData.workers.form.sections.notes.title")}
+                  subtitle={t(
+                    "scheduler.masterData.workers.form.sections.notes.subtitle"
+                  )}
                 />
 
                 <label className="flex flex-col gap-2">
-                  <FieldLabel hint="Visible in admin workflow only">Remarks</FieldLabel>
+                  <FieldLabel
+                    hint={t("scheduler.masterData.workers.form.hints.adminOnly")}
+                  >
+                    {t("scheduler.masterData.workers.form.fields.remarks")}
+                  </FieldLabel>
                   <textarea
                     value={form.remarks}
-                    onChange={(e) => onChange("remarks", e.target.value)}
+                    onChange={(event) => onChange("remarks", event.target.value)}
                     rows={4}
-                    className={`${inputClassName(isSaving)} resize-none`}
-                    placeholder="Add manager notes or worker remarks"
+                    className={textareaClassName(isSaving)}
+                    placeholder={t(
+                      "scheduler.masterData.workers.form.placeholders.remarks"
+                    )}
                     disabled={isSaving}
                   />
                 </label>
               </section>
             </div>
 
-            <div className="space-y-6">
+            <div className="space-y-4 sm:space-y-6">
               <section className={sectionCardClassName()}>
                 <SectionHeader
-                  title="Matching Info"
-                  subtitle="Outlet preference, skills, and worker matching attributes."
+                  title={t("scheduler.masterData.workers.form.sections.matching.title")}
+                  subtitle={t(
+                    "scheduler.masterData.workers.form.sections.matching.subtitle"
+                  )}
                 />
 
                 <div className="space-y-4">
                   <FieldShell>
                     <div className="flex flex-col gap-2">
-                      <FieldLabel hint="Used for scheduling match quality">
-                        Skills
+                      <FieldLabel
+                        hint={t(
+                          "scheduler.masterData.workers.form.hints.skillsImproveMatching"
+                        )}
+                      >
+                        {t("scheduler.masterData.workers.form.fields.skills")}
                       </FieldLabel>
                       <SkillsTagInput
                         value={form.skillsInput}
@@ -953,8 +1246,14 @@ export function WorkerFormModal({
 
                   <FieldShell>
                     <div className="flex flex-col gap-2">
-                      <FieldLabel hint="First tag becomes primary">
-                        Preferred Locations
+                      <FieldLabel
+                        hint={t(
+                          "scheduler.masterData.workers.form.hints.firstTagPrimary"
+                        )}
+                      >
+                        {t(
+                          "scheduler.masterData.workers.form.fields.preferredLocations"
+                        )}
                       </FieldLabel>
 
                       <PreferredLocationsTagInput
@@ -972,110 +1271,133 @@ export function WorkerFormModal({
 
               <section className={sectionCardClassName()}>
                 <SectionHeader
-                  title="Additional Preferences"
-                  subtitle="Optional worker attributes for better planning context."
+                  title={t(
+                    "scheduler.masterData.workers.form.sections.preferences.title"
+                  )}
+                  subtitle={t(
+                    "scheduler.masterData.workers.form.sections.preferences.subtitle"
+                  )}
                 />
 
                 <div className="grid gap-4">
-<FieldShell>
-  <label className="flex flex-col gap-2">
-    <FieldLabel>Preferred Language</FieldLabel>
-    <select
-      value={form.preferredLanguage}
-      onChange={(e) => onChange("preferredLanguage", e.target.value)}
-      className={inputClassName(isSaving)}
-      disabled={isSaving}
-    >
-      <option value="">Select language</option>
-      <option value="en">English</option>
-      <option value="zh">Chinese</option>
-      <option value="ms">Malay</option>
-      <option value="ta">Tamil</option>
-    </select>
-  </label>
-</FieldShell>
+                  <FieldShell>
+                    <label className="flex flex-col gap-2">
+                      <FieldLabel>
+                        {t(
+                          "scheduler.masterData.workers.form.fields.preferredLanguage"
+                        )}
+                      </FieldLabel>
+                      <div className="relative">
+                        <select
+                          value={form.preferredLanguage}
+                          onChange={(event) =>
+                            onChange("preferredLanguage", event.target.value)
+                          }
+                          className={`${inputClassName(isSaving)} appearance-none pr-11`}
+                          disabled={isSaving}
+                        >
+                          <option value="">
+                            {t(
+                              "scheduler.masterData.workers.form.placeholders.selectLanguage"
+                            )}
+                          </option>
+                          <option value="en">
+                            {t("scheduler.masterData.workers.form.language.english")}
+                          </option>
+                          <option value="zh">
+                            {t("scheduler.masterData.workers.form.language.chinese")}
+                          </option>
+                          <option value="ms">
+                            {t("scheduler.masterData.workers.form.language.malay")}
+                          </option>
+                          <option value="ta">
+                            {t("scheduler.masterData.workers.form.language.tamil")}
+                          </option>
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      </div>
+                    </label>
+                  </FieldShell>
 
                   <FieldShell>
                     <label className="flex flex-col gap-2">
-                      <FieldLabel>Gender</FieldLabel>
-<select
-  value={form.gender}
-  onChange={(e) => onChange("gender", e.target.value)}
-  className={inputClassName(isSaving)}
-  disabled={isSaving}
->
-  <option value="">Select gender</option>
-  <option value="Male">Male</option>
-  <option value="Female">Female</option>
-</select>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.gender")}
+                      </FieldLabel>
+                      <div className="relative">
+                        <select
+                          value={form.gender}
+                          onChange={(event) => onChange("gender", event.target.value)}
+                          className={`${inputClassName(isSaving)} appearance-none pr-11`}
+                          disabled={isSaving}
+                        >
+                          <option value="">
+                            {t(
+                              "scheduler.masterData.workers.form.placeholders.selectGender"
+                            )}
+                          </option>
+                          <option value="Male">
+                            {t("scheduler.masterData.workers.form.gender.male")}
+                          </option>
+                          <option value="Female">
+                            {t("scheduler.masterData.workers.form.gender.female")}
+                          </option>
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      </div>
                     </label>
+                  </FieldShell>
+
+                  <FieldShell>
+                    <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 dark:border-slate-700 dark:bg-slate-900">
+                      <div>
+                        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          {t("scheduler.masterData.workers.columns.preferredLocation")}
+                        </div>
+                        <div className="mt-1 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {formatFieldValue(primaryLocation)}
+                        </div>
+                      </div>
+
+                      <div className="inline-flex h-9 min-w-[36px] items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 px-2 text-xs font-semibold text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
+                        <Check className="mr-1 h-3.5 w-3.5" />
+                        {t("scheduler.masterData.workers.form.primary")}
+                      </div>
+                    </div>
                   </FieldShell>
                 </div>
               </section>
-
-              {/* <section className={sectionCardClassName()}>
-                <SectionHeader
-                  title="Context"
-                  subtitle="Useful worker snapshot while editing."
-                />
-
-                <div className="space-y-3 text-sm">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-500 dark:text-slate-400">
-                      Primary Location
-                    </span>
-                    <span className="font-medium text-slate-900 dark:text-slate-100">
-                      {formatFieldValue(primaryLocation)}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-500 dark:text-slate-400">
-                      Skills Recorded
-                    </span>
-                    <span className="font-medium text-slate-900 dark:text-slate-100">
-                      {skillCount}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-500 dark:text-slate-400">
-                      Phone
-                    </span>
-                    <span className="font-medium text-slate-900 dark:text-slate-100">
-                      {formatFieldValue(form.phone)}
-                    </span>
-                  </div>
-                </div>
-              </section> */}
             </div>
           </div>
         </div>
 
-        <div className="border-t border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-950">
-          <div className="flex items-center justify-between gap-4">
+        <div className="border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950 sm:px-6 sm:py-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-xs text-slate-500 dark:text-slate-400">
-              {mode === "add"
-                ? "Create a clean worker profile before assigning shifts."
-                : "Changes will update the worker master profile."}
+              {footerText}
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:flex sm:items-center">
               <button
                 type="button"
                 onClick={onClose}
                 disabled={isSaving}
-                className="rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="h-12 rounded-2xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               >
-                Cancel
+                {t("scheduler.common.cancel")}
               </button>
+
               <button
                 type="button"
                 onClick={onSave}
                 disabled={isSaving}
-                className="rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md transition-all duration-150 hover:from-blue-500 hover:to-indigo-500 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60"
+                className="h-12 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 text-sm font-semibold text-white shadow-md transition-all duration-150 hover:from-blue-500 hover:to-indigo-500 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isSaving ? "Saving..." : mode === "add" ? "Create Worker" : "Save Changes"}
+                {isSaving
+                  ? t("scheduler.common.saving")
+                  : mode === "add"
+                    ? t("scheduler.masterData.workers.form.actions.createWorker")
+                    : t("scheduler.masterData.workers.form.actions.saveChanges")}
               </button>
             </div>
           </div>

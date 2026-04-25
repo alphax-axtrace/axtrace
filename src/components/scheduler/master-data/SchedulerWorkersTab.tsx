@@ -1521,6 +1521,264 @@ const INITIAL_VISIBLE_ROWS = 24;
 const LOAD_MORE_ROWS_STEP = 24;
 const LOAD_MORE_THRESHOLD_PX = 320;
 
+function MobileWorkerFilterSheet({
+  t,
+  isOpen,
+  employmentFilter,
+  statusFilter,
+  reliabilityFilter,
+  locationFilter,
+  locationOptions,
+  activeFilterCount,
+  onClose,
+  onClearFilters,
+  onEmploymentChange,
+  onStatusChange,
+  onReliabilityChange,
+  onLocationChange,
+  onToggleActiveOnly,
+  onToggleInactiveOnly,
+  onToggleRiskOnly,
+}: {
+  t: TranslateFn;
+  isOpen: boolean;
+  employmentFilter: WorkerEmploymentFilter;
+  statusFilter: WorkerStatusFilter;
+  reliabilityFilter: WorkerReliabilityFilter;
+  locationFilter: string;
+  locationOptions: string[];
+  activeFilterCount: number;
+  onClose: () => void;
+  onClearFilters: () => void;
+  onEmploymentChange: (value: WorkerEmploymentFilter) => void;
+  onStatusChange: (value: WorkerStatusFilter) => void;
+  onReliabilityChange: (value: WorkerReliabilityFilter) => void;
+  onLocationChange: (value: string) => void;
+  onToggleActiveOnly: () => void;
+  onToggleInactiveOnly: () => void;
+  onToggleRiskOnly: () => void;
+}) {
+  if (!isOpen) return null;
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-[3px] md:hidden"
+        onClick={onClose}
+      />
+
+      <div className="fixed inset-x-0 bottom-0 z-50 md:hidden">
+        <div className="rounded-t-[30px] border border-slate-200 bg-white shadow-[0_-24px_60px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-950">
+          <div className="flex justify-center pb-2 pt-3">
+            <div className="h-1.5 w-12 rounded-full bg-slate-200 dark:bg-slate-700" />
+          </div>
+
+          <div className="flex items-start justify-between gap-3 px-4 pb-3">
+            <div>
+              <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
+<div className="flex items-center gap-2">
+  <span className="text-base font-semibold">
+    {t("scheduler.masterData.workers.filters.title")}
+  </span>
+
+  {activeFilterCount > 0 && (
+    <span className="inline-flex items-center justify-center rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+      {activeFilterCount}
+    </span>
+  )}
+</div>
+              </div>
+              <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Refine worker records for faster review.
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+              aria-label={t("scheduler.common.close")}
+              title={t("scheduler.common.close")}
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="max-h-[68dvh] overflow-y-auto px-4 pb-4">
+            <div className="space-y-4">
+              <section className="rounded-[24px] border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/40">
+                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  {t("scheduler.masterData.workers.filters.employment")}
+                </div>
+                <select
+                  value={employmentFilter}
+                  onChange={(event) =>
+                    onEmploymentChange(
+                      event.target.value as WorkerEmploymentFilter
+                    )
+                  }
+                  className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+                >
+                  <option value="all">
+                    {t("scheduler.masterData.workers.filters.allTypes")}
+                  </option>
+                  <option value="full-time">
+                    {t("scheduler.masterData.workers.filters.fullTime")}
+                  </option>
+                  <option value="part-time">
+                    {t("scheduler.masterData.workers.filters.partTime")}
+                  </option>
+                </select>
+              </section>
+
+              <section className="rounded-[24px] border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/40">
+                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  {t("scheduler.masterData.workers.filters.status")}
+                </div>
+                <select
+                  value={statusFilter}
+                  onChange={(event) =>
+                    onStatusChange(event.target.value as WorkerStatusFilter)
+                  }
+                  className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+                >
+                  <option value="all">
+                    {t("scheduler.masterData.workers.filters.allStatuses")}
+                  </option>
+                  <option value="active">
+                    {t("scheduler.masterData.workers.status.active")}
+                  </option>
+                  <option value="inactive">
+                    {t("scheduler.masterData.workers.status.inactive")}
+                  </option>
+                </select>
+              </section>
+
+              <section className="rounded-[24px] border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/40">
+                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  {t("scheduler.masterData.workers.filters.reliability")}
+                </div>
+                <select
+                  value={reliabilityFilter}
+                  onChange={(event) =>
+                    onReliabilityChange(
+                      event.target.value as WorkerReliabilityFilter
+                    )
+                  }
+                  className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+                >
+                  <option value="all">
+                    {t("scheduler.masterData.workers.filters.allSignals")}
+                  </option>
+                  <option value="good">
+                    {t("scheduler.masterData.workers.reliability.good")}
+                  </option>
+                  <option value="warning">
+                    {t("scheduler.masterData.workers.reliability.warning")}
+                  </option>
+                  <option value="risk">
+                    {t("scheduler.masterData.workers.reliability.risk")}
+                  </option>
+                </select>
+              </section>
+
+              <section className="rounded-[24px] border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/40">
+                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  {t("scheduler.masterData.workers.filters.preferredLocation")}
+                </div>
+                <select
+                  value={locationFilter}
+                  onChange={(event) => onLocationChange(event.target.value)}
+                  className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+                >
+                  <option value="all">
+                    {t("scheduler.masterData.workers.filters.allLocations")}
+                  </option>
+                  {locationOptions.map((location) => (
+                    <option key={location} value={location}>
+                      {location}
+                    </option>
+                  ))}
+                </select>
+              </section>
+
+              <section className="rounded-[24px] border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/40">
+                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  {t("scheduler.masterData.workers.quickFilters.title")}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={onToggleActiveOnly}
+                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition ${getQuickFilterClass(
+                      statusFilter === "active",
+                      "green"
+                    )}`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("green")}`}
+                    />
+                    {t("scheduler.masterData.workers.quickFilters.activeOnly")}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleInactiveOnly}
+                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition ${getQuickFilterClass(
+                      statusFilter === "inactive",
+                      "slate"
+                    )}`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("slate")}`}
+                    />
+                    {t("scheduler.masterData.workers.quickFilters.inactiveOnly")}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleRiskOnly}
+                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition ${getQuickFilterClass(
+                      reliabilityFilter === "risk",
+                      "red"
+                    )}`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("red")}`}
+                    />
+                    {t("scheduler.masterData.workers.quickFilters.riskOnly")}
+                  </button>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <div className="border-t border-slate-200 bg-white px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 dark:border-slate-800 dark:bg-slate-950">
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={onClearFilters}
+                className="h-12 rounded-2xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {t("scheduler.masterData.workers.emptyStates.clearFilters")}
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-12 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 text-sm font-semibold text-white shadow-md transition-all duration-150 hover:from-blue-500 hover:to-indigo-500 hover:shadow-lg"
+              >
+                {t("scheduler.masterData.workers.filters.apply")}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
 export function SchedulerWorkersTab({
   tenantId,
   initialWorkers = [],
@@ -1541,13 +1799,17 @@ export function SchedulerWorkersTab({
   const [isLoadingWorkers, setIsLoadingWorkers] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [employmentFilter, setEmploymentFilter] =
-    useState<WorkerEmploymentFilter>("all");
-  const [isToolbarExpanded, setIsToolbarExpanded] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<WorkerStatusFilter>("active");
-  const [reliabilityFilter, setReliabilityFilter] =
-    useState<WorkerReliabilityFilter>("all");
+const [searchQuery, setSearchQuery] = useState("");
+const [employmentFilter, setEmploymentFilter] =
+  useState<WorkerEmploymentFilter>("all");
+const [isToolbarExpanded, setIsToolbarExpanded] = useState(() => {
+  if (typeof window === "undefined") return false;
+  return window.innerWidth >= 1024;
+});
+const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+const [statusFilter, setStatusFilter] = useState<WorkerStatusFilter>("active");
+const [reliabilityFilter, setReliabilityFilter] =
+  useState<WorkerReliabilityFilter>("all");
 
 const [locationFilter, setLocationFilter] = useState("all");
 const [visibleRowCount, setVisibleRowCount] = useState(INITIAL_VISIBLE_ROWS);
@@ -2144,7 +2406,14 @@ function clearAllFilters(): void {
 
                 <button
                   type="button"
-                  onClick={() => setIsToolbarExpanded((prev) => !prev)}
+                  onClick={() => {
+  if (typeof window !== "undefined" && window.innerWidth < 1024) {
+    setIsMobileFilterOpen(true);
+    return;
+  }
+
+  setIsToolbarExpanded((prev) => !prev);
+}}
                   className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                   title={
                     isToolbarExpanded
@@ -2165,8 +2434,8 @@ function clearAllFilters(): void {
               </div>
             </div>
 
-            {isToolbarExpanded ? (
-              <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4">
+{isToolbarExpanded ? (
+  <div className="mt-3 hidden grid-cols-1 gap-2.5 md:grid md:grid-cols-2 xl:grid-cols-4">
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     {t("scheduler.masterData.workers.filters.employment")}
@@ -2238,50 +2507,51 @@ function clearAllFilters(): void {
                 </div>
               </div>
             ) : null}
+{isToolbarExpanded ? (
+  <div className="mt-3 hidden flex-wrap items-center gap-2 md:flex">
+    <button
+      type="button"
+      onClick={() =>
+        setStatusFilter((prev) => (prev === "active" ? "all" : "active"))
+      }
+      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
+        statusFilter === "active",
+        "green"
+      )}`}
+    >
+      <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("green")}`} />
+      {t("scheduler.masterData.workers.quickFilters.activeOnly")}
+    </button>
 
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setStatusFilter((prev) => (prev === "active" ? "all" : "active"))
-                }
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
-                  statusFilter === "active",
-                  "green"
-                )}`}
-              >
-                <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("green")}`} />
-                {t("scheduler.masterData.workers.quickFilters.activeOnly")}
-              </button>
+    <button
+      type="button"
+      onClick={() =>
+        setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))
+      }
+      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
+        statusFilter === "inactive",
+        "slate"
+      )}`}
+    >
+      <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("slate")}`} />
+      {t("scheduler.masterData.workers.quickFilters.inactiveOnly")}
+    </button>
 
-              <button
-                type="button"
-                onClick={() =>
-                  setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))
-                }
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
-                  statusFilter === "inactive",
-                  "slate"
-                )}`}
-              >
-                <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("slate")}`} />
-                {t("scheduler.masterData.workers.quickFilters.inactiveOnly")}
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setReliabilityFilter((prev) => (prev === "risk" ? "all" : "risk"))
-                }
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
-                  reliabilityFilter === "risk",
-                  "red"
-                )}`}
-              >
-                <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("red")}`} />
-                {t("scheduler.masterData.workers.quickFilters.riskOnly")}
-              </button>
-            </div>
+    <button
+      type="button"
+      onClick={() =>
+        setReliabilityFilter((prev) => (prev === "risk" ? "all" : "risk"))
+      }
+      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
+        reliabilityFilter === "risk",
+        "red"
+      )}`}
+    >
+      <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("red")}`} />
+      {t("scheduler.masterData.workers.quickFilters.riskOnly")}
+    </button>
+  </div>
+) : null}
           </div>
         </div>
 
@@ -2584,6 +2854,34 @@ function clearAllFilters(): void {
           </div>
         )}
       </div>
+<MobileWorkerFilterSheet
+  t={t}
+  isOpen={isMobileFilterOpen}
+  employmentFilter={employmentFilter}
+  statusFilter={statusFilter}
+  reliabilityFilter={reliabilityFilter}
+  locationFilter={locationFilter}
+  locationOptions={locationOptions}
+  activeFilterCount={activeFilterCount}
+  onClose={() => setIsMobileFilterOpen(false)}
+  onClearFilters={() => {
+    clearAllFilters();
+    setIsMobileFilterOpen(false);
+  }}
+  onEmploymentChange={setEmploymentFilter}
+  onStatusChange={setStatusFilter}
+  onReliabilityChange={setReliabilityFilter}
+  onLocationChange={setLocationFilter}
+  onToggleActiveOnly={() =>
+    setStatusFilter((prev) => (prev === "active" ? "all" : "active"))
+  }
+  onToggleInactiveOnly={() =>
+    setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))
+  }
+  onToggleRiskOnly={() =>
+    setReliabilityFilter((prev) => (prev === "risk" ? "all" : "risk"))
+  }
+/>
 
       <WorkerDetailDrawer
         t={t}
@@ -2619,6 +2917,6 @@ function clearAllFilters(): void {
         }}
         onConfirm={handleConfirmDisable}
       />
-    </>
-  );
+</>
+);
 }
