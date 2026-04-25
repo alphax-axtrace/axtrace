@@ -59,6 +59,25 @@ const platform = {
   controlTowerAgent: "Control Tower", 
   roomControlAgent: "Room Control",
   workforceInsightAgent: "Workforce Insight",
+
+  group: {
+    core: "Core",
+    workforce: "Workforce Ops",
+    finance: "Finance Ops",
+    facility: "Facility Ops",
+    tools: "Tools",
+    platform: "Platform",
+    pinned: "Pinned",            // ✅ ADD
+  },
+
+  actions: {
+    reset: "Reset",              // ✅ ADD
+    pin: "Pin",                 // ✅ ADD
+    unpin: "Unpin",             // ✅ ADD
+    resetPinnedConfirm: "Reset pinned apps?", // optional
+    expandAll: "Expand all",
+    collapseAll: "Collapse all",
+  },
 };
 
 export default platform;

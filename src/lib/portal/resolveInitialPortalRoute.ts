@@ -51,9 +51,16 @@ export function resolveInitialPortalRoute(args: {
 }): InitialPortalRoute {
   const { sp, allowedApps, initialMode, isDemoHost, isDemoWechat } = args;
 
-  const effectiveApp = resolveEffectiveApp(sp, allowedApps, isDemoWechat);
+  // ✅ MAIN FIX ALREADY HAPPENS INSIDE resolveEffectiveApp
+  let effectiveApp = resolveEffectiveApp(sp, allowedApps, isDemoWechat);
+
+  // ✅ SAFETY: ensure always valid (prevents crash)
+  if (!effectiveApp && allowedApps.length > 0) {
+    effectiveApp = allowedApps[0];
+  }
 
   const explicitMode = modeFromParams(sp);
+
   const effectiveMode =
     explicitMode ??
     (isDemoHost ? "conversation" : initialMode);

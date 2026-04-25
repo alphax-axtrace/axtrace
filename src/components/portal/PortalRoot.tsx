@@ -29,7 +29,7 @@
    - If tenant has no explicit restriction (e.g. alphaxtec, demo),
      existing "all apps visible" behavior is preserved
    ====================================================================== */
-
+"use client";
 import React, {
   useMemo,
   useEffect,
@@ -55,7 +55,7 @@ import { detectPreferredLanguage } from "@/i18n/detectPreferredLanguage";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { SchedulerMiniShell } from "@/components/scheduler/ui/SchedulerMiniShell";
 import { SchedulerMiniToolsSheet } from "@/components/scheduler/ui/SchedulerMiniToolsSheet";
-import { appFromParams } from "@/lib/portal/resolveEffectiveApp";
+
 import { resolveInitialPortalRoute } from "@/lib/portal/resolveInitialPortalRoute";
 
 export type UiVariant = "classic" | "workspace";
@@ -461,7 +461,7 @@ useEffect(() => {
   useEffect(() => {
     if (allowedApps.length === 0) return;
 
-const currentApp = appFromParams(sp);
+    const currentApp = (sp?.get("app") || "").trim();
     const nextApp = effectiveApp;
 
     if (!nextApp) return;

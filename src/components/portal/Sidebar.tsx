@@ -44,7 +44,7 @@
    ====================================================================== */
 
 import Image from "next/image";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Bot,
   PersonStanding,
@@ -59,15 +59,19 @@ import {
   Radar,
   HousePlus,
   ContactRound,
+  Star,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
-
-import { APPS, type AppKey } from "./apps";
-import { getAllowedAppsForTenant } from "./tenantApps";
+import type { AppKey } from "./apps";
 import SettingsButton, {
   type SettingsButtonVariant,
 } from "./settings/SettingsButton";
 import { getTenantBadgeLabelFromBrowser } from "./TenantBadge";
 import { useI18n } from "@/i18n/LanguageProvider";
+import { buildSidebar } from "./sidebarBuilder";
+import type { AgentDefinition } from "./agentRegistry";
+import { TENANT_POLICY, TENANT_PINNED } from "./tenantPolicy";
 
 type Props = {
   selectedKey: AppKey;
@@ -289,7 +293,193 @@ export default function Sidebar({
   tenantLabel,
 }: Props) {
   const { t } = useI18n();
+const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+  pinned: true,
+  core: true,
+  workforce: true,
+  finance: true,
+  facility: true,
+  tools: true,
+  platform: true,
+});
 
+/* ✅ ADD HERE (exactly below state) */
+function expandAll() {
+  setOpenGroups({
+    pinned: true,
+    core: true,
+    workforce: true,
+    finance: true,
+    facility: true,
+    tools: true,
+    platform: true,
+  });
+}
+
+function collapseAll() {
+  setOpenGroups({
+    pinned: true, // always open
+    core: false,
+    workforce: false,
+    finance: false,
+    facility: false,
+    tools: false,
+    platform: false,
+  });
+}
+
+const allNonPinnedClosed =
+  !openGroups.core &&
+  !openGroups.workforce &&
+  !openGroups.finance &&
+  !openGroups.facility &&
+  !openGroups.tools &&
+  !openGroups.platform;
+
+function renderGroup(
+  groupKey: string,
+  title: string,
+  items: AgentDefinition[]
+) {
+  if (!items || items.length === 0) return null;
+
+  const isOpen = openGroups[groupKey];
+
+  return (
+<div
+  className={cx(
+    "mb-2",
+    groupKey === "pinned" &&
+      "bg-[rgba(37,99,235,0.04)] rounded-xl py-1"
+  )}
+>
+      {/* HEADER */}
+      {!isCollapsed && (
+<div className="flex items-center justify-between px-3 py-2 mt-2 mb-1">
+<button
+  type="button"
+  onClick={() => {
+    if (groupKey === "pinned") return;
+
+    setOpenGroups((prev) => ({
+      ...prev,
+      [groupKey]: !prev[groupKey],
+    }));
+  }}
+  className={cx(
+    "flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em]",
+    "text-neutral-500 hover:text-neutral-900",
+    groupKey === "pinned" && "cursor-default hover:text-neutral-500"
+  )}
+>
+  <span>{title}</span>
+
+  {groupKey !== "pinned" && (
+    <span
+      className={cx(
+        "text-[10px] transition-transform",
+        isOpen ? "rotate-90" : ""
+      )}
+    >
+      ▶
+    </span>
+  )}
+</button>
+
+  {/* ✅ ONLY FOR PINNED */}
+  {groupKey === "pinned" && !isCollapsed && (
+    <button
+      type="button"
+      onClick={resetPinned}
+      className="text-[10px] text-blue-500 hover:underline"
+    >
+      {t("platform.actions.reset")}
+    </button>
+  )}
+</div>
+      )}
+
+      {/* ITEMS */}
+<div
+  className={cx(
+    "grid transition-[grid-template-rows,opacity] duration-200 ease-out",
+    isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+  )}
+>
+  <div className="overflow-hidden">
+    {items.map((app) => {
+      const Icon = iconFor(app.key);
+      const active = app.key === selectedKey;
+      const appLabel = getAppLabel(app.key, t);
+const isPinned = pinnedKeys.includes(app.key);
+const isDefaultPinned = (TENANT_PINNED[safeTenant] ?? []).includes(app.key);
+return (
+  <div key={app.key} className="group flex items-center gap-1">
+    <button
+      type="button"
+      onClick={() => onSelect(app.key)}
+      className={cx(
+        "relative flex-1 rounded-xl transition-all duration-150",
+        isCollapsed
+          ? "h-10 flex items-center justify-center"
+          : "px-3 py-2.5 flex items-center gap-3",
+        "hover:bg-[var(--ax-hover)] hover:translate-x-[1px]",
+        "focus:outline-none"
+      )}
+    >
+      {active && (
+        <span
+          className="absolute inset-0 rounded-xl"
+          style={{
+background:
+  "linear-gradient(90deg, rgba(37,99,235,.18), rgba(37,99,235,.08))",
+boxShadow:
+  "inset 3px 0 0 var(--ax-accent, #2563eb), 0 2px 6px rgba(37,99,235,0.12)",
+          }}
+        />
+      )}
+
+      <span className="relative z-10 flex items-center gap-3">
+        <Icon size={18} />
+        {!isCollapsed && (
+          <span className="text-sm font-medium">{appLabel}</span>
+        )}
+      </span>
+    </button>
+
+    {!isCollapsed && (
+      <button
+        type="button"
+        onClick={() => togglePinned(app.key)}
+        className={cx(
+          "h-8 w-8 rounded-lg flex items-center justify-center",
+          "opacity-0 group-hover:opacity-100 transition-all duration-150 scale-90 group-hover:scale-100",
+          pinnedKeys.includes(app.key) && "opacity-100",
+          "hover:bg-[var(--ax-hover)]"
+        )}
+        title={isPinned ? t("platform.actions.unpin") : t("platform.actions.pin")}
+aria-label={isPinned ? t("platform.actions.unpin") : t("platform.actions.pin")}
+      >
+<Star
+  size={15}
+  className={cx(
+    isPinned
+      ? isDefaultPinned
+        ? "fill-current text-blue-500"   // 🔵 default pinned
+        : "fill-current text-yellow-400" // ⭐ user pinned
+      : "opacity-45"
+  )}
+/>
+      </button>
+    )}
+  </div>
+);
+    })}
+  </div>
+</div>
+    </div>
+  );
+}
   const isCollapsed = Boolean(collapsed);
   const settingsVariant: SettingsButtonVariant = isCollapsed ? "icon" : "pill";
 
@@ -299,18 +489,61 @@ export default function Sidebar({
     return getTenantBadgeLabelFromBrowser();
   }, [tenantLabel]);
 
-  const tenant = useMemo(() => getTenantFromBrowser(), []);
-  const showLogout = useMemo(() => !isDemoPortalFromBrowser(), []);
+const tenant = useMemo(() => getTenantFromBrowser(), []);
+const showLogout = useMemo(() => !isDemoPortalFromBrowser(), []);
 
-  const apps = useMemo(() => {
-    const allowedApps = getAllowedAppsForTenant(tenant);
+const safeTenant: keyof typeof TENANT_POLICY =
+  tenant && Object.prototype.hasOwnProperty.call(TENANT_POLICY, tenant)
+    ? (tenant as keyof typeof TENANT_POLICY)
+    : "demo";
 
-    if (!tenant || allowedApps.length === 0) {
-      return APPS;
+const defaultPinnedKeys: AppKey[] = TENANT_PINNED[safeTenant] ?? [];
+
+const pinnedStorageKey = `axtrace:sidebar:pinned:${safeTenant}`;
+
+const [pinnedKeys, setPinnedKeys] = useState<AppKey[]>(() => {
+  if (typeof window === "undefined") return defaultPinnedKeys;
+
+  try {
+    const raw = window.localStorage.getItem(pinnedStorageKey);
+    if (!raw) return defaultPinnedKeys;
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return defaultPinnedKeys;
+
+    const allowedSet = new Set<AppKey>(TENANT_POLICY[safeTenant]);
+
+const cleaned = parsed.filter((key): key is AppKey => {
+  return typeof key === "string" && allowedSet.has(key as AppKey);
+});
+
+return cleaned.length > 0 ? cleaned : defaultPinnedKeys;
+  } catch {
+    return defaultPinnedKeys;
+  }
+});
+
+useEffect(() => {
+  try {
+    window.localStorage.setItem(pinnedStorageKey, JSON.stringify(pinnedKeys));
+  } catch {}
+}, [pinnedStorageKey, pinnedKeys]);
+
+function resetPinned() {
+  setPinnedKeys(TENANT_PINNED[safeTenant] ?? []);
+}
+
+function togglePinned(appKey: AppKey) {
+  setPinnedKeys((prev) => {
+    if (prev.includes(appKey)) {
+      return prev.filter((key) => key !== appKey);
     }
 
-    return APPS.filter((app) => allowedApps.includes(app.key));
-  }, [tenant]);
+    return [appKey, ...prev];
+  });
+}
+
+const { pinned, groups } = buildSidebar(safeTenant, pinnedKeys);
 
   return (
     <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">
@@ -382,68 +615,43 @@ export default function Sidebar({
       ) : null}
 
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className={cx("py-2", isCollapsed ? "px-2" : "px-3")}>
-          {apps.map((app) => {
-            const Icon = iconFor(app.key);
-            const active = app.key === selectedKey;
-            const appLabel = getAppLabel(app.key, t);
+<div className={cx("py-2", isCollapsed ? "px-2" : "px-3")}>
+{!isCollapsed && (
+  <div className="flex items-center justify-end px-1 mb-2">
+    <button
+      type="button"
+      onClick={() => {
+        if (allNonPinnedClosed) {
+          expandAll();
+        } else {
+          collapseAll();
+        }
+      }}
+      className="flex items-center gap-1 text-[10px] px-2 py-1 rounded-md text-neutral-500 hover:text-neutral-900 hover:bg-[var(--ax-hover)] transition active:scale-95"
+    >
+      {allNonPinnedClosed ? (
+        <ChevronDown size={12} />
+      ) : (
+        <ChevronUp size={12} />
+      )}
 
-            return (
-              <button
-                key={app.key}
-                type="button"
-                onClick={() => onSelect(app.key)}
-                className={cx(
-                  "relative w-full rounded-xl transition-colors",
-                  isCollapsed
-                    ? "h-10 flex items-center justify-center"
-                    : "px-3 py-2 flex items-center gap-3",
-                  "hover:bg-[var(--ax-hover)]",
-                  "focus:outline-none"
-                )}
-                style={{ WebkitTapHighlightColor: "transparent" }}
-                title={isCollapsed ? appLabel : undefined}
-                aria-current={active ? "page" : undefined}
-              >
-                {active && (
-                  <span
-                    className="absolute inset-0 rounded-xl pointer-events-none"
-                    style={{
-                      background: "var(--ax-active, rgba(255,255,255,.16))",
-                      boxShadow:
-                        "inset 0 0 0 1px var(--ax-border-active, rgba(255,255,255,.22)), 0 10px 28px rgba(0,0,0,.22)",
-                    }}
-                  />
-                )}
+      <span>
+        {allNonPinnedClosed
+          ? t("platform.actions.expandAll")
+          : t("platform.actions.collapseAll")}
+      </span>
+    </button>
+  </div>
+)}
+  {renderGroup("pinned", `★ ${t("platform.group.pinned")}`, pinned)}
 
-                {active && !isCollapsed && (
-                  <span
-                    className="absolute left-1 top-1 bottom-1 w-[3px] rounded-full pointer-events-none"
-                    style={{ background: "var(--ax-accent, #3b82f6)" }}
-                  />
-                )}
-
-                <span className="relative z-10 flex items-center gap-3">
-                  <Icon
-                    size={18}
-                    className={cx(
-                      "text-current",
-                      active ? "opacity-100" : "opacity-80"
-                    )}
-                  />
-
-                  {!isCollapsed && (
-                    <span className="min-w-0 text-left">
-                      <span className="text-sm font-medium truncate block">
-                        {appLabel}
-                      </span>
-                    </span>
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+  {renderGroup("core", t("platform.group.core"), groups.core)}
+  {renderGroup("workforce", t("platform.group.workforce"), groups.workforce)}
+  {renderGroup("finance", t("platform.group.finance"), groups.finance)}
+  {renderGroup("facility", t("platform.group.facility"), groups.facility)}
+  {renderGroup("tools", t("platform.group.tools"), groups.tools)}
+  {renderGroup("platform", t("platform.group.platform"), groups.platform)}
+</div>
       </div>
 
       <div

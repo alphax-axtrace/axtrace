@@ -316,7 +316,7 @@ function clearSessionAndRedirect(
 ========================================================= */
 
 const allowedTenants: readonly string[] = (
-  process.env.ALLOWED_TENANTS || "demo,alphaxtec,infinix"
+  process.env.ALLOWED_TENANTS || "demo,alphaxtec,infinix,armstrong"
 )
   .split(",")
   .map((t) => t.trim().toLowerCase())
