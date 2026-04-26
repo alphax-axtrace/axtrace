@@ -52,6 +52,7 @@ export type AppKey =
   | "control_tower"
   | "room_control"
   | "workforce_insight"
+  | "replay"
   ;
 
 export type AppDef = {
@@ -81,6 +82,7 @@ export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
   control_tower: ["operational"],
   room_control: ["operational"],
   workforce_insight: ["operational"],
+  replay: ["operational"],
 };
 
 /* =========================================================
@@ -201,6 +203,19 @@ export const APPS: readonly AppDef[] = [
       "Which plant requires attention?",
       "Summarize network risks",
       "Highlight output impact across plants",
+    ],
+  },
+  {
+    key: "replay",
+    name: "Replay",
+    labelKey: "platform.replay",
+    shortLabelKey: "platform.replayShort",
+    type: "workspace", // ✅ important (same as control tower feel)
+    envKey: "REPLAY_LOCAL_DEMO",
+    prompts: [
+      "Replay operations timeline",
+      "Show deviation and explanation",
+      "Investigate what happened",
     ],
   },
   {

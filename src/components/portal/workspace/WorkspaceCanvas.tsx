@@ -94,6 +94,7 @@ import { useI18n } from "@/i18n/LanguageProvider";
 import ControlTowerHQView from "@/components/portal/agents/controlTower/ControlTowerHQView";
 import { RoomControlHQView } from "@/components/portal/agents/roomControl/RoomControlHQView";
 import WorkforceInsightView from "@/components/portal/agents/workforceInsight/WorkforceInsightView";
+import ReplayControlTowerView from "@/components/portal/agents/replay/ReplayControlTowerView";
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
 ========================================================= */
@@ -1399,6 +1400,10 @@ export default function WorkspaceCanvas({
 
   if (appKey === "control_tower") {
     return <ControlTowerHQView />;
+  }
+
+  if (appKey === "replay") {
+    return <ReplayControlTowerView />;
   }
 
   if (appKey === "room_control") {

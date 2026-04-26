@@ -24,6 +24,7 @@ const platform = {
   claims: "Tuntutan",
   scheduler: "Penjadual",
   controlTower: "Menara Kawalan",
+  replay: "Main Semula",
   roomControl: "Kawalan Bilik",
   workforceInsight: "Wawasan Tenaga Kerja",
 
@@ -45,6 +46,7 @@ const platform = {
   schedulerAgent: "Ejen Penjadual",
   claimsAgent: "Ejen Tuntutan",
   controlTowerAgent: "Menara Kawalan",
+  replayAgent: "Main Semula",
   roomControlAgent: "Kawalan Bilik",
   workforceInsightAgent: "Wawasan Tenaga Kerja",
 

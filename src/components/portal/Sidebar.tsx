@@ -62,6 +62,7 @@ import {
   Star,
   ChevronDown,
   ChevronUp,
+  RotateCcw,
 } from "lucide-react";
 import type { AppKey } from "./apps";
 import SettingsButton, {
@@ -102,6 +103,8 @@ function iconFor(key: AppKey) {
       return CreditCard;
     case "control_tower":
       return Radar;
+    case "replay":
+      return RotateCcw;
     case "room_control":
       return HousePlus;
     case "workforce_insight":
@@ -277,6 +280,8 @@ function getAppLabel(key: AppKey, t: (key: string) => string): string {
       return t("platform.claimsAgent");
     case "control_tower":
       return t("platform.controlTowerAgent");
+    case "replay":
+      return t("platform.replayAgent");
     case "room_control":
       return t("platform.roomControlAgent");
     case "workforce_insight":

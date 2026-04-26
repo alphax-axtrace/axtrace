@@ -362,6 +362,7 @@ const showChatPanel =
     && selectedApp.key !== "control_tower" 
     && selectedApp.key !== "room_control"
     && selectedApp.key !== "workforce_insight"
+    && selectedApp.key !== "replay"
   ) ||
   ENABLE_SCHEDULER_CHAT;
 

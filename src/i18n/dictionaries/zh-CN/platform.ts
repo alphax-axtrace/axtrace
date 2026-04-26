@@ -28,6 +28,7 @@ const platform = {
   claims: "理赔",
   scheduler: "排班",
   controlTower: "控制塔",
+  replay: "回放", 
   roomControl: "房间控制",
   workforceInsight: "劳动力洞察",
 
@@ -49,6 +50,7 @@ const platform = {
   schedulerAgent: "排班代理",
   claimsAgent: "理赔代理",
   controlTowerAgent: "控制塔",
+  replayAgent: "回放",
   roomControlAgent: "房间控制",
   workforceInsightAgent: "劳动力洞察",
 

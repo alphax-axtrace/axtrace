@@ -47,4 +47,9 @@ export const AGENT_REGISTRY: Record<AppKey, AgentDefinition> = {
     label: "AI SEO Agent",
     group: "tools",
   },
+  replay: {
+    key: "replay",
+    label: "Replay",
+    group: "core",
+  },
 };

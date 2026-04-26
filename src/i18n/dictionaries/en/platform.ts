@@ -36,6 +36,7 @@ const platform = {
   claims: "Claims",
   scheduler: "Scheduler",
   controlTower: "Control Tower",
+  replay: "Replay",
   roomControl: "Room Control",
   workforceInsight: "Workforce Insight",
 
@@ -57,6 +58,7 @@ const platform = {
   schedulerAgent: "Scheduler Agent",
   claimsAgent: "Claims Agent",
   controlTowerAgent: "Control Tower", 
+  replayAgent: "Replay", // ✅ ADD
   roomControlAgent: "Room Control",
   workforceInsightAgent: "Workforce Insight",
 
