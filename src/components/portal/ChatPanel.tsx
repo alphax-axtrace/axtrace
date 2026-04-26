@@ -1524,25 +1524,26 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         requestAnimationFrame(() => inputRef.current?.focus());
       }
     },
-    [
-      isWorkspace,
-      appKey,
-      appName,
-      conversationId,
-      appDef.type,
-      mobileComposerCollapse,
-      onTask,
-      onAssistantAnswer,
-      onOperationalOutputJson,
-      setConversationId,
-      setInspectorCharts,
-      setInspectorChartJsonRaw,
-      setMessagesForCurrentApp,
-      setUiForCurrentApp,
-      replaceLastThinkingWith,
-      callApiRun,
-      t,
-    ]
+[
+  isWorkspace,
+  appKey,
+  appName,
+  conversationId,
+  appDef.type,
+  uiVariant, // ✅ ADD THIS
+  mobileComposerCollapse,
+  onTask,
+  onAssistantAnswer,
+  onOperationalOutputJson,
+  setConversationId,
+  setInspectorCharts,
+  setInspectorChartJsonRaw,
+  setMessagesForCurrentApp,
+  setUiForCurrentApp,
+  replaceLastThinkingWith,
+  callApiRun,
+  t,
+]
   );
 
   useImperativeHandle(
@@ -2208,7 +2209,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, Props>(function ChatPanel(
         showHelper={true}
         helperText={t("common.sendHelperText")}
         showPinnedAndShared={isWorkspace}
-        showQuickPrompts={!isSchedulerClassic}
+        showQuickPrompts={quickPrompts.length > 0}
       />
 
       <style jsx global>{`

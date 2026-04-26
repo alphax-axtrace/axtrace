@@ -65,6 +65,25 @@ export type AppDef = {
 };
 
 /* =========================================================
+   APP MODE SUPPORT
+========================================================= */
+
+export type AppMode = "conversation" | "operational";
+
+export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
+  tracey: ["operational", "conversation"],
+  asset: ["operational", "conversation"],
+  hr: ["conversation", "operational"],
+  finance_flow: ["operational", "conversation"],
+  seo_flow: ["conversation"],
+  scheduler: ["operational", "conversation"],
+  claims: ["operational", "conversation"],
+  control_tower: ["operational"],
+  room_control: ["operational"],
+  workforce_insight: ["operational"],
+};
+
+/* =========================================================
    APPS
 ========================================================= */
 

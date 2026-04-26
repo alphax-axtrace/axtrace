@@ -2,7 +2,7 @@
    src/lib/portal/resolveEffectiveApp.ts
    ====================================================================== */
 
-import type { AppKey } from "@/components/portal/apps";
+import { APP_MODE_SUPPORT, type AppKey } from "@/components/portal/apps";
 
 /**
  * Extract app from URL params
@@ -50,10 +50,14 @@ export function resolveEffectiveApp(
   // 2️⃣ Normalize (IMPORTANT FIX)
   const requestedApp = normalizeAppKey(requestedRaw);
 
-  // 3️⃣ Validate against allowed apps
-  if (requestedApp && allowedApps.includes(requestedApp)) {
+// 3️⃣ Validate known app first
+// For unrestricted/demo tenants, allowedApps may be broad or fallback-ordered.
+// URL app must win if it is a valid AxTrace app.
+if (requestedApp && requestedApp in APP_MODE_SUPPORT) {
+  if (allowedApps.length === 0 || allowedApps.includes(requestedApp)) {
     return requestedApp;
   }
+}
 
   // 4️⃣ Demo + WeChat default (existing behavior)
   if (isDemoWechat && allowedApps.includes("scheduler")) {

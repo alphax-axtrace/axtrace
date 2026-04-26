@@ -18,9 +18,9 @@ export type AgentDefinition = {
 export const AGENT_REGISTRY: Record<AppKey, AgentDefinition> = {
   tracey: { key: "tracey", label: "TRACEY Agent", group: "platform" },
 
-  scheduler: { key: "scheduler", label: "Scheduler Agent", group: "core" },
+  scheduler: { key: "scheduler", label: "Scheduler Agent", group: "workforce" },
   control_tower: { key: "control_tower", label: "Control Tower", group: "core" },
-  claims: { key: "claims", label: "Claims Agent", group: "core" },
+  claims: { key: "claims", label: "Claims Agent", group: "finance" },
 
   hr: { key: "hr", label: "HR Agent", group: "workforce" },
   workforce_insight: {
