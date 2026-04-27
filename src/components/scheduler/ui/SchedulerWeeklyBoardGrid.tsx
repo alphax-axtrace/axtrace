@@ -17,6 +17,13 @@
     - FIX: notify button uses sendableSlots.length only
     - FIX: eliminate duplicate sendableSlots declarations
     - ALIGN: dispatch logic stays at slot-level contract only
+
+    2026-04-27 — OFF Slot Visibility + Safe Merge Fix
+    - FIX: keep OFF / SCHOOL slots visible in assigned board
+    - FIX: prevent duplicate slot.id from hiding OFF slots
+    - KEEP: hidden slot filtering guarded by slot id / slot_id
+    - KEEP: restore / reappeared slot protection
+    - ADD: GRID CHECK trace for slot count verification
    ====================================================================== */
 
 import React, {
@@ -493,14 +500,29 @@ export default function SchedulerWeeklyBoardGrid(props: {
       return hiddenById || hiddenBySlotId;
     }
 
+    function getSlotMergeKey(slot: JobSlot): string {
+      const record = slot as unknown as Record<string, unknown>;
+
+      const id = getString(record["id"]) || slot.id;
+      const workerId =
+        getString(record["assigned_worker_id"]) ||
+        getString(record["worker_id"]) ||
+        "NO_WORKER";
+
+      const date = getString(record["date"]) || "NO_DATE";
+      const shift = getString(record["shift"]) || "NO_SHIFT";
+
+      return `${id}__${workerId}__${date}__${shift}`;
+    }
+
     for (const slot of state.slots) {
       if (isHidden(slot)) continue;
-      map.set(slot.id, slot);
+      map.set(getSlotMergeKey(slot), slot);
     }
 
     for (const slot of injectedSlots) {
       if (isHidden(slot)) continue;
-      map.set(slot.id, slot);
+      map.set(getSlotMergeKey(slot), slot);
     }
 
     return Array.from(map.values());
