@@ -816,6 +816,16 @@ common: {
 
   /* ===== MASTER DATA ===== */
   masterData: {
+  tabs: {
+    workers: "Workers",
+    outlets: "Outlets",
+    requirements: "Requirements",
+  },
+  outlets: {
+    title: "Outlet Master",
+    recordsLoaded: "{{count}} LOCATION records loaded",
+    addOutlet: "+ Add Outlet",
+  },
   badges: {
     masterData: "Master Data",
     requiresReview: "Requires Review",
@@ -1238,6 +1248,72 @@ form: {
   undoCopyLoading: "Undoing...",
 
   sendWhatsapp: "Send Whatsapp",
+mdm: {
+  outlets: {
+    modal: {
+      createTitle: "Create Outlet",
+      editTitle: "Edit Outlet",
+      eyebrow: "Outlet Master",
+      subtitle:
+        "Maintains LOCATION master data for Scheduler, WhatsApp, Payroll and Control Tower reuse.",
+      close: "Close",
+      cancel: "Cancel",
+      save: "Save Outlet",
+    },
+
+    sections: {
+      basic: "Basic Info",
+      location: "Location Info",
+      operating: "Operating Info",
+      requirement: "Requirement Info",
+      alias: "Search Aliases",
+    },
+
+    fields: {
+      outletName: "Outlet Name",
+      outletId: "Outlet ID",
+      status: "Status",
+      rawName: "Raw Name",
+      country: "Country",
+      timeZone: "Time Zone",
+      postalCode: "Postal Code",
+      postalLabel: "Postal Label",
+      address: "Address",
+      operatingDays: "Operating Days",
+      startTime: "Start Time",
+      endTime: "End Time",
+      requiredWorkers: "Required Workers",
+      requiredSkills: "Required Skills",
+      genderRequirement: "Gender Requirement",
+      searchAliases: "Search Aliases",
+    },
+
+    placeholders: {
+      requiredSkills: "DW, KH, CS",
+      operatingDays: "MON-SUN",
+      genderRequirement: "male & female",
+      startTime: "10:00",
+      endTime: "22:00",
+    },
+  },
+
+  status: {
+    active: "Active",
+    inactive: "Inactive",
+  },
+
+  country: {
+    sg: "Singapore",
+    my: "Malaysia",
+    cn: "China",
+  },
+
+  timezone: {
+    sg: "Asia/Singapore",
+    my: "Asia/Kuala_Lumpur",
+    cn: "Asia/Shanghai",
+  },
+}
 };
 
 export default scheduler;

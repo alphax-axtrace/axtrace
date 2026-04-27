@@ -797,6 +797,16 @@ common: {
 
   /* ===== MASTER DATA ===== */
   masterData: {
+    tabs: {
+      workers: "Pekerja",
+      outlets: "Cawangan",
+      requirements: "Keperluan",
+    },
+    outlets: {
+      title: "Data Induk Cawangan",
+      recordsLoaded: "{{count}} rekod cawangan dimuatkan",
+      addOutlet: "+ Tambah Cawangan",
+    },
     badges: {
       masterData: "Data Induk",
       requiresReview: "Perlu Semakan",
@@ -1221,6 +1231,72 @@ form: {
   undoCopyLoading: "Sedang buat asal...",
 
   sendWhatsapp: "Hantar Whatsapp",
+mdm: {
+  outlets: {
+    modal: {
+      createTitle: "Tambah Outlet",
+      editTitle: "Edit Outlet",
+      eyebrow: "Data Induk Outlet",
+      subtitle:
+        "Digunakan untuk mengurus data induk lokasi (LOCATION) bagi penjadualan, WhatsApp, gaji dan Control Tower.",
+      close: "Tutup",
+      cancel: "Batal",
+      save: "Simpan Outlet",
+    },
+
+    sections: {
+      basic: "Maklumat Asas",
+      location: "Maklumat Lokasi",
+      operating: "Maklumat Operasi",
+      requirement: "Maklumat Keperluan",
+      alias: "Alias Carian",
+    },
+
+    fields: {
+      outletName: "Nama Outlet",
+      outletId: "ID Outlet",
+      status: "Status",
+      rawName: "Nama Asal",
+      country: "Negara",
+      timeZone: "Zon Masa",
+      postalCode: "Kod Pos",
+      postalLabel: "Label Kawasan Pos",
+      address: "Alamat",
+      operatingDays: "Hari Operasi",
+      startTime: "Masa Mula",
+      endTime: "Masa Tamat",
+      requiredWorkers: "Bilangan Pekerja Diperlukan",
+      requiredSkills: "Kemahiran Diperlukan",
+      genderRequirement: "Keperluan Jantina",
+      searchAliases: "Alias Carian",
+    },
+
+    placeholders: {
+      requiredSkills: "DW, KH, CS",
+      operatingDays: "Isnin–Ahad",
+      genderRequirement: "Lelaki / Perempuan",
+      startTime: "10:00",
+      endTime: "22:00",
+    },
+  },
+
+  status: {
+    active: "Aktif",
+    inactive: "Tidak Aktif",
+  },
+
+  country: {
+    sg: "Singapura",
+    my: "Malaysia",
+    cn: "China",
+  },
+
+  timezone: {
+    sg: "Asia/Singapura",
+    my: "Asia/Kuala Lumpur",
+    cn: "Asia/Shanghai",
+  },
+}
 };
 
 export default scheduler;

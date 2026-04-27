@@ -792,6 +792,16 @@ common: {
 
   /* ===== MASTER DATA ===== */
   masterData: {
+  tabs: {
+    workers: "员工",
+    outlets: "门店",
+    requirements: "需求",
+  },
+  outlets: {
+    title: "门店主数据",
+    recordsLoaded: "已加载 {{count}} 条门店记录",
+    addOutlet: "+ 新增门店",
+  },
     badges: {
       masterData: "主数据",
       requiresReview: "需要审核",
@@ -1202,6 +1212,72 @@ form: {
   undoCopyLoading: "撤销中...",
 
   sendWhatsapp: "发送 Whatsapp",
+mdm: {
+  outlets: {
+    modal: {
+      createTitle: "新增门店",
+      editTitle: "编辑门店",
+      eyebrow: "门店主数据",
+      subtitle:
+        "用于维护门店（LOCATION）主数据，供排班、WhatsApp、薪资和控制塔复用。",
+      close: "关闭",
+      cancel: "取消",
+      save: "保存门店",
+    },
+
+    sections: {
+      basic: "基本信息",
+      location: "位置信息",
+      operating: "营业信息",
+      requirement: "需求信息",
+      alias: "搜索别名",
+    },
+
+    fields: {
+      outletName: "门店名称",
+      outletId: "门店编号",
+      status: "状态",
+      rawName: "原始名称",
+      country: "国家",
+      timeZone: "时区",
+      postalCode: "邮区代码",
+      postalLabel: "邮区标签",
+      address: "地址",
+      operatingDays: "营业日",
+      startTime: "开始时间",
+      endTime: "结束时间",
+      requiredWorkers: "所需员工数",
+      requiredSkills: "所需技能",
+      genderRequirement: "性别要求",
+      searchAliases: "搜索别名",
+    },
+
+    placeholders: {
+      requiredSkills: "DW, KH, CS",
+      operatingDays: "周一至周日",
+      genderRequirement: "男 / 女",
+      startTime: "10:00",
+      endTime: "22:00",
+    },
+  },
+
+  status: {
+    active: "启用",
+    inactive: "停用",
+  },
+
+  country: {
+    sg: "新加坡",
+    my: "马来西亚",
+    cn: "中国",
+  },
+
+  timezone: {
+    sg: "新加坡",
+    my: "吉隆坡",
+    cn: "上海",
+  },
+}
 };
 
 export default scheduler;
