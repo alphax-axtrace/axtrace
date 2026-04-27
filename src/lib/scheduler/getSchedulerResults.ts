@@ -62,6 +62,9 @@ export type SchedulerResultsRowWithSkill = SchedulerResultsRow & {
   dispatch_rejected_at?: string;
   updated_at?: string;
 
+  has_valid_phone?: boolean;
+  notify_block_reason?: string;
+
   source_pk?: string;
   source_sk?: string;
 };
@@ -727,6 +730,9 @@ function normalizeScheduleRow(
   const workerName = isOpenLikeStatus ? "" : rawWorkerName;
   const workerPhone = isOpenLikeStatus ? "" : rawWorkerPhone;
 
+  const hasValidPhone = !!workerPhone;
+  const notifyBlockReason = hasValidPhone ? "" : "Missing phone";
+
   const normalizedStatus = isOpenLikeStatus
     ? "unassigned"
     : workerId
@@ -747,6 +753,8 @@ function normalizeScheduleRow(
     worker_id: workerId,
     worker_name: workerName,
     worker_phone: workerPhone,
+    has_valid_phone: hasValidPhone,
+    notify_block_reason: notifyBlockReason,
     status: normalizedStatus,
 
     slot_id: asString(item.slot_id) || asString(item.id),

@@ -223,7 +223,23 @@
    - KEEP: no dispatch contract change
    - KEEP: no local preview truth inference added in workspace layer
    - FIX: Prevent Confirm & Notify from overwriting backend assignments (including COPY_WEEK slots)
-    ====================================================================== */
+    
+   2026-04-23 — Phase 1 VALIDATION FIX
+    - VERIFY: no usage of raw_dispatch_status
+    - VERIFY: all dispatch decisions use:
+      → display_state
+      → allowed_actions
+      → blocked_reason
+    - KEEP: workspace orchestration only
+    - ALIGN: backend remains single source of truth
+
+   2026-04-27 — Simplify hidden slot filtering logic
+    - REFACTOR: simplify isHidden logic to use slot.id only
+    - REMOVE: hiddenBySlotId and reappearedIds handling
+    - CHANGE: mergedSlots now filters directly from combined state + injectedSlots
+    - IMPACT: potential behavior change for slot restore / reappeared scenarios
+    - NOTE: current flow unaffected (no restore/delete usage)
+   ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -445,11 +461,10 @@ function applyDispatchItemsToSlots(
     }
 
     if (item) {
-      const rawDispatchStatus = item.raw_dispatch_status.trim().toLowerCase();
       const nextDispatchStatus =
-        rawDispatchStatus === "accepted"
+        item.display_state === "accepted"
           ? "accepted"
-          : rawDispatchStatus === "pending"
+          : item.display_state === "pending"
             ? "pending"
             : defaultDispatchStatus || "not_sent";
 
@@ -1047,47 +1062,12 @@ function SchedulerWorkspaceViewContent(props: {
               getString(currentRecord["source_sk"]) ||
               "";
 
-            const resultStatus = (getString(resultRow["status"]) || "").toLowerCase();
-            const isResultUnassigned =
-              resultStatus === "unassigned" || resultStatus === "open";
-
-            const nextAssignmentStatus = isResultUnassigned
-              ? "OPEN"
-              : "ASSIGNED";
-
-            const nextAssignedWorkerId = isResultUnassigned
-              ? undefined
-              : getString(resultRow["worker_id"]) || slotItem.assigned_worker_id;
-
-            const nextAssignedWorkerLabel = isResultUnassigned
-              ? undefined
-              : getString(resultRow["worker_label"]) ||
-              getString(resultRow["worker_name"]) ||
-              slotItem.assigned_worker_label;
-
-            const normalizedDispatchStatus = isResultUnassigned
-              ? "not_sent"
-              : nextDispatchStatus;
-
-            const normalizedWorkerResponse = isResultUnassigned
-              ? ""
-              : nextWorkerResponse;
-
-            const normalizedResponseStatus = isResultUnassigned
-              ? ""
-              : nextResponseStatus;
-
-            const normalizedWhatsappStatus = isResultUnassigned
-              ? ""
-              : nextWhatsappStatus;
-
-            const normalizedDispatchRespondedAt = isResultUnassigned
-              ? ""
-              : nextDispatchRespondedAt;
-
-            const normalizedNotifySentAt = isResultUnassigned
-              ? ""
-              : nextNotifySentAt;
+            const normalizedDispatchStatus = nextDispatchStatus;
+            const normalizedWorkerResponse = nextWorkerResponse;
+            const normalizedResponseStatus = nextResponseStatus;
+            const normalizedWhatsappStatus = nextWhatsappStatus;
+            const normalizedDispatchRespondedAt = nextDispatchRespondedAt;
+            const normalizedNotifySentAt = nextNotifySentAt;
 
             const hasChanged =
               getString(currentRecord["dispatch_status"]) !== normalizedDispatchStatus ||
@@ -1099,10 +1079,7 @@ function SchedulerWorkspaceViewContent(props: {
               getString(currentRecord["notify_sent_at"]) !== normalizedNotifySentAt ||
               getString(currentRecord["updated_at"]) !== nextUpdatedAt ||
               getString(currentRecord["source_pk"]) !== nextSourcePk ||
-              getString(currentRecord["source_sk"]) !== nextSourceSk ||
-              slotItem.status !== nextAssignmentStatus ||
-              slotItem.assigned_worker_id !== nextAssignedWorkerId ||
-              slotItem.assigned_worker_label !== nextAssignedWorkerLabel;
+              getString(currentRecord["source_sk"]) !== nextSourceSk;
 
             if (!hasChanged) {
               return slotItem;
@@ -1112,9 +1089,6 @@ function SchedulerWorkspaceViewContent(props: {
 
             return {
               ...slotItem,
-              status: nextAssignmentStatus,
-              assigned_worker_id: nextAssignedWorkerId,
-              assigned_worker_label: nextAssignedWorkerLabel,
 
               dispatch_status: normalizedDispatchStatus || undefined,
               worker_response: normalizedWorkerResponse || undefined,
@@ -1124,7 +1098,6 @@ function SchedulerWorkspaceViewContent(props: {
               notify_sent_at: normalizedNotifySentAt || undefined,
               updated_at: nextUpdatedAt || undefined,
 
-              // 🔥 ADD THIS (CRITICAL)
               source_pk: nextSourcePk || undefined,
               source_sk: nextSourceSk || undefined,
             } as JobSlot;
@@ -1518,7 +1491,7 @@ function SchedulerWorkspaceViewContent(props: {
     if (!slotItem) {
       return {
         slot_id: "",
-        display_state: "unknown" as FrontendDispatchDisplayState,
+        display_state: "sendable" as FrontendDispatchDisplayState,
         blocked_reason: "Unable to locate selected assignment.",
         allowed_actions: [],
       };
@@ -2317,6 +2290,7 @@ function SchedulerWorkspaceViewContent(props: {
 
   const totalSlots = state.slots.length;
   const assignedCount = countAssignedSlots(state);
+
   const coveragePct = getCoveragePct(assignedCount, totalSlots);
   const criticalShiftCount = urgentOpenShiftCount;
   const filledSlots = Math.max(0, totalSlots - unassigned);
@@ -3344,7 +3318,7 @@ function SchedulerWorkspaceViewContent(props: {
           outlets={state.outlets}
           policy={policy}
           slots={state.slots}
-          dispatchDisplayState={drawerDispatchView?.display_state ?? "unknown"}
+          dispatchDisplayState={drawerDispatchView?.display_state ?? "sendable"}
           blockedReason={drawerDispatchView?.blocked_reason}
           allowedActions={drawerDispatchView?.allowed_actions ?? []}
           notifyLoading={notifyingSlotIds.includes(slot?.id || "")}

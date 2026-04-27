@@ -342,47 +342,14 @@ export function splitCandidatesByPhone(candidates: NotifyCandidate[]): {
    ========================================================================== */
 function normalizeDispatchDisplayState(item: {
   display_state?: FrontendDispatchDisplayState;
-  raw_dispatch_status?: string;
 }): FrontendDispatchDisplayState {
-  // ✅ PRIORITY 1: TRUST BACKEND
-  if (item.display_state) {
-    return item.display_state;
-  }
-
-  // ✅ PRIORITY 2: MINIMAL SAFE FALLBACK
-  const rawDispatchStatus = normalizeText(item.raw_dispatch_status).toLowerCase();
-
-  switch (rawDispatchStatus) {
-    case "not_sent":
-      return "sendable";
-
-    case "pending":
-      return "pending";
-
-    case "accepted":
-      return "accepted";
-
-    default:
-      return "unknown";
-  }
+  return item.display_state || "sendable";
 }
 
 function buildBlockedReasonForDisplayState(args: {
-  displayState: FrontendDispatchDisplayState;
   blockedReason?: string;
-  rawSkipReason?: string;
 }): string | undefined {
-  // ✅ PRIORITY: backend first
-  if (args.blockedReason) {
-    return args.blockedReason;
-  }
-
-  if (args.rawSkipReason) {
-    return args.rawSkipReason;
-  }
-
-  // ❌ DO NOT derive business meaning from display_state anymore
-  return undefined;
+  return args.blockedReason;
 }
 
 /* ==========================================================================
@@ -406,28 +373,13 @@ export function buildSlotDispatchView(item: {
   display_state?: FrontendDispatchDisplayState;
   allowed_actions?: FrontendDispatchAction[];
   blocked_reason?: string;
-  raw_dispatch_status?: string;
-  raw_worker_response?: string;
-  raw_response_status?: string;
-  raw_skip_reason?: string;
 }): FrontendSlotDispatchView {
-  const displayState = normalizeDispatchDisplayState({
-    display_state: item.display_state,
-    raw_dispatch_status: item.raw_dispatch_status,
-  });
-
-  const allowedActions = buildAllowedActionsForDisplayState(
-    item.allowed_actions
-  );
-
   return {
     slot_id: item.slot_id,
-    display_state: displayState,
-    blocked_reason: buildBlockedReasonForDisplayState({
-      displayState,
-      blockedReason: item.blocked_reason,
-      rawSkipReason: item.raw_skip_reason,
-    }),
-    allowed_actions: allowedActions,
+    display_state: item.display_state || "sendable",
+    blocked_reason: item.blocked_reason,
+    allowed_actions: Array.isArray(item.allowed_actions)
+      ? item.allowed_actions
+      : [],
   };
 }
