@@ -3,31 +3,14 @@
    ====================================================================== */
 
 import type { AppKey } from "./apps";
-
-/**
- * Tenant-specific allowed app list
- *
- * MUST align with sidebar + registry
- */
-export const TENANT_ALLOWED_APPS: Partial<Record<string, AppKey[]>> = {
-  infinix: [
-    "scheduler",
-    "hr",
-    "workforce_insight",
-    "claims",
-    "finance_flow",
-    "tracey",
-  ],
-
-  // keep others unrestricted for now
-  // demo, alphaxtec → fallback to ALL
-};
+import { TENANT_POLICY } from "./tenantPolicy";
 
 /**
  * Resolve allowed apps for a tenant.
  *
- * Behavior:
- * - Unknown tenant → return empty list (means NO restriction)
+ * Important:
+ * - Known tenant must follow TENANT_POLICY strictly
+ * - Unknown tenant returns [] so caller can decide deny/fallback
  */
 export function getAllowedAppsForTenant(
   tenant?: string | null
@@ -38,5 +21,5 @@ export function getAllowedAppsForTenant(
     return [];
   }
 
-  return TENANT_ALLOWED_APPS[key] ?? [];
+  return TENANT_POLICY[key] ?? [];
 }

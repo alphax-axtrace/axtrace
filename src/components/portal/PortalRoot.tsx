@@ -51,7 +51,7 @@ import {
   APP_MODE_SUPPORT,
   type AppKey,
 } from "@/components/portal/apps";
-import { getAllowedAppsForTenant } from "@/components/portal/tenantApps";
+import { TENANT_PINNED, TENANT_POLICY } from "@/components/portal/tenantPolicy";
 import { isWeChatBrowser } from "@/lib/device/isWeChat";
 import { isDemoContext } from "@/lib/host/isDemoContext";
 import { detectPreferredLanguage } from "@/i18n/detectPreferredLanguage";
@@ -228,6 +228,28 @@ function parseTenantInfo(): TenantInfo {
   }
 
   return { tenant: qpTenant || "multi", env: "prod" };
+}
+
+
+function getAllowedAppsForTenant(tenant?: string | null): AppKey[] {
+  const key = (tenant || "").trim().toLowerCase();
+  return TENANT_POLICY[key] ?? [];
+}
+
+function getDefaultAppForTenant(tenant?: string | null): AppKey | undefined {
+  const key = tenant?.trim().toLowerCase();
+
+  if (!key) {
+    return undefined;
+  }
+
+  const allowedApps = TENANT_POLICY[key] ?? [];
+  const pinnedApps = TENANT_PINNED[key] ?? [];
+
+  return (
+    pinnedApps.find((app) => allowedApps.includes(app)) ??
+    allowedApps[0]
+  );
 }
 
 function tenantLabelFromInfo(info: TenantInfo): string {
@@ -435,15 +457,21 @@ const routeState = useMemo(() => {
   });
 }, [sp, allowedApps, initialMode, isDemoWechat]);
 
-const effectiveApp: AppKey = routeState.effectiveApp ?? "control_tower";
+const tenantDefaultApp = getDefaultAppForTenant(tenantInfo.tenant);
+
+const effectiveApp = useMemo(() => {
+  return routeState.effectiveApp && allowedApps.includes(routeState.effectiveApp)
+    ? routeState.effectiveApp
+    : tenantDefaultApp;
+}, [routeState.effectiveApp, allowedApps, tenantDefaultApp]);
 
 const requestedMode = (sp?.get("mode") || routeState.effectiveMode) as Mode;
 
-const supportedModes = APP_MODE_SUPPORT[effectiveApp];
+const supportedModes = effectiveApp ? APP_MODE_SUPPORT[effectiveApp] : [];
 
 const resolvedMode: Mode = supportedModes.includes(requestedMode)
   ? requestedMode
-  : supportedModes[0];
+  : supportedModes[0] ?? initialMode;
 
 const variant = useMemo(
   () => variantFromMode(resolvedMode),
