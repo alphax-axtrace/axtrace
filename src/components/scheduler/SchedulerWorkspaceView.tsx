@@ -989,16 +989,6 @@ function SchedulerWorkspaceViewContent(props: {
 
         const rows = extractResultsRows(json);
 
-        console.log("[TRACE][RESULT_ROW_SAMPLE]", rows.slice(0, 10).map((row) => ({
-          slot_id: row["slot_id"],
-          id: row["id"],
-          status: row["status"],
-          worker_id: row["worker_id"],
-          assigned_worker_id: row["assigned_worker_id"],
-          worker_name: row["worker_name"],
-          dispatch_status: row["dispatch_status"],
-        })));
-
         if (!rows.length) {
           return;
         }
@@ -1112,19 +1102,6 @@ function SchedulerWorkspaceViewContent(props: {
               source_sk: nextSourceSk || undefined,
             } as JobSlot;
           });
-
-          console.log("[TRACE][RESULTS_PATCH]", {
-            total: nextSlots.length,
-            assigned: nextSlots.filter(
-              (slot) => String(slot.status || "").toUpperCase() === "ASSIGNED"
-            ).length,
-          });
-
-          console.log("[TRACE][POLLUTED_SLOT]", nextSlots.find(
-            (slot) =>
-              String(slot.status).toUpperCase() === "ASSIGNED" &&
-              !String(slot.assigned_worker_id || "").trim()
-          ));
 
           if (!changed) {
             return prev;
@@ -2314,10 +2291,6 @@ function SchedulerWorkspaceViewContent(props: {
   const totalSlots = state.slots.length;
   const assignedCount = countAssignedSlots(state);
 
-  console.log("[TRACE][VIEW_RENDER]", {
-    total: totalSlots,
-    assigned: assignedCount,
-  });
   const coveragePct = getCoveragePct(assignedCount, totalSlots);
   const criticalShiftCount = urgentOpenShiftCount;
   const filledSlots = Math.max(0, totalSlots - unassigned);
