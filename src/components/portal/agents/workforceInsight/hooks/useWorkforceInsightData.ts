@@ -12,6 +12,31 @@ import type {
 } from "@/lib/workforceInsight/types";
 
 
+// 👇 ADD HERE (RIGHT AFTER IMPORTS, BEFORE TYPES)
+
+function toIsoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function getCurrentWeekRange(): { start: string; end: string } {
+  const now = new Date();
+  const day = now.getDay();
+
+  const mondayOffset = day === 0 ? -6 : 1 - day;
+
+  const monday = new Date(now);
+  monday.setDate(now.getDate() + mondayOffset);
+
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  return {
+    start: toIsoDate(monday),
+    end: toIsoDate(sunday),
+  };
+}
+
+
 type UseWorkforceInsightDataResult = {
   loading: boolean;
   overview: WorkforceOverview | null;
@@ -43,8 +68,10 @@ export function useWorkforceInsightData(): UseWorkforceInsightDataResult {
   const [shifts, setShifts] = useState<ShiftRecord[]>([]);
   const [overview, setOverview] = useState<WorkforceOverview | null>(null);
   const [selectedWorker, setSelectedWorker] = useState<WorkerDetail | null>(null);
-const [startDate, setStartDate] = useState("2026-04-13");
-const [endDate, setEndDate] = useState("2026-04-19");
+const initialWeek = getCurrentWeekRange();
+
+const [startDate, setStartDate] = useState(initialWeek.start);
+const [endDate, setEndDate] = useState(initialWeek.end);
   const [employmentFilter, setEmploymentFilter] =
     useState<EmploymentFilter>("all");
 const [statusFilter, setStatusFilter] =
