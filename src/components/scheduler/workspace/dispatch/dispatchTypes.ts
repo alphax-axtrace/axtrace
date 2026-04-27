@@ -54,13 +54,7 @@
     - ADD: skipped_items to FrontendDispatchPreview for backend preview skipped worker groups
     - KEEP: legacy items[] field for backward compatibility with existing preview consumers
     - ALIGN: frontend preview type with current /api/messaging/dispatch/send preview response contract
-   
-   2026-04-23 — Phase 1 TYPE LOCK
-    - REMOVE: retrying from FrontendDispatchDisplayState
-    - REMOVE: any non Phase 1 states
-    - FIX: lock union to sendable | pending | accepted | unknown
-    - ALIGN: type system enforces Phase 1 constraints
-    ====================================================================== */
+   ====================================================================== */
 
 export type DispatchResponseStatus =
   | "accepted"
@@ -268,7 +262,9 @@ export type RawDispatchRespondResult = {
 export type FrontendDispatchDisplayState =
   | "sendable"
   | "pending"
-  | "accepted";
+  | "accepted"
+  | "retrying"
+  | "unknown";
 
 export type FrontendDispatchAction =
   | "notify"
@@ -280,7 +276,6 @@ export type FrontendDispatchAction =
 export type FrontendDispatchItem = {
   slot_id: string;
   worker_id: string;
-
   worker_name?: string;
   worker_phone?: string;
   restaurant_id?: string;
@@ -291,12 +286,14 @@ export type FrontendDispatchItem = {
   source_sk?: string;
   is_off: boolean;
 
+  raw_dispatch_status: string;
+  raw_worker_response?: string;
+  raw_response_status?: string;
+  raw_skip_reason?: string;
+
   display_state: FrontendDispatchDisplayState;
   blocked_reason?: string;
   allowed_actions: FrontendDispatchAction[];
-
-  has_valid_phone?: boolean;
-  notify_block_reason?: string;
 
   attempt_count?: number;
   latest_attempt_no?: number;

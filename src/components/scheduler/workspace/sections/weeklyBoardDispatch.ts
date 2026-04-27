@@ -35,15 +35,6 @@
   - KEEP: normalizeItemDisplayState as base source of truth
   - KEEP: allowed_actions and blocked_reason contract unchanged
   - ALIGN: board dispatch view remains adapter layer only
-
-  2026-04-23 — Phase 1 FINAL FIX
-  - REMOVE: deriveAttemptAwareDisplayState (retrying logic)
-  - REMOVE: retrying display_state from board layer
-  - REMOVE: retrying subtitle mapping
-  - FIX: display_state strictly from normalizeItemDisplayState
-  - KEEP: attempt_count / latest_attempt_no as passive fields only
-  - ALIGN: board adapter strictly follows Phase 1 contract
-  
    ====================================================================== */
 
 import type { JobSlot } from "../../types";
@@ -73,7 +64,7 @@ export function getSlotDispatchViewFromBoard(
     getString(record["assignment_status"]) ||
     undefined;
 
-  const displayState = normalizeItemDisplayState(
+  const baseState = normalizeItemDisplayState(
     rawDispatchStatus,
     undefined,
     rawAssignmentStatus
@@ -89,6 +80,11 @@ export function getSlotDispatchViewFromBoard(
       ? (record["latest_attempt_no"] as number)
       : undefined;
 
+  const displayState = deriveAttemptAwareDisplayState(
+    baseState,
+    attemptCount
+  );
+
   const allowedActions = buildAllowedActions(
     displayState,
     rawAssignmentStatus,
@@ -98,8 +94,10 @@ export function getSlotDispatchViewFromBoard(
   return {
     slot_id: slot.id,
     display_state: displayState,
+
     attempt_count: attemptCount,
     latest_attempt_no: latestAttemptNo,
+
     blocked_reason: buildBlockedReason(
       displayState,
       rawAssignmentStatus,
@@ -107,6 +105,16 @@ export function getSlotDispatchViewFromBoard(
     ),
     allowed_actions: allowedActions,
   };
+}
+
+function deriveAttemptAwareDisplayState(
+  state: FrontendDispatchDisplayState,
+  attemptCount?: number
+): FrontendDispatchDisplayState {
+  if (state === "pending" && (attemptCount ?? 0) > 1) {
+    return "retrying";
+  }
+  return state;
 }
 
 export function getDispatchDrawerSubtitle(
@@ -119,6 +127,8 @@ export function getDispatchDrawerSubtitle(
       return "Pending confirmation";
     case "accepted":
       return "Confirmed";
+    case "retrying":
+      return "Retrying notification";
     default:
       return "";
   }

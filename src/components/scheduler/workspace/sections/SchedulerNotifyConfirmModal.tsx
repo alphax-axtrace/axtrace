@@ -97,9 +97,6 @@
    - KEEP: no contract change
    - KEEP: no layout change
    - KEEP: backward compatibility with existing preview payloads
-
-   2026-04-25
-   - Fix UI dispatch preview and notify flow to support missing phone recovery without changing backend contract
    ====================================================================== */
 
 
@@ -2033,6 +2030,10 @@ function SchedulerNotifyConfirmModalContent(props: {
   } = props;
 
   const [searchText, setSearchText] = useState("");
+  console.log("[modal][previewResult]", previewResult);
+  console.log("[modal][previewResult][preview_items]", (previewResult as any)?.preview_items);
+  console.log("[modal][previewResult][skipped_items]", (previewResult as any)?.skipped_items);
+  console.log("[modal][previewResult][items]", previewResult?.items);
   const [expandedReadyWorkers, setExpandedReadyWorkers] = useState<
     Record<string, boolean>
   >({});
@@ -2071,23 +2072,15 @@ function SchedulerNotifyConfirmModalContent(props: {
                   ? "accepted"
                   : "sendable";
 
-      const previewSlotIds = Array.isArray(i.slot_ids)
-        ? i.slot_ids.map((value: unknown) => normalizeText(value)).filter(Boolean)
-        : [];
-
-      const previewDates = Array.isArray(i.dates)
-        ? i.dates.map((value: unknown) => normalizeText(value)).filter(Boolean)
-        : [];
-
       return {
-        slot_id: normalizeText(i.slot_id) || previewSlotIds[0] || "",
+        slot_id: "",
         worker_id: normalizeText(i.worker_id),
         worker_name: normalizeText(i.worker_name) || "Unknown worker",
         worker_phone: normalizeText(i.worker_phone),
-        restaurant_id: normalizeText(i.restaurant_id),
-        restaurant_name: normalizeText(i.restaurant_name),
-        date: normalizeText(i.date) || previewDates[0] || "",
-        shift: normalizeText(i.shift),
+        restaurant_id: "",
+        restaurant_name: "",
+        date: Array.isArray(i.dates) ? normalizeText(i.dates[0]) : "",
+        shift: "",
         status: "ASSIGNED",
         display_state: displayState,
         dispatch_status: normalizedDispatchStatus || "",
@@ -2096,8 +2089,12 @@ function SchedulerNotifyConfirmModalContent(props: {
         skip_reason: normalizeText(i.skip_reason),
         raw_skip_reason: normalizeText(i.skip_reason),
         message_body: normalizeText(i.message_body),
-        _preview_dates: previewDates,
-        _preview_slot_ids: previewSlotIds,
+        _preview_dates: Array.isArray(i.dates)
+          ? i.dates.map((value: unknown) => normalizeText(value)).filter(Boolean)
+          : [],
+        _preview_slot_ids: Array.isArray(i.slot_ids)
+          ? i.slot_ids.map((value: unknown) => normalizeText(value)).filter(Boolean)
+          : [],
         _assignment_count: Number(i.assignment_count || 0),
       };
     })
@@ -2111,26 +2108,11 @@ function SchedulerNotifyConfirmModalContent(props: {
     ? [
       ...(previewResult as any).skipped_items.map((i: any) => ({
         ...i,
-        slot_id: normalizeText(i.slot_id),
-        worker_id: normalizeText(i.worker_id),
-        worker_name: normalizeText(i.worker_name) || "Unknown worker",
-        worker_phone: normalizeText(i.worker_phone),
-        restaurant_id: normalizeText(i.restaurant_id),
-        restaurant_name: normalizeText(i.restaurant_name),
+        raw_skip_reason: normalizeText(i.skip_reason),
         date: normalizeText(i.date),
         shift: normalizeText(i.shift),
-        status: normalizeText(i.status) || "ASSIGNED",
-        display_state:
-          normalizeText(i.display_state) === "pending"
-            ? "pending"
-            : normalizeText(i.display_state) === "accepted"
-              ? "accepted"
-              : "accepted",
-        dispatch_status: normalizeText(i.dispatch_status),
-        response_status: normalizeText(i.response_status),
-        worker_response: normalizeText(i.worker_response),
-        skip_reason: normalizeText(i.skip_reason),
-        raw_skip_reason: normalizeText(i.skip_reason),
+        restaurant_name: normalizeText(i.restaurant_name),
+        worker_phone: normalizeText(i.worker_phone),
       })),
       ...rawPreviewItems
         .filter((item) => item.display_state !== "sendable")
@@ -2143,20 +2125,13 @@ function SchedulerNotifyConfirmModalContent(props: {
       ? previewResult.items.filter((item) => isSkippedItem(item))
       : [];
 
-  const hasValidPreviewDate = (item: FrontendDispatchItem): boolean => {
-    if (normalizeText(item.date)) {
-      return true;
-    }
-
-    const previewDates = (item as { _preview_dates?: unknown[] })._preview_dates;
-
-    return Array.isArray(previewDates)
-      ? previewDates.some((value) => normalizeText(value))
-      : false;
+  const hasValidDate = (item: FrontendDispatchItem): boolean => {
+    return Boolean(item.date && item.date.trim());
   };
 
-  const basePreviewItems: PreviewItem[] = rawPreviewItems.filter(hasValidPreviewDate);
-  const baseSkippedItems: SkippedItem[] = rawSkippedItems.filter(hasValidPreviewDate);
+  const basePreviewItems: PreviewItem[] = rawPreviewItems.filter(hasValidDate);
+
+  const baseSkippedItems: SkippedItem[] = rawSkippedItems.filter(hasValidDate);
 
   const missingPhoneWorkerKeySet = useMemo(() => {
     const next = new Set<string>();
