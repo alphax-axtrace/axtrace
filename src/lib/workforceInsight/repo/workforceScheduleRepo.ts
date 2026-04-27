@@ -132,8 +132,8 @@ function resolveScheduleDate(scheduleDate?: string | null): string {
     return normalized;
   }
 
-  // ✅ MVP default week (demo-safe)
-  return "2026-04-09";
+  // ✅ fallback = TODAY (safe, not fake)
+  return new Date().toISOString().slice(0, 10);
 }
 
 export const workforceScheduleRepo = {
