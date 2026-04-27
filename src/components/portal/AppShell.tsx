@@ -204,7 +204,14 @@ const searchParams = useSearchParams();
 
 const fallbackKey = "tracey" as AppKey;
 
-const selectedAppKey: AppKey = forcedAppKey ?? fallbackKey;
+const selectedAppKey: AppKey = useMemo(() => {
+  if (forcedAppKey) return forcedAppKey;
+
+  const rawApp = searchParams?.get("app");
+  const matchedApp = APPS.find((app) => app.key === rawApp);
+
+  return matchedApp?.key ?? fallbackKey;
+}, [forcedAppKey, searchParams]);
 
 const selectedApp = useMemo(() => {
   const app = APPS.find((a) => a.key === selectedAppKey);
@@ -318,7 +325,19 @@ const selectedApp = useMemo(() => {
       body.style.touchAction = prevTouchAction;
     };
   }, [anyDrawerOpen]);
+useEffect(() => {
+  if (!sidebarOpen && !inspectorOpen) return;
 
+  const handleEsc = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      setSidebarOpen(false);
+      setInspectorOpen(false);
+    }
+  };
+
+  window.addEventListener("keydown", handleEsc);
+  return () => window.removeEventListener("keydown", handleEsc);
+}, [sidebarOpen, inspectorOpen]);
   useEffect(() => {
     try {
       const key = audienceStorageKey(selectedAppKey);
@@ -462,7 +481,7 @@ function onSelectApp(nextKey: AppKey) {
           anyDrawerOpen
             ? "translate-x-[12px] scale-[0.97] rounded-2xl shadow-xl"
             : "translate-x-0 scale-100 rounded-none shadow-none",
-          anyDrawerOpen ? "pointer-events-none" : "pointer-events-auto",
+          "pointer-events-auto",
           "overflow-hidden",
         ].join(" ")}
         style={{ background: isMiniMode ? "white" : "var(--ax-panel)" }}
