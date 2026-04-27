@@ -9,8 +9,6 @@
    - KEEP: aligned with AxTrace i18n strict parity rule
    ====================================================================== */
 
-import roomControl from "./roomControl";
-
 const platform = {
   /* ===== CORE ===== */
   dashboard: "Papan Pemuka",
@@ -26,6 +24,7 @@ const platform = {
   claims: "Tuntutan",
   scheduler: "Penjadual",
   controlTower: "Menara Kawalan",
+  replay: "Main Semula",
   roomControl: "Kawalan Bilik",
   workforceInsight: "Wawasan Tenaga Kerja",
 
@@ -47,8 +46,28 @@ const platform = {
   schedulerAgent: "Ejen Penjadual",
   claimsAgent: "Ejen Tuntutan",
   controlTowerAgent: "Menara Kawalan",
+  replayAgent: "Main Semula",
   roomControlAgent: "Kawalan Bilik",
   workforceInsightAgent: "Wawasan Tenaga Kerja",
+
+  group: {
+    core: "Teras",
+    workforce: "Operasi Tenaga Kerja",
+    finance: "Operasi Kewangan",
+    facility: "Operasi Fasiliti",
+    tools: "Alat",
+    platform: "Platform",
+    pinned: "Dipinkan",
+  },
+
+  actions: {
+    reset: "Tetapkan Semula",
+    pin: "Pin",
+    unpin: "Nyahpin",
+    resetPinnedConfirm: "Tetapkan semula aplikasi pin?",
+    expandAll: "Buka semua",
+    collapseAll: "Tutup semua",
+  },
 };
 
 export default platform;

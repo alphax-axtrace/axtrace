@@ -36,6 +36,7 @@ const platform = {
   claims: "Claims",
   scheduler: "Scheduler",
   controlTower: "Control Tower",
+  replay: "Replay",
   roomControl: "Room Control",
   workforceInsight: "Workforce Insight",
 
@@ -57,8 +58,28 @@ const platform = {
   schedulerAgent: "Scheduler Agent",
   claimsAgent: "Claims Agent",
   controlTowerAgent: "Control Tower", 
+  replayAgent: "Replay", // ✅ ADD
   roomControlAgent: "Room Control",
   workforceInsightAgent: "Workforce Insight",
+
+  group: {
+    core: "Core",
+    workforce: "Workforce Ops",
+    finance: "Finance Ops",
+    facility: "Facility Ops",
+    tools: "Tools",
+    platform: "Platform",
+    pinned: "Pinned",            // ✅ ADD
+  },
+
+  actions: {
+    reset: "Reset",              // ✅ ADD
+    pin: "Pin",                 // ✅ ADD
+    unpin: "Unpin",             // ✅ ADD
+    resetPinnedConfirm: "Reset pinned apps?", // optional
+    expandAll: "Expand all",
+    collapseAll: "Collapse all",
+  },
 };
 
 export default platform;

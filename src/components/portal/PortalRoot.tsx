@@ -29,7 +29,7 @@
    - If tenant has no explicit restriction (e.g. alphaxtec, demo),
      existing "all apps visible" behavior is preserved
    ====================================================================== */
-
+"use client";
 import React, {
   useMemo,
   useEffect,
@@ -47,7 +47,10 @@ import {
   usePortalSession,
   type Mode,
 } from "@/components/portal/state/PortalSessionStore";
-import type { AppKey } from "@/components/portal/apps";
+import {
+  APP_MODE_SUPPORT,
+  type AppKey,
+} from "@/components/portal/apps";
 import { getAllowedAppsForTenant } from "@/components/portal/tenantApps";
 import { isWeChatBrowser } from "@/lib/device/isWeChat";
 import { isDemoContext } from "@/lib/host/isDemoContext";
@@ -55,7 +58,7 @@ import { detectPreferredLanguage } from "@/i18n/detectPreferredLanguage";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { SchedulerMiniShell } from "@/components/scheduler/ui/SchedulerMiniShell";
 import { SchedulerMiniToolsSheet } from "@/components/scheduler/ui/SchedulerMiniToolsSheet";
-import { appFromParams } from "@/lib/portal/resolveEffectiveApp";
+
 import { resolveInitialPortalRoute } from "@/lib/portal/resolveInitialPortalRoute";
 
 export type UiVariant = "classic" | "workspace";
@@ -94,7 +97,6 @@ const URL_UI_KEY = "ui";
 
 const URL_MODE_OPERATIONAL = "operational";
 const URL_MODE_CONVERSATION = "conversation";
-const URL_MODE_CONVERSATIONAL_LEGACY = "conversational";
 
 /**
  * 改这里即可：
@@ -433,8 +435,15 @@ const routeState = useMemo(() => {
   });
 }, [sp, allowedApps, initialMode, isDemoWechat]);
 
-const resolvedMode: Mode = routeState.effectiveMode;
-const effectiveApp = routeState.effectiveApp;
+const effectiveApp: AppKey = routeState.effectiveApp ?? "control_tower";
+
+const requestedMode = (sp?.get("mode") || routeState.effectiveMode) as Mode;
+
+const supportedModes = APP_MODE_SUPPORT[effectiveApp];
+
+const resolvedMode: Mode = supportedModes.includes(requestedMode)
+  ? requestedMode
+  : supportedModes[0];
 
 const variant = useMemo(
   () => variantFromMode(resolvedMode),
@@ -461,7 +470,7 @@ useEffect(() => {
   useEffect(() => {
     if (allowedApps.length === 0) return;
 
-const currentApp = appFromParams(sp);
+    const currentApp = (sp?.get("app") || "").trim();
     const nextApp = effectiveApp;
 
     if (!nextApp) return;

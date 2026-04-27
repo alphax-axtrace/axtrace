@@ -37,16 +37,19 @@ const scheduler = {
   reloadData: "重新加载数据",
 
   /* ===== COMMON ===== */
-  common: {
-    hours: "小时",
-    hourShort: "时",
-    tenant: "租户",
-    edit: "编辑",
-    disable: "停用",
-    previous: "上一页",
-    next: "下一页",
-    moreActions: "更多操作",
-  },
+common: {
+  hours: "小时",
+  hourShort: "时",
+  tenant: "租户",
+  edit: "编辑",
+  disable: "停用",
+  previous: "上一页",
+  next: "下一页",
+  moreActions: "更多操作",
+  close: "关闭",
+  cancel: "取消",
+  saving: "保存中...",
+},
 
   /* ===== DEMO ===== */
   demo: {
@@ -828,25 +831,31 @@ const scheduler = {
       searchPlaceholder: "按员工姓名、编号、电话、地点或技能搜索...",
       indexed: "名员工已索引",
       filters: {
+        title: "筛选",
+        subtitle: "优化员工记录以加快查看",
+        apply: "应用筛选",
+
         collapse: "收起筛选",
         expand: "展开筛选",
         employment: "雇佣类型",
         status: "状态",
         reliability: "可靠性",
         preferredLocation: "偏好地点",
-        pageSize: "每页数量",
-        allTypes: "全部类型",
+
+        allTypes: "所有类型",
         fullTime: "全职",
         partTime: "兼职",
-        allStatuses: "全部状态",
-        allSignals: "全部信号",
-        allLocations: "全部地点",
-        page: "页",
+
+        allStatuses: "所有状态",
+        allSignals: "所有信号",
+        allLocations: "所有地点",
       },
+
       quickFilters: {
-        activeOnly: "仅看启用",
-        inactiveOnly: "仅看停用",
-        riskOnly: "仅看风险",
+        title: "快捷筛选",
+        activeOnly: "仅在职",
+        inactiveOnly: "仅非在职",
+        riskOnly: "仅风险",
       },
       reliability: {
         good: "可靠",
@@ -912,6 +921,114 @@ const scheduler = {
         disabling: "停用中...",
         disable: "停用",
       },
+
+form: {
+  header: {
+    newWorker: "新员工",
+    workerProfile: "员工档案",
+    createTitle: "创建员工档案",
+    editTitle: "编辑员工档案",
+    subtitle:
+      "用于雇佣、匹配与沟通准备度的结构化员工主数据编辑器。",
+  },
+
+  sections: {
+    basic: {
+      title: "基本信息",
+      subtitle: "员工核心身份信息与管理控制。",
+    },
+    employment: {
+      title: "雇佣信息",
+      subtitle: "雇佣身份、准证、雇主与沟通字段。",
+    },
+    matching: {
+      title: "匹配信息",
+      subtitle: "门店偏好、技能与员工匹配属性。",
+    },
+    preferences: {
+      title: "附加偏好",
+      subtitle: "用于更好排班上下文的可选员工属性。",
+    },
+    notes: {
+      title: "备注",
+      subtitle: "仅供管理层使用的上下文、运营备注或特殊说明。",
+    },
+  },
+
+  fields: {
+    workerName: "员工姓名",
+    workerId: "员工编号",
+    status: "状态",
+    employmentType: "雇佣类型",
+    permitType: "准证类型",
+    employer: "雇主",
+    paymentType: "付款类型",
+    school: "学校",
+    phone: "电话",
+    joinDate: "入职日期",
+    endDate: "结束日期",
+    remarks: "备注",
+    skills: "技能",
+    preferredLocations: "偏好地点",
+    preferredLanguage: "偏好语言",
+    gender: "性别",
+  },
+
+  hints: {
+    lockedInEditMode: "编辑模式下锁定",
+    adminOnly: "仅在管理流程中可见",
+    skillsImproveMatching: "用于提升排班匹配质量",
+    firstTagPrimary: "第一个标签将作为主要地点",
+  },
+
+  placeholders: {
+    workerName: "输入员工姓名",
+    workerId: "输入员工编号",
+    permitType: "选择或新增准证类型",
+    employer: "选择或新增雇主",
+    paymentType: "选择或新增付款类型",
+    school: "选择或新增学校",
+    phone: "+65 91234567",
+    remarks: "添加管理备注或员工备注",
+    typeLocation: "输入地点后按 Enter",
+    addAnotherLocation: "添加另一个地点",
+    typeSkill: "输入技能后按 Enter",
+    addAnotherSkill: "添加另一个技能",
+    selectLanguage: "选择语言",
+    selectGender: "选择性别",
+  },
+
+  actions: {
+    createWorker: "创建员工",
+    saveChanges: "保存更改",
+  },
+
+  footer: {
+    createHint: "在分配班次前先创建清晰的员工档案。",
+    editHint: "更改将更新员工主数据档案。",
+  },
+
+  language: {
+    english: "英语",
+    chinese: "中文",
+    malay: "马来语",
+    tamil: "泰米尔语",
+  },
+
+  gender: {
+    male: "男",
+    female: "女",
+  },
+
+  primary: "主要",
+  add: "添加",
+  addMore: "新增...",
+  preferredLocationsHelp:
+    "第一个标签将作为主要偏好地点，以兼容后端处理。",
+  skillsHelp:
+    "技能可提升员工与班次匹配质量及未来推荐准确度。",
+  removeItemAria: "移除 {{item}}",
+},
     },
   },
 

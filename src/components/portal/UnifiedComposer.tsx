@@ -131,9 +131,8 @@ const resolvedQuickPrompts = useMemo(() => {
     return agentContent.prompts;
   }
 
-  if (appKey === "claims") {
-    return quickPrompts;
-  }
+// fallback to passed quickPrompts ALWAYS
+return quickPrompts;
 
   return [];
 }, [appKey, lang, quickPrompts]);

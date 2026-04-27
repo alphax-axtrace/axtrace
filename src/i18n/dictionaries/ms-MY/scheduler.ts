@@ -37,16 +37,19 @@ const scheduler = {
   reloadData: "Muat Semula Data",
 
   /* ===== COMMON ===== */
-  common: {
-    hours: "jam",
-    hourShort: "j",
-    tenant: "Tenant",
-    edit: "Edit",
-    disable: "Nyahaktifkan",
-    previous: "Sebelumnya",
-    next: "Seterusnya",
-    moreActions: "Lagi tindakan",
-  },
+common: {
+  hours: "jam",
+  hourShort: "j",
+  tenant: "Tenant",
+  edit: "Edit",
+  disable: "Nyahaktifkan",
+  previous: "Sebelumnya",
+  next: "Seterusnya",
+  moreActions: "Lagi tindakan",
+  close: "Tutup",
+  cancel: "Batal",
+  saving: "Menyimpan...",
+},
 
   /* ===== DEMO ===== */
   demo: {
@@ -834,22 +837,28 @@ const scheduler = {
         "Cari mengikut nama pekerja, ID, telefon, lokasi, atau kemahiran...",
       indexed: "pekerja diindeks",
       filters: {
-        collapse: "Runtuhkan penapis",
-        expand: "Kembangkan penapis",
-        employment: "Pekerjaan",
+        title: "Penapis",
+        subtitle: "Perhalusi rekod pekerja untuk semakan lebih pantas",
+        apply: "Guna Penapis",
+
+        collapse: "Tutup penapis",
+        expand: "Buka penapis",
+        employment: "Jenis Pekerjaan",
         status: "Status",
         reliability: "Kebolehpercayaan",
         preferredLocation: "Lokasi Pilihan",
-        pageSize: "Saiz Halaman",
+
         allTypes: "Semua Jenis",
-        fullTime: "Sepenuh masa",
-        partTime: "Separuh masa",
+        fullTime: "Sepenuh Masa",
+        partTime: "Separuh Masa",
+
         allStatuses: "Semua Status",
         allSignals: "Semua Isyarat",
         allLocations: "Semua Lokasi",
-        page: "halaman",
       },
+
       quickFilters: {
+        title: "Penapis Pantas",
         activeOnly: "Aktif Sahaja",
         inactiveOnly: "Tidak Aktif Sahaja",
         riskOnly: "Risiko Sahaja",
@@ -925,6 +934,114 @@ const scheduler = {
         disabling: "Sedang menyahaktifkan...",
         disable: "Nyahaktifkan",
       },
+
+form: {
+  header: {
+    newWorker: "Pekerja Baharu",
+    workerProfile: "Profil Pekerja",
+    createTitle: "Cipta Profil Pekerja",
+    editTitle: "Edit Profil Pekerja",
+    subtitle:
+      "Editor data induk pekerja berstruktur untuk pekerjaan, padanan, dan kesiapsiagaan komunikasi.",
+  },
+
+  sections: {
+    basic: {
+      title: "Maklumat Asas",
+      subtitle: "Identiti teras pekerja dan kawalan pentadbiran.",
+    },
+    employment: {
+      title: "Maklumat Pekerjaan",
+      subtitle: "Identiti pekerjaan, permit, majikan, dan medan komunikasi.",
+    },
+    matching: {
+      title: "Maklumat Padanan",
+      subtitle: "Keutamaan outlet, kemahiran, dan atribut padanan pekerja.",
+    },
+    preferences: {
+      title: "Keutamaan Tambahan",
+      subtitle: "Atribut pekerja pilihan untuk konteks perancangan yang lebih baik.",
+    },
+    notes: {
+      title: "Nota",
+      subtitle: "Konteks untuk pengurus, nota operasi, atau catatan khas.",
+    },
+  },
+
+  fields: {
+    workerName: "Nama Pekerja",
+    workerId: "ID Pekerja",
+    status: "Status",
+    employmentType: "Jenis Pekerjaan",
+    permitType: "Jenis Permit",
+    employer: "Majikan",
+    paymentType: "Jenis Pembayaran",
+    school: "Sekolah",
+    phone: "Telefon",
+    joinDate: "Tarikh Mula",
+    endDate: "Tarikh Tamat",
+    remarks: "Catatan",
+    skills: "Kemahiran",
+    preferredLocations: "Lokasi Pilihan",
+    preferredLanguage: "Bahasa Pilihan",
+    gender: "Jantina",
+  },
+
+  hints: {
+    lockedInEditMode: "Dikunci dalam mod edit",
+    adminOnly: "Hanya kelihatan dalam aliran kerja admin",
+    skillsImproveMatching: "Digunakan untuk kualiti padanan jadual",
+    firstTagPrimary: "Tag pertama menjadi lokasi utama",
+  },
+
+  placeholders: {
+    workerName: "Masukkan nama pekerja",
+    workerId: "Masukkan ID pekerja",
+    permitType: "Pilih atau tambah jenis permit",
+    employer: "Pilih atau tambah majikan",
+    paymentType: "Pilih atau tambah jenis pembayaran",
+    school: "Pilih atau tambah sekolah",
+    phone: "+65 91234567",
+    remarks: "Tambah nota pengurus atau catatan pekerja",
+    typeLocation: "Taip lokasi dan tekan Enter",
+    addAnotherLocation: "Tambah lokasi lain",
+    typeSkill: "Taip kemahiran dan tekan Enter",
+    addAnotherSkill: "Tambah kemahiran lain",
+    selectLanguage: "Pilih bahasa",
+    selectGender: "Pilih jantina",
+  },
+
+  actions: {
+    createWorker: "Cipta Pekerja",
+    saveChanges: "Simpan Perubahan",
+  },
+
+  footer: {
+    createHint: "Cipta profil pekerja yang jelas sebelum menetapkan syif.",
+    editHint: "Perubahan akan mengemas kini profil data induk pekerja.",
+  },
+
+  language: {
+    english: "Inggeris",
+    chinese: "Cina",
+    malay: "Melayu",
+    tamil: "Tamil",
+  },
+
+  gender: {
+    male: "Lelaki",
+    female: "Perempuan",
+  },
+
+  primary: "Utama",
+  add: "Tambah",
+  addMore: "Tambah lagi...",
+  preferredLocationsHelp:
+    "Tag pertama akan digunakan sebagai lokasi pilihan utama untuk keserasian backend.",
+  skillsHelp:
+    "Kemahiran meningkatkan kualiti padanan pekerja-ke-syif dan ketepatan cadangan masa depan.",
+  removeItemAria: "Buang {{item}}",
+},
     },
   },
 

@@ -2,7 +2,7 @@
    src/lib/portal/resolveInitialPortalRoute.ts
    ====================================================================== */
 
-import type { AppKey } from "@/components/portal/apps";
+import { APP_MODE_SUPPORT, type AppKey } from "@/components/portal/apps";
 import type { Mode } from "@/components/portal/state/PortalSessionStore";
 import { resolveEffectiveApp } from "@/lib/portal/resolveEffectiveApp";
 
@@ -51,9 +51,20 @@ export function resolveInitialPortalRoute(args: {
 }): InitialPortalRoute {
   const { sp, allowedApps, initialMode, isDemoHost, isDemoWechat } = args;
 
-  const effectiveApp = resolveEffectiveApp(sp, allowedApps, isDemoWechat);
+const requestedApp = (sp?.get("app") || "").trim();
+
+let effectiveApp: AppKey | undefined =
+  requestedApp in APP_MODE_SUPPORT
+    ? (requestedApp as AppKey)
+    : resolveEffectiveApp(sp, allowedApps, isDemoWechat);
+
+  // ✅ SAFETY: ensure always valid (prevents crash)
+  if (!effectiveApp && allowedApps.length > 0) {
+    effectiveApp = allowedApps[0];
+  }
 
   const explicitMode = modeFromParams(sp);
+
   const effectiveMode =
     explicitMode ??
     (isDemoHost ? "conversation" : initialMode);

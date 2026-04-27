@@ -28,6 +28,7 @@ const platform = {
   claims: "理赔",
   scheduler: "排班",
   controlTower: "控制塔",
+  replay: "回放", 
   roomControl: "房间控制",
   workforceInsight: "劳动力洞察",
 
@@ -49,8 +50,28 @@ const platform = {
   schedulerAgent: "排班代理",
   claimsAgent: "理赔代理",
   controlTowerAgent: "控制塔",
+  replayAgent: "回放",
   roomControlAgent: "房间控制",
   workforceInsightAgent: "劳动力洞察",
+
+  group: {
+    core: "核心",
+    workforce: "人力运营",
+    finance: "财务运营",
+    facility: "设施运营",
+    tools: "工具",
+    platform: "平台",
+    pinned: "已置顶",
+  },
+
+  actions: {
+    reset: "重置",
+    pin: "置顶",
+    unpin: "取消置顶",
+    resetPinnedConfirm: "重置置顶应用？",
+    expandAll: "全部展开",
+    collapseAll: "全部收起",
+  },
 };
 
 export default platform;

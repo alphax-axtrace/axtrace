@@ -55,16 +55,21 @@ const scheduler = {
   reloadData: "Reload Data",
 
   /* ===== COMMON ===== */
-  common: {
-    hours: "hours",
-    hourShort: "h",
-    tenant: "Tenant",
-    edit: "Edit",
-    disable: "Disable",
-    previous: "Previous",
-    next: "Next",
-    moreActions: "More actions",
-  },
+common: {
+  hours: "hours",
+  hourShort: "h",
+  tenant: "Tenant",
+  edit: "Edit",
+  disable: "Disable",
+  previous: "Previous",
+  next: "Next",
+  moreActions: "More actions",
+
+  // 🔥 ADD THESE
+  close: "Close",
+  cancel: "Cancel",
+  saving: "Saving...",
+},
 
   /* ===== DEMO ===== */
   demo: {
@@ -850,27 +855,33 @@ const scheduler = {
       searchPlaceholder:
         "Search by worker name, ID, phone, location, or skills...",
       indexed: "workers indexed",
-      filters: {
-        collapse: "Collapse filters",
-        expand: "Expand filters",
-        employment: "Employment",
-        status: "Status",
-        reliability: "Reliability",
-        preferredLocation: "Preferred Location",
-        pageSize: "Page Size",
-        allTypes: "All Types",
-        fullTime: "Full-time",
-        partTime: "Part-time",
-        allStatuses: "All Statuses",
-        allSignals: "All Signals",
-        allLocations: "All Locations",
-        page: "page",
-      },
-      quickFilters: {
-        activeOnly: "Active Only",
-        inactiveOnly: "Inactive Only",
-        riskOnly: "Risk Only",
-      },
+    filters: {
+      title: "Filters",
+      subtitle: "Refine worker records for faster review.", // ✅ ADD HERE
+      apply: "Apply", // ✅ ADD HERE
+
+      collapse: "Collapse filters",
+      expand: "Expand filters",
+      employment: "Employment",
+      status: "Status",
+      reliability: "Reliability",
+      preferredLocation: "Preferred Location",
+
+      allTypes: "All Types",
+      fullTime: "Full-time",
+      partTime: "Part-time",
+
+      allStatuses: "All Statuses",
+      allSignals: "All Signals",
+      allLocations: "All Locations",
+    },
+
+    quickFilters: {
+      title: "Quick Filters",
+      activeOnly: "Active Only",
+      inactiveOnly: "Inactive Only",
+      riskOnly: "Risk Only",
+    },
       reliability: {
         good: "Reliable",
         warning: "Watch",
@@ -942,6 +953,116 @@ const scheduler = {
         disabling: "Disabling...",
         disable: "Disable",
       },
+form: {
+  header: {
+    newWorker: "New Worker",
+    workerProfile: "Worker Profile",
+    createTitle: "Create Worker Profile",
+    editTitle: "Edit Worker Profile",
+    subtitle:
+      "Structured worker master data editor for employment, matching, and communication readiness.",
+  },
+
+  sections: {
+    basic: {
+      title: "Basic Info",
+      subtitle: "Core worker identity and admin control.",
+    },
+    employment: {
+      title: "Employment Info",
+      subtitle:
+        "Employment identity, permit, employer, and communication fields.",
+    },
+    matching: {
+      title: "Matching Info",
+      subtitle:
+        "Outlet preference, skills, and worker matching attributes.",
+    },
+    preferences: {
+      title: "Additional Preferences",
+      subtitle: "Optional worker attributes for better planning context.",
+    },
+    notes: {
+      title: "Notes",
+      subtitle:
+        "Manager-only context, operational notes, or special remarks.",
+    },
+  },
+
+  fields: {
+    workerName: "Worker Name",
+    workerId: "Worker ID",
+    status: "Status",
+    employmentType: "Employment Type",
+    permitType: "Permit Type",
+    employer: "Employer",
+    paymentType: "Payment Type",
+    school: "School",
+    phone: "Phone",
+    joinDate: "Join Date",
+    endDate: "End Date",
+    remarks: "Remarks",
+    skills: "Skills",
+    preferredLocations: "Preferred Locations",
+    preferredLanguage: "Preferred Language",
+    gender: "Gender",
+  },
+
+  hints: {
+    lockedInEditMode: "Locked in edit mode",
+    adminOnly: "Visible in admin workflow only",
+    skillsImproveMatching: "Used for scheduling match quality",
+    firstTagPrimary: "First tag becomes primary",
+  },
+
+  placeholders: {
+    workerName: "Enter worker name",
+    workerId: "Enter worker ID",
+    permitType: "Select or add permit type",
+    employer: "Select or add employer",
+    paymentType: "Select or add payment type",
+    school: "Select or add school",
+    phone: "+65 91234567",
+    remarks: "Add manager notes or worker remarks",
+    typeLocation: "Type a location and press Enter",
+    addAnotherLocation: "Add another location",
+    typeSkill: "Type a skill and press Enter",
+    addAnotherSkill: "Add another skill",
+    selectLanguage: "Select language",
+    selectGender: "Select gender",
+  },
+
+  actions: {
+    createWorker: "Create Worker",
+    saveChanges: "Save Changes",
+  },
+
+  footer: {
+    createHint: "Create a clean worker profile before assigning shifts.",
+    editHint: "Changes will update the worker master profile.",
+  },
+
+  language: {
+    english: "English",
+    chinese: "Chinese",
+    malay: "Malay",
+    tamil: "Tamil",
+  },
+
+  gender: {
+    male: "Male",
+    female: "Female",
+  },
+
+  primary: "Primary",
+  add: "Add",
+  addMore: "Add more...",
+  preferredLocationsHelp:
+    "The first tag will be used as the primary preferred location for backend compatibility.",
+  skillsHelp:
+    "Skills improve worker-to-shift matching quality and future recommendation accuracy.",
+  removeItemAria: "Remove {{item}}",
+},      
     },
   },
 

@@ -10,6 +10,7 @@ import appShell from "./appShell";
 import controlTower from "./controlTower";
 import roomControl  from "./roomControl";
 import workforceInsight  from "./workforceInsight";
+import replay  from "./replay";
 
 const zhCN = {
   common,
@@ -24,6 +25,7 @@ const zhCN = {
   controlTower,
   roomControl,
   workforceInsight,
+  replay,
 };
 
 export default zhCN;
