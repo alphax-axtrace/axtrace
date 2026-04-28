@@ -31,6 +31,11 @@ type GatewayLocation = Partial<OutletLocationRecord> & {
   rawRequirementNotes?: string[];
 
   aliases?: string[];
+  postalDistrictCode?: string;
+  postalDistrictLabel?: string;
+  postalDistrictConfidence?: string;
+  postalDistrictSource?: string;
+
 };
 
 type GatewayLocationListResponse = {
@@ -190,10 +195,21 @@ function normalizeLocation(
     country_code: isCountryCode(countryCodeRaw) ? countryCodeRaw : "SG",
     time_zone: isTimeZoneCode(timeZoneRaw) ? timeZoneRaw : "Asia/Singapore",
 
-    postal_district_code: asString(item.postal_district_code),
-    postal_district_label: asString(item.postal_district_label),
-    postal_district_confidence: asString(item.postal_district_confidence),
-    postal_district_source: asString(item.postal_district_source),
+postal_district_code:
+  asString(item.postal_district_code) ||
+  asString(item.postalDistrictCode),
+
+postal_district_label:
+  asString(item.postal_district_label) ||
+  asString(item.postalDistrictLabel),
+
+postal_district_confidence:
+  asString(item.postal_district_confidence) ||
+  asString(item.postalDistrictConfidence),
+
+postal_district_source:
+  asString(item.postal_district_source) ||
+  asString(item.postalDistrictSource),
 
     operating_days:
       toStringArray(item.operating_days).length > 0
