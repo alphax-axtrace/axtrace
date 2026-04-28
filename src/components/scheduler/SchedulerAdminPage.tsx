@@ -270,6 +270,13 @@ type SchedulerMasterWorker = {
   permit_type?: string;
   payment_type?: string;
   remark?: string;
+  gender?: string;
+  preferred_language?: string;
+  preferredLanguage?: string;
+  join_date?: string;
+  joinDate?: string;
+  end_date?: string;
+  endDate?: string;
   worker_display_label?: string;
 };
 
@@ -311,6 +318,10 @@ type SchedulerWorkerUpsertRequest = {
     employer?: string;
     permit_type?: string;
     payment_type?: string;
+    gender?: string;
+    preferred_language?: string;
+    join_date?: string;
+    end_date?: string;
     preferred_locations?: string[];
     remark?: string;
     worker_display_label?: string;
@@ -673,6 +684,10 @@ export default function SchedulerAdminPage() {
     employer: string;
     permit_type: string;
     payment_type: string;
+    gender: string;
+    preferredLanguage: string;
+    joinDate: string;
+    endDate: string;
     preferred_locations: string;
     remark: string;
     active: boolean;
@@ -685,6 +700,10 @@ export default function SchedulerAdminPage() {
     employer: "",
     permit_type: "",
     payment_type: "",
+    gender: "",
+    preferredLanguage: "",
+    joinDate: "",
+    endDate: "",
     preferred_locations: "",
     remark: "",
     active: true,
@@ -705,6 +724,10 @@ export default function SchedulerAdminPage() {
       employer: "",
       permit_type: "",
       payment_type: "",
+      gender: "",
+      preferredLanguage: "",
+      joinDate: "",
+      endDate: "",
       preferred_locations: "",
       remark: "",
       active: true,
@@ -735,6 +758,10 @@ export default function SchedulerAdminPage() {
       employer: workerFormState.employer.trim(),
       permit_type: normalizedPermitType,
       payment_type: workerFormState.payment_type.trim(),
+      gender: workerFormState.gender,
+      preferred_language: workerFormState.preferredLanguage,
+      join_date: workerFormState.joinDate,
+      end_date: workerFormState.endDate,
       preferred_locations: preferredLocations,
       remark: normalizedRemark,
       skills: existing?.skills || [],
@@ -1067,8 +1094,12 @@ export default function SchedulerAdminPage() {
           phone: workerToSave.phone,
           employer: workerToSave.employer,
           permit_type: workerToSave.permit_type,
-          payment_type: workerToSave.payment_type,
-          preferred_locations: workerToSave.preferred_locations,
+payment_type: workerToSave.payment_type,
+gender: workerToSave.gender,
+preferred_language: workerToSave.preferred_language,
+join_date: workerToSave.join_date,
+end_date: workerToSave.end_date,
+preferred_locations: workerToSave.preferred_locations,
           remark: workerToSave.remark,
           worker_display_label: workerToSave.worker_display_label,
           active: workerToSave.active,
@@ -1737,22 +1768,26 @@ const loadResults = useCallback(async () => {
     setSelectedWorkerId("");
     setMasterCurrentPage(1);
 
-    setWorkerFormState({
-      worker_id:
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `worker_${Date.now()}`,
-      worker_code: generateNextWorkerCode(masterWorkers),
-      name: "",
-      worker_type: "FT",
-      phone: "",
-      employer: "",
-      permit_type: "",
-      payment_type: "",
-      preferred_locations: "",
-      remark: "",
-      active: true,
-    });
+setWorkerFormState({
+  worker_id:
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `worker_${Date.now()}`,
+  worker_code: generateNextWorkerCode(masterWorkers),
+  name: "",
+  worker_type: "FT",
+  phone: "",
+  employer: "",
+  permit_type: "",
+  payment_type: "",
+  gender: "",
+  preferredLanguage: "",
+  joinDate: "",
+  endDate: "",
+  preferred_locations: "",
+  remark: "",
+  active: true,
+});
   }
 
   function onEditSelectedWorker() {
@@ -1773,6 +1808,10 @@ const loadResults = useCallback(async () => {
       employer: worker.employer || "",
       permit_type: worker.permit_type || "",
       payment_type: worker.payment_type || "",
+      gender: worker.gender || "",
+      preferredLanguage: worker.preferredLanguage || worker.preferred_language || "",
+      joinDate: worker.joinDate || worker.join_date || "",
+      endDate: worker.endDate || worker.end_date || "",
       preferred_locations: (worker.preferred_locations || []).join(", "),
       remark: worker.remark || "",
       active: worker.active ?? true,
