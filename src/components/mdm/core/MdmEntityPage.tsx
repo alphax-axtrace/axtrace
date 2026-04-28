@@ -42,6 +42,11 @@ function getCellText(value?: string | string[]): string {
   return value.trim().length > 0 ? value : "—";
 }
 
+function normalizeToArray(value?: string | string[]): string[] {
+  if (!value) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
 export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
   const [items, setItems] = useState<T[]>([]);
   const [search, setSearch] = useState("");
@@ -353,7 +358,7 @@ export function MdmEntityPage<T>({ config }: MdmEntityPageProps<T>) {
                                       {config.tableLabels.requirement}
                                     </div>
                                     <div className="mt-1 line-clamp-2 text-sm font-medium text-slate-900 dark:text-slate-100">
-                                      getRequirementText(listItem.requirement)
+                                      {getCellText(listItem.requirement)}
                                     </div>
                                   </div>
                                 </div>

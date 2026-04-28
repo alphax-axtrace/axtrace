@@ -70,7 +70,7 @@ export function normalizeOutletRecord(
     time_zone: isTimeZoneCode(timeZone) ? timeZone : "Asia/Singapore",
 
     address: outlet?.address ?? "",
-    operating_days: outlet?.operating_days ?? "",
+    operating_days: normalizeStringArray(outlet?.operating_days),
     operating_start_time: outlet?.operating_start_time ?? "",
     operating_end_time: outlet?.operating_end_time ?? "",
     required_workers: normalizeNumber(outlet?.required_workers),
