@@ -478,16 +478,16 @@ if (!form.location_id.trim() || !form.location_label.trim()) {
                 <SectionHeader title={t("scheduler.mdm.outlets.sections.operating")} />
 
                 <div className="grid gap-4 md:grid-cols-2">
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.operatingDays")}>
-                    <input
-                      className={inputClassName}
-                      value={form.operating_days ?? ""}
-                      onChange={(event) =>
-                        updateField("operating_days", event.target.value)
-                      }
-                      placeholder={t("scheduler.mdm.outlets.placeholders.operatingDays")}
-                    />
-                  </FieldShell>
+<FieldShell label={t("scheduler.mdm.outlets.fields.operatingDays")}>
+  <input
+    className={inputClassName}
+    value={(form.operating_days ?? []).join(", ")}
+    onChange={(event) =>
+      updateField("operating_days", splitTextInput(event.target.value))
+    }
+    placeholder={t("scheduler.mdm.outlets.placeholders.operatingDays")}
+  />
+</FieldShell>
 
                   <FieldShell label={t("scheduler.mdm.outlets.fields.startTime")}>
                     <input

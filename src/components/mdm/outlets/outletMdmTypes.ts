@@ -42,16 +42,6 @@ export type OutletSkillCode =
   | "PK"
   | "SR";
 
-/**
- * Strongly-typed operating slot (no `any`)
- */
-export type OperatingSlot = {
-  day?: string;
-  start_time?: string;
-  end_time?: string;
-  label?: string;
-};
-
 /* =========================
    MAIN LOCATION RECORD
    ========================= */
@@ -72,12 +62,11 @@ export type OutletLocationRecord = {
   time_zone: TimeZoneCode;
 
   /* =========================================================
-     NEW FIELDS (MVP SAFE + BACKWARD COMPATIBLE)
+     MVP FIELDS
      ========================================================= */
 
   address?: string;
 
-  // FIXED: now supports multiple days
   operating_days?: string[];
 
   operating_start_time?: string;
@@ -85,19 +74,19 @@ export type OutletLocationRecord = {
 
   required_workers?: number;
 
-  // NEW (correct scalable model)
   required_skills?: string[];
-
-  // ⚠️ TEMP BACKWARD COMP (REMOVE LATER)
   required_skill?: string;
 
   gender_requirement?: GenderRequirementCode | string;
 
-  // Excel / ingestion enrichment
   raw_requirement_notes?: string[];
 
-  // FIXED: strongly typed, no `any`
-  operating_slots?: OperatingSlot[];
+  /**
+   * MVP: free-text operating slots.
+   * Keep as string[] because OutletFormModal uses splitTextInput().
+   * Upgrade to structured rows later only when the form supports it.
+   */
+  operating_slots?: string[];
 
   source_notes?: string;
 

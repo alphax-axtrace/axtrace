@@ -5,7 +5,6 @@
 import type {
   CountryCode,
   LocationRecordStatus,
-  OperatingSlot,
   OutletLocationRecord,
   TimeZoneCode,
 } from "@/components/mdm/outlets/outletMdmTypes";
@@ -23,7 +22,7 @@ type GatewayLocation = Partial<OutletLocationRecord> & {
   operatingDays?: string | string[];
   operatingStartTime?: string;
   operatingEndTime?: string;
-  operatingSlots?: OperatingSlot[];
+  operatingSlots?: string[];
 
   requiredSkill?: string;
   requiredSkills?: string[];
@@ -85,7 +84,25 @@ function isRecordStatus(value: string): value is LocationRecordStatus {
 function toStringArray(value: unknown): string[] {
   if (Array.isArray(value)) {
     return value
-      .map((item) => (typeof item === "string" ? item.trim() : ""))
+      .map((item) => {
+        if (typeof item === "string") return item.trim();
+
+        if (typeof item === "object" && item !== null) {
+          const record = item as Record<string, unknown>;
+
+          return [
+            asString(record.day),
+            record.start_time && record.end_time
+              ? `${asString(record.start_time)}-${asString(record.end_time)}`
+              : "",
+            asString(record.label),
+          ]
+            .filter(Boolean)
+            .join(" ");
+        }
+
+        return "";
+      })
       .filter(Boolean);
   }
 
@@ -97,21 +114,6 @@ function toStringArray(value: unknown): string[] {
   }
 
   return [];
-}
-
-function toOperatingSlots(value: unknown): OperatingSlot[] {
-  if (!Array.isArray(value)) return [];
-
-  return value
-    .filter((item): item is OperatingSlot => {
-      return typeof item === "object" && item !== null;
-    })
-    .map((item) => ({
-      day: asString(item.day),
-      start_time: asString(item.start_time),
-      end_time: asString(item.end_time),
-      label: asString(item.label),
-    }));
 }
 
 function extractItems(payload: GatewayLocationListResponse): GatewayLocation[] {
@@ -184,15 +186,9 @@ function normalizeLocation(
 
     address: asString(item.address),
 
-    record_status: isRecordStatus(recordStatusRaw)
-      ? recordStatusRaw
-      : "ACTIVE",
-
+    record_status: isRecordStatus(recordStatusRaw) ? recordStatusRaw : "ACTIVE",
     country_code: isCountryCode(countryCodeRaw) ? countryCodeRaw : "SG",
-
-    time_zone: isTimeZoneCode(timeZoneRaw)
-      ? timeZoneRaw
-      : "Asia/Singapore",
+    time_zone: isTimeZoneCode(timeZoneRaw) ? timeZoneRaw : "Asia/Singapore",
 
     postal_district_code: asString(item.postal_district_code),
     postal_district_label: asString(item.postal_district_label),
@@ -211,9 +207,9 @@ function normalizeLocation(
       asString(item.operating_end_time) || asString(item.operatingEndTime),
 
     operating_slots:
-      toOperatingSlots(item.operating_slots).length > 0
-        ? toOperatingSlots(item.operating_slots)
-        : toOperatingSlots(item.operatingSlots),
+      toStringArray(item.operating_slots).length > 0
+        ? toStringArray(item.operating_slots)
+        : toStringArray(item.operatingSlots),
 
     required_skill: asString(item.required_skill) || asString(item.requiredSkill),
     required_skills: requiredSkills,
