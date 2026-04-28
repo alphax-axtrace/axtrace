@@ -584,7 +584,6 @@ export default function SchedulerWorkspaceShell() {
                             <SchedulerMasterDataShell
                                 tenantId={tenantId}
                                 workers={masterPayload?.workers ?? []}
-                                restaurants={masterPayload?.restaurants ?? []}
                                 requirements={masterPayload?.shift_requirements ?? []}
                             />
                         )}
