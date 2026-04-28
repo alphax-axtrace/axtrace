@@ -38,21 +38,24 @@ export async function fetchOutlets(
 export async function upsertOutlet(
   payload: OutletLocationRecord
 ): Promise<OutletLocationRecord | null> {
-  const res = await fetch("/api/mdm/run", {
+  const res = await fetch("/api/scheduler/run", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
       action: "location.upsert",
+      tenant_id: payload.tenant_id,
       payload,
     }),
   });
 
-  const json = (await res.json()) as LocationUpsertResponse;
+  const json = (await res.json()) as LocationUpsertResponse & {
+    reason?: string;
+  };
 
   if (!res.ok || !json.ok) {
-    throw new Error(json.error ?? "Failed to save outlet");
+    throw new Error(json.error ?? json.reason ?? "Failed to save outlet");
   }
 
   return json.data ?? null;

@@ -5,42 +5,39 @@
 import type {
   CountryCode,
   LocationRecordStatus,
+  OperatingSlot,
   OutletLocationRecord,
   TimeZoneCode,
 } from "@/components/mdm/outlets/outletMdmTypes";
 
-type GatewayLocation = {
-  pk?: string;
-  sk?: string;
-  tenant_id?: string;
-  entity_type?: string;
-
-  location_id?: string;
+type GatewayLocation = Partial<OutletLocationRecord> & {
   locationId?: string;
-
-  location_label?: string;
+  locationName?: string;
   locationLabel?: string;
+  locationNameRaw?: string;
 
-  location_name_raw?: string;
+  countryCode?: string;
+  timeZone?: string;
+  status?: string;
 
-  country_code?: string;
-  time_zone?: string;
-  record_status?: string;
+  operatingDays?: string | string[];
+  operatingStartTime?: string;
+  operatingEndTime?: string;
+  operatingSlots?: OperatingSlot[];
 
-  postal_district_code?: string;
-  postal_district_label?: string;
-  postal_district_confidence?: string;
-  postal_district_source?: string;
+  requiredSkill?: string;
+  requiredSkills?: string[];
 
-  search_aliases?: string[];
+  genderRequirement?: string;
+  rawRequirementNotes?: string[];
 
-  loaded_at?: string;
-  updated_at?: string;
+  aliases?: string[];
 };
 
 type GatewayLocationListResponse = {
   ok?: boolean;
   tenant_id?: string;
+  tenant?: string;
   count?: number;
   items?: GatewayLocation[];
   data?: GatewayLocation[] | { items?: GatewayLocation[] };
@@ -86,18 +83,42 @@ function isRecordStatus(value: string): value is LocationRecordStatus {
 }
 
 function toStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => (typeof item === "string" ? item.trim() : ""))
+      .filter(Boolean);
+  }
+
+  if (typeof value === "string" && value.trim()) {
+    return value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  return [];
+}
+
+function toOperatingSlots(value: unknown): OperatingSlot[] {
   if (!Array.isArray(value)) return [];
 
   return value
-    .map((item) => (typeof item === "string" ? item.trim() : ""))
-    .filter(Boolean);
+    .filter((item): item is OperatingSlot => {
+      return typeof item === "object" && item !== null;
+    })
+    .map((item) => ({
+      day: asString(item.day),
+      start_time: asString(item.start_time),
+      end_time: asString(item.end_time),
+      label: asString(item.label),
+    }));
 }
 
 function extractItems(payload: GatewayLocationListResponse): GatewayLocation[] {
   if (Array.isArray(payload.items)) return payload.items;
   if (Array.isArray(payload.payload?.items)) return payload.payload.items;
-
   if (Array.isArray(payload.data)) return payload.data;
+
   if (
     payload.data &&
     typeof payload.data === "object" &&
@@ -121,11 +142,34 @@ function normalizeLocation(
   const locationLabel =
     asString(item.location_label) ||
     asString(item.locationLabel) ||
+    asString(item.locationName) ||
+    asString(item.location_name_raw) ||
+    asString(item.locationNameRaw) ||
     locationId;
 
-  const countryCodeRaw = asString(item.country_code) || "SG";
-  const timeZoneRaw = asString(item.time_zone) || "Asia/Singapore";
-  const recordStatusRaw = asString(item.record_status) || "ACTIVE";
+  const locationNameRaw =
+    asString(item.location_name_raw) ||
+    asString(item.locationNameRaw) ||
+    locationLabel ||
+    locationId;
+
+  const countryCodeRaw =
+    asString(item.country_code) || asString(item.countryCode) || "SG";
+
+  const timeZoneRaw =
+    asString(item.time_zone) || asString(item.timeZone) || "Asia/Singapore";
+
+  const recordStatusRaw =
+    asString(item.record_status) || asString(item.status) || "ACTIVE";
+
+  const requiredSkills =
+    toStringArray(item.required_skills).length > 0
+      ? toStringArray(item.required_skills)
+      : toStringArray(item.requiredSkills).length > 0
+        ? toStringArray(item.requiredSkills)
+        : asString(item.required_skill) || asString(item.requiredSkill)
+          ? [asString(item.required_skill) || asString(item.requiredSkill)]
+          : [];
 
   return {
     pk: asString(item.pk) || `TENANT#${tenantId.toUpperCase()}`,
@@ -136,7 +180,9 @@ function normalizeLocation(
 
     location_id: locationId,
     location_label: locationLabel,
-    location_name_raw: asString(item.location_name_raw) || locationLabel,
+    location_name_raw: locationNameRaw,
+
+    address: asString(item.address),
 
     record_status: isRecordStatus(recordStatusRaw)
       ? recordStatusRaw
@@ -153,7 +199,37 @@ function normalizeLocation(
     postal_district_confidence: asString(item.postal_district_confidence),
     postal_district_source: asString(item.postal_district_source),
 
-    search_aliases: toStringArray(item.search_aliases),
+    operating_days:
+      toStringArray(item.operating_days).length > 0
+        ? toStringArray(item.operating_days)
+        : toStringArray(item.operatingDays),
+
+    operating_start_time:
+      asString(item.operating_start_time) || asString(item.operatingStartTime),
+
+    operating_end_time:
+      asString(item.operating_end_time) || asString(item.operatingEndTime),
+
+    operating_slots:
+      toOperatingSlots(item.operating_slots).length > 0
+        ? toOperatingSlots(item.operating_slots)
+        : toOperatingSlots(item.operatingSlots),
+
+    required_skill: asString(item.required_skill) || asString(item.requiredSkill),
+    required_skills: requiredSkills,
+
+    gender_requirement:
+      asString(item.gender_requirement) || asString(item.genderRequirement),
+
+    raw_requirement_notes:
+      toStringArray(item.raw_requirement_notes).length > 0
+        ? toStringArray(item.raw_requirement_notes)
+        : toStringArray(item.rawRequirementNotes),
+
+    search_aliases:
+      toStringArray(item.search_aliases).length > 0
+        ? toStringArray(item.search_aliases)
+        : toStringArray(item.aliases),
 
     loaded_at: asString(item.loaded_at),
     updated_at: asString(item.updated_at),
@@ -185,16 +261,12 @@ async function fetchLocationList(
       | GatewayLocationListResponse
       | null;
 
-    if (res.ok && json) {
-      return json;
-    }
+    if (res.ok && json) return json;
 
     lastError =
       json?.reason || json?.message || json?.error || `HTTP ${res.status}`;
 
-    if (res.status !== 404 && res.status !== 403) {
-      break;
-    }
+    if (res.status !== 404 && res.status !== 403) break;
   }
 
   return {

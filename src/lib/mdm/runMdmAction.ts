@@ -6,22 +6,22 @@ export async function runMdmAction(
 ): Promise<MdmRunResult> {
   const tenantId = (input.tenant_id ?? "infinix").toLowerCase();
 
-if (input.action === "location.list") {
-  const data = await getLocationList(tenantId);
+  if (input.action === "location.list") {
+    const data = await getLocationList(tenantId);
 
-  return {
-    ok: true,
-    tenant_id: tenantId,
-    count: data.length,
-    data,
-  };
-}
-
-  if (input.action === "location.upsert") {
     return {
       ok: true,
       tenant_id: tenantId,
-      data: input.payload ?? null,
+      count: data.length,
+      data,
+    };
+  }
+
+  if (input.action === "location.upsert") {
+    return {
+      ok: false,
+      tenant_id: tenantId,
+      error: "Outlet writes must use /api/scheduler/master/outlet/upsert",
     };
   }
 

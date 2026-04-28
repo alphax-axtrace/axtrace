@@ -1,7 +1,9 @@
 import type {
   CodeLabelOption,
   CountryCode,
+  GenderRequirementCode,
   LocationRecordStatus,
+  OutletSkillCode,
   TimeZoneCode,
 } from "./outletMdmTypes";
 
@@ -55,5 +57,76 @@ export const TIMEZONE_OPTIONS: I18nOption<TimeZoneCode>[] = [
     code: "Asia/Shanghai",
     label: "Asia/Shanghai",
     labelKey: "scheduler.mdm.timezone.cn",
+  },
+];
+
+export const GENDER_REQUIREMENT_OPTIONS: I18nOption<GenderRequirementCode>[] = [
+  {
+    code: "ANY",
+    label: "Any",
+    labelKey: "scheduler.mdm.gender.any",
+  },
+  {
+    code: "MALE",
+    label: "Male",
+    labelKey: "scheduler.mdm.gender.male",
+  },
+  {
+    code: "FEMALE",
+    label: "Female",
+    labelKey: "scheduler.mdm.gender.female",
+  },
+];
+
+export const OUTLET_SKILL_OPTIONS: I18nOption<OutletSkillCode>[] = [
+  {
+    code: "DW",
+    label: "Dishwashing",
+    labelKey: "scheduler.mdm.skills.dw",
+  },
+  {
+    code: "KH",
+    label: "Kitchen Helper",
+    labelKey: "scheduler.mdm.skills.kh",
+  },
+  {
+    code: "CS",
+    label: "Cashier",
+    labelKey: "scheduler.mdm.skills.cs",
+  },
+  {
+    code: "SV",
+    label: "Service",
+    labelKey: "scheduler.mdm.skills.sv",
+  },
+  {
+    code: "CL",
+    label: "Cleaning",
+    labelKey: "scheduler.mdm.skills.cl",
+  },
+  {
+    code: "RN",
+    label: "Runner",
+    labelKey: "scheduler.mdm.skills.rn",
+  },
+  {
+    code: "BR",
+    label: "Barista",
+    labelKey: "scheduler.mdm.skills.br",
+  },
+  {
+    code: "PR",
+    label: "Prep",
+    labelKey: "scheduler.mdm.skills.pr",
+  },
+  {
+    code: "PK",
+    label: "Packing",
+    labelKey: "scheduler.mdm.skills.pk",
+  },
+  {
+    code: "SR",
+    label: "Stock Replenishment",
+    labelKey: "scheduler.mdm.skills.sr",
   },
 ];

@@ -25,6 +25,34 @@ export type CodeLabelOption<TCode extends string = string> = {
 };
 
 /* =========================
+   SUPPORTING TYPES
+   ========================= */
+
+export type GenderRequirementCode = "ANY" | "MALE" | "FEMALE";
+
+export type OutletSkillCode =
+  | "DW"
+  | "KH"
+  | "CS"
+  | "SV"
+  | "CL"
+  | "RN"
+  | "BR"
+  | "PR"
+  | "PK"
+  | "SR";
+
+/**
+ * Strongly-typed operating slot (no `any`)
+ */
+export type OperatingSlot = {
+  day?: string;
+  start_time?: string;
+  end_time?: string;
+  label?: string;
+};
+
+/* =========================
    MAIN LOCATION RECORD
    ========================= */
 
@@ -49,22 +77,29 @@ export type OutletLocationRecord = {
 
   address?: string;
 
-  // keep string for now (UI simple)
-  operating_days?: string;
+  // FIXED: now supports multiple days
+  operating_days?: string[];
 
   operating_start_time?: string;
   operating_end_time?: string;
 
-  // 🔥 FIXED TYPES
   required_workers?: number;
 
-  // NEW (correct model)
+  // NEW (correct scalable model)
   required_skills?: string[];
 
-  // ⚠️ TEMP BACKWARD COMPAT (REMOVE LATER)
+  // ⚠️ TEMP BACKWARD COMP (REMOVE LATER)
   required_skill?: string;
 
-  gender_requirement?: string;
+  gender_requirement?: GenderRequirementCode | string;
+
+  // Excel / ingestion enrichment
+  raw_requirement_notes?: string[];
+
+  // FIXED: strongly typed, no `any`
+  operating_slots?: OperatingSlot[];
+
+  source_notes?: string;
 
   /* =========================================================
      GEO / SEARCH

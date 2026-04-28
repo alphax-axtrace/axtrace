@@ -33,15 +33,11 @@
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
-
+import { useI18n } from "@/i18n/LanguageProvider";
 import { SchedulerWorkersTab } from "./SchedulerWorkersTab";
 
-import { OutletFormModal } from "@/components/mdm/outlets/OutletFormModal";
-import {
-  fetchOutlets,
-  upsertOutlet,
-} from "@/components/mdm/outlets/outletMdmClient";
-import type { OutletLocationRecord } from "@/components/mdm/outlets/outletMdmTypes";
+import { MdmEntityPage } from "@/components/mdm/core/MdmEntityPage";
+import { createOutletMdmConfig } from "@/components/mdm/outlets/outletMdmConfig";
 /* =========================
    TYPES
    ========================= */
@@ -95,42 +91,8 @@ export function SchedulerMasterDataShell({
   requirements = [],
 }: SchedulerMasterDataShellProps) {
 
-  const t = (key: string, vars?: Record<string, string | number>) => {
-    const fallback: Record<string, string> = {
-      "scheduler.masterData.tabs.workers": "Workers",
-      "scheduler.masterData.tabs.outlets": "Outlets",
-      "scheduler.masterData.tabs.requirements": "Requirements",
-
-      "scheduler.masterData.outlets.title": "Outlet Master",
-      "scheduler.masterData.outlets.recordsLoaded":
-        "{{count}} LOCATION records loaded",
-      "scheduler.masterData.outlets.addOutlet": "+ Add Outlet",
-      "scheduler.masterData.outlets.searchPlaceholder": "Search outlets...",
-
-      "scheduler.masterData.requirements.title": "Shift Requirements",
-      "scheduler.masterData.requirements.recordsLoaded":
-        "{{count}} records loaded",
-    };
-
-    let value = fallback[key] ?? key;
-
-    Object.entries(vars ?? {}).forEach(([name, replacement]) => {
-      value = value.replace(`{{${name}}}`, String(replacement));
-    });
-
-    return value;
-  };
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<MasterDataTabKey>("workers");
-
-  const [outletModalOpen, setOutletModalOpen] = useState(false);
-  const [selectedOutlet, setSelectedOutlet] =
-    useState<OutletLocationRecord | null>(null);
-  const [outlets, setOutlets] = useState<OutletLocationRecord[]>([]);
-  const [outletSearch, setOutletSearch] = useState("");
-
-  useEffect(() => {
-  void fetchOutlets(tenantId).then(setOutlets);
-}, [tenantId]);
 
 const pageTitle =
   activeTab === "workers"
@@ -154,6 +116,15 @@ const pageTitle =
       })),
     [workers]
   );
+
+const outletConfig = useMemo(
+  () =>
+    createOutletMdmConfig({
+      tenantId,
+      t,
+    }),
+  [tenantId, t]
+);
 
   return (
     <section className="flex-1 min-h-0 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] dark:bg-slate-950/40">
@@ -206,90 +177,9 @@ const pageTitle =
                 initialWorkers={workerRows}
               />
             </div>
-          ) : activeTab === "restaurants" ? (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <div>
-                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    {t("scheduler.masterData.outlets.title")}
-                  </div>
-                  <div className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    {t("scheduler.masterData.outlets.recordsLoaded", {
-                      count: outlets.length,
-                    })}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedOutlet(null);
-                    setOutletModalOpen(true);
-                  }}
-                  className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-                >
-                  {t("scheduler.masterData.outlets.addOutlet")}
-                </button>
-              </div>
-
-<div className="space-y-3">
-  <input
-    type="text"
-    value={outletSearch}
-    onChange={(event) => setOutletSearch(event.target.value)}
-    placeholder={t("scheduler.masterData.outlets.searchPlaceholder")}
-    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-  />
-
-  <div className="grid gap-3">
-    {outlets
-      .filter((outlet) =>
-        `${outlet.location_label} ${outlet.location_id}`
-          .toLowerCase()
-          .includes(outletSearch.toLowerCase())
-      )
-      .map((outlet) => (
-        <button
-          key={outlet.location_id}
-          type="button"
-          onClick={() => {
-            setSelectedOutlet(outlet);
-            setOutletModalOpen(true);
-          }}
-          className="rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {outlet.location_label}
-              </div>
-
-              <div className="mt-1 truncate text-xs text-slate-500">
-                {outlet.location_id}
-              </div>
-
-              <div className="mt-1 text-xs text-slate-400">
-                {outlet.country_code} · {outlet.time_zone}
-              </div>
-            </div>
-
-            <span
-              className={[
-                "shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold",
-                outlet.record_status === "ACTIVE"
-                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"
-                  : "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
-              ].join(" ")}
-            >
-              {outlet.record_status}
-            </span>
-          </div>
-        </button>
-      ))}
-  </div>
-</div>
-            </div>
-          ) : (
+) : activeTab === "restaurants" ? (
+  <MdmEntityPage config={outletConfig} />
+) : (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
 <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
   {t("scheduler.masterData.requirements.title")}
@@ -303,20 +193,6 @@ const pageTitle =
           )}
         </div>
       </div>
-
-      <OutletFormModal
-        key={selectedOutlet?.location_id ?? "new-outlet"}
-        open={outletModalOpen}
-        mode={selectedOutlet ? "edit" : "create"}
-        outlet={selectedOutlet}
-        onClose={() => setOutletModalOpen(false)}
-        onSave={async (payload) => {
-          await upsertOutlet(payload);
-          const refreshed = await fetchOutlets(tenantId);
-          setOutlets(refreshed);
-          setOutletModalOpen(false);
-        }}
-      />
     </section>
   );
 }

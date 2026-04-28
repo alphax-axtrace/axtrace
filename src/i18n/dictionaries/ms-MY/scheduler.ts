@@ -806,6 +806,7 @@ common: {
       title: "Data Induk Cawangan",
       recordsLoaded: "{{count}} rekod cawangan dimuatkan",
       addOutlet: "+ Tambah Cawangan",
+      searchPlaceholder: "Cari nama atau ID outlet...",
     },
     badges: {
       masterData: "Data Induk",
@@ -1234,11 +1235,11 @@ form: {
 mdm: {
   outlets: {
     modal: {
-      createTitle: "Tambah Outlet",
+      createTitle: "Cipta Outlet",
       editTitle: "Edit Outlet",
-      eyebrow: "Data Induk Outlet",
+      eyebrow: "Master Outlet",
       subtitle:
-        "Digunakan untuk mengurus data induk lokasi (LOCATION) bagi penjadualan, WhatsApp, gaji dan Control Tower.",
+        "Menyelenggara data LOCATION untuk kegunaan Scheduler, WhatsApp, Payroll dan Control Tower.",
       close: "Tutup",
       cancel: "Batal",
       save: "Simpan Outlet",
@@ -1246,10 +1247,17 @@ mdm: {
 
     sections: {
       basic: "Maklumat Asas",
-      location: "Maklumat Lokasi",
+      location: "Alamat / Maklumat Geo",
+      locationSubtitle: "Alamat, negara, zon masa dan rujukan poskod.",
       operating: "Maklumat Operasi",
+      operatingSubtitle:
+        "Hari operasi, masa dan slot operasi berdasarkan Excel.",
       requirement: "Maklumat Keperluan",
+      requirementSubtitle:
+        "Kemahiran, jumlah pekerja dan nota keperluan dari sumber.",
       alias: "Alias Carian",
+      requirementSubtitleMatching:
+  "Keutamaan outlet, kemahiran dan atribut padanan pekerja",
     },
 
     fields: {
@@ -1260,24 +1268,60 @@ mdm: {
       country: "Negara",
       timeZone: "Zon Masa",
       postalCode: "Kod Pos",
-      postalLabel: "Label Kawasan Pos",
+      postalLabel: "Label Pos",
       address: "Alamat",
       operatingDays: "Hari Operasi",
       startTime: "Masa Mula",
       endTime: "Masa Tamat",
-      requiredWorkers: "Bilangan Pekerja Diperlukan",
-      requiredSkills: "Kemahiran Diperlukan",
+      operatingSlots: "Slot Operasi",
+      requiredWorkers: "Jumlah Pekerja",
+      requiredSkill: "Kemahiran Utama",
+      requiredSkills: "Senarai Kemahiran",
       genderRequirement: "Keperluan Jantina",
+      rawRequirementNotes: "Nota Keperluan Asal",
       searchAliases: "Alias Carian",
     },
 
     placeholders: {
+      address: "Contoh: 19 Purvis St, Singapore 188598",
+      requiredSkill: "Contoh: DW",
       requiredSkills: "DW, KH, CS",
-      operatingDays: "Isnin–Ahad",
-      genderRequirement: "Lelaki / Perempuan",
+      operatingDays: "Isnin hingga Ahad",
+      genderRequirement: "lelaki & perempuan",
       startTime: "10:00",
       endTime: "22:00",
+      searchAliases: "IFM, Chin Chin, nama restoran",
+      operatingSlots: "Isnin-Ahad | 10:00-22:00 | DW | lelaki & perempuan",
+      rawRequirementNotes:
+        "Contoh: cuci pinggan, juruwang, keperluan lelaki/perempuan",
+      typeSkill: "Taip kemahiran dan tekan Enter",
+      addAnotherSkill: "Tambah kemahiran lain",
     },
+
+    hints: {
+      lockedInEditMode: "Tidak boleh diubah dalam mod edit",
+      preserveExcelRows: "Kekalkan maklumat baris Excel",
+      numberOnly: "Hanya isi nombor",
+      freeTextFromExcel: "Sokong teks asal dari Excel",
+      skillsImproveMatching: "Digunakan untuk meningkatkan kualiti padanan jadual",
+    },
+
+    footer: {
+      createHint: "Cipta profil outlet untuk kegunaan penjadualan.",
+      editHint: "Perubahan akan dikemas kini dalam master outlet.",
+    },
+  table: {
+  outlet: "Outlet",
+  address: "Alamat",
+  operating: "Operasi",
+  requirement: "Keperluan",
+  status: "Status",
+  actions: "Tindakan",
+},
+help: {
+  skills:
+    "Kemahiran meningkatkan padanan pekerja dengan outlet dan ketepatan cadangan masa depan",
+},  
   },
 
   status: {
@@ -1292,11 +1336,32 @@ mdm: {
   },
 
   timezone: {
-    sg: "Asia/Singapura",
-    my: "Asia/Kuala Lumpur",
+    sg: "Asia/Singapore",
+    my: "Asia/Kuala_Lumpur",
     cn: "Asia/Shanghai",
   },
-}
+
+  gender: {
+    any: "Sebarang",
+    male: "Lelaki",
+    female: "Perempuan",
+  },
+
+  skills: {
+    dw: "Cuci Pinggan",
+    kh: "Pembantu Dapur",
+    cs: "Juruwang",
+    sv: "Servis",
+    cl: "Pembersihan",
+    rn: "Runner",
+    br: "Barista",
+    pr: "Persediaan",
+    pk: "Pembungkusan",
+    sr: "Tambah Stok",
+  },
+
+},
+
 };
 
 export default scheduler;
