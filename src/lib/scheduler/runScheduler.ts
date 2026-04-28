@@ -66,6 +66,8 @@ type SchedulerRunMode = "init" | "auto_assign";
 type SchedulerRunRequest = {
   tenant_id?: string;
   tenant?: string;
+  action?: string;
+  payload?: unknown;
   schedule_date?: string;
   date?: string;
   week_label?: string;
@@ -234,10 +236,27 @@ export async function runScheduler(
     tenantId = "demo";
   }
 
-  const scheduleDate = asString(body.schedule_date || body.date);
-  let weekLabel = asString(body.week_label);
+const scheduleDate = asString(body.schedule_date || body.date);
+let weekLabel = asString(body.week_label);
 
-  if (!scheduleDate) {
+if (body.action === "location.upsert") {
+  const gatewayBase = resolveGatewayBaseFromRuntime(runtime);
+  const upstream = await fetchGatewayRun(gatewayBase, {
+    ...body,
+    tenant_id: tenantId,
+    tenant: tenantId,
+  });
+
+  return {
+    status: upstream.status,
+    body: (upstream.data ?? {
+      ok: false,
+      reason: "Location upsert failed",
+    }) as SchedulerRunApiResponse,
+  };
+}
+
+if (!scheduleDate) {
     return {
       status: 400,
       body: {
@@ -443,6 +462,8 @@ function normalizeRequestBody(value: unknown): SchedulerRunRequest {
   return {
     tenant_id: asString(obj.tenant_id),
     tenant: asString(obj.tenant),
+  action: asString(obj.action),
+  payload: obj.payload,
     schedule_date: asString(obj.schedule_date),
     date: asString(obj.date),
     week_label: asString(obj.week_label),
