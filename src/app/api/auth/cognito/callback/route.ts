@@ -246,7 +246,17 @@ function buildSessionRedirect(args: {
 
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
-  const origin = url.origin;
+
+  const forwardedHost =
+    req.headers.get("x-forwarded-host") ||
+    req.headers.get("host") ||
+    url.host;
+
+  const forwardedProto =
+    req.headers.get("x-forwarded-proto") ||
+    "https";
+
+  const origin = `${forwardedProto}://${forwardedHost}`;
 
   let stateData: { tenant?: string | null; dev_host?: string | null } = {};
 
