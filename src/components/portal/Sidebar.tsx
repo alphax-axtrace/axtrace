@@ -65,6 +65,8 @@ import {
   RotateCcw,
 } from "lucide-react";
 import type { AppKey } from "./apps";
+import { getTenantBrandingFromBrowser } from "./tenantBranding";
+
 import SettingsButton, {
   type SettingsButtonVariant,
 } from "./settings/SettingsButton";
@@ -298,6 +300,8 @@ export default function Sidebar({
   tenantLabel,
 }: Props) {
   const { t } = useI18n();
+  const branding = getTenantBrandingFromBrowser();
+  
 const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
   pinned: true,
   core: true,
@@ -565,33 +569,27 @@ const { pinned, groups } = buildSidebar(safeTenant, pinnedKeys);
             isCollapsed && "justify-center"
           )}
         >
-          <div className="relative h-8 w-8 shrink-0">
-            <Image
-              src="/axtrace-logo-white.svg"
-              alt="AxTrace"
-              fill
-              className="object-contain ax-logo-light"
-              priority
-            />
-            <Image
-              src="/axtrace-logo-black.svg"
-              alt="AxTrace"
-              fill
-              className="object-contain ax-logo-dark"
-              priority
-            />
-          </div>
+<div className="flex items-center justify-center h-10">
+  <Image
+    src={branding.logo}
+    alt={branding.name}
+    width={branding.logoWidth}
+    height={branding.logoHeight}
+    className="object-contain ax-logo-light"
+    priority
+  />
 
-          {!isCollapsed && (
-            <div className="min-w-0">
-              <div className="text-sm font-semibold leading-tight truncate">
-                AxTrace
-              </div>
-              <div className="text-[11px] ax-muted truncate">
-                {t("platform.apps")}
-              </div>
-            </div>
-          )}
+  <Image
+    src={branding.logoDark ?? branding.logo}
+    alt={branding.name}
+    width={branding.logoWidth}
+    height={branding.logoHeight}
+    className="object-contain ax-logo-dark"
+    priority
+  />
+</div>
+
+
         </div>
       </div>
 
