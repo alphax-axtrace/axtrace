@@ -49,10 +49,11 @@ export async function fetchGatewayUserProfile(
   options?: FetchGatewayUserProfileOptions
 ): Promise<UserProfile | null> {
   try {
-    const data = (await fetchGatewayBootstrap(accessToken, {
-      email: options?.email ?? null,
-      host: options?.host ?? null,
-    })) as GatewayBootstrapResponse;
+const data = (await fetchGatewayBootstrap(accessToken, {
+  email: options?.email ?? null,
+  host: options?.host ?? null,
+  provider: "cognito", // ✅ FIX HERE
+})) as GatewayBootstrapResponse;
 
     const profile = data.userProfile;
 

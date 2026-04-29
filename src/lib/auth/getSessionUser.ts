@@ -127,12 +127,12 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     return null;
   }
 
-  // Legacy demo token support
+  // Legacy demo token support (UPDATED)
   if (token === "demo-microsoft-session") {
     return {
-      userId: "danny@alphaxtec.com",
-      email: "danny@alphaxtec.com",
-      tenantId: "alphaxtec",
+      userId: "demo@axtrace.ai",
+      email: "demo@axtrace.ai",
+      tenantId: "demo",
       role: "admin",
       status: "active",
     };

@@ -108,6 +108,7 @@ import type { GatewayBootstrapResponse } from "./authTypes";
 export type FetchGatewayBootstrapOptions = {
   email?: string | null;
   host?: string | null;
+  provider?: "local" | "cognito" | "entra"; // ✅ ADD THIS LINE
 };
 
 function parseJsonSafe(text: string): unknown {
@@ -157,20 +158,25 @@ export async function fetchGatewayBootstrap(
     host: options?.host ?? null,
   });
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
-      ...(options?.email ? { "X-User-Email": options.email } : {}),
-      ...(options?.host ? { "X-Portal-Host": options.host } : {}),
-    },
-    cache: "no-store",
-    body: JSON.stringify({
-      email: options?.email ?? null,
-      host: options?.host ?? null,
-    }),
-  });
+const provider = options?.provider ?? "local"; // ✅ THIS LINE
+
+const res = await fetch(url, {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${accessToken}`,
+    "X-Auth-Provider": provider, // ✅ ADD
+    ...(options?.email ? { "X-User-Email": options.email } : {}),
+    ...(options?.host ? { "X-Portal-Host": options.host } : {}),
+  },
+  cache: "no-store",
+  body: JSON.stringify({
+    provider, // ✅ ADD
+    email: options?.email ?? null,
+    host: options?.host ?? null,
+    portalHost: options?.host ?? null,
+  }),
+});
 
   const text = await res.text();
 

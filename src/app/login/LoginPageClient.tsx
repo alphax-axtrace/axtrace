@@ -203,7 +203,7 @@ import { useSearchParams } from "next/navigation";
 import { startLogin } from "@/lib/auth/startLogin";
 import { completeLogin } from "@/lib/auth/completeLogin";
 
-type AuthProvider = "none" | "microsoft" | "cognito" | "local";
+type AuthProvider = "none" | "microsoft" | "cognito" | "local" | "select";
 
 type HostPolicy = {
   host: string;
@@ -367,7 +367,9 @@ export default function LoginPageClient({
   const [error, setError] = useState("");
   const [loadingMicrosoft, setLoadingMicrosoft] = useState(false);
   const [loadingLocal, setLoadingLocal] = useState(false);
-
+const [selectedProvider, setSelectedProvider] = useState<"local" | "cognito">(
+  "local"
+);
   const next = searchParams.get("next") || "/";
 
   const tenantFromQuery = normalizeTenant(searchParams.get("tenant") || "");
@@ -408,6 +410,11 @@ export default function LoginPageClient({
     return policy.requireLogin;
   }, [policy.requireLogin]);
 
+const canShowCognitoOption = useMemo(() => {
+  const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
+  return tenant === "armstrong";
+}, [explicitTenantForLogin, policy.tenantId, effectiveTenant]);
+  
   useEffect(() => {
     if (!derivedHost) return;
 
@@ -567,9 +574,27 @@ export default function LoginPageClient({
         </div>
 
         {policy.requireLogin ? (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-sm font-medium mb-1">Email</label>
+<div className="space-y-3">
+  <div>
+    <label className="block text-sm font-medium mb-1">
+      Sign-in Method
+    </label>
+    <select
+      value={selectedProvider}
+      onChange={(e) =>
+        setSelectedProvider(e.target.value as "local" | "cognito")
+      }
+      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+      disabled={anyLoading}
+    >
+      <option value="local">Email & Password</option>
+      <option value="cognito">Cognito</option>
+    </select>
+  </div>
+
+{selectedProvider === "local" ? (
+  <div>
+    <label className="block text-sm font-medium mb-1">Email</label>
               <input
                 type="email"
                 value={email}
@@ -585,9 +610,10 @@ export default function LoginPageClient({
                   }
                 }}
               />
-            </div>
+  </div>
+) : null}
 
-            {canUseLocalPassword ? (
+            {canUseLocalPassword && selectedProvider === "local" ? (
               <div>
                 <label className="block text-sm font-medium mb-1">
                   Password
@@ -608,7 +634,7 @@ export default function LoginPageClient({
               </div>
             ) : null}
 
-            {canUseLocalPassword ? (
+            {canUseLocalPassword && selectedProvider === "local" ? (
               <button
                 type="button"
                 onClick={onLocalPasswordLogin}
@@ -619,29 +645,29 @@ export default function LoginPageClient({
               </button>
             ) : null}
 
-            {false ? (
-              <>
-                <div className="text-center text-xs text-slate-400 py-1">
-                  OR
-                </div>
-                <button
-                  type="button"
-                  onClick={onDemoMicrosoftLogin}
-                  disabled={anyLoading}
-                  className="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-60"
-                >
-                  {loadingMicrosoft
-                    ? "Signing in..."
-                    : "Sign in with Microsoft"}
-                </button>
-              </>
-            ) : null}
+{selectedProvider === "cognito" ? (
+  <>
+    <button
+      type="button"
+      onClick={() => {
+const target = new URL("/api/auth/cognito/login", window.location.origin);
 
-            <div className="text-xs text-slate-500">
-              Local password login is currently the primary sign-in method.
-              Tenant will be resolved from the provisioned user profile when
-              not explicitly provided.
-            </div>
+const devHost = searchParams.get("dev_host");
+const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
+
+if (devHost) target.searchParams.set("dev_host", devHost);
+if (tenant) target.searchParams.set("tenant", tenant);
+
+window.location.href = `${target.pathname}${target.search}`;
+      }}
+      disabled={anyLoading}
+      className="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-60"
+    >
+      Continue with Cognito
+    </button>
+  </>
+) : null}
+
           </div>
         ) : (
           <div className="text-sm text-slate-500">
