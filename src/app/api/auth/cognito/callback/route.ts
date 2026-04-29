@@ -42,6 +42,7 @@ type SessionPayload = {
   tenantId: string;
   role: string;
   status: string;
+  provider: "local" | "cognito" | "entra";
 };
 
 type CognitoTokenResponse = {
@@ -366,13 +367,14 @@ export async function GET(req: NextRequest) {
       return buildRedirectWithError(origin, "inactive_user");
     }
 
-    const sessionPayload: SessionPayload = {
-      userId: provisionedEmail || email,
-      email: provisionedEmail || email,
-      tenantId: provisionedTenantId,
-      role: provisionedRole || "user",
-      status: provisionedStatus,
-    };
+const sessionPayload: SessionPayload = {
+  userId: provisionedEmail || email,
+  email: provisionedEmail || email,
+  tenantId: provisionedTenantId,
+  role: provisionedRole || "user",
+  status: provisionedStatus,
+  provider: "cognito",
+};
 
     return buildSessionRedirect({
       origin,

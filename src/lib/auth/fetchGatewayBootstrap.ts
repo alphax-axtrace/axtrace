@@ -108,7 +108,7 @@ import type { GatewayBootstrapResponse } from "./authTypes";
 export type FetchGatewayBootstrapOptions = {
   email?: string | null;
   host?: string | null;
-  provider?: "local" | "cognito" | "entra"; // ✅ ADD THIS LINE
+  provider?: "local" | "cognito" | "entra" | "bridge";
 };
 
 function parseJsonSafe(text: string): unknown {
@@ -158,7 +158,7 @@ export async function fetchGatewayBootstrap(
     host: options?.host ?? null,
   });
 
-const provider = options?.provider ?? "local"; // ✅ THIS LINE
+const provider = options?.provider ?? "local";
 
 const res = await fetch(url, {
   method: "POST",

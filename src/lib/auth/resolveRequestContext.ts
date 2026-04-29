@@ -223,18 +223,16 @@ function getSearchParamValue(
 function buildDevBypassSessionUser(
   resolvedTenantId: string | null
 ): SessionUser {
-  return {
-    userId: process.env.AUTH_BYPASS_USER_ID?.trim() || "dev-bypass-user",
-    email:
-      process.env.AUTH_BYPASS_USER_EMAIL?.trim() ||
-      "dev-bypass@local.axtrace.ai",
-    name:
-      process.env.AUTH_BYPASS_USER_NAME?.trim() ||
-      "AxTrace Dev Bypass User",
-    tenantId: resolvedTenantId,
-    role: process.env.AUTH_BYPASS_USER_ROLE?.trim() || "admin",
-    status: "active",
-  } as SessionUser;
+return {
+  userId: process.env.AUTH_BYPASS_USER_ID?.trim() || "dev-bypass-user",
+  email:
+    process.env.AUTH_BYPASS_USER_EMAIL?.trim() ||
+    "dev-bypass@local.axtrace.ai",
+  tenantId: resolvedTenantId ?? "",
+  role: process.env.AUTH_BYPASS_USER_ROLE?.trim() || "admin",
+  status: "active",
+  provider: "local",
+};
 }
 
 export async function resolveRequestContext(

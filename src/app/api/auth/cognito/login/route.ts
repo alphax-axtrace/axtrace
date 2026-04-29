@@ -1,7 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 
-function buildLogoutRedirect(req: NextRequest): string {
-  const origin = new URL(req.url).origin;
+// ✅ ADD HERE (right after imports, before any other function)
+function getRequestOrigin(req: NextRequest): string {
+  const host =
+    req.headers.get("x-forwarded-host") ??
+    req.headers.get("host");
+
+  const proto =
+    req.headers.get("x-forwarded-proto") ??
+    "https";
+
+  if (!host) {
+    return new URL(req.url).origin;
+  }
+
+  return `${proto}://${host}`;
+}
+
+// 👇 your existing function continues
+function buildLoginRedirect(req: NextRequest): string {
+  const origin = getRequestOrigin(req);
 
   const domain = process.env.COGNITO_DOMAIN;
   const clientId = process.env.COGNITO_CLIENT_ID;
@@ -28,16 +46,16 @@ function buildLogoutRedirect(req: NextRequest): string {
     state,
   });
 
-  return `https://${domain}/logout?${params.toString()}`;
+  return `https://${domain}/login?${params.toString()}`;
 }
 
 export async function GET(req: NextRequest) {
   try {
-    return NextResponse.redirect(buildLogoutRedirect(req));
+    return NextResponse.redirect(buildLoginRedirect(req));
   } catch (err) {
     console.error("[auth/cognito/login] failed", err);
 
-    const origin = new URL(req.url).origin;
+    const origin = getRequestOrigin(req);
 
     return NextResponse.redirect(
       new URL("/login?error=missing_cognito_config", origin)
