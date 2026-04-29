@@ -569,7 +569,7 @@ const { pinned, groups } = buildSidebar(safeTenant, pinnedKeys);
             isCollapsed && "justify-center"
           )}
         >
-<div className="flex items-center h-10">
+<div className="flex items-center justify-center h-10">
   <Image
     src={branding.logo}
     alt={branding.name}
