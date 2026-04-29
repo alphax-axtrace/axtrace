@@ -13,8 +13,8 @@ const DEFAULT_BRANDING: TenantBranding = {
   name: "AxTrace",
   logo: "/branding/axtrace/logo-light.svg",
   primaryColor: "#2563eb",
-  logoWidth: 32,
-  logoHeight: 32,
+  logoWidth: 40,
+  logoHeight: 40,
 };
 
 export function getTenantBrandingFromBrowser(): TenantBranding {
