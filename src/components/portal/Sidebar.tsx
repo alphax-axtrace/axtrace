@@ -571,14 +571,25 @@ const { pinned, groups } = buildSidebar(safeTenant, pinnedKeys);
         >
 <div className="flex items-center justify-center h-10">
   {isCollapsed ? (
-    <Image
-      src={branding.icon}
-      alt={branding.name}
-      width={branding.iconSize}
-      height={branding.iconSize}
-      className="object-contain"
-      priority
-    />
+    <>
+      <Image
+        src={branding.icon}
+        alt={branding.name}
+        width={branding.iconSize}
+        height={branding.iconSize}
+        className="object-contain ax-logo-light"
+        priority
+      />
+
+      <Image
+        src={branding.icon}
+        alt={branding.name}
+        width={branding.iconSize}
+        height={branding.iconSize}
+        className="object-contain ax-logo-dark"
+        priority
+      />
+    </>
   ) : (
     <>
       <Image
