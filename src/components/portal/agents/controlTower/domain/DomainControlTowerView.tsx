@@ -144,7 +144,7 @@ workCenterCode: selectedWorkCenter.workCenterCode,
   }
 
   return (
-    <div className="h-full min-h-0 w-full overflow-auto bg-[#f6f8fc] text-[#0f172a]">
+    <div className="h-full min-h-0 w-full overflow-auto bg-gradient-to-br from-[#f8fbff] via-[#f3f7ff] to-[#eef4ff] text-[#0f172a]">
       <div className="mx-auto w-full max-w-[1920px] px-2 pb-3 pt-2 sm:px-3 md:px-4 xl:px-5">
         <div className="space-y-4">
           <section className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-3 sm:p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
@@ -230,7 +230,7 @@ workCenterCode: selectedWorkCenter.workCenterCode,
             </div>
           </section>
 
-          <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.4fr)_minmax(420px,0.8fr)]">
+          <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(460px,0.85fr)]">
             <div className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
               <h2 className="text-[16px] font-semibold">{t("controlTower.table.title")}</h2>
 <div className="mt-3 space-y-2 md:hidden">
@@ -304,9 +304,9 @@ workCenterCode: selectedWorkCenter.workCenterCode,
                               workCenterCode: row.workCenterCode,
                             })
                           }
-                          className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 ${
-                            isSelected ? "bg-blue-50" : ""
-                          }`}
+className={`cursor-pointer border-t border-slate-100 transition hover:bg-blue-50/70 ${
+  isSelected ? "bg-blue-50 shadow-[inset_4px_0_0_#2563eb]" : ""
+}`}
                         >
                           <td className="py-2 pr-3 font-medium">{row.plantId}</td>
                           <td className="py-2 pr-3">
@@ -314,7 +314,19 @@ workCenterCode: selectedWorkCenter.workCenterCode,
                             <div className="text-slate-500">{row.workCenterName ?? "-"}</div>
                           </td>
                           <td className="py-2 pr-3">{formatNumber(row.outputQty)}</td>
-                          <td className="py-2 pr-3 font-semibold">{row.ngRatePct.toFixed(2)}%</td>
+<td className="py-2 pr-3 font-semibold">
+  <span
+    className={
+      row.ngRatePct >= 1
+        ? "rounded-full bg-red-50 px-2 py-1 text-red-700"
+        : row.ngRatePct >= 0.05
+        ? "rounded-full bg-amber-50 px-2 py-1 text-amber-700"
+        : "rounded-full bg-slate-50 px-2 py-1 text-slate-600"
+    }
+  >
+    {row.ngRatePct.toFixed(2)}%
+  </span>
+</td>
                           <td className="py-2 pr-3">{row.latestReportTime || "-"}</td>
                         </tr>
                       );
@@ -341,7 +353,7 @@ workCenterCode: selectedWorkCenter.workCenterCode,
                 </div>
               ) : traceData ? (
                 <div className="mt-3 space-y-3">
-                  <div className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-700">
+                  <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-4 text-xs text-slate-700 shadow-sm">
                     <div className="font-semibold text-slate-900">
                       {traceData.trace.plantId} / {traceData.trace.workCenterCode}
                     </div>
@@ -357,7 +369,7 @@ workCenterCode: selectedWorkCenter.workCenterCode,
 {traceData.trace.rows.slice(0, 50).map((row, index) => (
   <div
     key={`${row.reportId}_${row.reportDate}_${row.processName}_${row.personName ?? ""}_${index}`}
-                        className="rounded-2xl border border-slate-100 p-3 text-xs"
+                        className="rounded-2xl border border-slate-100 bg-white p-3 text-xs shadow-sm hover:border-blue-200 hover:bg-blue-50/30"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="font-semibold">{row.reportId}</div>
@@ -386,7 +398,9 @@ workCenterCode: selectedWorkCenter.workCenterCode,
                           <div>
                             {t("controlTower.trace.ngQty")}:{" "}
                             <span className="font-medium text-slate-900">
-                              {formatNumber(row.ngQty)}
+<span className={row.ngQty > 0 ? "font-bold text-red-600" : "font-medium text-slate-900"}>
+  {formatNumber(row.ngQty)}
+</span>
                             </span>
                           </div>
                           <div className="col-span-2">
