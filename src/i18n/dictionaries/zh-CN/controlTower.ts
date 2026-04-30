@@ -128,6 +128,9 @@ const controlTower = {
     evidence: "依据",
     impact: "影响",
     nextStep: "下一步",
+priority: "优先级",
+ngQty: "不良数量",
+ngRate: "不良率",
   },
 
   table: {
@@ -161,6 +164,8 @@ statusComplete: "完整",
 statusPartial: "部分",
 statusDelayed: "延迟",
 statusReported: "已报工",
+close: "关闭",
+
 };
 
 export default controlTower;

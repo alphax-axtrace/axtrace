@@ -136,6 +136,9 @@ const controlTower = {
     evidence: "Bukti",
     impact: "Impak",
     nextStep: "Langkah Seterusnya",
+priority: "优先级",
+ngQty: "不良数量",
+ngRate: "不良率",
   },
 
   table: {
@@ -169,6 +172,7 @@ statusComplete: "Lengkap",
 statusPartial: "Sebahagian",
 statusDelayed: "Tertunda",
 statusReported: "Dilaporkan",
+close: "Tutup",
 };
 
 export default controlTower;

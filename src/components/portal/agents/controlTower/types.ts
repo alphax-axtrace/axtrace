@@ -45,3 +45,66 @@ export type ControlTowerVm = {
   ranking: RankingVm[];
   insights: InsightVm[];
 };
+
+// 👇 ADD HERE (just before MesOverviewResponse)
+
+export type MesRiskLevel = "low" | "medium" | "high";
+
+export type MesFreshness = {
+  latestReportTime: string;
+  reportCount: number;
+};
+
+export type MesKpis = {
+  activePlants: number;
+  reportCount: number;
+  outputQty: number;
+  okQty: number;
+  ngQty: number;
+  qualityRatePct: number;
+  latestReportTime: string;
+};
+
+export type MesReportLevelRow = {
+  reportId: string;
+  plantId: string;
+  reportDate: string;
+  okQty: number;
+  ngQty: number;
+};
+
+export type MesWorkCenterSourceRow = {
+  plantId: string;
+  workCenterCode: string;
+  outputQty: number;
+  ngQty: number;
+  ngRatePct: number;
+  latestReportTime: string;
+};
+
+export type MesWorkCenterRow = MesWorkCenterSourceRow & {
+  risk: MesRiskLevel;
+};
+
+export type MesActionItem = {
+  action: "quality_risk";
+  owner: "shift_supervisor";
+  plantId: string;
+  workCenterCode: string;
+  evidence: string;
+  impact: string;
+  confidence: MesRiskLevel;
+  timestamp: string;
+  nextStep: "check_process_deviation";
+};
+
+// 👇 EXISTING (leave as is)
+export type MesOverviewResponse = {
+  domain: "mes";
+  action: "overview";
+  freshness: MesFreshness;
+  kpis: MesKpis;
+  kpisByPlant: Record<string, MesKpis>;
+  actions: MesActionItem[];
+  workCenters: MesWorkCenterRow[];
+};
