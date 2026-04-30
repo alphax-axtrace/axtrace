@@ -1,0 +1,107 @@
+{
+"SELECT\r\n    plant,\r\n    plantName,\r\n    workCenterCode,\r\n    workCenterName,\r\n\r\n    COUNT(DISTINCT reportId) AS reportCount,\r\n\r\n    SUM(okQty) AS okQty,\r\n    SUM(ngQty) AS ngQty,\r\n    SUM(totalQty) AS totalOutputQty,\r\n\r\n    ROUND(\r\n        SUM(ngQty) \/ NULLIF(SUM(totalQty), 0) * 100,\r\n        2\r\n    ) AS ngRatePct,\r\n\r\n    ROUND(\r\n        SUM(okQty) \/ NULLIF(SUM(totalQty), 0) * 100,\r\n        2\r\n    ) AS qualityRatePct,\r\n\r\n    MAX(reportDate) AS latestReportTime\r\n\r\nFROM (\r\n    SELECT\r\n        org.org_code AS plant,\r\n        org.org_name AS plantName,\r\n\r\n        mo_report.id AS reportId,\r\n\r\n        DATE_FORMAT(\r\n            CONVERT_TZ(mo_report.time_create, '+00:00', '+08:00'),\r\n            '%Y-%m-%d %H:%i:%s'\r\n        ) AS reportDate,\r\n\r\n        workcenter.wc_code AS workCenterCode,\r\n        workcenter.wc_name AS workCenterName,\r\n\r\n        SUM(IFNULL(mo_report_dtl.report_qty, 0)) AS okQty,\r\n        SUM(IFNULL(mo_report_dtl.ng_qty, 0)) AS ngQty,\r\n\r\n        SUM(\r\n            IFNULL(mo_report_dtl.report_qty, 0)\r\n            + IFNULL(mo_report_dtl.ng_qty, 0)\r\n        ) AS totalQty\r\n\r\n    FROM scm_control.c_mo_report mo_report\r\n    LEFT JOIN scm_control.c_mo_report_dtl mo_report_dtl\r\n        ON mo_report_dtl.state = 1\r\n        AND mo_report_dtl.eid = mo_report.eid\r\n        AND mo_report_dtl.oid = mo_report.oid\r\n        AND mo_report_dtl.c_mo_report_id = mo_report.id\r\n    LEFT JOIN scm_control.p_workcenter workcenter\r\n        ON workcenter.state = 1\r\n        AND workcenter.eid = mo_report.eid\r\n        AND workcenter.oid = mo_report.oid\r\n        AND workcenter.id = mo_report.p_workcenter_id\r\n    LEFT JOIN scm_control.m_org org\r\n        ON org.id = mo_report.oid\r\n    WHERE mo_report.state = 1\r\n      AND mo_report.eid = 1\r\n      AND mo_report.oid = 1\r\n      AND mo_report.time_create >= '2026-01-01'\r\n      AND mo_report.time_create <  '2027-01-01'\r\n    GROUP BY\r\n        org.org_code,\r\n        org.org_name,\r\n        mo_report.id,\r\n        mo_report.time_create,\r\n        workcenter.wc_code,\r\n        workcenter.wc_name\r\n) report_level\r\n\r\nGROUP BY\r\n    plant,\r\n    plantName,\r\n    workCenterCode,\r\n    workCenterName\r\n\r\nHAVING SUM(ngQty) > 0\r\n\r\nORDER BY\r\n    ngRatePct DESC,\r\n    ngQty DESC\r\n": [
+	{
+		"plant" : "AOT",
+		"plantName" : "天津力登维汽车部件有限公司",
+		"workCenterCode" : "RG.MPKS11-01",
+		"workCenterName" : "包装-EPP-资源",
+		"reportCount" : 175,
+		"okQty" : 70289.000,
+		"ngQty" : 41.000,
+		"totalOutputQty" : 70330.000,
+		"ngRatePct" : 0.06,
+		"qualityRatePct" : 99.94,
+		"latestReportTime" : "2026-04-28 03:49:38"
+	},
+	{
+		"plant" : "AOT",
+		"plantName" : "天津力登维汽车部件有限公司",
+		"workCenterCode" : "RG.FPS213-01",
+		"workCenterName" : "EPP发泡成型4号机",
+		"reportCount" : 2,
+		"okQty" : 1899.000,
+		"ngQty" : 1.000,
+		"totalOutputQty" : 1900.000,
+		"ngRatePct" : 0.05,
+		"qualityRatePct" : 99.95,
+		"latestReportTime" : "2026-04-17 01:40:27"
+	},
+	{
+		"plant" : "AOT",
+		"plantName" : "天津力登维汽车部件有限公司",
+		"workCenterCode" : "RG.DPT101-01",
+		"workCenterName" : "吻切机-01",
+		"reportCount" : 15,
+		"okQty" : 269947.000,
+		"ngQty" : 100.000,
+		"totalOutputQty" : 270047.000,
+		"ngRatePct" : 0.04,
+		"qualityRatePct" : 99.96,
+		"latestReportTime" : "2026-04-21 00:34:35"
+	},
+	{
+		"plant" : "AOT",
+		"plantName" : "天津力登维汽车部件有限公司",
+		"workCenterCode" : "RG.DCD101-01",
+		"workCenterName" : "裁切机-01",
+		"reportCount" : 32,
+		"okQty" : 102511.000,
+		"ngQty" : 37.000,
+		"totalOutputQty" : 102548.000,
+		"ngRatePct" : 0.04,
+		"qualityRatePct" : 99.96,
+		"latestReportTime" : "2026-04-22 23:12:54"
+	},
+	{
+		"plant" : "AOT",
+		"plantName" : "天津力登维汽车部件有限公司",
+		"workCenterCode" : "RG.FPS214-01",
+		"workCenterName" : "EPP发泡成型5号机",
+		"reportCount" : 4,
+		"okQty" : 5073.000,
+		"ngQty" : 1.000,
+		"totalOutputQty" : 5074.000,
+		"ngRatePct" : 0.02,
+		"qualityRatePct" : 99.98,
+		"latestReportTime" : "2026-04-17 01:39:28"
+	},
+	{
+		"plant" : "AOT",
+		"plantName" : "天津力登维汽车部件有限公司",
+		"workCenterCode" : "RG.FPS211-01",
+		"workCenterName" : "EPP发泡成型1号机",
+		"reportCount" : 18,
+		"okQty" : 21017.000,
+		"ngQty" : 2.000,
+		"totalOutputQty" : 21019.000,
+		"ngRatePct" : 0.01,
+		"qualityRatePct" : 99.99,
+		"latestReportTime" : "2026-04-17 01:48:09"
+	},
+	{
+		"plant" : "AOT",
+		"plantName" : "天津力登维汽车部件有限公司",
+		"workCenterCode" : "RG.FPS211-02",
+		"workCenterName" : "EPP发泡成型2号机",
+		"reportCount" : 26,
+		"okQty" : 43111.000,
+		"ngQty" : 2.000,
+		"totalOutputQty" : 43113.000,
+		"ngRatePct" : 0.00,
+		"qualityRatePct" : 100.00,
+		"latestReportTime" : "2026-04-17 01:46:00"
+	},
+	{
+		"plant" : "AOT",
+		"plantName" : "天津力登维汽车部件有限公司",
+		"workCenterCode" : "RG.FPS212-01",
+		"workCenterName" : "EPP发泡成型3号机",
+		"reportCount" : 22,
+		"okQty" : 44466.000,
+		"ngQty" : 1.000,
+		"totalOutputQty" : 44467.000,
+		"ngRatePct" : 0.00,
+		"qualityRatePct" : 100.00,
+		"latestReportTime" : "2026-04-18 00:39:30"
+	}
+]}
