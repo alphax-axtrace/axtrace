@@ -157,6 +157,11 @@ okQty: "Kuantiti OK",
 ngQty: "Kuantiti NG",
 status: "Status",
   },
+actionInvestigateNgSpike: "Siasat lonjakan NG di",
+actionOwnerShiftSupervisor: "Penyelia Syif",
+actionNextStepProcessDeviation: "Semak sisihan proses dan butiran laporan operator",
+traceSummary: "laporan ditemui merentasi",
+traceSummaryProcesses: "proses dengan jumlah NG",
 };
 
 export default controlTower;

@@ -149,6 +149,11 @@ okQty: "合格数量",
 ngQty: "不良数量",
 status: "状态",
   },
+actionInvestigateNgSpike: "调查不良异常",
+actionOwnerShiftSupervisor: "班组主管",
+actionNextStepProcessDeviation: "检查工序偏差及操作员报工明细",
+traceSummary: "条报工记录，涉及",
+traceSummaryProcesses: "个工序，不良总数",
 };
 
 export default controlTower;
