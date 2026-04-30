@@ -154,6 +154,13 @@ actionOwnerShiftSupervisor: "班组主管",
 actionNextStepProcessDeviation: "检查工序偏差及操作员报工明细",
 traceSummary: "条报工记录，涉及",
 traceSummaryProcesses: "个工序，不良总数",
+plantFilterAll: "全部",
+plantFilterATS: "ATS",
+plantFilterAOT: "AOT",
+statusComplete: "完整",
+statusPartial: "部分",
+statusDelayed: "延迟",
+statusReported: "已报工",
 };
 
 export default controlTower;
