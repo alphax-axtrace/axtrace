@@ -1,60 +1,49 @@
-/* ======================================================================
-   src/i18n/dictionaries/ms-MY/controlTower.ts
-
-   CHANGELOG
-   ----------------------------------------------------------------------
-   2026-04-12
-   - ADD: Bahasa Melayu (ms-MY) 1-to-1 mapping from en/controlTower.ts
-   - KEEP: exact same keys, no structural changes
-   - KEEP: OEE terminology for SIRI and manufacturing standard alignment
-   ====================================================================== */
-
 const controlTower = {
   /* ===== HEADER / LIVE ===== */
   live: "Langsung",
-  liveOperationsFeed: "Suapan Operasi Langsung",
-  liveNetworkFeed: "Suapan Operasi Langsung",
-  feedInterval15m: "Sela 15 minit",
+  liveOperationsFeed: "Aliran Operasi Langsung",
+  liveNetworkFeed: "Aliran Operasi Langsung",
+  feedInterval15m: "Kemas kini setiap 15 minit",
 
-  /* ===== KPI ===== */
+  /* ===== KPI (HQ DEMO) ===== */
   productionHealth: "OEE",
   oee: "OEE",
   outputPerDay: "Output / hari",
-  downtime: "Masa henti",
-  activePlants: "Kilang Bersambung",
-  connectedPlants: "Kilang Bersambung",
+  downtime: "Masa Henti",
+  activePlants: "Loji Terhubung",
+  connectedPlants: "Loji Terhubung",
   attentionRequired: "memerlukan perhatian",
   vsPrior: "berbanding sebelumnya",
-  throughput: "throughput",
+  throughput: "pengeluaran",
   loss: "kerugian",
 
   /* ===== MAP ===== */
-  globalPlantStatus: "Status Kilang Global",
-  factoryPerformanceDistribution: "Taburan Prestasi Kilang",
-  mapSubtitle: "Pemetaan langsung merentas China dan Asia Tenggara",
-  liveRegionSubtitle: "Langsung: China Timur dan Asia Tenggara",
+  globalPlantStatus: "Status Loji Global",
+  factoryPerformanceDistribution: "Agihan Prestasi Loji",
+  mapSubtitle: "Pemetaan langsung di China dan Asia Tenggara",
+  liveRegionSubtitle: "Langsung: China Timur & Asia Tenggara",
   china: "CHINA",
   southeastAsia: "ASIA\nTENGGARA",
-  region: "China Timur dan Asia Tenggara",
+  region: "China Timur & Asia Tenggara",
   plantsRequireAttentionSummary:
-    "2 kilang memerlukan perhatian · Impak terbesar: Johor (-1,300 unit/hari)",
+    "2 loji memerlukan perhatian · Impak terbesar: Johor (-1,300 unit/hari)",
 
   /* ===== PANELS ===== */
-  factoryIntelligence: "Kecerdasan Kilang",
+  factoryIntelligence: "Kepintaran Loji",
   priorityAction: "Tindakan Keutamaan",
-  factoryRanking: "Kedudukan Kilang",
+  factoryRanking: "Kedudukan Loji",
 
-  /* ===== TABLE ===== */
-  plant: "Kilang",
+  /* ===== TABLE (HQ) ===== */
+  plant: "Loji",
   status: "Status",
   trend: "Trend",
 
   /* ===== STATUS ===== */
   stable: "Stabil",
   watch: "Pantau",
-  attention: "Perhatian",
+  attention: "Perlu Perhatian",
   atRisk: "Berisiko",
-  plantsAtRisk: "kilang memerlukan perhatian",
+  plantsAtRisk: "loji memerlukan perhatian",
 
   /* ===== PRIORITY / ACTION ===== */
   largestImpact: "Impak terbesar",
@@ -63,39 +52,40 @@ const controlTower = {
   critical: "Kritikal",
   executiveActionSubtitle:
     "Tindakan segera disyorkan berdasarkan isyarat operasi semasa",
-  requiresExecutiveAttention: "memerlukan perhatian pihak pengurusan",
+  requiresExecutiveAttention: "memerlukan perhatian pengurusan",
   forecast: "Ramalan",
   riskToWeeklyTarget: "Risiko kepada sasaran mingguan",
   requiresInterventionWithin24h:
-    "Memerlukan campur tangan dalam tempoh 24 jam",
+    "Memerlukan intervensi dalam 24 jam",
 
   johorRecommendation:
     "Alihkan kapasiti ke barisan alternatif atau tingkatkan semakan penyelenggaraan.",
   haiPhongRiskText:
-    "Masa henti yang tinggi kekal melebihi norma rangkaian dan perlu disemak sebelum menjejaskan komitmen hiliran.",
+    "Masa henti tinggi melebihi purata dan perlu ditangani sebelum menjejaskan operasi hiliran.",
   haiPhongRecommendation:
-    "Semak corak masa henti dan stabilkan output sebelum komitmen hiliran terjejas.",
+    "Semak corak masa henti dan stabilkan output sebelum menjejaskan komitmen hiliran.",
   watchRecommendation:
-    "Pantau dengan rapat dan sediakan tindakan pencegahan untuk mengelakkan peningkatan dalam kitaran seterusnya.",
+    "Pantau rapat dan sediakan tindakan pencegahan.",
   stableRecommendation:
-    "Kekalkan keadaan operasi semasa dan teruskan amalan penanda aras.",
-  monitorClosely: "Pantau dengan rapat",
-  operatingWithinExpectedRange: "Beroperasi dalam julat yang dijangka",
-  preventEscalationNextCycle: "Cegah peningkatan pada kitaran seterusnya",
-  noImmediateInterventionRequired: "Tiada campur tangan segera diperlukan",
+    "Kekalkan operasi semasa dan teruskan amalan terbaik.",
+  monitorClosely: "Pantau dengan teliti",
+  operatingWithinExpectedRange: "Dalam julat jangkaan",
+  preventEscalationNextCycle: "Elakkan peningkatan risiko pada kitaran seterusnya",
+  noImmediateInterventionRequired:
+    "Tiada tindakan segera diperlukan",
 
   /* ===== ISSUES ===== */
-  issueTestingBottleneck: "Bottleneck ujian mengehadkan output",
+  issueTestingBottleneck: "Bottleneck ujian menjejaskan output",
   issueHighDowntime: "Masa henti tinggi",
 
   /* ===== INSIGHTS ===== */
   insightJohor:
-    "Johor: Kekangan utama di kilang, mengurangkan output sebanyak -1,300 unit/hari",
+    "Johor: Kekangan utama, mengurangkan output sebanyak -1,300 unit/hari",
   insightHefei:
-    "Hefei: Kestabilan operasi bertambah baik dalam tempoh 2 minggu lalu",
+    "Hefei: Kestabilan operasi semakin baik dalam 2 minggu lepas",
   insightNingbo:
-    "Ningbo: Prestasi tinggi yang berterusan, bertindak sebagai penanda aras kilang",
-  intelligenceSubtitle: "Isyarat keutamaan daripada keadaan kilang langsung",
+    "Ningbo: Prestasi tinggi berterusan, sebagai penanda aras",
+  intelligenceSubtitle: "Isyarat utama daripada keadaan loji semasa",
   keySignals: "isyarat utama",
 
   /* ===== PLANTS ===== */
@@ -106,11 +96,101 @@ const controlTower = {
   plantChonburi: "Chonburi",
   plantJohor: "Johor",
   plantHaiPhong: "Hai Phong",
-  rankingSubtitle: "Penanda aras merentas kilang aktif",
+  rankingSubtitle: "Penanda aras antara loji aktif",
   topPerformer: "Prestasi terbaik",
   strongPerformer: "Prestasi kukuh",
   stableContributor: "Penyumbang stabil",
   benchmark: "Penanda aras",
+
+  /* ============================================================
+     🆕 MES CONTROL TOWER
+     ============================================================ */
+
+  /* General */
+  loading: "Memuatkan...",
+  error: "Ralat",
+  empty: "Tiada data tersedia",
+  title: "Menara Kawalan",
+  traceableOperationsLayer: "Lapisan Kawalan Operasi Boleh Jejak",
+  refresh: "Muat Semula",
+
+  /* Freshness */
+  freshness: {
+    status: "Status Data",
+    coverage: "Liputan",
+    latest: "Terkini",
+    lastRefreshed: "Kemas kini terakhir",
+  },
+
+  /* KPI (MES) */
+  kpi: {
+    activePlants: "Loji Aktif",
+    reportCount: "Rekod Laporan MES",
+    qualityRate: "Kadar Lulus Kali Pertama",
+    latestReportTime: "Masa Laporan Terkini",
+  },
+
+  /* Actions */
+  actions: {
+    title: "Tindakan Keutamaan",
+    owner: "Pemilik",
+    evidence: "Bukti",
+    impact: "Impak",
+    nextStep: "Tindakan Disyorkan",
+    priority: "Keutamaan",
+    ngQty: "Kuantiti NG",
+    ngRate: "Kadar NG",
+  },
+
+  /* Table (MES) */
+  table: {
+    title: "Risiko Kualiti Mengikut Work Center",
+    plant: "Loji",
+    workCenter: "Work Center",
+    output: "Output",
+    ngRate: "Kadar NG",
+    latest: "Masa Laporan Terkini",
+  },
+
+  /* Trace */
+  trace: {
+    title: "Bukti Jejak",
+    empty: "Pilih work center untuk lihat data jejak",
+    clickToLoad: "Integrasi API akan datang",
+    process: "Proses",
+    operator: "Operator",
+    okQty: "Kuantiti OK",
+    ngQty: "Kuantiti NG",
+    status: "Status",
+  },
+
+  actionInvestigateNgSpike: "Siasat isu kualiti di",
+  actionOwnerShiftSupervisor: "Penyelia Syif",
+  actionNextStepProcessDeviation:
+    "Semak penyimpangan proses dan rekod laporan operator",
+
+  traceSummary: "rekod ditemui merangkumi",
+  traceSummaryProcesses: "proses dengan jumlah NG",
+
+  plantFilterAll: "Semua Loji",
+  plantFilterATS: "ATS",
+  plantFilterAOT: "AOT",
+
+  statusComplete: "Lengkap",
+  statusPartial: "Sebahagian",
+  statusDelayed: "Tertangguh",
+  statusReported: "Dilaporkan",
+
+  close: "Tutup",
+
+  /* Executive Bar */
+  executiveSignal: "Isyarat Operasi Utama",
+  executiveSignalSubtitle:
+    "Daripada data laporan MES, kenal pasti risiko kualiti, jejak punca dan dorong tindakan.",
+  selectedPlant: "Loji Semasa",
+  mesReportsAnalyzed: "Rekod Laporan MES",
+  firstPassQuality: "Kadar Lulus Kali Pertama",
+  latestMesActivity: "Masa Laporan MES Terkini",
 };
 
 export default controlTower;

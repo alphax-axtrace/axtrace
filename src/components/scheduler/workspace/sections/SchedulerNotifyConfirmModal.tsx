@@ -97,6 +97,15 @@
    - KEEP: no contract change
    - KEEP: no layout change
    - KEEP: backward compatibility with existing preview payloads
+
+   2026-04-25
+   - Fix UI dispatch preview and notify flow to support missing phone recovery without changing backend contract
+
+   2026-04-30
+    - FIX: use allowed_actions as single source for notify eligibility
+    - FIX: exclude pending and accepted from Ready to Notify
+    - FIX: align preview with backend filtering
+    - ADD: proper grouping into Ready and Not Sending
    ====================================================================== */
 
 
@@ -119,6 +128,7 @@ import {
 import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
 import { formatSkipReason } from "@/components/scheduler/workspace/utils/workspaceFormatters";
 import type {
+  FrontendDispatchAction,
   FrontendDispatchItem,
   FrontendDispatchPreview,
 } from "@/components/scheduler/workspace/dispatch/dispatchTypes";
@@ -552,8 +562,14 @@ function getHeaderRange(
 }
 
 function isSendableItem(item: FrontendDispatchItem): boolean {
+  const allowed = Array.isArray((item as any).allowed_actions)
+    ? (item as any).allowed_actions
+    : item.display_state === "sendable"
+      ? ["notify"] // fallback for old preview
+      : [];
+
   return (
-    item.display_state === "sendable" &&
+    allowed.includes("notify") &&
     normalizeText(item.shift).toUpperCase() !== "OFF"
   );
 }
@@ -2084,6 +2100,11 @@ function SchedulerNotifyConfirmModalContent(props: {
         status: "ASSIGNED",
         display_state: displayState,
         dispatch_status: normalizedDispatchStatus || "",
+        allowed_actions: Array.isArray(i.allowed_actions)
+          ? i.allowed_actions.filter((a: unknown) => a === "notify")
+          : displayState === "sendable"
+            ? ["notify"]
+            : [],
         response_status: "",
         worker_response: "",
         skip_reason: normalizeText(i.skip_reason),
@@ -2187,6 +2208,7 @@ function SchedulerNotifyConfirmModalContent(props: {
           ...item,
           worker_phone: overridePhone,
           display_state: "sendable" as FrontendDispatchItem["display_state"],
+          allowed_actions: ["notify" as FrontendDispatchAction],
           skip_reason: "",
           raw_skip_reason: "",
         };
@@ -2196,7 +2218,7 @@ function SchedulerNotifyConfirmModalContent(props: {
   const effectivePreviewItems: PreviewItem[] = useMemo(
     () =>
       [...basePreviewItems, ...recoveredSkippedItems].filter((item) => {
-        return item.display_state === "sendable";
+        return isSendableItem(item);
       }),
     [basePreviewItems, recoveredSkippedItems]
   );

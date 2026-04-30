@@ -792,6 +792,17 @@ common: {
 
   /* ===== MASTER DATA ===== */
   masterData: {
+  tabs: {
+    workers: "员工",
+    outlets: "门店",
+    requirements: "需求",
+  },
+  outlets: {
+    title: "门店主数据",
+    recordsLoaded: "已加载 {{count}} 条门店记录",
+    addOutlet: "+ 新增门店",
+    searchPlaceholder: "搜索门店名称或ID...",
+  },
     badges: {
       masterData: "主数据",
       requiresReview: "需要审核",
@@ -1202,6 +1213,132 @@ form: {
   undoCopyLoading: "撤销中...",
 
   sendWhatsapp: "发送 Whatsapp",
+mdm: {
+  outlets: {
+    modal: {
+      createTitle: "创建门店",
+      editTitle: "编辑门店",
+      eyebrow: "门店主数据",
+      subtitle:
+        "维护 LOCATION 主数据，用于排班、WhatsApp、薪资与控制塔复用。",
+      close: "关闭",
+      cancel: "取消",
+      save: "保存门店",
+    },
+
+    sections: {
+      basic: "基本信息",
+      location: "地址 / 地理信息",
+      locationSubtitle: "地址、国家、时区与邮区信息。",
+      operating: "营业信息",
+      operatingSubtitle: "营业日期、时间及 Excel 行级营业时段。",
+      requirement: "需求信息",
+      requirementSubtitle: "技能、人数及来源文件的需求备注。",
+      alias: "搜索别名",
+      requirementSubtitleMatching: "门店偏好、技能及员工匹配属性",
+    },
+
+    fields: {
+      outletName: "门店名称",
+      outletId: "门店编号",
+      status: "状态",
+      rawName: "原始名称",
+      country: "国家",
+      timeZone: "时区",
+      postalCode: "邮区代码",
+      postalLabel: "邮区名称",
+      address: "地址",
+      operatingDays: "营业日期",
+      startTime: "开始时间",
+      endTime: "结束时间",
+      operatingSlots: "营业时段",
+      requiredWorkers: "需求人数",
+      requiredSkill: "主要技能",
+      requiredSkills: "技能列表",
+      genderRequirement: "性别要求",
+      rawRequirementNotes: "原始需求备注",
+      searchAliases: "搜索别名",
+    },
+
+    placeholders: {
+      address: "例如：19 Purvis St, Singapore 188598",
+      requiredSkill: "例如：DW",
+      requiredSkills: "DW, KH, CS",
+      operatingDays: "周一至周日",
+      genderRequirement: "男女皆可",
+      startTime: "10:00",
+      endTime: "22:00",
+      searchAliases: "IFM、Chin Chin、门店名称",
+      operatingSlots: "周一至周日 | 10:00-22:00 | DW | 男女",
+      rawRequirementNotes: "例如：洗碗、收银、男女要求",
+      typeSkill: "输入技能并按 Enter",
+      addAnotherSkill: "添加另一个技能",
+    },
+
+    hints: {
+      lockedInEditMode: "编辑模式下不可修改",
+      preserveExcelRows: "保留 Excel 行级信息",
+      numberOnly: "仅填写数字",
+      freeTextFromExcel: "支持 Excel 原始文本输入",
+      skillsImproveMatching: "用于提升排班匹配质量",
+    },
+
+    footer: {
+      createHint: "创建标准门店主数据以供排班复用。",
+      editHint: "修改将更新门店主数据。",
+    },
+      table: {
+  outlet: "门店",
+  address: "地址",
+  operating: "营业信息",
+  requirement: "需求",
+  status: "状态",
+  actions: "操作",
+},
+help: {
+  skills:
+    "技能可提升员工与门店的匹配质量，并支持未来推荐准确度",
+},
+  },
+
+  status: {
+    active: "启用",
+    inactive: "停用",
+  },
+
+  country: {
+    sg: "新加坡",
+    my: "马来西亚",
+    cn: "中国",
+  },
+
+  timezone: {
+    sg: "亚洲/新加坡",
+    my: "亚洲/吉隆坡",
+    cn: "亚洲/上海",
+  },
+
+  gender: {
+    any: "不限",
+    male: "男",
+    female: "女",
+  },
+
+  skills: {
+    dw: "洗碗",
+    kh: "厨房助手",
+    cs: "收银",
+    sv: "服务",
+    cl: "清洁",
+    rn: "传菜",
+    br: "咖啡师",
+    pr: "备料",
+    pk: "打包",
+    sr: "补货",
+  },
+
+},
+
 };
 
 export default scheduler;

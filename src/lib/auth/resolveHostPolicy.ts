@@ -211,7 +211,12 @@
 
    ====================================================================== */
 
-export type AuthProvider = "none" | "microsoft" | "cognito" | "local";
+export type AuthProvider =
+  | "none"
+  | "local"
+  | "microsoft"
+  | "cognito"
+  | "select";
 
 export type HostPolicy = {
   host: string;
@@ -420,7 +425,7 @@ function resolveHostPolicyDeterministic(hostname: string): HostPolicy {
         tenantId: inferredTenantId,
         sharedPortal: false,
         requireLogin: true,
-        authProvider: "local",
+        authProvider: "select",
         useGatewayAuth: env === "staging" ? gatewayEnabled : false,
         loginEnabled: true,
         loginPath: "/login",

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 334.8 249.66">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: none;
+        stroke: #000;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 4px;
+      }
+    </style>
+  </defs>
+  <g id="Layer_1-2" data-name="Layer 1">
+    <g>
+      <polygon points="308.09 0 275.26 0 248.25 39.6 231.97 63.45 248.25 87.16 275.83 127.32 308.09 127.32 264.52 63.45 308.09 0"/>
+      <polygon points="227.25 70.38 188.41 127.32 220.67 127.32 243.51 94.06 238.77 87.16 227.25 70.38"/>
+      <polygon points="243.51 32.65 221.24 0 188.41 0 227.22 56.53 238.77 39.6 243.51 32.65"/>
+    </g>
+    <path d="M72.1,199.76h82.82l20.92,49.57h51.17L139.04,36.73h-51.07L0,249.33h51.18l20.92-49.57ZM112.7,87.11l.96-2.37,32.14,78.8h-64.26l31.16-76.43Z"/>
+    <g>
+      <circle class="cls-1" cx="291.13" cy="236.84" r="10.82"/>
+      <circle class="cls-1" cx="259.13" cy="177.96" r="10.82"/>
+      <polygon class="cls-1" points="291.13 141.36 279.19 162.02 303.06 162.02 291.13 141.36"/>
+      <rect class="cls-1" x="313.42" y="168.26" width="19.38" height="19.38"/>
+      <line class="cls-1" x1="291.13" y1="226.02" x2="291.13" y2="162.02"/>
+      <polyline class="cls-1" points="323.12 187.64 323.12 203.78 259.13 203.78 259.13 188.79"/>
+    </g>
+  </g>
+</svg>

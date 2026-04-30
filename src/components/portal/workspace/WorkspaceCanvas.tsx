@@ -91,7 +91,7 @@ import type { SchedulerDemoOutputJson } from "@/components/scheduler/demo/runSch
 import SchedulerWorkspaceShell from "@/components/scheduler/SchedulerWorkspaceShell";
 import { useI18n } from "@/i18n/LanguageProvider";
 
-import ControlTowerHQView from "@/components/portal/agents/controlTower/ControlTowerHQView";
+import ControlTowerView from "@/components/portal/agents/controlTower/ControlTowerView";
 import { RoomControlHQView } from "@/components/portal/agents/roomControl/RoomControlHQView";
 import WorkforceInsightView from "@/components/portal/agents/workforceInsight/WorkforceInsightView";
 import ReplayControlTowerView from "@/components/portal/agents/replay/ReplayControlTowerView";
@@ -1399,7 +1399,7 @@ export default function WorkspaceCanvas({
   }
 
   if (appKey === "control_tower") {
-    return <ControlTowerHQView />;
+    return <ControlTowerView  />;
   }
 
   if (appKey === "replay") {

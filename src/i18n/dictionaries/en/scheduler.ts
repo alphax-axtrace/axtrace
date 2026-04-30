@@ -778,6 +778,9 @@ common: {
       outlets: "Outlets",
       requirements: "Requirements",
       availability: "Availability",
+  locationSubtitle: "...",
+  operatingSubtitle: "...",
+  requirementSubtitle: "...",
     },
     workers: {
       id: "ID",
@@ -812,10 +815,22 @@ common: {
       requirements: "No requirement records.",
       availability: "No availability records.",
     },
+
   },
 
   /* ===== MASTER DATA ===== */
   masterData: {
+  tabs: {
+    workers: "Workers",
+    outlets: "Outlets",
+    requirements: "Requirements",
+  },
+  outlets: {
+    title: "Outlet Master",
+    recordsLoaded: "{{count}} LOCATION records loaded",
+    addOutlet: "+ Add Outlet",
+    searchPlaceholder: "Search outlet name or ID...",
+  },
   badges: {
     masterData: "Master Data",
     requiresReview: "Requires Review",
@@ -967,6 +982,7 @@ form: {
     basic: {
       title: "Basic Info",
       subtitle: "Core worker identity and admin control.",
+   
     },
     employment: {
       title: "Employment Info",
@@ -1238,6 +1254,136 @@ form: {
   undoCopyLoading: "Undoing...",
 
   sendWhatsapp: "Send Whatsapp",
+mdm: {
+  outlets: {
+    modal: {
+      createTitle: "Create Outlet",
+      editTitle: "Edit Outlet",
+      eyebrow: "Outlet Master",
+      subtitle:
+        "Maintains LOCATION master data for Scheduler, WhatsApp, Payroll and Control Tower reuse.",
+      close: "Close",
+      cancel: "Cancel",
+      save: "Save Outlet",
+    },
+
+    sections: {
+      basic: "Basic Info",
+      location: "Address / Geo Info",
+      locationSubtitle: "Address, country, timezone and postal reference.",
+      operating: "Operating Info",
+      operatingSubtitle: "Opening days, hours and Excel row-level operating slots.",
+      requirement: "Requirement Info",
+      requirementSubtitle:
+        "Skills, headcount and requirement notes from the source file.",
+      alias: "Search Aliases",
+    requirementSubtitleMatching:
+    "Outlet preference, skills, and worker matching attributes.",   
+    },
+
+    fields: {
+      outletName: "Outlet Name",
+      outletId: "Outlet ID",
+      status: "Status",
+      rawName: "Raw Name",
+      country: "Country",
+      timeZone: "Time Zone",
+      postalCode: "Postal Code",
+      postalLabel: "Postal Label",
+      address: "Address",
+      operatingDays: "Operating Days",
+      startTime: "Start Time",
+      endTime: "End Time",
+      operatingSlots: "Operating Slots",
+      requiredWorkers: "Required Workers",
+      requiredSkill: "Required Skill",
+      requiredSkills: "Required Skills",
+      genderRequirement: "Gender Requirement",
+      rawRequirementNotes: "Raw Requirement Notes",
+      searchAliases: "Search Aliases",
+    },
+
+    placeholders: {
+      address: "Example: 19 Purvis St, Singapore 188598",
+      requiredSkill: "Example: DW",
+      requiredSkills: "DW, KH, CS",
+      operatingDays: "MON-SUN",
+      genderRequirement: "male & female",
+      startTime: "10:00",
+      endTime: "22:00",
+      searchAliases: "IFM, Chin Chin, Restaurant name",
+      operatingSlots: "Monday to Sunday | 10:00-22:00 | DW | male & female",
+      rawRequirementNotes:
+        "Dish washing, cashier, male/female requirement",
+      typeSkill: "Type a skill and press Enter",
+      addAnotherSkill: "Add another skill",
+    },
+
+    hints: {
+      lockedInEditMode: "Locked in edit mode",
+      preserveExcelRows: "Preserve row-level Excel meaning",
+      numberOnly: "Only use this if the value is numeric",
+      freeTextFromExcel: "Free text to support Excel values",
+      skillsImproveMatching: "Used for scheduling match quality",
+    },
+
+    footer: {
+      createHint: "Create a clean outlet profile before scheduling reuse.",
+      editHint: "Changes will update the outlet master profile.",
+    },
+    table: {
+      outlet: "Outlet",
+      address: "Address",
+      operating: "Operating",
+      requirement: "Requirement",
+      status: "Status",
+      actions: "Actions",
+    },
+    help: {
+  skills:
+    "Skills improve worker-to-outlet matching quality and future recommendation accuracy.",
+},
+
+  },
+
+  status: {
+    active: "Active",
+    inactive: "Inactive",
+  },
+
+  country: {
+    sg: "Singapore",
+    my: "Malaysia",
+    cn: "China",
+  },
+
+  timezone: {
+    sg: "Asia/Singapore",
+    my: "Asia/Kuala_Lumpur",
+    cn: "Asia/Shanghai",
+  },
+
+  gender: {
+    any: "Any",
+    male: "Male",
+    female: "Female",
+  },
+
+  skills: {
+    dw: "Dishwashing",
+    kh: "Kitchen Helper",
+    cs: "Cashier",
+    sv: "Service",
+    cl: "Cleaning",
+    rn: "Runner",
+    br: "Barista",
+    pr: "Prep",
+    pk: "Packing",
+    sr: "Stock Replenishment",
+  },
+
+},
+
 };
 
 export default scheduler;

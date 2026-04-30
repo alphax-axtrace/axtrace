@@ -1,14 +1,3 @@
-/* ======================================================================
-   src/i18n/dictionaries/en/controlTower.ts
-
-   CHANGELOG
-   ----------------------------------------------------------------------
-   2026-04-04
-   - ADD: dedicated Control Tower dictionary split from workspace.ts
-   - ADD: KPI, map, ranking, insight, and priority action labels
-   - KEEP: OEE terminology for SIRI and manufacturing standard alignment
-   ====================================================================== */
-
 const controlTower = {
   /* ===== HEADER / LIVE ===== */
   live: "Live",
@@ -16,7 +5,7 @@ const controlTower = {
   liveNetworkFeed: "Live Operations Feed",
   feedInterval15m: "15 min interval",
 
-  /* ===== KPI ===== */
+  /* ===== KPI (HQ DEMO) ===== */
   productionHealth: "OEE",
   oee: "OEE",
   outputPerDay: "Output / day",
@@ -44,7 +33,7 @@ const controlTower = {
   priorityAction: "Priority Action",
   factoryRanking: "Factory Ranking",
 
-  /* ===== TABLE ===== */
+  /* ===== TABLE (HQ) ===== */
   plant: "Plant",
   status: "Status",
   trend: "Trend",
@@ -73,13 +62,18 @@ const controlTower = {
     "Shift capacity to alternate line or escalate maintenance review.",
   haiPhongRiskText:
     "High downtime remains above network norm and should be reviewed before it affects downstream commitments.",
-haiPhongRecommendation: "Review downtime pattern and stabilize output before downstream commitments are affected.",
-watchRecommendation: "Monitor closely and prepare preventive action to avoid escalation in the next cycle.",
-stableRecommendation: "Maintain current operating conditions and continue benchmark practices.",
-monitorClosely: "Monitor closely",
-operatingWithinExpectedRange: "Operating within expected range",
-preventEscalationNextCycle: "Prevent escalation in the next cycle",
-noImmediateInterventionRequired: "No immediate intervention required",
+  haiPhongRecommendation:
+    "Review downtime pattern and stabilize output before downstream commitments are affected.",
+  watchRecommendation:
+    "Monitor closely and prepare preventive action to avoid escalation in the next cycle.",
+  stableRecommendation:
+    "Maintain current operating conditions and continue benchmark practices.",
+  monitorClosely: "Monitor closely",
+  operatingWithinExpectedRange: "Operating within expected range",
+  preventEscalationNextCycle: "Prevent escalation in the next cycle",
+  noImmediateInterventionRequired:
+    "No immediate intervention required",
+
   /* ===== ISSUES ===== */
   issueTestingBottleneck: "Testing bottleneck limiting output",
   issueHighDowntime: "High downtime",
@@ -106,7 +100,102 @@ noImmediateInterventionRequired: "No immediate intervention required",
   topPerformer: "Top performer",
   strongPerformer: "Strong performer",
   stableContributor: "Stable contributor",
-benchmark: "Benchmark",
+  benchmark: "Benchmark",
+
+  /* ============================================================
+     🆕 MES CONTROL TOWER
+     ============================================================ */
+
+  /* General */
+  loading: "Loading...",
+  error: "Error",
+  empty: "No data available",
+  title: "Control Tower",
+  traceableOperationsLayer: "Traceable Operations Control Layer",
+  refresh: "Refresh",
+
+  /* Freshness */
+  freshness: {
+    status: "Data Status",
+    coverage: "Coverage",
+    latest: "Latest",
+    lastRefreshed: "Last refreshed",
+  },
+
+  /* KPI (MES) */
+  kpi: {
+    activePlants: "Active Plants",
+    reportCount: "MES Reports Analyzed",
+    qualityRate: "First Pass Quality",
+    latestReportTime: "Latest MES Activity",
+  },
+
+  /* Actions */
+  actions: {
+    title: "Priority Actions",
+    owner: "Owner",
+    evidence: "Evidence",
+    impact: "Impact",
+    nextStep: "Recommended Action",
+    priority: "Priority",
+    ngQty: "NG Qty",
+    ngRate: "NG Rate",
+  },
+
+  /* Table (MES) */
+  table: {
+    title: "Quality Risk by Work Center",
+    plant: "Plant",
+    workCenter: "Work Center",
+    output: "Output",
+    ngRate: "NG Rate",
+    latest: "Latest MES Activity",
+  },
+
+  /* Trace */
+  trace: {
+    title: "Trace Evidence",
+    empty: "Select a work center to view trace evidence.",
+    clickToLoad: "Trace API wiring is next.",
+    process: "Process",
+    operator: "Operator",
+    okQty: "OK Qty",
+    ngQty: "NG Qty",
+    status: "Status",
+  },
+
+  /* Action Text */
+  actionInvestigateNgSpike: "Investigate quality issue at",
+  actionOwnerShiftSupervisor: "Shift Supervisor",
+  actionNextStepProcessDeviation:
+    "Review process deviation and operator reporting details",
+
+  /* Trace Summary */
+  traceSummary: "reports found across",
+  traceSummaryProcesses: "processes with total NG",
+
+  /* Filters */
+  plantFilterAll: "All Plants",
+  plantFilterATS: "ATS",
+  plantFilterAOT: "AOT",
+
+  /* Status */
+  statusComplete: "Complete",
+  statusPartial: "Partial",
+  statusDelayed: "Delayed",
+  statusReported: "Reported",
+
+  /* Common */
+  close: "Close",
+
+  /* Executive Bar */
+  executiveSignal: "Executive Signal",
+  executiveSignalSubtitle:
+    "From MES reporting data to quality risk, traceability, and actionable decisions.",
+  selectedPlant: "Selected Plant",
+  mesReportsAnalyzed: "MES Reports Analyzed",
+  firstPassQuality: "First Pass Quality",
+  latestMesActivity: "Latest MES Activity",
 };
 
 export default controlTower;

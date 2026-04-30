@@ -32,10 +32,12 @@
    - KEEP: workers tab strip as the primary summary layer
    ====================================================================== */
 
-import { useMemo, useState } from "react";
-
+import { useEffect, useMemo, useState } from "react";
+import { useI18n } from "@/i18n/LanguageProvider";
 import { SchedulerWorkersTab } from "./SchedulerWorkersTab";
 
+import { MdmEntityPage } from "@/components/mdm/core/MdmEntityPage";
+import { createOutletMdmConfig } from "@/components/mdm/outlets/outletMdmConfig";
 /* =========================
    TYPES
    ========================= */
@@ -49,14 +51,6 @@ type SchedulerMasterWorker = {
   active?: boolean;
 };
 
-type SchedulerMasterRestaurant = {
-  restaurant_id: string;
-  name: string;
-  location: string;
-  priority: string;
-  active: boolean;
-};
-
 type SchedulerMasterRequirement = {
   restaurant_id: string;
   date: string;
@@ -68,7 +62,6 @@ type SchedulerMasterRequirement = {
 type SchedulerMasterDataShellProps = {
   tenantId: string;
   workers: SchedulerMasterWorker[];
-  restaurants?: SchedulerMasterRestaurant[];
   requirements?: SchedulerMasterRequirement[];
 };
 
@@ -95,17 +88,18 @@ function getTabClass(isActive: boolean): string {
 export function SchedulerMasterDataShell({
   tenantId,
   workers,
-  restaurants = [],
   requirements = [],
 }: SchedulerMasterDataShellProps) {
+
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<MasterDataTabKey>("workers");
 
-  const pageTitle =
-    activeTab === "workers"
-      ? "Workers"
-      : activeTab === "restaurants"
-        ? "Restaurants"
-        : "Requirements";
+const pageTitle =
+  activeTab === "workers"
+    ? t("scheduler.masterData.tabs.workers")
+    : activeTab === "restaurants"
+      ? t("scheduler.masterData.tabs.outlets")
+      : t("scheduler.masterData.tabs.requirements");
 
   const workerRows = useMemo(
     () =>
@@ -122,6 +116,15 @@ export function SchedulerMasterDataShell({
       })),
     [workers]
   );
+
+const outletConfig = useMemo(
+  () =>
+    createOutletMdmConfig({
+      tenantId,
+      t,
+    }),
+  [tenantId, t]
+);
 
   return (
     <section className="flex-1 min-h-0 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] dark:bg-slate-950/40">
@@ -142,7 +145,7 @@ export function SchedulerMasterDataShell({
                     onClick={() => setActiveTab("workers")}
                     className={getTabClass(activeTab === "workers")}
                   >
-                    Workers
+                    {t("scheduler.masterData.tabs.workers")}
                   </button>
 
                   <button
@@ -150,7 +153,7 @@ export function SchedulerMasterDataShell({
                     onClick={() => setActiveTab("restaurants")}
                     className={getTabClass(activeTab === "restaurants")}
                   >
-                    Restaurants
+                    {t("scheduler.masterData.tabs.outlets")}
                   </button>
 
                   <button
@@ -158,7 +161,7 @@ export function SchedulerMasterDataShell({
                     onClick={() => setActiveTab("requirements")}
                     className={getTabClass(activeTab === "requirements")}
                   >
-                    Requirements
+                    {t("scheduler.masterData.tabs.requirements")}
                   </button>
                 </div>
               </div>
@@ -174,23 +177,18 @@ export function SchedulerMasterDataShell({
                 initialWorkers={workerRows}
               />
             </div>
-          ) : activeTab === "restaurants" ? (
+) : activeTab === "restaurants" ? (
+  <MdmEntityPage config={outletConfig} />
+) : (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Restaurants
-              </div>
-              <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                {restaurants.length} records loaded
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Shift Requirements
-              </div>
-              <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                {requirements.length} records loaded
-              </div>
+<div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+  {t("scheduler.masterData.requirements.title")}
+</div>
+<div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+  {t("scheduler.masterData.requirements.recordsLoaded", {
+    count: requirements.length,
+  })}
+</div>
             </div>
           )}
         </div>

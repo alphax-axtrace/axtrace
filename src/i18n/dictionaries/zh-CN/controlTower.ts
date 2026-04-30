@@ -1,96 +1,92 @@
-/* ======================================================================
-   src/i18n/dictionaries/zh-CN/controlTower.ts
-
-   CHANGELOG
-   ----------------------------------------------------------------------
-   2026-04-04
-   - ADD: dedicated Control Tower dictionary split from workspace.ts
-   - ADD: KPI, map, ranking, insight, and priority action labels
-   - KEEP: OEE terminology for SIRI and manufacturing standard alignment
-   ====================================================================== */
-
 const controlTower = {
   /* ===== HEADER / LIVE ===== */
   live: "实时",
-  liveOperationsFeed: "实时运营监控",
-  liveNetworkFeed: "实时运营监控",
-  feedInterval15m: "每15分钟更新",
+  liveOperationsFeed: "实时运营动态",
+  liveNetworkFeed: "实时运营动态",
+  feedInterval15m: "15分钟更新",
 
-  /* ===== KPI ===== */
+  /* ===== KPI (HQ DEMO) ===== */
   productionHealth: "OEE",
   oee: "OEE",
   outputPerDay: "日产量",
-  downtime: "停机率",
+  downtime: "停机时间",
   activePlants: "已连接工厂",
   connectedPlants: "已连接工厂",
   attentionRequired: "需要关注",
-  vsPrior: "较上期",
-  throughput: "产出提升",
-  loss: "损失增加",
+  vsPrior: "对比上期",
+  throughput: "产出",
+  loss: "损失",
 
   /* ===== MAP ===== */
   globalPlantStatus: "全球工厂状态",
-  factoryPerformanceDistribution: "工厂绩效分布",
-  mapSubtitle: "中国与东南亚实时分布",
-  liveRegionSubtitle: "实时：华东及东南亚",
+  factoryPerformanceDistribution: "工厂表现分布",
+  mapSubtitle: "中国及东南亚实时工厂分布",
+  liveRegionSubtitle: "实时：华东与东南亚",
   china: "中国",
   southeastAsia: "东南亚",
-  region: "华东及东南亚",
+  region: "华东与东南亚",
   plantsRequireAttentionSummary:
     "2个工厂需要关注 · 最大影响：柔佛（-1,300 单位/天）",
 
   /* ===== PANELS ===== */
   factoryIntelligence: "工厂洞察",
-  priorityAction: "重点行动",
+  priorityAction: "优先行动",
   factoryRanking: "工厂排名",
 
-  /* ===== TABLE ===== */
+  /* ===== TABLE (HQ) ===== */
   plant: "工厂",
   status: "状态",
   trend: "趋势",
 
   /* ===== STATUS ===== */
   stable: "稳定",
-  watch: "观察",
-  attention: "需关注",
-  atRisk: "有风险",
-  plantsAtRisk: "个工厂需要关注",
+  watch: "关注",
+  attention: "需注意",
+  atRisk: "存在风险",
+  plantsAtRisk: "工厂需要关注",
 
   /* ===== PRIORITY / ACTION ===== */
   largestImpact: "最大影响",
   recommendation: "建议",
   unitsPerDay: "单位/天",
   critical: "关键",
-  executiveActionSubtitle: "基于当前运营信号建议立即采取行动",
+  executiveActionSubtitle:
+    "基于当前运营信号，建议立即采取行动",
   requiresExecutiveAttention: "需要管理层关注",
   forecast: "预测",
-  riskToWeeklyTarget: "存在周目标风险",
-  requiresInterventionWithin24h: "需在24小时内干预",
+  riskToWeeklyTarget: "对周目标存在风险",
+  requiresInterventionWithin24h:
+    "需在24小时内介入处理",
 
   johorRecommendation:
-    "将产能转移至替代产线，或升级维护检查。",
+    "将产能转移至其他产线或升级维护评估。",
   haiPhongRiskText:
-    "高停机率仍高于整体平均水平，应在影响下游交付承诺前进行复核。",
-haiPhongRecommendation: "复核停机模式并稳定产出，避免影响下游交付承诺。",
-watchRecommendation: "持续密切监控，并准备预防措施以避免下一个周期升级。",
-stableRecommendation: "维持当前运行状态，并持续沿用基准实践。",
-monitorClosely: "需密切监控",
-operatingWithinExpectedRange: "运行处于预期范围内",
-preventEscalationNextCycle: "避免在下一个周期升级",
-noImmediateInterventionRequired: "当前无需立即干预",
+    "停机时间高于平均水平，需在影响下游前处理。",
+  haiPhongRecommendation:
+    "分析停机模式并稳定产出，避免影响后续交付。",
+  watchRecommendation:
+    "持续监控并提前准备预防措施。",
+  stableRecommendation:
+    "维持当前状态并延续最佳实践。",
+  monitorClosely: "持续监控",
+  operatingWithinExpectedRange: "处于正常范围",
+  preventEscalationNextCycle: "防止下周期风险升级",
+  noImmediateInterventionRequired:
+    "暂无需立即干预",
+
   /* ===== ISSUES ===== */
   issueTestingBottleneck: "测试瓶颈限制产出",
-  issueHighDowntime: "停机率高",
+  issueHighDowntime: "停机时间过高",
 
   /* ===== INSIGHTS ===== */
   insightJohor:
-    "柔佛：当前工厂主要瓶颈，影响产出约 -1,300 单位/天",
+    "柔佛：当前主要瓶颈，产出减少 -1,300 单位/天",
   insightHefei:
     "合肥：过去两周运营稳定性持续改善",
   insightNingbo:
-    "宁波：持续高绩效，作为工厂基准",
-  intelligenceSubtitle: "来自工厂实时状态的重点信号",
-  keySignals: "条重点信号",
+    "宁波：持续高表现，作为标杆工厂",
+  intelligenceSubtitle: "基于实时工厂状态的关键信号",
+  keySignals: "关键信号",
 
   /* ===== PLANTS ===== */
   plantNingbo: "宁波",
@@ -100,12 +96,101 @@ noImmediateInterventionRequired: "当前无需立即干预",
   plantChonburi: "春武里",
   plantJohor: "柔佛",
   plantHaiPhong: "海防",
-
-  rankingSubtitle: "活跃工厂基准对比",
+  rankingSubtitle: "工厂表现对标",
   topPerformer: "最佳表现",
-  strongPerformer: "强劲表现",
+  strongPerformer: "表现良好",
   stableContributor: "稳定贡献",
-benchmark: "基准",
+  benchmark: "标杆",
+
+  /* ============================================================
+     🆕 MES CONTROL TOWER
+     ============================================================ */
+
+  /* General */
+  loading: "加载中...",
+  error: "错误",
+  empty: "暂无数据",
+  title: "控制塔",
+  traceableOperationsLayer: "可追溯运营控制层",
+  refresh: "刷新",
+
+  /* Freshness */
+  freshness: {
+    status: "数据状态",
+    coverage: "数据覆盖",
+    latest: "最新",
+    lastRefreshed: "最近刷新时间",
+  },
+
+  /* KPI (MES) */
+  kpi: {
+    activePlants: "活跃工厂数",
+    reportCount: "MES报工记录",
+    qualityRate: "一次合格率",
+    latestReportTime: "最新报工时间",
+  },
+
+  /* Actions */
+  actions: {
+    title: "优先行动",
+    owner: "责任人",
+    evidence: "依据",
+    impact: "影响",
+    nextStep: "建议行动",
+    priority: "优先级",
+    ngQty: "不良数量",
+    ngRate: "不良率",
+  },
+
+  /* Table (MES) */
+  table: {
+    title: "工位质量风险排序",
+    plant: "工厂",
+    workCenter: "工位",
+    output: "产出",
+    ngRate: "不良率",
+    latest: "最新报工时间",
+  },
+
+  /* Trace */
+  trace: {
+    title: "追溯明细",
+    empty: "请选择工位查看追溯数据",
+    clickToLoad: "下一步将接入追溯接口",
+    process: "工序",
+    operator: "操作员",
+    okQty: "良品数",
+    ngQty: "不良数",
+    status: "状态",
+  },
+
+  actionInvestigateNgSpike: "排查不良异常：",
+  actionOwnerShiftSupervisor: "班组长",
+  actionNextStepProcessDeviation:
+    "检查工艺偏差及操作员报工记录",
+
+  traceSummary: "条报工记录，覆盖",
+  traceSummaryProcesses: "个工序，总不良",
+
+  plantFilterAll: "全部工厂",
+  plantFilterATS: "苏州（ATS）",
+  plantFilterAOT: "天津（AOT）",
+
+  statusComplete: "完整",
+  statusPartial: "部分",
+  statusDelayed: "延迟",
+  statusReported: "已报工",
+
+  close: "关闭",
+
+  /* Executive Bar */
+  executiveSignal: "关键运营信号",
+  executiveSignalSubtitle:
+    "基于MES报工数据，识别质量风险，支持快速定位与行动决策。",
+  selectedPlant: "当前工厂",
+  mesReportsAnalyzed: "MES报工记录",
+  firstPassQuality: "一次合格率",
+  latestMesActivity: "最新报工时间",
 };
 
 export default controlTower;

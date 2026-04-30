@@ -82,10 +82,18 @@ type GatewayWorker = {
   permit_type?: string;
   permitType?: string;
 
-  payment_type?: string;
-  paymentType?: string;
+payment_type?: string;
+paymentType?: string;
 
-  remark?: string;
+gender?: string;
+preferred_language?: string;
+preferredLanguage?: string;
+join_date?: string;
+joinDate?: string;
+end_date?: string;
+endDate?: string;
+
+remark?: string;
   school?: string;
 
   planning_label?: string;
@@ -122,8 +130,17 @@ export type WorkerListResponseItem = {
   active: boolean;
   employer: string;
   permit_type: string;
-  payment_type: string;
-  remark: string;
+payment_type: string;
+
+gender: string;
+preferred_language: string;
+preferredLanguage: string;
+join_date: string;
+joinDate: string;
+end_date: string;
+endDate: string;
+
+remark: string;
   school: string;
   planning_label: string;
   worker_display_label: string;
@@ -429,8 +446,15 @@ function normalizeWorkerItem(
 
   const employer = asString(item.employer);
   const permitType = asString(item.permit_type) || asString(item.permitType);
-  const paymentType = asString(item.payment_type) || asString(item.paymentType);
-  const remark = asString(item.remark);
+const paymentType = asString(item.payment_type) || asString(item.paymentType);
+
+const gender = asString(item.gender);
+const preferredLanguage =
+  asString(item.preferred_language) || asString(item.preferredLanguage);
+const joinDate = asString(item.join_date) || asString(item.joinDate);
+const endDate = asString(item.end_date) || asString(item.endDate);
+
+const remark = asString(item.remark);
   const school = asString(item.school);
   const planningLabel = asString(item.planning_label);
 
@@ -455,8 +479,17 @@ function normalizeWorkerItem(
     active,
     employer,
     permit_type: permitType,
-    payment_type: paymentType,
-    remark,
+payment_type: paymentType,
+
+gender,
+preferred_language: preferredLanguage,
+preferredLanguage,
+join_date: joinDate,
+joinDate,
+end_date: endDate,
+endDate,
+
+remark,
     school,
     planning_label: planningLabel,
     worker_display_label: workerDisplayLabel,
@@ -498,6 +531,13 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       employer: "Demo Ops",
       permit_type: "Citizen",
       payment_type: "Monthly",
+    gender: "",
+    preferred_language: "",
+    preferredLanguage: "",
+    join_date: "",
+    joinDate: "",
+    end_date: "",
+    endDate: "",
       remark: "",
       school: "",
       planning_label: "",
@@ -523,6 +563,13 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       employer: "Demo Ops",
       permit_type: "Citizen",
       payment_type: "Hourly",
+    gender: "",
+    preferred_language: "",
+    preferredLanguage: "",
+    join_date: "",
+    joinDate: "",
+    end_date: "",
+    endDate: "",
       remark: "",
       school: "",
       planning_label: "",
@@ -548,6 +595,13 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       employer: "Demo Ops",
       permit_type: "Citizen",
       payment_type: "Hourly",
+    gender: "",
+    preferred_language: "",
+    preferredLanguage: "",
+    join_date: "",
+    joinDate: "",
+    end_date: "",
+    endDate: "",
       remark: "",
       school: "",
       planning_label: "",
@@ -573,6 +627,13 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       employer: "Demo Ops",
       permit_type: "Citizen",
       payment_type: "Monthly",
+    gender: "",
+    preferred_language: "",
+    preferredLanguage: "",
+    join_date: "",
+    joinDate: "",
+    end_date: "",
+    endDate: "",
       remark: "",
       school: "",
       planning_label: "",

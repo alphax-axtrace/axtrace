@@ -223,7 +223,30 @@
    - KEEP: no dispatch contract change
    - KEEP: no local preview truth inference added in workspace layer
    - FIX: Prevent Confirm & Notify from overwriting backend assignments (including COPY_WEEK slots)
-    ====================================================================== */
+    
+   2026-04-23 — Phase 1 VALIDATION FIX
+    - VERIFY: no usage of raw_dispatch_status
+    - VERIFY: all dispatch decisions use:
+      → display_state
+      → allowed_actions
+      → blocked_reason
+    - KEEP: workspace orchestration only
+    - ALIGN: backend remains single source of truth
+
+   2026-04-27 — Simplify hidden slot filtering logic
+    - REFACTOR: simplify isHidden logic to use slot.id only
+    - REMOVE: hiddenBySlotId and reappearedIds handling
+    - CHANGE: mergedSlots now filters directly from combined state + injectedSlots
+    - IMPACT: potential behavior change for slot restore / reappeared scenarios
+    - NOTE: current flow unaffected (no restore/delete usage)
+
+    2026-04-30
+    - FIX: prune stale slots from local state when /results no longer returns them
+    - ADD: backend-truth sync after results refresh by removing slots missing from resultRowMap
+    - KEEP: /results as the only UI truth source
+    - KEEP: frontend state patching behavior for existing active slots unchanged
+    - RESULT: deleted slots no longer reappear after refresh
+   ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -991,18 +1014,32 @@ function SchedulerWorkspaceViewContent(props: {
         }
 
         setState((prev) => {
-          let changed = false;
+          const prunedSlots = prev.slots.filter((slotItem) => {
+            const slotId = (
+              getString((slotItem as unknown as Record<string, unknown>)["id"]) || ""
+            ).trim();
 
-          const nextSlots = prev.slots.map((slotItem) => {
+            if (!slotId) {
+              return true;
+            }
+
+            return resultRowMap.has(slotId);
+          });
+
+          let changed = prunedSlots.length !== prev.slots.length;
+
+          const nextSlots = prunedSlots.map((slotItem) => {
             const resultRow = resultRowMap.get(slotItem.id);
             if (!resultRow) return slotItem;
 
             const currentRecord = slotItem as unknown as Record<string, unknown>;
 
+            const incomingDispatchStatus = getString(resultRow["dispatch_status"]);
+
             const nextDispatchStatus =
-              getString(resultRow["dispatch_status"]) ??
-              getString(currentRecord["dispatch_status"]) ??
-              "";
+              incomingDispatchStatus && incomingDispatchStatus.length > 0
+                ? incomingDispatchStatus
+                : getString(currentRecord["dispatch_status"]) || "not_sent";
 
             const nextWorkerResponse =
               getString(resultRow["worker_response"]) ??
@@ -3250,6 +3287,7 @@ function SchedulerWorkspaceViewContent(props: {
                   state={state}
                   policy={policy}
                   onManualAssign={onManualAssign}
+                  onRefreshResults={() => refreshDispatchStatuses("manual")}
                   onBoardMoveOrSwap={onBoardMoveOrSwap}
                   onNotifySlot={handleNotifySingleSlot}
                   onNotifyWorkerSlots={handleNotifyMultipleSlots}

@@ -121,6 +121,10 @@ type LegacyWorkerUpsertRequest = {
     employer?: string;
     permit_type?: string;
     payment_type?: string;
+    gender?: string;
+    preferred_language?: string;
+    join_date?: string;
+    end_date?: string;
     preferred_location?: string;
     preferred_locations?: string[];
     remark?: string;
@@ -160,6 +164,13 @@ type WorkerListItem = {
   preferredLocation?: string;
   preferredLocations?: string[];
   workerDisplayLabel?: string;
+gender?: string;
+preferred_language?: string;
+preferredLanguage?: string;
+join_date?: string;
+joinDate?: string;
+end_date?: string;
+endDate?: string;
 };
 
 type WorkerListApiResponse = {
@@ -196,6 +207,13 @@ type UpsertApiResponse = {
     preferredLocation?: string;
     preferredLocations?: string[];
     workerDisplayLabel?: string;
+preferred_language?: string;
+preferredLanguage?: string;
+join_date?: string;
+joinDate?: string;
+end_date?: string;
+endDate?: string;
+gender?: string;
   };
   reason?: string;
 };
@@ -360,7 +378,12 @@ function normalizeWorkerFromApiItem(
       : Array.isArray(item.preferred_locations)
         ? item.preferred_locations
         : fallback.preferredLocations ?? [],
-    preferredLanguage: fallback.preferredLanguage || "",
+preferredLanguage: (
+  item.preferredLanguage ||
+  item.preferred_language ||
+  fallback.preferredLanguage ||
+  ""
+).trim(),
     skills: Array.isArray(item.skills) ? item.skills : fallback.skills ?? [],
     phone: (item.phone || fallback.phone || "").trim(),
     employer: (item.employer || fallback.employer || "").trim(),
@@ -374,9 +397,25 @@ function normalizeWorkerFromApiItem(
       fallback.workerDisplayLabel ||
       ""
     ).trim(),
-    joinDate: fallback.joinDate || "",
-    endDate: fallback.endDate || "",
-    gender: fallback.gender || "",
+joinDate: (
+  item.joinDate ||
+  item.join_date ||
+  fallback.joinDate ||
+  ""
+).trim(),
+
+endDate: (
+  item.endDate ||
+  item.end_date ||
+  fallback.endDate ||
+  ""
+).trim(),
+
+gender: (
+  item.gender ||
+  fallback.gender ||
+  ""
+).trim(),
     remarks: (item.remark || fallback.remarks || "").trim(),
   };
 }
@@ -405,6 +444,12 @@ function buildLegacyWorkerUpsertRequest(
       employer: form.employer.trim() || undefined,
       permit_type: form.permitType.trim() || undefined,
       payment_type: form.paymentType.trim() || undefined,
+
+      gender: form.gender.trim() || undefined,
+      preferred_language: form.preferredLanguage.trim() || undefined,
+      join_date: form.joinDate || undefined,
+      end_date: form.endDate || undefined,
+
       preferred_location: preferredLocation || undefined,
       preferred_locations:
         preferredLocations.length > 0

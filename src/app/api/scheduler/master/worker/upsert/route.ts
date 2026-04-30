@@ -98,6 +98,10 @@ type LegacyWorker = {
   remark?: string;
   school?: string;
   worker_display_label?: string;
+gender?: string;
+preferred_language?: string;
+join_date?: string;
+end_date?: string;
   active?: boolean;
   skills?: string[];
 };
@@ -122,6 +126,10 @@ type GatewayUpsertWorkerRequest = {
   remark?: string;
   school?: string;
   label?: string;
+gender?: string;
+preferredLanguage?: string;
+joinDate?: string;
+endDate?: string;
   active?: boolean;
   skills?: string[];
 };
@@ -243,6 +251,10 @@ function mapLegacyToGatewayBody(
     remark: asOptionalString(worker.remark),
     school: asOptionalString(worker.school),
     label: asOptionalString(worker.worker_display_label),
+gender: asOptionalString(worker.gender),
+preferredLanguage: asOptionalString(worker.preferred_language),
+joinDate: asOptionalString(worker.join_date),
+endDate: asOptionalString(worker.end_date),
     active: typeof worker.active === "boolean" ? worker.active : undefined,
     skills: asStringArray(worker.skills),
   };
