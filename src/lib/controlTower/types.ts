@@ -93,17 +93,23 @@ export type MesWorkCenterRow = MesWorkCenterSourceRow & {
 // =============================
 
 export type MesFreshness = {
-  status: "complete" | "partial" | "delayed";
-  coverageStart: string;
-  coverageEnd: string;
-  latest: string;
-  source: string;
-  lastRefreshed: string;
+  latestReportTime: string;
+  reportCount: number;
+
+  status?: "complete" | "partial" | "delayed";
+  coverageStart?: string;
+  coverageEnd?: string;
+  latest?: string;
+  source?: string;
+  lastRefreshed?: string;
 };
 
 export type MesKpis = {
   activePlants: number;
   reportCount: number;
+  outputQty: number;
+  okQty: number;
+  ngQty: number;
   qualityRatePct: number;
   latestReportTime: string;
 };
@@ -132,6 +138,7 @@ export type MesOverviewResponse = {
   action: "overview";
   freshness: MesFreshness;
   kpis: MesKpis;
+  kpisByPlant: Record<string, MesKpis>;
   actions: MesActionItem[];
   workCenters: MesWorkCenterRow[];
 };

@@ -137,6 +137,9 @@ const controlTower = {
     evidence: "Evidence",
     impact: "Impact",
     nextStep: "Next Step",
+priority: "Priority",
+ngQty: "NG Qty",
+ngRate: "NG Rate",
   },
 
   /* Table (MES) */
@@ -173,6 +176,8 @@ statusComplete: "Complete",
 statusPartial: "Partial",
 statusDelayed: "Delayed",
 statusReported: "Reported",
+close: "Close",
+
 };
 
 export default controlTower;

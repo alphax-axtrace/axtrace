@@ -13,13 +13,9 @@ function toNumber(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-function formatMoney(value: number): string {
-  return `~$${Math.round(value).toLocaleString()}`;
-}
-
 function riskTag(row: MesWorkCenterSourceRow): MesRiskLevel {
-  if (row.ngRatePct >= 5 && row.outputQty >= 100) return "high";
-  if (row.ngRatePct >= 3) return "medium";
+  if (toNumber(row.ngRatePct) >= 5 && toNumber(row.outputQty) >= 100) return "high";
+  if (toNumber(row.ngRatePct) >= 3) return "medium";
   return "low";
 }
 
@@ -32,21 +28,23 @@ function buildFreshness(reportRows: MesReportLevelRow[]): MesFreshness {
   const latest = dates.at(-1) ?? "";
 
   return {
-    status: reportRows.length > 0 ? "complete" : "partial",
-    coverageStart: dates[0] ?? "",
-    coverageEnd: latest,
-    latest,
-    source: "MES Snapshot",
-    lastRefreshed: new Date().toISOString(),
+    latestReportTime: latest,
+reportCount: new Set(
+  reportRows.map((row) => row.reportId).filter(Boolean)
+).size,
   };
 }
 
 function buildKpis(reportRows: MesReportLevelRow[]): MesKpis {
   const plants = new Set(reportRows.map((row) => row.plantId).filter(Boolean));
 
+  const uniqueReports = new Set(
+    reportRows.map((row) => row.reportId).filter(Boolean)
+  );
+
   const okQty = reportRows.reduce((sum, row) => sum + toNumber(row.okQty), 0);
   const ngQty = reportRows.reduce((sum, row) => sum + toNumber(row.ngQty), 0);
-  const total = okQty + ngQty;
+  const outputQty = okQty + ngQty;
 
   const latestReportTime =
     reportRows
@@ -57,10 +55,30 @@ function buildKpis(reportRows: MesReportLevelRow[]): MesKpis {
 
   return {
     activePlants: plants.size,
-    reportCount: reportRows.length,
-    qualityRatePct: total > 0 ? Number(((okQty / total) * 100).toFixed(2)) : 0,
+    reportCount: uniqueReports.size,
+    outputQty,
+    okQty,
+    ngQty,
+    qualityRatePct:
+      outputQty > 0 ? Number(((okQty / outputQty) * 100).toFixed(2)) : 0,
     latestReportTime,
   };
+}
+
+function buildKpisByPlant(reportRows: MesReportLevelRow[]): Record<string, MesKpis> {
+  const grouped = new Map<string, MesReportLevelRow[]>();
+
+  for (const row of reportRows) {
+    if (!row.plantId) continue;
+    grouped.set(row.plantId, [...(grouped.get(row.plantId) ?? []), row]);
+  }
+
+  return Object.fromEntries(
+    Array.from(grouped.entries()).map(([plantId, rows]) => [
+      plantId,
+      buildKpis(rows),
+    ])
+  );
 }
 
 function normalizeWorkCenters(
@@ -78,32 +96,40 @@ function normalizeWorkCenters(
 }
 
 function buildActions(workCenters: MesWorkCenterRow[]): MesActionItem[] {
-  const unitCostPlaceholder = 20;
-
-  return workCenters.slice(0, 3).map((wc) => ({
-    action: `Investigate NG spike at ${wc.plantId} ${wc.workCenterCode}`,
-    owner: `Shift Supervisor (${wc.plantId})`,
+  return workCenters.slice(0, 20).map((wc) => ({
+    action: "quality_risk",
+    owner: "shift_supervisor",
     plantId: wc.plantId,
     workCenterCode: wc.workCenterCode,
-    evidence: `NG ${wc.ngQty}, NG rate ${wc.ngRatePct}%`,
-    impact: `${wc.ngQty} NG (${formatMoney(wc.ngQty * unitCostPlaceholder)})`,
+    evidence: `${wc.ngQty}|${wc.ngRatePct}`,
+    impact: String(wc.ngQty),
     confidence: wc.risk,
     timestamp: wc.latestReportTime,
-    nextStep: "Check process deviation and operator reporting details",
+    nextStep: "check_process_deviation",
   }));
 }
 
 export function buildMesOverview(params: {
   reportRows: MesReportLevelRow[];
   rankingRows: MesWorkCenterSourceRow[];
+  plantId?: string;
 }): MesOverviewResponse {
-  const workCenters = normalizeWorkCenters(params.rankingRows);
+  const filteredReportRows = params.plantId
+    ? params.reportRows.filter((row) => row.plantId === params.plantId)
+    : params.reportRows;
+
+  const filteredRankingRows = params.plantId
+    ? params.rankingRows.filter((row) => row.plantId === params.plantId)
+    : params.rankingRows;
+
+  const workCenters = normalizeWorkCenters(filteredRankingRows);
 
   return {
     domain: "mes",
     action: "overview",
-    freshness: buildFreshness(params.reportRows),
-    kpis: buildKpis(params.reportRows),
+    freshness: buildFreshness(filteredReportRows),
+    kpis: buildKpis(filteredReportRows),
+    kpisByPlant: buildKpisByPlant(params.reportRows),
     actions: buildActions(workCenters),
     workCenters,
   };
