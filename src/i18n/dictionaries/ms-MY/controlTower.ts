@@ -162,6 +162,13 @@ actionOwnerShiftSupervisor: "Penyelia Syif",
 actionNextStepProcessDeviation: "Semak sisihan proses dan butiran laporan operator",
 traceSummary: "laporan ditemui merentasi",
 traceSummaryProcesses: "proses dengan jumlah NG",
+plantFilterAll: "Semua",
+plantFilterATS: "ATS",
+plantFilterAOT: "AOT",
+statusComplete: "Lengkap",
+statusPartial: "Sebahagian",
+statusDelayed: "Tertunda",
+statusReported: "Dilaporkan",
 };
 
 export default controlTower;

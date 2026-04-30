@@ -166,6 +166,13 @@ actionOwnerShiftSupervisor: "Shift Supervisor",
 actionNextStepProcessDeviation: "Check process deviation and operator reporting details",
 traceSummary: "reports found across",
 traceSummaryProcesses: "processes with total NG",
+plantFilterAll: "All",
+plantFilterATS: "ATS",
+plantFilterAOT: "AOT",
+statusComplete: "Complete",
+statusPartial: "Partial",
+statusDelayed: "Delayed",
+statusReported: "Reported",
 };
 
 export default controlTower;

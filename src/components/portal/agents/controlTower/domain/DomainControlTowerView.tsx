@@ -20,6 +20,8 @@ type SelectedWorkCenter = {
   workCenterCode: string;
 };
 
+type PlantFilter = "all" | "ATS" | "AOT";
+
 type TraceApiResponse = {
   ok: boolean;
   data?: MesTraceResponse;
@@ -43,6 +45,20 @@ function formatNumber(value: number): string {
   return Number.isFinite(value) ? value.toLocaleString() : "0";
 }
 
+function displayStatus(value: string, t: (key: string) => string): string {
+  if (value === "complete") return t("controlTower.statusComplete");
+  if (value === "partial") return t("controlTower.statusPartial");
+  if (value === "delayed") return t("controlTower.statusDelayed");
+  if (value === "reported") return t("controlTower.statusReported");
+  return value || "-";
+}
+
+function ngRateClass(value: number): string {
+  if (value >= 1) return "bg-red-50 text-red-700";
+  if (value >= 0.05) return "bg-amber-50 text-amber-700";
+  return "bg-slate-50 text-slate-600";
+}
+
 export function DomainControlTowerView({
   tenantId,
   domain = "mes",
@@ -52,6 +68,7 @@ export function DomainControlTowerView({
   const { data, loading, error, lastRefreshed, refresh } =
     useControlTowerData({ tenantId, domain });
 
+  const [plantFilter, setPlantFilter] = useState<PlantFilter>("all");
   const [selected, setSelected] = useState<SelectedWorkCenter | null>(null);
   const [traceData, setTraceData] = useState<MesTraceResponse | null>(null);
   const [traceLoading, setTraceLoading] = useState(false);
@@ -59,24 +76,41 @@ export function DomainControlTowerView({
 
   const sortedWorkCenters = useMemo(() => {
     if (!data || !isMesOverview(data)) return [];
-    return [...data.workCenters].sort((a, b) => b.ngRatePct - a.ngRatePct);
-  }, [data]);
-useEffect(() => {
-  if (selected) return;
-  if (sortedWorkCenters.length === 0) return;
 
-  const first = sortedWorkCenters[0];
+    return [...data.workCenters]
+      .filter((row) => plantFilter === "all" || row.plantId === plantFilter)
+      .sort((a, b) => b.ngRatePct - a.ngRatePct);
+  }, [data, plantFilter]);
 
-  setSelected({
-    plantId: first.plantId,
-    workCenterCode: first.workCenterCode,
-  });
-}, [sortedWorkCenters, selected]);
   useEffect(() => {
-if (!selected) return;
+    if (sortedWorkCenters.length === 0) {
+      setSelected(null);
+      return;
+    }
 
-const selectedWorkCenter = selected;
-let cancelled = false;
+    const selectedStillVisible =
+      selected &&
+      sortedWorkCenters.some(
+        (row) =>
+          row.plantId === selected.plantId &&
+          row.workCenterCode === selected.workCenterCode
+      );
+
+    if (selectedStillVisible) return;
+
+    const first = sortedWorkCenters[0];
+
+    setSelected({
+      plantId: first.plantId,
+      workCenterCode: first.workCenterCode,
+    });
+  }, [sortedWorkCenters, selected]);
+
+  useEffect(() => {
+    if (!selected) return;
+
+    const selectedWorkCenter = selected;
+    let cancelled = false;
 
     async function loadTrace() {
       try {
@@ -93,8 +127,8 @@ let cancelled = false;
             domain,
             action: "trace",
             filters: {
-plantId: selectedWorkCenter.plantId,
-workCenterCode: selectedWorkCenter.workCenterCode,
+              plantId: selectedWorkCenter.plantId,
+              workCenterCode: selectedWorkCenter.workCenterCode,
             },
           }),
         });
@@ -128,30 +162,40 @@ workCenterCode: selectedWorkCenter.workCenterCode,
   }, [selected, tenantId, domain]);
 
   if (loading) {
-    return <div className="p-3 sm:p-4 text-sm text-slate-500">{t("controlTower.loading")}</div>;
+    return (
+      <div className="p-4 text-sm text-slate-500">
+        {t("controlTower.loading")}
+      </div>
+    );
   }
 
   if (error) {
     return (
-      <div className="p-3 sm:p-4 text-sm text-red-600">
+      <div className="p-4 text-sm text-red-600">
         {t("controlTower.error")}: {error}
       </div>
     );
   }
 
   if (!data || !isMesOverview(data)) {
-    return <div className="p-3 sm:p-4 text-sm text-slate-500">{t("controlTower.empty")}</div>;
+    return (
+      <div className="p-4 text-sm text-slate-500">
+        {t("controlTower.empty")}
+      </div>
+    );
   }
 
   return (
-    <div className="h-full min-h-0 w-full overflow-auto bg-[#f6f8fc] text-[#0f172a]">
+    <div className="h-full min-h-0 w-full overflow-auto bg-gradient-to-br from-[#f8fbff] via-[#f3f7ff] to-[#eef4ff] text-[#0f172a]">
       <div className="mx-auto w-full max-w-[1920px] px-2 pb-3 pt-2 sm:px-3 md:px-4 xl:px-5">
-        <div className="space-y-4">
-          <section className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-3 sm:p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className="text-[18px] font-semibold">{t("controlTower.title")}</h1>
-                <p className="text-xs text-slate-500">
+        <div className="space-y-3 md:space-y-4">
+          <section className="rounded-[20px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.06)] sm:p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="text-[20px] font-bold leading-tight sm:text-[22px]">
+                  {t("controlTower.title")}
+                </h1>
+                <p className="mt-1 text-xs text-slate-500 sm:text-sm">
                   {t("controlTower.traceableOperationsLayer")}
                 </p>
               </div>
@@ -159,47 +203,66 @@ workCenterCode: selectedWorkCenter.workCenterCode,
               <button
                 type="button"
                 onClick={refresh}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
               >
                 {t("controlTower.refresh")}
               </button>
             </div>
 
-            <div className="mt-3 grid grid-cols-1 gap-2 text-xs text-slate-600 md:grid-cols-4">
-              <div>
-                {t("controlTower.freshness.status")}:{" "}
-                <span className="font-medium text-slate-900">{data.freshness.status}</span>
-              </div>
-              <div>
-                {t("controlTower.freshness.coverage")}:{" "}
-                <span className="font-medium text-slate-900">
-                  {data.freshness.coverageStart || "-"} → {data.freshness.coverageEnd || "-"}
-                </span>
-              </div>
-              <div>
-                {t("controlTower.freshness.latest")}:{" "}
-                <span className="font-medium text-slate-900">
-                  {data.freshness.latest || "-"}
-                </span>
-              </div>
-              <div>
-                {t("controlTower.freshness.lastRefreshed")}:{" "}
-                <span className="font-medium text-slate-900">
-                  {lastRefreshed ?? data.freshness.lastRefreshed}
-                </span>
-              </div>
+            <div className="mt-3 grid grid-cols-1 gap-2 text-[12px] text-slate-600 sm:grid-cols-2 xl:grid-cols-4">
+              <InfoLine
+                label={t("controlTower.freshness.status")}
+                value={displayStatus(data.freshness.status, t)}
+              />
+              <InfoLine
+                label={t("controlTower.freshness.coverage")}
+                value={`${data.freshness.coverageStart || "-"} → ${
+                  data.freshness.coverageEnd || "-"
+                }`}
+              />
+              <InfoLine
+                label={t("controlTower.freshness.latest")}
+                value={data.freshness.latest || "-"}
+              />
+              <InfoLine
+                label={t("controlTower.freshness.lastRefreshed")}
+                value={lastRefreshed ?? data.freshness.lastRefreshed}
+              />
             </div>
           </section>
 
           <section className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
-            <KpiCard label={t("controlTower.kpi.activePlants")} value={String(data.kpis.activePlants)} />
-            <KpiCard label={t("controlTower.kpi.reportCount")} value={formatNumber(data.kpis.reportCount)} />
-            <KpiCard label={t("controlTower.kpi.qualityRate")} value={`${data.kpis.qualityRatePct.toFixed(2)}%`} />
-            <KpiCard label={t("controlTower.kpi.latestReportTime")} value={data.kpis.latestReportTime || "-"} compact />
+            <KpiCard
+              label={t("controlTower.kpi.activePlants")}
+              value={String(data.kpis.activePlants)}
+            />
+            <KpiCard
+              label={t("controlTower.kpi.reportCount")}
+              value={formatNumber(data.kpis.reportCount)}
+            />
+            <KpiCard
+              label={t("controlTower.kpi.qualityRate")}
+              value={`${data.kpis.qualityRatePct.toFixed(2)}%`}
+            />
+            <KpiCard
+              label={t("controlTower.kpi.latestReportTime")}
+              value={data.kpis.latestReportTime || "-"}
+              compact
+            />
           </section>
 
-          <section className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-3 sm:p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
-            <h2 className="text-[16px] font-semibold">{t("controlTower.actions.title")}</h2>
+          <section className="rounded-[20px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.06)] sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-[16px] font-bold">
+                {t("controlTower.actions.title")}
+              </h2>
+
+<PlantFilterTabs
+  value={plantFilter}
+  onChange={setPlantFilter}
+  t={t}
+/>
+            </div>
 
             <div className="mt-3 flex gap-3 overflow-x-auto pb-1 xl:grid xl:grid-cols-3 xl:overflow-visible">
               {data.actions.slice(0, 3).map((action) => (
@@ -207,13 +270,14 @@ workCenterCode: selectedWorkCenter.workCenterCode,
                   key={`${action.plantId}_${action.workCenterCode}`}
                   className="min-w-[280px] rounded-2xl border border-slate-100 bg-slate-50 p-3 xl:min-w-0"
                 >
-<div className="text-sm font-semibold">
-  {t("controlTower.actionInvestigateNgSpike")} {action.plantId}{" "}
-  {action.workCenterCode}
-</div>
+                  <div className="text-sm font-bold">
+                    {t("controlTower.actionInvestigateNgSpike")}{" "}
+                    {action.plantId} {action.workCenterCode}
+                  </div>
                   <div className="mt-2 text-xs text-slate-600">
-{t("controlTower.actions.owner")}:{" "}
-{t("controlTower.actionOwnerShiftSupervisor")} ({action.plantId})
+                    {t("controlTower.actions.owner")}:{" "}
+                    {t("controlTower.actionOwnerShiftSupervisor")} (
+                    {action.plantId})
                   </div>
                   <div className="text-xs text-slate-600">
                     {t("controlTower.actions.evidence")}: {action.evidence}
@@ -222,70 +286,98 @@ workCenterCode: selectedWorkCenter.workCenterCode,
                     {t("controlTower.actions.impact")}: {action.impact}
                   </div>
                   <div className="text-xs text-slate-600">
-{t("controlTower.actions.nextStep")}:{" "}
-{t("controlTower.actionNextStepProcessDeviation")}
+                    {t("controlTower.actions.nextStep")}:{" "}
+                    {t("controlTower.actionNextStepProcessDeviation")}
                   </div>
                 </div>
               ))}
             </div>
           </section>
 
-          <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.4fr)_minmax(420px,0.8fr)]">
-            <div className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
-              <h2 className="text-[16px] font-semibold">{t("controlTower.table.title")}</h2>
-<div className="mt-3 space-y-2 md:hidden">
-  {sortedWorkCenters.slice(0, 8).map((row) => {
-    const isSelected =
-      selected?.plantId === row.plantId &&
-      selected?.workCenterCode === row.workCenterCode;
+          <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.45fr)_minmax(460px,0.85fr)]">
+            <div className="rounded-[20px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.06)] sm:p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-[16px] font-bold">
+                  {t("controlTower.table.title")}
+                </h2>
+                <PlantFilterTabs
+                  value={plantFilter}
+                  onChange={setPlantFilter}
+                  t={t}
+                />
+              </div>
 
-    return (
-      <button
-        key={`${row.plantId}_${row.workCenterCode}_mobile`}
-        type="button"
-        onClick={() =>
-          setSelected({
-            plantId: row.plantId,
-            workCenterCode: row.workCenterCode,
-          })
-        }
-        className={`w-full rounded-2xl border p-3 text-left ${
-          isSelected ? "border-blue-200 bg-blue-50" : "border-slate-100 bg-slate-50"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-semibold text-slate-900">
-              {row.plantId} · {row.workCenterCode}
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-500">
-              {row.workCenterName ?? "-"}
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-xs font-bold text-slate-900">
-              {row.ngRatePct.toFixed(2)}%
-            </div>
-            <div className="text-[10px] text-slate-500">NG</div>
-          </div>
-        </div>
-        <div className="mt-2 flex justify-between text-[11px] text-slate-500">
-          <span>{formatNumber(row.outputQty)}</span>
-          <span>{row.latestReportTime || "-"}</span>
-        </div>
-      </button>
-    );
-  })}
-</div>
+              <div className="mt-3 space-y-2 md:hidden">
+                {sortedWorkCenters.slice(0, 10).map((row) => {
+                  const isSelected =
+                    selected?.plantId === row.plantId &&
+                    selected?.workCenterCode === row.workCenterCode;
+
+                  return (
+                    <button
+                      key={`${row.plantId}_${row.workCenterCode}_mobile`}
+                      type="button"
+                      onClick={() =>
+                        setSelected({
+                          plantId: row.plantId,
+                          workCenterCode: row.workCenterCode,
+                        })
+                      }
+                      className={`w-full rounded-2xl border p-3 text-left shadow-sm ${
+                        isSelected
+                          ? "border-blue-200 bg-blue-50"
+                          : "border-slate-100 bg-white"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-900">
+                            {row.plantId} · {row.workCenterCode}
+                          </div>
+                          <div className="mt-1 truncate text-[11px] text-slate-500">
+                            {row.workCenterName ?? "-"}
+                          </div>
+                        </div>
+
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-1 text-xs font-bold ${ngRateClass(
+                            row.ngRatePct
+                          )}`}
+                        >
+                          {row.ngRatePct.toFixed(2)}%
+                        </span>
+                      </div>
+
+                      <div className="mt-3 flex justify-between gap-3 text-[11px] text-slate-500">
+                        <span>{formatNumber(row.outputQty)}</span>
+                        <span className="truncate">
+                          {row.latestReportTime || "-"}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="mt-3 hidden overflow-auto md:block">
                 <table className="w-full min-w-[760px] text-left text-xs">
                   <thead className="text-slate-500">
                     <tr>
-                      <th className="py-2 pr-3">{t("controlTower.table.plant")}</th>
-                      <th className="py-2 pr-3">{t("controlTower.table.workCenter")}</th>
-                      <th className="py-2 pr-3">{t("controlTower.table.output")}</th>
-                      <th className="py-2 pr-3">{t("controlTower.table.ngRate")}</th>
-                      <th className="py-2 pr-3">{t("controlTower.table.latest")}</th>
+                      <th className="py-2 pr-3">
+                        {t("controlTower.table.plant")}
+                      </th>
+                      <th className="py-2 pr-3">
+                        {t("controlTower.table.workCenter")}
+                      </th>
+                      <th className="py-2 pr-3">
+                        {t("controlTower.table.output")}
+                      </th>
+                      <th className="py-2 pr-3">
+                        {t("controlTower.table.ngRate")}
+                      </th>
+                      <th className="py-2 pr-3">
+                        {t("controlTower.table.latest")}
+                      </th>
                     </tr>
                   </thead>
 
@@ -304,18 +396,38 @@ workCenterCode: selectedWorkCenter.workCenterCode,
                               workCenterCode: row.workCenterCode,
                             })
                           }
-                          className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 ${
-                            isSelected ? "bg-blue-50" : ""
+                          className={`cursor-pointer border-t border-slate-100 transition hover:bg-blue-50/70 ${
+                            isSelected
+                              ? "bg-blue-50 shadow-[inset_4px_0_0_#2563eb]"
+                              : ""
                           }`}
                         >
-                          <td className="py-2 pr-3 font-medium">{row.plantId}</td>
-                          <td className="py-2 pr-3">
-                            <div className="font-medium">{row.workCenterCode}</div>
-                            <div className="text-slate-500">{row.workCenterName ?? "-"}</div>
+                          <td className="py-2 pr-3 font-semibold">
+                            {row.plantId}
                           </td>
-                          <td className="py-2 pr-3">{formatNumber(row.outputQty)}</td>
-                          <td className="py-2 pr-3 font-semibold">{row.ngRatePct.toFixed(2)}%</td>
-                          <td className="py-2 pr-3">{row.latestReportTime || "-"}</td>
+                          <td className="py-2 pr-3">
+                            <div className="font-semibold">
+                              {row.workCenterCode}
+                            </div>
+                            <div className="text-slate-500">
+                              {row.workCenterName ?? "-"}
+                            </div>
+                          </td>
+                          <td className="py-2 pr-3">
+                            {formatNumber(row.outputQty)}
+                          </td>
+                          <td className="py-2 pr-3 font-semibold">
+                            <span
+                              className={`rounded-full px-2 py-1 ${ngRateClass(
+                                row.ngRatePct
+                              )}`}
+                            >
+                              {row.ngRatePct.toFixed(2)}%
+                            </span>
+                          </td>
+                          <td className="py-2 pr-3">
+                            {row.latestReportTime || "-"}
+                          </td>
                         </tr>
                       );
                     })}
@@ -324,91 +436,172 @@ workCenterCode: selectedWorkCenter.workCenterCode,
               </div>
             </div>
 
-            <div className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-3 sm:p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
-              <h2 className="text-[16px] font-semibold">{t("controlTower.trace.title")}</h2>
-
-              {!selected ? (
-                <div className="mt-3 text-sm text-slate-500">
-                  {t("controlTower.trace.empty")}
-                </div>
-              ) : traceLoading ? (
-                <div className="mt-3 text-sm text-slate-500">
-                  {t("controlTower.loading")}
-                </div>
-              ) : traceError ? (
-                <div className="mt-3 text-sm text-red-600">
-                  {t("controlTower.error")}: {traceError}
-                </div>
-              ) : traceData ? (
-                <div className="mt-3 space-y-3">
-                  <div className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-700">
-                    <div className="font-semibold text-slate-900">
-                      {traceData.trace.plantId} / {traceData.trace.workCenterCode}
-                    </div>
-<div className="mt-1">
-  {traceData.trace.rows.length} {t("controlTower.traceSummary")}{" "}
-  {new Set(traceData.trace.rows.map((r) => r.processName).filter(Boolean)).size}{" "}
-  {t("controlTower.traceSummaryProcesses")}{" "}
-  {traceData.trace.rows.reduce((sum, r) => sum + r.ngQty, 0)}.
-</div>
-                  </div>
-
-                  <div className="max-h-[520px] space-y-2 overflow-auto pr-1">
-{traceData.trace.rows.slice(0, 50).map((row, index) => (
-  <div
-    key={`${row.reportId}_${row.reportDate}_${row.processName}_${row.personName ?? ""}_${index}`}
-                        className="rounded-2xl border border-slate-100 p-3 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="font-semibold">{row.reportId}</div>
-                          <div className="text-slate-500">{row.reportDate}</div>
-                        </div>
-
-                        <div className="mt-2 grid grid-cols-2 gap-2 text-slate-600">
-                          <div>
-                            {t("controlTower.trace.process")}:{" "}
-                            <span className="font-medium text-slate-900">
-                              {row.processName || "-"}
-                            </span>
-                          </div>
-                          <div>
-                            {t("controlTower.trace.operator")}:{" "}
-                            <span className="font-medium text-slate-900">
-                              {row.personName || "-"}
-                            </span>
-                          </div>
-                          <div>
-                            {t("controlTower.trace.okQty")}:{" "}
-                            <span className="font-medium text-slate-900">
-                              {formatNumber(row.okQty)}
-                            </span>
-                          </div>
-                          <div>
-                            {t("controlTower.trace.ngQty")}:{" "}
-                            <span className="font-medium text-slate-900">
-                              {formatNumber(row.ngQty)}
-                            </span>
-                          </div>
-                          <div className="col-span-2">
-                            {t("controlTower.trace.status")}:{" "}
-                            <span className="font-medium text-slate-900">
-                              {row.status || "-"}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-3 text-sm text-slate-500">
-                  {t("controlTower.trace.empty")}
-                </div>
-              )}
-            </div>
+            <TracePanel
+              traceData={traceData}
+              traceLoading={traceLoading}
+              traceError={traceError}
+              selected={selected}
+              t={t}
+            />
           </section>
         </div>
       </div>
+    </div>
+  );
+}
+
+function PlantFilterTabs({
+  value,
+  onChange,
+  t,
+}: {
+  value: PlantFilter;
+  onChange: (value: PlantFilter) => void;
+  t: (key: string) => string;
+}) {
+  const tabs: PlantFilter[] = ["all", "ATS", "AOT"];
+
+  return (
+    <div className="flex rounded-full border border-slate-200 bg-white p-1 text-[11px] shadow-sm">
+      {tabs.map((tab) => (
+        <button
+          key={tab}
+          type="button"
+          onClick={() => onChange(tab)}
+          className={`rounded-full px-3 py-1 font-semibold transition ${
+            value === tab
+              ? "bg-blue-600 text-white shadow-sm"
+              : "text-slate-500 hover:bg-slate-50"
+          }`}
+        >
+{tab === "all"
+  ? t("controlTower.plantFilterAll")
+  : tab === "ATS"
+  ? t("controlTower.plantFilterATS")
+  : t("controlTower.plantFilterAOT")}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function TracePanel({
+  traceData,
+  traceLoading,
+  traceError,
+  selected,
+  t,
+}: {
+  traceData: MesTraceResponse | null;
+  traceLoading: boolean;
+  traceError: string | null;
+  selected: SelectedWorkCenter | null;
+  t: (key: string) => string;
+}) {
+  return (
+    <div className="rounded-[22px] border border-blue-100 bg-white/95 p-3 shadow-[0_18px_40px_rgba(30,64,175,0.10)] sm:p-4 xl:sticky xl:top-4">
+      <h2 className="text-[16px] font-bold">{t("controlTower.trace.title")}</h2>
+
+      {!selected ? (
+        <div className="mt-3 text-sm text-slate-500">
+          {t("controlTower.trace.empty")}
+        </div>
+      ) : traceLoading ? (
+        <div className="mt-3 text-sm text-slate-500">
+          {t("controlTower.loading")}
+        </div>
+      ) : traceError ? (
+        <div className="mt-3 text-sm text-red-600">
+          {t("controlTower.error")}: {traceError}
+        </div>
+      ) : traceData ? (
+        <div className="mt-3 space-y-3">
+          <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-4 text-xs text-slate-700 shadow-sm">
+            <div className="font-bold text-slate-900">
+              {traceData.trace.plantId} / {traceData.trace.workCenterCode}
+            </div>
+            <div className="mt-1">
+              {traceData.trace.rows.length} {t("controlTower.traceSummary")}{" "}
+              {
+                new Set(
+                  traceData.trace.rows
+                    .map((row) => row.processName)
+                    .filter(Boolean)
+                ).size
+              }{" "}
+              {t("controlTower.traceSummaryProcesses")}{" "}
+              {traceData.trace.rows.reduce((sum, row) => sum + row.ngQty, 0)}.
+            </div>
+          </div>
+
+          <div className="max-h-[520px] space-y-2 overflow-auto pr-1">
+            {traceData.trace.rows.slice(0, 50).map((row, index) => (
+              <div
+                key={`${row.reportId}_${row.reportDate}_${row.processName}_${
+                  row.personName ?? ""
+                }_${index}`}
+                className="rounded-2xl border border-slate-100 bg-white p-3 text-xs shadow-sm hover:border-blue-200 hover:bg-blue-50/30"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold">{row.reportId}</div>
+                  <div className="text-slate-500">{row.reportDate}</div>
+                </div>
+
+                <div className="mt-2 grid grid-cols-2 gap-2 text-slate-600">
+                  <div>
+                    {t("controlTower.trace.process")}:{" "}
+                    <span className="font-semibold text-slate-900">
+                      {row.processName || "-"}
+                    </span>
+                  </div>
+                  <div>
+                    {t("controlTower.trace.operator")}:{" "}
+                    <span className="font-semibold text-slate-900">
+                      {row.personName || "-"}
+                    </span>
+                  </div>
+                  <div>
+                    {t("controlTower.trace.okQty")}:{" "}
+                    <span className="font-semibold text-slate-900">
+                      {formatNumber(row.okQty)}
+                    </span>
+                  </div>
+                  <div>
+                    {t("controlTower.trace.ngQty")}:{" "}
+                    <span
+                      className={
+                        row.ngQty > 0
+                          ? "font-bold text-red-600"
+                          : "font-semibold text-slate-900"
+                      }
+                    >
+                      {formatNumber(row.ngQty)}
+                    </span>
+                  </div>
+                  <div className="col-span-2">
+                    {t("controlTower.trace.status")}:{" "}
+                    <span className="font-semibold text-slate-900">
+                      {displayStatus(row.status || "", t)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 text-sm text-slate-500">
+          {t("controlTower.trace.empty")}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InfoLine({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      {label}: <span className="font-semibold text-slate-900">{value}</span>
     </div>
   );
 }
@@ -423,13 +616,13 @@ function KpiCard({
   compact?: boolean;
 }) {
   return (
-    <div className="rounded-[16px] border border-[rgba(148,163,184,0.14)] bg-white p-3 shadow-[0_8px_18px_rgba(15,23,42,0.045)] sm:rounded-[18px] sm:p-4">
+    <div className="rounded-[16px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_10px_24px_rgba(15,23,42,0.055)] sm:rounded-[18px] sm:p-4">
       <div className="text-[11px] text-slate-500 sm:text-xs">{label}</div>
       <div
         className={
           compact
-            ? "mt-1 text-[13px] font-semibold sm:text-sm"
-            : "mt-1 text-xl font-semibold sm:text-2xl"
+            ? "mt-1 text-[13px] font-bold sm:text-sm"
+            : "mt-1 text-2xl font-bold sm:text-2xl"
         }
       >
         {value}
