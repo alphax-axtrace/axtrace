@@ -204,68 +204,45 @@ useEffect(() => {
   return (
     <div className="h-full min-h-0 w-full overflow-auto bg-gradient-to-br from-[#f8fbff] via-[#f3f7ff] to-[#eef4ff] text-[#0f172a]">
       <div className="mx-auto w-full max-w-[1920px] px-2 pb-3 pt-2 sm:px-3 md:px-4 xl:px-5">
-        <div className="space-y-3 md:space-y-4">
-          <section className="rounded-[16px] border border-[rgba(148,163,184,0.12)] bg-white/95 px-3 py-2 shadow-sm">
-<ExecutiveSummaryBar
-  plantFilter={plantFilter}
-  kpis={filteredKpis}
-  workCenters={sortedWorkCenters}
-  lastRefreshed={lastRefreshed}
-  t={t}
-  onRefresh={refresh}
-/>
-
-<div className="mt-3 grid grid-cols-1 gap-2 text-[12px] text-slate-600 sm:grid-cols-2 xl:grid-cols-4">
-  <InfoLine
-    label="Data Coverage"
-    value={`${filteredKpis?.reportCount ?? data.freshness.reportCount} MES reports`}
+        <div className="space-y-3">
+<section className="space-y-2">
+  <ExecutiveSummaryBar
+    plantFilter={plantFilter}
+    kpis={filteredKpis}
+    workCenters={sortedWorkCenters}
+    lastRefreshed={lastRefreshed}
+    t={t}
+    onRefresh={refresh}
   />
 
-  <InfoLine
-    label="Latest MES Report"
-    value={
-      filteredKpis?.latestReportTime ||
-      sortedWorkCenters
-        .map((row) => row.latestReportTime)
-        .filter(Boolean)
-        .sort()
-        .at(-1) ||
-      data.freshness.latestReportTime ||
-      "-"
-    }
-  />
+  <div className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-100 bg-white/80 px-3 py-2 text-[12px] text-slate-600 shadow-sm sm:grid-cols-2 xl:grid-cols-4">
+    <InfoLine
+      label="Data Coverage"
+      value={`${filteredKpis?.reportCount ?? data.freshness.reportCount} MES reports`}
+    />
 
-  <InfoLine
-    label="Selected Plant"
-    value={plantFilter === "all" ? "All Plants" : plantFilter}
-  />
+    <InfoLine
+      label="Latest MES Report"
+      value={
+        filteredKpis?.latestReportTime ||
+        sortedWorkCenters
+          .map((row) => row.latestReportTime)
+          .filter(Boolean)
+          .sort()
+          .at(-1) ||
+        data.freshness.latestReportTime ||
+        "-"
+      }
+    />
 
-  <InfoLine
-    label="Last Refresh"
-    value={lastRefreshed ?? "-"}
-  />
-</div>
-          </section>
+    <InfoLine
+      label="Selected Plant"
+      value={plantFilter === "all" ? "All Plants" : plantFilter}
+    />
 
-          <section className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
-            <KpiCard
-              label={t("controlTower.kpi.activePlants")}
-              value={String(filteredKpis?.activePlants ?? 0)}
-            />
-            <KpiCard
-              label={t("controlTower.kpi.reportCount")}
-              value={formatNumber(filteredKpis?.reportCount ?? 0)}
-            />
-            <KpiCard
-              label={t("controlTower.kpi.qualityRate")}
-              value={`${filteredKpis?.qualityRatePct.toFixed(2)}%`}
-            />
-            <KpiCard
-              label={t("controlTower.kpi.latestReportTime")}
-              value={filteredKpis?.latestReportTime || "-"}
-              compact
-            />
-          </section>
+    <InfoLine label="Last Refresh" value={lastRefreshed ?? "-"} />
+  </div>
+</section>
 
           <section className="rounded-[16px] border border-[rgba(148,163,184,0.12)] bg-white/95 px-3 py-2 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -340,27 +317,3 @@ function InfoLine({ label, value }: { label: string; value: string }) {
   );
 }
 
-function KpiCard({
-  label,
-  value,
-  compact = false,
-}: {
-  label: string;
-  value: string;
-  compact?: boolean;
-}) {
-  return (
-    <div className="rounded-[14px] border border-[rgba(148,163,184,0.12)] bg-white/95 px-3 py-2 shadow-sm">
-      <div className="text-[11px] text-slate-500 sm:text-xs">{label}</div>
-      <div
-        className={
-          compact
-? "mt-0.5 text-[12px] font-bold sm:text-[13px]"
-: "mt-0.5 text-lg font-bold sm:text-xl"
-        }
-      >
-        {value}
-      </div>
-    </div>
-  );
-}
