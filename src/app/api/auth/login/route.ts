@@ -112,6 +112,7 @@ type SessionPayload = {
   tenantId: string;
   role: string;
   status: string;
+  provider: "local" | "cognito" | "entra";
 };
 
 type GatewaySessionUser = {
@@ -662,13 +663,14 @@ export async function POST(req: Request) {
     );
   }
 
-  const sessionPayload: SessionPayload = {
-    userId: provisionedEmail || email,
-    email: provisionedEmail || email,
-    tenantId: provisionedTenantId,
-    role: provisionedRole || "user",
-    status: provisionedStatus,
-  };
+const sessionPayload: SessionPayload = {
+  userId: provisionedEmail || email,
+  email: provisionedEmail || email,
+  tenantId: provisionedTenantId,
+  role: provisionedRole || "user",
+  status: provisionedStatus,
+  provider: "local",
+};
 
   return buildSessionResponse(sessionPayload, portalHost, req);
 }

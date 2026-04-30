@@ -38,6 +38,7 @@ import type { GatewayBootstrapResponse, UserProfile } from "./authTypes";
 export type FetchGatewayUserProfileOptions = {
   email?: string | null;
   host?: string | null;
+  provider?: "local" | "cognito" | "entra" | null;
 };
 
 function normalizeString(value: unknown): string {
@@ -49,10 +50,11 @@ export async function fetchGatewayUserProfile(
   options?: FetchGatewayUserProfileOptions
 ): Promise<UserProfile | null> {
   try {
-    const data = (await fetchGatewayBootstrap(accessToken, {
-      email: options?.email ?? null,
-      host: options?.host ?? null,
-    })) as GatewayBootstrapResponse;
+const data = (await fetchGatewayBootstrap(accessToken, {
+  email: options?.email ?? null,
+  host: options?.host ?? null,
+  provider: options?.provider ?? "local",
+})) as GatewayBootstrapResponse;
 
     const profile = data.userProfile;
 

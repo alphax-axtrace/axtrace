@@ -28,6 +28,9 @@ frontend:
         # (Backwards compatible: if missing, build still succeeds)
         - env | grep -e '^AX_' >> .env.production || true
 
+        # ✅ Cognito for SSR auth
+        - env | grep -e '^COGNITO_' >> .env.production || true
+
         # Build Next.js
         - npm run build
 
