@@ -84,6 +84,7 @@ export type SessionUser = {
   tenantId: string;
   role: string;
   status: string;
+  provider: "local" | "cognito" | "entra";
 };
 
 type DemoSessionPayload = {
@@ -92,6 +93,7 @@ type DemoSessionPayload = {
   tenantId?: string;
   role?: string;
   status?: string;
+  provider?: "local" | "cognito" | "entra";
 };
 
 function tryParseJson<T>(raw: string): T | null {
@@ -127,16 +129,17 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     return null;
   }
 
-  // Legacy demo token support
-  if (token === "demo-microsoft-session") {
-    return {
-      userId: "danny@alphaxtec.com",
-      email: "danny@alphaxtec.com",
-      tenantId: "alphaxtec",
-      role: "admin",
-      status: "active",
-    };
-  }
+  // Legacy demo token support (UPDATED)
+if (token === "demo-microsoft-session") {
+  return {
+    userId: "demo@axtrace.ai",
+    email: "demo@axtrace.ai",
+    tenantId: "demo",
+    role: "admin",
+    status: "active",
+    provider: "local",
+  };
+}
 
   // JSON session payload support
   const parsed = tryParseJson<DemoSessionPayload>(token);
@@ -149,6 +152,10 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const tenantId = String(parsed.tenantId || "").trim().toLowerCase();
   const role = String(parsed.role || "").trim() || "viewer";
   const status = String(parsed.status || "").trim() || "active";
+const provider =
+  parsed.provider === "cognito" || parsed.provider === "entra"
+    ? parsed.provider
+    : "local";
 
   /*
     IMPORTANT:
@@ -160,11 +167,12 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     return null;
   }
 
-  return {
-    userId,
-    email,
-    tenantId,
-    role,
-    status,
-  };
+return {
+  userId,
+  email,
+  tenantId,
+  role,
+  status,
+  provider,
+};
 }

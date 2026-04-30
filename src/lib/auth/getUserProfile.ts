@@ -84,7 +84,8 @@ function resolveHost(): string | null {
 }
 
 export async function getUserProfile(
-  email: string
+  email: string,
+  provider: "local" | "cognito" | "entra"
 ): Promise<UserProfile | null> {
   const normalized = normalizeEmail(email);
 
@@ -95,10 +96,11 @@ export async function getUserProfile(
   const host = resolveHost();
 
   try {
-    const profile = await fetchGatewayUserProfile(normalized, {
-      email: normalized,
-      host,
-    });
+const profile = await fetchGatewayUserProfile(normalized, {
+  email: normalized,
+  host,
+  provider,
+});
 
     if (!profile) {
       console.warn("[getUserProfile] gateway returned null profile", {
