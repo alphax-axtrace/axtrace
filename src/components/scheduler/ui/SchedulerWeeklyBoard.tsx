@@ -130,6 +130,7 @@ export default function SchedulerWeeklyBoard(props: {
   startDate?: string;
   endDate?: string;
   onDateRangeChange?: (start: string, end: string) => void;
+  onRefreshResults?: () => Promise<void>;
 }) {
   const {
     state,
@@ -153,6 +154,7 @@ export default function SchedulerWeeklyBoard(props: {
     startDate,
     endDate,
     onDateRangeChange,
+    onRefreshResults,
   } = props;
 
   const { t } = useI18n();
@@ -438,12 +440,11 @@ export default function SchedulerWeeklyBoard(props: {
         showCopyFeedback(
           `${getWorkerDisplayLabel(worker)} • ${result.copied} ${t(
             "scheduler.copyWorkerSuccess"
-          )}${
-            result.skipped > 0
-              ? ` • ${result.skipped} ${t(
-                  "scheduler.copyWorkerSkippedCount"
-                )}`
-              : ""
+          )}${result.skipped > 0
+            ? ` • ${result.skipped} ${t(
+              "scheduler.copyWorkerSkippedCount"
+            )}`
+            : ""
           }`,
           "success",
           "copy"
@@ -531,8 +532,7 @@ export default function SchedulerWeeklyBoard(props: {
 
       if (copied > 0) {
         showCopyFeedback(
-          `${t("scheduler.copyAllSuccess")} • ${copied} • ${skipped}${
-            failed > 0 ? ` • ${failed}` : ""
+          `${t("scheduler.copyAllSuccess")} • ${copied} • ${skipped}${failed > 0 ? ` • ${failed}` : ""
           }`,
           failed > 0 ? "warning" : "success",
           "copy"
@@ -708,6 +708,8 @@ export default function SchedulerWeeklyBoard(props: {
 
       showCopyFeedback(t("scheduler.deleteSlotSuccess"), "success", "delete");
       setLastCopiedSlotIds([]);
+
+      await onRefreshResults?.();
     } catch (error) {
       console.error("[scheduler][delete-slot] request error", error);
       showCopyFeedback(t("scheduler.deleteSlotFailed"), "error", "delete");
@@ -896,16 +898,16 @@ export default function SchedulerWeeklyBoard(props: {
               copyWeekMessageTone === "success"
                 ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
                 : copyWeekMessageTone === "warning"
-                ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
-                : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300",
+                  ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
+                  : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300",
             ].join(" ")}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>{copyWeekMessage}</span>
 
               {lastCopiedSlotIds.length > 0 &&
-              copyWeekMessage !== "" &&
-              copyWeekMessageKind === "copy" ? (
+                copyWeekMessage !== "" &&
+                copyWeekMessageKind === "copy" ? (
                 <button
                   type="button"
                   onClick={handleUndoLastCopy}
@@ -941,9 +943,8 @@ export default function SchedulerWeeklyBoard(props: {
               <div
                 className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
                 style={{
-                  width: `${
-                    (bulkCopyProgress.current / bulkCopyProgress.total) * 100
-                  }%`,
+                  width: `${(bulkCopyProgress.current / bulkCopyProgress.total) * 100
+                    }%`,
                 }}
               >
                 <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
@@ -970,9 +971,8 @@ export default function SchedulerWeeklyBoard(props: {
               <div
                 className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
                 style={{
-                  width: `${
-                    (workerCopyProgress.current / workerCopyProgress.total) * 100
-                  }%`,
+                  width: `${(workerCopyProgress.current / workerCopyProgress.total) * 100
+                    }%`,
                 }}
               >
                 <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
