@@ -10,10 +10,6 @@ type Props = {
   onRefresh: () => void; // 👈 ADD
 };
 
-function formatNumber(value: number): string {
-  return Number.isFinite(value) ? value.toLocaleString() : "0";
-}
-
 function formatPct(value: number): string {
   return Number.isFinite(value) ? `${value.toFixed(2)}%` : "-";
 }
