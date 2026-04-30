@@ -12,6 +12,13 @@
    - KEEP: existing board contract, quick add, copy, delete, notify, and drag flows
    - FIX: remove accidental old inline board-engine conflict block from incoming merge
    - FIX: restore clean boardUiReady and dndReady effects
+
+   2026-04-30
+    - ADD: onRefreshResults callback support after successful delete-slot action
+    - FIX: trigger /results refresh after backend delete success
+    - KEEP: hiddenDeletedSlotIds as temporary UX masking only
+    - KEEP: quickCreatedSlots cleanup behavior unchanged
+    - RESULT: delete slot updates UI immediately and stays consistent after refresh
    ====================================================================== */
 
 import React, {
