@@ -160,6 +160,12 @@ const controlTower = {
     ngQty: "NG Qty",
     status: "Status",
   },
+
+actionInvestigateNgSpike: "Investigate NG spike at",
+actionOwnerShiftSupervisor: "Shift Supervisor",
+actionNextStepProcessDeviation: "Check process deviation and operator reporting details",
+traceSummary: "reports found across",
+traceSummaryProcesses: "processes with total NG",
 };
 
 export default controlTower;

@@ -128,26 +128,26 @@ workCenterCode: selectedWorkCenter.workCenterCode,
   }, [selected, tenantId, domain]);
 
   if (loading) {
-    return <div className="p-4 text-sm text-slate-500">{t("controlTower.loading")}</div>;
+    return <div className="p-3 sm:p-4 text-sm text-slate-500">{t("controlTower.loading")}</div>;
   }
 
   if (error) {
     return (
-      <div className="p-4 text-sm text-red-600">
+      <div className="p-3 sm:p-4 text-sm text-red-600">
         {t("controlTower.error")}: {error}
       </div>
     );
   }
 
   if (!data || !isMesOverview(data)) {
-    return <div className="p-4 text-sm text-slate-500">{t("controlTower.empty")}</div>;
+    return <div className="p-3 sm:p-4 text-sm text-slate-500">{t("controlTower.empty")}</div>;
   }
 
   return (
     <div className="h-full min-h-0 w-full overflow-auto bg-[#f6f8fc] text-[#0f172a]">
-      <div className="mx-auto w-full max-w-[1920px] px-3 pb-3 pt-3 md:px-4 xl:px-5">
+      <div className="mx-auto w-full max-w-[1920px] px-2 pb-3 pt-2 sm:px-3 md:px-4 xl:px-5">
         <div className="space-y-4">
-          <section className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
+          <section className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-3 sm:p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-[18px] font-semibold">{t("controlTower.title")}</h1>
@@ -191,25 +191,29 @@ workCenterCode: selectedWorkCenter.workCenterCode,
             </div>
           </section>
 
-          <section className="grid grid-cols-1 gap-3 md:grid-cols-4">
+          <section className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
             <KpiCard label={t("controlTower.kpi.activePlants")} value={String(data.kpis.activePlants)} />
             <KpiCard label={t("controlTower.kpi.reportCount")} value={formatNumber(data.kpis.reportCount)} />
             <KpiCard label={t("controlTower.kpi.qualityRate")} value={`${data.kpis.qualityRatePct.toFixed(2)}%`} />
             <KpiCard label={t("controlTower.kpi.latestReportTime")} value={data.kpis.latestReportTime || "-"} compact />
           </section>
 
-          <section className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
+          <section className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-3 sm:p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
             <h2 className="text-[16px] font-semibold">{t("controlTower.actions.title")}</h2>
 
-            <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-3">
+            <div className="mt-3 flex gap-3 overflow-x-auto pb-1 xl:grid xl:grid-cols-3 xl:overflow-visible">
               {data.actions.slice(0, 3).map((action) => (
                 <div
                   key={`${action.plantId}_${action.workCenterCode}`}
-                  className="rounded-2xl border border-slate-100 bg-slate-50 p-3"
+                  className="min-w-[280px] rounded-2xl border border-slate-100 bg-slate-50 p-3 xl:min-w-0"
                 >
-                  <div className="text-sm font-semibold">{action.action}</div>
+<div className="text-sm font-semibold">
+  {t("controlTower.actionInvestigateNgSpike")} {action.plantId}{" "}
+  {action.workCenterCode}
+</div>
                   <div className="mt-2 text-xs text-slate-600">
-                    {t("controlTower.actions.owner")}: {action.owner}
+{t("controlTower.actions.owner")}:{" "}
+{t("controlTower.actionOwnerShiftSupervisor")} ({action.plantId})
                   </div>
                   <div className="text-xs text-slate-600">
                     {t("controlTower.actions.evidence")}: {action.evidence}
@@ -218,7 +222,8 @@ workCenterCode: selectedWorkCenter.workCenterCode,
                     {t("controlTower.actions.impact")}: {action.impact}
                   </div>
                   <div className="text-xs text-slate-600">
-                    {t("controlTower.actions.nextStep")}: {action.nextStep}
+{t("controlTower.actions.nextStep")}:{" "}
+{t("controlTower.actionNextStepProcessDeviation")}
                   </div>
                 </div>
               ))}
@@ -228,8 +233,51 @@ workCenterCode: selectedWorkCenter.workCenterCode,
           <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.4fr)_minmax(420px,0.8fr)]">
             <div className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
               <h2 className="text-[16px] font-semibold">{t("controlTower.table.title")}</h2>
+<div className="mt-3 space-y-2 md:hidden">
+  {sortedWorkCenters.slice(0, 8).map((row) => {
+    const isSelected =
+      selected?.plantId === row.plantId &&
+      selected?.workCenterCode === row.workCenterCode;
 
-              <div className="mt-3 overflow-auto">
+    return (
+      <button
+        key={`${row.plantId}_${row.workCenterCode}_mobile`}
+        type="button"
+        onClick={() =>
+          setSelected({
+            plantId: row.plantId,
+            workCenterCode: row.workCenterCode,
+          })
+        }
+        className={`w-full rounded-2xl border p-3 text-left ${
+          isSelected ? "border-blue-200 bg-blue-50" : "border-slate-100 bg-slate-50"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-slate-900">
+              {row.plantId} · {row.workCenterCode}
+            </div>
+            <div className="mt-0.5 text-[11px] text-slate-500">
+              {row.workCenterName ?? "-"}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-xs font-bold text-slate-900">
+              {row.ngRatePct.toFixed(2)}%
+            </div>
+            <div className="text-[10px] text-slate-500">NG</div>
+          </div>
+        </div>
+        <div className="mt-2 flex justify-between text-[11px] text-slate-500">
+          <span>{formatNumber(row.outputQty)}</span>
+          <span>{row.latestReportTime || "-"}</span>
+        </div>
+      </button>
+    );
+  })}
+</div>
+              <div className="mt-3 hidden overflow-auto md:block">
                 <table className="w-full min-w-[760px] text-left text-xs">
                   <thead className="text-slate-500">
                     <tr>
@@ -276,7 +324,7 @@ workCenterCode: selectedWorkCenter.workCenterCode,
               </div>
             </div>
 
-            <div className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
+            <div className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-3 sm:p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
               <h2 className="text-[16px] font-semibold">{t("controlTower.trace.title")}</h2>
 
               {!selected ? (
@@ -297,13 +345,18 @@ workCenterCode: selectedWorkCenter.workCenterCode,
                     <div className="font-semibold text-slate-900">
                       {traceData.trace.plantId} / {traceData.trace.workCenterCode}
                     </div>
-                    <div className="mt-1">{traceData.trace.summary}</div>
+<div className="mt-1">
+  {traceData.trace.rows.length} {t("controlTower.traceSummary")}{" "}
+  {new Set(traceData.trace.rows.map((r) => r.processName).filter(Boolean)).size}{" "}
+  {t("controlTower.traceSummaryProcesses")}{" "}
+  {traceData.trace.rows.reduce((sum, r) => sum + r.ngQty, 0)}.
+</div>
                   </div>
 
                   <div className="max-h-[520px] space-y-2 overflow-auto pr-1">
-                    {traceData.trace.rows.slice(0, 50).map((row) => (
-                      <div
-                        key={`${row.reportId}_${row.reportDate}_${row.processName}_${row.personName ?? ""}`}
+{traceData.trace.rows.slice(0, 50).map((row, index) => (
+  <div
+    key={`${row.reportId}_${row.reportDate}_${row.processName}_${row.personName ?? ""}_${index}`}
                         className="rounded-2xl border border-slate-100 p-3 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -370,11 +423,13 @@ function KpiCard({
   compact?: boolean;
 }) {
   return (
-    <div className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
-      <div className="text-xs text-slate-500">{label}</div>
+    <div className="rounded-[16px] border border-[rgba(148,163,184,0.14)] bg-white p-3 shadow-[0_8px_18px_rgba(15,23,42,0.045)] sm:rounded-[18px] sm:p-4">
+      <div className="text-[11px] text-slate-500 sm:text-xs">{label}</div>
       <div
         className={
-          compact ? "mt-1 text-sm font-semibold" : "mt-1 text-2xl font-semibold"
+          compact
+            ? "mt-1 text-[13px] font-semibold sm:text-sm"
+            : "mt-1 text-xl font-semibold sm:text-2xl"
         }
       >
         {value}
