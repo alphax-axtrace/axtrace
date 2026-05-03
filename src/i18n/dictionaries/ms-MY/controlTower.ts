@@ -208,6 +208,9 @@ overallOee: "OEE Keseluruhan",
 
 oeeNotReady: "OEE belum sedia",
 oeePartial: "Data separa tersedia",
+productNgRate: "Kadar NG Produk",
+actionNextStepProductProcessOperatorTrace:
+  "Jejak Produk → Proses → Operator untuk kenal pasti punca",
 };
 
 export default controlTower;
