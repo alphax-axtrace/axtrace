@@ -349,6 +349,7 @@ import { resolveSchedulerDemoStory } from "./demo/resolveSchedulerDemoStory";
 import SchedulerDemoStorySwitcher from "./demo/SchedulerDemoStorySwitcher";
 import ScheduleBoardMobile from "./ui/SchedulerBoardMobile";
 import SchedulerWeeklyBoard from "./ui/SchedulerWeeklyBoard";
+import { QuickLoadRoot } from "./quickload/QuickLoadRoot";
 import SchedulerInspectorPanel, {
   type SchedulerAuditItem,
 } from "./ui/SchedulerInspectorPanel";
@@ -552,6 +553,8 @@ function SchedulerWorkspaceViewContent(props: {
     process.env.NEXT_PUBLIC_ENABLE_PRE_PUBLISH_BLOCK === "true";
 
   const [tab, setTab] = useState<Tab>("gaps");
+  const [viewMode, setViewMode] = useState<"board" | "quickload">("board");
+  const [quickLoadLoading, setQuickLoadLoading] = useState(false);
   const [state, setState] = useState<SchedulerState>(() =>
     buildInitialWorkspaceState(outputJson)
   );
@@ -1199,11 +1202,12 @@ function SchedulerWorkspaceViewContent(props: {
   );
 
 
-  async function persistWorkspaceState(
+const persistWorkspaceState = useCallback(
+  async (
     nextState: SchedulerState,
     reason: "manual_assign" | "manual_unassign" | "board_move_swap",
     resetDispatchSlotIds: string[] = []
-  ): Promise<void> {
+  ): Promise<void> => {
     if (!tenantId || !scheduleStartDate) {
       return;
     }
@@ -1294,7 +1298,19 @@ function SchedulerWorkspaceViewContent(props: {
       });
 
     return manualPublishQueueRef.current;
-  }
+  },
+  [
+    tenantId,
+    scheduleStartDate,
+    scheduleEndDate,
+    weekLabel,
+    outputJson,
+    policy,
+    toast,
+    appendAuditItem,
+    refreshDispatchStatuses,
+  ]
+);
 
   const onManualAssign = useCallback(
     (slotId: string, workerId: string | null) => {
@@ -1330,7 +1346,7 @@ function SchedulerWorkspaceViewContent(props: {
         );
       }
     },
-    [markScheduleChanged, t]
+    [markScheduleChanged, persistWorkspaceState, t]
   );
 
   const onBoardMoveOrSwap = useCallback(
@@ -1430,7 +1446,7 @@ function SchedulerWorkspaceViewContent(props: {
         );
       }
     },
-    [buildWorkerDisplayLabel, markScheduleChanged, t]
+    [buildWorkerDisplayLabel, markScheduleChanged, persistWorkspaceState, t]
   );
 
   function hasPendingDispatchSlots(slots: JobSlot[]): boolean {
@@ -1448,16 +1464,17 @@ function SchedulerWorkspaceViewContent(props: {
     });
   }
 
-  function stopDispatchAutoRefresh() {
-    if (dispatchAutoRefreshTimerRef.current !== null) {
-      window.clearInterval(dispatchAutoRefreshTimerRef.current);
-      dispatchAutoRefreshTimerRef.current = null;
-    }
-
-    dispatchAutoRefreshDeadlineRef.current = 0;
+const stopDispatchAutoRefresh = useCallback(() => {
+  if (dispatchAutoRefreshTimerRef.current !== null) {
+    window.clearInterval(dispatchAutoRefreshTimerRef.current);
+    dispatchAutoRefreshTimerRef.current = null;
   }
 
-  function startDispatchAutoRefreshWindow(durationMs = 45000) {
+  dispatchAutoRefreshDeadlineRef.current = 0;
+}, []);
+
+const startDispatchAutoRefreshWindow = useCallback(
+  (durationMs = 45000) => {
     if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
       return;
     }
@@ -1472,14 +1489,26 @@ function SchedulerWorkspaceViewContent(props: {
       const latestState = dispatchAutoRefreshStateRef.current;
       const expired = Date.now() >= dispatchAutoRefreshDeadlineRef.current;
 
-      if (!latestState || expired || !hasPendingDispatchSlots(latestState.slots)) {
+      if (
+        !latestState ||
+        expired ||
+        !hasPendingDispatchSlots(latestState.slots)
+      ) {
         stopDispatchAutoRefresh();
         return;
       }
 
       await refreshDispatchStatuses("manual");
     }, 4000);
-  }
+  },
+  [
+    tenantId,
+    scheduleStartDate,
+    scheduleEndDate,
+    refreshDispatchStatuses,
+    stopDispatchAutoRefresh,
+  ]
+);
 
   useEffect(() => {
     if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
@@ -1505,7 +1534,14 @@ function SchedulerWorkspaceViewContent(props: {
     ) {
       startDispatchAutoRefreshWindow();
     }
-  }, [state.slots, tenantId, scheduleStartDate, scheduleEndDate]);
+}, [
+  state.slots,
+  tenantId,
+  scheduleStartDate,
+  scheduleEndDate,
+  stopDispatchAutoRefresh,
+  startDispatchAutoRefreshWindow,
+]);
 
   useEffect(() => {
     function handleWindowFocus() {
@@ -1519,11 +1555,11 @@ function SchedulerWorkspaceViewContent(props: {
     };
   }, [refreshDispatchStatuses]);
 
-  useEffect(() => {
-    return () => {
-      stopDispatchAutoRefresh();
-    };
-  }, []);
+useEffect(() => {
+  return () => {
+    stopDispatchAutoRefresh();
+  };
+}, [stopDispatchAutoRefresh]);
 
   function buildDispatchIntent(input: {
     slotIds: string[];
@@ -2179,10 +2215,9 @@ function SchedulerWorkspaceViewContent(props: {
     setHighlightedDayKey(dayKey);
   }
 
-  function focusWorkspaceSlot(slotItem: JobSlot | null, nextTab: Tab = "board") {
-    if (!slotItem) {
-      return;
-    }
+const focusWorkspaceSlot = useCallback(
+  (slotItem: JobSlot | null, nextTab: Tab = "board") => {
+    if (!slotItem) return;
 
     const dayKey = getSlotDayKey(slotItem);
 
@@ -2195,7 +2230,9 @@ function SchedulerWorkspaceViewContent(props: {
     if (rightCollapsed) {
       setRightCollapsed(false);
     }
-  }
+  },
+  [rightCollapsed] // ✅ include dependencies used inside
+);
 
   const criticalSlots = useMemo(() => {
     return state.slots.filter((slotItem) => isSlotUnassigned(slotItem));
@@ -2262,7 +2299,7 @@ function SchedulerWorkspaceViewContent(props: {
         });
       }
     },
-    [state, leftCollapsed, rightCollapsed, toast]
+    [state, leftCollapsed, toast, focusWorkspaceSlot]
   );
 
   const consumePendingCopilotIntent = useCallback((): SchedulerCopilotIntent | null => {
@@ -2675,10 +2712,56 @@ function SchedulerWorkspaceViewContent(props: {
 
     return null;
   }
+const quickLoadStateWeekStart = useMemo(() => {
+  return getString(
+    (state.week as unknown as Record<string, unknown>)["week_start"]
+  );
+}, [state.week]);
 
+const quickLoadStateSynced =
+  !scheduleStartDate || quickLoadStateWeekStart === scheduleStartDate;
+
+// ✅ ADD HERE (right below quickLoadStateSynced)
+function handleQuickLoadDateRangeChange(start: string, end: string): void {
+  setQuickLoadLoading(true);
+  handleDateRangeChange(start, end);
+}
+
+useEffect(() => {
+  if (quickLoadStateSynced) {
+    setQuickLoadLoading(false);
+  }
+}, [quickLoadStateSynced]);
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(
       <>
+<div className="inline-flex h-9 items-center rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+  <button
+    type="button"
+    onClick={() => setViewMode("board")}
+    className={[
+      "h-7 rounded-lg px-3 text-xs font-semibold transition",
+      viewMode === "board"
+        ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
+        : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
+    ].join(" ")}
+  >
+    {t("scheduler.quickload.boardView")}
+  </button>
+
+  <button
+    type="button"
+    onClick={() => setViewMode("quickload")}
+    className={[
+      "h-7 rounded-lg px-3 text-xs font-semibold transition",
+      viewMode === "quickload"
+        ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
+        : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
+    ].join(" ")}
+  >
+    {t("scheduler.quickload.quickLoadView")}
+  </button>
+</div>
         <button
           type="button"
           className={workspaceIconButtonClass}
@@ -3222,7 +3305,18 @@ function SchedulerWorkspaceViewContent(props: {
           </div>
         </div>
 
-        <div className="hidden lg:flex h-full min-h-0 items-stretch p-2 gap-3 overflow-hidden">
+{viewMode === "quickload" ? (
+  <div className="hidden lg:flex h-full min-h-0 flex-col overflow-hidden px-2 pb-2">
+<QuickLoadRoot
+  schedulerState={state}
+  startDate={scheduleStartDate}
+  endDate={scheduleEndDate}
+  isLoading={quickLoadLoading || !quickLoadStateSynced}
+onDateRangeChange={handleQuickLoadDateRangeChange}
+/>
+  </div>
+) : (
+  <div className="hidden lg:flex h-full min-h-0 items-stretch p-2 gap-3 overflow-hidden">
           <section
             className={workspaceRailShellClass}
             style={{ width: leftCollapsed ? "56px" : "320px", flex: "0 0 auto" }}
@@ -3369,8 +3463,8 @@ function SchedulerWorkspaceViewContent(props: {
             </div>
           </section>
         </div>
-      </div>
-
+      )}
+</div>
       <div className="hidden lg:block">
         <SchedulerAssignDrawer
           open={drawerOpen}
