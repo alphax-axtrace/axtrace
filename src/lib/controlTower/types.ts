@@ -24,12 +24,13 @@ export type ControlTowerTenantConfig = {
 
 export type ControlTowerRunInput = {
   tenantId: string;
-  domain: ControlTowerDomain; // ✅ FIXED
+  domain: ControlTowerDomain;
   action: Extract<ControlTowerAction, "overview" | "trace">;
-  filters?: {
-    plantId?: string;
-    workCenterCode?: string;
-  };
+filters?: {
+  plantId?: string;
+  workCenterCode?: string;
+  mitemCode?: string;
+};
 };
 
 export type ControlTowerRunResult =
@@ -64,11 +65,29 @@ export type MesRawDetailRow = {
   workCenterCode: string;
   workCenterName?: string;
   reportDate: string;
+
+  moCode?: string;
+  mitemCode?: string;
+  mitemName?: string;
+
+  processCode?: string;
   processName: string;
+
+  personCode?: string;
   personName?: string;
+  personName_raw?: string;
+  personName_clean?: string;
+
   okQty: number;
   ngQty: number;
+
+  personHour?: number;
+  equipmentHour?: number;
+  reportBillNo?: string | null;
+  reportType?: string;
+
   status?: string;
+  reportStatus?: string;
 };
 
 export type MesWorkCenterSourceRow = {
@@ -82,10 +101,25 @@ export type MesWorkCenterSourceRow = {
   latestReportTime: string;
 };
 
+export type MesProductRow = {
+  plantId: string;
+  plantName?: string;
+  workCenterCode: string;
+  workCenterName?: string;
+  mitemCode: string;
+  mitemName?: string;
+  outputQty: number;
+  okQty: number;
+  ngQty: number;
+  ngRatePct: number;
+  latestReportTime?: string;
+};
+
 export type MesRiskLevel = "high" | "medium" | "low";
 
 export type MesWorkCenterRow = MesWorkCenterSourceRow & {
   risk: MesRiskLevel;
+  products?: MesProductRow[];
 };
 
 // =============================
@@ -124,6 +158,12 @@ export type MesActionItem = {
   confidence: MesRiskLevel;
   timestamp: string;
   nextStep: string;
+
+  productCode?: string;
+  productName?: string;
+  productNgRatePct?: number;
+  productOutputQty?: number;
+  productNgQty?: number;
 };
 
 export type MesTraceResult = {
@@ -149,6 +189,4 @@ export type MesTraceResponse = {
   trace: MesTraceResult;
 };
 
-export type ControlTowerResponse =
-  | MesOverviewResponse
-  | MesTraceResponse;
+export type ControlTowerResponse = MesOverviewResponse | MesTraceResponse;

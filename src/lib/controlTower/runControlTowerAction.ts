@@ -28,6 +28,7 @@ export async function runControlTowerAction(
       const data = await adapter.getTrace({
         plantId: filters.plantId,
         workCenterCode: filters.workCenterCode,
+        mitemCode: filters.mitemCode, // ✅ FIX: pass product
         maskOperator: true,
       });
 

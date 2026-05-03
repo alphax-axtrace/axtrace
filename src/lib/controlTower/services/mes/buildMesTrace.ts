@@ -1,61 +1,41 @@
-import type {
-  MesRawDetailRow,
-  MesTraceResponse,
-  MesTraceResult,
-} from "../../types";
+import type { MesRawDetailRow, MesTraceResponse } from "../../types";
 
-function traceKey(plantId: string, workCenterCode: string): string {
-  return `${plantId}__${workCenterCode}`;
-}
-
-function buildTraceIndex(
-  rows: MesRawDetailRow[]
-): Record<string, MesRawDetailRow[]> {
-  return rows.reduce<Record<string, MesRawDetailRow[]>>((acc, row) => {
-    const key = traceKey(row.plantId, row.workCenterCode);
-    acc[key] = acc[key] ?? [];
-    acc[key].push(row);
-    return acc;
-  }, {});
-}
-
-function buildSummary(rows: MesRawDetailRow[]): string {
-  if (rows.length === 0) return "No trace rows found for selected work center.";
-
-  const totalNg = rows.reduce((sum, row) => sum + row.ngQty, 0);
-  const processes = new Set(rows.map((row) => row.processName).filter(Boolean));
-
-  return `${rows.length} reports found across ${processes.size} processes with total NG ${totalNg}.`;
+function maskOperatorName(value: string | undefined): string {
+  if (!value) return "-";
+  return "Operator ****";
 }
 
 export function buildMesTrace(params: {
   rawRows: MesRawDetailRow[];
   plantId: string;
   workCenterCode: string;
+  mitemCode?: string;
   maskOperator: boolean;
 }): MesTraceResponse {
-  const index = buildTraceIndex(params.rawRows);
-  const rows = index[traceKey(params.plantId, params.workCenterCode)] ?? [];
+  const rows = params.rawRows
+    .filter((row) => row.plantId === params.plantId)
+    .filter((row) => row.workCenterCode === params.workCenterCode)
+    .filter((row) =>
+      params.mitemCode ? row.mitemCode === params.mitemCode : true
+    )
+    .map((row) => ({
+      ...row,
+      personName: params.maskOperator
+        ? maskOperatorName(row.personName)
+        : row.personName,
+    }))
+    .sort((a, b) => b.reportDate.localeCompare(a.reportDate));
 
-  const maskedRows = rows.map((row) => ({
-    ...row,
-    personName: params.maskOperator
-      ? row.personName
-        ? `${row.personName.slice(0, 1)}***`
-        : ""
-      : row.personName,
-  }));
-
-  const trace: MesTraceResult = {
-    plantId: params.plantId,
-    workCenterCode: params.workCenterCode,
-    summary: buildSummary(maskedRows),
-    rows: maskedRows,
-  };
+  const productText = params.mitemCode ? ` / ${params.mitemCode}` : "";
 
   return {
     domain: "mes",
     action: "trace",
-    trace,
+    trace: {
+      plantId: params.plantId,
+      workCenterCode: params.workCenterCode,
+      summary: `${params.plantId} / ${params.workCenterCode}${productText}`,
+      rows,
+    },
   };
 }
