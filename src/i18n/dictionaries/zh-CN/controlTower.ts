@@ -208,6 +208,9 @@ overallOee: "整体OEE",
 
 oeeNotReady: "OEE尚未就绪",
 oeePartial: "已有部分数据",
+productNgRate: "产品不良率",
+actionNextStepProductProcessOperatorTrace:
+  "追溯 产品 → 工序 → 操作员 以定位根因",
 };
 
 export default controlTower;

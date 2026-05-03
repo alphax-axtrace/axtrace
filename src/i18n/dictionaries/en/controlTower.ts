@@ -213,6 +213,9 @@ overallOee: "Overall OEE",
 
 oeeNotReady: "OEE not ready",
 oeePartial: "Partial data available",
+productNgRate: "Product NG Rate",
+actionNextStepProductProcessOperatorTrace:
+  "Trace Product → Process → Operator to identify root cause",
 };
 
 export default controlTower;
