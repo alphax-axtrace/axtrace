@@ -150,6 +150,7 @@ const controlTower = {
     output: "Output",
     ngRate: "NG Rate",
     latest: "Latest MES Activity",
+    product: "Product",
   },
 
   /* Trace */
@@ -196,6 +197,22 @@ const controlTower = {
   mesReportsAnalyzed: "MES Reports Analyzed",
   firstPassQuality: "First Pass Quality",
   latestMesActivity: "Latest MES Activity",
+  expandAll: "Expand All",
+collapseAll: "Collapse All",
+
+oeeLens: "OEE Lens",
+oeeLensQuality: "Quality",
+oeeLensAvailability: "Availability",
+oeeLensPerformance: "Performance",
+oeeLensFullOee: "Full OEE",
+
+oeeQualityComponent: "OEE Quality Component",
+oeeAvailabilityComponent: "OEE Availability Component",
+oeePerformanceComponent: "OEE Performance Component",
+overallOee: "Overall OEE",
+
+oeeNotReady: "OEE not ready",
+oeePartial: "Partial data available",
 };
 
 export default controlTower;

@@ -150,6 +150,7 @@ const controlTower = {
     output: "产出",
     ngRate: "不良率",
     latest: "最新报工时间",
+    product: "产品",
   },
 
   /* Trace */
@@ -191,6 +192,22 @@ const controlTower = {
   mesReportsAnalyzed: "MES报工记录",
   firstPassQuality: "一次合格率",
   latestMesActivity: "最新报工时间",
+expandAll: "展开全部",
+collapseAll: "收起全部",
+
+oeeLens: "OEE视角",
+oeeLensQuality: "质量",
+oeeLensAvailability: "稼动率",
+oeeLensPerformance: "性能",
+oeeLensFullOee: "完整OEE",
+
+oeeQualityComponent: "OEE质量组成",
+oeeAvailabilityComponent: "OEE稼动率组成",
+oeePerformanceComponent: "OEE性能组成",
+overallOee: "整体OEE",
+
+oeeNotReady: "OEE尚未就绪",
+oeePartial: "已有部分数据",
 };
 
 export default controlTower;
