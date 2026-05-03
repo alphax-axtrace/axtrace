@@ -53,12 +53,6 @@ function toNumberValue(value: unknown): number {
   return 0;
 }
 
-/**
- * Vendor export format can be either:
- * 1) direct JSON array
- * 2) SQL-wrapped JSON:
- *    { "SELECT ...": [ rows ] }
- */
 async function readJsonArrayFile<T>(fullPath: string): Promise<T[]> {
   const raw = await fs.readFile(fullPath, "utf-8");
   const parsed = JSON.parse(raw) as unknown;
@@ -117,13 +111,31 @@ function normalizeRawDetailRow(
     workCenterCode: toStringValue(row.workCenterCode),
     workCenterName: toStringValue(row.workCenterName),
     reportDate: toStringValue(row.reportDate || row.latestReportTime),
+
+    moCode: toStringValue(row.moCode),
+    mitemCode: toStringValue(row.mitemCode),
+    mitemName: toStringValue(row.mitemName),
+
+    processCode: toStringValue(row.processCode),
     processName: toStringValue(row.processName || row.processCode),
+
+    personCode: toStringValue(row.personCode),
     personName: toStringValue(
       row.personName || row.personName_clean || row.personName_raw
     ),
+    personName_raw: toStringValue(row.personName_raw),
+    personName_clean: toStringValue(row.personName_clean),
+
     okQty: toNumberValue(row.okQty),
     ngQty: toNumberValue(row.ngQty),
+
+    personHour: toNumberValue(row.personHour),
+    equipmentHour: toNumberValue(row.equipmentHour),
+    reportBillNo: toStringValue(row.reportBillNo) || null,
+    reportType: toStringValue(row.reportType),
+
     status: toStringValue(row.status || row.reportStatus),
+    reportStatus: toStringValue(row.reportStatus || row.status),
   };
 }
 
@@ -139,7 +151,9 @@ function normalizeWorkCenterRow(
     plantName: plantNameFromRow || plant.plantName,
     workCenterCode: toStringValue(row.workCenterCode),
     workCenterName: toStringValue(row.workCenterName),
-    outputQty: toNumberValue(row.outputQty || row.totalOutputQty || row.totalQty),
+    outputQty: toNumberValue(
+      row.outputQty || row.totalOutputQty || row.totalQty
+    ),
     ngQty: toNumberValue(row.ngQty),
     ngRatePct: toNumberValue(row.ngRatePct),
     latestReportTime: toStringValue(row.latestReportTime || row.reportDate),
@@ -161,15 +175,15 @@ async function readJsonFilesByPrefix<T>(
 
     return (
       file.toLowerCase().endsWith(".json") &&
-      prefixList.some((prefix) =>
-        upperFile.startsWith(prefix.toUpperCase())
-      )
+      prefixList.some((prefix) => upperFile.startsWith(prefix.toUpperCase()))
     );
   });
 
   if (matchedFiles.length === 0) {
     throw new Error(
-      `No JSON files found for prefix: ${prefixList.join(", ")} in ${fullBasePath}. Existing files: ${files.join(", ")}`
+      `No JSON files found for prefix: ${prefixList.join(
+        ", "
+      )} in ${fullBasePath}. Existing files: ${files.join(", ")}`
     );
   }
 
@@ -190,47 +204,55 @@ async function readJsonFilesByPrefix<T>(
 export function createMesJsonSnapshotAdapter(snapshotPath: string) {
   return {
     async getOverview() {
-      const [reportRows, rankingRows] = await Promise.all([
+      const [reportRows, rankingRows, rawRows] = await Promise.all([
         readJsonFilesByPrefix<MesReportLevelRow>(
           snapshotPath,
           "REPORT_LEVEL_",
           normalizeReportLevelRow
         ),
-readJsonFilesByPrefix<MesWorkCenterSourceRow>(
-  snapshotPath,
-  [
-    "HIGH_NG_WORK_CENTER_",
-    "HIGH_NG_WORKCENTRE_",
-    "HIGH_NG_WORK_CENTER",
-    "HIGH_NG_WORKCENTRE",
-  ],
-  normalizeWorkCenterRow
-),
+        readJsonFilesByPrefix<MesWorkCenterSourceRow>(
+          snapshotPath,
+          [
+            "HIGH_NG_WORK_CENTER_",
+            "HIGH_NG_WORKCENTRE_",
+            "HIGH_NG_WORK_CENTER",
+            "HIGH_NG_WORKCENTRE",
+          ],
+          normalizeWorkCenterRow
+        ),
+        readJsonFilesByPrefix<MesRawDetailRow>(
+          snapshotPath,
+          "RAW_DETAILS_",
+          normalizeRawDetailRow
+        ),
       ]);
 
       return buildMesOverview({
         reportRows,
         rankingRows,
-      });
-    },
-
-    async getTrace(params: {
-      plantId: string;
-      workCenterCode: string;
-      maskOperator: boolean;
-    }) {
-      const rawRows = await readJsonFilesByPrefix<MesRawDetailRow>(
-        snapshotPath,
-        "RAW_DETAILS_",
-        normalizeRawDetailRow
-      );
-
-      return buildMesTrace({
         rawRows,
-        plantId: params.plantId,
-        workCenterCode: params.workCenterCode,
-        maskOperator: params.maskOperator,
       });
     },
+
+async getTrace(params: {
+  plantId: string;
+  workCenterCode: string;
+  mitemCode?: string;
+  maskOperator: boolean;
+}) {
+  const rawRows = await readJsonFilesByPrefix<MesRawDetailRow>(
+    snapshotPath,
+    "RAW_DETAILS_",
+    normalizeRawDetailRow
+  );
+
+  return buildMesTrace({
+    rawRows,
+    plantId: params.plantId,
+    workCenterCode: params.workCenterCode,
+    mitemCode: params.mitemCode,
+    maskOperator: params.maskOperator,
+  });
+},
   };
 }

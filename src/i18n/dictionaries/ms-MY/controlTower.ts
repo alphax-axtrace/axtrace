@@ -150,6 +150,7 @@ const controlTower = {
     output: "Output",
     ngRate: "Kadar NG",
     latest: "Masa Laporan Terkini",
+    product: "Produk",
   },
 
   /* Trace */
@@ -191,6 +192,22 @@ const controlTower = {
   mesReportsAnalyzed: "Rekod Laporan MES",
   firstPassQuality: "Kadar Lulus Kali Pertama",
   latestMesActivity: "Masa Laporan MES Terkini",
+expandAll: "Buka Semua",
+collapseAll: "Tutup Semua",
+
+oeeLens: "Paparan OEE",
+oeeLensQuality: "Kualiti",
+oeeLensAvailability: "Ketersediaan",
+oeeLensPerformance: "Prestasi",
+oeeLensFullOee: "OEE Penuh",
+
+oeeQualityComponent: "Komponen Kualiti OEE",
+oeeAvailabilityComponent: "Komponen Ketersediaan OEE",
+oeePerformanceComponent: "Komponen Prestasi OEE",
+overallOee: "OEE Keseluruhan",
+
+oeeNotReady: "OEE belum sedia",
+oeePartial: "Data separa tersedia",
 };
 
 export default controlTower;

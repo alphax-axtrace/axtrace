@@ -142,10 +142,11 @@ useEffect(() => {
             tenantId,
             domain,
             action: "trace",
-            filters: {
-              plantId: selectedWorkCenter.plantId,
-              workCenterCode: selectedWorkCenter.workCenterCode,
-            },
+filters: {
+  plantId: selectedWorkCenter.plantId,
+  workCenterCode: selectedWorkCenter.workCenterCode,
+  mitemCode: selectedWorkCenter.mitemCode,
+},
           }),
         });
 
