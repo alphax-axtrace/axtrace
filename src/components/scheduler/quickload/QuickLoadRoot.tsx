@@ -1,0 +1,156 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useI18n } from "@/i18n/LanguageProvider";
+import {
+  buildQuickLoadState,
+  buildWorkerWeekRows,
+} from "./quickLoadTransform";
+import { QuickLoadToolbar } from "./QuickLoadToolbar";
+import { WorkerWeekView } from "./WorkerWeekView";
+import {
+  getSchedulerWeekStartDate,
+  normalizeToSchedulerWeekStart,
+} from "./quickLoadDateUtils";
+import type { QuickLoadFilters } from "./types";
+
+type QuickLoadRootProps = {
+  schedulerState: unknown;
+  startDate?: string;
+  endDate?: string;
+  isLoading?: boolean;
+  onDateRangeChange?: (start: string, end: string) => void;
+};
+
+export function QuickLoadRoot({
+  schedulerState,
+  startDate,
+  isLoading,
+  onDateRangeChange,
+}: QuickLoadRootProps) {
+  const { t } = useI18n();
+
+  const quickLoadState = useMemo(() => {
+    if (
+      typeof schedulerState !== "object" ||
+      schedulerState === null ||
+      !("slots" in schedulerState)
+    ) {
+      return buildQuickLoadState({});
+    }
+
+    return buildQuickLoadState(
+      schedulerState as Parameters<typeof buildQuickLoadState>[0]
+    );
+  }, [schedulerState]);
+
+  const schedulerLoadedWeekStartDate = useMemo(() => {
+    const firstShiftDate = quickLoadState.shifts
+      .map((shift) => shift.date)
+      .filter((date): date is string => typeof date === "string")
+      .sort()[0];
+
+    return firstShiftDate
+      ? normalizeToSchedulerWeekStart(firstShiftDate)
+      : getSchedulerWeekStartDate();
+  }, [quickLoadState.shifts]);
+
+  const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
+    periodMode: "week",
+    groupBy: "worker",
+    workerIds: ["all"],
+    outletIds: ["all"],
+    year: new Date().getFullYear(),
+    month: new Date().getMonth() + 1,
+    weekStartDate: schedulerLoadedWeekStartDate,
+  }));
+
+  const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
+    startDate || filters.weekStartDate || schedulerLoadedWeekStartDate
+  );
+
+  const workerWeekRows = useMemo(() => {
+    return buildWorkerWeekRows({
+      quickLoadState,
+      startDate: effectiveWeekStartDate,
+      workerIds: filters.workerIds,
+      outletIds: filters.outletIds,
+    });
+  }, [
+    quickLoadState,
+    effectiveWeekStartDate,
+    filters.workerIds,
+    filters.outletIds,
+  ]);
+
+  const visibleCount = workerWeekRows.length;
+  const hasRawQuickLoadData = quickLoadState.shifts.length > 0;
+
+  return (
+    <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
+      <div className="shrink-0 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-950 dark:text-slate-50">
+              {t("scheduler.quickload.title")}
+            </h2>
+
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {visibleCount} {t("scheduler.quickload.worker")}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-2">
+          <QuickLoadToolbar
+            filters={{
+              ...filters,
+              periodMode: "week",
+              groupBy: "worker",
+              weekStartDate: effectiveWeekStartDate,
+            }}
+            workers={quickLoadState.workers}
+            outlets={quickLoadState.outlets}
+            outletGroups={quickLoadState.outletGroups}
+            onChange={setFilters}
+            onDateRangeChange={onDateRangeChange}
+          />
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-hidden">
+        {isLoading ? (
+          <div className="p-4">
+            <div className="relative h-1 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+              <div className="absolute inset-y-0 left-0 w-1/3 animate-[slide_1.2s_linear_infinite] rounded-full bg-blue-500" />
+            </div>
+
+            <style jsx>{`
+              @keyframes slide {
+                0% {
+                  transform: translateX(-100%);
+                }
+                100% {
+                  transform: translateX(300%);
+                }
+              }
+            `}</style>
+          </div>
+        ) : !hasRawQuickLoadData ? (
+          <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
+            {t("scheduler.quickload.loading")}
+          </div>
+        ) : workerWeekRows.length === 0 ? (
+          <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
+            {t("scheduler.quickload.noData")}
+          </div>
+        ) : (
+          <WorkerWeekView
+            startDate={effectiveWeekStartDate}
+            rows={workerWeekRows}
+          />
+        )}
+      </div>
+    </section>
+  );
+}
