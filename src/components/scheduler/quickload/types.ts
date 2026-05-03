@@ -1,0 +1,84 @@
+// src/components/scheduler/quickload/types.ts
+
+export type QuickLoadPeriodMode = "week" | "month" | "year";
+export type QuickLoadGroupBy = "worker" | "outlet";
+
+export type QuickLoadWorker = {
+  id: string;
+  name: string;
+  label: string;
+  workerType: string;
+  active: boolean;
+};
+
+export type QuickLoadOutlet = {
+  id: string;
+  name: string;
+  shortCode: string;
+  zone?: string;
+};
+
+export type QuickLoadShiftStatus = "ASSIGNED" | "UNASSIGNED" | string;
+
+export type QuickLoadShift = {
+  id: string;
+  date: string;
+  outletId: string;
+  outletName: string;
+  outletShortCode: string;
+  workerId: string;
+  workerName: string;
+  shift: string;
+  start: string;
+  end: string;
+  durationHours: number;
+  status: QuickLoadShiftStatus;
+  remarks?: string;
+  isOff: boolean;
+  isClosed: boolean;
+};
+
+export type QuickLoadWorkerDay = {
+  date: string;
+  shifts: QuickLoadShift[];
+};
+
+export type QuickLoadWorkerMonthRow = {
+  worker: QuickLoadWorker;
+  days: QuickLoadWorkerDay[];
+  totalShifts: number;
+  totalHours: number;
+};
+
+export type QuickLoadWorkerWeekRow = {
+  worker: QuickLoadWorker;
+  days: QuickLoadWorkerDay[];
+  totalShifts: number;
+  totalHours: number;
+};
+
+export type QuickLoadState = {
+  workers: QuickLoadWorker[];
+  outlets: QuickLoadOutlet[];
+  shifts: QuickLoadShift[];
+  outletGroups: QuickLoadOutletGroup[];
+};
+export type QuickLoadOutletGroup = {
+  company: string;        // IFM
+  brands: {
+    brand: string;        // KATSUAN
+    outletIds: string[];
+  }[];
+};
+export type QuickLoadFilters = {
+  periodMode: QuickLoadPeriodMode;
+  groupBy: QuickLoadGroupBy;
+
+  // ✅ CHANGED TO MULTI-SELECT
+  workerIds: string[];
+  outletIds: string[];
+
+  year: number;
+  month: number;
+  weekStartDate: string;
+};

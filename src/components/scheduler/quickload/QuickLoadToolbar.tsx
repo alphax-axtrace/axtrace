@@ -1,0 +1,459 @@
+"use client";
+
+import { useMemo, useState, useRef, useEffect } from "react";
+import { ChevronDown, Check } from "lucide-react";
+import SchedulerDateRangePicker from "@/components/scheduler/ui/SchedulerDateRangePicker";
+import { useI18n } from "@/i18n/LanguageProvider";
+import {
+  addDaysIsoDate,
+  getWeekEndDate,
+  normalizeToSchedulerWeekStart,
+} from "./quickLoadDateUtils";
+import type { QuickLoadFilters, QuickLoadOutletGroup } from "./types";
+
+type QuickLoadOption = {
+  id: string;
+  name: string;
+};
+
+type QuickLoadToolbarProps = {
+  filters: QuickLoadFilters;
+  workers: QuickLoadOption[];
+  outlets: QuickLoadOption[];
+  outletGroups: QuickLoadOutletGroup[];
+  onChange: (next: QuickLoadFilters) => void;
+  onDateRangeChange?: (start: string, end: string) => void;
+};
+
+type MultiSelectDropdownProps = {
+  label: string;
+  allLabel: string;
+  selectedIds: string[];
+  options: QuickLoadOption[];
+  onChange: (nextIds: string[]) => void;
+};
+
+function normalizeSelection(nextIds: string[]): string[] {
+  const cleanIds = Array.from(new Set(nextIds.filter(Boolean)));
+
+  if (cleanIds.length === 0 || cleanIds.includes("all")) {
+    return ["all"];
+  }
+
+  return cleanIds;
+}
+
+function getSummaryLabel(
+  allLabel: string,
+  selectedIds: string[],
+  options: QuickLoadOption[]
+): string {
+  if (selectedIds.includes("all")) return allLabel;
+
+  if (selectedIds.length === 1) {
+    return options.find((option) => option.id === selectedIds[0])?.name || allLabel;
+  }
+
+  return `${selectedIds.length} selected`;
+}
+
+function MultiSelectDropdown({
+  label,
+  allLabel,
+  selectedIds,
+  options,
+  onChange,
+}: MultiSelectDropdownProps) {
+  const { t } = useI18n();
+
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  // outside click
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const filteredOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+
+    return options.filter((o) =>
+      o.name.toLowerCase().includes(q)
+    );
+  }, [options, query]);
+
+  function toggleId(id: string): void {
+    if (id === "all") {
+      onChange(["all"]);
+      return;
+    }
+
+    const current = selectedIds.includes("all") ? [] : selectedIds;
+
+    const next = current.includes(id)
+      ? current.filter((x) => x !== id)
+      : [...current, id];
+
+    onChange(next.length === 0 ? ["all"] : next);
+  }
+
+  function clearAll(): void {
+    onChange(["all"]);
+  }
+
+  const summary = useMemo(() => {
+    if (selectedIds.includes("all")) return allLabel;
+    if (selectedIds.length === 1) {
+      return options.find((o) => o.id === selectedIds[0])?.name || allLabel;
+    }
+    return `${selectedIds.length} ${t("scheduler.quickload.selected")}`;
+  }, [selectedIds, options, allLabel, t]);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-8 min-w-[190px] items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+      >
+        <span className="truncate">
+          <span className="text-slate-400">{label}: </span>
+          {summary}
+        </span>
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-9 z-[80] w-[280px] rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-950">
+          
+          {/* HEADER */}
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500">
+              {label}
+            </span>
+
+            {!selectedIds.includes("all") && (
+              <button
+                type="button"
+                onClick={clearAll}
+                className="text-xs text-blue-600 hover:underline"
+              >
+                {t("scheduler.quickload.clear")}
+              </button>
+            )}
+          </div>
+
+          {/* SEARCH */}
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("scheduler.quickload.searchPlaceholder")}
+            className="mb-2 h-8 w-full rounded-lg border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+          />
+
+          {/* OPTIONS */}
+          <div className="max-h-[240px] overflow-auto">
+            <button
+              type="button"
+              onClick={() => toggleId("all")}
+              className="flex w-full items-center justify-between px-2 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-900"
+            >
+              {allLabel}
+              {selectedIds.includes("all") && "✓"}
+            </button>
+
+            {filteredOptions.map((option) => {
+              const selected =
+                !selectedIds.includes("all") &&
+                selectedIds.includes(option.id);
+
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => toggleId(option.id)}
+                  className="flex w-full items-center justify-between px-2 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-900"
+                >
+                  <span className="truncate">{option.name}</span>
+                  {selected && "✓"}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function QuickLoadToolbar({
+  filters,
+  workers,
+  outlets,
+  outletGroups,
+  onChange,
+  onDateRangeChange,
+}: QuickLoadToolbarProps) {
+  const { t } = useI18n();
+
+  const weekStartDate = normalizeToSchedulerWeekStart(filters.weekStartDate);
+  const weekEndDate = getWeekEndDate(weekStartDate);
+
+  function updateFilter(patch: Partial<QuickLoadFilters>): void {
+    onChange({
+      ...filters,
+      ...patch,
+      periodMode: "week",
+      groupBy: "worker",
+    });
+  }
+
+  function changeWeek(nextStartDate: string): void {
+    const normalizedStartDate = normalizeToSchedulerWeekStart(nextStartDate);
+    const normalizedEndDate = getWeekEndDate(normalizedStartDate);
+
+    updateFilter({ weekStartDate: normalizedStartDate });
+    onDateRangeChange?.(normalizedStartDate, normalizedEndDate);
+  }
+
+  function moveWeek(days: number): void {
+    changeWeek(addDaysIsoDate(weekStartDate, days));
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() => moveWeek(-7)}
+        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+      >
+        ‹
+      </button>
+
+      <SchedulerDateRangePicker
+        startDate={weekStartDate}
+        endDate={weekEndDate}
+        presetMode="weekly"
+        variant="default"
+        onChange={(start: string) => changeWeek(start)}
+      />
+
+      <button
+        type="button"
+        onClick={() => moveWeek(7)}
+        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+      >
+        ›
+      </button>
+
+      <MultiSelectDropdown
+        label="Workers"
+        allLabel={t("scheduler.quickload.allWorkers")}
+        selectedIds={filters.workerIds}
+        options={workers}
+        onChange={(workerIds) => updateFilter({ workerIds })}
+      />
+<GroupedOutletDropdown
+  label="Outlets"
+  allLabel={t("scheduler.quickload.allOutlets")}
+  selectedIds={filters.outletIds}
+  outlets={outlets}
+  outletGroups={outletGroups}
+  onChange={(outletIds) => updateFilter({ outletIds })}
+/>
+
+    </div>
+  );
+}
+function GroupedOutletDropdown({
+  label,
+  allLabel,
+  selectedIds,
+  outlets,
+  outletGroups,
+  onChange,
+}: {
+  label: string;
+  allLabel: string;
+  selectedIds: string[];
+  outlets: QuickLoadOption[];
+  outletGroups: QuickLoadOutletGroup[];
+  onChange: (nextIds: string[]) => void;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const outletById = useMemo(
+    () => new Map(outlets.map((outlet) => [outlet.id, outlet])),
+    [outlets]
+  );
+
+  const summary = selectedIds.includes("all")
+    ? allLabel
+    : `${selectedIds.length} ${t("scheduler.quickload.selected")}`;
+
+  function normalize(nextIds: string[]): string[] {
+    const cleanIds = Array.from(new Set(nextIds.filter(Boolean)));
+    return cleanIds.length === 0 ? ["all"] : cleanIds;
+  }
+
+  function toggleIds(ids: string[]): void {
+    const current = selectedIds.includes("all") ? [] : selectedIds;
+    const allSelected = ids.every((id) => current.includes(id));
+
+    const next = allSelected
+      ? current.filter((id) => !ids.includes(id))
+      : [...current, ...ids];
+
+    onChange(normalize(next));
+  }
+
+  const filteredGroups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return outletGroups;
+
+    return outletGroups
+      .map((group) => ({
+        ...group,
+        brands: group.brands
+          .map((brand) => ({
+            ...brand,
+            outletIds: brand.outletIds.filter((outletId) => {
+              const outletName = outletById.get(outletId)?.name || "";
+              return (
+                group.company.toLowerCase().includes(q) ||
+                brand.brand.toLowerCase().includes(q) ||
+                outletName.toLowerCase().includes(q)
+              );
+            }),
+          }))
+          .filter((brand) => brand.outletIds.length > 0),
+      }))
+      .filter((group) => group.brands.length > 0);
+  }, [query, outletGroups, outletById]);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="flex h-8 min-w-[220px] items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+      >
+        <span className="truncate">
+          <span className="text-slate-400">{label}: </span>
+          {summary}
+        </span>
+        <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-9 z-[80] w-[360px] rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-950">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500">{label}</span>
+            {!selectedIds.includes("all") && (
+              <button
+                type="button"
+                onClick={() => onChange(["all"])}
+                className="text-xs text-blue-600 hover:underline"
+              >
+                {t("scheduler.quickload.clear")}
+              </button>
+            )}
+          </div>
+
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("scheduler.quickload.searchPlaceholder")}
+            className="mb-2 h-8 w-full rounded-lg border border-slate-200 px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+          />
+
+          <div className="max-h-[280px] overflow-auto">
+            <button
+              type="button"
+              onClick={() => onChange(["all"])}
+              className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs hover:bg-slate-100 dark:hover:bg-slate-900"
+            >
+              <span>{allLabel}</span>
+              {selectedIds.includes("all") && <Check className="h-3.5 w-3.5" />}
+            </button>
+
+            {filteredGroups.map((group) => {
+              const companyOutletIds = group.brands.flatMap((brand) => brand.outletIds);
+
+              return (
+                <div key={group.company} className="mt-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleIds(companyOutletIds)}
+                    className="flex w-full items-center justify-between rounded-md bg-slate-50 px-2 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    <span>{group.company} ({companyOutletIds.length})</span>
+                  </button>
+
+                  {group.brands.map((brand) => (
+                    <div key={`${group.company}-${brand.brand}`} className="mt-1">
+                      <button
+                        type="button"
+                        onClick={() => toggleIds(brand.outletIds)}
+                        className="flex w-full items-center justify-between rounded-md px-4 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900"
+                      >
+                        <span>{brand.brand} ({brand.outletIds.length})</span>
+                      </button>
+
+                      {brand.outletIds.map((outletId) => {
+                        const outlet = outletById.get(outletId);
+                        if (!outlet) return null;
+
+                        const selected =
+                          !selectedIds.includes("all") &&
+                          selectedIds.includes(outletId);
+
+                        return (
+                          <button
+                            key={outletId}
+                            type="button"
+                            onClick={() => toggleIds([outletId])}
+                            className="flex w-full items-center justify-between rounded-md px-6 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-900"
+                          >
+                            <span className="truncate">{outlet.name}</span>
+                            {selected && <Check className="h-3.5 w-3.5" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
