@@ -224,6 +224,7 @@ common: {
 
   /* ===== BOARD ===== */
   boardUI: {
+    showingWorkersTotal: "{{shown}} daripada {{total}} jumlah pekerja dipaparkan",
     shift: "Syif",
     outlet: "Outlet",
     worker: "Pekerja",

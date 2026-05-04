@@ -156,9 +156,26 @@ function createEmptyQuickCreateDraft(): QuickAddDraft {
 function getResolvedAssignedWorkerId(slot: JobSlot): string {
   const record = slot as unknown as Record<string, unknown>;
 
+  const assignedLabel = getString(record["assigned_worker_label"]).trim();
+  const workerLabel = getString(record["worker_label"]).trim();
+
+  const assignedLabelId =
+    assignedLabel.split("—")[0]?.trim() ||
+    assignedLabel.split("-")[0]?.trim() ||
+    "";
+
+  const workerLabelId =
+    workerLabel.split("—")[0]?.trim() ||
+    workerLabel.split("-")[0]?.trim() ||
+    "";
+
   return (
     getString(record["assigned_worker_id"]).trim() ||
     getString(record["worker_id"]).trim() ||
+    assignedLabelId ||
+    workerLabelId ||
+    getString(record["assigned_worker_name"]).trim() ||
+    getString(record["worker_name"]).trim() ||
     getWorkerId(slot) ||
     `UNKNOWN_${slot.id}`
   );
@@ -166,15 +183,15 @@ function getResolvedAssignedWorkerId(slot: JobSlot): string {
 function getBoardSlotMapKey(slot: JobSlot): string {
   const record = slot as unknown as Record<string, unknown>;
 
-  const workerId = getResolvedAssignedWorkerId(slot);
-  const date = getString(record["date"]).trim();
+const workerId = normalizeId(getResolvedAssignedWorkerId(slot));
+const date = getSlotBoardDate(slot);
   const outlet = getString(record["outlet_id"]).trim();
   const shift = getString(record["shift"]).trim();
 
   return `${workerId}__${date}__${outlet}__${shift}`;
 }
 function toBoardSlot(slot: JobSlot): JobSlot {
-  const boardSlotId = getBoardSlotMapKey(slot);
+  const boardSlotId = getOriginalSlotId(slot);
 
   return {
     ...(slot as unknown as Record<string, unknown>),
@@ -187,6 +204,17 @@ function getOriginalSlotId(slot: JobSlot): string {
   const record = slot as unknown as Record<string, unknown>;
 
   return getString(record["original_slot_id"]).trim() || slot.id;
+}
+function getSlotBoardDate(slot: JobSlot): string {
+  const record = slot as unknown as Record<string, unknown>;
+
+  return (
+    getString(record["date"]).trim() ||
+    getString(record["schedule_date"]).trim() ||
+    getString(record["shift_date"]).trim() ||
+    getString(record["slot_date"]).trim() ||
+    getString(record["work_date"]).trim()
+  );
 }
 function normalizeId(value: string): string {
   return value
@@ -655,7 +683,7 @@ const progressiveWorkers = useMemo(() => {
   }
 
   for (const slot of assignedSlots) {
-    const workerId = getResolvedAssignedWorkerId(slot);
+const workerId = normalizeId(getResolvedAssignedWorkerId(slot));
     const workerKey = getWorkerKey(workerId);
 
     if (!workerId || workerMap.has(workerKey)) continue;
@@ -685,51 +713,27 @@ const progressiveWorkers = useMemo(() => {
     }
   }
 
-  return Array.from(workerMap.values());
+return Array.from(workerMap.values()).sort((a, b) => {
+  const aLabel = getWorkerDisplayLabel(a).toUpperCase();
+  const bLabel = getWorkerDisplayLabel(b).toUpperCase();
+
+  return aLabel.localeCompare(bLabel);
+});
 }, [visibleWorkers, assignedSlots]);
 
 const hasMoreWorkers = false;
 
 const viewportWorkers = progressiveWorkers;
-console.log("[weekly-board] CHAMITH OFF pipeline", {
-  merged: mergedSlots
-    .filter((slot) => getBoardSlotMapKey(slot).includes("CHAMITH"))
-    .map((slot) => ({
-      id: slot.id,
-      boardKey: getBoardSlotMapKey(slot),
-      workerId: getResolvedAssignedWorkerId(slot),
-      date: getString((slot as unknown as Record<string, unknown>)["date"]),
-      status: getString((slot as unknown as Record<string, unknown>)["status"]),
-      shift: getString((slot as unknown as Record<string, unknown>)["shift"]),
-      outletId: getString((slot as unknown as Record<string, unknown>)["outlet_id"]),
-      isDeleted: (slot as unknown as Record<string, unknown>)["is_deleted"],
-      isAssignedLike: isAssignedLikeSlot(slot),
-    })),
-  baseAssigned: baseAssignedSlots
-    .filter((slot) => getBoardSlotMapKey(slot).includes("CHAMITH"))
-    .map((slot) => getBoardSlotMapKey(slot)),
-  assigned: assignedSlots
-    .filter((slot) => getBoardSlotMapKey(slot).includes("CHAMITH"))
-    .map((slot) => ({
-      id: slot.id,
-      original: getOriginalSlotId(slot),
-      boardKey: getBoardSlotMapKey(slot),
-      workerId: getResolvedAssignedWorkerId(slot),
-      date: getString((slot as unknown as Record<string, unknown>)["date"]),
-    })),
-});
   const assignedSlotsIndex = useMemo(() => {
     const map = new Map<string, JobSlot[]>();
 
     for (const slot of assignedSlots) {
-      const workerId = normalizeId(getResolvedAssignedWorkerId(slot));
-      const slotDate = getString(
-        (slot as unknown as Record<string, unknown>)["date"]
-      );
+const workerId = normalizeId(getResolvedAssignedWorkerId(slot));
+const slotDate = getSlotBoardDate(slot);
       const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
-      if (!dayKey || !workerId) continue;
+if (dayKey === "" || !workerId) continue;
 
-      const key = getWorkerDayKey(workerId, dayKey);
+const key = getWorkerDayKey(workerId, dayKey);
       const current = map.get(key) ?? [];
       current.push(slot);
       map.set(key, current);
@@ -741,13 +745,7 @@ console.log("[weekly-board] CHAMITH OFF pipeline", {
 
     return map;
   }, [assignedSlots, weekStartIso]);
-console.log("[weekly-board] CHAMITH Thu debug", {
-  dndReady,
-  hiddenDeletedSlotIds,
-  chamithThu: assignedSlotsIndex.get(
-    getWorkerDayKey("DA_FT_TWP_CHAMITH_AAC_HOUGANG", "3")
-  ),
-});
+
   const unassignedSlots = useMemo(() => {
     return baseUnassignedSlots.filter((slot) => {
       if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
@@ -796,13 +794,11 @@ const slotById = useMemo(() => {
     }
 
     for (const slot of unassignedSlots) {
-      const slotDate = getString(
-        (slot as unknown as Record<string, unknown>)["date"]
-      );
+const slotDate = getSlotBoardDate(slot);
       const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
       const list = byDay.get(dayKey);
 
-      if (!dayKey || !list) continue;
+if (dayKey === "" || !list) continue;
       if (list.length >= MAX_OPEN_SHIFTS_PER_DAY) continue;
 
       list.push(slot);
@@ -815,11 +811,9 @@ const slotById = useMemo(() => {
     const map = new Map<string, JobSlot[]>();
 
     for (const slot of limitedUnassignedSlots) {
-      const slotDate = getString(
-        (slot as unknown as Record<string, unknown>)["date"]
-      );
+const slotDate = getSlotBoardDate(slot);
       const key = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
-      if (!key) continue;
+if (key === "") continue;
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(slot);
     }
@@ -843,14 +837,12 @@ const slotById = useMemo(() => {
     const map = new Map<string, number>();
 
     for (const slot of assignedSlots) {
-      const workerId = getResolvedAssignedWorkerId(slot);
-      const slotDate = getString(
-        (slot as unknown as Record<string, unknown>)["date"]
-      );
+const workerId = normalizeId(getResolvedAssignedWorkerId(slot));
+const slotDate = getSlotBoardDate(slot);
       const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
-      if (!dayKey || !workerId) continue;
+if (dayKey === "" || !workerId) continue;
 
-const key = getWorkerDayKey(workerId, dayKey);
+const key = `${workerId}__${dayKey}`;
 const current = map.get(key) ?? 0;
       map.set(key, current + getSlotDurationHours(slot));
     }
@@ -870,8 +862,8 @@ const current = map.get(key) ?? 0;
           continue;
         }
 
-        const assignedHoursForDay =
-          assignedHoursByWorkerDayMap.get(`${normalizeId(worker.id)}__${day.key}`) ?? 0;
+const assignedHoursForDay =
+  assignedHoursByWorkerDayMap.get(`${normalizeId(worker.id)}__${day.key}`) ?? 0;
 
         if (assignedHoursForDay >= MAX_HOURS_PER_DAY) {
           map.set(key, []);
@@ -911,8 +903,7 @@ const current = map.get(key) ?? 0;
   ]);
 
   const showOpenShifts = selectedStatus === "all" || selectedStatus === "open";
-  const showAssignedBoard =
-    selectedStatus === "all" || selectedStatus === "assigned";
+const showAssignedBoard = true;
 
   const aggregatedOpenShiftGroups = useMemo<OpenShiftGroup[]>(() => {
     if (!showOpenShifts || !limitedUnassignedSlots.length) return [];
@@ -945,11 +936,13 @@ const workerHoursMap = useMemo(() => {
   );
 
   for (const slot of assignedSlots) {
-    const workerId = normalizeId(getResolvedAssignedWorkerId(slot));
-    if (!workerId || !viewportWorkerSet.has(workerId)) continue;
+const workerId = getResolvedAssignedWorkerId(slot);
+const workerKey = normalizeId(workerId);
 
-    const current = map.get(workerId) ?? 0;
-    map.set(workerId, current + getSlotDurationHours(slot));
+if (!workerKey || !viewportWorkerSet.has(workerKey)) continue;
+
+const current = map.get(workerKey) ?? 0;
+map.set(workerKey, current + getSlotDurationHours(slot));
   }
 
   return map;
@@ -962,12 +955,14 @@ const assignedSlotsByWorker = useMemo(() => {
   );
 
   for (const slot of assignedSlots) {
-    const workerId = normalizeId(getResolvedAssignedWorkerId(slot));
-    if (!workerId || !viewportWorkerSet.has(workerId)) continue;
+const workerId = getResolvedAssignedWorkerId(slot);
+const workerKey = normalizeId(workerId);
 
-    const current = map.get(workerId) ?? [];
-    current.push(slot);
-    map.set(workerId, current);
+if (!workerKey || !viewportWorkerSet.has(workerKey)) continue;
+
+const current = map.get(workerKey) ?? [];
+current.push(slot);
+map.set(workerKey, current);
   }
 
   for (const [workerId, slots] of map.entries()) {
@@ -1728,7 +1723,7 @@ function handleDragCancel() {
 
   const assignedBoardContent = (
     <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-[22px] border border-slate-200/70 dark:border-slate-800/80 bg-white/92 dark:bg-slate-950/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm">
-      {visibleWorkers.length === 0 ? (
+      {viewportWorkers.length === 0 ? (
         <div className="px-6 py-12 text-center">
           <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
             {t("scheduler.boardUI.empty.noWorkers")}
@@ -1987,8 +1982,17 @@ function handleDragCancel() {
                   </div>
 
                   {days.map((day) => {
-                    const cellSlots =
-                      assignedSlotsIndex.get(getWorkerDayKey(worker.id, day.key)) ?? [];
+const workerKey = normalizeId(worker.id);
+
+const cellDayKey =
+  /^\d+$/.test(day.key)
+    ? day.key
+    : getBoardDayKeyFromSlotDate(weekStartIso, day.key);
+
+const cellSlots =
+  cellDayKey
+    ? assignedSlotsIndex.get(`${workerKey}__${cellDayKey}`) ?? []
+    : [];
                     const totalHoursForDay = cellSlots.reduce(
                       (sum, slot) => sum + getSlotDurationHours(slot),
                       0
@@ -2001,12 +2005,14 @@ function handleDragCancel() {
                       activeDropTarget.workerId === worker.id &&
                       activeDropTarget.dayKey === day.key;
 
-                    const assignedHoursForCell =
-assignedHoursByWorkerDayMap.get(getWorkerDayKey(worker.id, day.key)) ?? 0;
+const assignedHoursForCell =
+  cellDayKey
+    ? assignedHoursByWorkerDayMap.get(`${workerKey}__${cellDayKey}`) ?? 0
+    : 0;
 
                     const eligibleOpenSlotsForCell = isDragActive
                       ? []
-                      : workerDayEligibleCache.get(getWorkerDayKey(worker.id, day.key)) ?? [];
+                      : workerDayEligibleCache.get(getWorkerDayKey(worker.id, cellDayKey)) ?? [];
 
                     const showInlineAdd =
                       !isDragActive &&
@@ -2104,9 +2110,11 @@ assignedHoursByWorkerDayMap.get(getWorkerDayKey(worker.id, day.key)) ?? 0;
           </div>
 
           <div className="shrink-0 flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800">
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              Showing {progressiveWorkers.length} of {visibleWorkers.length}
-            </div>
+<div className="text-xs text-slate-500 dark:text-slate-400">
+  {t("scheduler.boardUI.showingWorkersTotal")
+    .replace("{{shown}}", String(viewportWorkers.length))
+    .replace("{{total}}", String(state.workers.length))}
+</div>
 
             {hasMoreWorkers ? (
               <div className="text-xs text-slate-400 dark:text-slate-500">

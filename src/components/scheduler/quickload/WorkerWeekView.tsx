@@ -30,21 +30,50 @@ function formatDuration(hours: number | null | undefined): string {
 
   return `${wholeHours}h ${minutes}min`;
 }
+function normalize(value?: string): string {
+  return (value || "").trim().toUpperCase();
+}
 
-function getShiftTone(shift: QuickLoadShift): string {
-  if (shift.isOff) {
-    return "border border-slate-300 bg-slate-300/80 text-slate-700 dark:border-slate-600 dark:bg-slate-700/80 dark:text-slate-100";
-  }
+function getShiftBgColor(shift: QuickLoadShift): string {
+  const shiftKey = normalize(shift.shift);
+  const outletKey = normalize(shift.outletName);
+  const combinedKey = `${shiftKey} ${outletKey}`;
 
-  if (shift.isClosed) {
-    return "border border-amber-300 bg-amber-200 text-amber-900 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100";
-  }
+  const map: Record<string, string> = {
+    "FULLTIMER SCHEDULING": "#3f9442",
+    "FT - OFF DAY": "#8fa9a0",
+    OFF: "#8fa9a0",
+    SCHOOL: "#8fa9a0",
+    STANDBY: "#5b5bd6",
+    "SUSHI EXPRESS": "#a68b6b",
+    TRAINING: "#9b8f86",
+    "FT - AL - PAID ANNUAL LEAVE": "#6f63c6",
+    "FT - ML - PAID MEDICAL LEAVE": "#9b59b6",
+    "FT - NO PAY LEAVE ( DEDUCT SALARY )": "#ef5a5a",
+    COMPLAINTS: "#f28c48",
+    "LAST MIN ISSUES": "#f28c48",
+    "FT - FIRST DAY": "#c89b5b",
+    OVERTIME: "#3fa34d",
+    "FT - ML - HALF DAY PAID MEDICAL LEAVE": "#14b8a6",
+    "LAST WORKING DAY WITH COMPANY": "#4a67c2",
+    "PH OIL": "#5aa7c7",
+  };
 
-  if (shift.status === "UNASSIGNED") {
-    return "border border-red-500 bg-red-400 text-white dark:border-red-700 dark:bg-red-700";
-  }
+// priority: semantic > off
 
-  return "border border-emerald-700 bg-emerald-600 text-white dark:border-emerald-800 dark:bg-emerald-700";
+if (combinedKey.includes("STANDBY")) return map.STANDBY;
+if (combinedKey.includes("SCHOOL")) return map.SCHOOL;
+if (combinedKey.includes("DISCIPLINE")) return "#f28c48";
+if (combinedKey.includes("TRAINING")) return map.TRAINING;
+
+// ONLY fallback to OFF after semantic checks
+if (shift.isOff) return map.OFF;
+
+  return map[shiftKey] || map[outletKey] || "#3f9442";
+}
+
+function getShiftTextColor(_shift: QuickLoadShift): string {
+  return "#ffffff";
 }
 
 function ShiftCard({ shift }: { shift: QuickLoadShift }) {
@@ -64,13 +93,15 @@ function ShiftCard({ shift }: { shift: QuickLoadShift }) {
       : shift.outletName || shift.shift || "-";
 
   return (
-    <div
-      title={`${timeLabel} • ${bodyLabel}`}
-      className={[
-        "rounded-sm px-2 py-1 text-[11px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.05)]",
-        getShiftTone(shift),
-      ].join(" ")}
-    >
+<div
+  title={`${timeLabel} • ${bodyLabel}`}
+  className="rounded-sm border px-2 py-1 text-[11px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.05)]"
+  style={{
+    backgroundColor: getShiftBgColor(shift),
+    borderColor: getShiftBgColor(shift),
+    color: getShiftTextColor(shift),
+  }}
+>
       <div className="truncate font-semibold">{timeLabel}</div>
 
       <div className="truncate text-[10px] font-semibold uppercase opacity-95">
