@@ -1,8 +1,8 @@
 // src/components/scheduler/quickload/quickLoadTransform.ts
 
 import type {
-QuickLoadOutlet,
-QuickLoadOutletGroup,
+  QuickLoadOutlet,
+  QuickLoadOutletGroup,
   QuickLoadShift,
   QuickLoadState,
   QuickLoadWorker,
@@ -14,10 +14,13 @@ type RawWorker = {
   id?: string;
   worker_id?: string;
   name?: string;
+  worker_name?: string;
   worker_type?: string;
+  type?: string;
   active?: boolean;
   worker_display_label?: string;
   planning_label?: string;
+  display_label?: string;
 };
 
 type RawOutlet = {
@@ -26,18 +29,33 @@ type RawOutlet = {
   zone?: string;
 };
 
-type RawSlot = {
+type RawSlot = Record<string, unknown> & {
   id?: string;
+  slot_id?: string;
+  original_slot_id?: string;
+
   date?: string;
+
   outlet_id?: string;
   outlet_name?: string;
+  location_id?: string;
+  location_name?: string;
+
   shift?: string;
   start?: string;
   end?: string;
   duration_hours?: number;
+
   status?: string;
+
   assigned_worker_id?: string;
   assigned_worker_label?: string;
+  assigned_worker_name?: string;
+
+  worker_id?: string;
+  worker_label?: string;
+  worker_name?: string;
+
   remarks?: string;
 };
 
@@ -49,6 +67,126 @@ type RawSchedulerState = {
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function normalizeWorkerKey(value: string): string {
+  return value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/_+/g, "_");
+}
+
+function getRawWorkerId(slot: RawSlot): string {
+  const assignedLabel = text(slot.assigned_worker_label);
+  const workerLabel = text(slot.worker_label);
+
+  const assignedLabelId = assignedLabel.split(/—/)[0]?.trim() || "";
+  const workerLabelId = workerLabel.split(/—/)[0]?.trim() || "";
+
+  return (
+    text(slot.assigned_worker_id) ||
+    text(slot.worker_id) ||
+    assignedLabelId ||
+    workerLabelId ||
+    ""
+  );
+}
+
+function getRawWorkerName(slot: RawSlot, workerId: string): string {
+  const assignedLabel = text(slot.assigned_worker_label);
+  const workerLabel = text(slot.worker_label);
+
+  const assignedLabelName = assignedLabel.split(/—/)[1]?.trim() || "";
+  const workerLabelName = workerLabel.split(/—/)[1]?.trim() || "";
+
+  return (
+    text(slot.assigned_worker_name) ||
+    text(slot.worker_name) ||
+    assignedLabelName ||
+    workerLabelName ||
+    workerId
+  );
+}
+
+function getRawOutletId(slot: RawSlot): string {
+  return (
+    text(slot.outlet_id) ||
+    text(slot.location_id) ||
+    text(slot.outlet_name) ||
+    text(slot.location_name) ||
+    ""
+  );
+}
+
+function getRawOutletName(slot: RawSlot, fallbackId: string): string {
+  return (
+    text(slot.outlet_name) ||
+    text(slot.location_name) ||
+    text(slot.outlet_id) ||
+    text(slot.location_id) ||
+    fallbackId
+  );
+}
+
+function isRawOffSlot(slot: RawSlot): boolean {
+  return (
+    text(slot.status).toUpperCase() === "OFF" ||
+    text(slot.shift).toUpperCase() === "OFF" ||
+    text(slot.outlet_id).toUpperCase() === "OFF" ||
+    text(slot.outlet_name).toUpperCase() === "OFF" ||
+    text(slot.location_id).toUpperCase() === "OFF" ||
+    text(slot.location_name).toUpperCase() === "OFF" ||
+    text(slot.remarks).toUpperCase().includes("OFF")
+  );
+}
+
+function getQuickLoadSlotMapKey(slot: RawSlot): string {
+  const workerId = getRawWorkerId(slot) || "UNKNOWN_WORKER";
+  const date = text(slot.date);
+  const outlet = getRawOutletId(slot) || (isRawOffSlot(slot) ? "OFF" : "UNKNOWN_OUTLET");
+  const shift = text(slot.shift) || text(slot.status) || "UNKNOWN_SHIFT";
+
+  return `${normalizeWorkerKey(workerId)}__${date}__${outlet}__${shift}`;
+}
+
+function isRawAssignedLikeSlot(slot: RawSlot): boolean {
+  const status = text(slot.status).toUpperCase();
+  const workerId = getRawWorkerId(slot);
+
+  return (
+    !!workerId &&
+    (status === "ASSIGNED" ||
+      status === "OFF" ||
+      status === "DISCIPLINE_ISSUE" ||
+      isRawOffSlot(slot))
+  );
+}
+
+const lastQuickLoadRawSlotMap = new Map<string, RawSlot>();
+
+function dedupeSlots(slots: RawSlot[]): RawSlot[] {
+  const map = new Map<string, RawSlot>();
+
+  for (const slot of slots) {
+    const key = getQuickLoadSlotMapKey(slot);
+    if (!key.trim()) continue;
+    map.set(key, slot);
+  }
+
+  for (const [key, previousSlot] of lastQuickLoadRawSlotMap.entries()) {
+    if (map.has(key)) continue;
+    if (!isRawAssignedLikeSlot(previousSlot)) continue;
+    map.set(key, previousSlot);
+  }
+
+  lastQuickLoadRawSlotMap.clear();
+  for (const [key, slot] of map.entries()) {
+    lastQuickLoadRawSlotMap.set(key, slot);
+  }
+
+  return Array.from(map.values());
 }
 
 function addDaysIsoDate(isoDate: string, days: number): string {
@@ -85,10 +223,14 @@ function buildOutletShortCode(name: string, fallbackId: string): string {
     .trim();
 
   const words = clean.split(/\s+/).filter(Boolean);
-  const code = words.slice(0, 3).map((word) => word[0]?.toUpperCase()).join("");
+  const code = words
+    .slice(0, 3)
+    .map((word) => word[0]?.toUpperCase())
+    .join("");
 
   return code || fallbackId.slice(0, 4).toUpperCase();
 }
+
 function parseOutletHierarchy(name: string): {
   company: string;
   brand: string;
@@ -112,10 +254,6 @@ function parseOutletHierarchy(name: string): {
     brand: normalized.toUpperCase() || "GENERAL",
   };
 }
-function workerNameFromLabel(label: string, workerId: string): string {
-  const parts = label.split("—");
-  return parts.length >= 2 ? parts[1].trim() : workerId;
-}
 
 function calculateDurationHours(
   start: string,
@@ -137,30 +275,6 @@ function calculateDurationHours(
   return Math.round(((endMinutes - startMinutes) / 60) * 100) / 100;
 }
 
-function dedupeSlots(slots: RawSlot[]): RawSlot[] {
-  const byId = new Map<string, RawSlot>();
-
-  for (const slot of slots) {
-    const id = text(slot.id);
-    if (!id) continue;
-
-    const existing = byId.get(id);
-    if (!existing) {
-      byId.set(id, slot);
-      continue;
-    }
-
-    const existingStatus = text(existing.status).toUpperCase();
-    const nextStatus = text(slot.status).toUpperCase();
-
-    if (existingStatus !== "ASSIGNED" && nextStatus === "ASSIGNED") {
-      byId.set(id, slot);
-    }
-  }
-
-  return Array.from(byId.values());
-}
-
 function normalizeOutlets(rawOutlets: RawOutlet[]): QuickLoadOutlet[] {
   return rawOutlets
     .map((outlet) => {
@@ -176,6 +290,7 @@ function normalizeOutlets(rawOutlets: RawOutlet[]): QuickLoadOutlet[] {
     })
     .filter((outlet) => outlet.id);
 }
+
 function buildOutletGroups(outlets: QuickLoadOutlet[]): QuickLoadOutletGroup[] {
   const companyMap = new Map<string, Map<string, string[]>>();
 
@@ -201,18 +316,22 @@ function buildOutletGroups(outlets: QuickLoadOutlet[]): QuickLoadOutletGroup[] {
     }))
     .sort((a, b) => a.company.localeCompare(b.company));
 }
+
 function normalizeWorkers(rawWorkers: RawWorker[]): QuickLoadWorker[] {
   return rawWorkers
     .map((worker) => {
       const id = text(worker.worker_id) || text(worker.id);
-      const name = text(worker.name) || id;
+      const name = text(worker.worker_name) || text(worker.name) || id;
 
       return {
         id,
         name,
         label:
-          text(worker.planning_label) || text(worker.worker_display_label) || name,
-        workerType: text(worker.worker_type),
+          text(worker.planning_label) ||
+          text(worker.worker_display_label) ||
+          text(worker.display_label) ||
+          name,
+        workerType: text(worker.worker_type) || text(worker.type),
         active: worker.active !== false,
       };
     })
@@ -225,27 +344,39 @@ function normalizeShifts(
 ): QuickLoadShift[] {
   return dedupeSlots(rawSlots)
     .map((slot) => {
-      const id = text(slot.id);
+      const originalSlotId = text(slot.original_slot_id) || text(slot.id) || text(slot.slot_id);
+      const id = getQuickLoadSlotMapKey(slot);
       const date = text(slot.date);
-      const outletId = text(slot.outlet_id);
+
+      const rawOutletId = getRawOutletId(slot);
+      const isOff = isRawOffSlot(slot);
+
+      const outletId = rawOutletId || (isOff ? "OFF" : "");
       const outlet = outletById.get(outletId);
 
-      const outletName = text(slot.outlet_name) || outlet?.name || outletId;
-      const workerId = text(slot.assigned_worker_id);
-      const workerLabel = text(slot.assigned_worker_label);
+      const outletName =
+        getRawOutletName(slot, outletId) || outlet?.name || outletId;
+
+      const workerId = getRawWorkerId(slot);
+      const workerName = getRawWorkerName(slot, workerId);
+
       const start = text(slot.start);
       const end = text(slot.end);
+      const status = text(slot.status).toUpperCase();
+      const shiftLabel = text(slot.shift);
+      const remarks = text(slot.remarks);
 
       return {
         id,
+        original_slot_id: originalSlotId,
         date,
         outletId,
         outletName,
         outletShortCode:
           outlet?.shortCode || buildOutletShortCode(outletName, outletId),
         workerId,
-        workerName: workerNameFromLabel(workerLabel, workerId),
-        shift: text(slot.shift),
+        workerName,
+        shift: shiftLabel,
         start,
         end,
         durationHours: calculateDurationHours(
@@ -253,19 +384,48 @@ function normalizeShifts(
           end,
           slot.duration_hours ?? 0
         ),
-        status: text(slot.status).toUpperCase(),
-        remarks: text(slot.remarks),
-        isOff: outletId === "OFF",
-        isClosed: workerId === "RESTAURANT_CLOSED",
+        status,
+        remarks,
+        isOff,
+        isClosed: normalizeWorkerKey(workerId) === "RESTAURANT_CLOSED",
       };
     })
-    .filter((shift) => shift.id && shift.date && shift.outletId);
+    .filter((shift) => shift.id && shift.date && shift.workerId && (shift.outletId || shift.isOff));
+}
+
+function buildWorkersWithShiftFallback(params: {
+  workers: QuickLoadWorker[];
+  shifts: QuickLoadShift[];
+}): QuickLoadWorker[] {
+  const { workers, shifts } = params;
+  const workerMap = new Map<string, QuickLoadWorker>();
+
+  for (const worker of workers) {
+    workerMap.set(normalizeWorkerKey(worker.id), worker);
+  }
+
+  for (const shift of shifts) {
+    const workerKey = normalizeWorkerKey(shift.workerId);
+    if (!workerKey || workerMap.has(workerKey)) continue;
+
+    workerMap.set(workerKey, {
+      id: shift.workerId,
+      name: shift.workerName || shift.workerId,
+      label: shift.workerName || shift.workerId,
+      workerType: "",
+      active: true,
+    });
+  }
+
+  return Array.from(workerMap.values());
 }
 
 function isVisibleShift(
   shift: QuickLoadShift,
   outletIds: string[]
 ): boolean {
+  if (shift.isOff) return true;
+
   if (!matchesSelectedIds(outletIds, shift.outletId)) return false;
 
   return shift.status === "ASSIGNED" || shift.status === "UNASSIGNED";
@@ -295,18 +455,22 @@ export function buildQuickLoadState(state: RawSchedulerState): QuickLoadState {
   const rawOutlets = Array.isArray(state.outlets) ? state.outlets : [];
   const rawSlots = Array.isArray(state.slots) ? state.slots : [];
 
-const outlets = normalizeOutlets(rawOutlets);
-const workers = normalizeWorkers(rawWorkers);
-const outletGroups = buildOutletGroups(outlets);
-const outletById = new Map(outlets.map((outlet) => [outlet.id, outlet]));
-const shifts = normalizeShifts(rawSlots, outletById);
+  const outlets = normalizeOutlets(rawOutlets);
+  const baseWorkers = normalizeWorkers(rawWorkers);
+  const outletGroups = buildOutletGroups(outlets);
+  const outletById = new Map(outlets.map((outlet) => [outlet.id, outlet]));
+  const shifts = normalizeShifts(rawSlots, outletById);
+  const workers = buildWorkersWithShiftFallback({
+    workers: baseWorkers,
+    shifts,
+  });
 
-return {
-  workers,
-  outlets,
-  outletGroups,
-  shifts,
-};
+  return {
+    workers,
+    outlets,
+    outletGroups,
+    shifts,
+  };
 }
 
 export function buildWorkerWeekRows(params: {
@@ -327,11 +491,13 @@ export function buildWorkerWeekRows(params: {
   return quickLoadState.workers
     .filter((worker) => matchesSelectedIds(workerIds, worker.id))
     .map((worker) => {
+      const workerKey = normalizeWorkerKey(worker.id);
+
       const days = weekDates.map((date) => ({
         date,
         shifts: quickLoadState.shifts.filter((shift) => {
           return (
-            shift.workerId === worker.id &&
+            normalizeWorkerKey(shift.workerId) === workerKey &&
             shift.date === date &&
             isVisibleShift(shift, outletIds)
           );
@@ -371,6 +537,8 @@ export function buildWorkerMonthRows(params: {
   return quickLoadState.workers
     .filter((worker) => matchesSelectedIds(workerIds, worker.id))
     .map((worker) => {
+      const workerKey = normalizeWorkerKey(worker.id);
+
       const days = Array.from({ length: daysInMonth }, (_, index) => {
         const dayNumber = index + 1;
         const date = `${monthPrefix}-${String(dayNumber).padStart(2, "0")}`;
@@ -379,7 +547,7 @@ export function buildWorkerMonthRows(params: {
           date,
           shifts: quickLoadState.shifts.filter((shift) => {
             return (
-              shift.workerId === worker.id &&
+              normalizeWorkerKey(shift.workerId) === workerKey &&
               shift.date === date &&
               isVisibleShift(shift, outletIds)
             );
