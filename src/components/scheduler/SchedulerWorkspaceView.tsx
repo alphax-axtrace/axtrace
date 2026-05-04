@@ -396,6 +396,76 @@ const workspaceRailShellClass =
 const workspaceRailBodyClass =
   "h-full min-h-0 overflow-y-auto overflow-x-hidden";
 
+function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
+  const record = slotItem as unknown as Record<string, unknown>;
+
+  const status = (getString(record["status"]) || "").trim().toUpperCase();
+  const shift = (getString(record["shift"]) || "").trim().toUpperCase();
+  const outletId = (getString(record["outlet_id"]) || "").trim().toUpperCase();
+  const outletName = (getString(record["outlet_name"]) || "")
+    .trim()
+    .toUpperCase();
+  const remarks = (getString(record["remarks"]) || "").trim().toUpperCase();
+
+  return (
+    status === "OFF" ||
+    shift === "OFF" ||
+    outletId === "OFF" ||
+    outletName === "OFF" ||
+    remarks.includes("OFF")
+  );
+}
+const lastWorkspaceOffSlotMap = new Map<string, JobSlot>();
+
+function getWorkspaceQuickLoadSlotKey(slotItem: JobSlot): string {
+  const record = slotItem as unknown as Record<string, unknown>;
+
+  const workerId =
+    getString(record["assigned_worker_id"]) ||
+    getString(record["worker_id"]) ||
+    getString(record["assigned_worker_label"]) ||
+    "UNKNOWN_WORKER";
+
+  const date = getString(record["date"]) || "";
+  const outlet =
+    getString(record["outlet_id"]) ||
+    getString(record["outlet_name"]) ||
+    getString(record["status"]) ||
+    "UNKNOWN_OUTLET";
+
+  const shift =
+    getString(record["shift"]) ||
+    getString(record["status"]) ||
+    "UNKNOWN_SHIFT";
+
+  return `${workerId}__${date}__${outlet}__${shift}`;
+}
+
+function buildQuickLoadSchedulerStateWithOffFallback(
+  state: SchedulerState
+): SchedulerState {
+  const slotMap = new Map<string, JobSlot>();
+
+  for (const slotItem of state.slots) {
+    const key = getWorkspaceQuickLoadSlotKey(slotItem);
+    slotMap.set(key, slotItem);
+
+    if (isWorkspaceOffSlot(slotItem)) {
+      lastWorkspaceOffSlotMap.set(key, slotItem);
+    }
+  }
+
+  for (const [key, offSlot] of lastWorkspaceOffSlotMap.entries()) {
+    if (!slotMap.has(key)) {
+      slotMap.set(key, offSlot);
+    }
+  }
+
+  return {
+    ...state,
+    slots: Array.from(slotMap.values()),
+  };
+}
 function normalizeAssignmentStatusForDispatch(status: unknown): "ASSIGNED" | "OPEN" | "UNKNOWN" {
   const normalized = getString(status)?.trim().toUpperCase() || "";
 
@@ -1017,17 +1087,29 @@ function SchedulerWorkspaceViewContent(props: {
         }
 
         setState((prev) => {
-          const prunedSlots = prev.slots.filter((slotItem) => {
-            const slotId = (
-              getString((slotItem as unknown as Record<string, unknown>)["id"]) || ""
-            ).trim();
+const prunedSlots = prev.slots.filter((slotItem) => {
+  const record = slotItem as unknown as Record<string, unknown>;
 
-            if (!slotId) {
-              return true;
-            }
+  const slotId = (getString(record["id"]) || "").trim();
 
-            return resultRowMap.has(slotId);
-          });
+  if (!slotId) {
+    return true;
+  }
+
+  if (resultRowMap.has(slotId)) {
+    return true;
+  }
+
+  // ✅ CRITICAL FIX:
+  // /results refresh may temporarily omit OFF rows.
+  // Do not prune OFF from parent workspace state,
+  // otherwise Quick Load cannot recover it when switching from Board.
+  if (isWorkspaceOffSlot(slotItem)) {
+    return true;
+  }
+
+  return false;
+});
 
           let changed = prunedSlots.length !== prev.slots.length;
 
@@ -2732,6 +2814,11 @@ useEffect(() => {
     setQuickLoadLoading(false);
   }
 }, [quickLoadStateSynced]);
+
+const quickLoadSchedulerState = useMemo(() => {
+  return buildQuickLoadSchedulerStateWithOffFallback(state);
+}, [state]);
+
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(
       <>
@@ -3308,7 +3395,7 @@ useEffect(() => {
 {viewMode === "quickload" ? (
   <div className="hidden lg:flex h-full min-h-0 flex-col overflow-hidden px-2 pb-2">
 <QuickLoadRoot
-  schedulerState={state}
+  schedulerState={quickLoadSchedulerState}
   startDate={scheduleStartDate}
   endDate={scheduleEndDate}
   isLoading={quickLoadLoading || !quickLoadStateSynced}

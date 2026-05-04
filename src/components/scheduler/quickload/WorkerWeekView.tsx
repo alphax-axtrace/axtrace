@@ -1,3 +1,5 @@
+// src/components/scheduler/quickload/WorkerWeekView.tsx
+
 "use client";
 
 import { useMemo } from "react";
@@ -17,33 +19,65 @@ function getDateFromIsoDate(isoDate: string): Date {
   return new Date(year, month - 1, day);
 }
 
+function formatDuration(hours: number | null | undefined): string {
+  if (typeof hours !== "number" || !Number.isFinite(hours)) return "-";
+
+  const wholeHours = Math.floor(hours);
+  const minutes = Math.round((hours - wholeHours) * 60);
+
+  if (minutes === 0) return `${wholeHours}h`;
+  if (wholeHours === 0) return `${minutes}min`;
+
+  return `${wholeHours}h ${minutes}min`;
+}
+
 function getShiftTone(shift: QuickLoadShift): string {
-  if (shift.isOff) return "bg-slate-300 text-white dark:bg-slate-700";
-  if (shift.isClosed) return "bg-amber-200 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100";
-  if (shift.status === "UNASSIGNED") return "bg-red-400 text-white dark:bg-red-700";
-  return "bg-emerald-600 text-white dark:bg-emerald-700";
+  if (shift.isOff) {
+    return "border border-slate-300 bg-slate-300/80 text-slate-700 dark:border-slate-600 dark:bg-slate-700/80 dark:text-slate-100";
+  }
+
+  if (shift.isClosed) {
+    return "border border-amber-300 bg-amber-200 text-amber-900 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100";
+  }
+
+  if (shift.status === "UNASSIGNED") {
+    return "border border-red-500 bg-red-400 text-white dark:border-red-700 dark:bg-red-700";
+  }
+
+  return "border border-emerald-700 bg-emerald-600 text-white dark:border-emerald-800 dark:bg-emerald-700";
 }
 
 function ShiftCard({ shift }: { shift: QuickLoadShift }) {
   const { t } = useI18n();
 
+  const isOff = shift.isOff;
+  const durationLabel = formatDuration(shift.durationHours);
+  const timeLabel =
+    shift.start && shift.end
+      ? `${shift.start} - ${shift.end} • ${durationLabel}`
+      : shift.shift || "-";
+
+  const bodyLabel = isOff
+    ? t("scheduler.quickload.off")
+    : shift.status === "UNASSIGNED"
+      ? t("scheduler.quickload.unassigned")
+      : shift.outletName || shift.shift || "-";
+
   return (
     <div
-      title={`${shift.shift} • ${shift.outletName}`}
+      title={`${timeLabel} • ${bodyLabel}`}
       className={[
         "rounded-sm px-2 py-1 text-[11px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.05)]",
         getShiftTone(shift),
       ].join(" ")}
     >
-      <div className="truncate font-semibold">{shift.shift || "-"}</div>
+      <div className="truncate font-semibold">{timeLabel}</div>
+
       <div className="truncate text-[10px] font-semibold uppercase opacity-95">
-        {shift.isOff
-          ? t("scheduler.quickload.off")
-          : shift.status === "UNASSIGNED"
-            ? t("scheduler.quickload.unassigned")
-            : shift.outletName}
+        {bodyLabel}
       </div>
-      {shift.workerName && (
+
+      {!isOff && shift.workerName && (
         <div className="truncate text-[10px] opacity-90">
           {shift.workerName}
         </div>
@@ -76,8 +110,6 @@ export function WorkerWeekView({ startDate, rows }: WorkerWeekViewProps) {
   return (
     <div className="h-full overflow-auto bg-slate-50 px-2 pb-2 dark:bg-slate-950">
       <div className="min-w-[1080px]">
-
-        {/* HEADER */}
         <div
           className="sticky top-[-1px] z-50 grid border-l border-t border-slate-200 bg-slate-100 shadow-sm dark:border-slate-800 dark:bg-slate-900"
           style={{ gridTemplateColumns: gridColumns }}
@@ -101,7 +133,6 @@ export function WorkerWeekView({ startDate, rows }: WorkerWeekViewProps) {
           ))}
         </div>
 
-        {/* BODY */}
         <div
           className="grid border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950"
           style={{ gridTemplateColumns: gridColumns }}
@@ -138,7 +169,6 @@ export function WorkerWeekView({ startDate, rows }: WorkerWeekViewProps) {
             </div>
           ))}
         </div>
-
       </div>
     </div>
   );
