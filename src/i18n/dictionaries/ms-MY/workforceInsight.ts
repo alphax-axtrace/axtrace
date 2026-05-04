@@ -95,6 +95,7 @@ const workforceInsight = {
 
     traceCount: "{{count}} syif",
     traceCountSuffix: "syif",
+impact: "Kesan",
   },
 
   insights: {

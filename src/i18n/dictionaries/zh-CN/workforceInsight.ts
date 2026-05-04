@@ -95,6 +95,7 @@ const workforceInsight = {
 
     traceCount: "{{count}} 个班次",
     traceCountSuffix: "班次",
+impact: "影响",    
   },
 
   insights: {
