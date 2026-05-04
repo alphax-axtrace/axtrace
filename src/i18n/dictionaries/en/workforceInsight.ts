@@ -120,6 +120,7 @@ const workforceInsight = {
 
     traceCount: "{{count}} shifts",
     traceCountSuffix: "shifts",
+impact: "Impact",
   },
 
   insights: {
