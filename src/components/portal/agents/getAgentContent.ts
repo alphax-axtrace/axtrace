@@ -20,6 +20,12 @@
    - KEEP: only resolve agent content modules that actually exist
    - KEEP: scheduler and workforce_insight return null until dedicated
            content modules are added
+  
+  2026-05-05
+    - ADD: scheduler_v2 fallback case (return null)
+    - KEEP: consistent with workforce_insight behavior
+    - KEEP: no content module introduced in Phase 1
+    - NOTE: prevents UI break due to missing content
    ====================================================================== */
 
 import type { AppKey } from "../apps";
@@ -45,6 +51,9 @@ export function getAgentContent(
       return claimsContent[normalizedLang];
 
     case "scheduler":
+      return null;
+
+    case "scheduler_v2":
       return null;
 
     case "workforce_insight":

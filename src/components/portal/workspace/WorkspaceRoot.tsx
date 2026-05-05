@@ -3,6 +3,17 @@
 /* ======================================================================
    src/components/portal/workspace/WorkspaceRoot.tsx
    --------------------------------------------------------------
+
+   PURPOSE
+
+    Controls:
+    1. overall layout structure
+    2. ChatPanel / Composer visibility
+    3. dashboard vs chat experience
+
+    Acts as:
+      layout controller (critical layer)
+
    CHANGELOG (2026-03-24 +08:00)
    - ✅ I18N PATCH: preserve existing logic and layout while localizing app/workspace display
      • add translated app display name via selectedApp.labelKey when available
@@ -38,6 +49,12 @@
    - ✅ FIX: scheduler app no longer renders bottom ChatPanel while feature flag is disabled
    - ✅ KEEP: ChatPanel component implementation intact for future re-enable
    - ✅ KEEP: other workspace apps remain unchanged
+
+   2026-05-05
+    - UPDATE: extend dashboard-only condition to include scheduler_v2
+    - KEEP: workforce_insight behavior unchanged
+    - FIX: ensure scheduler_v2 does not render ChatPanel
+    - NOTE: aligns scheduler_v2 UX with Workforce Insight (dashboard-only)
    ====================================================================== */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -130,6 +147,7 @@ useEffect(() => {
     "finance_flow",
     "seo_flow",
     "scheduler",
+    "scheduler_v2",
     "claims",
     "control_tower",
     "room_control",
@@ -359,6 +377,7 @@ function onSelectApp(nextKey: AppKey) {
   const statusLabel = statusByApp[selectedApp.key]?.label ?? "Ready";
 const showChatPanel =
   (selectedApp.key !== "scheduler" 
+    && selectedApp.key !== "scheduler_v2" 
     && selectedApp.key !== "control_tower" 
     && selectedApp.key !== "room_control"
     && selectedApp.key !== "workforce_insight"

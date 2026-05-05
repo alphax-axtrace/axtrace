@@ -1,6 +1,14 @@
 /* =========================================================
    src/components/portal/workspace/WorkspaceCanvas.tsx
 
+   PURPOSE
+
+    Responsible for:
+      1. rendering the main operational view
+      2. mapping appKey → specific UI component
+    Acts as:
+      view router (NOT layout controller)
+
    - TRACEY workspace renderer (unchanged fallback)
    - HR workspace renderer (unchanged fallback)
    - ✅ Finance Agent (Operational): parse FINANCE_REPORT JSON -> FinanceReportView
@@ -50,6 +58,12 @@
    - ✅ FIX: translate remaining visible workspace shell strings
    - ✅ FIX: remove hardcoded Ready / Workspace / computing… / scheduler title fallback
    - ✅ KEEP: no change to parsing or business logic
+
+   2026-05-05
+    - ADD: scheduler_v2 render mapping
+    - REUSE: WorkforceInsightView as temporary template
+    - KEEP: no change to scheduler or other agents
+    - KEEP: strict type-safe rendering (no any)
 ========================================================= */
 
 "use client";
@@ -95,6 +109,8 @@ import ControlTowerView from "@/components/portal/agents/controlTower/ControlTow
 import { RoomControlHQView } from "@/components/portal/agents/roomControl/RoomControlHQView";
 import WorkforceInsightView from "@/components/portal/agents/workforceInsight/WorkforceInsightView";
 import ReplayControlTowerView from "@/components/portal/agents/replay/ReplayControlTowerView";
+
+import SchedulerV2WorkforceInsightView from "@/components/portal/agents/scheduler_v2/SchedulerV2WorkforceInsightView";
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
 ========================================================= */
@@ -1413,6 +1429,10 @@ export default function WorkspaceCanvas({
   if (appKey === "workforce_insight") {
     return <WorkforceInsightView />;
   }
+
+  if (appKey === "scheduler_v2") {
+  return <SchedulerV2WorkforceInsightView />;
+}
 
   return (
     <div
