@@ -1853,13 +1853,13 @@ function handleDragCancel() {
 
                       return (
                         <>
-                          <div className="text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-4">
-                            {getWorkerDisplayLabel(worker)}
-                          </div>
+<div className="text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-4">
+  {getWorkerPersonName(worker) || getWorkerDisplayLabel(worker)}
+</div>
 
-                          <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400 whitespace-normal break-words leading-4">
-                            {getWorkerPersonName(worker)}
-                          </div>
+<div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400 whitespace-normal break-words leading-4">
+  {getWorkerDisplayLabel(worker)}
+</div>
 
                           <div className="mt-2 flex flex-col items-start gap-2">
                             <div className="flex flex-wrap items-center gap-2">
