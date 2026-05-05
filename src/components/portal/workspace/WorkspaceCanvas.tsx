@@ -110,7 +110,7 @@ import { RoomControlHQView } from "@/components/portal/agents/roomControl/RoomCo
 import WorkforceInsightView from "@/components/portal/agents/workforceInsight/WorkforceInsightView";
 import ReplayControlTowerView from "@/components/portal/agents/replay/ReplayControlTowerView";
 
-import SchedulerV2WorkforceInsightView from "@/components/portal/agents/scheduler_v2/SchedulerV2WorkforceInsightView";
+import SchedulerV2CalendarView from "@/components/portal/agents/scheduler_v2/SchedulerV2CalendarView";
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
 ========================================================= */
@@ -1431,7 +1431,7 @@ export default function WorkspaceCanvas({
   }
 
   if (appKey === "scheduler_v2") {
-  return <SchedulerV2WorkforceInsightView />;
+  return <SchedulerV2CalendarView />;
 }
 
   return (
