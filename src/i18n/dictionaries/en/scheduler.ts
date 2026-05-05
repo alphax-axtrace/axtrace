@@ -244,6 +244,7 @@ common: {
 
   /* ===== BOARD ===== */
   boardUI: {
+    showingWorkersTotal: "{{shown}} of {{total}} total workers shown",
     shift: "Shift",
     outlet: "Outlet",
     worker: "Worker",

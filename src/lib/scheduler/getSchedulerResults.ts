@@ -342,21 +342,6 @@ export async function getSchedulerResults(req: Request): Promise<{
     resolvedRange.endDate
   );
 
-  console.log(
-    "[scheduler/results proxy] final upstream url =",
-    upstream.upstreamUrl
-  );
-  console.log(
-    "[scheduler/results proxy] final upstream status =",
-    upstream.status
-  );
-  console.log(
-    "[scheduler/results proxy] final upstream keys =",
-    upstream.data && typeof upstream.data === "object"
-      ? Object.keys(upstream.data)
-      : "(non-object)"
-  );
-
   if (!upstream.ok) {
     return {
       status: upstream.status || 500,

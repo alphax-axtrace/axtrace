@@ -337,10 +337,31 @@ function normalizeWorkers(rawWorkers: RawWorker[]): QuickLoadWorker[] {
     })
     .filter((worker) => worker.id);
 }
+function normalizeOutletLookupKey(value: unknown): string {
+  return String(value ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toUpperCase();
+}
 
+function buildOutletAliasMap(
+  outlets: QuickLoadOutlet[]
+): Map<string, QuickLoadOutlet> {
+  const map = new Map<string, QuickLoadOutlet>();
+
+  for (const outlet of outlets) {
+    const idKey = normalizeOutletLookupKey(outlet.id);
+    const nameKey = normalizeOutletLookupKey(outlet.name);
+
+    if (idKey) map.set(idKey, outlet);
+    if (nameKey) map.set(nameKey, outlet);
+  }
+
+  return map;
+}
 function normalizeShifts(
   rawSlots: RawSlot[],
-  outletById: Map<string, QuickLoadOutlet>
+  outletByAlias: Map<string, QuickLoadOutlet>
 ): QuickLoadShift[] {
   return dedupeSlots(rawSlots)
     .map((slot) => {
@@ -348,14 +369,16 @@ function normalizeShifts(
       const id = getQuickLoadSlotMapKey(slot);
       const date = text(slot.date);
 
-      const rawOutletId = getRawOutletId(slot);
-      const isOff = isRawOffSlot(slot);
+const rawOutletId = getRawOutletId(slot);
+const rawOutletName = getRawOutletName(slot, rawOutletId);
+const isOff = isRawOffSlot(slot);
 
-      const outletId = rawOutletId || (isOff ? "OFF" : "");
-      const outlet = outletById.get(outletId);
+const outlet =
+  outletByAlias.get(normalizeOutletLookupKey(rawOutletId)) ||
+  outletByAlias.get(normalizeOutletLookupKey(rawOutletName));
 
-      const outletName =
-        getRawOutletName(slot, outletId) || outlet?.name || outletId;
+const outletId = isOff ? "OFF" : outlet?.id || rawOutletId;
+const outletName = isOff ? "OFF" : outlet?.name || rawOutletName || outletId;
 
       const workerId = getRawWorkerId(slot);
       const workerName = getRawWorkerName(slot, workerId);
@@ -420,15 +443,50 @@ function buildWorkersWithShiftFallback(params: {
   return Array.from(workerMap.values());
 }
 
+function isAllOutletFilter(outletIds: string[]): boolean {
+  return outletIds.length === 0 || outletIds.includes("all");
+}
+
 function isVisibleShift(
   shift: QuickLoadShift,
   outletIds: string[]
 ): boolean {
-  if (shift.isOff) return true;
+  const isAllOutlet = isAllOutletFilter(outletIds);
 
-  if (!matchesSelectedIds(outletIds, shift.outletId)) return false;
+  if (!(shift.status === "ASSIGNED" || shift.status === "UNASSIGNED" || shift.isOff)) {
+    return false;
+  }
 
-  return shift.status === "ASSIGNED" || shift.status === "UNASSIGNED";
+  if (isAllOutlet) return true;
+
+  const selectedKeys = outletIds.map(normalizeOutletLookupKey);
+
+  if (shift.isOff) {
+    return selectedKeys.includes("OFF") || selectedKeys.includes("__OFF__");
+  }
+
+  const shiftOutletId = normalizeOutletLookupKey(shift.outletId);
+  const shiftOutletName = normalizeOutletLookupKey(shift.outletName);
+
+  return (
+    selectedKeys.includes(shiftOutletId) ||
+    selectedKeys.includes(shiftOutletName)
+  );
+}
+function compareQuickLoadShifts(
+  a: QuickLoadShift,
+  b: QuickLoadShift
+): number {
+  if (a.isOff && !b.isOff) return 1;
+  if (!a.isOff && b.isOff) return -1;
+
+  const outletCompare = a.outletName.localeCompare(b.outletName);
+  if (outletCompare !== 0) return outletCompare;
+
+  const startCompare = a.start.localeCompare(b.start);
+  if (startCompare !== 0) return startCompare;
+
+  return a.id.localeCompare(b.id);
 }
 
 function summarizeShifts(days: Array<{ shifts: QuickLoadShift[] }>): {
@@ -458,8 +516,8 @@ export function buildQuickLoadState(state: RawSchedulerState): QuickLoadState {
   const outlets = normalizeOutlets(rawOutlets);
   const baseWorkers = normalizeWorkers(rawWorkers);
   const outletGroups = buildOutletGroups(outlets);
-  const outletById = new Map(outlets.map((outlet) => [outlet.id, outlet]));
-  const shifts = normalizeShifts(rawSlots, outletById);
+const outletByAlias = buildOutletAliasMap(outlets);
+const shifts = normalizeShifts(rawSlots, outletByAlias);
   const workers = buildWorkersWithShiftFallback({
     workers: baseWorkers,
     shifts,
@@ -495,13 +553,16 @@ export function buildWorkerWeekRows(params: {
 
       const days = weekDates.map((date) => ({
         date,
-        shifts: quickLoadState.shifts.filter((shift) => {
-          return (
-            normalizeWorkerKey(shift.workerId) === workerKey &&
-            shift.date === date &&
-            isVisibleShift(shift, outletIds)
-          );
-        }),
+shifts: quickLoadState.shifts
+.filter((shift) => {
+  const visible =
+    normalizeWorkerKey(shift.workerId) === workerKey &&
+    shift.date === date &&
+    isVisibleShift(shift, outletIds);
+
+  return visible;
+})
+  .sort(compareQuickLoadShifts),
       }));
 
       const summary = summarizeShifts(days);
@@ -545,13 +606,15 @@ export function buildWorkerMonthRows(params: {
 
         return {
           date,
-          shifts: quickLoadState.shifts.filter((shift) => {
+shifts: quickLoadState.shifts
+  .filter((shift) => {
             return (
               normalizeWorkerKey(shift.workerId) === workerKey &&
               shift.date === date &&
               isVisibleShift(shift, outletIds)
             );
-          }),
+          })
+          .sort(compareQuickLoadShifts),
         };
       });
 
