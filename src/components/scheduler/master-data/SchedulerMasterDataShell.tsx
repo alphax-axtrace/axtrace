@@ -104,6 +104,13 @@ type WrappedLocationListApiResponse = {
   statusCode?: number;
   body?: string;
 };
+
+/* =========================
+   CACHE
+   ========================= */
+
+let cachedRestaurants: RestaurantOptionItem[] = [];
+
 /* =========================
    UI HELPERS
    ========================= */
@@ -140,7 +147,8 @@ const pageTitle =
       ? t("scheduler.masterData.tabs.outlets")
       : t("scheduler.masterData.tabs.requirements");
 
-const [restaurants, setRestaurants] = useState<RestaurantOptionItem[]>([]);
+const [restaurants, setRestaurants] =
+  useState<RestaurantOptionItem[]>(cachedRestaurants);
 
 const workerRows = useMemo(
   () =>
@@ -237,6 +245,7 @@ const items: LocationListItem[] = Array.isArray(data.data)
         .filter((item) => item.restaurant_id.length > 0 && item.name.length > 0);
 
 if (isMounted && nextRestaurants.length > 0) {
+  cachedRestaurants = nextRestaurants;
   setRestaurants(nextRestaurants);
 }
     } catch (error) {

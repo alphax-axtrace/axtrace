@@ -2341,7 +2341,17 @@ async function handleQuickUpdateWorkerFields(
       throw new Error(data.reason || t("scheduler.masterData.workers.errors.save"));
     }
 
-    await reloadWorkers();
+const savedWorker = normalizeWorkerFromApiItem(data.item, nextWorker);
+
+setLocalWorkers((prev) =>
+  prev.map((item) =>
+    item.workerId === worker.workerId ? savedWorker : item
+  )
+);
+
+setSelectedWorker((prev) =>
+  prev?.workerId === worker.workerId ? savedWorker : prev
+);
   } catch (error) {
     const message =
       error instanceof Error

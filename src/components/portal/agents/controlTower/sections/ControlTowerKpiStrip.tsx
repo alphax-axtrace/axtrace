@@ -11,6 +11,12 @@
    - FIX: output/day now visibly increments and resets at 6pm
    - FIX: avoid synchronous setState in effects
    - KEEP: no any
+
+   2026-05-06
+   - FIX: mobile KPI density
+   - FIX: compact mobile executive layout
+   - FIX: reduce vertical scrolling on phones
+   - KEEP: existing KPI logic and live simulation
    ====================================================================== */
 
 import { useEffect, useMemo, useState } from "react";
@@ -45,16 +51,18 @@ export default function ControlTowerKpiStrip({
   items,
 }: ControlTowerKpiStripProps) {
   return (
-    <section className="grid grid-cols-1 gap-2 xl:grid-cols-[minmax(280px,1.15fr)_minmax(0,1fr)]">
-      <HeroKpiCard
-        label={hero.label}
-        value={hero.value}
-        signal={hero.signal}
-        signalClassName={hero.signalClassName}
-        live={hero.live}
-      />
+    <section className="grid grid-cols-1 gap-2 xl:grid-cols-[minmax(300px,1.08fr)_minmax(0,1fr)]">
+      <div className="xl:min-h-full">
+        <HeroKpiCard
+          label={hero.label}
+          value={hero.value}
+          signal={hero.signal}
+          signalClassName={hero.signalClassName}
+          live={hero.live}
+        />
+      </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {items.map((item, index) => (
           <CompactKpiCard
             key={`${item.label}-${index}`}
@@ -63,6 +71,7 @@ export default function ControlTowerKpiStrip({
             signal={item.signal}
             signalClassName={item.signalClassName}
             live={item.live}
+            compact={index === 2}
           />
         ))}
       </div>
@@ -86,21 +95,21 @@ function HeroKpiCard({
   const displayValue = useLiveDisplayValue(value, live);
 
   return (
-    <div className="relative overflow-hidden rounded-[22px] border border-[rgba(37,99,235,0.10)] bg-[linear-gradient(135deg,#ffffff_0%,#f8fbff_56%,#eef5ff_100%)] px-4 py-3 shadow-[0_16px_34px_rgba(15,23,42,0.08)] sm:px-5 sm:py-4">
+    <div className="relative overflow-hidden rounded-[20px] border border-[rgba(37,99,235,0.10)] bg-[linear-gradient(135deg,#ffffff_0%,#f8fbff_56%,#eef5ff_100%)] px-4 py-3 shadow-[0_14px_28px_rgba(15,23,42,0.07)] sm:px-5 sm:py-4">
       <div className="absolute right-[-18px] top-[-18px] h-24 w-24 rounded-full bg-[#2563eb]/6 blur-2xl" />
       <div className="absolute bottom-[-22px] left-[-10px] h-20 w-20 rounded-full bg-[#93c5fd]/12 blur-2xl" />
 
       <div className="relative">
-        <div className="text-[11px] font-medium tracking-[0.02em] text-[#64748b] sm:text-[12px]">
+        <div className="text-[10px] font-medium tracking-[0.02em] text-[#64748b] sm:text-[12px]">
           {label}
         </div>
 
-        <div className="mt-2 text-[34px] font-semibold leading-none tracking-[-0.045em] text-[#0f172a] transition-all duration-500 sm:text-[40px] xl:text-[44px]">
+        <div className="mt-2 text-[28px] font-semibold leading-none tracking-[-0.045em] text-[#0f172a] transition-all duration-500 sm:text-[40px] xl:text-[44px]">
           {displayValue}
         </div>
 
         <div
-          className={`mt-2 text-[12px] font-semibold sm:text-[13px] ${
+          className={`mt-2 text-[11px] font-semibold sm:text-[13px] ${
             signalClassName ?? "text-[#64748b]"
           }`}
         >
@@ -117,22 +126,28 @@ function CompactKpiCard({
   signal,
   signalClassName,
   live,
+  compact,
 }: {
   label: string;
   value: string;
   signal: string;
   signalClassName?: string;
   live?: KpiItem["live"];
+  compact?: boolean;
 }) {
   const displayValue = useLiveDisplayValue(value, live);
 
   return (
-    <div className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white px-3 py-3 shadow-[0_8px_18px_rgba(15,23,42,0.045)] sm:min-h-[104px] sm:px-4">
+    <div
+      className={`rounded-[16px] border border-[rgba(148,163,184,0.14)] bg-white px-3 py-2.5 shadow-[0_6px_14px_rgba(15,23,42,0.04)] sm:min-h-[104px] sm:px-4 ${
+        compact ? "col-span-2 sm:col-span-1" : ""
+      }`}
+    >
       <div className="text-[10px] text-[#64748b] sm:text-[11px] md:text-[12px]">
         {label}
       </div>
 
-      <div className="mt-1.5 text-[24px] font-semibold leading-none tracking-[-0.035em] text-[#0f172a] transition-all duration-500 sm:text-[28px] xl:text-[30px]">
+      <div className="mt-1.5 text-[22px] font-semibold leading-none tracking-[-0.035em] text-[#0f172a] transition-all duration-500 sm:text-[28px] xl:text-[30px]">
         {displayValue}
       </div>
 

@@ -878,6 +878,18 @@ common: {
         watch: "Watch",
         risk: "Risk",
       },
+languages: {
+  en: "English",
+  zh: "Chinese",
+  ms: "Malay",
+},
+outlets: {
+  moreCount: "+{{count}}",
+  searchPlaceholder: "Search outlet...",
+  noOutletFound: "No outlet found",
+  primary: "Primary",
+  noFixedOutlet: "No fixed outlet",
+},      
       searchPlaceholder:
         "Search by worker name, ID, phone, location, or skills...",
       indexed: "workers indexed",

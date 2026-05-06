@@ -850,6 +850,18 @@ common: {
         watch: "关注",
         risk: "风险",
       },
+languages: {
+  en: "英文",
+  zh: "中文",
+  ms: "马来文",
+},
+outlets: {
+  moreCount: "+{{count}}",
+  searchPlaceholder: "搜索门店...",
+  noOutletFound: "未找到门店",
+  primary: "主要",
+  noFixedOutlet: "无固定门店",
+},
       searchPlaceholder: "按员工姓名、编号、电话、地点或技能搜索...",
       indexed: "名员工已索引",
       filters: {
