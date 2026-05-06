@@ -388,9 +388,6 @@ function demoPayload(appKey: AppKey, message: string, mode: Mode): CachedPayload
             : answerText || "Scheduler demo (operational)",
       };
 
-      console.log("[demo] scheduler answer head", answerJson.slice(0, 32));
-      console.log("[demo] scheduler answer looksJson", answerJson.trim().startsWith("{"));
-
       return {
         answer: answerJson,
         conversationId: "",

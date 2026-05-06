@@ -49,6 +49,8 @@ common: {
   close: "关闭",
   cancel: "取消",
   saving: "保存中...",
+    enable: "启用",
+    enabling: "启用中...",
 },
 
   /* ===== DEMO ===== */
@@ -220,6 +222,7 @@ common: {
 
   /* ===== BOARD ===== */
   boardUI: {
+    showingWorkersTotal: "已显示 {{shown}} / {{total}} 名员工",
     shift: "班次",
     outlet: "门店",
     worker: "员工",
@@ -292,6 +295,7 @@ common: {
     previous: "上一页",
     next: "下一页",
     showing: "显示",
+    loadingMore: "加载中...",
   },
 
   /* ===== ACTION LABELS ===== */
@@ -814,7 +818,7 @@ common: {
       empty: "未找到员工。",
       columns: {
         workerName: "员工姓名",
-        workerId: "员工编号",
+        workerId: "员工号",
         employmentType: "雇佣类型",
         status: "状态",
         preferredLocation: "偏好地点",
@@ -822,6 +826,13 @@ common: {
         skills: "技能",
         actions: "操作",
         worker: "员工",
+        name: "姓名",
+        phoneNumber: "电话号码",
+        fixedLocation: "固定地点",
+        joinDate: "入职日期",
+        endDate: "离职日期",
+        preferredLanguage: "首选语言",
+        gender: "性别",
       },
       status: {
         active: "启用",

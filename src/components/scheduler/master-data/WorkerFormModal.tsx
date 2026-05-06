@@ -303,12 +303,16 @@ export function buildReliabilityFromStatus(
 ): SchedulerWorkerReliability {
   return status === "active" ? "good" : "risk";
 }
-
+type WorkerOutletOption = {
+  id: string;
+  label: string;
+};
 type WorkerFormModalProps = {
   isOpen: boolean;
   mode: WorkerFormMode;
   form: WorkerFormState;
   isSaving?: boolean;
+  outletOptions?: WorkerOutletOption[];
   onClose: () => void;
   onSave: () => void;
   onChange: <K extends keyof WorkerFormState>(
@@ -320,6 +324,7 @@ type WorkerFormModalProps = {
 type PreferredLocationsTagInputProps = {
   value: string;
   disabled?: boolean;
+  outletOptions?: WorkerOutletOption[];
   onChange: (nextValue: string, primaryLocation: string) => void;
 };
 
@@ -515,6 +520,7 @@ function SelectWithAdd({
 function PreferredLocationsTagInput({
   value,
   disabled = false,
+  outletOptions = [],
   onChange,
 }: PreferredLocationsTagInputProps) {
   const { t } = useI18n();
@@ -525,21 +531,28 @@ function PreferredLocationsTagInput({
     return dedupeLocations(parseCommaSeparatedList(value));
   }, [value]);
 
-  const filteredSuggestions = useMemo(() => {
-    const normalizedDraft = normalizeLocationLabel(draft);
+const filteredSuggestions = useMemo(() => {
+  const normalizedDraft = draft.trim().toLowerCase();
 
-    if (!normalizedDraft) {
-      return PREFERRED_LOCATION_SUGGESTIONS.filter(
-        (suggestion) => !locations.includes(suggestion)
-      ).slice(0, 6);
-    }
+  const options = outletOptions.length > 0
+    ? outletOptions
+    : PREFERRED_LOCATION_SUGGESTIONS.map((location) => ({
+        id: location,
+        label: location,
+      }));
 
-    return PREFERRED_LOCATION_SUGGESTIONS.filter((suggestion) => {
-      return (
-        suggestion.includes(normalizedDraft) && !locations.includes(suggestion)
-      );
-    }).slice(0, 6);
-  }, [draft, locations]);
+  return options
+    .filter((option) => {
+      const isSelected = locations.includes(option.id);
+      const matches =
+        !normalizedDraft ||
+        option.id.toLowerCase().includes(normalizedDraft) ||
+        option.label.toLowerCase().includes(normalizedDraft);
+
+      return !isSelected && matches;
+    })
+    .slice(0, 12);
+}, [draft, locations, outletOptions]);
 
   function commitLocation(rawValue: string): void {
     const normalized = normalizeLocationLabel(rawValue);
@@ -669,20 +682,20 @@ function PreferredLocationsTagInput({
               </button>
             ) : null}
 
-            {filteredSuggestions.map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => commitLocation(suggestion)}
-                className="flex w-full items-center justify-between px-3 py-3 text-left text-sm text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
-              >
-                <span>{suggestion}</span>
-                <span className="text-xs text-slate-400">
-                  {t("scheduler.masterData.workers.form.add")}
-                </span>
-              </button>
-            ))}
+{filteredSuggestions.map((suggestion) => (
+  <button
+    key={suggestion.id}
+    type="button"
+    onMouseDown={(event) => event.preventDefault()}
+    onClick={() => commitLocation(suggestion.id)}
+    className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left text-sm text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
+  >
+    <span className="min-w-0 truncate">{suggestion.label}</span>
+    <span className="shrink-0 max-w-[160px] truncate text-xs text-slate-400">
+      {suggestion.id}
+    </span>
+  </button>
+))}
           </div>
         ) : null}
       </div>
@@ -875,6 +888,7 @@ export function WorkerFormModal({
   mode,
   form,
   isSaving = false,
+  outletOptions = [],
   onClose,
   onSave,
   onChange,
@@ -1256,10 +1270,11 @@ export function WorkerFormModal({
                         )}
                       </FieldLabel>
 
-                      <PreferredLocationsTagInput
-                        value={form.preferredLocationsInput}
-                        disabled={isSaving}
-                        onChange={(nextValue, primaryLocationValue) => {
+<PreferredLocationsTagInput
+  value={form.preferredLocationsInput}
+  disabled={isSaving}
+  outletOptions={outletOptions}
+  onChange={(nextValue, primaryLocationValue) => {
                           onChange("preferredLocationsInput", nextValue);
                           onChange("preferredLocation", primaryLocationValue);
                         }}

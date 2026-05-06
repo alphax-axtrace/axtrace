@@ -30,47 +30,6 @@
 
    CHANGELOG
    ----------------------------------------------------------------------
-   2026-04-04
-   - ✅ ADD: worker list refetch flow
-   - ✅ ADD: tenant-aware worker read path
-   - ✅ KEEP: existing drawer / modal / disable UX
-
-   2026-04-05
-   - ✅ UPGRADE: WOW worker drawer hero section
-   - ✅ UPGRADE: stronger information hierarchy in drawer
-   - ✅ UPGRADE: summary metrics strip for manager scanning
-   - ✅ UPGRADE: section accent rails + cleaner governance styling
-   - ✅ UPGRADE: sticky action footer feel for production-grade UX
-
-   2026-04-05 (append)
-   - ✅ ADD: operational search across worker name / id / code / phone / location / skills
-   - ✅ ADD: filter bar for employment type / status / reliability / location
-   - ✅ ADD: client-side pagination with page size control
-   - ✅ ADD: summary cards for workforce scanning
-   - ✅ ADD: empty state for no-data and no-match conditions
-   - ✅ ADD: result count + clear filters usability pattern
-   - ✅ REFINE: remove duplicate workforce KPI layer below readiness header
-   - ✅ REFINE: add governance cue beneath readiness overview
-   - ✅ REFINE: flatten worker control bar container hierarchy
-   - ✅ FIX: remove duplicate result-count display from filter panel
-   - ✅ UPGRADE: add active-state quick filters for status / risk scanning
-   - ✅ REFINE: move primary add-worker action closer to worker records table
-   - ✅ REFINE: compress readiness header to reduce top-of-page height
-   - ✅ REFINE: align worker control bar structure closer to approved UI mock
-   - ✅ UPGRADE: restyle quick filters to match enterprise SaaS treatment
-   - ✅ UPGRADE: strengthen worker records header as the primary work area
-   - ✅ UPGRADE: add avatar-style worker identity cell to better match enterprise SaaS table treatment
-   - ✅ UPGRADE: refine quick filters with signal dots and add-filter affordance
-   - ✅ UPGRADE: strengthen worker records actions area with overflow control
-   - ✅ UPGRADE: add sortable-header affordance styling for table scanability
-   - ✅ UPGRADE: replace simple pagination label with numeric enterprise pagination
-   - ✅ REFINE: strengthen destructive action styling for clearer worker disable control
-   - ✅ REFINE: align workers table visual rhythm closer to approved mock
-   - ✅ UPGRADE: merge search and filters into a unified workspace toolbar
-   - ✅ ADD: collapse / expand behavior for advanced worker filters
-   - ✅ REFINE: align indexed count and clear action with search control baseline
-   - ✅ REFINE: promote quick filters into toolbar footer treatment
-
    2026-04-09
    - ✅ FIX: remove remaining i18n leaks in toolbar, cards, table, empty states, and drawer
    - ✅ KEEP: existing logic intact
@@ -97,10 +56,19 @@ import {
   type WorkerFormState,
 } from "./WorkerFormModal";
 import { DisableWorkerDialog } from "./DisableWorkerDialog";
+import { WorkerMdmDesktopTable } from "./WorkerMdmDesktopTable";
+type RestaurantOptionItem = {
+  restaurant_id: string;
+  name: string;
+  location?: string;
+  priority?: string;
+  active?: boolean;
+};
 
 type SchedulerWorkersTabProps = {
   tenantId: string;
   initialWorkers?: SchedulerWorkerRow[];
+  restaurants?: RestaurantOptionItem[];
 };
 
 type WorkerTimelineEvent = {
@@ -1265,7 +1233,9 @@ function WorkerDetailDrawer({
                 disabled={isDisabling}
                 className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
               >
-                {isDisabling ? "Enabling..." : "Enable"}
+{isDisabling
+  ? t("scheduler.common.enabling")
+  : t("scheduler.common.enable")}
               </button>
             )}
           </div>
@@ -1548,8 +1518,8 @@ function MobileWorkerCards({
                     }}
                     disabled={isDisablingWorker}
                     className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-600 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
-                    aria-label="Enable"
-                    title="Enable"
+aria-label={t("scheduler.common.enable")}
+title={t("scheduler.common.enable")}
                   >
                     <RotateCcw className="h-4 w-4" />
                   </button>
@@ -1827,6 +1797,7 @@ function MobileWorkerFilterSheet({
 export function SchedulerWorkersTab({
   tenantId,
   initialWorkers = [],
+  restaurants = [],
 }: SchedulerWorkersTabProps) {
   const { t } = useI18n();
 
@@ -1843,7 +1814,8 @@ export function SchedulerWorkersTab({
   const [isDisablingWorker, setIsDisablingWorker] = useState(false);
   const [isLoadingWorkers, setIsLoadingWorkers] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-
+const [loadedRestaurants, setLoadedRestaurants] =
+  useState<RestaurantOptionItem[]>(restaurants);
 const [searchQuery, setSearchQuery] = useState("");
 const [employmentFilter, setEmploymentFilter] =
   useState<WorkerEmploymentFilter>("all");
@@ -1863,7 +1835,11 @@ const workersScrollContainerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     setLocalWorkers(initialWorkers);
   }, [initialWorkers]);
-
+useEffect(() => {
+  if (restaurants.length > 0) {
+    setLoadedRestaurants(restaurants);
+  }
+}, [restaurants]);
   const locationOptions = useMemo(() => {
     const uniqueLocations = new Set<string>();
 
@@ -1882,7 +1858,29 @@ const workersScrollContainerRef = useRef<HTMLDivElement | null>(null);
     return Array.from(uniqueLocations).sort((a, b) => a.localeCompare(b));
   }, [localWorkers]);
 
-  const totalWorkers = localWorkers.length;
+const outletOptions = useMemo(() => {
+  const optionMap = new Map<string, string>();
+
+  for (const restaurant of loadedRestaurants) {
+    const id = restaurant.restaurant_id?.trim();
+    const label = restaurant.name?.trim() || id;
+
+    if (!id || !label) continue;
+    if (restaurant.active === false) continue;
+
+    optionMap.set(id, label);
+  }
+
+
+  return Array.from(optionMap.entries())
+    .map(([id, label]) => ({
+      id,
+      label,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}, [loadedRestaurants]);
+
+const totalWorkers = localWorkers.length;
   const activeWorkers = localWorkers.filter(
     (worker) => worker.status.toLowerCase() === "active"
   ).length;
@@ -2048,7 +2046,7 @@ const handleWorkersScroll = useCallback((): void => {
       const data = (await response.json()) as WorkerListApiResponse;
 
       if (!response.ok || !data.ok || !Array.isArray(data.items)) {
-        throw new Error(data.reason || t("scheduler.masterData.workers.errors.load"));
+        throw new Error(data.reason || "Failed to load workers");
       }
 
       const normalizedWorkers = data.items.map((item) =>
@@ -2088,12 +2086,12 @@ const handleWorkersScroll = useCallback((): void => {
       });
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : t("scheduler.masterData.workers.errors.load");
+        error instanceof Error ? error.message : "Failed to load workers";
       setErrorMessage(message);
     } finally {
       setIsLoadingWorkers(false);
     }
-  }, [tenantId, t]);
+    }, [tenantId]);
 
 useEffect(() => {
   void reloadWorkers();
@@ -2279,7 +2277,81 @@ function clearAllFilters(): void {
       setIsDisablingWorker(false);
     }
   }
+async function handleQuickUpdateWorkerFields(
+  worker: SchedulerWorkerRow,
+  patch: Partial<Pick<
+    SchedulerWorkerRow,
+    | "employmentType"
+    | "status"
+    | "phone"
+    | "skills"
+    | "preferredLocation"
+    | "preferredLocations"
+    | "joinDate"
+    | "endDate"
+    | "preferredLanguage"
+    | "gender"
+  >>
+): Promise<void> {
+  setErrorMessage("");
 
+  const nextWorker: SchedulerWorkerRow = {
+    ...worker,
+    ...patch,
+  };
+
+  const nextPreferredLocations =
+    nextWorker.preferredLocations && nextWorker.preferredLocations.length > 0
+      ? nextWorker.preferredLocations.join(", ")
+      : nextWorker.preferredLocation || "";
+
+  const formState: WorkerFormState = {
+    workerId: nextWorker.workerId,
+    workerCode: nextWorker.workerCode || nextWorker.workerId,
+    workerName: nextWorker.workerName,
+    employmentType: nextWorker.employmentType,
+    status: nextWorker.status || "active",
+    phone: nextWorker.phone || "",
+    employer: nextWorker.employer || "",
+    permitType: nextWorker.permitType || "",
+    paymentType: nextWorker.paymentType || "",
+    preferredLocation: nextWorker.preferredLocation || "",
+    preferredLocationsInput: nextPreferredLocations,
+    preferredLanguage: nextWorker.preferredLanguage || "",
+    school: nextWorker.school || "",
+    skillsInput: (nextWorker.skills || []).join(", "),
+    joinDate: nextWorker.joinDate || "",
+    endDate: nextWorker.endDate || "",
+    gender: nextWorker.gender || "",
+    remarks: nextWorker.remarks || "",
+  };
+
+  try {
+    const payload = buildLegacyWorkerUpsertRequest(tenantId, formState);
+
+    const response = await fetch("/api/scheduler/master/worker/upsert", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    const data = (await response.json()) as UpsertApiResponse;
+
+    if (!response.ok || !data.ok) {
+      throw new Error(data.reason || t("scheduler.masterData.workers.errors.save"));
+    }
+
+    await reloadWorkers();
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : t("scheduler.masterData.workers.errors.save");
+
+    setErrorMessage(message);
+    window.alert(message);
+  }
+}
   async function handleToggleWorkerStatus(
     worker: SchedulerWorkerRow,
     nextStatus: "active" | "inactive"
@@ -2646,7 +2718,7 @@ function clearAllFilters(): void {
 <div
   ref={workersScrollContainerRef}
   onScroll={handleWorkersScroll}
-  className="flex-1 min-h-0 overflow-y-auto"
+  className="h-[520px] overflow-y-auto"
 >
   <div className="p-3 md:hidden">
     <MobileWorkerCards
@@ -2667,215 +2739,20 @@ function clearAllFilters(): void {
     />
   </div>
 
-  <div className="hidden overflow-x-auto md:block">
-    <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
-      <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur dark:bg-slate-900/95">
-        <tr>
-          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1">
-              {t("scheduler.masterData.workers.columns.worker")}
-              <span className="text-slate-300 dark:text-slate-600">↕</span>
-            </span>
-          </th>
-          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1">
-              {t("scheduler.masterData.workers.columns.preferredLocation")}
-            </span>
-          </th>
-          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1">
-              {t("scheduler.masterData.workers.columns.employmentType")}
-              <span className="text-slate-300 dark:text-slate-600">↕</span>
-            </span>
-          </th>
-          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1">
-              {t("scheduler.masterData.workers.columns.status")}
-              <span className="text-slate-300 dark:text-slate-600">↕</span>
-            </span>
-          </th>
-          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1">
-              {t("scheduler.masterData.workers.columns.reliability")}
-              <span className="text-slate-300 dark:text-slate-600">↕</span>
-            </span>
-          </th>
-          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1">
-              {t("scheduler.masterData.workers.columns.skills")}
-              <span className="text-slate-300 dark:text-slate-600">↕</span>
-            </span>
-          </th>
-          <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {t("scheduler.masterData.workers.columns.actions")}
-          </th>
-        </tr>
-      </thead>
-
-      <tbody className="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-950/20">
-        {visibleWorkers.map((worker) => {
-          const reliabilityBadge = getReliabilityBadge(worker.reliability, t);
-          const isSelected = selectedWorker?.workerId === worker.workerId;
-          const topSkills = (worker.skills ?? []).slice(0, 2);
-          const remainingSkillCount = Math.max(
-            0,
-            (worker.skills ?? []).length - topSkills.length
-          );
-
-          return (
-            <tr
-              key={worker.workerId}
-              onClick={() => setSelectedWorker(worker)}
-              className={`group relative cursor-pointer transition hover:bg-blue-50/50 dark:hover:bg-blue-950/20 ${
-                isSelected ? "bg-blue-50/70 dark:bg-blue-950/20" : ""
-              }`}
-            >
-              <td className="relative px-4 py-3 text-sm">
-                {isSelected ? (
-                  <span className="absolute bottom-0 left-0 top-0 w-1 rounded-r-full bg-blue-500" />
-                ) : null}
-
-                <div className="flex items-center gap-3 pl-2">
-                  <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${getWorkerAvatarToneClass(
-                      worker.workerId
-                    )}`}
-                  >
-                    {getWorkerInitials(worker)}
-                  </div>
-
-                  <div className="min-w-0 flex flex-col">
-                    <span className="truncate font-semibold text-slate-900 dark:text-slate-100">
-                      {worker.workerName}
-                    </span>
-                    <span className="truncate text-xs text-slate-500 dark:text-slate-400">
-                      {worker.workerId}
-                    </span>
-                  </div>
-                </div>
-              </td>
-
-              <td className="px-4 py-3 text-sm">
-                <div className="flex flex-col">
-                  <span className="font-medium text-slate-700 dark:text-slate-200">
-                    {formatLabel(worker.preferredLocation)}
-                  </span>
-                  {(worker.preferredLocations ?? []).length > 1 ? (
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
-                      +{(worker.preferredLocations ?? []).length - 1}
-                    </span>
-                  ) : null}
-                </div>
-              </td>
-
-              <td className="px-4 py-3 text-sm">
-                <span
-                  className={`inline-flex items-center rounded-lg px-2 py-1 text-xs font-medium ${getEmploymentTypeBadgeClass(
-                    worker.employmentType
-                  )}`}
-                >
-                  {worker.employmentType}
-                </span>
-              </td>
-
-              <td className="px-4 py-3 text-sm">
-                <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusBadgeClass(
-                    worker.status
-                  )}`}
-                >
-                  {t(
-                    `scheduler.masterData.workers.status.${worker.status.toLowerCase()}`
-                  )}
-                </span>
-              </td>
-
-              <td className="px-4 py-3 text-sm">
-                <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${reliabilityBadge.pillClassName}`}
-                >
-                  {reliabilityBadge.label}
-                </span>
-              </td>
-
-              <td className="px-4 py-3 text-sm">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {topSkills.length > 0 ? (
-                    <>
-                      {topSkills.map((skill) => (
-                        <span
-                          key={skill}
-                          className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                        >
-                          {skill}
-                        </span>
-                      ))}
-                      {remainingSkillCount > 0 ? (
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          +{remainingSkillCount}
-                        </span>
-                      ) : null}
-                    </>
-                  ) : (
-                    <span className="text-xs text-slate-400 dark:text-slate-500">
-                      —
-                    </span>
-                  )}
-                </div>
-              </td>
-
-              <td className="px-4 py-3 text-right text-sm">
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      openEditWorkerModal(worker);
-                    }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-                    aria-label={t("scheduler.common.edit")}
-                    title={t("scheduler.common.edit")}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-
-                  {worker.status.toLowerCase() === "active" ? (
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setWorkerToDisable(worker);
-                      }}
-                      disabled={isDisablingWorker}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300 dark:hover:bg-rose-950/30"
-                      aria-label={t("scheduler.common.disable")}
-                      title={t("scheduler.common.disable")}
-                    >
-                      <Ban className="h-3.5 w-3.5" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={async (event) => {
-                        event.stopPropagation();
-                        await handleToggleWorkerStatus(worker, "active");
-                      }}
-                      disabled={isDisablingWorker}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
-                      aria-label="Enable"
-                      title="Enable"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  </div>
+<WorkerMdmDesktopTable
+  t={t}
+  workers={visibleWorkers}
+  selectedWorkerId={selectedWorker?.workerId}
+  isDisablingWorker={isDisablingWorker}
+  onSelectWorker={(worker) => setSelectedWorker(worker)}
+  onEditWorker={openEditWorkerModal}
+  onDisableWorker={(worker) => setWorkerToDisable(worker)}
+  onEnableWorker={async (worker) => {
+    await handleToggleWorkerStatus(worker, "active");
+  }}
+onUpdateWorkerFields={handleQuickUpdateWorkerFields}
+outletOptions={outletOptions}
+/>
 </div>
 <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
   <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
@@ -2944,15 +2821,16 @@ function clearAllFilters(): void {
         }}
       />
 
-      <WorkerFormModal
-        isOpen={isWorkerModalOpen}
-        mode={workerFormMode}
-        form={workerForm}
-        isSaving={isSavingWorker}
-        onClose={closeWorkerModal}
-        onChange={handleFormChange}
-        onSave={handleSaveWorker}
-      />
+<WorkerFormModal
+  isOpen={isWorkerModalOpen}
+  mode={workerFormMode}
+  form={workerForm}
+  isSaving={isSavingWorker}
+  onClose={closeWorkerModal}
+  onChange={handleFormChange}
+  onSave={handleSaveWorker}
+  outletOptions={outletOptions}
+/>
 
       <DisableWorkerDialog
         worker={workerToDisable}

@@ -64,6 +64,8 @@ common: {
   previous: "Previous",
   next: "Next",
   moreActions: "More actions",
+    enable: "Enable",
+    enabling: "Enabling...",
 
   // 🔥 ADD THESE
   close: "Close",
@@ -244,6 +246,7 @@ common: {
 
   /* ===== BOARD ===== */
   boardUI: {
+    showingWorkersTotal: "{{shown}} of {{total}} total workers shown",
     shift: "Shift",
     outlet: "Outlet",
     worker: "Worker",
@@ -316,6 +319,7 @@ common: {
     previous: "Previous",
     next: "Next",
     showing: "Showing",
+    loadingMore: "Loading more...",
   },
 
   /* ===== ACTION LABELS ===== */
@@ -850,6 +854,13 @@ common: {
         skills: "Skills",
         actions: "Actions",
         worker: "Worker",
+        name: "name",
+        phoneNumber: "phone number",
+        fixedLocation: "fixed location",
+        joinDate: "joined date",
+        endDate: "end date",
+        preferredLanguage: "Preferred Language",
+        gender: "gender",
       },
       status: {
         active: "Active",

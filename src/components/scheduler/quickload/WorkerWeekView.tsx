@@ -1,3 +1,5 @@
+// src/components/scheduler/quickload/WorkerWeekView.tsx
+
 "use client";
 
 import { useMemo } from "react";
@@ -17,33 +19,96 @@ function getDateFromIsoDate(isoDate: string): Date {
   return new Date(year, month - 1, day);
 }
 
-function getShiftTone(shift: QuickLoadShift): string {
-  if (shift.isOff) return "bg-slate-300 text-white dark:bg-slate-700";
-  if (shift.isClosed) return "bg-amber-200 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100";
-  if (shift.status === "UNASSIGNED") return "bg-red-400 text-white dark:bg-red-700";
-  return "bg-emerald-600 text-white dark:bg-emerald-700";
+function formatDuration(hours: number | null | undefined): string {
+  if (typeof hours !== "number" || !Number.isFinite(hours)) return "-";
+
+  const wholeHours = Math.floor(hours);
+  const minutes = Math.round((hours - wholeHours) * 60);
+
+  if (minutes === 0) return `${wholeHours}h`;
+  if (wholeHours === 0) return `${minutes}min`;
+
+  return `${wholeHours}h ${minutes}min`;
+}
+function normalize(value?: string): string {
+  return (value || "").trim().toUpperCase();
+}
+
+function getShiftBgColor(shift: QuickLoadShift): string {
+  const shiftKey = normalize(shift.shift);
+  const outletKey = normalize(shift.outletName);
+  const combinedKey = `${shiftKey} ${outletKey}`;
+
+  const map: Record<string, string> = {
+    "FULLTIMER SCHEDULING": "#3f9442",
+    "FT - OFF DAY": "#8fa9a0",
+    OFF: "#8fa9a0",
+    SCHOOL: "#8fa9a0",
+    STANDBY: "#5b5bd6",
+    "SUSHI EXPRESS": "#a68b6b",
+    TRAINING: "#9b8f86",
+    "FT - AL - PAID ANNUAL LEAVE": "#6f63c6",
+    "FT - ML - PAID MEDICAL LEAVE": "#9b59b6",
+    "FT - NO PAY LEAVE ( DEDUCT SALARY )": "#ef5a5a",
+    COMPLAINTS: "#f28c48",
+    "LAST MIN ISSUES": "#f28c48",
+    "FT - FIRST DAY": "#c89b5b",
+    OVERTIME: "#3fa34d",
+    "FT - ML - HALF DAY PAID MEDICAL LEAVE": "#14b8a6",
+    "LAST WORKING DAY WITH COMPANY": "#4a67c2",
+    "PH OIL": "#5aa7c7",
+  };
+
+// priority: semantic > off
+
+if (combinedKey.includes("STANDBY")) return map.STANDBY;
+if (combinedKey.includes("SCHOOL")) return map.SCHOOL;
+if (combinedKey.includes("DISCIPLINE")) return "#f28c48";
+if (combinedKey.includes("TRAINING")) return map.TRAINING;
+
+// ONLY fallback to OFF after semantic checks
+if (shift.isOff) return map.OFF;
+
+  return map[shiftKey] || map[outletKey] || "#3f9442";
+}
+
+function getShiftTextColor(_shift: QuickLoadShift): string {
+  return "#ffffff";
 }
 
 function ShiftCard({ shift }: { shift: QuickLoadShift }) {
   const { t } = useI18n();
 
+  const isOff = shift.isOff;
+  const durationLabel = formatDuration(shift.durationHours);
+  const timeLabel =
+    shift.start && shift.end
+      ? `${shift.start} - ${shift.end} • ${durationLabel}`
+      : shift.shift || "-";
+
+  const bodyLabel = isOff
+    ? t("scheduler.quickload.off")
+    : shift.status === "UNASSIGNED"
+      ? t("scheduler.quickload.unassigned")
+      : shift.outletName || shift.shift || "-";
+
   return (
-    <div
-      title={`${shift.shift} • ${shift.outletName}`}
-      className={[
-        "rounded-sm px-2 py-1 text-[11px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.05)]",
-        getShiftTone(shift),
-      ].join(" ")}
-    >
-      <div className="truncate font-semibold">{shift.shift || "-"}</div>
+<div
+  title={`${timeLabel} • ${bodyLabel}`}
+  className="rounded-sm border px-2 py-1 text-[11px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.05)]"
+  style={{
+    backgroundColor: getShiftBgColor(shift),
+    borderColor: getShiftBgColor(shift),
+    color: getShiftTextColor(shift),
+  }}
+>
+      <div className="truncate font-semibold">{timeLabel}</div>
+
       <div className="truncate text-[10px] font-semibold uppercase opacity-95">
-        {shift.isOff
-          ? t("scheduler.quickload.off")
-          : shift.status === "UNASSIGNED"
-            ? t("scheduler.quickload.unassigned")
-            : shift.outletName}
+        {bodyLabel}
       </div>
-      {shift.workerName && (
+
+      {!isOff && shift.workerName && (
         <div className="truncate text-[10px] opacity-90">
           {shift.workerName}
         </div>
@@ -76,8 +141,6 @@ export function WorkerWeekView({ startDate, rows }: WorkerWeekViewProps) {
   return (
     <div className="h-full overflow-auto bg-slate-50 px-2 pb-2 dark:bg-slate-950">
       <div className="min-w-[1080px]">
-
-        {/* HEADER */}
         <div
           className="sticky top-[-1px] z-50 grid border-l border-t border-slate-200 bg-slate-100 shadow-sm dark:border-slate-800 dark:bg-slate-900"
           style={{ gridTemplateColumns: gridColumns }}
@@ -101,7 +164,6 @@ export function WorkerWeekView({ startDate, rows }: WorkerWeekViewProps) {
           ))}
         </div>
 
-        {/* BODY */}
         <div
           className="grid border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950"
           style={{ gridTemplateColumns: gridColumns }}
@@ -138,7 +200,6 @@ export function WorkerWeekView({ startDate, rows }: WorkerWeekViewProps) {
             </div>
           ))}
         </div>
-
       </div>
     </div>
   );
