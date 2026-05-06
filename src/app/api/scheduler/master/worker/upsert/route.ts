@@ -339,10 +339,6 @@ export async function POST(req: Request) {
       "workerId =",
       workerId
     );
-    console.log(
-      "[scheduler worker upsert proxy] upstreamBody =",
-      JSON.stringify(upstreamBody)
-    );
 
     const upstream = await fetch(upstreamUrl, {
       method: "POST",

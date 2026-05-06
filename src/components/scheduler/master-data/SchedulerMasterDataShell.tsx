@@ -49,6 +49,21 @@ type SchedulerMasterWorker = {
   name?: string;
   worker_type?: string;
   active?: boolean;
+  preferred_location?: string;
+  preferred_locations?: string[];
+  skills?: string[];
+  phone?: string;
+  employer?: string;
+  permit_type?: string;
+  payment_type?: string;
+  school?: string;
+  planning_label?: string;
+  worker_display_label?: string;
+  preferred_language?: string;
+  join_date?: string;
+  end_date?: string;
+  gender?: string;
+  remark?: string;
 };
 
 type SchedulerMasterRequirement = {
@@ -64,7 +79,31 @@ type SchedulerMasterDataShellProps = {
   workers: SchedulerMasterWorker[];
   requirements?: SchedulerMasterRequirement[];
 };
+type RestaurantOptionItem = {
+  restaurant_id: string;
+  name: string;
+  location?: string;
+  priority?: string;
+  active?: boolean;
+};
+type LocationListItem = {
+  location_id?: string;
+  location_label?: string;
+  location_name_raw?: string;
+  country_code?: string;
+  record_status?: string;
+};
 
+type LocationListApiResponse = {
+  ok?: boolean;
+  items?: LocationListItem[];
+  data?: LocationListItem[];
+  reason?: string;
+};
+type WrappedLocationListApiResponse = {
+  statusCode?: number;
+  body?: string;
+};
 /* =========================
    UI HELPERS
    ========================= */
@@ -101,21 +140,45 @@ const pageTitle =
       ? t("scheduler.masterData.tabs.outlets")
       : t("scheduler.masterData.tabs.requirements");
 
-  const workerRows = useMemo(
-    () =>
-      workers.map((worker) => ({
-        workerId: worker.worker_id,
-        workerName:
-          worker.name && worker.name.trim().length > 0
-            ? worker.name
-            : worker.worker_id,
-        employmentType: worker.worker_type?.toLowerCase().includes("full")
-          ? "full-time"
-          : "part-time",
-        status: worker.active === true ? "active" : "inactive",
-      })),
-    [workers]
-  );
+const [restaurants, setRestaurants] = useState<RestaurantOptionItem[]>([]);
+
+const workerRows = useMemo(
+  () =>
+    workers.map((worker) => ({
+      workerId: worker.worker_id,
+      workerCode: worker.worker_id,
+
+      workerName:
+        worker.name && worker.name.trim().length > 0
+          ? worker.name
+          : worker.worker_id,
+
+      employmentType: worker.worker_type?.toLowerCase().includes("full")
+        ? "full-time"
+        : "part-time",
+
+      status: worker.active === true ? "active" : "inactive",
+
+      // ✅ ADD THESE (important for inline edit stability)
+      reliability: worker.active === true ? ("good" as const) : ("risk" as const),
+preferredLocation: worker.preferred_location ?? "",
+preferredLocations: worker.preferred_locations ?? [],
+preferredLanguage: worker.preferred_language ?? "",
+skills: worker.skills ?? [],
+phone: worker.phone ?? "",
+employer: worker.employer ?? "",
+permitType: worker.permit_type ?? "",
+paymentType: worker.payment_type ?? "",
+school: worker.school ?? "",
+planningLabel: worker.planning_label ?? "",
+workerDisplayLabel: worker.worker_display_label ?? "",
+joinDate: worker.join_date ?? "",
+endDate: worker.end_date ?? "",
+gender: worker.gender ?? "",
+remarks: worker.remark ?? "",
+    })),
+  [workers]
+);
 
 const outletConfig = useMemo(
   () =>
@@ -125,7 +188,68 @@ const outletConfig = useMemo(
     }),
   [tenantId, t]
 );
+useEffect(() => {
+  let isMounted = true;
 
+  async function loadRestaurants(): Promise<void> {
+    try {
+      const response = await fetch("/api/mdm/run", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          tenant_id: tenantId,
+          action: "location.list",
+        }),
+      });
+
+const raw = (await response.json()) as LocationListApiResponse | WrappedLocationListApiResponse;
+
+const data: LocationListApiResponse =
+  "body" in raw && typeof raw.body === "string"
+    ? (JSON.parse(raw.body) as LocationListApiResponse)
+    : (raw as LocationListApiResponse);
+
+const items: LocationListItem[] = Array.isArray(data.data)
+  ? data.data
+  : Array.isArray(data.items)
+    ? data.items
+    : [];
+
+      const nextRestaurants: RestaurantOptionItem[] = items
+        .filter((item) => item.record_status === "ACTIVE")
+        .map((item) => {
+          const id = item.location_id?.trim() ?? "";
+          const name =
+            item.location_label?.trim() ||
+            item.location_name_raw?.trim() ||
+            id;
+
+          return {
+            restaurant_id: id,
+            name,
+            location: item.country_code?.trim(),
+            priority: item.record_status,
+            active: item.record_status === "ACTIVE",
+          };
+        })
+        .filter((item) => item.restaurant_id.length > 0 && item.name.length > 0);
+
+if (isMounted && nextRestaurants.length > 0) {
+  setRestaurants(nextRestaurants);
+}
+    } catch (error) {
+      console.error("[SchedulerMasterDataShell] Failed to load outlets", error);
+    }
+  }
+
+  void loadRestaurants();
+
+  return () => {
+    isMounted = false;
+  };
+}, [tenantId]);
   return (
     <section className="flex-1 min-h-0 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] dark:bg-slate-950/40">
       <div className="flex min-h-full flex-col">
@@ -172,10 +296,11 @@ const outletConfig = useMemo(
         <div className="flex-1 min-h-0 px-4 py-4">
           {activeTab === "workers" ? (
             <div className="space-y-4">
-              <SchedulerWorkersTab
-                tenantId={tenantId}
-                initialWorkers={workerRows}
-              />
+<SchedulerWorkersTab
+  tenantId={tenantId}
+  initialWorkers={workerRows}
+  restaurants={restaurants}
+/>
             </div>
 ) : activeTab === "restaurants" ? (
   <MdmEntityPage config={outletConfig} />

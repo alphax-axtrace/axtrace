@@ -49,6 +49,8 @@ common: {
   close: "Tutup",
   cancel: "Batal",
   saving: "Menyimpan...",
+    enable: "Aktifkan",
+    enabling: "Sedang aktifkan...",
 },
 
   /* ===== DEMO ===== */
@@ -828,6 +830,13 @@ common: {
         skills: "Kemahiran",
         actions: "Tindakan",
         worker: "Pekerja",
+        name: "Nama",
+        phoneNumber: "Nombor telefon",
+        fixedLocation: "Lokasi tetap",
+        joinDate: "Tarikh mula",
+        endDate: "Tarikh tamat",
+        preferredLanguage: "Bahasa pilihan",
+        gender: "Jantina",
       },
       status: {
         active: "Aktif",
