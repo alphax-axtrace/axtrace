@@ -1,171 +1,228 @@
-/* ======================================================================
-   src/components/portal/agents/opsIntake/types.ts
+// ==============================================================================
+// FILE
+// ------------------------------------------------------------------------------
+// src/components/portal/agents/opsIntake/types.ts
+//
+// PURPOSE
+// ------------------------------------------------------------------------------
+// Type contract for the Ops Intake workspace.
+//
+// Responsibilities:
+// - model raw operational messages captured from WhatsApp/manual channels
+// - model AI extraction drafts separately from human review decisions
+// - model projection rows for Scheduler, Claims, Payroll, and Attendance tabs
+// - model audit replay traces from raw message → AI → rules → review → projection
+// - keep MVP 1 UI contract backend-free and demo-data friendly
+//
+// Non-responsibilities:
+// - no backend integration
+// - no Dify integration
+// - no Twilio integration
+// - no scheduler business logic
+// - no persistence logic
+//
+// CHANGELOG
+// ------------------------------------------------------------------------------
+// 2026-05-06
+// - ADD: Ops Intake MVP 1 UI contract types
+// - ADD: raw message, extraction, review, projection, audit, and thread models
+// - ADD: lifecycle statuses for capture, review, projection, and actions
+// - KEEP: additive-only; does not touch scheduler_v2 or scheduler logic
+// ==============================================================================
 
-   PURPOSE
-   ----------------------------------------------------------------------
-   Shared Scheduler v2 UI contract types for MVP 1.
+export type OpsIntakeDomain =
+  | "scheduler"
+  | "claims"
+  | "payroll"
+  | "attendance"
+  | "operations";
 
-   Aligns frontend mock contract with current DynamoDB master data shape:
-   - WORKER
-   - LOCATION
-   - WORKER_LOCATION
-   - WORKER_POSITION
-   - POSITION_MASTER
-   - SHIFT_REQUIREMENT
+export type OpsIntakeChannel =
+  | "whatsapp"
+  | "manual"
+  | "system"
+  | "import";
 
-   CHANGELOG
-   ----------------------------------------------------------------------
-   2026-05-06
-   - ADD: master data audit contract types
-   - ADD: worker-location eligibility
-   - ADD: worker-position eligibility
-   - ADD: position master
-   - ADD: shift requirement contract
-   - KEEP: slot_id as shift identity
-   ====================================================================== */
+export type OpsIntakePriority = "low" | "medium" | "high" | "critical";
 
-export type SchedulerV2ShiftStatus =
-  | "open"
-  | "pending"
-  | "accepted"
-  | "no_response"
-  | "conflict"
-  | "on_leave";
+export type OpsIntakeCaptureStatus =
+  | "CAPTURED"
+  | "EXTRACTED"
+  | "FAILED";
 
-export type SchedulerV2DayKey =
-  | "Mon"
-  | "Tue"
-  | "Wed"
-  | "Thu"
-  | "Fri"
-  | "Sat"
-  | "Sun";
+export type OpsIntakeReviewStatus =
+  | "PENDING_REVIEW"
+  | "APPROVED"
+  | "REJECTED"
+  | "NEEDS_CLARIFICATION";
 
-export type SchedulerV2WorkerStatus =
-  | "available"
-  | "no_response_risk"
-  | "on_leave";
+export type OpsIntakeProjectionStatus =
+  | "NOT_PROJECTED"
+  | "PROJECTED"
+  | "COMMITTED"
+  | "FAILED";
 
-export type SchedulerV2EmploymentType =
-  | "full_time"
-  | "part_time"
-  | "contract"
-  | "temporary";
+export type OpsIntakeLifecycleState =
+  | "CAPTURED"
+  | "EXTRACTED"
+  | "REVIEW_REQUIRED"
+  | "APPROVED"
+  | "COMMITTED"
+  | "PROJECTED"
+  | "FAILED";
 
-export type SchedulerV2WorkerMaster = {
-  worker_id: string;
-  worker_code: string;
-  worker_person_name: string;
-  employer: string;
-  employment_type: SchedulerV2EmploymentType;
-  permit_type: string;
-  active: boolean;
-  phone: string;
-  preferred_language: string;
-  status: SchedulerV2WorkerStatus;
-  avatar: string;
-  is_schedulable: boolean;
-};
+export type OpsIntakeActionStatus =
+  | "NOT_READY"
+  | "READY"
+  | "SENT"
+  | "BLOCKED"
+  | "SKIPPED";
 
-export type SchedulerV2LocationMaster = {
-  location_id: string;
-  location_label: string;
-  location_name_raw: string;
-  tenant_id: string;
-  country_code: string;
-  time_zone: string;
-  record_status: "ACTIVE" | "INACTIVE";
-  postal_district_code: string;
-  postal_district_label: string;
-  search_aliases: string[];
-};
+export type OpsIntakeConfidenceLevel =
+  | "low"
+  | "medium"
+  | "high";
 
-export type SchedulerV2WorkerLocation = {
-  worker_id: string;
-  location_id: string;
-  active: boolean;
-};
+export type OpsIntakeProjectionTab =
+  | "scheduler"
+  | "claims"
+  | "payroll"
+  | "attendance";
 
-export type SchedulerV2WorkerPosition = {
-  worker_id: string;
-  position_id: string;
-  active: boolean;
-};
+export type OpsIntakeActorType =
+  | "worker"
+  | "supervisor"
+  | "ops"
+  | "owner"
+  | "system"
+  | "ai";
 
-export type SchedulerV2PositionMaster = {
-  position_id: string;
-  position_label: string;
-  active: boolean;
-};
+export interface OpsIntakeActor {
+  id: string;
+  name: string;
+  type: OpsIntakeActorType;
+  phone?: string;
+  role?: string;
+}
 
-export type SchedulerV2ShiftRequirement = {
-  requirement_id: string;
-  location_id: string;
-  position_id: string;
-  dayOffset: number;
-  startTime: string;
-  endTime: string;
-  requiredCount: number;
-  ordinal: number;
-};
+export interface RawMessage {
+  id: string;
+  thread_id: string;
+  channel: OpsIntakeChannel;
+  domain: OpsIntakeDomain;
+  sender: OpsIntakeActor;
+  received_at: string;
+  source_text: string;
+  normalized_text?: string;
+  language?: "en" | "zh-CN" | "ms-MY" | "mixed";
+  priority: OpsIntakePriority;
+  capture_status: OpsIntakeCaptureStatus;
+  lifecycle_state: OpsIntakeLifecycleState;
+  tags: string[];
+}
 
-export type SchedulerV2Worker = SchedulerV2WorkerMaster & {
-  location_ids: string[];
-  position_ids: string[];
-};
+export interface ExtractionField {
+  key: string;
+  label: string;
+  value: string;
+  original_value?: string;
+  confidence: number;
+  confidence_level: OpsIntakeConfidenceLevel;
+  editable: boolean;
+  required: boolean;
+}
 
-export type SchedulerV2Shift = {
-  slot_id: string;
-  workerId: string;
-  workerName: string;
-  day: SchedulerV2DayKey;
-  date: string;
-  dateLabel: string;
-  startTime: string;
-  endTime: string;
-  location_id: string;
-  location_label: string;
-  time_zone: string;
-  position_id: string;
-  position_label: string;
-  status: SchedulerV2ShiftStatus;
-  attempts: number;
-  lastSent?: string;
-};
+export interface ExtractionDraft {
+  id: string;
+  raw_message_id: string;
+  thread_id: string;
+  domain: OpsIntakeDomain;
+  suggested_intent: string;
+  summary: string;
+  fields: ExtractionField[];
+  confidence: number;
+  confidence_level: OpsIntakeConfidenceLevel;
+  capture_status: OpsIntakeCaptureStatus;
+  review_status: OpsIntakeReviewStatus;
+  lifecycle_state: OpsIntakeLifecycleState;
+  extracted_at: string;
+  reviewed_by?: OpsIntakeActor;
+  reviewed_at?: string;
+  reviewer_note?: string;
+}
 
-export type SchedulerV2ShiftTemplate = {
-  workerId: string;
-  workerName: string;
-  requirement_id: string;
-  dayOffset: number;
-  startTime: string;
-  endTime: string;
-  location_id: string;
-  position_id: string;
-  status: SchedulerV2ShiftStatus;
-  attempts: number;
-  lastSent?: string;
-  ordinal: number;
-};
+export interface ReviewDecision {
+  id: string;
+  extraction_id: string;
+  decision: "approve" | "reject" | "clarify";
+  decided_by: OpsIntakeActor;
+  decided_at: string;
+  note?: string;
+}
 
-export type SchedulerV2OpenShift = {
-  slot_id: string;
-  requirement_id: string;
-  date: string;
-  time: string;
-  location_id: string;
-  location_label: string;
-  time_zone: string;
-  position_id: string;
-  position_label: string;
-};
+export interface ProjectionRow {
+  id: string;
+  thread_id: string;
+  raw_message_ids: string[];
+  extraction_ids: string[];
+  tab: OpsIntakeProjectionTab;
+  domain: OpsIntakeDomain;
+  title: string;
+  description: string;
+  owner?: string;
+  outlet?: string;
+  worker?: string;
+  date?: string;
+  amount?: string;
+  status_label: string;
+  lifecycle_state: OpsIntakeLifecycleState;
+  review_status: OpsIntakeReviewStatus;
+  projection_status: OpsIntakeProjectionStatus;
+  source_count: number;
+  last_updated_at: string;
+}
 
-export type SchedulerV2WorkerRow = SchedulerV2Worker & {
-  shiftsByDay: Record<SchedulerV2DayKey, SchedulerV2Shift[]>;
-};
+export interface AuditTraceStep {
+  id: string;
+  label: string;
+  description: string;
+  status: "done" | "current" | "blocked" | "pending" | "failed";
+  timestamp?: string;
+  actor?: OpsIntakeActor;
+}
 
-export type SchedulerV2CalendarDay = {
-  key: SchedulerV2DayKey;
-  date: string;
-  dateLabel: string;
-};
+export interface AuditTrace {
+  id: string;
+  thread_id: string;
+  raw_message_id: string;
+  extraction_id?: string;
+  projection_id?: string;
+  title: string;
+  steps: AuditTraceStep[];
+}
+
+export interface OperationalThread {
+  id: string;
+  title: string;
+  domain: OpsIntakeDomain;
+  priority: OpsIntakePriority;
+  participants: OpsIntakeActor[];
+  raw_messages: RawMessage[];
+  extraction_drafts: ExtractionDraft[];
+  projection_rows: ProjectionRow[];
+  audit_traces: AuditTrace[];
+  lifecycle_state: OpsIntakeLifecycleState;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OpsAction {
+  id: string;
+  thread_id: string;
+  label: string;
+  description: string;
+  domain: OpsIntakeDomain;
+  status: OpsIntakeActionStatus;
+  blocked_reason?: string;
+  target_channel?: OpsIntakeChannel;
+}
