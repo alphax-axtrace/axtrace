@@ -5,141 +5,192 @@
 //
 // PURPOSE
 // ------------------------------------------------------------------------------
-// Stateful Ops Intake operational workspace shell.
+// Compact screenshot-faithful Ops Intake workspace shell.
 //
 // Responsibilities:
-// - render full-width Ops Intelligence workspace
-// - place Quick Actions at the top as operational tabs
-// - add Home tab for returning to homepage cockpit
-// - when New WhatsApp is clicked, replace the homepage content area with
-//   WhatsApp Inbox Workspace
-// - preserve natural browser scroll
-// - avoid h-screen / overflow-hidden clipping
-// - avoid global CSS changes
+// - render INFINIX Operations Workspace cockpit
+// - fit initial load within first viewport before scrollbar appears
+// - reduce overly-bold typography
+// - reuse existing SchedulerSearchBar
+// - preserve WhatsApp Inbox integration
+// - preserve additive-only architecture
 //
 // Non-responsibilities:
 // - no backend integration
-// - no Dify execution
 // - no Twilio execution
+// - no Dify execution
 // - no persistence
 // - no scheduler mutation
-// - no external state management
 //
 // CHANGELOG
 // ------------------------------------------------------------------------------
 // 2026-05-06
-// - FIX: add Home tab
-// - FIX: default active tab is Home
-// - FIX: New WhatsApp replaces homepage content instead of appearing below it
-// - ADD: HomeWorkspace to contain Welcome, Health, Queue KPI, and default cockpit
-// - ADD: OpsWhatsAppInboxWorkspace integration
-// - KEEP: additive-only UI change
-// - KEEP: backward compatibility
+// - REDUCE: typography heaviness
+// - REDUCE: excessive spacing/padding
+// - REDUCE: card height to fit first viewport
+// - KEEP: WhatsApp Inbox integration
+// - KEEP: screenshot-faithful operational cockpit
 // ==============================================================================
 
 "use client";
 
 import { useState, type ReactNode } from "react";
 import {
+  BarChart3,
   Bell,
+  Bot,
   CheckCircle2,
-  CircleAlert,
+  ChevronRight,
   Clock3,
+  Database,
   FileText,
   Gauge,
   Home,
-  Info,
+  Inbox,
   MessageCircle,
-  PhoneCall,
-  Receipt,
+  MoreHorizontal,
   RefreshCcw,
   Send,
-  ShieldAlert,
+  Settings,
+  ShieldCheck,
+  TrendingUp,
   Upload,
-  UserCircle2,
   Users,
   WalletCards,
+  Zap,
 } from "lucide-react";
+
+import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
 
 import OpsWhatsAppInboxWorkspace from "./sections/OpsWhatsAppInboxWorkspace";
 
 type OperationalTabKey =
   | "home"
   | "whatsapp"
-  | "drafts"
-  | "reminder"
-  | "conversations"
-  | "receipts"
-  | "validation"
-  | "audit"
-  | "aliases";
+  | "review"
+  | "projections"
+  | "actions"
+  | "audit";
 
-const OPERATIONAL_TABS: Array<{
+const TABS: Array<{
   key: OperationalTabKey;
   label: string;
+  count?: string;
   icon: ReactNode;
 }> = [
-  {
-    key: "home",
-    label: "Home",
-    icon: <Home className="h-4 w-4" />,
-  },
-  {
-    key: "whatsapp",
-    label: "WhatsApp Inbox",
-    icon: <MessageCircle className="h-4 w-4" />,
-  },
-  {
-    key: "drafts",
-    label: "Create Draft",
-    icon: <FileText className="h-4 w-4" />,
-  },
-  {
-    key: "reminder",
-    label: "Send Reminder",
-    icon: <Bell className="h-4 w-4" />,
-  },
-  {
-    key: "conversations",
-    label: "Conversations",
-    icon: <PhoneCall className="h-4 w-4" />,
-  },
-  {
-    key: "receipts",
-    label: "Upload Receipt",
-    icon: <Upload className="h-4 w-4" />,
-  },
-  {
-    key: "validation",
-    label: "Validate Rules",
-    icon: <Gauge className="h-4 w-4" />,
-  },
-  {
-    key: "audit",
-    label: "Audit Replay",
-    icon: <RefreshCcw className="h-4 w-4" />,
-  },
-  {
-    key: "aliases",
-    label: "Aliases",
-    icon: <UserCircle2 className="h-4 w-4" />,
-  },
-];
+    {
+      key: "home",
+      label: "Home",
+      icon: <Home className="h-4 w-4" />,
+    },
+    {
+      key: "whatsapp",
+      label: "WhatsApp Inbox",
+      count: "4",
+      icon: <MessageCircle className="h-4 w-4" />,
+    },
+    {
+      key: "review",
+      label: "AI Review",
+      count: "4",
+      icon: <Bot className="h-4 w-4" />,
+    },
+    {
+      key: "projections",
+      label: "Projections",
+      icon: <Gauge className="h-4 w-4" />,
+    },
+    {
+      key: "actions",
+      label: "Action Center",
+      count: "2",
+      icon: <Inbox className="h-4 w-4" />,
+    },
+    {
+      key: "audit",
+      label: "Audit & Replay",
+      icon: <RefreshCcw className="h-4 w-4" />,
+    },
+  ];
 
 export default function OpsIntakeWorkspaceView() {
-  const [activeTab, setActiveTab] = useState<OperationalTabKey>("home");
+  const [activeTab, setActiveTab] =
+    useState<OperationalTabKey>("home");
+
+  const [workerSearch, setWorkerSearch] = useState("");
 
   return (
-    <main className="min-h-full w-full bg-[#f5f7fb] px-3 py-3 text-[#111827]">
-      <div className="grid min-h-[calc(100vh-79px)] w-full grid-rows-[auto_minmax(0,1fr)] gap-3">
-        <OperationalTabs activeTab={activeTab} onTabChange={setActiveTab} />
-        <WorkspaceContent activeTab={activeTab} />
+    <main className="h-[calc(100vh-48px)] w-full overflow-hidden bg-[#f8fafc] px-4 py-3 text-[#0f172a]">
+      <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
+        <WorkspaceTitleRow
+          workerSearch={workerSearch}
+          onWorkerSearchChange={setWorkerSearch}
+        />
+
+        <OperationalPulse />
+        <ActiveIncident />
+
+        <WorkspaceTabs
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+        />
+
+        <div className="min-h-0 flex-1 overflow-hidden">
+          {activeTab === "home" ? (
+            <DashboardGrid />
+          ) : (
+            <WorkspaceContent activeTab={activeTab} />
+          )}
+        </div>
       </div>
     </main>
   );
 }
 
-function OperationalTabs({
+function WorkspaceTitleRow({
+  workerSearch,
+  onWorkerSearchChange,
+}: {
+  workerSearch: string;
+  onWorkerSearchChange: (value: string) => void;
+}) {
+  return (
+    <section className="mb-3 flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="truncate text-[24px] font-bold tracking-[-0.03em] text-[#0f172a]">
+            INFINIX Operations Workspace
+          </h1>
+
+          <span className="rounded-full bg-[#dcfce7] px-2 py-0.5 text-[10px] font-semibold text-[#16a34a]">
+            STAGING
+          </span>
+        </div>
+
+        <p className="mt-0.5 text-xs font-medium text-[#64748b]">
+          App: Ops Intake
+          <span className="mx-1.5">·</span>
+          Mode: Operational
+          <span className="mx-1.5">·</span>
+          UI: Workspace
+        </p>
+      </div>
+
+      <div className="flex min-w-[280px] flex-1 justify-end">
+        <SchedulerSearchBar
+          value={workerSearch}
+          onChange={onWorkerSearchChange}
+          onReset={() => onWorkerSearchChange("")}
+          placeholder="Search threads, workers, outlets..."
+          wrapperClassName="min-w-[260px] max-w-[460px] flex-1"
+          inputClassName="rounded-xl border-slate-200 bg-white text-slate-900 focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+        />
+      </div>
+    </section>
+  );
+}
+
+function HomeCockpit({
   activeTab,
   onTabChange,
 }: {
@@ -147,47 +198,283 @@ function OperationalTabs({
   onTabChange: (tab: OperationalTabKey) => void;
 }) {
   return (
-    <section className="rounded-xl border border-[#e5e7eb] bg-white px-3 py-2 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-bold text-[#111827]">Quick Actions</h2>
+    <div className="space-y-3">
+      <OperationalPulse />
+      <ActiveIncident />
+      <WorkspaceTabs
+        activeTab={activeTab}
+        onTabChange={onTabChange}
+      />
+      <DashboardGrid />
+    </div>
+  );
+}
 
-        <div className="flex flex-wrap gap-2">
-          {OPERATIONAL_TABS.map((tab) => (
-            <WorkspaceTab
-              key={tab.key}
-              active={activeTab === tab.key}
-              icon={tab.icon}
-              label={tab.label}
-              onClick={() => onTabChange(tab.key)}
-            />
-          ))}
+function OperationalPulse() {
+  return (
+    <section className="rounded-xl border border-[#e2e8f0] bg-white p-3 shadow-sm">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-base font-semibold text-[#0f172a]">
+            Operational Pulse
+          </h2>
+
+          <p className="text-xs font-medium text-[#64748b]">
+            Overview for today
+            <span className="mx-1.5">·</span>
+            Updated 10:36 AM
+            <span className="mx-1.5">·</span>
+          </p>
+
+          <RefreshCcw className="h-3.5 w-3.5 text-[#64748b]" />
+        </div>
+
+        <button
+          type="button"
+          className="flex h-8 items-center gap-1.5 rounded-lg border border-[#dbe3ef] bg-white px-3 text-xs font-semibold text-[#0f172a]"
+        >
+          <BarChart3 className="h-3.5 w-3.5" />
+          View all metrics
+        </button>
+      </div>
+
+      <div className="grid gap-3 xl:grid-cols-5">
+        <PulseCard
+          tone="red"
+          icon={<Bell className="h-5 w-5" />}
+          value="1"
+          title="Critical"
+          subtitle="Needs immediate action"
+        />
+
+        <PulseCard
+          tone="orange"
+          icon={<Clock3 className="h-5 w-5" />}
+          value="4"
+          title="Pending"
+          subtitle="Awaiting review / action"
+        />
+
+        <PulseCard
+          tone="blue"
+          icon={<CheckCircle2 className="h-5 w-5" />}
+          value="12"
+          title="Reviewed"
+          subtitle="Completed reviews"
+        />
+
+        <PulseCard
+          tone="purple"
+          icon={<TrendingUp className="h-5 w-5" />}
+          value="2"
+          title="Escalated"
+          subtitle="Escalated issues"
+        />
+
+        <PulseCard
+          tone="green"
+          icon={<Gauge className="h-5 w-5" />}
+          value="78%"
+          title="AI Confidence"
+          subtitle="Daily average"
+        />
+      </div>
+    </section>
+  );
+}
+
+function PulseCard({
+  tone,
+  icon,
+  value,
+  title,
+  subtitle,
+}: {
+  tone: "red" | "orange" | "blue" | "purple" | "green";
+  icon: ReactNode;
+  value: string;
+  title: string;
+  subtitle: string;
+}) {
+  const toneClass = {
+    red: "border-[#fecaca] bg-[#fff7f7]",
+    orange: "border-[#fed7aa] bg-[#fffaf5]",
+    blue: "border-[#dbeafe] bg-[#f8fbff]",
+    purple: "border-[#e9d5ff] bg-[#fbf8ff]",
+    green: "border-[#bbf7d0] bg-[#f6fff8]",
+  }[tone];
+
+  const iconClass = {
+    red: "bg-[#fee2e2] text-[#ef4444]",
+    orange: "bg-[#ffedd5] text-[#f97316]",
+    blue: "bg-[#dbeafe] text-[#2563eb]",
+    purple: "bg-[#ede9fe] text-[#7c3aed]",
+    green: "bg-[#d1fae5] text-[#10b981]",
+  }[tone];
+
+  return (
+    <div className={`rounded-xl border p-3 ${toneClass}`}>
+      <div className="flex items-center gap-3">
+        <div
+          className={`flex h-11 w-11 items-center justify-center rounded-xl ${iconClass}`}
+        >
+          {icon}
+        </div>
+
+        <div>
+          <p className="text-[24px] font-semibold leading-none text-[#0f172a]">
+            {value}
+          </p>
+
+          <p className="mt-1 text-xs font-semibold text-[#0f172a]">
+            {title}
+          </p>
+
+          <p className="mt-0.5 text-[11px] font-medium text-[#64748b]">
+            {subtitle}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ActiveIncident() {
+  return (
+    <section className="rounded-xl border border-[#fca5a5] bg-[#fff9f9] p-4 shadow-sm">
+      <div className="grid items-center gap-4 xl:grid-cols-[1fr_100px_140px_100px_auto_auto]">
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-[#ef4444] text-white">
+            <Bell className="h-6 w-6" />
+          </div>
+
+          <div className="min-w-0">
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#ef4444]">
+              Active Incident
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-[22px] font-semibold tracking-[-0.03em] text-[#0f172a]">
+                No Response — Alex Tan — Tonight Shift
+              </h2>
+
+              <span className="rounded-full bg-[#fee2e2] px-2 py-0.5 text-[10px] font-semibold text-[#ef4444]">
+                Critical
+              </span>
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-medium text-[#334155]">
+              <span className="rounded-md bg-[#fee2e2] px-2 py-0.5 text-[#b91c1c]">
+                Review Required
+              </span>
+
+              <span>Outlet: Sukiya NEX</span>
+
+              <span className="flex items-center gap-1">
+                <Users className="h-3.5 w-3.5" />
+                Impact: 1 unfilled shift
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <IncidentMeta
+          label="Last message"
+          value="10:32 AM"
+          sub="4 min ago"
+        />
+
+        <IncidentMeta
+          label="Thread ID"
+          value="#TH-2024-0513-0001"
+        />
+
+        <IncidentMeta
+          label="Owner"
+          value="Kasen"
+          avatar
+        />
+
+        <button
+          type="button"
+          className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#ef1f1f] px-5 text-xs font-semibold text-white"
+        >
+          <ChevronRight className="h-4 w-4" />
+          Open Thread
+        </button>
+
+        <div className="flex items-center gap-2">
+          <ActionButton
+            icon={
+              <MessageCircle className="h-4 w-4 text-[#16a34a]" />
+            }
+            label="Send Follow-up"
+          />
+
+          <ActionButton
+            icon={<Upload className="h-4 w-4" />}
+            label="Escalate"
+          />
+
+          <button
+            type="button"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#dbe3ef] bg-white text-[#0f172a]"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
         </div>
       </div>
     </section>
   );
 }
 
-function WorkspaceTab({
+function IncidentMeta({
+  label,
+  value,
+  sub,
+  avatar,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  avatar?: boolean;
+}) {
+  return (
+    <div className="border-l border-[#e2e8f0] pl-4">
+      <p className="text-[10px] font-medium text-[#64748b]">
+        {label}
+      </p>
+
+      <div className="mt-1 flex items-center gap-2">
+        {avatar ? (
+          <div className="h-5 w-5 rounded-full bg-gradient-to-br from-[#fed7aa] to-[#f97316]" />
+        ) : null}
+
+        <p className="text-xs font-semibold text-[#0f172a]">
+          {value}
+        </p>
+      </div>
+
+      {sub ? (
+        <p className="mt-0.5 text-[10px] font-medium text-[#64748b]">
+          {sub}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ActionButton({
   icon,
   label,
-  active,
-  onClick,
 }: {
   icon: ReactNode;
   label: string;
-  active?: boolean;
-  onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      onClick={onClick}
-      className={[
-        "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition",
-        active
-          ? "border-[#bfdbfe] bg-blue-50 text-[#2563eb]"
-          : "border-[#e5e7eb] bg-[#fafafa] text-[#475569] hover:border-[#bfdbfe] hover:bg-white",
-      ].join(" ")}
+      className="flex h-10 items-center gap-2 rounded-xl border border-[#dbe3ef] bg-white px-4 text-xs font-semibold text-[#0f172a]"
     >
       {icon}
       {label}
@@ -195,785 +482,760 @@ function WorkspaceTab({
   );
 }
 
-function WorkspaceContent({ activeTab }: { activeTab: OperationalTabKey }) {
-  if (activeTab === "home") {
-    return <HomeWorkspace />;
-  }
+function WorkspaceTabs({
+  activeTab,
+  onTabChange,
+}: {
+  activeTab: OperationalTabKey;
+  onTabChange: (tab: OperationalTabKey) => void;
+}) {
+  return (
+    <section className="flex items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 shadow-sm">
+      <div className="flex h-[52px] items-stretch gap-5">
+        {TABS.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => onTabChange(tab.key)}
+            className={[
+              "relative flex items-center gap-2 px-1 text-xs font-semibold transition",
+              activeTab === tab.key
+                ? "text-[#2563eb]"
+                : "text-[#0f172a] hover:text-[#2563eb]",
+            ].join(" ")}
+          >
+            {tab.icon}
 
+            <span>{tab.label}</span>
+
+            {tab.count ? (
+              <span
+                className={[
+                  "flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white",
+                  tab.key === "actions"
+                    ? "bg-[#7c3aed]"
+                    : "bg-[#ef4444]",
+                ].join(" ")}
+              >
+                {tab.count}
+              </span>
+            ) : null}
+
+            {activeTab === tab.key ? (
+              <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#2563eb]" />
+            ) : null}
+          </button>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        className="flex h-9 items-center gap-2 rounded-xl border border-[#dbe3ef] bg-white px-3 text-xs font-semibold text-[#0f172a]"
+      >
+        <Settings className="h-4 w-4" />
+        Customize
+      </button>
+    </section>
+  );
+}
+
+function WorkspaceContent({
+  activeTab,
+}: {
+  activeTab: OperationalTabKey;
+}) {
   if (activeTab === "whatsapp") {
     return <OpsWhatsAppInboxWorkspace />;
   }
 
-  if (activeTab === "drafts") {
-    return <DraftsWorkspace />;
-  }
-
-  if (activeTab === "reminder") {
-    return <ReminderWorkspace />;
-  }
-
-  if (activeTab === "conversations") {
-    return <ConversationsWorkspace />;
-  }
-
-  if (activeTab === "receipts") {
-    return <ReceiptsWorkspace />;
-  }
-
-  if (activeTab === "validation") {
-    return <ValidationWorkspace />;
-  }
-
-  if (activeTab === "audit") {
-    return <AuditWorkspace />;
-  }
-
-  if (activeTab === "aliases") {
-    return <AliasesWorkspace />;
-  }
-
-  return <HomeWorkspace />;
-}
-
-function HomeWorkspace() {
   return (
-    <div className="grid min-h-0 w-full grid-rows-[auto_auto_minmax(320px,1fr)] gap-3">
-      <section className="grid gap-3 xl:grid-cols-[280px_1fr]">
-        <WelcomeCard />
-        <HealthPanel />
-      </section>
-
-      <section className="grid gap-3 xl:grid-cols-4">
-        <QueueKpiCard
-          icon={<FileText className="h-4 w-4 text-violet-500" />}
-          iconBg="bg-violet-100"
-          title="AI Review"
-          value="8"
-          subtitle="5 high · 2 medium · 1 low"
-          cta="Review →"
-        />
-        <QueueKpiCard
-          icon={<ShieldAlert className="h-4 w-4 text-orange-500" />}
-          iconBg="bg-orange-100"
-          title="Human Approval"
-          value="5"
-          subtitle="1 critical · 2 high · 2 normal"
-          cta="Approve →"
-        />
-        <QueueKpiCard
-          icon={<MessageCircle className="h-4 w-4 text-blue-500" />}
-          iconBg="bg-blue-100"
-          title="No Response"
-          value="24"
-          subtitle="6 over 24h · 8 over 12h"
-          cta="View →"
-        />
-        <QueueKpiCard
-          icon={<Send className="h-4 w-4 text-emerald-500" />}
-          iconBg="bg-emerald-100"
-          title="Follow-up"
-          value="5"
-          subtitle="2 overdue · 2 due today"
-          cta="Open →"
-        />
-      </section>
-
-      <DefaultCockpitWorkspace />
-    </div>
-  );
-}
-
-function DefaultCockpitWorkspace() {
-  return (
-    <section className="grid min-h-0 gap-3 xl:grid-cols-[1.1fr_1fr_0.95fr_0.8fr]">
-      <Panel title="Operational Timeline" action="View all →">
-        <div className="flex h-full flex-col justify-between">
-          <div className="space-y-3">
-            <TimelineItem
-              time="10:36"
-              icon={<MessageCircle className="h-3.5 w-3.5 text-emerald-500" />}
-              title="No response escalated"
-              badge="Critical"
-              subtitle="Alex Tan has no response for 26h"
-            />
-            <TimelineItem
-              time="10:34"
-              icon={<FileText className="h-3.5 w-3.5 text-violet-500" />}
-              title="AI extraction completed"
-              subtitle="Schedule change request captured"
-            />
-            <TimelineItem
-              time="10:32"
-              icon={<Receipt className="h-3.5 w-3.5 text-orange-500" />}
-              title="Draft requires review"
-              subtitle="Receipt claim from Cindy Lee"
-            />
-            <TimelineItem
-              time="10:30"
-              icon={<CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />}
-              title="Draft approved"
-              subtitle="Overtime request approved"
-            />
-          </div>
-
-          <PanelFooter text="4 latest activities shown · 18 more in audit timeline" />
-        </div>
-      </Panel>
-
-      <Panel title="Top Unprocessed Messages" action="Inbox →">
-        <div className="flex h-full flex-col justify-between">
-          <div className="space-y-3">
-            <MessageRow
-              name="Alex Tan"
-              time="10:32"
-              message="Tmr 9am-6pm @ Suntec #Sales"
-              tag="Schedule"
-              tagTone="violet"
-            />
-            <MessageRow
-              name="Ben Lim"
-              time="10:28"
-              message="Need 2 pax tomorrow night"
-              tag="Schedule"
-              tagTone="violet"
-            />
-            <MessageRow
-              name="Cindy Lee"
-              time="10:20"
-              message="Receipt for dinner $45.60"
-              tag="Receipt"
-              tagTone="red"
-            />
-            <MessageRow
-              name="David Ng"
-              time="10:15"
-              message="OT 2hrs last night"
-              tag="OT"
-              tagTone="green"
-            />
-          </div>
-
-          <PanelFooter text="WhatsApp intake pending classification" />
-        </div>
-      </Panel>
-
-      <ProjectionPanel />
-      <RiskPanel />
-    </section>
-  );
-}
-
-function DraftsWorkspace() {
-  return (
-    <section className="grid min-h-0 gap-3 xl:grid-cols-[1fr_1fr_1fr]">
-      <Panel title="AI Draft Queue" action="Review all →">
-        <div className="space-y-3">
-          <DraftRow title="Schedule change request" confidence="92%" status="Ready" />
-          <DraftRow title="Receipt claim extraction" confidence="84%" status="Review" />
-          <DraftRow title="OT request summary" confidence="78%" status="Review" />
-          <DraftRow title="Leave request draft" confidence="69%" status="Low confidence" />
-        </div>
-      </Panel>
-
-      <Panel title="Draft Preview" action="Edit →">
-        <div className="flex h-full flex-col justify-between">
-          <div className="rounded-xl bg-[#f8fafc] p-3 text-xs leading-5 text-[#475569]">
-            Worker requested schedule update for tomorrow shift. AI extracted
-            outlet, date, time range, and role. Human review is recommended
-            before sending confirmation.
-          </div>
-
-          <PanelFooter text="Preview only · no message sent" />
-        </div>
-      </Panel>
-
-      <Panel title="Approval Risk" action="Rules →">
-        <div className="space-y-3">
-          <RiskListRow label="Low confidence extraction" value="1" tone="orange" />
-          <RiskListRow label="Missing outlet mapping" value="2" tone="yellow" />
-          <RiskListRow label="Ready to approve" value="5" tone="green" />
-        </div>
-      </Panel>
-    </section>
-  );
-}
-
-function ReminderWorkspace() {
-  return (
-    <section className="grid min-h-0 gap-3 xl:grid-cols-[1fr_1fr_1fr]">
-      <Panel title="Reminder Targets" action="Send batch →">
-        <div className="space-y-3">
-          <MessageRow name="Alex Tan" time="26h" message="No response for tonight shift" tag="Critical" tagTone="red" />
-          <MessageRow name="Ben Lim" time="14h" message="Pending schedule confirmation" tag="Pending" tagTone="violet" />
-          <MessageRow name="David Ng" time="8h" message="Awaiting OT confirmation" tag="OT" tagTone="green" />
-        </div>
-      </Panel>
-
-      <Panel title="Reminder Template" action="Edit →">
-        <div className="rounded-xl bg-[#f8fafc] p-3 text-xs leading-5 text-[#475569]">
-          Hi, please confirm your assigned shift. Reply 1 to accept or 2 to
-          reject. If no response, supervisor will follow up.
-        </div>
-      </Panel>
-
-      <Panel title="Reminder Safety" action="Check →">
-        <div className="space-y-3">
-          <RiskListRow label="Duplicate reminder blocked" value="0" tone="green" />
-          <RiskListRow label="Overdue responses" value="6" tone="orange" />
-          <RiskListRow label="Safe to send" value="18" tone="green" />
-        </div>
-      </Panel>
-    </section>
-  );
-}
-
-function ConversationsWorkspace() {
-  return (
-    <section className="grid min-h-0 gap-3 xl:grid-cols-[1fr_1.2fr_0.8fr]">
-      <Panel title="Conversation Threads" action="Open all →">
-        <div className="space-y-3">
-          <MessageRow name="Alex Tan" time="10:32" message="Schedule confirmation thread" tag="Open" tagTone="violet" />
-          <MessageRow name="Cindy Lee" time="10:20" message="Receipt claim thread" tag="Receipt" tagTone="red" />
-          <MessageRow name="David Ng" time="10:15" message="OT request thread" tag="OT" tagTone="green" />
-        </div>
-      </Panel>
-
-      <Panel title="Selected Conversation" action="Reply →">
-        <div className="flex h-full flex-col justify-between">
-          <div className="space-y-2 text-xs text-[#475569]">
-            <div className="rounded-xl bg-[#f8fafc] p-3">Worker: Can I change tomorrow shift?</div>
-            <div className="rounded-xl bg-blue-50 p-3 text-[#2563eb]">AI: Drafted schedule change request.</div>
-            <div className="rounded-xl bg-[#f8fafc] p-3">Supervisor review required.</div>
-          </div>
-
-          <PanelFooter text="Conversation view is mock only" />
-        </div>
-      </Panel>
-
-      <Panel title="Thread Signals" action="Analyze →">
-        <div className="space-y-3">
-          <RiskListRow label="Schedule intent" value="High" tone="green" />
-          <RiskListRow label="Needs supervisor" value="Yes" tone="orange" />
-          <RiskListRow label="Ready for draft" value="Yes" tone="green" />
-        </div>
-      </Panel>
-    </section>
-  );
-}
-
-function ReceiptsWorkspace() {
-  return (
-    <section className="grid min-h-0 gap-3 xl:grid-cols-[1fr_1fr_1fr]">
-      <Panel title="Receipt Intake" action="Upload →">
-        <div className="space-y-3">
-          <DraftRow title="Dinner receipt" confidence="86%" status="Review" />
-          <DraftRow title="Transport claim" confidence="91%" status="Ready" />
-          <DraftRow title="Staff meal claim" confidence="74%" status="Review" />
-        </div>
-      </Panel>
-
-      <Panel title="Extraction Preview" action="Edit →">
-        <div className="rounded-xl bg-[#f8fafc] p-3 text-xs leading-5 text-[#475569]">
-          Extracted amount: $45.60. Category: Meal. Worker: Cindy Lee. Missing:
-          outlet confirmation.
-        </div>
-      </Panel>
-
-      <Panel title="Claim Risks" action="Rules →">
-        <div className="space-y-3">
-          <RiskListRow label="Duplicate receipt" value="0" tone="green" />
-          <RiskListRow label="Missing outlet" value="1" tone="orange" />
-          <RiskListRow label="Ready for approval" value="2" tone="green" />
-        </div>
-      </Panel>
-    </section>
-  );
-}
-
-function ValidationWorkspace() {
-  return (
-    <section className="grid min-h-0 gap-3 xl:grid-cols-[1fr_1fr_1fr]">
-      <Panel title="Rule Validation" action="Run →">
-        <div className="space-y-3">
-          <RiskListRow label="Missing worker mapping" value="2" tone="orange" />
-          <RiskListRow label="Invalid outlet alias" value="1" tone="yellow" />
-          <RiskListRow label="Safe records" value="42" tone="green" />
-        </div>
-      </Panel>
-
-      <Panel title="Validation Detail" action="Export →">
-        <div className="rounded-xl bg-[#f8fafc] p-3 text-xs leading-5 text-[#475569]">
-          Validation checks run locally against mock data. Backend rules engine
-          not connected yet.
-        </div>
-      </Panel>
-
-      <Panel title="Operational Impact" action="Details →">
-        <ProjectionRow
-          icon={<Gauge className="h-3.5 w-3.5 text-fuchsia-500" />}
-          iconBg="bg-fuchsia-100"
-          title="Blocked Actions"
-          subtitle="Need review"
-          value="3"
-          trend="P0"
-          trendTone="red"
-        />
-      </Panel>
-    </section>
-  );
-}
-
-function AuditWorkspace() {
-  return (
-    <section className="grid min-h-0 gap-3 xl:grid-cols-[1fr_1fr_1fr]">
-      <Panel title="Audit Timeline" action="Replay →">
-        <div className="space-y-3">
-          <TimelineItem time="10:36" icon={<RefreshCcw className="h-3.5 w-3.5 text-blue-500" />} title="No response escalated" subtitle="System generated event" />
-          <TimelineItem time="10:34" icon={<FileText className="h-3.5 w-3.5 text-violet-500" />} title="Extraction completed" subtitle="AI draft created" />
-          <TimelineItem time="10:30" icon={<CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />} title="Draft approved" subtitle="Human approval event" />
-        </div>
-      </Panel>
-
-      <Panel title="Replay Detail" action="Inspect →">
-        <div className="rounded-xl bg-[#f8fafc] p-3 text-xs leading-5 text-[#475569]">
-          Select an audit event to inspect source message, extracted fields,
-          confidence, human action, and final output.
-        </div>
-      </Panel>
-
-      <Panel title="Governance" action="Policy →">
-        <div className="space-y-3">
-          <RiskListRow label="Human approved" value="5" tone="green" />
-          <RiskListRow label="AI-only blocked" value="3" tone="orange" />
-          <RiskListRow label="Replay available" value="18" tone="green" />
-        </div>
-      </Panel>
-    </section>
-  );
-}
-
-function AliasesWorkspace() {
-  return (
-    <section className="grid min-h-0 gap-3 xl:grid-cols-[1fr_1fr_1fr]">
-      <Panel title="Alias Mappings" action="Manage →">
-        <div className="space-y-3">
-          <DraftRow title="Alex Tan → WORKER_ALEX_TAN" confidence="100%" status="Active" />
-          <DraftRow title="Suntec → OUTLET_SUNTEC" confidence="100%" status="Active" />
-          <DraftRow title="T3 → OUTLET_TERMINAL_3" confidence="88%" status="Review" />
-        </div>
-      </Panel>
-
-      <Panel title="Unmapped Terms" action="Resolve →">
-        <div className="space-y-3">
-          <RiskListRow label="Unknown worker names" value="2" tone="orange" />
-          <RiskListRow label="Unknown outlet aliases" value="1" tone="yellow" />
-          <RiskListRow label="Safe mappings" value="36" tone="green" />
-        </div>
-      </Panel>
-
-      <Panel title="Mapping Rules" action="Configure →">
-        <div className="rounded-xl bg-[#f8fafc] p-3 text-xs leading-5 text-[#475569]">
-          Alias rules should stay tenant-scoped. No cross-tenant alias learning
-          should happen without explicit approval.
-        </div>
-      </Panel>
-    </section>
-  );
-}
-
-function WelcomeCard() {
-  return (
-    <section className="rounded-xl border border-[#e5e7eb] bg-white p-3 shadow-sm">
-      <h1 className="text-xl font-bold leading-tight tracking-tight text-[#111827]">
-        Good morning, MG! 👋
-      </h1>
-
-      <p className="mt-2 text-xs leading-5 text-[#475569]">
-        Operational overview for today.
+    <section className="h-full min-h-0 rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-sm">
+      <p className="text-sm font-semibold text-[#0f172a]">
+        {activeTab} workspace
       </p>
-
-      <div className="mt-3 flex items-center gap-2 text-xs text-[#64748b]">
-        <span>Updated: 10:36 AM</span>
-        <RefreshCcw className="h-3.5 w-3.5" />
-      </div>
     </section>
   );
 }
 
-function HealthPanel() {
+function DashboardGrid() {
   return (
-    <section className="rounded-xl border border-[#e5e7eb] bg-white p-3 shadow-sm">
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-bold text-[#111827]">
-            Operational Health
-          </h2>
-          <Info className="h-3.5 w-3.5 text-[#94a3b8]" />
-        </div>
+    <div className="space-y-3">
+      <section className="grid gap-3 xl:grid-cols-[1.32fr_0.84fr_0.76fr_0.9fr]">
+        <OperationalTimeline />
+        <ReviewQueues />
+        <ProjectionImpact />
+        <QuickActions />
+      </section>
 
-        <button className="text-xs font-semibold text-[#2563eb]">
-          Metrics →
-        </button>
-      </div>
-
-      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
-        <HealthMetric icon={<ShieldAlert className="h-4 w-4 text-red-500" />} value="1" title="Critical" subtitle="Immediate" />
-        <HealthMetric icon={<CircleAlert className="h-4 w-4 text-orange-500" />} value="4" title="At Risk" subtitle="Watch" />
-        <HealthMetric icon={<Clock3 className="h-4 w-4 text-yellow-500" />} value="12" title="Pending" subtitle="Review" />
-        <HealthMetric icon={<MessageCircle className="h-4 w-4 text-blue-500" />} value="24" title="No Reply" subtitle="Waiting" />
-        <HealthMetric icon={<CheckCircle2 className="h-4 w-4 text-emerald-500" />} value="78%" title="AI Conf." subtitle="Average" />
-      </div>
-    </section>
-  );
-}
-
-function HealthMetric({
-  icon,
-  value,
-  title,
-  subtitle,
-}: {
-  icon: ReactNode;
-  value: string;
-  title: string;
-  subtitle: string;
-}) {
-  return (
-    <div className="rounded-xl border border-[#e5e7eb] bg-[#fafafa] px-3 py-2.5">
-      <div className="flex items-center gap-2">
-        {icon}
-        <p className="text-2xl font-bold leading-none tracking-tight text-[#020617]">
-          {value}
-        </p>
-      </div>
-
-      <p className="mt-1.5 text-xs font-bold text-[#111827]">{title}</p>
-      <p className="text-[11px] text-[#64748b]">{subtitle}</p>
+      <section className="grid gap-3 xl:grid-cols-[1fr_0.8fr_1.1fr]">
+        <TopOutletsRisk />
+        <UnreadMessages />
+        <SystemStatus />
+      </section>
     </div>
   );
 }
 
-function QueueKpiCard({
-  icon,
-  iconBg,
-  title,
-  value,
-  subtitle,
-  cta,
-}: {
-  icon: ReactNode;
-  iconBg: string;
-  title: string;
-  value: string;
-  subtitle: string;
-  cta: string;
-}) {
-  return (
-    <article className="rounded-xl border border-[#e5e7eb] bg-white p-3 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2">
-          <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${iconBg}`}>
-            {icon}
-          </div>
-
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-[#111827]">{title}</p>
-            <p className="mt-1 truncate text-xs text-[#64748b]">{subtitle}</p>
-          </div>
-        </div>
-
-        <p className="text-3xl font-bold leading-none text-[#020617]">
-          {value}
-        </p>
-      </div>
-
-      <button className="mt-2 text-xs font-semibold text-[#2563eb]">
-        {cta}
-      </button>
-    </article>
-  );
-}
-
-function Panel({
+function CardShell({
   title,
   action,
   children,
 }: {
   title: string;
-  action: string;
+  action?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="flex min-h-[320px] min-w-0 flex-col rounded-xl border border-[#e5e7eb] bg-white p-3 shadow-sm">
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <h2 className="truncate text-sm font-bold text-[#111827]">{title}</h2>
-        <button className="shrink-0 text-xs font-semibold text-[#2563eb]">
-          {action}
-        </button>
+    <section className="rounded-xl border border-[#e2e8f0] bg-white p-4 shadow-sm">
+      <div className="mb-4 flex items-center justify-between">
+        <h3 className="text-sm font-semibold text-[#0f172a]">
+          {title}
+        </h3>
+
+        {action ? (
+          <button
+            type="button"
+            className="text-xs font-semibold text-[#2563eb]"
+          >
+            {action}
+          </button>
+        ) : null}
       </div>
 
-      <div className="min-h-0 flex-1">{children}</div>
+      {children}
     </section>
   );
 }
 
-function TimelineItem({
+function OperationalTimeline() {
+  return (
+    <CardShell
+      title="Operational Timeline"
+      action="View all timeline →"
+    >
+      <div className="space-y-4">
+        <TimelineRow
+          time="10:36 AM"
+          tone="red"
+          icon={<Bell className="h-3.5 w-3.5" />}
+          title="No response escalated"
+          subtitle="Alex Tan has not responded for 26h"
+          badge="Critical"
+          owner="Kasen"
+        />
+
+        <TimelineRow
+          time="10:34 AM"
+          tone="purple"
+          icon={<FileText className="h-3.5 w-3.5" />}
+          title="AI extraction completed"
+          subtitle="Schedule change request captured"
+          owner="AI Engine"
+        />
+
+        <TimelineRow
+          time="10:32 AM"
+          tone="orange"
+          icon={<FileText className="h-3.5 w-3.5" />}
+          title="Draft requires review"
+          subtitle="Receipt claim from Cindy Lee"
+          owner="Clara"
+        />
+
+        <TimelineRow
+          time="10:30 AM"
+          tone="green"
+          icon={<CheckCircle2 className="h-3.5 w-3.5" />}
+          title="Draft approved"
+          subtitle="Overtime request approved"
+          owner="Eugene"
+        />
+      </div>
+
+      <WideButton label="View full timeline & audit trail" />
+    </CardShell>
+  );
+}
+
+function TimelineRow({
   time,
+  tone,
   icon,
   title,
   subtitle,
   badge,
+  owner,
 }: {
   time: string;
+  tone: "red" | "purple" | "orange" | "green";
   icon: ReactNode;
   title: string;
   subtitle: string;
   badge?: string;
+  owner: string;
 }) {
-  return (
-    <div className="grid grid-cols-[42px_24px_1fr] gap-2">
-      <div className="pt-1 text-[11px] font-medium text-[#64748b]">{time}</div>
+  const color = {
+    red: "bg-[#ef4444] text-white",
+    purple: "bg-[#ede9fe] text-[#7c3aed]",
+    orange: "bg-[#ffedd5] text-[#f97316]",
+    green: "bg-[#dcfce7] text-[#16a34a]",
+  }[tone];
 
-      <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#f8fafc] ring-1 ring-[#e5e7eb]">
+  return (
+    <div className="grid grid-cols-[68px_24px_1fr_64px] items-start gap-2">
+      <span className="pt-0.5 text-[11px] font-medium text-[#334155]">
+        {time}
+      </span>
+
+      <div
+        className={`flex h-6 w-6 items-center justify-center rounded-full ${color}`}
+      >
         {icon}
       </div>
 
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <p className="truncate text-xs font-bold text-[#111827]">{title}</p>
+          <p className="truncate text-xs font-semibold text-[#0f172a]">
+            {title}
+          </p>
+
           {badge ? (
-            <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[9px] font-bold text-red-600">
+            <span className="rounded-full bg-[#fee2e2] px-1.5 py-0.5 text-[9px] font-semibold text-[#ef4444]">
               {badge}
             </span>
           ) : null}
         </div>
-        <p className="truncate text-[11px] leading-4 text-[#64748b]">
+
+        <p className="mt-0.5 truncate text-[11px] font-medium text-[#64748b]">
           {subtitle}
         </p>
+      </div>
+
+      <div className="flex items-center justify-end gap-1.5">
+        <SmallAvatar name={owner} />
       </div>
     </div>
   );
 }
 
-function MessageRow({
-  name,
-  time,
-  message,
-  tag,
-  tagTone,
-}: {
-  name: string;
-  time: string;
-  message: string;
-  tag: string;
-  tagTone: "violet" | "red" | "green";
-}) {
+function ReviewQueues() {
   return (
-    <article className="flex items-start gap-2">
-      <MessageCircle className="mt-1 h-4 w-4 shrink-0 text-emerald-500" />
+    <CardShell title="Review Queues" action="View all →">
+      <div className="space-y-3">
+        <QueueRow
+          icon={<FileText className="h-4 w-4" />}
+          tone="purple"
+          title="AI Review"
+          subtitle="5 high · 2 medium · 1 low"
+          value="8"
+        />
 
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-xs font-bold text-[#111827]">{name}</p>
-          <span className="shrink-0 text-[11px] font-medium text-[#64748b]">
-            {time}
-          </span>
-        </div>
+        <QueueRow
+          icon={<ShieldCheck className="h-4 w-4" />}
+          tone="orange"
+          title="Human Approval"
+          subtitle="1 critical · 2 high · 2 normal"
+          value="5"
+        />
 
-        <div className="mt-0.5 flex items-center justify-between gap-2">
-          <p className="truncate text-xs text-[#475569]">{message}</p>
-          <span
-            className={[
-              "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-              tagTone === "violet" ? "bg-violet-100 text-violet-600" : "",
-              tagTone === "red" ? "bg-red-100 text-red-600" : "",
-              tagTone === "green" ? "bg-emerald-100 text-emerald-600" : "",
-            ].join(" ")}
-          >
-            {tag}
-          </span>
-        </div>
+        <QueueRow
+          icon={<MessageCircle className="h-4 w-4" />}
+          tone="blue"
+          title="No Response"
+          subtitle="6 over 24h · 8 over 12h"
+          value="24"
+        />
+
+        <QueueRow
+          icon={<Send className="h-4 w-4" />}
+          tone="green"
+          title="Follow-up Due"
+          subtitle="2 overdue · 2 due today"
+          value="5"
+        />
       </div>
-    </article>
+
+      <WideButton label="Go to all queues" />
+    </CardShell>
   );
 }
 
-function ProjectionPanel() {
+function QueueRow({
+  icon,
+  tone,
+  title,
+  subtitle,
+  value,
+}: {
+  icon: ReactNode;
+  tone: "purple" | "orange" | "blue" | "green";
+  title: string;
+  subtitle: string;
+  value: string;
+}) {
+  const color = {
+    purple: "bg-[#ede9fe] text-[#7c3aed]",
+    orange: "bg-[#ffedd5] text-[#f97316]",
+    blue: "bg-[#dbeafe] text-[#2563eb]",
+    green: "bg-[#dcfce7] text-[#16a34a]",
+  }[tone];
+
   return (
-    <Panel title="Projection Impact" action="Details →">
-      <div className="mb-2 flex border-b border-[#e5e7eb] text-xs font-semibold text-[#64748b]">
-        <button className="border-b-2 border-[#2563eb] px-3 pb-1 text-[#2563eb]">
-          Week
-        </button>
-        <button className="px-3 pb-1">Month</button>
-        <button className="px-3 pb-1">MTD</button>
+    <div className="grid grid-cols-[36px_1fr_24px] items-center gap-3 border-b border-[#e2e8f0] pb-3 last:border-b-0">
+      <div
+        className={`flex h-9 w-9 items-center justify-center rounded-lg ${color}`}
+      >
+        {icon}
       </div>
 
-      <div className="flex h-[calc(100%-28px)] flex-col justify-between divide-y divide-[#e5e7eb]">
-        <ProjectionRow icon={<Users className="h-3.5 w-3.5 text-blue-500" />} iconBg="bg-blue-100" title="Scheduler" subtitle="Affected" value="23" trend="↑12%" trendTone="green" />
-        <ProjectionRow icon={<Receipt className="h-3.5 w-3.5 text-emerald-500" />} iconBg="bg-emerald-100" title="Claims" subtitle="In progress" value="12" trend="↑8%" trendTone="green" />
-        <ProjectionRow icon={<WalletCards className="h-3.5 w-3.5 text-orange-500" />} iconBg="bg-orange-100" title="Payroll" subtitle="To process" value="5" trend="↑5%" trendTone="green" />
-        <ProjectionRow icon={<CircleAlert className="h-3.5 w-3.5 text-violet-500" />} iconBg="bg-violet-100" title="Attendance" subtitle="Anomalies" value="2" trend="↑2" trendTone="red" />
+      <div>
+        <p className="text-xs font-semibold text-[#0f172a]">
+          {title}
+        </p>
+
+        <p className="mt-0.5 text-[11px] font-medium text-[#64748b]">
+          {subtitle}
+        </p>
       </div>
-    </Panel>
+
+      <p className="text-lg font-semibold text-[#0f172a]">
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function ProjectionImpact() {
+  return (
+    <CardShell
+      title="Projection Impact"
+      action="View details →"
+    >
+      <div className="mb-3 flex gap-5 border-b border-[#e2e8f0]">
+        {["Week", "Month", "MTD"].map((item, index) => (
+          <button
+            key={item}
+            type="button"
+            className={[
+              "pb-2 text-xs font-semibold",
+              index === 0
+                ? "border-b-2 border-[#2563eb] text-[#2563eb]"
+                : "text-[#64748b]",
+            ].join(" ")}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-3">
+        <ProjectionRow
+          icon={<Users className="h-4 w-4" />}
+          tone="blue"
+          title="Scheduler"
+          subtitle="Affected shifts"
+          value="23"
+          trend="+112%"
+        />
+
+        <ProjectionRow
+          icon={<FileText className="h-4 w-4" />}
+          tone="green"
+          title="Claims"
+          subtitle="In progress"
+          value="12"
+          trend="+18%"
+        />
+
+        <ProjectionRow
+          icon={<WalletCards className="h-4 w-4" />}
+          tone="orange"
+          title="Payroll"
+          subtitle="To process"
+          value="5"
+          trend="+15%"
+        />
+
+        <ProjectionRow
+          icon={<Clock3 className="h-4 w-4" />}
+          tone="purple"
+          title="Attendance"
+          subtitle="Anomalies"
+          value="2"
+          trend="+12"
+          danger
+        />
+      </div>
+
+      <WideButton label="View full impact analysis" />
+    </CardShell>
   );
 }
 
 function ProjectionRow({
   icon,
-  iconBg,
+  tone,
   title,
   subtitle,
   value,
   trend,
-  trendTone,
+  danger,
 }: {
   icon: ReactNode;
-  iconBg: string;
+  tone: "blue" | "green" | "orange" | "purple";
   title: string;
   subtitle: string;
   value: string;
   trend: string;
-  trendTone: "green" | "red";
+  danger?: boolean;
 }) {
+  const color = {
+    blue: "bg-[#dbeafe] text-[#2563eb]",
+    green: "bg-[#dcfce7] text-[#16a34a]",
+    orange: "bg-[#ffedd5] text-[#f97316]",
+    purple: "bg-[#ede9fe] text-[#7c3aed]",
+  }[tone];
+
   return (
-    <div className="grid grid-cols-[1fr_38px_48px] items-center gap-2 py-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${iconBg}`}>
-          {icon}
-        </div>
-        <div className="min-w-0">
-          <p className="truncate text-xs font-bold text-[#111827]">{title}</p>
-          <p className="truncate text-[11px] text-[#64748b]">{subtitle}</p>
-        </div>
+    <div className="grid grid-cols-[36px_1fr_auto] items-center gap-3">
+      <div
+        className={`flex h-9 w-9 items-center justify-center rounded-lg ${color}`}
+      >
+        {icon}
       </div>
 
-      <p className="text-right text-xl font-bold leading-none text-[#020617]">
-        {value}
-      </p>
+      <div>
+        <p className="text-xs font-semibold text-[#0f172a]">
+          {title}
+        </p>
+
+        <p className="mt-0.5 text-[11px] font-medium text-[#64748b]">
+          {subtitle}
+        </p>
+      </div>
 
       <div className="text-right">
+        <p className="text-lg font-semibold text-[#0f172a]">
+          {value}
+        </p>
+
         <span
           className={[
-            "rounded-full px-1.5 py-0.5 text-[10px] font-bold",
-            trendTone === "green"
-              ? "bg-emerald-100 text-emerald-600"
-              : "bg-red-100 text-red-600",
+            "rounded-full px-1.5 py-0.5 text-[9px] font-semibold",
+            danger
+              ? "bg-[#fee2e2] text-[#ef4444]"
+              : "bg-[#dcfce7] text-[#16a34a]",
           ].join(" ")}
         >
-          {trend}
+          ↑ {trend}
         </span>
       </div>
     </div>
   );
 }
 
-function RiskPanel() {
+function QuickActions() {
   return (
-    <Panel title="Risk Radar" action="">
-      <div className="flex h-full flex-col">
-        <div className="flex flex-1 items-center justify-center">
-          <div className="relative h-44 w-44 rounded-full border border-red-100 bg-red-50/20">
-            <div className="absolute inset-5 rounded-full border border-orange-100" />
-            <div className="absolute inset-10 rounded-full border border-yellow-100" />
-            <div className="absolute inset-[60px] rounded-full border border-emerald-100" />
-            <div className="absolute inset-0 rounded-full bg-gradient-to-b from-red-100/60 via-yellow-100/30 to-emerald-100/50" />
+    <CardShell title="Quick Actions">
+      <div className="space-y-2.5">
+        <QuickActionRow
+          icon={<MessageCircle className="h-4 w-4" />}
+          tone="green"
+          title="Send Follow-up WhatsApp"
+          subtitle="Use templates or start new"
+        />
 
-            <RiskDot className="left-[50%] top-[20%] bg-red-500" />
-            <RiskDot className="left-[28%] top-[42%] bg-orange-500" />
-            <RiskDot className="right-[21%] top-[38%] bg-orange-500" />
-            <RiskDot className="left-[41%] top-[37%] bg-yellow-500" />
-            <RiskDot className="left-[47%] top-[58%] bg-emerald-500" />
-            <RiskDot className="right-[30%] bottom-[28%] bg-emerald-500" />
+        <QuickActionRow
+          icon={<FileText className="h-4 w-4" />}
+          tone="purple"
+          title="Create Draft"
+          subtitle="From conversation or template"
+        />
+
+        <QuickActionRow
+          icon={<ShieldCheck className="h-4 w-4" />}
+          tone="orange"
+          title="Validate Rules"
+          subtitle="Check rules & compliance"
+        />
+
+        <QuickActionRow
+          icon={<Upload className="h-4 w-4" />}
+          tone="blue"
+          title="Upload Receipt / File"
+          subtitle="For claims or supporting docs"
+        />
+
+        <QuickActionRow
+          icon={<RefreshCcw className="h-4 w-4" />}
+          tone="purple"
+          title="Audit Replay"
+          subtitle="Replay thread & actions"
+        />
+      </div>
+
+      <WideButton label="View all actions" />
+    </CardShell>
+  );
+}
+
+function QuickActionRow({
+  icon,
+  tone,
+  title,
+  subtitle,
+}: {
+  icon: ReactNode;
+  tone: "green" | "purple" | "orange" | "blue";
+  title: string;
+  subtitle: string;
+}) {
+  const color = {
+    green: "bg-[#dcfce7] text-[#16a34a]",
+    purple: "bg-[#ede9fe] text-[#7c3aed]",
+    orange: "bg-[#ffedd5] text-[#f97316]",
+    blue: "bg-[#dbeafe] text-[#2563eb]",
+  }[tone];
+
+  return (
+    <button
+      type="button"
+      className="grid w-full grid-cols-[36px_1fr_16px] items-center gap-3 rounded-xl border border-[#e2e8f0] bg-white p-2.5 text-left"
+    >
+      <span
+        className={`flex h-9 w-9 items-center justify-center rounded-lg ${color}`}
+      >
+        {icon}
+      </span>
+
+      <span>
+        <span className="block text-xs font-semibold text-[#0f172a]">
+          {title}
+        </span>
+
+        <span className="mt-0.5 block text-[11px] font-medium text-[#64748b]">
+          {subtitle}
+        </span>
+      </span>
+
+      <ChevronRight className="h-4 w-4 text-[#64748b]" />
+    </button>
+  );
+}
+
+function TopOutletsRisk() {
+  return (
+    <CardShell
+      title="Top Outlets by Risk"
+      action="View all →"
+    >
+      <div className="grid gap-2 md:grid-cols-3">
+        <RiskOutlet
+          rank="1"
+          name="Sukiya NEX"
+          issues="3 issues"
+          tone="red"
+          badge="High"
+        />
+
+        <RiskOutlet
+          rank="2"
+          name="Ramen Champion"
+          issues="2 issues"
+          tone="orange"
+          badge="Medium"
+        />
+
+        <RiskOutlet
+          rank="3"
+          name="Korean BBQ"
+          issues="1 issue"
+          tone="yellow"
+          badge="Low"
+        />
+      </div>
+    </CardShell>
+  );
+}
+
+function RiskOutlet({
+  rank,
+  name,
+  issues,
+  tone,
+  badge,
+}: {
+  rank: string;
+  name: string;
+  issues: string;
+  tone: "red" | "orange" | "yellow";
+  badge: string;
+}) {
+  const color = {
+    red: "bg-[#ef4444] text-white",
+    orange: "bg-[#f97316] text-white",
+    yellow: "bg-[#eab308] text-[#0f172a]",
+  }[tone];
+
+  const badgeColor = {
+    red: "bg-[#fee2e2] text-[#ef4444]",
+    orange: "bg-[#ffedd5] text-[#f97316]",
+    yellow: "bg-[#dbeafe] text-[#2563eb]",
+  }[tone];
+
+  return (
+    <div className="rounded-xl border border-[#e2e8f0] p-3">
+      <div className="flex items-center gap-2">
+        <span
+          className={`flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-semibold ${color}`}
+        >
+          {rank}
+        </span>
+
+        <p className="text-xs font-semibold text-[#0f172a]">
+          {name}
+        </p>
+
+        <span
+          className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${badgeColor}`}
+        >
+          {badge}
+        </span>
+      </div>
+
+      <p className="mt-2 pl-8 text-[11px] font-medium text-[#64748b]">
+        {issues}
+      </p>
+    </div>
+  );
+}
+
+function UnreadMessages() {
+  return (
+    <CardShell
+      title="Unread Messages"
+      action="Go to inbox →"
+    >
+      <div className="flex items-center gap-4">
+        <div className="flex -space-x-2">
+          {["E", "K", "C", "B", "H"].map((name, index) => (
+            <div
+              key={name}
+              className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#fed7aa] to-[#f97316] text-xs font-semibold text-white"
+            >
+              {name}
+
+              {index < 2 ? (
+                <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#ef4444] text-[8px] font-semibold text-white">
+                  {index + 1}
+                </span>
+              ) : null}
+            </div>
+          ))}
+
+          <div className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#e2e8f0] text-xs font-semibold text-[#475569]">
+            +6
           </div>
         </div>
 
-        <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5 text-[11px]">
-          <RiskLegend color="bg-red-500" label="Critical 1" />
-          <RiskLegend color="bg-orange-500" label="High 3" />
-          <RiskLegend color="bg-yellow-500" label="Medium 5" />
-          <RiskLegend color="bg-emerald-500" label="Low 10" />
+        <div>
+          <p className="text-xs font-medium text-[#64748b]">
+            10 unread conversations
+          </p>
+
+          <p className="mt-0.5 text-xs font-medium text-[#64748b]">
+            4 require response
+          </p>
         </div>
       </div>
-    </Panel>
+    </CardShell>
   );
 }
 
-function DraftRow({
+function SystemStatus() {
+  return (
+    <CardShell title="System Status">
+      <p className="-mt-1 mb-4 text-xs font-semibold text-[#16a34a]">
+        All systems operational
+      </p>
+
+      <div className="grid gap-3 md:grid-cols-4">
+        <StatusItem
+          icon={<Bot className="h-5 w-5" />}
+          title="Dify AI"
+          status="Operational"
+        />
+
+        <StatusItem
+          icon={<MessageCircle className="h-5 w-5" />}
+          title="WhatsApp"
+          status="Connected"
+        />
+
+        <StatusItem
+          icon={<Database className="h-5 w-5" />}
+          title="Database"
+          status="Healthy"
+        />
+
+        <StatusItem
+          icon={<Zap className="h-5 w-5" />}
+          title="Gateway"
+          status="Healthy"
+        />
+      </div>
+    </CardShell>
+  );
+}
+
+function StatusItem({
+  icon,
   title,
-  confidence,
   status,
 }: {
+  icon: ReactNode;
   title: string;
-  confidence: string;
   status: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl bg-[#f8fafc] px-3 py-2">
-      <div className="min-w-0">
-        <p className="truncate text-xs font-bold text-[#111827]">{title}</p>
-        <p className="mt-0.5 text-[11px] text-[#64748b]">
-          Confidence {confidence}
+    <div className="flex items-center gap-2 border-r border-[#e2e8f0] last:border-r-0">
+      <div className="relative text-[#334155]">
+        {icon}
+
+        <span className="absolute -bottom-1 -right-1 h-2 w-2 rounded-full bg-[#22c55e]" />
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold text-[#0f172a]">
+          {title}
+        </p>
+
+        <p className="mt-0.5 text-[10px] font-semibold text-[#16a34a]">
+          {status}
         </p>
       </div>
-      <span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#2563eb]">
-        {status}
-      </span>
     </div>
   );
 }
 
-function RiskListRow({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone: "green" | "orange" | "yellow" | "red";
-}) {
+function WideButton({ label }: { label: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl bg-[#f8fafc] px-3 py-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <span
-          className={[
-            "h-2 w-2 shrink-0 rounded-full",
-            tone === "green" ? "bg-emerald-500" : "",
-            tone === "orange" ? "bg-orange-500" : "",
-            tone === "yellow" ? "bg-yellow-500" : "",
-            tone === "red" ? "bg-red-500" : "",
-          ].join(" ")}
-        />
-        <p className="truncate text-xs font-semibold text-[#334155]">{label}</p>
-      </div>
-      <span className="shrink-0 text-xs font-bold text-[#111827]">{value}</span>
-    </div>
+    <button
+      type="button"
+      className="mt-4 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white text-xs font-semibold text-[#0f172a]"
+    >
+      {label}
+      <ChevronRight className="h-4 w-4" />
+    </button>
   );
 }
 
-function PanelFooter({ text }: { text: string }) {
-  return (
-    <div className="mt-4 rounded-xl bg-[#f8fafc] px-3 py-2 text-xs text-[#64748b]">
-      {text}
-    </div>
-  );
-}
+function SmallAvatar({ name }: { name: string }) {
+  const initial = name.slice(0, 1).toUpperCase();
 
-function RiskDot({ className }: { className: string }) {
   return (
-    <span
-      className={["absolute h-2.5 w-2.5 rounded-full shadow-sm", className].join(
-        " ",
-      )}
-    />
-  );
-}
-
-function RiskLegend({ color, label }: { color: string; label: string }) {
-  return (
-    <div className="flex items-center gap-1.5">
-      <span className={`h-2 w-2 shrink-0 rounded-full ${color}`} />
-      <p className="truncate font-semibold text-[#334155]">{label}</p>
-    </div>
+    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#fed7aa] to-[#f97316] text-[9px] font-semibold text-white">
+      {initial}
+    </span>
   );
 }
