@@ -1,31 +1,4 @@
-// ==============================================================================
-// FILE
-// ------------------------------------------------------------------------------
-// src/components/portal/agents/opsIntake/demo/opsIntakeDemoData.ts
-//
-// PURPOSE
-// ------------------------------------------------------------------------------
-// Demo data source for Ops Intake workspace.
-//
-// Responsibilities:
-// - keep mock/demo operational data outside UI components
-// - provide WhatsApp Inbox demo threads
-// - provide per-thread conversation messages
-// - support frontend-only UI contract freeze
-//
-// Non-responsibilities:
-// - no backend call
-// - no Dify call
-// - no Twilio call
-// - no persistence
-//
-// CHANGELOG
-// ------------------------------------------------------------------------------
-// 2026-05-06
-// - ADD: operational WhatsApp inbox demo data
-// - ADD: no response, replacement, MC, OT claim, receipt scenarios
-// - ADD: dynamic conversation messages per thread
-// ==============================================================================
+import type { ExtractionDraft } from "../types";
 
 export type OpsThreadStatus =
   | "critical"
@@ -271,4 +244,296 @@ export const opsInboxThreads: OpsInboxThread[] = [
       },
     ],
   },
+];
+
+export const extractionDrafts: ExtractionDraft[] = [
+  {
+    id: "draft-001",
+    raw_message_id: "msg-001",
+    thread_id: "TH-2024-0513-0001",
+    domain: "attendance",
+    suggested_intent: "No Response / Absence",
+    summary:
+      "Worker unable to attend tonight shift. No confirmation after escalation.",
+    fields: [
+      {
+        key: "worker_name",
+        label: "Worker",
+        value: "Alex Tan",
+        editable: true,
+        required: true,
+        confidence: 0.99,
+        confidence_level: "high",
+      },
+      {
+        key: "outlet",
+        label: "Outlet",
+        value: "Sukiya NEX",
+        editable: true,
+        required: true,
+        confidence: 0.94,
+        confidence_level: "high",
+      },
+      {
+        key: "shift",
+        label: "Affected Shift",
+        value: "Tonight Shift (May 13)",
+        editable: true,
+        required: true,
+        confidence: 0.91,
+        confidence_level: "high",
+      },
+      {
+        key: "risk",
+        label: "Operational Risk",
+        value: "Unfilled shift risk",
+        editable: true,
+        required: false,
+        confidence: 0.87,
+        confidence_level: "medium",
+      },
+    ],
+    confidence: 0.96,
+    confidence_level: "high",
+    capture_status: "EXTRACTED",
+    review_status: "PENDING_REVIEW",
+    lifecycle_state: "REVIEW_REQUIRED",
+    extracted_at: "2026-05-06T10:32:00+08:00",
+  },
+  {
+    id: "draft-002",
+    raw_message_id: "msg-004",
+    thread_id: "TH-2024-0513-0002",
+    domain: "scheduler",
+    suggested_intent: "Replacement Request",
+    summary:
+      "Supervisor requested replacement coverage for Sukiya NEX tonight shift.",
+    fields: [],
+    confidence: 0.89,
+    confidence_level: "high",
+    capture_status: "EXTRACTED",
+    review_status: "NEEDS_CLARIFICATION",
+    lifecycle_state: "REVIEW_REQUIRED",
+    extracted_at: "2026-05-06T10:28:00+08:00",
+  },
+  {
+    id: "draft-003",
+    raw_message_id: "msg-006",
+    thread_id: "TH-2024-0513-0003",
+    domain: "attendance",
+    suggested_intent: "MC Submission",
+    summary:
+      "Worker reported sickness and submitted MC. Attendance update is required.",
+    fields: [],
+    confidence: 0.91,
+    confidence_level: "high",
+    capture_status: "EXTRACTED",
+    review_status: "PENDING_REVIEW",
+    lifecycle_state: "REVIEW_REQUIRED",
+    extracted_at: "2026-05-06T10:15:00+08:00",
+  },
+  {
+    id: "draft-004",
+    raw_message_id: "msg-009",
+    thread_id: "TH-2024-0513-0004",
+    domain: "payroll",
+    suggested_intent: "OT Claim Dispute",
+    summary:
+      "Payroll discrepancy identified between reported OT and Sling records.",
+    fields: [],
+    confidence: 0.82,
+    confidence_level: "medium",
+    capture_status: "EXTRACTED",
+    review_status: "PENDING_REVIEW",
+    lifecycle_state: "REVIEW_REQUIRED",
+    extracted_at: "2026-05-06T09:48:00+08:00",
+  },
+  {
+    id: "draft-005",
+    raw_message_id: "msg-012",
+    thread_id: "TH-2024-0513-0005",
+    domain: "claims",
+    suggested_intent: "Receipt / Claims Intake",
+    summary:
+      "Worker submitted dinner reimbursement receipt. Finance review is required.",
+    fields: [],
+    confidence: 0.89,
+    confidence_level: "high",
+    capture_status: "EXTRACTED",
+    review_status: "PENDING_REVIEW",
+    lifecycle_state: "REVIEW_REQUIRED",
+    extracted_at: "2026-05-06T09:30:00+08:00",
+  },
+  {
+    id: "draft-006",
+    raw_message_id: "msg-014",
+    thread_id: "TH-2024-0513-0006",
+    domain: "operations",
+    suggested_intent: "Schedule Change",
+    summary: "Swap on May 14 requires review before projection.",
+    fields: [],
+    confidence: 0.87,
+    confidence_level: "medium",
+    capture_status: "EXTRACTED",
+    review_status: "PENDING_REVIEW",
+    lifecycle_state: "REVIEW_REQUIRED",
+    extracted_at: "2026-05-06T09:12:00+08:00",
+  },
+  {
+    id: "draft-007",
+    raw_message_id: "msg-015",
+    thread_id: "TH-2024-0513-0007",
+    domain: "scheduler",
+    suggested_intent: "Receipt Submission",
+    summary: "Dinner reimbursement requires finance review.",
+    fields: [],
+    confidence: 0.93,
+    confidence_level: "high",
+    capture_status: "EXTRACTED",
+    review_status: "PENDING_REVIEW",
+    lifecycle_state: "REVIEW_REQUIRED",
+    extracted_at: "2026-05-06T08:45:00+08:00",
+  },
+];
+
+export type AiReviewQueueStatTone =
+  | "blue"
+  | "red"
+  | "orange"
+  | "amber"
+  | "green"
+  | "slate";
+
+export type AiReviewQueueStat = {
+  label: string;
+  value: string;
+  tone: AiReviewQueueStatTone;
+  active?: boolean;
+  reviewed?: boolean;
+};
+
+export const aiReviewQueueStats: AiReviewQueueStat[] = [
+  { label: "All", value: "28", tone: "blue", active: true },
+  { label: "Critical", value: "1", tone: "red" },
+  { label: "High", value: "5", tone: "orange" },
+  { label: "Medium", value: "12", tone: "amber" },
+  { label: "Low", value: "10", tone: "green" },
+  { label: "Reviewed", value: "56", tone: "slate", reviewed: true },
+];
+
+export type AiReviewTableRow = {
+  id: string;
+  priority: "critical" | "high" | "medium" | "low";
+  title: string;
+  subtitle: string;
+  intent: string;
+  worker: string;
+  outlet: string;
+  confidence: number;
+  status: string;
+  age: string;
+};
+
+export const aiReviewTableRows: AiReviewTableRow[] = [
+  {
+    id: "draft-001",
+    priority: "critical",
+    title: "No Response — Alex Tan",
+    subtitle: "Tonight shift",
+    intent: "No Response",
+    worker: "Alex Tan",
+    outlet: "Sukiya NEX",
+    confidence: 96,
+    status: "Pending",
+    age: "4m",
+  },
+  {
+    id: "draft-002",
+    priority: "high",
+    title: "Replacement Request",
+    subtitle: "Need replacement",
+    intent: "Replacement Request",
+    worker: "Cindy Lee",
+    outlet: "Sukiya NEX",
+    confidence: 92,
+    status: "Pending",
+    age: "15m",
+  },
+  {
+    id: "draft-004",
+    priority: "medium",
+    title: "OT Claim Dispute",
+    subtitle: "Overtime not reflected",
+    intent: "OT Claim",
+    worker: "David Ng",
+    outlet: "Ramen Champion",
+    confidence: 88,
+    status: "Pending",
+    age: "28m",
+  },
+  {
+    id: "draft-003",
+    priority: "medium",
+    title: "MC Submission",
+    subtitle: "Medical cert attached",
+    intent: "MC Submission",
+    worker: "Jason Lim",
+    outlet: "Ramen Champion",
+    confidence: 95,
+    status: "Pending",
+    age: "1h",
+  },
+  {
+    id: "draft-005",
+    priority: "low",
+    title: "Leave Request",
+    subtitle: "Going back hometown",
+    intent: "Leave Request",
+    worker: "Ben Lim",
+    outlet: "Korean BBQ",
+    confidence: 90,
+    status: "Pending",
+    age: "1h 12m",
+  },
+  {
+    id: "draft-006",
+    priority: "low",
+    title: "Schedule Change",
+    subtitle: "Swap on May 14",
+    intent: "Schedule Change",
+    worker: "Sarah Wong",
+    outlet: "Sukiya NEX",
+    confidence: 87,
+    status: "Pending",
+    age: "2h",
+  },
+  {
+    id: "draft-007",
+    priority: "low",
+    title: "Receipt Submission",
+    subtitle: "Dinner reimbursement",
+    intent: "Receipt Submission",
+    worker: "Cindy Lee",
+    outlet: "Ramen Champion",
+    confidence: 93,
+    status: "Pending",
+    age: "2h 15m",
+  },
+];
+
+export type AiReviewInspectorRow = {
+  field: string;
+  value: string;
+  confidence: number;
+  badge?: boolean;
+};
+
+export const aiReviewInspectorRows: AiReviewInspectorRow[] = [
+  { field: "Intent", value: "No Response / Absence", confidence: 96 },
+  { field: "Worker", value: "Alex Tan", confidence: 98 },
+  { field: "Outlet", value: "Sukiya NEX", confidence: 97 },
+  { field: "Shift", value: "Tonight Shift (May 13)", confidence: 95 },
+  { field: "Impact", value: "1 unfilled shift", confidence: 92 },
+  { field: "Risk Level", value: "High", confidence: 91, badge: true },
+  { field: "Language", value: "English", confidence: 99 },
 ];

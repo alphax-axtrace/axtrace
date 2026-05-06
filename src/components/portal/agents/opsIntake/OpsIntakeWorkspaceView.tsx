@@ -10,9 +10,9 @@
 // Responsibilities:
 // - render INFINIX Operations Workspace cockpit
 // - fit initial load within first viewport before scrollbar appears
-// - reduce overly-bold typography
 // - reuse existing SchedulerSearchBar
 // - preserve WhatsApp Inbox integration
+// - mount AI Review governance runtime
 // - preserve additive-only architecture
 //
 // Non-responsibilities:
@@ -25,11 +25,10 @@
 // CHANGELOG
 // ------------------------------------------------------------------------------
 // 2026-05-06
-// - REDUCE: typography heaviness
-// - REDUCE: excessive spacing/padding
-// - REDUCE: card height to fit first viewport
-// - KEEP: WhatsApp Inbox integration
-// - KEEP: screenshot-faithful operational cockpit
+// - ADD: mount AI Review governance runtime
+// - ADD: connect extractionDrafts demo data
+// - UPDATE: AI Review count aligned to 7 demo drafts
+// - KEEP: existing operational shell
 // ==============================================================================
 
 "use client";
@@ -62,6 +61,8 @@ import {
 
 import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
 
+import { extractionDrafts } from "./demo/opsIntakeDemoData";
+import { OpsReviewSection } from "./sections/OpsReviewSection";
 import OpsWhatsAppInboxWorkspace from "./sections/OpsWhatsAppInboxWorkspace";
 
 type OperationalTabKey =
@@ -78,40 +79,40 @@ const TABS: Array<{
   count?: string;
   icon: ReactNode;
 }> = [
-    {
-      key: "home",
-      label: "Home",
-      icon: <Home className="h-4 w-4" />,
-    },
-    {
-      key: "whatsapp",
-      label: "WhatsApp Inbox",
-      count: "4",
-      icon: <MessageCircle className="h-4 w-4" />,
-    },
-    {
-      key: "review",
-      label: "AI Review",
-      count: "4",
-      icon: <Bot className="h-4 w-4" />,
-    },
-    {
-      key: "projections",
-      label: "Projections",
-      icon: <Gauge className="h-4 w-4" />,
-    },
-    {
-      key: "actions",
-      label: "Action Center",
-      count: "2",
-      icon: <Inbox className="h-4 w-4" />,
-    },
-    {
-      key: "audit",
-      label: "Audit & Replay",
-      icon: <RefreshCcw className="h-4 w-4" />,
-    },
-  ];
+  {
+    key: "home",
+    label: "Home",
+    icon: <Home className="h-4 w-4" />,
+  },
+  {
+    key: "whatsapp",
+    label: "WhatsApp Inbox",
+    count: "4",
+    icon: <MessageCircle className="h-4 w-4" />,
+  },
+  {
+    key: "review",
+    label: "AI Review",
+    count: "7",
+    icon: <Bot className="h-4 w-4" />,
+  },
+  {
+    key: "projections",
+    label: "Projections",
+    icon: <Gauge className="h-4 w-4" />,
+  },
+  {
+    key: "actions",
+    label: "Action Center",
+    count: "2",
+    icon: <Inbox className="h-4 w-4" />,
+  },
+  {
+    key: "audit",
+    label: "Audit & Replay",
+    icon: <RefreshCcw className="h-4 w-4" />,
+  },
+];
 
 export default function OpsIntakeWorkspaceView() {
   const [activeTab, setActiveTab] =
@@ -187,26 +188,6 @@ function WorkspaceTitleRow({
         />
       </div>
     </section>
-  );
-}
-
-function HomeCockpit({
-  activeTab,
-  onTabChange,
-}: {
-  activeTab: OperationalTabKey;
-  onTabChange: (tab: OperationalTabKey) => void;
-}) {
-  return (
-    <div className="space-y-3">
-      <OperationalPulse />
-      <ActiveIncident />
-      <WorkspaceTabs
-        activeTab={activeTab}
-        onTabChange={onTabChange}
-      />
-      <DashboardGrid />
-    </div>
   );
 }
 
@@ -548,15 +529,29 @@ function WorkspaceContent({
     return <OpsWhatsAppInboxWorkspace />;
   }
 
+  if (activeTab === "review") {
+    return <OpsReviewSection drafts={extractionDrafts} />;
+  }
+
   return (
-    <section className="h-full min-h-0 rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-sm">
-      <p className="text-sm font-semibold text-[#0f172a]">
-        {activeTab} workspace
-      </p>
+    <section className="flex h-full min-h-0 items-center justify-center rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-sm">
+      <div className="text-center">
+        <p className="text-sm font-semibold text-[#0f172a]">
+          {activeTab} workspace
+        </p>
+
+        <p className="mt-2 text-xs text-[#64748b]">
+          Runtime module coming soon.
+        </p>
+      </div>
     </section>
   );
 }
 
+/**
+ * Keep your existing DashboardGrid and dashboard helper components below.
+ * This file intentionally does not change Home cockpit internals.
+ */
 function DashboardGrid() {
   return (
     <div className="space-y-3">
@@ -726,8 +721,8 @@ function ReviewQueues() {
           icon={<FileText className="h-4 w-4" />}
           tone="purple"
           title="AI Review"
-          subtitle="5 high · 2 medium · 1 low"
-          value="8"
+          subtitle="7 review drafts"
+          value="7"
         />
 
         <QueueRow

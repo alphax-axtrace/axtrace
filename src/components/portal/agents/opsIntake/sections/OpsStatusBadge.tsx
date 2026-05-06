@@ -5,29 +5,29 @@
 //
 // PURPOSE
 // ------------------------------------------------------------------------------
-// Shared status badge component for the Ops Intake workspace.
+// Shared status badge component for Ops Intake workspace.
 //
 // Responsibilities:
 // - render lifecycle, capture, review, projection, priority, confidence,
 //   action, and audit states consistently
 // - keep visual status mapping centralized for all Ops Intake sections
-// - support MVP 1 demo-only UI contract
+// - support AI Review runtime visual consistency
 //
 // Non-responsibilities:
 // - no backend integration
-// - no Dify integration
-// - no Twilio integration
+// - no Dify execution
+// - no Twilio execution
 // - no scheduler business logic
 // - no persistence logic
 //
 // CHANGELOG
 // ------------------------------------------------------------------------------
 // 2026-05-06
-// - ADD: reusable Ops Intake status badge under sections/ to match
-//        workforceInsight-style agent structure
+// - ADD: reusable Ops Intake status badge
 // - ADD: visual support for lifecycle, capture, review, projection, priority,
 //        confidence, action, and audit states
-// - KEEP: additive-only; does not touch scheduler_v2 or scheduler logic
+// - UPDATE: align badge labels with AI Review runtime
+// - KEEP: frontend-only runtime contract
 // ==============================================================================
 
 import type {
@@ -90,7 +90,7 @@ function getBadgeTone(
       case "medium":
         return "blue";
       case "low":
-        return "neutral";
+        return "slate";
       default:
         return "neutral";
     }
@@ -129,48 +129,47 @@ function getBadgeTone(
       return "amber";
 
     case "APPROVED":
-    case "PROJECTED":
     case "COMMITTED":
+    case "PROJECTED":
     case "SENT":
     case "done":
       return "green";
 
     case "REJECTED":
     case "FAILED":
+    case "SKIPPED":
     case "failed":
       return "red";
-
-    case "SKIPPED":
-      return "slate";
 
     default:
       return "neutral";
   }
 }
 
-function getBadgeLabel(value: OpsStatusBadgeValue): string {
+function getDefaultLabel(value: OpsStatusBadgeValue): string {
   switch (value) {
+    case "PENDING_REVIEW":
+      return "Pending";
+    case "NEEDS_CLARIFICATION":
+      return "Clarify";
+    case "APPROVED":
+      return "Approved";
+    case "REJECTED":
+      return "Rejected";
+
     case "CAPTURED":
       return "Captured";
     case "EXTRACTED":
       return "Extracted";
+    case "FAILED":
+      return "Failed";
+
     case "REVIEW_REQUIRED":
       return "Review Required";
-    case "APPROVED":
-      return "Approved";
     case "COMMITTED":
       return "Committed";
     case "PROJECTED":
       return "Projected";
-    case "FAILED":
-      return "Failed";
-
-    case "PENDING_REVIEW":
-      return "Pending Review";
-    case "REJECTED":
-      return "Rejected";
-    case "NEEDS_CLARIFICATION":
-      return "Needs Clarification";
 
     case "NOT_PROJECTED":
       return "Not Projected";
@@ -211,21 +210,26 @@ function getBadgeLabel(value: OpsStatusBadgeValue): string {
   }
 }
 
-function getToneClassName(tone: OpsStatusBadgeTone): string {
+function getToneClass(tone: OpsStatusBadgeTone): string {
   switch (tone) {
     case "blue":
-      return "border-blue-200 bg-blue-50 text-blue-700";
+      return "border-[#bfdbfe] bg-[#eff6ff] text-[#2563eb]";
+
     case "amber":
-      return "border-amber-200 bg-amber-50 text-amber-700";
+      return "border-[#fed7aa] bg-[#fff7ed] text-[#f97316]";
+
     case "green":
-      return "border-emerald-200 bg-emerald-50 text-emerald-700";
+      return "border-[#bbf7d0] bg-[#f0fdf4] text-[#16a34a]";
+
     case "red":
-      return "border-red-200 bg-red-50 text-red-700";
+      return "border-[#fecaca] bg-[#fff7f7] text-[#ef4444]";
+
     case "slate":
-      return "border-slate-200 bg-slate-50 text-slate-600";
+      return "border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]";
+
     case "neutral":
     default:
-      return "border-zinc-200 bg-zinc-50 text-zinc-600";
+      return "border-[#e2e8f0] bg-white text-[#475569]";
   }
 }
 
@@ -233,20 +237,22 @@ export function OpsStatusBadge({
   kind,
   value,
   label,
-  compact = false,
+  compact,
 }: OpsStatusBadgeProps) {
   const tone = getBadgeTone(kind, value);
-  const text = label ?? getBadgeLabel(value);
+  const displayLabel = label ?? getDefaultLabel(value);
 
   return (
     <span
       className={[
-        "inline-flex w-fit items-center rounded-full border font-medium",
-        getToneClassName(tone),
-        compact ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs",
+        "inline-flex shrink-0 items-center rounded-full border font-semibold",
+        getToneClass(tone),
+        compact
+          ? "px-2 py-0.5 text-[10px]"
+          : "px-2.5 py-1 text-[11px]",
       ].join(" ")}
     >
-      {text}
+      {displayLabel}
     </span>
   );
 }
