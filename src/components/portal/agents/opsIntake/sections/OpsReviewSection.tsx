@@ -48,7 +48,7 @@ export function OpsReviewSection({
   );
 
   return (
-    <section className="grid h-full min-h-0 grid-cols-[220px_minmax(0,1fr)_500px] overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-sm">
+    <section className="grid h-full max-h-full min-h-0 grid-cols-[250px_minmax(720px,1fr)_470px] overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-sm">
       <ReviewQueueSidebar
         drafts={visibleDrafts}
         selectedDraftId={selectedDraftId}

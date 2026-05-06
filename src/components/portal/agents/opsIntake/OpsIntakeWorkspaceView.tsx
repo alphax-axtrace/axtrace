@@ -79,40 +79,40 @@ const TABS: Array<{
   count?: string;
   icon: ReactNode;
 }> = [
-  {
-    key: "home",
-    label: "Home",
-    icon: <Home className="h-4 w-4" />,
-  },
-  {
-    key: "whatsapp",
-    label: "WhatsApp Inbox",
-    count: "4",
-    icon: <MessageCircle className="h-4 w-4" />,
-  },
-  {
-    key: "review",
-    label: "AI Review",
-    count: "7",
-    icon: <Bot className="h-4 w-4" />,
-  },
-  {
-    key: "projections",
-    label: "Projections",
-    icon: <Gauge className="h-4 w-4" />,
-  },
-  {
-    key: "actions",
-    label: "Action Center",
-    count: "2",
-    icon: <Inbox className="h-4 w-4" />,
-  },
-  {
-    key: "audit",
-    label: "Audit & Replay",
-    icon: <RefreshCcw className="h-4 w-4" />,
-  },
-];
+    {
+      key: "home",
+      label: "Home",
+      icon: <Home className="h-4 w-4" />,
+    },
+    {
+      key: "whatsapp",
+      label: "WhatsApp Inbox",
+      count: "4",
+      icon: <MessageCircle className="h-4 w-4" />,
+    },
+    {
+      key: "review",
+      label: "AI Review",
+      count: "7",
+      icon: <Bot className="h-4 w-4" />,
+    },
+    {
+      key: "projections",
+      label: "Projections",
+      icon: <Gauge className="h-4 w-4" />,
+    },
+    {
+      key: "actions",
+      label: "Action Center",
+      count: "2",
+      icon: <Inbox className="h-4 w-4" />,
+    },
+    {
+      key: "audit",
+      label: "Audit & Replay",
+      icon: <RefreshCcw className="h-4 w-4" />,
+    },
+  ];
 
 export default function OpsIntakeWorkspaceView() {
   const [activeTab, setActiveTab] =
@@ -138,7 +138,9 @@ export default function OpsIntakeWorkspaceView() {
 
         <div className="min-h-0 flex-1 overflow-hidden">
           {activeTab === "home" ? (
-            <DashboardGrid />
+            <div className="h-full min-h-0 overflow-y-auto overflow-x-hidden pr-1">
+              <DashboardGrid />
+            </div>
           ) : (
             <WorkspaceContent activeTab={activeTab} />
           )}
@@ -526,11 +528,19 @@ function WorkspaceContent({
   activeTab: OperationalTabKey;
 }) {
   if (activeTab === "whatsapp") {
-    return <OpsWhatsAppInboxWorkspace />;
+    return (
+      <div className="h-full min-h-0 overflow-hidden">
+        <OpsWhatsAppInboxWorkspace />
+      </div>
+    );
   }
 
   if (activeTab === "review") {
-    return <OpsReviewSection drafts={extractionDrafts} />;
+    return (
+      <div className="h-full min-h-0 overflow-hidden">
+        <OpsReviewSection drafts={extractionDrafts} />
+      </div>
+    );
   }
 
   return (
