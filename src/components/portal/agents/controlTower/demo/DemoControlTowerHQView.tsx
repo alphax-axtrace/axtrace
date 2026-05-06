@@ -11,6 +11,12 @@
    - KEEP: compact single-monitor layout
    - KEEP: extracted sections and hooks
    - KEEP: no any
+
+   2026-05-06
+   - FIX: tighten mobile demo layout
+   - FIX: prevent plant map card overflow on mobile
+   - FIX: reduce mobile spacing without removing content
+   - KEEP: all existing data, sections, hooks, and behavior
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -128,7 +134,7 @@ export default function DemoControlTowerHQView() {
 
   return (
     <div className="h-full w-full min-h-0 overflow-auto bg-[#f6f8fc] text-[#0f172a]">
-      <div className="mx-auto w-full max-w-[1920px] px-3 pb-3 pt-3 md:px-4 xl:px-5">
+      <div className="mx-auto w-full max-w-[1920px] px-2 pb-3 pt-2 sm:px-3 md:px-4 xl:px-5">
         <ControlTowerHeader
           title={`AxTrace ${t("workspace.smartFactory")} ${t("workspace.controlTower")}`}
           tagline={t("welcome.control_tower.tagline")}
@@ -142,8 +148,8 @@ export default function DemoControlTowerHQView() {
           attentionLabel={t("workspace.attentionView")}
         />
 
-        <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.64fr)_minmax(340px,0.96fr)] 2xl:grid-cols-[minmax(0,1.7fr)_minmax(380px,0.94fr)]">
-          <div className="min-w-0 space-y-2.5">
+        <section className="grid grid-cols-1 gap-2 sm:gap-3 xl:grid-cols-[minmax(0,1.64fr)_minmax(340px,0.96fr)] 2xl:grid-cols-[minmax(0,1.7fr)_minmax(380px,0.94fr)]">
+          <div className="min-w-0 space-y-2 sm:space-y-2.5">
             <ControlTowerKpiStrip
               hero={{
                 label: t("controlTower.productionHealth"),
@@ -199,13 +205,13 @@ export default function DemoControlTowerHQView() {
               ]}
             />
 
-            <section className="rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-2 shadow-[0_8px_18px_rgba(15,23,42,0.045)] sm:p-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-[16px] font-semibold sm:text-[18px]">
+            <section className="overflow-hidden rounded-[18px] border border-[rgba(148,163,184,0.14)] bg-white p-2 shadow-[0_8px_18px_rgba(15,23,42,0.045)] sm:p-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+                  <h2 className="text-[15px] font-semibold sm:text-[18px]">
                     {t("controlTower.globalPlantStatus")}
                   </h2>
-                  <span className="text-[11px] text-[#64748b]">
+                  <span className="hidden text-[11px] text-[#64748b] sm:inline">
                     ({t("controlTower.liveRegionSubtitle")})
                   </span>
                 </div>
@@ -216,19 +222,21 @@ export default function DemoControlTowerHQView() {
                 </div>
               </div>
 
-              <HQPlantMap
-                plants={vm.plants}
-                viewMode={viewMode}
-                activePlantName={activePlantName}
-                onPlantHover={activatePlant}
-                onPlantLeave={clearActivePlant}
-              />
+              <div className="max-h-[300px] overflow-hidden sm:max-h-none">
+                <HQPlantMap
+                  plants={vm.plants}
+                  viewMode={viewMode}
+                  activePlantName={activePlantName}
+                  onPlantHover={activatePlant}
+                  onPlantLeave={clearActivePlant}
+                />
+              </div>
             </section>
 
             <ControlTowerInsightsPanel insights={vm.insights} t={t} />
           </div>
 
-          <div className="min-w-0 space-y-2.5">
+          <div className="min-w-0 space-y-2 sm:space-y-2.5">
             <ControlTowerPriorityPanel
               viewMode={viewMode}
               attentionPlants={attentionPlants}
