@@ -60,7 +60,7 @@
    - ✅ KEEP: no change to parsing or business logic
 
    2026-05-05
-    - ADD: scheduler_v2 render mapping
+    - ADD: opsIntake render mapping
     - REUSE: WorkforceInsightView as temporary template
     - KEEP: no change to scheduler or other agents
     - KEEP: strict type-safe rendering (no any)
@@ -110,7 +110,7 @@ import { RoomControlHQView } from "@/components/portal/agents/roomControl/RoomCo
 import WorkforceInsightView from "@/components/portal/agents/workforceInsight/WorkforceInsightView";
 import ReplayControlTowerView from "@/components/portal/agents/replay/ReplayControlTowerView";
 
-import SchedulerV2CalendarView from "@/components/portal/agents/scheduler_v2/SchedulerV2CalendarView";
+import SchedulerV2CalendarView from "@/components/portal/agents/opsIntake/SchedulerV2CalendarView";
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
 ========================================================= */
@@ -1430,7 +1430,7 @@ export default function WorkspaceCanvas({
     return <WorkforceInsightView />;
   }
 
-  if (appKey === "scheduler_v2") {
+  if (appKey === "opsIntake") {
   return <SchedulerV2CalendarView />;
 }
 

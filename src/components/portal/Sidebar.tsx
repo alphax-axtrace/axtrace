@@ -53,7 +53,7 @@ import {
   Search,
   PlusSquare,
   BriefcaseConveyorBelt,
-  Calendar,
+  MessagesSquare,
   CalendarClock,
   LogOut,
   CreditCard,
@@ -64,6 +64,7 @@ import {
   ChevronDown,
   ChevronUp,
   RotateCcw,
+  BotMessageSquare,
 } from "lucide-react";
 import type { AppKey } from "./apps";
 import { getTenantBrandingFromBrowser } from "./tenantBranding";
@@ -101,9 +102,9 @@ function iconFor(key: AppKey) {
     case "seo_flow":
       return Sparkles;
     case "scheduler":
-      return Calendar;
-    case "scheduler_v2":
       return CalendarClock;
+    case "opsIntake":
+      return MessagesSquare;
     case "claims":
       return CreditCard;
     case "control_tower":
@@ -281,8 +282,8 @@ function getAppLabel(key: AppKey, t: (key: string) => string): string {
       return t("platform.aiSeoAgent");
     case "scheduler":
       return t("platform.schedulerAgent");
-    case "scheduler_v2":
-      return t("platform.schedulerAgent");
+    case "opsIntake":
+      return t("platform.opsIntakeAgent");
     case "claims":
       return t("platform.claimsAgent");
     case "control_tower":

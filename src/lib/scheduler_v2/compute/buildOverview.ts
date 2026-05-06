@@ -1,17 +1,17 @@
 /* ======================================================================
-src/lib/scheduler_v2/compute/buildOverview.ts
+src/lib/opsIntake/compute/buildOverview.ts
 
 ## PURPOSE
 
 Backend logic container for:
-    future scheduler_v2 system
+    future opsIntake system
     currently acts as cloned template of workforce_insight
 
 
 CHANGELOG
 ----------------------------------------------------------------------
 2026-05-05
-- ADD: scheduler_v2 backend folder (cloned from workforce_insight)
+- ADD: opsIntake backend folder (cloned from workforce_insight)
 - KEEP: no logic changes (strict template replication)
 - KEEP: no data source changes
 - NOTE: placeholder for future system decoupling   

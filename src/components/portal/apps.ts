@@ -42,7 +42,7 @@
    - ✅ NO BREAK: no prompt removal yet until UI is switched to hybrid content source
 
    2026-05-05
-    - ADD: scheduler_v2 app entry
+    - ADD: opsIntake app entry
     - KEEP: reuse scheduler demo envKey for placeholder
     - KEEP: prompts aligned with scheduler use case
     - FIX: ensure display name uses human-readable "Scheduler Agent_v2"
@@ -66,7 +66,7 @@ export type AppKey =
   | "finance_flow"
   | "seo_flow"
   | "scheduler"
-  | "scheduler_v2"
+  | "opsIntake"
   | "claims"
   | "control_tower"
   | "room_control"
@@ -97,7 +97,7 @@ export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
   finance_flow: ["operational", "conversation"],
   seo_flow: ["conversation"],
   scheduler: ["operational", "conversation"],
-  scheduler_v2: ["operational", "conversation"],
+  opsIntake: ["operational", "conversation"],
   claims: ["operational", "conversation"],
   control_tower: ["operational"],
   room_control: ["operational"],
@@ -199,9 +199,9 @@ export const APPS: readonly AppDef[] = [
   },
 
   {
-    key: "scheduler_v2",
-    name: "Scheduler Agent_v2",
-    labelKey: "platform.schedulerAgent",
+    key: "opsIntake",
+    name: "Ops Intelligence Agent",
+    labelKey: "platform.opsIntakeAgent",
     shortLabelKey: "platform.scheduler",
     type: "workspace",
     envKey: "DIFY_APP_SCHEDULER_DEMO_UNUSED",

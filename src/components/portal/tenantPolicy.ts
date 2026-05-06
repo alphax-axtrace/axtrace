@@ -14,10 +14,10 @@
    CHANGELOG (local timestamp: 2026-03-05 +08:00)
 
    2026-05-05
-    - ADD: scheduler_v2 to TENANT_POLICY for target tenant(s)
+    - ADD: opsIntake to TENANT_POLICY for target tenant(s)
     - KEEP: no removal of existing agents
-    - OPTIONAL: add scheduler_v2 to TENANT_PINNED for quick access
-    - NOTE: ensures scheduler_v2 is accessible without affecting existing agents
+    - OPTIONAL: add opsIntake to TENANT_PINNED for quick access
+    - NOTE: ensures opsIntake is accessible without affecting existing agents
    ====================================================================== */
 import type { AppKey } from "./apps";
 export const TENANT_PINNED: Partial<Record<string, AppKey[]>> = {
@@ -29,7 +29,7 @@ export const TENANT_PINNED: Partial<Record<string, AppKey[]>> = {
 export const TENANT_POLICY: Record<string, AppKey[]> = {
   demo: [
     "scheduler",
-    "scheduler_v2",
+    "opsIntake",
     "control_tower",
     "claims",
     "replay", 
@@ -45,7 +45,7 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
   infinix: [
     "scheduler",
     "workforce_insight",
-    "scheduler_v2",
+    "opsIntake",
   ],
 
   armstrong: [
@@ -65,6 +65,6 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "room_control",
     "seo_flow",
     "tracey",
-    "scheduler_v2",
+    "opsIntake",
   ],
 };

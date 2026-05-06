@@ -51,10 +51,10 @@
    - ✅ KEEP: other workspace apps remain unchanged
 
    2026-05-05
-    - UPDATE: extend dashboard-only condition to include scheduler_v2
+    - UPDATE: extend dashboard-only condition to include opsIntake
     - KEEP: workforce_insight behavior unchanged
-    - FIX: ensure scheduler_v2 does not render ChatPanel
-    - NOTE: aligns scheduler_v2 UX with Workforce Insight (dashboard-only)
+    - FIX: ensure opsIntake does not render ChatPanel
+    - NOTE: aligns opsIntake UX with Workforce Insight (dashboard-only)
    ====================================================================== */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -147,7 +147,7 @@ useEffect(() => {
     "finance_flow",
     "seo_flow",
     "scheduler",
-    "scheduler_v2",
+    "opsIntake",
     "claims",
     "control_tower",
     "room_control",
@@ -377,7 +377,7 @@ function onSelectApp(nextKey: AppKey) {
   const statusLabel = statusByApp[selectedApp.key]?.label ?? "Ready";
 const showChatPanel =
   (selectedApp.key !== "scheduler" 
-    && selectedApp.key !== "scheduler_v2" 
+    && selectedApp.key !== "opsIntake" 
     && selectedApp.key !== "control_tower" 
     && selectedApp.key !== "room_control"
     && selectedApp.key !== "workforce_insight"
