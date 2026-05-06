@@ -149,7 +149,7 @@ export function OpsInboxSection({
                       key={`${message.id}-${tag}`}
                       className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-500"
                     >
-                      #{tag}
+                      #{tag.label}
                     </span>
                   ))}
                 </div>

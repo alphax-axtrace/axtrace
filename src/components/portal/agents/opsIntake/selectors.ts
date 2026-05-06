@@ -30,6 +30,8 @@
 // - ADD: runtime derivation helpers for Review Inspector
 // - ADD: confidence normalization helper
 // - ADD: worker / outlet / shift field extraction helpers
+// - FIX: derive priority directly from ExtractionDraft.priority
+// - ADD: source / rules / history draft summaries
 // - KEEP: existing label helpers
 // - KEEP: additive-only frontend helper contract
 // ==============================================================================
@@ -194,44 +196,7 @@ export function getDraftImpactLabel(draft: ExtractionDraft): string {
 }
 
 export function getDraftPriority(draft: ExtractionDraft): OpsIntakePriority {
-  const confidencePercent = getConfidencePercent(draft.confidence);
-  const text = [
-    draft.suggested_intent,
-    draft.summary,
-    getDraftImpactLabel(draft),
-    draft.escalation_reason ?? "",
-  ]
-    .join(" ")
-    .toLowerCase();
-
-  if (
-    text.includes("critical") ||
-    text.includes("no response") ||
-    text.includes("unfilled") ||
-    text.includes("escalat")
-  ) {
-    return "critical";
-  }
-
-  if (
-    text.includes("replacement") ||
-    text.includes("dispute") ||
-    text.includes("missing") ||
-    confidencePercent < 75
-  ) {
-    return "high";
-  }
-
-  if (
-    text.includes("ot") ||
-    text.includes("mc") ||
-    text.includes("leave") ||
-    confidencePercent < 90
-  ) {
-    return "medium";
-  }
-
-  return "low";
+  return draft.priority;
 }
 
 export function getDraftTitle(draft: ExtractionDraft): string {
@@ -244,7 +209,10 @@ export function getDraftTitle(draft: ExtractionDraft): string {
   return draft.suggested_intent;
 }
 
-export function getDraftAgeLabel(draft: ExtractionDraft, now = new Date()): string {
+export function getDraftAgeLabel(
+  draft: ExtractionDraft,
+  now = new Date(),
+): string {
   const extractedAt = new Date(draft.extracted_at);
 
   if (Number.isNaN(extractedAt.getTime())) return "—";
@@ -296,6 +264,17 @@ export function buildInspectorRowsFromDraft(
       value: getOpsIntakeDomainLabel(draft.domain),
       confidence: getConfidencePercent(draft.confidence),
     },
+    {
+      field: "Priority",
+      value: draft.priority,
+      confidence: getConfidencePercent(draft.confidence),
+      badge: draft.priority === "critical" || draft.priority === "high",
+    },
+    {
+      field: "Source",
+      value: draft.source_channel,
+      confidence: getConfidencePercent(draft.confidence),
+    },
   ];
 
   const fieldRows: OpsReviewInspectorRow[] = draft.fields.map((field) => ({
@@ -312,13 +291,20 @@ export function buildInspectorRowsFromDraft(
   return [...baseRows, ...fieldRows];
 }
 
-export function getDraftSourceSummary(draft: ExtractionDraft | undefined): string {
+export function getDraftSourceSummary(
+  draft: ExtractionDraft | undefined,
+): string {
   if (!draft) return "No source selected.";
 
-  return `Raw message ${draft.raw_message_id} from thread ${draft.thread_id}. Original WhatsApp source should be preserved for audit replay.`;
+  const sender = draft.source_sender ?? "Unknown sender";
+  const timestamp = draft.source_timestamp ?? draft.extracted_at;
+
+  return `${draft.source_channel.toUpperCase()} source from ${sender} at ${timestamp}. Raw message ${draft.raw_message_id} belongs to thread ${draft.thread_id}.`;
 }
 
-export function getDraftRulesSummary(draft: ExtractionDraft | undefined): string {
+export function getDraftRulesSummary(
+  draft: ExtractionDraft | undefined,
+): string {
   if (!draft) return "No rules available.";
 
   if (draft.review_status === "NEEDS_CLARIFICATION") {
@@ -329,13 +315,29 @@ export function getDraftRulesSummary(draft: ExtractionDraft | undefined): string
     return "Low confidence draft. Human review is required before projection.";
   }
 
+  if (draft.priority === "critical") {
+    return "Critical operational priority. Human review is required before projection and action execution.";
+  }
+
   return "AI cannot auto-commit. Human review is required before projection.";
 }
 
-export function getDraftHistorySummary(draft: ExtractionDraft | undefined): string {
+export function getDraftHistorySummary(
+  draft: ExtractionDraft | undefined,
+): string {
   if (!draft) return "No history available.";
+
+  const reviewer = draft.reviewed_by
+    ? `Reviewed by ${draft.reviewed_by}`
+    : draft.assigned_reviewer
+      ? `Assigned to ${draft.assigned_reviewer}`
+      : "Reviewer not assigned";
+
+  const reviewedAt = draft.reviewed_at
+    ? ` · reviewed at ${draft.reviewed_at}`
+    : "";
 
   return `${getOpsIntakeLifecycleLabel(
     draft.lifecycle_state,
-  )} · extracted at ${draft.extracted_at}`;
+  )} · extracted at ${draft.extracted_at} · ${reviewer}${reviewedAt}`;
 }

@@ -14,6 +14,7 @@
 // - display operational priority
 // - standardize runtime review density
 // - consume centralized runtime layout tokens
+// - consume selector-derived runtime rows
 //
 // Non-responsibilities:
 // - no backend integration
@@ -26,8 +27,10 @@
 // ------------------------------------------------------------------------------
 // 2026-05-07
 // - ADD: centralized runtime layout token usage
+// - ADD: selector-driven runtime derivation
 // - FIX: remove hardcoded review table grid layout
 // - FIX: remove hardcoded row height
+// - FIX: remove direct aiReviewTableRows dependency
 // - ADD: confidence severity visualization
 // - KEEP: additive-only runtime architecture
 // ==============================================================================
@@ -44,8 +47,11 @@ import {
 
 import type { ExtractionDraft } from "../types";
 
-import { aiReviewTableRows } from "../demo/opsIntakeDemoData";
 import { OPS_RUNTIME_LAYOUT } from "../opsRuntimeLayout";
+
+import {
+  buildReviewQueueRowsFromDrafts,
+} from "../selectors";
 
 interface ReviewQueueTableProps {
   drafts: ExtractionDraft[];
@@ -58,15 +64,21 @@ export default function ReviewQueueTable({
   selectedDraftId,
   onSelectDraft,
 }: ReviewQueueTableProps) {
-  const fallbackSelectedId = selectedDraftId ?? drafts[0]?.id ?? "draft-001";
+  const rows = buildReviewQueueRowsFromDrafts(drafts);
+
+  const fallbackSelectedId =
+    selectedDraftId ?? rows[0]?.id ?? "draft-001";
 
   return (
     <section className="flex h-full min-h-0 flex-col border-r border-[#e2e8f0] bg-white">
+      {/* Header */}
       <div className="shrink-0 px-6 py-5">
         <div className="flex items-center justify-between">
           <h3 className="text-[15px] font-semibold text-[#0f172a]">
             Review Queue{" "}
-            <span className="font-medium text-[#64748b]">(28)</span>
+            <span className="font-medium text-[#64748b]">
+              ({rows.length})
+            </span>
           </h3>
 
           <button
@@ -78,7 +90,7 @@ export default function ReviewQueueTable({
         </div>
       </div>
 
-      {/* Header */}
+      {/* Table Header */}
       <div
         className="grid shrink-0 items-center border-b border-[#e2e8f0] px-6 pb-3 text-[11px] font-medium uppercase tracking-[0.04em] text-[#475569]"
         style={{
@@ -103,26 +115,18 @@ export default function ReviewQueueTable({
         <div className="text-right">Age</div>
       </div>
 
-      {/* Rows */}
+      {/* Table Body */}
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-        {aiReviewTableRows.map((row) => {
+        {rows.map((row) => {
           const selected =
-            row.id === fallbackSelectedId ||
-            (fallbackSelectedId === "draft-001" &&
-              row.id === "draft-001");
-
-          const matchingDraft =
-            drafts.find((draft) => draft.id === row.id) ??
-            drafts[0];
+            row.id === fallbackSelectedId;
 
           return (
             <button
               key={row.id}
               type="button"
               onClick={() => {
-                if (matchingDraft) {
-                  onSelectDraft(matchingDraft.id);
-                }
+                onSelectDraft(row.id);
               }}
               className={[
                 "grid w-full items-center border-b border-[#e2e8f0] px-6 text-left transition",
@@ -216,17 +220,21 @@ export default function ReviewQueueTable({
       {/* Footer */}
       <div className="flex shrink-0 items-center justify-between border-t border-[#e2e8f0] px-6 py-4">
         <p className="text-xs text-[#64748b]">
-          Showing 1 to 7 of 28
+          Showing 1 to {rows.length} of {rows.length}
         </p>
 
         <div className="flex items-center gap-2">
-          <button className="flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f8fafc]">
+          <button
+            type="button"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f8fafc]"
+          >
             <ChevronLeft className="h-4 w-4" />
           </button>
 
           {[1, 2, 3, 4].map((page) => (
             <button
               key={page}
+              type="button"
               className={[
                 "h-8 min-w-8 rounded-lg px-2 text-xs font-medium",
                 page === 1
@@ -238,7 +246,10 @@ export default function ReviewQueueTable({
             </button>
           ))}
 
-          <button className="flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f8fafc]">
+          <button
+            type="button"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f8fafc]"
+          >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
@@ -246,7 +257,10 @@ export default function ReviewQueueTable({
         <div className="flex items-center gap-2 text-xs text-[#64748b]">
           Rows per page:
 
-          <button className="h-8 rounded-lg border border-[#dbe3ef] bg-white px-3 font-medium text-[#0f172a]">
+          <button
+            type="button"
+            className="h-8 rounded-lg border border-[#dbe3ef] bg-white px-3 font-medium text-[#0f172a]"
+          >
             10 ⌄
           </button>
         </div>
@@ -255,7 +269,9 @@ export default function ReviewQueueTable({
   );
 }
 
-function renderPriorityIcon(priority: string) {
+function renderPriorityIcon(
+  priority: string,
+) {
   if (priority === "critical") {
     return (
       <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#ef4444] text-white shadow-sm">

@@ -1,3 +1,36 @@
+// ==============================================================================
+// FILE
+// ------------------------------------------------------------------------------
+// src/components/portal/agents/opsIntake/demo/opsIntakeDemoData.ts
+//
+// PURPOSE
+// ------------------------------------------------------------------------------
+// Centralized demo runtime data for Ops Intake workspace.
+//
+// Responsibilities:
+// - provide WhatsApp inbox demo threads
+// - provide ExtractionDraft[] as runtime source of truth
+// - support Inbox → Review → Inspector runtime continuity
+// - keep legacy AI Review rows temporarily for staged migration safety
+//
+// Non-responsibilities:
+// - no backend integration
+// - no Twilio execution
+// - no Dify execution
+// - no persistence
+//
+// CHANGELOG
+// ------------------------------------------------------------------------------
+// 2026-05-07
+// - ADD: tenant-safe ExtractionDraft demo data
+// - ADD: source_channel / source_sender / source_timestamp demo fields
+// - ADD: priority / projection_status / action_status demo fields
+// - ADD: reviewer / audit / replay demo fields
+// - DEPRECATE: aiReviewTableRows
+// - DEPRECATE: aiReviewInspectorRows
+// - KEEP: legacy rows temporarily for staged regression safety
+// ==============================================================================
+
 import type { ExtractionDraft } from "../types";
 
 export type OpsThreadStatus =
@@ -249,9 +282,14 @@ export const opsInboxThreads: OpsInboxThread[] = [
 export const extractionDrafts: ExtractionDraft[] = [
   {
     id: "draft-001",
+    tenant_id: "infinix",
     raw_message_id: "msg-001",
     thread_id: "TH-2024-0513-0001",
+    source_channel: "whatsapp",
+    source_sender: "Alex Tan",
+    source_timestamp: "2026-05-06T10:32:00+08:00",
     domain: "attendance",
+    priority: "critical",
     suggested_intent: "No Response / Absence",
     summary:
       "Worker unable to attend tonight shift. No confirmation after escalation.",
@@ -299,100 +337,229 @@ export const extractionDrafts: ExtractionDraft[] = [
     review_status: "PENDING_REVIEW",
     lifecycle_state: "REVIEW_REQUIRED",
     extracted_at: "2026-05-06T10:32:00+08:00",
+    projection_status: "NOT_PROJECTED",
+    action_status: "READY",
+    assigned_reviewer: "Kasen",
+    escalation_reason: "No response > 24h with unfilled shift risk",
+    replay_available: true,
+    audit_reference_id: "AUD-OPS-2026-0506-0001",
   },
   {
     id: "draft-002",
+    tenant_id: "infinix",
     raw_message_id: "msg-004",
     thread_id: "TH-2024-0513-0002",
+    source_channel: "whatsapp",
+    source_sender: "Eugene",
+    source_timestamp: "2026-05-06T10:28:00+08:00",
     domain: "scheduler",
+    priority: "high",
     suggested_intent: "Replacement Request",
     summary:
       "Supervisor requested replacement coverage for Sukiya NEX tonight shift.",
-    fields: [],
+    fields: [
+      {
+        key: "outlet",
+        label: "Outlet",
+        value: "Sukiya NEX",
+        editable: true,
+        required: true,
+        confidence: 0.92,
+        confidence_level: "high",
+      },
+      {
+        key: "shift",
+        label: "Affected Shift",
+        value: "Tonight Shift (May 13)",
+        editable: true,
+        required: true,
+        confidence: 0.9,
+        confidence_level: "high",
+      },
+      {
+        key: "risk",
+        label: "Operational Risk",
+        value: "Replacement required",
+        editable: true,
+        required: false,
+        confidence: 0.86,
+        confidence_level: "medium",
+      },
+    ],
     confidence: 0.89,
     confidence_level: "high",
     capture_status: "EXTRACTED",
     review_status: "NEEDS_CLARIFICATION",
     lifecycle_state: "REVIEW_REQUIRED",
     extracted_at: "2026-05-06T10:28:00+08:00",
+    projection_status: "NOT_PROJECTED",
+    action_status: "NOT_READY",
+    assigned_reviewer: "Kasen",
+    replay_available: true,
+    audit_reference_id: "AUD-OPS-2026-0506-0002",
   },
   {
     id: "draft-003",
+    tenant_id: "infinix",
     raw_message_id: "msg-006",
     thread_id: "TH-2024-0513-0003",
+    source_channel: "whatsapp",
+    source_sender: "Jason Lim",
+    source_timestamp: "2026-05-06T10:15:00+08:00",
     domain: "attendance",
+    priority: "medium",
     suggested_intent: "MC Submission",
     summary:
       "Worker reported sickness and submitted MC. Attendance update is required.",
-    fields: [],
+    fields: [
+      {
+        key: "worker_name",
+        label: "Worker",
+        value: "Jason Lim",
+        editable: true,
+        required: true,
+        confidence: 0.95,
+        confidence_level: "high",
+      },
+      {
+        key: "outlet",
+        label: "Outlet",
+        value: "Ramen Champion",
+        editable: true,
+        required: true,
+        confidence: 0.87,
+        confidence_level: "medium",
+      },
+      {
+        key: "risk",
+        label: "Operational Risk",
+        value: "Attendance update required",
+        editable: true,
+        required: false,
+        confidence: 0.88,
+        confidence_level: "medium",
+      },
+    ],
     confidence: 0.91,
     confidence_level: "high",
     capture_status: "EXTRACTED",
     review_status: "PENDING_REVIEW",
     lifecycle_state: "REVIEW_REQUIRED",
     extracted_at: "2026-05-06T10:15:00+08:00",
+    projection_status: "NOT_PROJECTED",
+    action_status: "READY",
+    assigned_reviewer: "Kasen",
+    replay_available: true,
+    audit_reference_id: "AUD-OPS-2026-0506-0003",
   },
   {
     id: "draft-004",
+    tenant_id: "infinix",
     raw_message_id: "msg-009",
     thread_id: "TH-2024-0513-0004",
+    source_channel: "whatsapp",
+    source_sender: "Bea",
+    source_timestamp: "2026-05-06T09:48:00+08:00",
     domain: "payroll",
+    priority: "medium",
     suggested_intent: "OT Claim Dispute",
     summary:
       "Payroll discrepancy identified between reported OT and Sling records.",
-    fields: [],
+    fields: [
+      {
+        key: "worker_name",
+        label: "Worker",
+        value: "Multiple workers",
+        editable: true,
+        required: false,
+        confidence: 0.76,
+        confidence_level: "medium",
+      },
+      {
+        key: "outlet",
+        label: "Outlet",
+        value: "Korean BBQ",
+        editable: true,
+        required: true,
+        confidence: 0.83,
+        confidence_level: "medium",
+      },
+      {
+        key: "risk",
+        label: "Operational Risk",
+        value: "Payroll review required",
+        editable: true,
+        required: false,
+        confidence: 0.82,
+        confidence_level: "medium",
+      },
+    ],
     confidence: 0.82,
     confidence_level: "medium",
     capture_status: "EXTRACTED",
     review_status: "PENDING_REVIEW",
     lifecycle_state: "REVIEW_REQUIRED",
     extracted_at: "2026-05-06T09:48:00+08:00",
+    projection_status: "NOT_PROJECTED",
+    action_status: "READY",
+    assigned_reviewer: "Bea",
+    escalation_reason: "OT hours mismatch before payroll",
+    replay_available: true,
+    audit_reference_id: "AUD-OPS-2026-0506-0004",
   },
   {
     id: "draft-005",
+    tenant_id: "infinix",
     raw_message_id: "msg-012",
     thread_id: "TH-2024-0513-0005",
+    source_channel: "whatsapp",
+    source_sender: "Cindy Lee",
+    source_timestamp: "2026-05-06T09:30:00+08:00",
     domain: "claims",
+    priority: "low",
     suggested_intent: "Receipt / Claims Intake",
     summary:
       "Worker submitted dinner reimbursement receipt. Finance review is required.",
-    fields: [],
+    fields: [
+      {
+        key: "worker_name",
+        label: "Worker",
+        value: "Cindy Lee",
+        editable: true,
+        required: true,
+        confidence: 0.94,
+        confidence_level: "high",
+      },
+      {
+        key: "outlet",
+        label: "Outlet",
+        value: "Ramen Champion",
+        editable: true,
+        required: false,
+        confidence: 0.84,
+        confidence_level: "medium",
+      },
+      {
+        key: "risk",
+        label: "Operational Risk",
+        value: "Claims review required",
+        editable: true,
+        required: false,
+        confidence: 0.89,
+        confidence_level: "high",
+      },
+    ],
     confidence: 0.89,
     confidence_level: "high",
     capture_status: "EXTRACTED",
     review_status: "PENDING_REVIEW",
     lifecycle_state: "REVIEW_REQUIRED",
     extracted_at: "2026-05-06T09:30:00+08:00",
-  },
-  {
-    id: "draft-006",
-    raw_message_id: "msg-014",
-    thread_id: "TH-2024-0513-0006",
-    domain: "operations",
-    suggested_intent: "Schedule Change",
-    summary: "Swap on May 14 requires review before projection.",
-    fields: [],
-    confidence: 0.87,
-    confidence_level: "medium",
-    capture_status: "EXTRACTED",
-    review_status: "PENDING_REVIEW",
-    lifecycle_state: "REVIEW_REQUIRED",
-    extracted_at: "2026-05-06T09:12:00+08:00",
-  },
-  {
-    id: "draft-007",
-    raw_message_id: "msg-015",
-    thread_id: "TH-2024-0513-0007",
-    domain: "scheduler",
-    suggested_intent: "Receipt Submission",
-    summary: "Dinner reimbursement requires finance review.",
-    fields: [],
-    confidence: 0.93,
-    confidence_level: "high",
-    capture_status: "EXTRACTED",
-    review_status: "PENDING_REVIEW",
-    lifecycle_state: "REVIEW_REQUIRED",
-    extracted_at: "2026-05-06T08:45:00+08:00",
+    projection_status: "NOT_PROJECTED",
+    action_status: "READY",
+    assigned_reviewer: "Finance",
+    replay_available: true,
+    audit_reference_id: "AUD-OPS-2026-0506-0005",
   },
 ];
 
@@ -420,6 +587,23 @@ export const aiReviewQueueStats: AiReviewQueueStat[] = [
   { label: "Low", value: "10", tone: "green" },
   { label: "Reviewed", value: "56", tone: "slate", reviewed: true },
 ];
+
+// ------------------------------------------------------------------------------
+// LEGACY RUNTIME STATE
+// ------------------------------------------------------------------------------
+// DEPRECATED
+//
+// Review queue rows are now derived from:
+// buildReviewQueueRowsFromDrafts(extractionDrafts)
+//
+// KEEP TEMPORARILY:
+// - staged migration safety
+// - regression comparison
+// - backward compatibility while old imports are removed
+//
+// REMOVE AFTER:
+// - all review runtime consumers use selectors.ts
+// ------------------------------------------------------------------------------
 
 export type AiReviewTableRow = {
   id: string;
@@ -459,67 +643,23 @@ export const aiReviewTableRows: AiReviewTableRow[] = [
     status: "Pending",
     age: "15m",
   },
-  {
-    id: "draft-004",
-    priority: "medium",
-    title: "OT Claim Dispute",
-    subtitle: "Overtime not reflected",
-    intent: "OT Claim",
-    worker: "David Ng",
-    outlet: "Ramen Champion",
-    confidence: 88,
-    status: "Pending",
-    age: "28m",
-  },
-  {
-    id: "draft-003",
-    priority: "medium",
-    title: "MC Submission",
-    subtitle: "Medical cert attached",
-    intent: "MC Submission",
-    worker: "Jason Lim",
-    outlet: "Ramen Champion",
-    confidence: 95,
-    status: "Pending",
-    age: "1h",
-  },
-  {
-    id: "draft-005",
-    priority: "low",
-    title: "Leave Request",
-    subtitle: "Going back hometown",
-    intent: "Leave Request",
-    worker: "Ben Lim",
-    outlet: "Korean BBQ",
-    confidence: 90,
-    status: "Pending",
-    age: "1h 12m",
-  },
-  {
-    id: "draft-006",
-    priority: "low",
-    title: "Schedule Change",
-    subtitle: "Swap on May 14",
-    intent: "Schedule Change",
-    worker: "Sarah Wong",
-    outlet: "Sukiya NEX",
-    confidence: 87,
-    status: "Pending",
-    age: "2h",
-  },
-  {
-    id: "draft-007",
-    priority: "low",
-    title: "Receipt Submission",
-    subtitle: "Dinner reimbursement",
-    intent: "Receipt Submission",
-    worker: "Cindy Lee",
-    outlet: "Ramen Champion",
-    confidence: 93,
-    status: "Pending",
-    age: "2h 15m",
-  },
 ];
+
+// ------------------------------------------------------------------------------
+// LEGACY INSPECTOR STATE
+// ------------------------------------------------------------------------------
+// DEPRECATED
+//
+// Inspector rows are now derived from:
+// buildInspectorRowsFromDraft(selectedDraft)
+//
+// KEEP TEMPORARILY:
+// - staged migration safety
+// - regression comparison
+//
+// REMOVE AFTER:
+// - ReviewInspectorPanel fully stabilizes on selectors.ts
+// ------------------------------------------------------------------------------
 
 export type AiReviewInspectorRow = {
   field: string;
