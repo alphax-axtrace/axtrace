@@ -195,35 +195,52 @@ function envShort(env: TenantEnv): "prod" | "stg" | "local" {
 function parseTenantInfo(): TenantInfo {
   const host = normalizeHost(window.location.host);
   const url = new URL(window.location.href);
+
   const qpTenant = (url.searchParams.get("tenant") || "")
     .trim()
     .toLowerCase();
 
+  const devHost = (url.searchParams.get("dev_host") || "")
+    .trim()
+    .toLowerCase();
+
+  const effectiveHost = normalizeHost(devHost || host);
+
   if (
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host.endsWith(".localhost")
+    effectiveHost === "demo.axtrace.ai" ||
+    effectiveHost === "staging-demo.axtrace.ai"
   ) {
-    return { tenant: qpTenant || "multi", env: "local" };
+    return {
+      tenant: qpTenant || "demo",
+      env: effectiveHost.startsWith("staging-") ? "staging" : "prod",
+    };
   }
 
-  if (isEntryPortalHost(host)) {
-    const env: TenantEnv = host.startsWith("staging-")
+if (
+  host === "localhost" ||
+  host === "127.0.0.1" ||
+  host.endsWith(".localhost")
+) {
+  return { tenant: qpTenant || "demo", env: "local" };
+}
+
+  if (isEntryPortalHost(effectiveHost)) {
+    const env: TenantEnv = effectiveHost.startsWith("staging-")
       ? "staging"
       : "prod";
 
     return { tenant: qpTenant || "multi", env };
   }
 
-  if (host.startsWith("staging-") && host.endsWith(".axtrace.ai")) {
-    const first = host.split(".")[0] || "";
+  if (effectiveHost.startsWith("staging-") && effectiveHost.endsWith(".axtrace.ai")) {
+    const first = effectiveHost.split(".")[0] || "";
     const tenant = first.replace("staging-", "") || "multi";
 
     return { tenant, env: "staging" };
   }
 
-  if (host.endsWith(".axtrace.ai")) {
-    const tenant = host.split(".")[0] || "multi";
+  if (effectiveHost.endsWith(".axtrace.ai")) {
+    const tenant = effectiveHost.split(".")[0] || "multi";
     return { tenant, env: "prod" };
   }
 
@@ -233,6 +250,12 @@ function parseTenantInfo(): TenantInfo {
 
 function getAllowedAppsForTenant(tenant?: string | null): AppKey[] {
   const key = (tenant || "").trim().toLowerCase();
+
+  // demo = unrestricted public experience
+  if (key === "demo") {
+    return Object.keys(APP_MODE_SUPPORT) as AppKey[];
+  }
+
   return TENANT_POLICY[key] ?? [];
 }
 
@@ -241,6 +264,10 @@ function getDefaultAppForTenant(tenant?: string | null): AppKey | undefined {
 
   if (!key) {
     return undefined;
+  }
+
+  if (key === "demo") {
+    return "control_tower";
   }
 
   const allowedApps = TENANT_POLICY[key] ?? [];
@@ -452,10 +479,10 @@ const routeState = useMemo(() => {
     sp,
     allowedApps,
     initialMode,
-    isDemoHost: isDemoContext(),
+    isDemoHost: tenantInfo.tenant === "demo" || isDemoContext(),
     isDemoWechat,
   });
-}, [sp, allowedApps, initialMode, isDemoWechat]);
+}, [sp, allowedApps, initialMode, isDemoWechat, tenantInfo.tenant]);
 
 const tenantDefaultApp = getDefaultAppForTenant(tenantInfo.tenant);
 
@@ -564,7 +591,7 @@ useEffect(() => {
   return (
     <div className="h-full w-full transition-all duration-200 ease-out">
       {variant === "workspace" ? (
-        <WorkspaceAccessGate bypass={isDemoContext()}>
+        <WorkspaceAccessGate bypass={tenantInfo.tenant === "demo" || isDemoContext()}>
           <WorkspaceRoot
   isMiniMode={isMiniMode}
   forcedAppKey={effectiveApp}
@@ -631,10 +658,10 @@ const routeState = useMemo(() => {
     sp,
     allowedApps,
     initialMode,
-    isDemoHost: isDemoContext(),
+    isDemoHost: tenantInfo.tenant === "demo" || isDemoContext(),
     isDemoWechat,
   });
-}, [sp, allowedApps, initialMode, isDemoWechat]);
+}, [sp, allowedApps, initialMode, isDemoWechat, tenantInfo.tenant]);
 
 const effectiveApp = routeState.effectiveApp;
 

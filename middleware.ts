@@ -500,7 +500,44 @@ function applyAxHeaders(
 /* =========================================================
    Middleware
 ========================================================= */
+function redirectDemoRootIfMissingParams(
+  req: NextRequest,
+  hostname: string,
+  ctx: TenantContext,
+  pathname: string
+): NextResponse | null {
+  const isDemoHost =
+    hostname === "demo.axtrace.ai" ||
+    hostname === "staging-demo.axtrace.ai" ||
+    ctx.tenant === "demo";
 
+  if (!isDemoHost || pathname !== "/") {
+    return null;
+  }
+
+  const hasTenant = req.nextUrl.searchParams.get("tenant");
+  const hasApp = req.nextUrl.searchParams.get("app");
+  const hasMode = req.nextUrl.searchParams.get("mode");
+  const hasUi = req.nextUrl.searchParams.get("ui");
+
+  if (hasTenant && hasApp && hasMode && hasUi) {
+    return null;
+  }
+
+  const demoUrl = new URL(req.url);
+
+  demoUrl.pathname = "/";
+  demoUrl.searchParams.set("tenant", "demo");
+  demoUrl.searchParams.set("app", "control_tower");
+  demoUrl.searchParams.set("mode", "operational");
+  demoUrl.searchParams.set("ui", "workspace");
+
+  return applyDevSimulationCookies(
+    req,
+    NextResponse.redirect(demoUrl),
+    "demo"
+  );
+}
 export function middleware(req: NextRequest): NextResponse {
   const hostname = normalizeHost(req);
 
@@ -512,6 +549,17 @@ export function middleware(req: NextRequest): NextResponse {
   const session = parseAxSessionCookie(rawSession);
   const ctx = resolveContext(req, session);
   const pathname = req.nextUrl.pathname;
+
+  const demoRootRedirect = redirectDemoRootIfMissingParams(
+    req,
+    hostname,
+    ctx,
+    pathname
+  );
+
+  if (demoRootRedirect) {
+    return demoRootRedirect;
+  }
 
   if (AUTH_BYPASS_ENABLED) {
     console.warn("[middleware/light] AUTH_BYPASS_ENABLED=true", {
@@ -563,6 +611,12 @@ export function middleware(req: NextRequest): NextResponse {
 
       if (hostPolicy.tenantId) {
         homeUrl.searchParams.set("tenant", hostPolicy.tenantId);
+
+        if (hostPolicy.tenantId === "demo") {
+          homeUrl.searchParams.set("app", "control_tower");
+          homeUrl.searchParams.set("mode", "operational");
+          homeUrl.searchParams.set("ui", "workspace");
+        }
       }
 
       return applyDevSimulationCookies(
@@ -570,10 +624,6 @@ export function middleware(req: NextRequest): NextResponse {
         NextResponse.redirect(homeUrl),
         ctx.tenant
       );
-    }
-
-    if (pathname === "/login") {
-      return applyAxHeaders(req, ctx, hostname);
     }
 
     return applyAxHeaders(req, ctx, hostname);
