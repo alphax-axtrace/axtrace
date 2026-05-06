@@ -535,12 +535,6 @@ function CalendarBoard({
           </button>
           <button
             type="button"
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Filter
-          </button>
-          <button
-            type="button"
             className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
           >
             + Add Shift
