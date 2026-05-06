@@ -13,6 +13,7 @@
 // - standardize toolbar, action dock, borders, spacing, and internal scrolling
 // - prevent each Ops workspace tab from inventing its own layout
 // - support AI Review, Projection, Action Center, and Audit Replay sections
+// - consume centralized OPS_RUNTIME_LAYOUT tokens
 //
 // Non-responsibilities:
 // - no backend integration
@@ -24,15 +25,19 @@
 //
 // CHANGELOG
 // ------------------------------------------------------------------------------
-// 2026-05-06
+// 2026-05-07
 // - ADD: shared Ops Runtime Frame
 // - ADD: left / center / right panel layout
 // - ADD: optional runtime toolbar
 // - ADD: optional bottom action dock
 // - ADD: internal scroll-safe layout contract
+// - FIX: consume OPS_RUNTIME_LAYOUT instead of hardcoded frame widths
+// - KEEP: additive-only reusable layout primitive
 // ==============================================================================
 
 import type { ReactNode } from "react";
+
+import { OPS_RUNTIME_LAYOUT } from "../opsRuntimeLayout";
 
 interface OpsRuntimeFrameProps {
   title: string;
@@ -50,8 +55,11 @@ interface OpsRuntimeFrameProps {
   centerTitle?: string;
   rightTitle?: string;
 
-  leftWidthClassName?: string;
-  rightWidthClassName?: string;
+  /**
+   * Optional override for special future layouts.
+   * Default uses OPS_RUNTIME_LAYOUT.review.
+   */
+  gridTemplateColumns?: string;
 
   className?: string;
 }
@@ -68,8 +76,7 @@ export default function OpsRuntimeFrame({
   leftTitle,
   centerTitle,
   rightTitle,
-  leftWidthClassName = "w-[300px]",
-  rightWidthClassName = "w-[380px]",
+  gridTemplateColumns = `${OPS_RUNTIME_LAYOUT.review.sidebarWidth} minmax(${OPS_RUNTIME_LAYOUT.review.minTableWidth}, 1fr) ${OPS_RUNTIME_LAYOUT.review.inspectorWidth}`,
   className = "",
 }: OpsRuntimeFrameProps) {
   return (
@@ -107,30 +114,24 @@ export default function OpsRuntimeFrame({
         </div>
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] overflow-hidden">
+      <div
+        className="grid min-h-0 flex-1 overflow-hidden"
+        style={{ gridTemplateColumns }}
+      >
         <RuntimePanel
           title={leftTitle}
-          className={[
-            leftWidthClassName,
-            "border-r border-[#e2e8f0] bg-[#fbfdff]",
-          ].join(" ")}
+          className="border-r border-[#e2e8f0] bg-[#fbfdff]"
         >
           {left}
         </RuntimePanel>
 
-        <RuntimePanel
-          title={centerTitle}
-          className="min-w-0 bg-white"
-        >
+        <RuntimePanel title={centerTitle} className="min-w-0 bg-white">
           {center}
         </RuntimePanel>
 
         <RuntimePanel
           title={rightTitle}
-          className={[
-            rightWidthClassName,
-            "border-l border-[#e2e8f0] bg-[#fbfdff]",
-          ].join(" ")}
+          className="border-l border-[#e2e8f0] bg-[#fbfdff]"
         >
           {right}
         </RuntimePanel>
@@ -155,7 +156,12 @@ function RuntimePanel({
   className: string;
 }) {
   return (
-    <section className={["flex min-h-0 flex-col overflow-hidden", className].join(" ")}>
+    <section
+      className={[
+        "flex h-full min-h-0 min-w-0 flex-col overflow-hidden",
+        className,
+      ].join(" ")}
+    >
       {title ? (
         <div className="shrink-0 border-b border-[#e2e8f0] px-3 py-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#64748b]">
@@ -164,9 +170,7 @@ function RuntimePanel({
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {children}
-      </div>
+      <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
     </section>
   );
 }

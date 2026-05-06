@@ -1,3 +1,39 @@
+// ==============================================================================
+// FILE
+// ------------------------------------------------------------------------------
+// src/components/portal/agents/opsIntake/sections/ReviewQueueTable.tsx
+//
+// PURPOSE
+// ------------------------------------------------------------------------------
+// Operational governance review queue table for AI Review runtime.
+//
+// Responsibilities:
+// - render operational review queue
+// - support row selection
+// - display governance confidence indicators
+// - display operational priority
+// - standardize runtime review density
+// - consume centralized runtime layout tokens
+//
+// Non-responsibilities:
+// - no backend integration
+// - no persistence
+// - no Dify execution
+// - no Twilio execution
+// - no business logic
+//
+// CHANGELOG
+// ------------------------------------------------------------------------------
+// 2026-05-07
+// - ADD: centralized runtime layout token usage
+// - FIX: remove hardcoded review table grid layout
+// - FIX: remove hardcoded row height
+// - ADD: confidence severity visualization
+// - KEEP: additive-only runtime architecture
+// ==============================================================================
+
+"use client";
+
 import {
   AlertCircle,
   CheckCircle2,
@@ -7,7 +43,9 @@ import {
 } from "lucide-react";
 
 import type { ExtractionDraft } from "../types";
+
 import { aiReviewTableRows } from "../demo/opsIntakeDemoData";
+import { OPS_RUNTIME_LAYOUT } from "../opsRuntimeLayout";
 
 interface ReviewQueueTableProps {
   drafts: ExtractionDraft[];
@@ -26,24 +64,35 @@ export default function ReviewQueueTable({
     <section className="flex h-full min-h-0 flex-col border-r border-[#e2e8f0] bg-white">
       <div className="shrink-0 px-6 py-5">
         <div className="flex items-center justify-between">
-          <h3 className="text-[17px] font-semibold text-[#0f172a]">
+          <h3 className="text-[15px] font-semibold text-[#0f172a]">
             Review Queue{" "}
             <span className="font-medium text-[#64748b]">(28)</span>
           </h3>
 
           <button
             type="button"
-            className="h-10 rounded-xl border border-[#dbe3ef] bg-white px-4 text-xs font-semibold text-[#0f172a] shadow-sm"
+            className="h-10 rounded-xl border border-[#dbe3ef] bg-white px-4 text-xs font-medium text-[#0f172a] shadow-sm"
           >
             Bulk Actions ⌄
           </button>
         </div>
       </div>
 
-      <div className="grid shrink-0 grid-cols-[34px_58px_1.45fr_1.05fr_0.78fr_0.9fr_120px_92px_64px] items-center border-b border-[#e2e8f0] px-6 pb-3 text-[11px] font-semibold text-[#334155]">
+      {/* Header */}
+      <div
+        className="grid shrink-0 items-center border-b border-[#e2e8f0] px-6 pb-3 text-[11px] font-medium uppercase tracking-[0.04em] text-[#475569]"
+        style={{
+          gridTemplateColumns:
+            OPS_RUNTIME_LAYOUT.reviewTable.columns,
+        }}
+      >
         <div>
-          <input type="checkbox" className="h-4 w-4 rounded border-[#cbd5e1]" />
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded border-[#cbd5e1]"
+          />
         </div>
+
         <div>Priority</div>
         <div>Thread / Message</div>
         <div>Intent</div>
@@ -54,14 +103,17 @@ export default function ReviewQueueTable({
         <div className="text-right">Age</div>
       </div>
 
+      {/* Rows */}
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
         {aiReviewTableRows.map((row) => {
           const selected =
             row.id === fallbackSelectedId ||
-            (fallbackSelectedId === "draft-001" && row.id === "draft-001");
+            (fallbackSelectedId === "draft-001" &&
+              row.id === "draft-001");
 
           const matchingDraft =
-            drafts.find((draft) => draft.id === row.id) ?? drafts[0];
+            drafts.find((draft) => draft.id === row.id) ??
+            drafts[0];
 
           return (
             <button
@@ -73,63 +125,87 @@ export default function ReviewQueueTable({
                 }
               }}
               className={[
-                "grid h-[56px] w-full grid-cols-[34px_58px_1.45fr_1.05fr_0.78fr_0.9fr_120px_92px_64px] items-center border-b border-[#e2e8f0] px-6 text-left transition",
+                "grid w-full items-center border-b border-[#e2e8f0] px-6 text-left transition",
                 selected
                   ? "bg-[#fff7f7] ring-1 ring-inset ring-[#fecaca]"
                   : "bg-white hover:bg-[#f8fafc]",
               ].join(" ")}
+              style={{
+                gridTemplateColumns:
+                  OPS_RUNTIME_LAYOUT.reviewTable.columns,
+                height:
+                  OPS_RUNTIME_LAYOUT.reviewTable.rowHeight,
+              }}
             >
+              {/* Checkbox */}
               <div>
                 <input
                   type="checkbox"
                   className="h-4 w-4 rounded border-[#cbd5e1]"
-                  onClick={(event) => event.stopPropagation()}
+                  onClick={(event) =>
+                    event.stopPropagation()
+                  }
                 />
               </div>
 
-              <div>{renderPriorityIcon(row.priority)}</div>
+              {/* Priority */}
+              <div>
+                {renderPriorityIcon(row.priority)}
+              </div>
 
+              {/* Thread */}
               <div className="min-w-0 pr-4">
-                <p className="truncate text-xs font-semibold text-[#0f172a]">
+                <p className="truncate text-xs font-medium text-[#0f172a]">
                   {row.title}
                 </p>
+
                 <p className="mt-0.5 truncate text-[11px] text-[#64748b]">
                   {row.subtitle}
                 </p>
               </div>
 
+              {/* Intent */}
               <div>
                 <IntentBadge label={row.intent} />
               </div>
 
-              <div className="truncate pr-3 text-xs font-semibold text-[#0f172a]">
+              {/* Worker */}
+              <div className="truncate pr-3 text-xs text-[#0f172a]">
                 {row.worker}
               </div>
 
-              <div className="truncate pr-3 text-xs font-semibold text-[#0f172a]">
+              {/* Outlet */}
+              <div className="truncate pr-3 text-xs text-[#0f172a]">
                 {row.outlet}
               </div>
 
+              {/* Confidence */}
               <div className="pr-4">
-                <div className="mb-1 text-xs font-semibold text-[#0f172a]">
+                <div className="mb-1 text-xs font-medium text-[#0f172a]">
                   {row.confidence}%
                 </div>
 
                 <div className="h-1.5 overflow-hidden rounded-full bg-[#e2e8f0]">
                   <div
-                    className="h-full rounded-full bg-[#22c55e]"
-                    style={{ width: `${row.confidence}%` }}
+                    className={getConfidenceBarTone(
+                      row.confidence,
+                    )}
+                    style={{
+                      width: `${row.confidence}%`,
+                    }}
                   />
                 </div>
               </div>
 
+              {/* Status */}
               <div>
-                <span className="rounded-md bg-[#fff7ed] px-2 py-1 text-[11px] font-semibold text-[#f97316]">
+                <span className="rounded-md bg-[#fff7ed] px-2 py-1 text-[11px] font-medium text-[#f97316]">
                   {row.status}
                 </span>
               </div>
 
-              <div className="text-right text-xs font-medium text-[#475569]">
+              {/* Age */}
+              <div className="text-right text-xs text-[#475569]">
                 {row.age}
               </div>
             </button>
@@ -137,13 +213,14 @@ export default function ReviewQueueTable({
         })}
       </div>
 
-      <div className="flex shrink-0 items-center justify-between px-6 py-5">
-        <p className="text-xs font-medium text-[#64748b]">
+      {/* Footer */}
+      <div className="flex shrink-0 items-center justify-between border-t border-[#e2e8f0] px-6 py-4">
+        <p className="text-xs text-[#64748b]">
           Showing 1 to 7 of 28
         </p>
 
         <div className="flex items-center gap-2">
-          <button className="flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b]">
+          <button className="flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f8fafc]">
             <ChevronLeft className="h-4 w-4" />
           </button>
 
@@ -151,7 +228,7 @@ export default function ReviewQueueTable({
             <button
               key={page}
               className={[
-                "h-8 min-w-8 rounded-lg px-2 text-xs font-semibold",
+                "h-8 min-w-8 rounded-lg px-2 text-xs font-medium",
                 page === 1
                   ? "border border-[#bfdbfe] bg-[#eff6ff] text-[#2563eb]"
                   : "text-[#64748b] hover:bg-[#f8fafc]",
@@ -161,14 +238,15 @@ export default function ReviewQueueTable({
             </button>
           ))}
 
-          <button className="flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b]">
+          <button className="flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f8fafc]">
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-[#64748b]">
           Rows per page:
-          <button className="h-8 rounded-lg border border-[#dbe3ef] bg-white px-3 font-semibold text-[#0f172a]">
+
+          <button className="h-8 rounded-lg border border-[#dbe3ef] bg-white px-3 font-medium text-[#0f172a]">
             10 ⌄
           </button>
         </div>
@@ -209,7 +287,11 @@ function renderPriorityIcon(priority: string) {
   );
 }
 
-function IntentBadge({ label }: { label: string }) {
+function IntentBadge({
+  label,
+}: {
+  label: string;
+}) {
   const value = label.toLowerCase();
 
   const tone = value.includes("no response")
@@ -218,7 +300,8 @@ function IntentBadge({ label }: { label: string }) {
       ? "border-[#bfdbfe] bg-[#eff6ff] text-[#2563eb]"
       : value.includes("ot")
         ? "border-[#ddd6fe] bg-[#f5f3ff] text-[#7c3aed]"
-        : value.includes("mc") || value.includes("leave")
+        : value.includes("mc") ||
+            value.includes("leave")
           ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#16a34a]"
           : value.includes("schedule")
             ? "border-[#bfdbfe] bg-[#eff6ff] text-[#2563eb]"
@@ -227,11 +310,25 @@ function IntentBadge({ label }: { label: string }) {
   return (
     <span
       className={[
-        "inline-flex rounded-md border px-2 py-1 text-[11px] font-semibold",
+        "inline-flex rounded-md border px-2 py-1 text-[11px] font-medium",
         tone,
       ].join(" ")}
     >
       {label}
     </span>
   );
+}
+
+function getConfidenceBarTone(
+  confidence: number,
+) {
+  if (confidence >= 90) {
+    return "h-full rounded-full bg-[#22c55e]";
+  }
+
+  if (confidence >= 70) {
+    return "h-full rounded-full bg-[#f59e0b]";
+  }
+
+  return "h-full rounded-full bg-[#ef4444]";
 }
