@@ -173,6 +173,13 @@ export function ExecutiveSummaryBar({
           >
             {t("controlTower.refresh")}
           </button>
+<button
+  type="button"
+  disabled
+  className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] font-semibold text-slate-400 sm:px-3 sm:py-2 sm:text-xs"
+>
+  {t("controlTower.exportEvidenceRoadmap")}
+</button>
         </div>
       </div>
 

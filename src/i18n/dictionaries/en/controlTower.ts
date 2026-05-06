@@ -221,7 +221,7 @@ dataCoverage: "Data Coverage",
 mesReports: "MES reports",
 latestMesReport: "Latest MES Report",
 lastRefresh: "Last Refresh",
-
+exportEvidenceRoadmap: "Export Evidence · Next",
 mvp2: {
   eyebrow: "MVP2 · Manufacturing Intelligence Foundation",
 

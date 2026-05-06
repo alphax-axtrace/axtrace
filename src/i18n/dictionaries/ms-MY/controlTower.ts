@@ -216,6 +216,7 @@ dataCoverage: "Liputan Data",
 mesReports: "rekod MES",
 latestMesReport: "Laporan MES Terkini",
 lastRefresh: "Muat Semula Terakhir",
+exportEvidenceRoadmap: "Eksport Bukti · Seterusnya",
 mvp2: {
   eyebrow: "MVP2 · Asas Kecerdasan Pembuatan",
 

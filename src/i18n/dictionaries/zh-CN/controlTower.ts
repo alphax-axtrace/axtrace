@@ -216,6 +216,7 @@ dataCoverage: "数据覆盖",
 mesReports: "MES 报工记录",
 latestMesReport: "最新 MES 报工",
 lastRefresh: "最后刷新",
+exportEvidenceRoadmap: "导出证据 · 下一阶段",
 mvp2: {
   eyebrow: "MVP2 · 制造智能基础",
 
