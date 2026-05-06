@@ -854,6 +854,18 @@ common: {
         watch: "Pantau",
         risk: "Risiko",
       },
+languages: {
+  en: "English",
+  zh: "Chinese",
+  ms: "Malay",
+},
+outlets: {
+  moreCount: "+{{count}}",
+  searchPlaceholder: "Cari outlet...",
+  noOutletFound: "Tiada outlet dijumpai",
+  primary: "Utama",
+  noFixedOutlet: "Tiada outlet tetap",
+},
       searchPlaceholder:
         "Cari mengikut nama pekerja, ID, telefon, lokasi, atau kemahiran...",
       indexed: "pekerja diindeks",

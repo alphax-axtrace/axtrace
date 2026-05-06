@@ -64,11 +64,10 @@ function normalizeWorkerSkills(skills: string[] | undefined): string[] {
     .filter((skill) => allowed.has(skill));
 }
 const LANGUAGE_OPTIONS = [
-  { value: "", label: "—" },
-  { value: "en", label: "English" },
-  { value: "zh", label: "Chinese" },
-  { value: "ms", label: "Malay" },
-  { value: "ta", label: "Tamil" },
+  { value: "", labelKey: "-" },
+  { value: "en", labelKey: "scheduler.masterData.workers.languages.en" },
+  { value: "zh", labelKey: "scheduler.masterData.workers.languages.zh" },
+  { value: "ms", labelKey: "scheduler.masterData.workers.languages.ms" },
 ];
 
 const GENDER_OPTIONS = [
@@ -81,9 +80,10 @@ function toggleSkill(current: string[], skill: string): string[] {
     ? current.filter((item) => item !== skill)
     : [...current, skill];
 }
-function headerCls(extra = "") {
+function headerCls(extra = "", align: "left" | "center" = "center") {
   return [
-    "sticky top-0 z-30 bg-slate-50/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide shadow-sm backdrop-blur border-b border-slate-200",
+    "sticky top-0 z-30 bg-slate-50/95 px-4 py-3 align-middle text-[11px] font-semibold uppercase tracking-wide shadow-sm backdrop-blur border-b border-slate-200",
+    align === "left" ? "text-left" : "text-center",
     "text-slate-600 dark:bg-slate-900/95 dark:text-slate-300 dark:border-slate-800",
     extra,
   ].join(" ");
@@ -159,6 +159,12 @@ function getOutletLabel(locationId: string): string {
     locationId
   );
 }
+function getLanguageLabel(value: string): string {
+  const normalized = value.trim().toLowerCase();
+  const option = LANGUAGE_OPTIONS.find((item) => item.value === normalized);
+
+  return option ? t(option.labelKey) : format(value);
+}
   return (
     <div className="hidden w-full md:block">
       <table className="w-full table-fixed divide-y divide-slate-200 dark:divide-slate-800">
@@ -166,16 +172,16 @@ function getOutletLabel(locationId: string): string {
         {/* Header */}
         <thead>
           <tr>
-            <th className={headerCls("w-[180px]")}>{t("scheduler.masterData.workers.columns.name")}</th>
-            <th className={headerCls("w-[120px]")}>{t("scheduler.masterData.workers.columns.phoneNumber")}</th>
-            <th className={headerCls("w-[110px]")}>{t("scheduler.masterData.workers.columns.status")}</th>
-            <th className={headerCls("w-[120px]")}>{t("scheduler.masterData.workers.columns.reliability")}</th>
-            <th className={headerCls("w-[110px]")}>{t("scheduler.masterData.workers.columns.employmentType")}</th>
-            <th className={headerCls("w-[120px]")}>{t("scheduler.masterData.workers.columns.skills")}</th>
-            <th className={headerCls("w-[80px]")}>{t("scheduler.masterData.workers.columns.fixedLocation")}</th>
+            <th className={headerCls("w-[220px]", "left")}>{t("scheduler.masterData.workers.columns.name")}</th>
+            <th className={headerCls("w-[120px]", "left")}>{t("scheduler.masterData.workers.columns.phoneNumber")}</th>
+            <th className={headerCls("w-[100px]", "left")}>{t("scheduler.masterData.workers.columns.status")}</th>
+            <th className={headerCls("w-[100px]", "left")}>{t("scheduler.masterData.workers.columns.reliability")}</th>
+            <th className={headerCls("w-[80px]", "left")}>{t("scheduler.masterData.workers.columns.employmentType")}</th>
+            <th className={headerCls("w-[100px]", "left")}>{t("scheduler.masterData.workers.columns.skills")}</th>
+            <th className={headerCls("w-[180px]")}>{t("scheduler.masterData.workers.columns.fixedLocation")}</th>
             <th className={headerCls("w-[90px]")}>{t("scheduler.masterData.workers.columns.joinDate")}</th>
             <th className={headerCls("w-[90px]")}>{t("scheduler.masterData.workers.columns.endDate")}</th>
-            <th className={headerCls("w-[100px]")}>{t("scheduler.masterData.workers.columns.preferredLanguage")}</th>
+            <th className={headerCls("w-[80px]")}>{t("scheduler.masterData.workers.columns.preferredLanguage")}</th>
             <th className={headerCls("w-[80px]")}>{t("scheduler.masterData.workers.columns.gender")}</th>
             <th className={headerCls("w-[100px] text-right")}>{t("scheduler.masterData.workers.columns.actions")}</th>
           </tr>
@@ -601,13 +607,18 @@ function getOutletLabel(locationId: string): string {
       }}
       className="group/cell flex w-full items-center justify-center gap-2 rounded-md border border-transparent px-1 py-0.5 text-sm text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:border-blue-900/40 dark:hover:bg-blue-950/30"
     >
-      <span>
-        {w.preferredLocations?.length
-          ? `${w.preferredLocations.length} outlet${
-              w.preferredLocations.length > 1 ? "s" : ""
-            }`
-          : getFixed(w)}
-      </span>
+<span>
+  {w.preferredLocations?.length
+    ? `${getOutletLabel(w.preferredLocations[0])}${
+        w.preferredLocations.length > 1
+          ? ` ${t("scheduler.masterData.workers.outlets.moreCount").replace(
+              "{{count}}",
+              String(w.preferredLocations.length - 1)
+            )}`
+          : ""
+      }`
+    : getFixed(w)}
+</span>
       <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
     </button>
   )}
@@ -716,7 +727,7 @@ onChange={() => {
     >
       {LANGUAGE_OPTIONS.map((item) => (
         <option key={item.value} value={item.value}>
-          {item.label}
+          {t(item.labelKey)}
         </option>
       ))}
     </select>
@@ -729,7 +740,7 @@ onChange={() => {
       }}
       className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
     >
-      <span>{format(w.preferredLanguage)}</span>
+      <span>{getLanguageLabel(w.preferredLanguage || "")}</span>
       <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
     </button>
   )}
