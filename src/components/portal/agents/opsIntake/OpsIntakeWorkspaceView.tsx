@@ -138,7 +138,7 @@ export default function OpsIntakeWorkspaceView() {
 
         <div className="min-h-0 flex-1 overflow-hidden">
           {activeTab === "home" ? (
-            <div className="h-full min-h-0 overflow-y-auto overflow-x-hidden pr-1">
+            <div className="h-full min-h-0 overflow-y-auto overflow-x-hidden pr-1 pb-3">
               <DashboardGrid />
             </div>
           ) : (
@@ -158,7 +158,7 @@ function WorkspaceTitleRow({
   onWorkerSearchChange: (value: string) => void;
 }) {
   return (
-    <section className="mb-3 flex flex-wrap items-start justify-between gap-3">
+    <section className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="truncate text-[24px] font-bold tracking-[-0.03em] text-[#0f172a]">
@@ -529,7 +529,7 @@ function WorkspaceContent({
 }) {
   if (activeTab === "whatsapp") {
     return (
-      <div className="h-full min-h-0 overflow-hidden">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <OpsWhatsAppInboxWorkspace />
       </div>
     );
@@ -537,7 +537,7 @@ function WorkspaceContent({
 
   if (activeTab === "review") {
     return (
-      <div className="h-full min-h-0 overflow-hidden">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <OpsReviewSection drafts={extractionDrafts} />
       </div>
     );

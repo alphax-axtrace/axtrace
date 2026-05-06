@@ -10,6 +10,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { ExtractionDraft } from "../types";
 
+import { OPS_RUNTIME_LAYOUT } from "../opsRuntimeLayout";
+
 import ReviewInspectorPanel from "./ReviewInspectorPanel";
 import ReviewQueueSidebar from "./ReviewQueueSidebar";
 import ReviewQueueTable from "./ReviewQueueTable";
@@ -48,7 +50,16 @@ export function OpsReviewSection({
   );
 
   return (
-    <section className="grid h-full max-h-full min-h-0 grid-cols-[250px_minmax(720px,1fr)_470px] overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-sm">
+    <section
+      className="grid h-full max-h-full min-h-0 overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-sm"
+      style={{
+        gridTemplateColumns: `
+      ${OPS_RUNTIME_LAYOUT.review.sidebarWidth}
+      minmax(${OPS_RUNTIME_LAYOUT.review.minTableWidth}, 1fr)
+      ${OPS_RUNTIME_LAYOUT.review.inspectorWidth}
+    `,
+      }}
+    >
       <ReviewQueueSidebar
         drafts={visibleDrafts}
         selectedDraftId={selectedDraftId}
