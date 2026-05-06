@@ -211,6 +211,59 @@ oeePartial: "已有部分数据",
 productNgRate: "产品不良率",
 actionNextStepProductProcessOperatorTrace:
   "追溯 产品 → 工序 → 操作员 以定位根因",
+
+dataCoverage: "数据覆盖",
+mesReports: "MES 报工记录",
+latestMesReport: "最新 MES 报工",
+lastRefresh: "最后刷新",
+mvp2: {
+  eyebrow: "MVP2 · 制造智能基础",
+
+  title: "运营成熟度与 OEE 智能",
+
+  subtitle:
+    "AxTrace 建立可扩展、具备情境感知能力的制造智能运营基础。",
+
+  quality: "质量",
+  availability: "可用率",
+  performance: "性能",
+  fullOee: "制造智能",
+
+  ready: "已建立",
+  partial: "持续扩展",
+  missing: "建设中",
+  notReady: "基础阶段",
+
+  high: "高",
+  medium: "中",
+  low: "发展中",
+  blocked: "路线图",
+
+  qualityDetail:
+    "产品级质量追溯已覆盖工作中心、工序与操作员层级。",
+
+  availabilityDetail:
+    "生产运行时间与停机可视化正在逐步建立。",
+
+  performanceDetail:
+    "性能智能将随着标准周期时间与运行数据逐步完善。",
+
+  fullOeeDetail:
+    "AxTrace 正逐步建立可用率、性能与质量智能，以实现可扩展制造可视化。",
+
+  fullOeeStatus: "转型成熟度",
+
+  notTrustworthy: "基础已建立",
+
+  insight1:
+    "AxTrace 在高级制造智能之前，优先确保运营可解释性。",
+
+  insight2:
+    "产品级追溯能力已覆盖工作中心、工序与操作员层级。",
+
+  insight3:
+    "HMLV 高混低量生产需要超越传统 OEE 模型的情境化解读。",
+},
 };
 
 export default controlTower;
