@@ -200,9 +200,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { startLogin } from "@/lib/auth/startLogin";
 import { completeLogin } from "@/lib/auth/completeLogin";
-
 type AuthProvider = "none" | "microsoft" | "cognito" | "local" | "select";
 
 type HostPolicy = {
@@ -249,7 +247,13 @@ function isGenericTenantValue(value: string | null | undefined): boolean {
     normalized === "root"
   );
 }
+function resolveDefaultAuthProviderForTenant(
+  tenantId: string
+): AuthProvider {
+  if (tenantId === "armstrong") return "cognito";
 
+  return "local";
+}
 function resolveClientHostPolicy(hostname: string): HostPolicy {
   const host = normalizeHost(hostname);
 
@@ -317,34 +321,21 @@ function resolveClientHostPolicy(hostname: string): HostPolicy {
     };
   }
 
-  return {
-    host,
-    env: host.startsWith("staging-") ? "staging" : "prod",
-    sharedPortal: true,
-    requireLogin: true,
-    authProvider: "local",
-  };
-}
+const tenantId =
+  host.startsWith("staging-") && host.endsWith(".axtrace.ai")
+    ? host.replace("staging-", "").replace(".axtrace.ai", "")
+    : host.endsWith(".axtrace.ai")
+      ? host.replace(".axtrace.ai", "")
+      : "";
 
-function buildHomeHref(
-  searchParams: URLSearchParams,
-  policy: HostPolicy
-): string {
-  const target = new URL("/", window.location.origin);
-
-  const devHost = (searchParams.get("dev_host") || "").trim();
-  if (devHost) {
-    target.searchParams.set("dev_host", devHost);
-  }
-
-  const tenant = (searchParams.get("tenant") || "").trim();
-  if (tenant) {
-    target.searchParams.set("tenant", tenant);
-  } else if (policy.tenantId) {
-    target.searchParams.set("tenant", policy.tenantId);
-  }
-
-  return `${target.pathname}${target.search}`;
+return {
+  host,
+  env: host.startsWith("staging-") ? "staging" : "prod",
+  tenantId: tenantId || undefined,
+  sharedPortal: !tenantId,
+  requireLogin: true,
+  authProvider: resolveDefaultAuthProviderForTenant(tenantId),
+};
 }
 
 function deriveTenantFromNext(next: string): string {
@@ -415,57 +406,28 @@ const canShowCognitoOption = useMemo(() => {
   return tenant === "armstrong";
 }, [explicitTenantForLogin, policy.tenantId, effectiveTenant]);
   
-  useEffect(() => {
-    if (!derivedHost) return;
+useEffect(() => {
+  if (policy.authProvider !== "cognito") return;
 
-    if (policy.sharedPortal) return;
-    if (policy.requireLogin) return;
-    if (policy.authProvider !== "none") return;
+  const target = new URL("/api/auth/cognito/login", window.location.origin);
 
-    const target = buildHomeHref(searchParams, policy);
-    window.location.replace(target);
-  }, [derivedHost, policy, searchParams]);
+  const devHost = searchParams.get("dev_host");
+  const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
+  const locale = searchParams.get("locale") || "en";
 
-  async function onDemoMicrosoftLogin() {
-    if (loadingMicrosoft || loadingLocal) return;
+  if (devHost) target.searchParams.set("dev_host", devHost);
+  if (tenant) target.searchParams.set("tenant", tenant);
+  target.searchParams.set("locale", locale);
 
-    setError("");
+  window.location.replace(`${target.pathname}${target.search}`);
+}, [
+  policy.authProvider,
+  policy.tenantId,
+  searchParams,
+  explicitTenantForLogin,
+  effectiveTenant,
+]);
 
-    const trimmedEmail = email.trim().toLowerCase();
-    if (!trimmedEmail) {
-      setError("Email is required");
-      return;
-    }
-
-    setLoadingMicrosoft(true);
-
-    try {
-      const loginResult = await startLogin({
-        provider: "microsoft",
-        email: trimmedEmail,
-        tenantId: explicitTenantForLogin || null,
-      });
-
-      if (!loginResult.ok) {
-        setError(loginResult.reason || "Login failed");
-        return;
-      }
-
-      const target = completeLogin({
-        next,
-        devHost: (searchParams.get("dev_host") || "").trim(),
-        hostTenantId: policy.tenantId || null,
-        queryTenantId: explicitTenantForLogin || null,
-        bootstrapTenantId: loginResult.tenantId || null,
-      });
-
-      window.location.href = target;
-    } catch {
-      setError("Unable to sign in");
-    } finally {
-      setLoadingMicrosoft(false);
-    }
-  }
 
   async function onLocalPasswordLogin() {
     if (loadingMicrosoft || loadingLocal) return;
@@ -579,17 +541,20 @@ const canShowCognitoOption = useMemo(() => {
     <label className="block text-sm font-medium mb-1">
       Sign-in Method
     </label>
-    <select
-      value={selectedProvider}
-      onChange={(e) =>
-        setSelectedProvider(e.target.value as "local" | "cognito")
-      }
-      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
-      disabled={anyLoading}
-    >
-      <option value="local">Email & Password</option>
-      <option value="cognito">Cognito</option>
-    </select>
+<select
+  value={selectedProvider}
+  onChange={(e) =>
+    setSelectedProvider(e.target.value as "local" | "cognito")
+  }
+  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+  disabled={anyLoading}
+>
+  <option value="local">Email & Password</option>
+
+  {canShowCognitoOption ? (
+    <option value="cognito">Cognito</option>
+  ) : null}
+</select>
   </div>
 
 {selectedProvider === "local" ? (

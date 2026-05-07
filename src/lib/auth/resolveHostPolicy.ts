@@ -335,7 +335,15 @@ function inferTenantFromHost(host: string): string {
 
   return "";
 }
+function resolveDefaultAuthProviderForTenant(
+  tenantId: string
+): AuthProvider {
+  if (tenantId === "armstrong") {
+    return "cognito";
+  }
 
+  return "select";
+}
 function buildPolicy(args: {
   host: string;
   env: "staging" | "prod";
@@ -425,7 +433,7 @@ function resolveHostPolicyDeterministic(hostname: string): HostPolicy {
         tenantId: inferredTenantId,
         sharedPortal: false,
         requireLogin: true,
-        authProvider: "select",
+        authProvider: resolveDefaultAuthProviderForTenant(inferredTenantId),
         useGatewayAuth: env === "staging" ? gatewayEnabled : false,
         loginEnabled: true,
         loginPath: "/login",

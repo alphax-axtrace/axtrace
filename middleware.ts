@@ -413,16 +413,21 @@ function resolveLightweightHostPolicy(hostname: string): LightweightHostPolicy {
     };
   }
 
-  if (host.endsWith(".axtrace.ai") && !isEntryPortalHost(host)) {
-    return {
-      host,
-      env: inferEnvFromHost(host),
-      tenantId: tenantFromHost(host),
-      sharedPortal: false,
-      requireLogin: true,
-      authProvider: "microsoft",
-    };
-  }
+if (host.endsWith(".axtrace.ai") && !isEntryPortalHost(host)) {
+  const tenantId = tenantFromHost(host);
+
+  return {
+    host,
+    env: inferEnvFromHost(host),
+    tenantId,
+    sharedPortal: false,
+    requireLogin: true,
+    authProvider:
+      tenantId === "armstrong"
+        ? "cognito"
+        : "microsoft",
+  };
+}
 
   return {
     host,

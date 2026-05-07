@@ -221,6 +221,19 @@ if (
   host === "127.0.0.1" ||
   host.endsWith(".localhost")
 ) {
+  if (devHost) {
+    if (effectiveHost.startsWith("staging-") && effectiveHost.endsWith(".axtrace.ai")) {
+      const first = effectiveHost.split(".")[0] || "";
+      const tenant = first.replace("staging-", "") || "multi";
+      return { tenant: qpTenant || tenant, env: "local" };
+    }
+
+    if (effectiveHost.endsWith(".axtrace.ai")) {
+      const tenant = effectiveHost.split(".")[0] || "multi";
+      return { tenant: qpTenant || tenant, env: "local" };
+    }
+  }
+
   return { tenant: qpTenant || "demo", env: "local" };
 }
 
