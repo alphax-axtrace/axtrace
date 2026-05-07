@@ -75,25 +75,29 @@ import {
   type OpsThreadStatus,
 } from "../demo/opsIntakeDemoData";
 
-export default function OpsWhatsAppInboxWorkspace() {
+export default function OpsWhatsAppInboxWorkspace({
+  threads = opsInboxThreads,
+}: {
+  threads?: OpsInboxThread[];
+}) {
   const [selectedThreadId, setSelectedThreadId] = useState(
-    opsInboxThreads[0]?.id ?? "",
+    threads[0]?.id ?? "",
   );
   const [threadSearch, setThreadSearch] = useState("");
 
   const selectedThread = useMemo(() => {
     return (
-      opsInboxThreads.find((thread) => thread.id === selectedThreadId) ??
-      opsInboxThreads[0]
+      threads.find((thread) => thread.id === selectedThreadId) ??
+      threads[0]
     );
   }, [selectedThreadId]);
 
   const filteredThreads = useMemo(() => {
     const query = threadSearch.trim().toLowerCase();
 
-    if (!query) return opsInboxThreads;
+    if (!query) return threads;
 
-    return opsInboxThreads.filter((thread) =>
+    return threads.filter((thread) =>
       [
         thread.title,
         thread.subtitle,

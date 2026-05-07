@@ -8,11 +8,12 @@
 // Compact screenshot-faithful Ops Intake workspace shell.
 //
 // Responsibilities:
-// - render INFINIX Operations Workspace cockpit
+// - render tenant-aware Ops Intake workspace cockpit
 // - fit initial load within first viewport before scrollbar appears
 // - reuse existing SchedulerSearchBar
 // - preserve WhatsApp Inbox integration
 // - mount AI Review governance runtime
+// - consume tenant-aware demo runtime from opsIntakeDemoData.ts
 // - preserve additive-only architecture
 //
 // Non-responsibilities:
@@ -27,13 +28,23 @@
 // 2026-05-06
 // - ADD: mount AI Review governance runtime
 // - ADD: connect extractionDrafts demo data
-// - UPDATE: AI Review count aligned to 7 demo drafts
+// - UPDATE: AI Review count aligned to demo drafts
 // - KEEP: existing operational shell
+//
+// 2026-05-07
+// - ADD: read tenant from URL search params
+// - ADD: consume getOpsIntakeDemoDataByTenant()
+// - ADD: tenant-aware WorkspaceTitleRow
+// - ADD: tenant-aware ActiveIncident
+// - ADD: tenant-aware TopOutletsRisk
+// - KEEP: Home layout and visual design unchanged
+// - KEEP: additive-only / backward-compatible demo runtime wiring
 // ==============================================================================
 
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   BarChart3,
   Bell,
@@ -61,7 +72,7 @@ import {
 
 import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
 
-import { extractionDrafts } from "./demo/opsIntakeDemoData";
+import { getOpsIntakeDemoDataByTenant } from "./demo/opsIntakeDemoData";
 import { OpsReviewSection } from "./sections/OpsReviewSection";
 import OpsWhatsAppInboxWorkspace from "./sections/OpsWhatsAppInboxWorkspace";
 
@@ -72,6 +83,9 @@ type OperationalTabKey =
   | "projections"
   | "actions"
   | "audit";
+
+type OpsDemoRuntime = ReturnType<typeof getOpsIntakeDemoDataByTenant>;
+type OpsDemoThread = OpsDemoRuntime["opsInboxThreads"][number];
 
 const TABS: Array<{
   key: OperationalTabKey;
@@ -115,21 +129,36 @@ const TABS: Array<{
   ];
 
 export default function OpsIntakeWorkspaceView() {
-  const [activeTab, setActiveTab] =
-    useState<OperationalTabKey>("home");
-
+  const [activeTab, setActiveTab] = useState<OperationalTabKey>("home");
   const [workerSearch, setWorkerSearch] = useState("");
+
+  const searchParams = useSearchParams();
+
+  const tenantId = useMemo(() => {
+    return searchParams.get("tenant") || "infinix";
+  }, [searchParams]);
+
+  const demoRuntime = useMemo(() => {
+    return getOpsIntakeDemoDataByTenant(tenantId);
+  }, [tenantId]);
+
+  const activeIncidentThread =
+    demoRuntime.opsInboxThreads[0] ?? undefined;
 
   return (
     <main className="h-[calc(100vh-48px)] w-full overflow-hidden bg-[#f8fafc] px-4 py-3 text-[#0f172a]">
       <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
         <WorkspaceTitleRow
+          tenantId={tenantId}
           workerSearch={workerSearch}
           onWorkerSearchChange={setWorkerSearch}
         />
 
         <OperationalPulse />
-        <ActiveIncident />
+
+        {activeIncidentThread ? (
+          <ActiveIncident thread={activeIncidentThread} />
+        ) : null}
 
         <WorkspaceTabs
           activeTab={activeTab}
@@ -139,10 +168,14 @@ export default function OpsIntakeWorkspaceView() {
         <div className="min-h-0 flex-1 overflow-hidden">
           {activeTab === "home" ? (
             <div className="h-full min-h-0 overflow-y-auto overflow-x-hidden pr-1 pb-3">
-              <DashboardGrid />
+              <DashboardGrid threads={demoRuntime.opsInboxThreads} />
             </div>
           ) : (
-            <WorkspaceContent activeTab={activeTab} />
+            <WorkspaceContent
+              activeTab={activeTab}
+              extractionDrafts={demoRuntime.extractionDrafts}
+              opsInboxThreads={demoRuntime.opsInboxThreads}
+            />
           )}
         </div>
       </div>
@@ -151,18 +184,24 @@ export default function OpsIntakeWorkspaceView() {
 }
 
 function WorkspaceTitleRow({
+  tenantId,
   workerSearch,
   onWorkerSearchChange,
 }: {
+  tenantId: string;
   workerSearch: string;
   onWorkerSearchChange: (value: string) => void;
 }) {
+  const tenantLabel = tenantId.trim()
+    ? tenantId.trim().toUpperCase()
+    : "DEMO";
+
   return (
     <section className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="truncate text-[24px] font-bold tracking-[-0.03em] text-[#0f172a]">
-            INFINIX Operations Workspace
+            {tenantLabel} Operations Workspace
           </h1>
 
           <span className="rounded-full bg-[#dcfce7] px-2 py-0.5 text-[10px] font-semibold text-[#16a34a]">
@@ -322,7 +361,11 @@ function PulseCard({
   );
 }
 
-function ActiveIncident() {
+function ActiveIncident({ thread }: { thread: OpsDemoThread }) {
+  const owner =
+    thread.messages.find((message) => message.side === "right")?.sender ??
+    "Ops";
+
   return (
     <section className="rounded-xl border border-[#fca5a5] bg-[#fff9f9] p-4 shadow-sm">
       <div className="grid items-center gap-4 xl:grid-cols-[1fr_100px_140px_100px_auto_auto]">
@@ -338,11 +381,11 @@ function ActiveIncident() {
 
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[22px] font-semibold tracking-[-0.03em] text-[#0f172a]">
-                No Response — Alex Tan — Tonight Shift
+                {thread.title}
               </h2>
 
               <span className="rounded-full bg-[#fee2e2] px-2 py-0.5 text-[10px] font-semibold text-[#ef4444]">
-                Critical
+                {thread.statusLabel}
               </span>
             </div>
 
@@ -351,32 +394,21 @@ function ActiveIncident() {
                 Review Required
               </span>
 
-              <span>Outlet: Sukiya NEX</span>
+              <span>Outlet: {thread.outlet}</span>
 
               <span className="flex items-center gap-1">
                 <Users className="h-3.5 w-3.5" />
-                Impact: 1 unfilled shift
+                Impact: {thread.impact}
               </span>
             </div>
           </div>
         </div>
 
-        <IncidentMeta
-          label="Last message"
-          value="10:32 AM"
-          sub="4 min ago"
-        />
+        <IncidentMeta label="Last message" value={thread.time} sub="4 min ago" />
 
-        <IncidentMeta
-          label="Thread ID"
-          value="#TH-2024-0513-0001"
-        />
+        <IncidentMeta label="Thread ID" value={`#${thread.id}`} />
 
-        <IncidentMeta
-          label="Owner"
-          value="Kasen"
-          avatar
-        />
+        <IncidentMeta label="Owner" value={owner} avatar />
 
         <button
           type="button"
@@ -388,16 +420,11 @@ function ActiveIncident() {
 
         <div className="flex items-center gap-2">
           <ActionButton
-            icon={
-              <MessageCircle className="h-4 w-4 text-[#16a34a]" />
-            }
+            icon={<MessageCircle className="h-4 w-4 text-[#16a34a]" />}
             label="Send Follow-up"
           />
 
-          <ActionButton
-            icon={<Upload className="h-4 w-4" />}
-            label="Escalate"
-          />
+          <ActionButton icon={<Upload className="h-4 w-4" />} label="Escalate" />
 
           <button
             type="button"
@@ -424,18 +451,14 @@ function IncidentMeta({
 }) {
   return (
     <div className="border-l border-[#e2e8f0] pl-4">
-      <p className="text-[10px] font-medium text-[#64748b]">
-        {label}
-      </p>
+      <p className="text-[10px] font-medium text-[#64748b]">{label}</p>
 
       <div className="mt-1 flex items-center gap-2">
         {avatar ? (
           <div className="h-5 w-5 rounded-full bg-gradient-to-br from-[#fed7aa] to-[#f97316]" />
         ) : null}
 
-        <p className="text-xs font-semibold text-[#0f172a]">
-          {value}
-        </p>
+        <p className="text-xs font-semibold text-[#0f172a]">{value}</p>
       </div>
 
       {sub ? (
@@ -495,9 +518,7 @@ function WorkspaceTabs({
               <span
                 className={[
                   "flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white",
-                  tab.key === "actions"
-                    ? "bg-[#7c3aed]"
-                    : "bg-[#ef4444]",
+                  tab.key === "actions" ? "bg-[#7c3aed]" : "bg-[#ef4444]",
                 ].join(" ")}
               >
                 {tab.count}
@@ -524,13 +545,19 @@ function WorkspaceTabs({
 
 function WorkspaceContent({
   activeTab,
+  extractionDrafts,
+  opsInboxThreads,
 }: {
   activeTab: OperationalTabKey;
+  extractionDrafts: OpsDemoRuntime["extractionDrafts"];
+  opsInboxThreads: OpsDemoRuntime["opsInboxThreads"];
 }) {
   if (activeTab === "whatsapp") {
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <OpsWhatsAppInboxWorkspace />
+        <OpsWhatsAppInboxWorkspace
+          threads={opsInboxThreads}
+        />
       </div>
     );
   }
@@ -558,11 +585,7 @@ function WorkspaceContent({
   );
 }
 
-/**
- * Keep your existing DashboardGrid and dashboard helper components below.
- * This file intentionally does not change Home cockpit internals.
- */
-function DashboardGrid() {
+function DashboardGrid({ threads }: { threads: OpsDemoRuntime["opsInboxThreads"] }) {
   return (
     <div className="space-y-3">
       <section className="grid gap-3 xl:grid-cols-[1.32fr_0.84fr_0.76fr_0.9fr]">
@@ -573,7 +596,7 @@ function DashboardGrid() {
       </section>
 
       <section className="grid gap-3 xl:grid-cols-[1fr_0.8fr_1.1fr]">
-        <TopOutletsRisk />
+        <TopOutletsRisk threads={threads} />
         <UnreadMessages />
         <SystemStatus />
       </section>
@@ -593,15 +616,10 @@ function CardShell({
   return (
     <section className="rounded-xl border border-[#e2e8f0] bg-white p-4 shadow-sm">
       <div className="mb-4 flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-[#0f172a]">
-          {title}
-        </h3>
+        <h3 className="text-sm font-semibold text-[#0f172a]">{title}</h3>
 
         {action ? (
-          <button
-            type="button"
-            className="text-xs font-semibold text-[#2563eb]"
-          >
+          <button type="button" className="text-xs font-semibold text-[#2563eb]">
             {action}
           </button>
         ) : null}
@@ -614,10 +632,7 @@ function CardShell({
 
 function OperationalTimeline() {
   return (
-    <CardShell
-      title="Operational Timeline"
-      action="View all timeline →"
-    >
+    <CardShell title="Operational Timeline" action="View all timeline →">
       <div className="space-y-4">
         <TimelineRow
           time="10:36 AM"
@@ -794,28 +809,21 @@ function QueueRow({
       </div>
 
       <div>
-        <p className="text-xs font-semibold text-[#0f172a]">
-          {title}
-        </p>
+        <p className="text-xs font-semibold text-[#0f172a]">{title}</p>
 
         <p className="mt-0.5 text-[11px] font-medium text-[#64748b]">
           {subtitle}
         </p>
       </div>
 
-      <p className="text-lg font-semibold text-[#0f172a]">
-        {value}
-      </p>
+      <p className="text-lg font-semibold text-[#0f172a]">{value}</p>
     </div>
   );
 }
 
 function ProjectionImpact() {
   return (
-    <CardShell
-      title="Projection Impact"
-      action="View details →"
-    >
+    <CardShell title="Projection Impact" action="View details →">
       <div className="mb-3 flex gap-5 border-b border-[#e2e8f0]">
         {["Week", "Month", "MTD"].map((item, index) => (
           <button
@@ -910,9 +918,7 @@ function ProjectionRow({
       </div>
 
       <div>
-        <p className="text-xs font-semibold text-[#0f172a]">
-          {title}
-        </p>
+        <p className="text-xs font-semibold text-[#0f172a]">{title}</p>
 
         <p className="mt-0.5 text-[11px] font-medium text-[#64748b]">
           {subtitle}
@@ -920,9 +926,7 @@ function ProjectionRow({
       </div>
 
       <div className="text-right">
-        <p className="text-lg font-semibold text-[#0f172a]">
-          {value}
-        </p>
+        <p className="text-lg font-semibold text-[#0f172a]">{value}</p>
 
         <span
           className={[
@@ -1028,36 +1032,50 @@ function QuickActionRow({
   );
 }
 
-function TopOutletsRisk() {
+function TopOutletsRisk({
+  threads,
+}: {
+  threads: OpsDemoRuntime["opsInboxThreads"];
+}) {
+  type RiskOutletTone = "red" | "orange" | "yellow";
+
+  const outlets = Array.from(
+    new Map(
+      threads.map((thread, index) => {
+        const tone: RiskOutletTone =
+          thread.riskLevel === "High"
+            ? "red"
+            : thread.riskLevel === "Medium"
+              ? "orange"
+              : "yellow";
+
+        return [
+          thread.outlet,
+          {
+            rank: String(index + 1),
+            name: thread.outlet,
+            issues: thread.impact,
+            tone,
+            badge: thread.riskLevel,
+          },
+        ];
+      })
+    ).values()
+  ).slice(0, 3);
+
   return (
-    <CardShell
-      title="Top Outlets by Risk"
-      action="View all →"
-    >
+    <CardShell title="Top Outlets by Risk" action="View all →">
       <div className="grid gap-2 md:grid-cols-3">
-        <RiskOutlet
-          rank="1"
-          name="Sukiya NEX"
-          issues="3 issues"
-          tone="red"
-          badge="High"
-        />
-
-        <RiskOutlet
-          rank="2"
-          name="Ramen Champion"
-          issues="2 issues"
-          tone="orange"
-          badge="Medium"
-        />
-
-        <RiskOutlet
-          rank="3"
-          name="Korean BBQ"
-          issues="1 issue"
-          tone="yellow"
-          badge="Low"
-        />
+        {outlets.map((outlet) => (
+          <RiskOutlet
+            key={outlet.name}
+            rank={outlet.rank}
+            name={outlet.name}
+            issues={outlet.issues}
+            tone={outlet.tone}
+            badge={outlet.badge}
+          />
+        ))}
       </div>
     </CardShell>
   );
@@ -1097,9 +1115,7 @@ function RiskOutlet({
           {rank}
         </span>
 
-        <p className="text-xs font-semibold text-[#0f172a]">
-          {name}
-        </p>
+        <p className="text-xs font-semibold text-[#0f172a]">{name}</p>
 
         <span
           className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${badgeColor}`}
@@ -1117,10 +1133,7 @@ function RiskOutlet({
 
 function UnreadMessages() {
   return (
-    <CardShell
-      title="Unread Messages"
-      action="Go to inbox →"
-    >
+    <CardShell title="Unread Messages" action="Go to inbox →">
       <div className="flex items-center gap-4">
         <div className="flex -space-x-2">
           {["E", "K", "C", "B", "H"].map((name, index) => (
@@ -1211,9 +1224,7 @@ function StatusItem({
       </div>
 
       <div>
-        <p className="text-xs font-semibold text-[#0f172a]">
-          {title}
-        </p>
+        <p className="text-xs font-semibold text-[#0f172a]">{title}</p>
 
         <p className="mt-0.5 text-[10px] font-semibold text-[#16a34a]">
           {status}

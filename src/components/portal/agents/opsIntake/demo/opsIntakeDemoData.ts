@@ -677,3 +677,160 @@ export const aiReviewInspectorRows: AiReviewInspectorRow[] = [
   { field: "Risk Level", value: "High", confidence: 91, badge: true },
   { field: "Language", value: "English", confidence: 99 },
 ];
+
+export type OpsIntakeDemoRuntime = {
+  opsInboxThreads: OpsInboxThread[];
+  extractionDrafts: ExtractionDraft[];
+  aiReviewQueueStats: AiReviewQueueStat[];
+  aiReviewTableRows: AiReviewTableRow[];
+  aiReviewInspectorRows: AiReviewInspectorRow[];
+};
+
+function buildTenantDrafts(
+  tenantId: string,
+  reviewer: string,
+  auditPrefix: string
+): ExtractionDraft[] {
+  return extractionDrafts.map((draft) => ({
+    ...draft,
+    tenant_id: tenantId,
+    assigned_reviewer: reviewer,
+    audit_reference_id: draft.audit_reference_id?.replace(
+      "AUD-OPS",
+      auditPrefix
+    ),
+  }));
+}
+
+function buildAlphaxtecThreads(): OpsInboxThread[] {
+  return opsInboxThreads.map((thread) => ({
+    ...thread,
+    outlet: "AlphaX HQ",
+    title: thread.title
+      .replace("Alex Tan", "Marcus Lee")
+      .replace("Jason Lim", "Daniel Wong")
+      .replace("Cindy Lee", "Amanda Goh")
+      .replace("Sukiya NEX", "AlphaX HQ")
+      .replace("Ramen Champion", "AlphaX HQ")
+      .replace("Korean BBQ", "AlphaX HQ"),
+    subtitle: `${thread.subtitle} · AlphaX`,
+    tags: thread.tags.map((tag) =>
+      ["Sukiya NEX", "Ramen Champion", "Korean BBQ"].includes(tag)
+        ? "AlphaX HQ"
+        : tag
+    ),
+    messages: thread.messages.map((message) => ({
+      ...message,
+      sender: message.sender
+        .replace("Alex Tan", "Marcus Lee")
+        .replace("Jason Lim", "Daniel Wong")
+        .replace("Cindy Lee", "Amanda Goh")
+        .replace("Kasen (You)", "AlphaX Ops (You)")
+        .replace("Eugene", "AlphaX Manager")
+        .replace("Bea", "AlphaX Admin"),
+      text: message.text
+        .replaceAll("Kasen", "AlphaX Ops")
+        .replaceAll("Eugene", "AlphaX Manager")
+        .replaceAll("Bea", "AlphaX Admin")
+        .replaceAll("Alex Tan", "Marcus Lee")
+        .replaceAll("Alex", "Marcus")
+        .replaceAll("Jason Lim", "Daniel Wong")
+        .replaceAll("Jason", "Daniel")
+        .replaceAll("Cindy Lee", "Amanda Goh")
+        .replaceAll("Cindy", "Amanda"),
+    })),
+  }));
+}
+
+function buildDemoThreads(): OpsInboxThread[] {
+  return opsInboxThreads.map((thread) => ({
+    ...thread,
+
+    outlet: "Demo Outlet",
+
+    title: `[DEMO] ${thread.title}`
+      .replaceAll("Alex Tan", "Demo Worker A")
+      .replaceAll("Jason Lim", "Demo Worker B")
+      .replaceAll("Cindy Lee", "Demo Worker C"),
+
+    subtitle: `${thread.subtitle} · Demo`,
+
+    worker:
+      thread.worker
+        .replaceAll("Alex Tan", "Demo Worker A")
+        .replaceAll("Jason Lim", "Demo Worker B")
+        .replaceAll("Cindy Lee", "Demo Worker C"),
+
+    alertText: thread.alertText
+      .replaceAll("Alex Tan", "Demo Worker A")
+      .replaceAll("Jason Lim", "Demo Worker B")
+      .replaceAll("Cindy Lee", "Demo Worker C"),
+    tags: thread.tags.map((tag) =>
+      ["Sukiya NEX", "Ramen Champion", "Korean BBQ"].includes(tag)
+        ? "Demo Outlet"
+        : tag
+    ),
+    messages: thread.messages.map((message) => ({
+      ...message,
+      sender: message.sender
+        .replace("Alex Tan", "Demo Worker A")
+        .replace("Jason Lim", "Demo Worker B")
+        .replace("Cindy Lee", "Demo Worker C")
+        .replace("Kasen (You)", "Demo Ops (You)")
+        .replace("Eugene", "Demo Manager")
+        .replace("Bea", "Demo Admin"),
+      text: message.text
+        .replaceAll("Kasen", "Demo Ops")
+        .replaceAll("Eugene", "Demo Manager")
+        .replaceAll("Bea", "Demo Admin")
+        .replaceAll("Alex Tan", "Demo Worker A")
+        .replaceAll("Alex", "Demo Worker A")
+        .replaceAll("Jason Lim", "Demo Worker B")
+        .replaceAll("Jason", "Demo Worker B")
+        .replaceAll("Cindy Lee", "Demo Worker C")
+        .replaceAll("Cindy", "Demo Worker C"),
+    })),
+  }));
+}
+
+export function getOpsIntakeDemoDataByTenant(
+  tenantId?: string | null
+): OpsIntakeDemoRuntime {
+  const normalizedTenant = tenantId?.trim().toLowerCase();
+
+  if (normalizedTenant === "infinix") {
+    return {
+      opsInboxThreads,
+      extractionDrafts,
+      aiReviewQueueStats,
+      aiReviewTableRows,
+      aiReviewInspectorRows,
+    };
+  }
+
+  if (normalizedTenant === "alphaxtec") {
+    return {
+      opsInboxThreads: buildAlphaxtecThreads(),
+      extractionDrafts: buildTenantDrafts(
+        "alphaxtec",
+        "AlphaX Ops",
+        "AUD-ALPHAX"
+      ),
+      aiReviewQueueStats,
+      aiReviewTableRows,
+      aiReviewInspectorRows,
+    };
+  }
+
+  return {
+    opsInboxThreads: buildDemoThreads(),
+    extractionDrafts: buildTenantDrafts(
+      "demo",
+      "Demo Reviewer",
+      "AUD-DEMO"
+    ),
+    aiReviewQueueStats,
+    aiReviewTableRows,
+    aiReviewInspectorRows,
+  };
+}
