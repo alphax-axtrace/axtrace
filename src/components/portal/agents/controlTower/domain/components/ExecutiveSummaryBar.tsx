@@ -78,9 +78,11 @@ export function ExecutiveSummaryBar({
   const qualityHeadline = topProductRisk
     ? `⚠️ ${topProductRisk.wc.plantId} · ${
         topProductRisk.wc.workCenterCode
-      } · ${topProductRisk.product.mitemCode} — ${formatPct(
-        topProductRisk.product.ngRatePct
-      )} ${t("controlTower.productNgRate")}`
+      } · ${topProductRisk.product.mitemCode} —${t("controlTower.qualityPct")} ${formatPct(
+  qualityPct(topProductRisk.product)
+)} · ${t("controlTower.ngPct")} ${formatPct(
+  topProductRisk.product.ngRatePct
+)}`
     : topRisk
       ? `⚠️ ${topRisk.plantId} · ${topRisk.workCenterCode} — ${formatPct(
           topRisk.ngRatePct
@@ -178,7 +180,7 @@ export function ExecutiveSummaryBar({
   disabled
   className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] font-semibold text-slate-400 sm:px-3 sm:py-2 sm:text-xs"
 >
-  {t("controlTower.exportEvidenceRoadmap")}
+  {t("controlTower.validateInExcel")}
 </button>
         </div>
       </div>

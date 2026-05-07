@@ -113,6 +113,24 @@ const controlTower = {
   title: "Menara Kawalan",
   traceableOperationsLayer: "Lapisan Kawalan Operasi Boleh Jejak",
   refresh: "Muat Semula",
+qualityPct: "Kualiti %",
+ngPct: "NG %",
+totalQty: "Jumlah Kuantiti",
+
+validationSummary: "Ringkasan Validasi",
+howComputed: "Cara Pengiraan",
+formulaQuality:
+  "Kualiti % = Kuantiti OK / (Kuantiti OK + Kuantiti NG)",
+
+mesReportDate: "Masa Laporan MES",
+extractedAt: "Masa Ekstrak",
+
+validateInExcel: "Sahkan Dalam Excel",
+
+productsRequiringValidation: "Produk Perlu Disahkan",
+
+fieldSourceLogic: "Logik Sumber Medan",
+rawMesEvidence: "Bukti MES Mentah",
 
   /* Freshness */
   freshness: {
@@ -132,7 +150,7 @@ const controlTower = {
 
   /* Actions */
   actions: {
-    title: "Tindakan Keutamaan",
+    title: "Produk Perlu Disahkan",
     owner: "Pemilik",
     evidence: "Bukti",
     impact: "Impak",
@@ -144,11 +162,11 @@ const controlTower = {
 
   /* Table (MES) */
   table: {
-    title: "Risiko Kualiti Mengikut Work Center",
+    title: "Validasi Kualiti Mengikut Work Center",
     plant: "Loji",
     workCenter: "Work Center",
     output: "Output",
-    ngRate: "Kadar NG",
+    ngRate: "NG %",
     latest: "Masa Laporan Terkini",
     product: "Produk",
   },

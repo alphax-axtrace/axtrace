@@ -113,6 +113,23 @@ const controlTower = {
   title: "控制塔",
   traceableOperationsLayer: "可追溯运营控制层",
   refresh: "刷新",
+qualityPct: "良率",
+ngPct: "不良率",
+totalQty: "总产量",
+
+validationSummary: "验证摘要",
+howComputed: "计算逻辑",
+formulaQuality: "良率 = 良品数量 / (良品数量 + 不良数量)",
+
+mesReportDate: "MES报工时间",
+extractedAt: "抽取时间",
+
+validateInExcel: "导出Excel验证",
+
+productsRequiringValidation: "待验证产品",
+
+fieldSourceLogic: "字段来源逻辑",
+rawMesEvidence: "原始MES证据",
 
   /* Freshness */
   freshness: {
@@ -132,7 +149,7 @@ const controlTower = {
 
   /* Actions */
   actions: {
-    title: "优先行动",
+    title: "待验证产品",
     owner: "责任人",
     evidence: "依据",
     impact: "影响",
@@ -144,7 +161,7 @@ const controlTower = {
 
   /* Table (MES) */
   table: {
-    title: "工位质量风险排序",
+    title: "工位质量验证",
     plant: "工厂",
     workCenter: "工位",
     output: "产出",

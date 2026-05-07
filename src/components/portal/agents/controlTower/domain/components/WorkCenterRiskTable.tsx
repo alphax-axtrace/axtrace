@@ -12,7 +12,29 @@ type Props = {
 function formatNumber(value: number): string {
   return Number.isFinite(value) ? value.toLocaleString() : "0";
 }
+function qualityRate(okQty: number, totalQty: number): number {
+  return totalQty > 0 ? (okQty / totalQty) * 100 : 0;
+}
 
+function workCenterQualityPct(
+  row: MesWorkCenterRow
+): number {
+  const products = row.products ?? [];
+
+  const totalOkQty = products.reduce(
+    (sum, product) => sum + product.okQty,
+    0
+  );
+
+  const totalQty = products.reduce(
+    (sum, product) => sum + product.outputQty,
+    0
+  );
+
+  return totalQty > 0
+    ? (totalOkQty / totalQty) * 100
+    : 0;
+}
 function ngRateClass(value: number): string {
   if (value >= 1) return "bg-red-50 text-red-700";
   if (value >= 0.05) return "bg-amber-50 text-amber-700";
@@ -74,9 +96,11 @@ export function WorkCenterRiskTable({
             <th className="py-2 pr-2"></th>
             <th className="py-2 pr-3">{t("controlTower.table.plant")}</th>
             <th className="py-2 pr-3">{t("controlTower.table.workCenter")}</th>
-            <th className="py-2 pr-3">{t("controlTower.table.output")}</th>
-            <th className="py-2 pr-3">{t("controlTower.table.ngRate")}</th>
-            <th className="py-2 pr-3">{t("controlTower.table.latest")}</th>
+<th className="py-2 pr-3">{t("controlTower.totalQty")}</th>
+<th className="py-2 pr-3">{t("controlTower.qualityPct")}</th>
+<th className="py-2 pr-3">{t("controlTower.ngPct")}</th>
+<th className="py-2 pr-3">{t("controlTower.actions.ngQty")}</th>
+<th className="py-2 pr-3">{t("controlTower.table.latest")}</th>
           </tr>
         </thead>
 
@@ -155,15 +179,23 @@ export function WorkCenterRiskTable({
                     {formatNumber(row.outputQty)}
                   </td>
 
-                  <td className="py-2 pr-3 font-semibold">
-                    <span
-                      className={`rounded-full px-2 py-1 ${ngRateClass(
-                        row.ngRatePct
-                      )}`}
-                    >
-                      {row.ngRatePct.toFixed(2)}%
-                    </span>
-                  </td>
+<td className="py-2 pr-3 font-semibold text-emerald-700">
+  {workCenterQualityPct(row).toFixed(2)}%
+</td>
+
+<td className="py-2 pr-3 font-semibold">
+  <span
+    className={`rounded-full px-2 py-1 text-xs font-semibold ${ngRateClass(
+      row.ngRatePct
+    )}`}
+  >
+    {row.ngRatePct.toFixed(2)}%
+  </span>
+</td>
+
+<td className="py-2 pr-3 font-semibold text-red-600">
+  {formatNumber(row.ngQty)}
+</td>
 
                   <td className="py-2 pr-3">
                     {row.latestReportTime || "-"}
@@ -216,23 +248,29 @@ export function WorkCenterRiskTable({
                           </div>
                         </td>
 
-                        <td className="py-1 pr-3">
-                          {formatNumber(p.outputQty)}
-                        </td>
+<td className="py-1 pr-3">
+  {formatNumber(p.outputQty)}
+</td>
 
-                        <td className="py-1 pr-3 font-semibold">
-                          <span
-                            className={`rounded-full px-2 py-1 ${ngRateClass(
-                              p.ngRatePct
-                            )}`}
-                          >
-                            {p.ngRatePct.toFixed(2)}%
-                          </span>
-                        </td>
+<td className="py-1 pr-3 font-semibold text-emerald-700">
+  {qualityRate(p.okQty, p.outputQty).toFixed(2)}%
+</td>
 
-                        <td className="py-1 pr-3 text-slate-400">
-                          {p.latestReportTime || "-"}
-                        </td>
+<td className="py-1 pr-3 font-semibold">
+  <span
+    className={`rounded-full px-2 py-1 ${ngRateClass(p.ngRatePct)}`}
+  >
+    {p.ngRatePct.toFixed(2)}%
+  </span>
+</td>
+
+<td className="py-1 pr-3 font-semibold text-red-600">
+  {formatNumber(p.ngQty)}
+</td>
+
+<td className="py-1 pr-3 text-slate-400">
+  {p.latestReportTime || "-"}
+</td>
                       </tr>
                     );
                   })}

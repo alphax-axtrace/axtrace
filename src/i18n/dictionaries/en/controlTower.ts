@@ -106,13 +106,31 @@ const controlTower = {
      🆕 MES CONTROL TOWER
      ============================================================ */
 
-  /* General */
-  loading: "Loading...",
-  error: "Error",
-  empty: "No data available",
-  title: "Control Tower",
-  traceableOperationsLayer: "Traceable Operations Control Layer",
-  refresh: "Refresh",
+/* General */
+loading: "Loading...",
+error: "Error",
+empty: "No data available",
+title: "Control Tower",
+traceableOperationsLayer: "Traceable Operations Control Layer",
+refresh: "Refresh",
+
+qualityPct: "Quality %",
+ngPct: "NG %",
+totalQty: "Total Qty",
+
+validationSummary: "Validation Summary",
+howComputed: "How This Was Computed",
+formulaQuality: "Quality % = OK Qty / (OK Qty + NG Qty)",
+
+mesReportDate: "MES Report Date",
+extractedAt: "Extracted At",
+
+validateInExcel: "Validate in Excel",
+
+productsRequiringValidation: "Products Requiring Validation",
+
+fieldSourceLogic: "Field Source Logic",
+rawMesEvidence: "Raw MES Evidence",
 
   /* Freshness */
   freshness: {
@@ -132,7 +150,7 @@ const controlTower = {
 
   /* Actions */
   actions: {
-    title: "Priority Actions",
+    title: "Products Requiring Validation",
     owner: "Owner",
     evidence: "Evidence",
     impact: "Impact",
@@ -144,11 +162,11 @@ const controlTower = {
 
   /* Table (MES) */
   table: {
-    title: "Quality Risk by Work Center",
+    title: "Quality Validation by Work Center",
     plant: "Plant",
     workCenter: "Work Center",
     output: "Output",
-    ngRate: "NG Rate",
+    ngRate: "NG %",
     latest: "Latest MES Activity",
     product: "Product",
   },

@@ -17,13 +17,49 @@ type Props = {
 function formatNumber(value: number): string {
   return Number.isFinite(value) ? value.toLocaleString() : "0";
 }
+function qualityRate(okQty: number, totalQty: number): number {
+  return totalQty > 0 ? (okQty / totalQty) * 100 : 0;
+}
 
+function qualityFromNgRate(ngRatePct: number): number {
+  return 100 - ngRatePct;
+}
 function ngRateClass(value: number): string {
   if (value >= 1) return "bg-red-50 text-red-700";
   if (value >= 0.05) return "bg-amber-50 text-amber-700";
   return "bg-slate-50 text-slate-600";
 }
+function MobileMetric({
+  label,
+  value,
+  strong = false,
+  danger = false,
+}: {
+  label: string;
+  value: string;
+  strong?: boolean;
+  danger?: boolean;
+}) {
+  return (
+    <div className="rounded-xl bg-slate-50 px-2 py-2">
+      <div className="text-[10px] font-medium text-slate-400">
+        {label}
+      </div>
 
+      <div
+        className={`mt-1 font-bold ${
+          strong
+            ? "text-emerald-700"
+            : danger
+              ? "text-red-600"
+              : "text-slate-900"
+        }`}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
 export function MobileWorkCenterCards({
   rows,
   selected,
@@ -73,20 +109,27 @@ export function MobileWorkCenterCards({
                   </div>
                 </div>
 
-                <span
-                  className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${ngRateClass(
-                    row.ngRatePct
-                  )}`}
-                >
-                  {row.ngRatePct.toFixed(2)}%
-                </span>
+<div className="shrink-0 text-right">
+  <div className="text-xs font-bold text-emerald-700">
+    {qualityFromNgRate(row.ngRatePct).toFixed(2)}%
+  </div>
+  <div
+    className={`mt-1 rounded-full px-2 py-1 text-[10px] font-semibold ${ngRateClass(
+      row.ngRatePct
+    )}`}
+  >
+    NG {row.ngRatePct.toFixed(2)}%
+  </div>
+</div>
               </div>
 
               <div className="mt-3 flex justify-between text-[11px] text-slate-500">
-                <span>
-                  {t("controlTower.table.output")}:{" "}
-                  {formatNumber(row.outputQty)}
-                </span>
+<span>
+  {t("controlTower.totalQty")}: {formatNumber(row.outputQty)}
+</span>
+<span>
+  {t("controlTower.actions.ngQty")}: {formatNumber(row.ngQty)}
+</span>
                 <span>{row.latestReportTime || "-"}</span>
               </div>
             </button>
@@ -138,13 +181,18 @@ export function MobileWorkCenterCards({
                           </div>
                         </div>
 
-                        <span
-                          className={`shrink-0 rounded-full px-2 py-1 font-semibold ${ngRateClass(
-                            product.ngRatePct
-                          )}`}
-                        >
-                          {product.ngRatePct.toFixed(2)}%
-                        </span>
+<div className="shrink-0 text-right">
+  <div className="font-bold text-emerald-700">
+    {qualityRate(product.okQty, product.outputQty).toFixed(2)}%
+  </div>
+  <div
+    className={`mt-1 rounded-full px-2 py-1 text-[10px] font-semibold ${ngRateClass(
+      product.ngRatePct
+    )}`}
+  >
+    NG {product.ngRatePct.toFixed(2)}%
+  </div>
+</div>
                       </div>
 
                       <div className="mt-2 flex justify-between text-slate-500">
@@ -194,67 +242,110 @@ export function MobileWorkCenterCards({
                   </div>
                 ) : traceError ? (
                   <div className="mt-2 text-red-600">{traceError}</div>
-                ) : traceData ? (
-                  <div className="mt-2 space-y-2">
-                    <div className="rounded-xl bg-slate-50 px-2 py-2 text-[11px] text-slate-600">
-                      {traceData.trace.rows.length}{" "}
-                      {t("controlTower.traceSummary")}{" "}
-                      {
-                        new Set(
-                          traceData.trace.rows
-                            .map((traceRow) => traceRow.processName)
-                            .filter(Boolean)
-                        ).size
-                      }{" "}
-                      {t("controlTower.traceSummaryProcesses")}{" "}
-                      {traceData.trace.rows.reduce(
-                        (sum, traceRow) => sum + traceRow.ngQty,
-                        0
-                      )}
-                      .
-                    </div>
+) : traceData ? (
+  (() => {
+    const traceRows = traceData.trace.rows;
+    const totalOkQty = traceRows.reduce(
+      (sum, row) => sum + row.okQty,
+      0
+    );
+    const totalNgQty = traceRows.reduce(
+      (sum, row) => sum + row.ngQty,
+      0
+    );
+    const totalQty = totalOkQty + totalNgQty;
+    const qualityPct =
+      totalQty > 0 ? (totalOkQty / totalQty) * 100 : 0;
+    const ngPct =
+      totalQty > 0 ? (totalNgQty / totalQty) * 100 : 0;
 
-                    {traceData.trace.rows.slice(0, 5).map((traceRow, index) => (
-                      <div
-                        key={`${traceRow.reportId}_${traceRow.reportDate}_${traceRow.mitemCode ?? ""}_${index}_mobile_trace`}
-                        className="rounded-xl border border-slate-100 bg-slate-50 px-2 py-2"
-                      >
-                        <div className="flex justify-between gap-2">
-                          <div className="font-semibold text-slate-900">
-                            {traceRow.processName || "-"}
-                          </div>
-                          <div className="text-slate-500">
-                            {traceRow.reportDate || "-"}
-                          </div>
-                        </div>
+    return (
+      <div className="mt-2 space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          <MobileMetric
+            label={t("controlTower.qualityPct")}
+            value={`${qualityPct.toFixed(2)}%`}
+            strong
+          />
+          <MobileMetric
+            label={t("controlTower.ngPct")}
+            value={`${ngPct.toFixed(2)}%`}
+          />
+          <MobileMetric
+            label={t("controlTower.trace.okQty")}
+            value={formatNumber(totalOkQty)}
+          />
+          <MobileMetric
+            label={t("controlTower.trace.ngQty")}
+            value={formatNumber(totalNgQty)}
+            danger
+          />
+          <MobileMetric
+            label={t("controlTower.totalQty")}
+            value={formatNumber(totalQty)}
+          />
+          <MobileMetric
+            label={t("controlTower.rawMesEvidence")}
+            value={`${traceRows.length}`}
+          />
+        </div>
 
-                        <div className="mt-1 text-[11px] text-slate-500">
-                          {traceRow.mitemCode || "-"}
-                          {traceRow.mitemName ? ` · ${traceRow.mitemName}` : ""}
-                        </div>
+        <div className="rounded-xl bg-slate-50 px-2 py-2 text-[11px] text-slate-600">
+          {traceRows.length} {t("controlTower.traceSummary")}{" "}
+          {
+            new Set(
+              traceRows
+                .map((traceRow) => traceRow.processName)
+                .filter(Boolean)
+            ).size
+          }{" "}
+          {t("controlTower.traceSummaryProcesses")}{" "}
+          {formatNumber(totalNgQty)}.
+        </div>
 
-                        <div className="mt-2 flex justify-between text-[11px]">
-                          <span>
-                            {t("controlTower.trace.operator")}:{" "}
-                            <b>{traceRow.personName || "-"}</b>
-                          </span>
-                          <span>
-                            {t("controlTower.trace.ngQty")}:{" "}
-                            <b
-                              className={
-                                traceRow.ngQty > 0
-                                  ? "text-red-600"
-                                  : "text-slate-900"
-                              }
-                            >
-                              {formatNumber(traceRow.ngQty)}
-                            </b>
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
+        {traceRows.slice(0, 5).map((traceRow, index) => (
+          <div
+            key={`${traceRow.reportId}_${traceRow.reportDate}_${traceRow.mitemCode ?? ""}_${index}_mobile_trace`}
+            className="rounded-xl border border-slate-100 bg-slate-50 px-2 py-2"
+          >
+            <div className="flex justify-between gap-2">
+              <div className="font-semibold text-slate-900">
+                {traceRow.processName || "-"}
+              </div>
+              <div className="text-slate-500">
+                {traceRow.reportDate || "-"}
+              </div>
+            </div>
+
+            <div className="mt-1 text-[11px] text-slate-500">
+              {traceRow.mitemCode || "-"}
+              {traceRow.mitemName ? ` · ${traceRow.mitemName}` : ""}
+            </div>
+
+            <div className="mt-2 flex justify-between text-[11px]">
+              <span>
+                {t("controlTower.trace.operator")}:{" "}
+                <b>{traceRow.personName || "-"}</b>
+              </span>
+              <span>
+                {t("controlTower.trace.ngQty")}:{" "}
+                <b
+                  className={
+                    traceRow.ngQty > 0
+                      ? "text-red-600"
+                      : "text-slate-900"
+                  }
+                >
+                  {formatNumber(traceRow.ngQty)}
+                </b>
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  })()
+) : (
                   <div className="mt-2 text-slate-500">
                     {t("controlTower.trace.empty")}
                   </div>
