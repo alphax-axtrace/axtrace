@@ -14,6 +14,7 @@
 // - define tenant-safe frontend runtime contract
 // - support Inbox → Review → Projection → Action → Replay continuity
 // - keep all Ops Intake runtime sections type-safe
+// - define Projection Intelligence runtime contracts
 //
 // Non-responsibilities:
 // - no backend schema definition
@@ -30,6 +31,7 @@
 // - ADD: source_channel runtime type
 // - ADD: reviewed_by / reviewed_at governance fields
 // - ADD: source metadata fields for replay readiness
+// - ADD: Projection Intelligence runtime contracts
 // - KEEP: frontend-only runtime contract
 // - KEEP: backward-compatible optional fields where possible
 // ==============================================================================
@@ -222,4 +224,95 @@ export interface OpsAction {
   source_thread_id?: string;
   source_draft_id?: string;
   blocked_reason?: string;
+}
+
+// ------------------------------------------------------------------------------
+// PROJECTION INTELLIGENCE RUNTIME CONTRACTS
+// ------------------------------------------------------------------------------
+
+export type ProjectionSeverity = OpsIntakePriority;
+
+export interface ImpactDomainSummary {
+  id: OpsIntakeDomain;
+  label: string;
+  description: string;
+  count: number;
+  severity: ProjectionSeverity;
+  active: boolean;
+}
+
+export interface ProjectionImpactFlowNode {
+  id: string;
+  domain: OpsIntakeDomain;
+  title: string;
+  description: string;
+  severity: ProjectionSeverity;
+  confidence: number;
+  source_draft_id: string;
+  thread_id: string;
+  lifecycle_state: OpsIntakeLifecycleState;
+  review_status: OpsIntakeReviewStatus;
+  projection_status: OpsIntakeProjectionStatus;
+}
+
+export interface ProjectionImpactSummary {
+  title: string;
+  description: string;
+  severity: ProjectionSeverity;
+  source_count: number;
+  review_status: OpsIntakeReviewStatus;
+  projection_status: OpsIntakeProjectionStatus;
+}
+
+export interface AffectedWorkerImpact {
+  id: string;
+  worker: string;
+  outlet: string;
+  shift: string;
+  risk: string;
+  severity: ProjectionSeverity;
+  age: string;
+  source_draft_id: string;
+}
+
+export interface SchedulerImpactDetail {
+  outlet: string;
+  shift: string;
+  position: string;
+  required_staff: number;
+  confirmed_staff: number;
+  unfilled_slots: number;
+  risk_summary: string;
+  owner: string;
+}
+
+export interface CoverageSuggestion {
+  id: string;
+  worker: string;
+  label: string;
+  match_percent: number;
+  availability: string;
+  distance: string;
+  ot_eligible: boolean;
+  note: string;
+}
+
+export interface ImpactConfidenceSummary {
+  confidence_percent: number;
+  source_count: number;
+  data_sources: string[];
+  replay_ready: boolean;
+  audit_reference_id?: string;
+  calculated_at: string;
+}
+
+export interface ProjectionWorkspaceModel {
+  active_domain: OpsIntakeDomain;
+  impact_domains: ImpactDomainSummary[];
+  flow_nodes: ProjectionImpactFlowNode[];
+  impact_summary: ProjectionImpactSummary;
+  affected_workers: AffectedWorkerImpact[];
+  scheduler_impact: SchedulerImpactDetail;
+  coverage_suggestions: CoverageSuggestion[];
+  confidence: ImpactConfidenceSummary;
 }

@@ -12,9 +12,10 @@
 // - centralize review / lifecycle helper labels
 // - derive AI Review queue rows from ExtractionDraft[]
 // - derive inspector extraction rows from selected ExtractionDraft
+// - derive generic Projection runtime rows from ExtractionDraft[]
+// - select tenant-aware screenshot Projection demo model from opsIntakeDemoData.ts
 // - normalize confidence display across 0-1 and 0-100 formats
 // - keep UI components free from repeated mapping logic
-// - support frontend-only runtime contract
 //
 // Non-responsibilities:
 // - no backend integration
@@ -22,6 +23,8 @@
 // - no Twilio execution
 // - no persistence
 // - no scheduler mutation
+// - no tenant-specific demo data ownership
+// - no hardcoded projection business display data
 //
 // CHANGELOG
 // ------------------------------------------------------------------------------
@@ -30,20 +33,47 @@
 // - ADD: runtime derivation helpers for Review Inspector
 // - ADD: confidence normalization helper
 // - ADD: worker / outlet / shift field extraction helpers
-// - FIX: derive priority directly from ExtractionDraft.priority
+// - ADD: generic Projection runtime selectors
 // - ADD: source / rules / history draft summaries
+// - REFACTOR: move screenshot-faithful Projection display data to
+//   opsIntakeDemoData.ts
+// - REFACTOR: buildProjectionScreenshotModel() now only selects tenant-aware
+//   projection demo data
 // - KEEP: existing label helpers
 // - KEEP: additive-only frontend helper contract
 // ==============================================================================
 
+import {
+  getOpsProjectionDemoDataByTenant,
+  type ProjectionScreenshotModel,
+  type ProjectionScreenshotSeverity,
+} from "./demo/opsIntakeDemoData";
+
 import type {
+  AffectedWorkerImpact,
+  CoverageSuggestion,
   ExtractionDraft,
   ExtractionField,
+  ImpactConfidenceSummary,
+  ImpactDomainSummary,
   OpsIntakeDomain,
   OpsIntakeLifecycleState,
   OpsIntakePriority,
+  OpsIntakeProjectionStatus,
+  OpsIntakeProjectionTab,
   OpsIntakeReviewStatus,
+  ProjectionImpactFlowNode,
+  ProjectionImpactSummary,
+  ProjectionRow,
+  ProjectionSeverity,
+  ProjectionWorkspaceModel,
+  SchedulerImpactDetail,
 } from "./types";
+
+export type {
+  ProjectionScreenshotModel,
+  ProjectionScreenshotSeverity,
+};
 
 export type OpsReviewQueueRow = {
   id: string;
@@ -66,6 +96,33 @@ export type OpsReviewInspectorRow = {
   editable?: boolean;
   required?: boolean;
 };
+
+const PROJECTION_DOMAINS: Array<{
+  id: OpsIntakeDomain;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: "scheduler",
+    label: "Scheduler",
+    description: "Shift coverage, replacement, and assignment impact",
+  },
+  {
+    id: "attendance",
+    label: "Attendance",
+    description: "Absence, MC, no response, and clocking impact",
+  },
+  {
+    id: "payroll",
+    label: "Payroll",
+    description: "OT, allowance, rate, and payroll review impact",
+  },
+  {
+    id: "claims",
+    label: "Claims",
+    description: "Receipt, reimbursement, and finance review impact",
+  },
+];
 
 export function getOpsIntakeDomainLabel(domain: OpsIntakeDomain): string {
   switch (domain) {
@@ -340,4 +397,367 @@ export function getDraftHistorySummary(
   return `${getOpsIntakeLifecycleLabel(
     draft.lifecycle_state,
   )} · extracted at ${draft.extracted_at} · ${reviewer}${reviewedAt}`;
+}
+
+function getProjectionStatus(
+  draft: ExtractionDraft,
+): OpsIntakeProjectionStatus {
+  return draft.projection_status ?? "NOT_PROJECTED";
+}
+
+function getDomainSeverity(drafts: ExtractionDraft[]): ProjectionSeverity {
+  if (drafts.some((draft) => draft.priority === "critical")) {
+    return "critical";
+  }
+
+  if (drafts.some((draft) => draft.priority === "high")) {
+    return "high";
+  }
+
+  if (drafts.some((draft) => draft.priority === "medium")) {
+    return "medium";
+  }
+
+  return "low";
+}
+
+function sortDraftsByPriorityAndTime(
+  drafts: ExtractionDraft[],
+): ExtractionDraft[] {
+  const weight: Record<OpsIntakePriority, number> = {
+    critical: 4,
+    high: 3,
+    medium: 2,
+    low: 1,
+  };
+
+  return [...drafts].sort((a, b) => {
+    const priorityDiff = weight[b.priority] - weight[a.priority];
+
+    if (priorityDiff !== 0) return priorityDiff;
+
+    return (
+      new Date(b.extracted_at).getTime() - new Date(a.extracted_at).getTime()
+    );
+  });
+}
+
+function getDomainDrafts(
+  drafts: ExtractionDraft[],
+  domain: OpsIntakeDomain,
+): ExtractionDraft[] {
+  return drafts.filter((draft) => draft.domain === domain);
+}
+
+function getPrimaryDraft(
+  drafts: ExtractionDraft[],
+  preferredDomain: OpsIntakeDomain,
+): ExtractionDraft | undefined {
+  const domainDrafts = getDomainDrafts(drafts, preferredDomain);
+
+  return sortDraftsByPriorityAndTime(
+    domainDrafts.length > 0 ? domainDrafts : drafts,
+  )[0];
+}
+
+function getProjectionDescription(draft: ExtractionDraft): string {
+  const outlet = getDraftOutletLabel(draft);
+  const shift = getDraftShiftLabel(draft);
+  const risk = getDraftImpactLabel(draft);
+
+  return `${risk} detected for ${outlet} · ${shift}.`;
+}
+
+function getSourceChannels(drafts: ExtractionDraft[]): string[] {
+  const channels = new Set<string>();
+
+  drafts.forEach((draft) => {
+    channels.add(draft.source_channel.toUpperCase());
+
+    if (draft.source_sender) {
+      channels.add(`Sender: ${draft.source_sender}`);
+    }
+
+    if (draft.audit_reference_id) {
+      channels.add(`Audit: ${draft.audit_reference_id}`);
+    }
+  });
+
+  return Array.from(channels);
+}
+
+function getPositionFromDraft(draft: ExtractionDraft | undefined): string {
+  if (!draft) return "Service Crew";
+
+  const intent = draft.suggested_intent.toLowerCase();
+
+  if (intent.includes("mc")) return "Floor Crew";
+  if (intent.includes("claim")) return "Finance Review";
+  if (intent.includes("ot")) return "Payroll Review";
+
+  return "Service Crew";
+}
+
+function buildDefaultSchedulerImpact(
+  draft: ExtractionDraft | undefined,
+): SchedulerImpactDetail {
+  const outlet = draft ? getDraftOutletLabel(draft) : "Unknown Outlet";
+  const shift = draft ? getDraftShiftLabel(draft) : "Tonight Shift";
+  const risk = draft ? getDraftImpactLabel(draft) : "Unfilled shift risk";
+
+  const unfilledSlots =
+    draft?.priority === "critical" || draft?.priority === "high" ? 1 : 0;
+
+  return {
+    outlet,
+    shift,
+    position: getPositionFromDraft(draft),
+    required_staff: 4,
+    confirmed_staff: Math.max(0, 4 - unfilledSlots),
+    unfilled_slots: unfilledSlots,
+    risk_summary: risk,
+    owner: draft?.assigned_reviewer ?? "Ops",
+  };
+}
+
+function buildDefaultCoverageSuggestions(
+  draft: ExtractionDraft | undefined,
+): CoverageSuggestion[] {
+  const confidence = draft ? getConfidencePercent(draft.confidence) : 90;
+  const outlet = draft ? getDraftOutletLabel(draft) : "target outlet";
+
+  return [
+    {
+      id: "coverage-runtime-primary",
+      worker: "Recommended Worker",
+      label: "Recommended replacement",
+      match_percent: Math.max(88, Math.min(96, confidence - 1)),
+      availability: "Available tonight",
+      distance: `Near ${outlet}`,
+      ot_eligible: true,
+      note: "Best match based on availability, outlet familiarity, and OT eligibility.",
+    },
+    {
+      id: "coverage-runtime-backup",
+      worker: "Backup Worker",
+      label: "Backup option",
+      match_percent: Math.max(78, Math.min(89, confidence - 8)),
+      availability: "Tentative",
+      distance: "Requires supervisor confirmation",
+      ot_eligible: false,
+      note: "Usable backup if first candidate cannot confirm.",
+    },
+  ];
+}
+
+export function buildProjectionRowsFromDrafts(
+  drafts: ExtractionDraft[],
+): ProjectionRow[] {
+  return drafts.map((draft) => {
+    const domainTab: OpsIntakeProjectionTab =
+      draft.domain === "operations" ? "operations" : draft.domain;
+
+    return {
+      id: `projection-${draft.id}`,
+      tab: domainTab,
+      domain: draft.domain,
+      thread_id: draft.thread_id,
+      source_thread_id: draft.thread_id,
+      source_draft_id: draft.id,
+      source_count: 1,
+      title: getDraftTitle(draft),
+      description: getProjectionDescription(draft),
+      review_status: draft.review_status,
+      projection_status: getProjectionStatus(draft),
+      lifecycle_state: draft.lifecycle_state,
+      status: getProjectionStatus(draft),
+      status_label:
+        getProjectionStatus(draft) === "PROJECTED"
+          ? "Projected to downstream workspace"
+          : "Pending human review before projection",
+      priority: draft.priority,
+      owner: draft.assigned_reviewer,
+      worker: getDraftWorkerLabel(draft),
+      outlet: getDraftOutletLabel(draft),
+      date: getDraftShiftLabel(draft),
+      created_at: draft.extracted_at,
+      last_updated_at: draft.reviewed_at ?? draft.extracted_at,
+    };
+  });
+}
+
+export function buildImpactDomains(
+  drafts: ExtractionDraft[],
+  activeDomain: OpsIntakeDomain,
+): ImpactDomainSummary[] {
+  return PROJECTION_DOMAINS.map((domain) => {
+    const domainDrafts = getDomainDrafts(drafts, domain.id);
+
+    return {
+      id: domain.id,
+      label: domain.label,
+      description: domain.description,
+      count: domainDrafts.length,
+      severity: domainDrafts.length > 0 ? getDomainSeverity(domainDrafts) : "low",
+      active: activeDomain === domain.id,
+    };
+  });
+}
+
+export function buildProjectionImpactFlow(
+  drafts: ExtractionDraft[],
+  activeDomain: OpsIntakeDomain,
+): ProjectionImpactFlowNode[] {
+  const sortedDrafts = sortDraftsByPriorityAndTime(drafts);
+
+  const activeDrafts = sortedDrafts.filter((draft) => {
+    if (draft.domain === activeDomain) return true;
+
+    const primary = getPrimaryDraft(drafts, activeDomain);
+    return primary ? draft.thread_id === primary.thread_id : false;
+  });
+
+  const flowDrafts = activeDrafts.length > 0 ? activeDrafts : sortedDrafts;
+
+  return flowDrafts.slice(0, 5).map((draft, index) => ({
+    id: `flow-${draft.id}-${index}`,
+    domain: draft.domain,
+    title: getOpsIntakeDomainLabel(draft.domain),
+    description: getProjectionDescription(draft),
+    severity: draft.priority,
+    confidence: getConfidencePercent(draft.confidence),
+    source_draft_id: draft.id,
+    thread_id: draft.thread_id,
+    lifecycle_state: draft.lifecycle_state,
+    review_status: draft.review_status,
+    projection_status: getProjectionStatus(draft),
+  }));
+}
+
+export function buildProjectionImpactSummary(
+  drafts: ExtractionDraft[],
+  activeDomain: OpsIntakeDomain,
+): ProjectionImpactSummary {
+  const primary = getPrimaryDraft(drafts, activeDomain);
+  const activeDrafts = getDomainDrafts(drafts, activeDomain);
+
+  if (!primary) {
+    return {
+      title: "No active projection impact",
+      description: "No runtime drafts are available for this projection domain.",
+      severity: "low",
+      source_count: 0,
+      review_status: "PENDING_REVIEW",
+      projection_status: "NOT_PROJECTED",
+    };
+  }
+
+  return {
+    title: `${getOpsIntakeDomainLabel(activeDomain)} consequence detected`,
+    description:
+      activeDrafts.length > 1
+        ? `${activeDrafts.length} runtime signals may affect this operational domain. Highest priority: ${primary.summary}`
+        : primary.summary,
+    severity: getDomainSeverity(activeDrafts.length > 0 ? activeDrafts : [primary]),
+    source_count: activeDrafts.length || 1,
+    review_status: primary.review_status,
+    projection_status: getProjectionStatus(primary),
+  };
+}
+
+export function buildAffectedWorkers(
+  drafts: ExtractionDraft[],
+  activeDomain: OpsIntakeDomain,
+): AffectedWorkerImpact[] {
+  const activeDrafts = getDomainDrafts(drafts, activeDomain);
+  const scopedDrafts =
+    activeDrafts.length > 0 ? activeDrafts : sortDraftsByPriorityAndTime(drafts);
+
+  return scopedDrafts
+    .filter((draft) => getDraftWorkerLabel(draft) !== "Unassigned")
+    .slice(0, 4)
+    .map((draft) => ({
+      id: `affected-${draft.id}`,
+      worker: getDraftWorkerLabel(draft),
+      outlet: getDraftOutletLabel(draft),
+      shift: getDraftShiftLabel(draft),
+      risk: getDraftImpactLabel(draft),
+      severity: draft.priority,
+      age: getDraftAgeLabel(draft),
+      source_draft_id: draft.id,
+    }));
+}
+
+export function buildSchedulerImpactDetail(
+  drafts: ExtractionDraft[],
+  activeDomain: OpsIntakeDomain,
+): SchedulerImpactDetail {
+  const schedulerDraft =
+    getPrimaryDraft(drafts, "scheduler") ?? getPrimaryDraft(drafts, activeDomain);
+
+  return buildDefaultSchedulerImpact(schedulerDraft);
+}
+
+export function buildCoverageSuggestions(
+  drafts: ExtractionDraft[],
+  activeDomain: OpsIntakeDomain,
+): CoverageSuggestion[] {
+  const primary = getPrimaryDraft(drafts, activeDomain);
+
+  return buildDefaultCoverageSuggestions(primary);
+}
+
+export function buildImpactConfidence(
+  drafts: ExtractionDraft[],
+  activeDomain: OpsIntakeDomain,
+): ImpactConfidenceSummary {
+  const activeDrafts = getDomainDrafts(drafts, activeDomain);
+  const scopedDrafts = activeDrafts.length > 0 ? activeDrafts : drafts;
+  const primary = getPrimaryDraft(drafts, activeDomain);
+
+  const confidenceValues = scopedDrafts.map((draft) =>
+    getConfidencePercent(draft.confidence),
+  );
+
+  const confidencePercent =
+    confidenceValues.length > 0
+      ? Math.round(
+          confidenceValues.reduce((sum, value) => sum + value, 0) /
+            confidenceValues.length,
+        )
+      : 0;
+
+  return {
+    confidence_percent: confidencePercent,
+    source_count: scopedDrafts.length,
+    data_sources: getSourceChannels(scopedDrafts),
+    replay_ready: scopedDrafts.some((draft) => draft.replay_available),
+    audit_reference_id: primary?.audit_reference_id,
+    calculated_at: new Date().toISOString(),
+  };
+}
+
+export function buildProjectionWorkspaceModel(
+  drafts: ExtractionDraft[],
+  activeDomain: OpsIntakeDomain,
+): ProjectionWorkspaceModel {
+  return {
+    active_domain: activeDomain,
+    impact_domains: buildImpactDomains(drafts, activeDomain),
+    flow_nodes: buildProjectionImpactFlow(drafts, activeDomain),
+    impact_summary: buildProjectionImpactSummary(drafts, activeDomain),
+    affected_workers: buildAffectedWorkers(drafts, activeDomain),
+    scheduler_impact: buildSchedulerImpactDetail(drafts, activeDomain),
+    coverage_suggestions: buildCoverageSuggestions(drafts, activeDomain),
+    confidence: buildImpactConfidence(drafts, activeDomain),
+  };
+}
+
+export function buildProjectionScreenshotModel(
+  drafts: ExtractionDraft[],
+): ProjectionScreenshotModel {
+  const primaryDraft = sortDraftsByPriorityAndTime(drafts)[0];
+  const tenantId = primaryDraft?.tenant_id ?? "infinix";
+
+  return getOpsProjectionDemoDataByTenant(tenantId);
 }

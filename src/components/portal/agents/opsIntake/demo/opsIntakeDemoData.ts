@@ -10,7 +10,8 @@
 // Responsibilities:
 // - provide WhatsApp inbox demo threads
 // - provide ExtractionDraft[] as runtime source of truth
-// - support Inbox → Review → Inspector runtime continuity
+// - provide tenant-aware Projection demo display data
+// - support Inbox → Review → Inspector → Projection runtime continuity
 // - keep legacy AI Review rows temporarily for staged migration safety
 //
 // Non-responsibilities:
@@ -18,6 +19,7 @@
 // - no Twilio execution
 // - no Dify execution
 // - no persistence
+// - no selector derivation logic
 //
 // CHANGELOG
 // ------------------------------------------------------------------------------
@@ -26,8 +28,11 @@
 // - ADD: source_channel / source_sender / source_timestamp demo fields
 // - ADD: priority / projection_status / action_status demo fields
 // - ADD: reviewer / audit / replay demo fields
-// - DEPRECATE: aiReviewTableRows
-// - DEPRECATE: aiReviewInspectorRows
+// - ADD: ProjectionScreenshotModel demo data
+// - ADD: tenant-aware projection demo data for infinix / alphaxtec / demo
+// - ADD: getOpsProjectionDemoDataByTenant()
+// - ADD: projectionDemoData to OpsIntakeDemoRuntime
+// - FIX: move projection display data out of selectors.ts
 // - KEEP: legacy rows temporarily for staged regression safety
 // ==============================================================================
 
@@ -74,6 +79,70 @@ export type OpsInboxFilter = {
   label: string;
   value: string;
   active: boolean;
+};
+
+export type ProjectionScreenshotSeverity =
+  | "critical"
+  | "high"
+  | "medium"
+  | "low";
+
+export type ProjectionScreenshotDomain = {
+  id: "scheduler" | "claims" | "payroll" | "attendance";
+  label: string;
+  subtitle: string;
+  count: number;
+  severity: ProjectionScreenshotSeverity;
+};
+
+export type ProjectionScreenshotFlowNode = {
+  id: string;
+  label: string;
+  title: string;
+  lines: string[];
+  severity: ProjectionScreenshotSeverity;
+};
+
+export type ProjectionScreenshotAffectedWorker = {
+  id: string;
+  name: string;
+  role: string;
+  status: string;
+  age: string;
+};
+
+export type ProjectionScreenshotSchedulerDetail = {
+  title: string;
+  outlet: string;
+  shift: string;
+  position: string;
+  required: number;
+  confirmed: number;
+  unfilled: number;
+};
+
+export type ProjectionScreenshotCoverageSuggestion = {
+  id: string;
+  name: string;
+  status: string;
+  badge: string;
+  match: number;
+};
+
+export type ProjectionScreenshotConfidence = {
+  percent: number;
+  sources: string[];
+  calculatedLabel: string;
+};
+
+export type ProjectionScreenshotModel = {
+  domains: ProjectionScreenshotDomain[];
+  flowNodes: ProjectionScreenshotFlowNode[];
+  impactSummary: string;
+  affectedWorkers: ProjectionScreenshotAffectedWorker[];
+  schedulerDetail: ProjectionScreenshotSchedulerDetail;
+  coverageSuggestion: ProjectionScreenshotCoverageSuggestion;
+  confidence: ProjectionScreenshotConfidence;
 };
 
 export const opsInboxFilters: OpsInboxFilter[] = [
@@ -563,6 +632,222 @@ export const extractionDrafts: ExtractionDraft[] = [
   },
 ];
 
+export const infinixProjectionDemoData: ProjectionScreenshotModel = {
+  domains: [
+    {
+      id: "scheduler",
+      label: "Scheduler",
+      subtitle: "Affected shifts",
+      count: 23,
+      severity: "high",
+    },
+    {
+      id: "claims",
+      label: "Claims",
+      subtitle: "In progress",
+      count: 12,
+      severity: "medium",
+    },
+    {
+      id: "payroll",
+      label: "Payroll",
+      subtitle: "To process",
+      count: 5,
+      severity: "medium",
+    },
+    {
+      id: "attendance",
+      label: "Attendance",
+      subtitle: "Anomalies",
+      count: 2,
+      severity: "low",
+    },
+  ],
+  flowNodes: [
+    {
+      id: "root",
+      label: "Root Incident",
+      title: "No Response / Absence",
+      lines: ["Alex Tan", "Tonight Shift"],
+      severity: "critical",
+    },
+    {
+      id: "scheduler",
+      label: "Scheduler",
+      title: "1 unfilled shift",
+      lines: ["Tonight 9PM – 6AM", "Sukiya NEX"],
+      severity: "high",
+    },
+    {
+      id: "payroll",
+      label: "Payroll",
+      title: "OT cost increase",
+      lines: ["Est. +SGD 120", "Overtime coverage"],
+      severity: "medium",
+    },
+    {
+      id: "claims",
+      label: "Claims",
+      title: "Potential claim",
+      lines: ["Meal allowance", "Est. +SGD 18"],
+      severity: "medium",
+    },
+    {
+      id: "attendance",
+      label: "Attendance",
+      title: "Late report risk",
+      lines: ["Attendance review", "Potential lateness"],
+      severity: "low",
+    },
+  ],
+  impactSummary:
+    "1 unfilled shift may trigger overtime coverage, payroll adjustment, potential claim review, and attendance impact.",
+  affectedWorkers: [
+    {
+      id: "affected-alex-tan",
+      name: "Alex Tan",
+      role: "Service Crew",
+      status: "No Response",
+      age: "26h no reply",
+    },
+  ],
+  schedulerDetail: {
+    title: "Tonight Shift",
+    outlet: "Sukiya NEX",
+    shift: "9:00 PM – 6:00 AM",
+    position: "Service Crew",
+    required: 2,
+    confirmed: 1,
+    unfilled: 1,
+  },
+  coverageSuggestion: {
+    id: "coverage-david-ng",
+    name: "David Ng",
+    status: "Available",
+    badge: "OT eligible",
+    match: 92,
+  },
+  confidence: {
+    percent: 96,
+    sources: ["Scheduler", "Attendance", "Worker Profile"],
+    calculatedLabel: "Calculated 2 min ago",
+  },
+};
+
+function cloneProjectionData(
+  data: ProjectionScreenshotModel,
+): ProjectionScreenshotModel {
+  return {
+    domains: data.domains.map((domain) => ({ ...domain })),
+    flowNodes: data.flowNodes.map((node) => ({
+      ...node,
+      lines: [...node.lines],
+    })),
+    impactSummary: data.impactSummary,
+    affectedWorkers: data.affectedWorkers.map((worker) => ({ ...worker })),
+    schedulerDetail: { ...data.schedulerDetail },
+    coverageSuggestion: { ...data.coverageSuggestion },
+    confidence: {
+      ...data.confidence,
+      sources: [...data.confidence.sources],
+    },
+  };
+}
+
+function buildProjectionDemoData(
+  tenantId: "infinix" | "alphaxtec" | "demo",
+): ProjectionScreenshotModel {
+  if (tenantId === "alphaxtec") {
+    const data = cloneProjectionData(infinixProjectionDemoData);
+
+    return {
+      ...data,
+      flowNodes: data.flowNodes.map((node) => ({
+        ...node,
+        lines: node.lines.map((line) =>
+          line
+            .replaceAll("Alex Tan", "Marcus Lee")
+            .replaceAll("Sukiya NEX", "AlphaX HQ"),
+        ),
+      })),
+      affectedWorkers: [
+        {
+          id: "affected-marcus-lee",
+          name: "Marcus Lee",
+          role: "Service Crew",
+          status: "No Response",
+          age: "26h no reply",
+        },
+      ],
+      schedulerDetail: {
+        ...data.schedulerDetail,
+        outlet: "AlphaX HQ",
+      },
+      coverageSuggestion: {
+        id: "coverage-alphax-relief",
+        name: "AlphaX Relief A",
+        status: "Available",
+        badge: "OT eligible",
+        match: 92,
+      },
+    };
+  }
+
+  if (tenantId === "demo") {
+    const data = cloneProjectionData(infinixProjectionDemoData);
+
+    return {
+      ...data,
+      flowNodes: data.flowNodes.map((node) => ({
+        ...node,
+        lines: node.lines.map((line) =>
+          line
+            .replaceAll("Alex Tan", "Demo Worker A")
+            .replaceAll("Sukiya NEX", "Demo Outlet"),
+        ),
+      })),
+      affectedWorkers: [
+        {
+          id: "affected-demo-worker-a",
+          name: "Demo Worker A",
+          role: "Service Crew",
+          status: "No Response",
+          age: "26h no reply",
+        },
+      ],
+      schedulerDetail: {
+        ...data.schedulerDetail,
+        outlet: "Demo Outlet",
+      },
+      coverageSuggestion: {
+        id: "coverage-demo-worker-d",
+        name: "Demo Worker D",
+        status: "Available",
+        badge: "OT eligible",
+        match: 92,
+      },
+    };
+  }
+
+  return cloneProjectionData(infinixProjectionDemoData);
+}
+
+export function getOpsProjectionDemoDataByTenant(
+  tenantId?: string | null,
+): ProjectionScreenshotModel {
+  const normalizedTenant = tenantId?.trim().toLowerCase();
+
+  if (normalizedTenant === "alphaxtec") {
+    return buildProjectionDemoData("alphaxtec");
+  }
+
+  if (normalizedTenant === "demo") {
+    return buildProjectionDemoData("demo");
+  }
+
+  return buildProjectionDemoData("infinix");
+}
+
 export type AiReviewQueueStatTone =
   | "blue"
   | "red"
@@ -587,23 +872,6 @@ export const aiReviewQueueStats: AiReviewQueueStat[] = [
   { label: "Low", value: "10", tone: "green" },
   { label: "Reviewed", value: "56", tone: "slate", reviewed: true },
 ];
-
-// ------------------------------------------------------------------------------
-// LEGACY RUNTIME STATE
-// ------------------------------------------------------------------------------
-// DEPRECATED
-//
-// Review queue rows are now derived from:
-// buildReviewQueueRowsFromDrafts(extractionDrafts)
-//
-// KEEP TEMPORARILY:
-// - staged migration safety
-// - regression comparison
-// - backward compatibility while old imports are removed
-//
-// REMOVE AFTER:
-// - all review runtime consumers use selectors.ts
-// ------------------------------------------------------------------------------
 
 export type AiReviewTableRow = {
   id: string;
@@ -645,22 +913,6 @@ export const aiReviewTableRows: AiReviewTableRow[] = [
   },
 ];
 
-// ------------------------------------------------------------------------------
-// LEGACY INSPECTOR STATE
-// ------------------------------------------------------------------------------
-// DEPRECATED
-//
-// Inspector rows are now derived from:
-// buildInspectorRowsFromDraft(selectedDraft)
-//
-// KEEP TEMPORARILY:
-// - staged migration safety
-// - regression comparison
-//
-// REMOVE AFTER:
-// - ReviewInspectorPanel fully stabilizes on selectors.ts
-// ------------------------------------------------------------------------------
-
 export type AiReviewInspectorRow = {
   field: string;
   value: string;
@@ -684,12 +936,13 @@ export type OpsIntakeDemoRuntime = {
   aiReviewQueueStats: AiReviewQueueStat[];
   aiReviewTableRows: AiReviewTableRow[];
   aiReviewInspectorRows: AiReviewInspectorRow[];
+  projectionDemoData: ProjectionScreenshotModel;
 };
 
 function buildTenantDrafts(
   tenantId: string,
   reviewer: string,
-  auditPrefix: string
+  auditPrefix: string,
 ): ExtractionDraft[] {
   return extractionDrafts.map((draft) => ({
     ...draft,
@@ -697,8 +950,53 @@ function buildTenantDrafts(
     assigned_reviewer: reviewer,
     audit_reference_id: draft.audit_reference_id?.replace(
       "AUD-OPS",
-      auditPrefix
+      auditPrefix,
     ),
+    fields: draft.fields.map((field) => {
+      if (tenantId === "demo") {
+        return {
+          ...field,
+          value: field.value
+            .replaceAll("Alex Tan", "Demo Worker A")
+            .replaceAll("Jason Lim", "Demo Worker B")
+            .replaceAll("Cindy Lee", "Demo Worker C")
+            .replaceAll("Sukiya NEX", "Demo Outlet")
+            .replaceAll("Ramen Champion", "Demo Outlet")
+            .replaceAll("Korean BBQ", "Demo Outlet"),
+        };
+      }
+
+      if (tenantId === "alphaxtec") {
+        return {
+          ...field,
+          value: field.value
+            .replaceAll("Alex Tan", "Marcus Lee")
+            .replaceAll("Jason Lim", "Daniel Wong")
+            .replaceAll("Cindy Lee", "Amanda Goh")
+            .replaceAll("Sukiya NEX", "AlphaX HQ")
+            .replaceAll("Ramen Champion", "AlphaX HQ")
+            .replaceAll("Korean BBQ", "AlphaX HQ"),
+        };
+      }
+
+      return field;
+    }),
+    source_sender:
+      tenantId === "demo"
+        ? draft.source_sender
+            ?.replaceAll("Alex Tan", "Demo Worker A")
+            .replaceAll("Jason Lim", "Demo Worker B")
+            .replaceAll("Cindy Lee", "Demo Worker C")
+            .replaceAll("Eugene", "Demo Manager")
+            .replaceAll("Bea", "Demo Admin")
+        : tenantId === "alphaxtec"
+          ? draft.source_sender
+              ?.replaceAll("Alex Tan", "Marcus Lee")
+              .replaceAll("Jason Lim", "Daniel Wong")
+              .replaceAll("Cindy Lee", "Amanda Goh")
+              .replaceAll("Eugene", "AlphaX Manager")
+              .replaceAll("Bea", "AlphaX Admin")
+          : draft.source_sender,
   }));
 }
 
@@ -714,10 +1012,18 @@ function buildAlphaxtecThreads(): OpsInboxThread[] {
       .replace("Ramen Champion", "AlphaX HQ")
       .replace("Korean BBQ", "AlphaX HQ"),
     subtitle: `${thread.subtitle} · AlphaX`,
+    worker: thread.worker
+      .replaceAll("Alex Tan", "Marcus Lee")
+      .replaceAll("Jason Lim", "Daniel Wong")
+      .replaceAll("Cindy Lee", "Amanda Goh"),
+    alertText: thread.alertText
+      .replaceAll("Alex Tan", "Marcus Lee")
+      .replaceAll("Jason Lim", "Daniel Wong")
+      .replaceAll("Cindy Lee", "Amanda Goh"),
     tags: thread.tags.map((tag) =>
       ["Sukiya NEX", "Ramen Champion", "Korean BBQ"].includes(tag)
         ? "AlphaX HQ"
-        : tag
+        : tag,
     ),
     messages: thread.messages.map((message) => ({
       ...message,
@@ -745,22 +1051,19 @@ function buildAlphaxtecThreads(): OpsInboxThread[] {
 function buildDemoThreads(): OpsInboxThread[] {
   return opsInboxThreads.map((thread) => ({
     ...thread,
-
     outlet: "Demo Outlet",
-
     title: `[DEMO] ${thread.title}`
       .replaceAll("Alex Tan", "Demo Worker A")
       .replaceAll("Jason Lim", "Demo Worker B")
-      .replaceAll("Cindy Lee", "Demo Worker C"),
-
+      .replaceAll("Cindy Lee", "Demo Worker C")
+      .replaceAll("Sukiya NEX", "Demo Outlet")
+      .replaceAll("Ramen Champion", "Demo Outlet")
+      .replaceAll("Korean BBQ", "Demo Outlet"),
     subtitle: `${thread.subtitle} · Demo`,
-
-    worker:
-      thread.worker
-        .replaceAll("Alex Tan", "Demo Worker A")
-        .replaceAll("Jason Lim", "Demo Worker B")
-        .replaceAll("Cindy Lee", "Demo Worker C"),
-
+    worker: thread.worker
+      .replaceAll("Alex Tan", "Demo Worker A")
+      .replaceAll("Jason Lim", "Demo Worker B")
+      .replaceAll("Cindy Lee", "Demo Worker C"),
     alertText: thread.alertText
       .replaceAll("Alex Tan", "Demo Worker A")
       .replaceAll("Jason Lim", "Demo Worker B")
@@ -768,7 +1071,7 @@ function buildDemoThreads(): OpsInboxThread[] {
     tags: thread.tags.map((tag) =>
       ["Sukiya NEX", "Ramen Champion", "Korean BBQ"].includes(tag)
         ? "Demo Outlet"
-        : tag
+        : tag,
     ),
     messages: thread.messages.map((message) => ({
       ...message,
@@ -794,7 +1097,7 @@ function buildDemoThreads(): OpsInboxThread[] {
 }
 
 export function getOpsIntakeDemoDataByTenant(
-  tenantId?: string | null
+  tenantId?: string | null,
 ): OpsIntakeDemoRuntime {
   const normalizedTenant = tenantId?.trim().toLowerCase();
 
@@ -805,6 +1108,7 @@ export function getOpsIntakeDemoDataByTenant(
       aiReviewQueueStats,
       aiReviewTableRows,
       aiReviewInspectorRows,
+      projectionDemoData: getOpsProjectionDemoDataByTenant("infinix"),
     };
   }
 
@@ -814,23 +1118,21 @@ export function getOpsIntakeDemoDataByTenant(
       extractionDrafts: buildTenantDrafts(
         "alphaxtec",
         "AlphaX Ops",
-        "AUD-ALPHAX"
+        "AUD-ALPHAX",
       ),
       aiReviewQueueStats,
       aiReviewTableRows,
       aiReviewInspectorRows,
+      projectionDemoData: getOpsProjectionDemoDataByTenant("alphaxtec"),
     };
   }
 
   return {
     opsInboxThreads: buildDemoThreads(),
-    extractionDrafts: buildTenantDrafts(
-      "demo",
-      "Demo Reviewer",
-      "AUD-DEMO"
-    ),
+    extractionDrafts: buildTenantDrafts("demo", "Demo Reviewer", "AUD-DEMO"),
     aiReviewQueueStats,
     aiReviewTableRows,
     aiReviewInspectorRows,
+    projectionDemoData: getOpsProjectionDemoDataByTenant("demo"),
   };
 }

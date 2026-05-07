@@ -75,6 +75,8 @@ import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
 import { getOpsIntakeDemoDataByTenant } from "./demo/opsIntakeDemoData";
 import { OpsReviewSection } from "./sections/OpsReviewSection";
 import OpsWhatsAppInboxWorkspace from "./sections/OpsWhatsAppInboxWorkspace";
+import { OpsProjectionSection } from "./sections/OpsProjectionSection";
+
 
 type OperationalTabKey =
   | "home"
@@ -368,7 +370,7 @@ function ActiveIncident({ thread }: { thread: OpsDemoThread }) {
 
   return (
     <section className="rounded-xl border border-[#fca5a5] bg-[#fff9f9] p-4 shadow-sm">
-      <div className="grid items-center gap-4 xl:grid-cols-[1fr_100px_140px_100px_auto_auto]">
+      <div className="grid items-center gap-4 xl:grid-cols-[minmax(0,1fr)_120px_170px_130px_auto_auto]">
         <div className="flex min-w-0 items-center gap-4">
           <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-[#ef4444] text-white">
             <Bell className="h-6 w-6" />
@@ -555,9 +557,7 @@ function WorkspaceContent({
   if (activeTab === "whatsapp") {
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <OpsWhatsAppInboxWorkspace
-          threads={opsInboxThreads}
-        />
+        <OpsWhatsAppInboxWorkspace threads={opsInboxThreads} />
       </div>
     );
   }
@@ -566,6 +566,14 @@ function WorkspaceContent({
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <OpsReviewSection drafts={extractionDrafts} />
+      </div>
+    );
+  }
+
+  if (activeTab === "projections") {
+    return (
+      <div className="h-full min-h-0 overflow-y-auto overflow-x-hidden pr-1 pb-3">
+        <OpsProjectionSection drafts={extractionDrafts} />
       </div>
     );
   }

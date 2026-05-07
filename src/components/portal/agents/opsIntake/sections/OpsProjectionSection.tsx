@@ -5,408 +5,557 @@
 //
 // PURPOSE
 // ------------------------------------------------------------------------------
-// Live projection board section for the Ops Intake workspace.
+// Screenshot-faithful Projection workspace for Ops Intake.
 //
 // Responsibilities:
-// - render Scheduler, Claims, Payroll, and Attendance projection impact tabs
-// - automatically align active projection tab with selected operational thread
-// - make downstream operational impact more prominent in the Command Center UI
-// - show projection status, review status, lifecycle state, source count,
-//   and latest update metadata
-// - keep MVP 1 projection UI backend-free and demo-data driven
+// - render screenshot-faithful Impact Domains panel
+// - render screenshot-faithful horizontal Downstream Impact Flow
+// - render screenshot-faithful Impact Summary card
+// - render screenshot-faithful Affected Workers card
+// - render screenshot-faithful Scheduler Impact Details panel
+// - render screenshot-faithful Coverage Suggestion panel
+// - render screenshot-faithful Impact Confidence progress bar
+// - render screenshot-faithful Projection footer
+// - consume runtime data from ExtractionDraft[]
+// - derive projection display model through selectors.ts
+// - preserve opsIntakeDemoData.ts → extractionDrafts → selectors.ts → UI data flow
+// - keep Projection UI frontend-only and backend-free
 //
 // Non-responsibilities:
+// - no Operational Pulse KPI rendering
+// - no Active Incident Banner rendering
+// - no Workspace header rendering
+// - no tabs rendering
 // - no backend integration
-// - no Dify integration
-// - no Twilio integration
-// - no scheduler business logic
+// - no Dify execution
+// - no Twilio execution
 // - no persistence logic
+// - no scheduler mutation
+// - no business action execution
 //
 // CHANGELOG
 // ------------------------------------------------------------------------------
-// 2026-05-06
-// - REFACTOR: convert projection section from simple cards into Live Projection Board
-// - ADD: auto-switch active projection tab based on selected thread domain
-// - ADD: downstream impact summary strip
-// - ADD: stronger projection hierarchy for Command Center layout
-// - KEEP: additive-only; does not touch scheduler_v2 or scheduler logic
+// 2026-05-07
+// - REFACTOR: replace generic ProjectionRow card board with screenshot-faithful
+//   Projection workspace layout
+// - ADD: three-column layout matching target screenshot:
+//   Impact Domains → Downstream Impact Flow → Scheduler Impact Details
+// - ADD: compact Impact Domains cards with severity badges and domain counts
+// - ADD: horizontal propagation flow:
+//   Root Incident → Scheduler → Payroll → Claims → Attendance
+// - ADD: impact propagation legend with severity dots and dashed connector
+// - ADD: Impact Summary card
+// - ADD: Affected Workers card
+// - ADD: Scheduler Impact Details card with outlet / shift / position / staffing
+// - ADD: Coverage Suggestion card with suggested replacement and match score
+// - ADD: Impact Confidence progress bar with data sources and calculated label
+// - ADD: Projection footer with disclaimer and Refresh Projection button
+// - UPDATE: visual fidelity pass for spacing, density, borders, typography,
+//   badge sizing, icon sizing, and card hierarchy
+// - KEEP: runtime data source from ExtractionDraft[]
+// - KEEP: selector-driven display model via buildProjectionScreenshotModel()
+// - KEEP: opsIntakeDemoData.ts as demo runtime source of truth
+// - KEEP: frontend-only projection runtime
+// - KEEP: no backend / Dify / Twilio / persistence changes
+// - KEEP: additive-only architecture direction
 // ==============================================================================
-
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import {
+  Bell,
+  ChevronRight,
+  Clock3,
+  ExternalLink,
+  FileText,
+  Info,
+  RefreshCcw,
+  Users,
+  WalletCards,
+} from "lucide-react";
 
-import type { OpsIntakeProjectionTab, ProjectionRow } from "../types";
-import { getOpsIntakeDomainLabel } from "../selectors";
-import { OpsStatusBadge } from "./OpsStatusBadge";
+import type { ExtractionDraft } from "../types";
+import {
+  buildProjectionScreenshotModel,
+  type ProjectionScreenshotSeverity,
+} from "../selectors";
 
 interface OpsProjectionSectionProps {
-  rows: ProjectionRow[];
+  drafts: ExtractionDraft[];
   selectedThreadId?: string;
 }
 
-const PROJECTION_TABS: Array<{
-  key: OpsIntakeProjectionTab;
-  label: string;
-  description: string;
-}> = [
-  {
-    key: "scheduler",
-    label: "Scheduler",
-    description: "Shift, availability, and assignment impact",
-  },
-  {
-    key: "claims",
-    label: "Claims",
-    description: "Receipt, claim, and approval impact",
-  },
-  {
-    key: "payroll",
-    label: "Payroll",
-    description: "Rate, OT, allowance, and payroll rule impact",
-  },
-  {
-    key: "attendance",
-    label: "Attendance",
-    description: "No response, absence, leave, and clocking impact",
-  },
-];
-
-function formatUpdatedAt(value: string): string {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
+function severityBadgeClass(severity: ProjectionScreenshotSeverity): string {
+  switch (severity) {
+    case "critical":
+      return "bg-[#fee2e2] text-[#ef4444]";
+    case "high":
+      return "bg-[#fee2e2] text-[#ef4444]";
+    case "medium":
+      return "bg-[#fef3c7] text-[#f59e0b]";
+    case "low":
+      return "bg-[#dcfce7] text-[#16a34a]";
+    default:
+      return "bg-[#f1f5f9] text-[#64748b]";
   }
-
-  return date.toLocaleString("en-SG", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
-function getTabCount(rows: ProjectionRow[], tab: OpsIntakeProjectionTab): number {
-  return rows.filter((row) => row.tab === tab).length;
+function severityBorderClass(severity: ProjectionScreenshotSeverity): string {
+  switch (severity) {
+    case "critical":
+      return "border-[#fecaca] bg-[#fffafa]";
+    case "high":
+      return "border-[#bfdbfe] bg-[#fbfdff]";
+    case "medium":
+      return "border-[#fed7aa] bg-[#fffdf8]";
+    case "low":
+      return "border-[#bbf7d0] bg-[#fbfffc]";
+    default:
+      return "border-[#e2e8f0] bg-white";
+  }
 }
 
-function getSelectedThreadProjectionTab(
-  rows: ProjectionRow[],
-  selectedThreadId?: string,
-): OpsIntakeProjectionTab | undefined {
-  if (!selectedThreadId) {
-    return undefined;
+function severityDotClass(severity: ProjectionScreenshotSeverity): string {
+  switch (severity) {
+    case "critical":
+      return "bg-[#ef4444]";
+    case "high":
+      return "bg-[#f97316]";
+    case "medium":
+      return "bg-[#f59e0b]";
+    case "low":
+      return "bg-[#10b981]";
+    default:
+      return "bg-[#94a3b8]";
   }
+}
 
-  return rows.find((row) => row.thread_id === selectedThreadId)?.tab;
+function domainIconClass(domain: string): string {
+  switch (domain) {
+    case "Scheduler":
+      return "bg-[#dbeafe] text-[#2563eb]";
+    case "Claims":
+      return "bg-[#dcfce7] text-[#16a34a]";
+    case "Payroll":
+      return "bg-[#ffedd5] text-[#f97316]";
+    case "Attendance":
+      return "bg-[#ede9fe] text-[#7c3aed]";
+    default:
+      return "bg-[#fee2e2] text-[#ef4444]";
+  }
+}
+
+function DomainIcon({ label }: { label: string }) {
+  if (label === "Scheduler") return <Users className="h-3.5 w-3.5" />;
+  if (label === "Claims") return <FileText className="h-3.5 w-3.5" />;
+  if (label === "Payroll") return <WalletCards className="h-3.5 w-3.5" />;
+  if (label === "Attendance") return <Clock3 className="h-3.5 w-3.5" />;
+  return <Bell className="h-3.5 w-3.5" />;
 }
 
 export function OpsProjectionSection({
-  rows,
-  selectedThreadId,
+  drafts,
 }: OpsProjectionSectionProps) {
-  const selectedThreadTab = useMemo(
-    () => getSelectedThreadProjectionTab(rows, selectedThreadId),
-    [rows, selectedThreadId],
-  );
-
-  const [activeTab, setActiveTab] = useState<OpsIntakeProjectionTab>(
-    selectedThreadTab ?? "scheduler",
-  );
-
-  useEffect(() => {
-    if (selectedThreadTab) {
-      setActiveTab(selectedThreadTab);
-    }
-  }, [selectedThreadTab]);
-
-  const visibleRows = useMemo(() => {
-    return rows.filter((row) => {
-      const matchesTab = row.tab === activeTab;
-      const matchesThread = selectedThreadId
-        ? row.thread_id === selectedThreadId
-        : true;
-
-      return matchesTab && matchesThread;
-    });
-  }, [activeTab, rows, selectedThreadId]);
-
-  const activeTabMeta =
-    PROJECTION_TABS.find((tab) => tab.key === activeTab) ?? PROJECTION_TABS[0];
-
-  const totalSources = visibleRows.reduce(
-    (count, row) => count + row.source_count,
-    0,
-  );
-
-  const pendingRows = visibleRows.filter(
-    (row) => row.review_status === "PENDING_REVIEW",
-  ).length;
-
-  const projectedRows = visibleRows.filter(
-    (row) => row.projection_status === "PROJECTED",
-  ).length;
+  const model = buildProjectionScreenshotModel(drafts);
 
   return (
-    <section className="rounded-2xl border border-zinc-200 bg-white shadow-sm">
-      <div className="border-b border-zinc-100 px-4 py-4">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-              Projections
-            </p>
-            <h2 className="mt-1 text-lg font-semibold text-zinc-950">
-              Live downstream impact board
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-zinc-500">
-              Review what this operational thread may affect across Scheduler,
-              Claims, Payroll, and Attendance before anything is committed.
-            </p>
-          </div>
+    <section className="flex h-full min-h-0 flex-col gap-3">
+      <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[300px_minmax(0,1fr)_400px]">
+        {/* LEFT */}
+        <aside className="rounded-xl border border-[#edf2f7] bg-white p-3">
+          <h3 className="text-[13px] font-semibold text-[#0f172a]">
+            Impact Domains
+          </h3>
 
-          <div className="flex flex-wrap gap-2">
-            <OpsStatusBadge
-              kind="projection"
-              value={projectedRows > 0 ? "PROJECTED" : "NOT_PROJECTED"}
-              label={`${projectedRows} projected`}
-            />
-            <OpsStatusBadge
-              kind="review"
-              value="PENDING_REVIEW"
-              label={`${pendingRows} pending`}
-            />
-            <OpsStatusBadge
-              kind="capture"
-              value="CAPTURED"
-              label={`${totalSources} source`}
-            />
-          </div>
-        </div>
-      </div>
-
-      <div className="border-b border-zinc-100 p-3">
-        <div className="grid gap-2 md:grid-cols-4">
-          {PROJECTION_TABS.map((tab) => {
-            const isActive = activeTab === tab.key;
-            const count = getTabCount(rows, tab.key);
-
-            return (
+          <div className="mt-3 space-y-2.5">
+            {model.domains.map((domain) => (
               <button
-                key={tab.key}
+                key={domain.id}
                 type="button"
-                onClick={() => setActiveTab(tab.key)}
-                className={[
-                  "rounded-2xl border p-3 text-left transition",
-                  isActive
-                    ? "border-blue-300 bg-blue-50 text-blue-950"
-                    : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:bg-zinc-50",
-                ].join(" ")}
+                className="grid w-full grid-cols-[30px_1fr_auto_12px] items-center gap-2 rounded-xl border border-[#eef2f7] bg-white px-3 py-2.5 text-left transition hover:border-[#dbeafe]"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold">{tab.label}</p>
-                    <p className="mt-1 text-xs leading-5 opacity-80">
-                      {tab.description}
-                    </p>
-                  </div>
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-lg ${domainIconClass(
+                    domain.label,
+                  )}`}
+                >
+                  <DomainIcon label={domain.label} />
+                </span>
 
-                  <span
-                    className={[
-                      "rounded-full px-2 py-0.5 text-xs font-semibold",
-                      isActive
-                        ? "bg-blue-100 text-blue-700"
-                        : "bg-zinc-100 text-zinc-500",
-                    ].join(" ")}
-                  >
-                    {count}
+                <span>
+                  <span className="block text-[11px] font-semibold text-[#0f172a]">
+                    {domain.label}
                   </span>
-                </div>
+
+                  <span className="mt-0.5 block text-[10px] font-medium text-[#94a3b8]">
+                    {domain.subtitle}
+                  </span>
+                </span>
+
+                <span className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${severityBadgeClass(
+                      domain.severity,
+                    )}`}
+                  >
+                    {domain.severity === "high"
+                      ? "High"
+                      : domain.severity === "medium"
+                        ? "Medium"
+                        : domain.severity === "low"
+                          ? "Low"
+                          : "Critical"}
+                  </span>
+
+                  <span className="text-[12px] font-semibold text-[#0f172a]">
+                    {domain.count}
+                  </span>
+                </span>
+
+                <ChevronRight className="h-3.5 w-3.5 text-[#cbd5e1]" />
               </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="p-4">
-        <div className="mb-4 rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                Active Projection Domain
-              </p>
-              <h3 className="mt-1 text-base font-semibold text-zinc-950">
-                {activeTabMeta.label} Impact
-              </h3>
-              <p className="mt-1 text-sm leading-6 text-zinc-600">
-                {activeTabMeta.description}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                  Rows
-                </p>
-                <p className="mt-1 text-lg font-semibold text-zinc-950">
-                  {visibleRows.length}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                  Sources
-                </p>
-                <p className="mt-1 text-lg font-semibold text-zinc-950">
-                  {totalSources}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                  Pending
-                </p>
-                <p className="mt-1 text-lg font-semibold text-zinc-950">
-                  {pendingRows}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {visibleRows.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-200 p-6 text-sm text-zinc-500">
-            No projection rows for this selected operational case and domain.
-          </div>
-        ) : (
-          <div className="grid gap-4 xl:grid-cols-2">
-            {visibleRows.map((row) => (
-              <article
-                key={row.id}
-                className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm"
-              >
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-semibold text-zinc-950">
-                        {row.title}
-                      </h3>
-
-                      <span className="rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-600">
-                        {getOpsIntakeDomainLabel(row.domain)}
-                      </span>
-                    </div>
-
-                    <p className="mt-2 text-sm leading-6 text-zinc-600">
-                      {row.description}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap justify-start gap-1.5 lg:justify-end">
-                    <OpsStatusBadge
-                      kind="review"
-                      value={row.review_status}
-                      compact
-                    />
-                    <OpsStatusBadge
-                      kind="projection"
-                      value={row.projection_status}
-                      compact
-                    />
-                    <OpsStatusBadge
-                      kind="lifecycle"
-                      value={row.lifecycle_state}
-                      compact
-                    />
-                  </div>
-                </div>
-
-                <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                  {row.owner ? (
-                    <div className="rounded-xl bg-zinc-50 px-3 py-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                        Owner
-                      </p>
-                      <p className="mt-1 text-sm font-medium text-zinc-800">
-                        {row.owner}
-                      </p>
-                    </div>
-                  ) : null}
-
-                  {row.worker ? (
-                    <div className="rounded-xl bg-zinc-50 px-3 py-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                        Worker
-                      </p>
-                      <p className="mt-1 text-sm font-medium text-zinc-800">
-                        {row.worker}
-                      </p>
-                    </div>
-                  ) : null}
-
-                  {row.outlet ? (
-                    <div className="rounded-xl bg-zinc-50 px-3 py-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                        Outlet
-                      </p>
-                      <p className="mt-1 text-sm font-medium text-zinc-800">
-                        {row.outlet}
-                      </p>
-                    </div>
-                  ) : null}
-
-                  {row.date ? (
-                    <div className="rounded-xl bg-zinc-50 px-3 py-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                        Date
-                      </p>
-                      <p className="mt-1 text-sm font-medium text-zinc-800">
-                        {row.date}
-                      </p>
-                    </div>
-                  ) : null}
-
-                  {row.amount ? (
-                    <div className="rounded-xl bg-zinc-50 px-3 py-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                        Amount
-                      </p>
-                      <p className="mt-1 text-sm font-medium text-zinc-800">
-                        {row.amount}
-                      </p>
-                    </div>
-                  ) : null}
-
-                  <div className="rounded-xl bg-zinc-50 px-3 py-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                      Sources
-                    </p>
-                    <p className="mt-1 text-sm font-medium text-zinc-800">
-                      {row.source_count} message
-                      {row.source_count === 1 ? "" : "s"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-4 flex flex-col gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                      Projection Status
-                    </p>
-                    <p className="mt-1 text-sm font-medium text-zinc-800">
-                      {row.status_label}
-                    </p>
-                  </div>
-
-                  <p className="text-xs text-zinc-500">
-                    Updated {formatUpdatedAt(row.last_updated_at)}
-                  </p>
-                </div>
-              </article>
             ))}
           </div>
-        )}
+
+          <button
+            type="button"
+            className="mt-[90px] flex h-9 w-full items-center justify-center rounded-xl border border-[#eef2f7] bg-white text-[11px] font-semibold text-[#0f172a]"
+          >
+            View all domains
+          </button>
+        </aside>
+
+        {/* CENTER */}
+        <main className="rounded-xl border border-[#edf2f7] bg-white p-4">
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-[13px] font-semibold text-[#0f172a]">
+                  Downstream Impact Flow
+                </h3>
+
+                <Info className="h-3.5 w-3.5 text-[#cbd5e1]" />
+              </div>
+
+              <p className="mt-0.5 text-[10px] font-medium text-[#94a3b8]">
+                How this incident affects other systems
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="flex h-7 items-center gap-1 rounded-lg border border-[#eef2f7] bg-white px-2.5 text-[10px] font-semibold text-[#334155]"
+            >
+              <FileText className="h-3 w-3" />
+              Timeline view
+            </button>
+          </div>
+
+          {/* FLOW */}
+          <div className="mt-3 overflow-x-auto pb-2">
+            <div className="flex w-fit items-center gap-2 pl-2">
+              {model.flowNodes.map((node, index) => (
+                <div key={node.id} className="flex shrink-0 items-center gap-3">
+                  <article
+                    className={`h-[190px] w-[148px] rounded-xl border p-2.5 ${severityBorderClass(
+                      node.severity,
+                    )}`}
+                  >
+                    <div
+                      className={`mb-2 flex h-7 w-7 items-center justify-center rounded-lg ${domainIconClass(
+                        node.label,
+                      )}`}
+                    >
+                      <DomainIcon label={node.label} />
+                    </div>
+
+                    <p className="text-[12px] font-semibold text-[#0f172a]">
+                      {node.label}
+                    </p>
+
+                    <p className="mt-2 text-[11px] font-semibold leading-4 text-[#0f172a]">
+                      {node.title}
+                    </p>
+
+                    {node.lines.map((line) => (
+                      <p
+                        key={line}
+                        className="mt-1 text-[10px] font-medium leading-4 text-[#475569]"
+                      >
+                        {line}
+                      </p>
+                    ))}
+
+                    <span
+                      className={`mt-3 inline-flex rounded-md px-2 py-0.5 text-[9px] font-semibold ${severityBadgeClass(
+                        node.severity,
+                      )}`}
+                    >
+                      {node.severity === "critical"
+                        ? "Critical"
+                        : node.severity === "high"
+                          ? "High Impact"
+                          : node.severity === "medium"
+                            ? "Medium Impact"
+                            : "Low Impact"}
+                    </span>
+                  </article>
+
+                  {index < model.flowNodes.length - 1 ? (
+                    <div className="flex items-center gap-1 text-[#cbd5e1]">
+                      <span className="h-px w-4 border-t border-dashed border-[#cbd5e1]" />
+                      <ChevronRight className="h-3 w-3" />
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* LEGEND */}
+          <div className="mt-2 flex w-fit flex-wrap items-center gap-3 rounded-lg border border-[#eef2f7] bg-[#fafcff] px-3 py-2">
+            {[
+              ["critical", "Critical"],
+              ["high", "High"],
+              ["medium", "Medium"],
+              ["low", "Low"],
+            ].map(([tone, label]) => (
+              <span
+                key={tone}
+                className="flex items-center gap-1 text-[10px] font-medium text-[#475569]"
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${severityDotClass(
+                    tone as ProjectionScreenshotSeverity,
+                  )}`}
+                />
+                {label}
+              </span>
+            ))}
+
+            <span className="flex items-center gap-1 text-[10px] font-medium text-[#475569]">
+              <span className="h-px w-4 border-t border-dashed border-[#cbd5e1]" />
+              Impact propagation
+            </span>
+          </div>
+
+          {/* BOTTOM */}
+          <div className="mt-4 grid items-stretch gap-3 lg:grid-cols-[1fr_0.95fr]">
+            <section className="flex min-h-[104px] flex-col justify-center rounded-xl border border-[#eef2f7] bg-white p-4">
+              <h4 className="text-[12px] font-semibold text-[#0f172a]">
+                Impact Summary
+              </h4>
+
+              <p className="mt-3 text-[11px] font-medium leading-6 text-[#475569]">
+                {model.impactSummary}
+              </p>
+
+              <button
+                type="button"
+                className="mt-4 flex items-center gap-1 text-[11px] font-semibold text-[#2563eb]"
+              >
+                View full impact analysis
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </section>
+
+            <section className="flex min-h-[104px] flex-col justify-center rounded-xl border border-[#eef2f7] bg-white p-4">
+              <h4 className="text-[12px] font-semibold text-[#0f172a]">
+                Affected Workers ({model.affectedWorkers.length})
+              </h4>
+
+              <div className="mt-4 space-y-3">
+                {model.affectedWorkers.map((worker) => (
+                  <div
+                    key={worker.id}
+                    className="grid grid-cols-[32px_1fr_auto] items-center gap-3"
+                  >
+                    <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#fdba74] to-[#f97316]" />
+
+                    <div>
+                      <p className="text-[11px] font-semibold text-[#0f172a]">
+                        {worker.name}
+                      </p>
+
+                      <p className="mt-0.5 text-[10px] font-medium text-[#94a3b8]">
+                        {worker.role}
+                      </p>
+                    </div>
+
+                    <div className="text-right">
+                      <span className="rounded-md bg-[#fee2e2] px-1.5 py-0.5 text-[8px] font-semibold text-[#ef4444]">
+                        {worker.status}
+                      </span>
+
+                      <p className="mt-1 text-[9px] font-medium text-[#94a3b8]">
+                        {worker.age}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        </main>
+
+        {/* RIGHT */}
+        <aside className="rounded-xl border border-[#edf2f7] bg-white p-4">
+          <div className="mb-4 flex items-start justify-between">
+            <div>
+              <h3 className="text-[13px] font-semibold text-[#0f172a]">
+                Scheduler Impact Details
+              </h3>
+            </div>
+
+            <button
+              type="button"
+              className="flex items-center gap-1 text-[10px] font-semibold text-[#2563eb]"
+            >
+              View in Scheduler
+              <ExternalLink className="h-3 w-3" />
+            </button>
+          </div>
+
+          <div className="mb-3 flex items-center gap-2">
+            <p className="text-[11px] font-semibold text-[#1e3a8a]">
+              {model.schedulerDetail.title}
+            </p>
+
+            <span className="rounded-md bg-[#fee2e2] px-1.5 py-0.5 text-[8px] font-semibold text-[#ef4444]">
+              High Impact
+            </span>
+          </div>
+
+          <div className="rounded-xl border border-[#eef2f7] bg-white p-4">
+            {[
+              ["Outlet", model.schedulerDetail.outlet],
+              ["Shift", model.schedulerDetail.shift],
+              ["Position", model.schedulerDetail.position],
+              ["Required", String(model.schedulerDetail.required)],
+              ["Confirmed", String(model.schedulerDetail.confirmed)],
+              ["Unfilled", String(model.schedulerDetail.unfilled)],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="grid grid-cols-[82px_1fr] py-1 text-[11px]"
+              >
+                <span className="font-medium text-[#64748b]">
+                  {label}
+                </span>
+
+                <span
+                  className={[
+                    "font-semibold",
+                    label === "Unfilled"
+                      ? "text-[#ef4444]"
+                      : "text-[#0f172a]",
+                  ].join(" ")}
+                >
+                  {value}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {/* COVERAGE */}
+          <div className="mt-5 flex items-center justify-between">
+            <h4 className="text-[11px] font-semibold text-[#0f172a]">
+              Coverage Suggestion
+            </h4>
+
+            <button
+              type="button"
+              className="text-[10px] font-semibold text-[#2563eb]"
+            >
+              View all options
+            </button>
+          </div>
+
+          <div className="mt-3 grid grid-cols-[34px_1fr_auto] items-center gap-3 rounded-xl border border-[#eef2f7] bg-white p-3">
+            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#fdba74] to-[#f97316]" />
+
+            <div>
+              <p className="text-[11px] font-semibold text-[#0f172a]">
+                {model.coverageSuggestion.name}
+              </p>
+
+              <p className="mt-0.5 text-[10px] font-medium text-[#94a3b8]">
+                {model.coverageSuggestion.status}
+              </p>
+            </div>
+
+            <div className="text-right">
+              <span className="rounded-md bg-[#dcfce7] px-1.5 py-0.5 text-[8px] font-semibold text-[#16a34a]">
+                {model.coverageSuggestion.badge}
+              </span>
+
+              <p className="mt-1 text-[9px] font-medium text-[#94a3b8]">
+                Match
+              </p>
+
+              <p className="text-[11px] font-semibold text-[#0f172a]">
+                {model.coverageSuggestion.match}%
+              </p>
+            </div>
+          </div>
+
+          {/* CONFIDENCE */}
+          <div className="mt-4 border-t border-[#eef2f7] pt-4">
+            <div className="flex items-center gap-1">
+              <h4 className="text-[11px] font-semibold text-[#0f172a]">
+                Impact Confidence
+              </h4>
+
+              <Info className="h-3 w-3 text-[#cbd5e1]" />
+            </div>
+
+            <div className="mt-3 grid grid-cols-[1fr_auto] items-center gap-3">
+              <div className="h-1.5 rounded-full bg-[#e2e8f0]">
+                <div
+                  className="h-1.5 rounded-full bg-[#22c55e]"
+                  style={{
+                    width: `${model.confidence.percent}%`,
+                  }}
+                />
+              </div>
+
+              <p className="text-[13px] font-semibold text-[#0f172a]">
+                {model.confidence.percent}%
+              </p>
+            </div>
+
+            <p className="mt-3 text-[10px] font-medium text-[#94a3b8]">
+              Data sources: {model.confidence.sources.join(", ")}
+            </p>
+
+            <div className="mt-1 flex items-center gap-1 text-[10px] font-medium text-[#94a3b8]">
+              {model.confidence.calculatedLabel}
+              <RefreshCcw className="h-2.5 w-2.5" />
+            </div>
+          </div>
+        </aside>
       </div>
+
+      {/* FOOTER */}
+      <footer className="flex items-center justify-between rounded-xl bg-[#f8fafc] px-4 py-3">
+        <p className="flex items-center gap-2 text-[11px] font-medium text-[#64748b]">
+          <Info className="h-3.5 w-3.5 text-[#2563eb]" />
+          Projection is based on current data and rules. Actual impact may vary.
+        </p>
+
+        <div className="flex items-center gap-5">
+          <p className="text-[10px] font-medium text-[#94a3b8]">
+            Last recalculated: 10:34 AM
+          </p>
+
+          <button
+            type="button"
+            className="flex h-8 items-center gap-1.5 rounded-xl border border-[#eef2f7] bg-white px-3 text-[11px] font-semibold text-[#0f172a]"
+          >
+            <RefreshCcw className="h-3.5 w-3.5" />
+            Refresh Projection
+          </button>
+        </div>
+      </footer>
     </section>
   );
 }
