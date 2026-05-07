@@ -68,6 +68,11 @@ import type {
   ProjectionSeverity,
   ProjectionWorkspaceModel,
   SchedulerImpactDetail,
+  OpsReplayEventDetail,
+  OpsReplayTimelineEvent,
+  OpsReplayThread,
+  OpsReplayThreadSummary,
+  OpsReplayWorkspaceModel,
 } from "./types";
 
 export type {
@@ -939,5 +944,248 @@ export function buildProjectionScreenshotModel(
   const tenantId = primaryDraft?.tenant_id ?? "infinix";
 
   return getOpsProjectionDemoDataByTenant(tenantId);
+}
+
+export function buildReplayWorkspaceModel(
+  drafts: ExtractionDraft[],
+  selectedThreadId?: string,
+  selectedEventId?: string,
+): OpsReplayWorkspaceModel {
+  const sortedDrafts = sortDraftsByPriorityAndTime(
+    drafts.filter((draft) => draft.replay_available),
+  );
+
+  const selectedDraft =
+    sortedDrafts.find((draft) => draft.thread_id === selectedThreadId) ??
+    sortedDrafts[0];
+
+  const threads: OpsReplayThread[] = sortedDrafts.map((draft) => ({
+    id: draft.thread_id,
+    title: getDraftTitle(draft),
+    subtitle: getDraftImpactLabel(draft),
+    worker: getDraftWorkerLabel(draft),
+    outlet: getDraftOutletLabel(draft),
+    shift: getDraftShiftLabel(draft),
+    status_label:
+      draft.priority === "critical"
+        ? "Critical"
+        : draft.review_status === "NEEDS_CLARIFICATION"
+          ? "Escalated"
+          : "Open",
+    status_tone: draft.priority,
+    time_label: getDraftAgeLabel(draft),
+    tags: [getDraftOutletLabel(draft), draft.suggested_intent],
+    audit_reference_id: draft.audit_reference_id,
+    selected: draft.thread_id === selectedDraft?.thread_id,
+  }));
+
+  const timeline = selectedDraft
+    ? buildReplayTimelineForDraft(selectedDraft, selectedEventId)
+    : [];
+
+  const selectedEvent =
+    timeline.find((event) => event.id === selectedEventId) ?? timeline[0];
+
+  return {
+    threads,
+    selected_thread: threads.find((thread) => thread.selected),
+    timeline: timeline.map((event) => ({
+      ...event,
+      selected: event.id === selectedEvent?.id,
+    })),
+    selected_event: selectedEvent,
+    event_detail: selectedDraft && selectedEvent
+      ? buildReplayEventDetail(selectedDraft, selectedEvent)
+      : undefined,
+    thread_summary: selectedDraft
+      ? buildReplayThreadSummary(selectedDraft)
+      : undefined,
+  };
+}
+
+function buildReplayTimelineForDraft(
+  draft: ExtractionDraft,
+  selectedEventId?: string,
+): OpsReplayTimelineEvent[] {
+  const worker = getDraftWorkerLabel(draft);
+  const outlet = getDraftOutletLabel(draft);
+  const shift = getDraftShiftLabel(draft);
+  const confidence = getConfidencePercent(draft.confidence);
+
+  const baseTime = "10:32";
+
+  const events: OpsReplayTimelineEvent[] = [
+    {
+      id: `${draft.id}-message`,
+      thread_id: draft.thread_id,
+      kind: "message_received",
+      actor_type: "worker",
+      title: "WhatsApp message received",
+      subtitle: `From: ${draft.source_sender ?? worker}`,
+      timestamp_label: `${baseTime} AM`,
+      timestamp_detail: draft.source_timestamp ?? draft.extracted_at,
+      source_label: "WhatsApp",
+      source_sub_label: "Source",
+      message:
+        draft.summary ||
+        `${worker} reported an operational issue for ${shift}.`,
+      metadata: [
+        { label: "Worker", value: worker },
+        { label: "Outlet", value: outlet },
+      ],
+      selected: false,
+    },
+    {
+      id: `${draft.id}-ai`,
+      thread_id: draft.thread_id,
+      kind: "ai_understood",
+      actor_type: "ai",
+      title: "AI understood the message",
+      subtitle: `Intent: ${draft.suggested_intent} · Confidence: ${confidence}%`,
+      timestamp_label: "10:32:15 AM",
+      timestamp_detail: draft.extracted_at,
+      source_label: "AI Engine",
+      source_sub_label: "AxTrace AI",
+      metadata: [
+        { label: "Intent", value: draft.suggested_intent },
+        { label: "Confidence", value: `${confidence}%` },
+      ],
+      selected: false,
+    },
+    {
+      id: `${draft.id}-extract`,
+      thread_id: draft.thread_id,
+      kind: "information_extracted",
+      actor_type: "ai",
+      title: "Information extracted",
+      subtitle: `Worker: ${worker} · Shift: ${shift}`,
+      timestamp_label: "10:32:18 AM",
+      timestamp_detail: draft.extracted_at,
+      source_label: "AI Engine",
+      source_sub_label: "AxTrace AI",
+      metadata: [
+        { label: "Outlet", value: outlet },
+        { label: "Impact", value: getDraftImpactLabel(draft) },
+      ],
+      selected: false,
+    },
+    {
+      id: `${draft.id}-rules`,
+      thread_id: draft.thread_id,
+      kind: "rule_matched",
+      actor_type: "rules",
+      title: "Rule matched",
+      subtitle: draft.escalation_reason ?? "Human review required before action",
+      timestamp_label: "10:32:20 AM",
+      timestamp_detail: draft.extracted_at,
+      source_label: "Rules Engine",
+      source_sub_label: "Ops Rules v2.1",
+      metadata: [
+        { label: "Severity", value: draft.priority },
+        { label: "Auto-action", value: "Create follow-up" },
+      ],
+      selected: false,
+    },
+    {
+      id: `${draft.id}-task`,
+      thread_id: draft.thread_id,
+      kind: "followup_created",
+      actor_type: "system",
+      title: "Follow-up task created",
+      subtitle: `Task: Follow up with ${worker}`,
+      timestamp_label: "10:32:22 AM",
+      timestamp_detail: draft.extracted_at,
+      source_label: "System",
+      source_sub_label: "Task Service",
+      metadata: [
+        { label: "Due", value: "May 13, 6:00 PM" },
+        { label: "Priority", value: draft.priority },
+      ],
+      selected: false,
+    },
+    {
+      id: `${draft.id}-notify`,
+      thread_id: draft.thread_id,
+      kind: "notification_sent",
+      actor_type: "system",
+      title: "Notification sent",
+      subtitle: `To: ${draft.assigned_reviewer ?? "Ops"}`,
+      timestamp_label: "10:32:25 AM",
+      timestamp_detail: draft.extracted_at,
+      source_label: "System",
+      source_sub_label: "Notification",
+      metadata: [
+        { label: "Channel", value: "In-App" },
+        { label: "Owner", value: draft.assigned_reviewer ?? "Ops" },
+      ],
+      selected: false,
+    },
+    {
+      id: `${draft.id}-owner`,
+      thread_id: draft.thread_id,
+      kind: "owner_assigned",
+      actor_type: "owner",
+      title: `Assigned to ${draft.assigned_reviewer ?? "Ops"}`,
+      subtitle: "By: System · Reason: Auto-assigned by rule",
+      timestamp_label: "10:35 AM",
+      timestamp_detail: draft.extracted_at,
+      source_label: "System",
+      source_sub_label: "Assignment",
+      metadata: [
+        { label: "Owner", value: draft.assigned_reviewer ?? "Ops" },
+      ],
+      selected: false,
+    },
+  ];
+
+  return events.map((event, index) => ({
+    ...event,
+    selected:
+      selectedEventId ? event.id === selectedEventId : index === 0,
+  }));
+}
+
+function buildReplayEventDetail(
+  draft: ExtractionDraft,
+  event: OpsReplayTimelineEvent,
+): OpsReplayEventDetail {
+  const worker = getDraftWorkerLabel(draft);
+  const outlet = getDraftOutletLabel(draft);
+
+  return {
+    id: event.id,
+    title: event.title,
+    timestamp: event.timestamp_detail,
+    badge: event.source_label,
+    what_happened:
+      event.kind === "message_received"
+        ? `A message was received from ${worker} via WhatsApp.`
+        : event.subtitle,
+    message_content: event.message,
+    from: draft.source_sender ?? worker,
+    to: outlet,
+    thread_context: `This event belongs to ${draft.suggested_intent} and is linked to audit reference ${draft.audit_reference_id ?? "N/A"}.`,
+    related_actions: ["View in Thread", "View Task", "View Worker"],
+  };
+}
+
+function buildReplayThreadSummary(
+  draft: ExtractionDraft,
+): OpsReplayThreadSummary {
+  return {
+    current_status:
+      draft.priority === "critical"
+        ? "Critical · No reply > 24h"
+        : getOpsIntakeReviewStatusLabel(draft.review_status),
+    impact: getDraftImpactLabel(draft),
+    risk_level:
+      draft.priority === "critical" || draft.priority === "high"
+        ? "High"
+        : draft.priority === "medium"
+          ? "Medium"
+          : "Low",
+    sla: draft.escalation_reason ?? "Human review required",
+    owner: draft.assigned_reviewer ?? "Ops",
+  };
 }
 

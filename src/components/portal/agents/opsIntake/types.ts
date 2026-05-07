@@ -376,3 +376,87 @@ export interface ProjectionWorkspaceModel {
   coverage_suggestions: CoverageSuggestion[];
   confidence: ImpactConfidenceSummary;
 }
+
+// ------------------------------------------------------------------------------
+// AUDIT & REPLAY RUNTIME CONTRACTS
+// ------------------------------------------------------------------------------
+
+export type OpsReplayEventKind =
+  | "message_received"
+  | "ai_understood"
+  | "information_extracted"
+  | "rule_matched"
+  | "followup_created"
+  | "notification_sent"
+  | "owner_assigned"
+  | "task_opened"
+  | "followup_sent";
+
+export type OpsReplayActorType =
+  | "worker"
+  | "ai"
+  | "rules"
+  | "system"
+  | "owner"
+  | "user";
+
+export interface OpsReplayThread {
+  id: string;
+  title: string;
+  subtitle: string;
+  worker: string;
+  outlet: string;
+  shift: string;
+  status_label: string;
+  status_tone: OpsIntakePriority;
+  time_label: string;
+  tags: string[];
+  audit_reference_id?: string;
+  selected: boolean;
+}
+
+export interface OpsReplayTimelineEvent {
+  id: string;
+  thread_id: string;
+  kind: OpsReplayEventKind;
+  actor_type: OpsReplayActorType;
+  title: string;
+  subtitle: string;
+  timestamp_label: string;
+  timestamp_detail: string;
+  source_label: string;
+  source_sub_label?: string;
+  message?: string;
+  metadata: Array<{ label: string; value: string }>;
+  selected: boolean;
+}
+
+export interface OpsReplayEventDetail {
+  id: string;
+  title: string;
+  timestamp: string;
+  badge: string;
+  what_happened: string;
+  message_content?: string;
+  from?: string;
+  to?: string;
+  thread_context: string;
+  related_actions: string[];
+}
+
+export interface OpsReplayThreadSummary {
+  current_status: string;
+  impact: string;
+  risk_level: string;
+  sla: string;
+  owner: string;
+}
+
+export interface OpsReplayWorkspaceModel {
+  threads: OpsReplayThread[];
+  selected_thread?: OpsReplayThread;
+  timeline: OpsReplayTimelineEvent[];
+  selected_event?: OpsReplayTimelineEvent;
+  event_detail?: OpsReplayEventDetail;
+  thread_summary?: OpsReplayThreadSummary;
+}

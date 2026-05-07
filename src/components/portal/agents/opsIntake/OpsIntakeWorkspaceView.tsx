@@ -41,7 +41,6 @@ import {
   MessageCircle,
   MoreHorizontal,
   RefreshCcw,
-  Search,
   Settings,
   ShieldCheck,
   Upload,
@@ -61,6 +60,8 @@ import { OpsActionCenterSection } from "./sections/OpsActionCenterSection";
 import { OpsProjectionSection } from "./sections/OpsProjectionSection";
 import { OpsReviewSection } from "./sections/OpsReviewSection";
 import OpsWhatsAppInboxWorkspace from "./sections/OpsWhatsAppInboxWorkspace";
+import { OpsReplaySection, OpsReplayToolbar } from "./sections/OpsReplaySection";
+import OpsPortalSearchInput from "./sections/OpsPortalSearchInput";
 
 type OperationalTabKey =
   | "home"
@@ -209,13 +210,12 @@ function WorkspaceHeader({
           </p>
         </div>
 
-        <div className="relative max-w-[520px] flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94a3b8]" />
-          <input
+        <div className="max-w-[520px] flex-1">
+          <OpsPortalSearchInput
             value={workerSearch}
-            onChange={(event) => onWorkerSearchChange(event.target.value)}
+            onChange={onWorkerSearchChange}
+            onReset={() => onWorkerSearchChange("")}
             placeholder="Search threads, workers, outlets..."
-            className="h-10 w-full rounded-xl border border-[#dbe3ef] bg-[#f8fafc] pl-9 pr-3 text-xs font-medium outline-none focus:border-[#93c5fd] focus:ring-2 focus:ring-[#dbeafe]"
           />
         </div>
 
@@ -295,13 +295,17 @@ function WorkspaceTabs({
           ))}
         </div>
 
-        <button
-          type="button"
-          className="my-1.5 flex items-center gap-2 rounded-xl border border-[#dbe3ef] bg-white px-3 text-xs font-medium text-[#334155]"
-        >
-          <Settings className="h-4 w-4" />
-          Customize
-        </button>
+        <div className="flex items-center gap-2">
+          {activeTab === "audit" ? <OpsReplayToolbar /> : null}
+
+          <button
+            type="button"
+            className="flex h-9 items-center gap-2 rounded-xl border border-[#dbe3ef] bg-white px-3 text-xs font-medium text-[#334155]"
+          >
+            <Settings className="h-4 w-4" />
+            Customize
+          </button>
+        </div>
       </div>
     </section>
   );
@@ -960,6 +964,14 @@ function WorkspaceContent({
           workspace={actionWorkspace}
           onSelectAction={onSelectAction}
         />
+      </div>
+    );
+  }
+
+  if (activeTab === "audit") {
+    return (
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        <OpsReplaySection drafts={extractionDrafts} />
       </div>
     );
   }
