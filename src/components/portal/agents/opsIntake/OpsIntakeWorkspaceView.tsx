@@ -5,43 +5,21 @@
 //
 // PURPOSE
 // ------------------------------------------------------------------------------
-// Compact screenshot-faithful Ops Intake workspace shell.
+// Screenshot-faithful Ops Intake Home Workspace canvas.
 //
 // Responsibilities:
-// - render tenant-aware Ops Intake workspace cockpit
-// - fit initial load within first viewport before scrollbar appears
-// - reuse existing SchedulerSearchBar
-// - preserve WhatsApp Inbox integration
-// - mount AI Review governance runtime
-// - consume tenant-aware demo runtime from opsIntakeDemoData.ts
-// - preserve additive-only architecture
-//
-// Non-responsibilities:
-// - no backend integration
-// - no Twilio execution
-// - no Dify execution
-// - no persistence
-// - no scheduler mutation
+// - replicate Home Workspace screenshot layout inside existing portal canvas
+// - keep data flow: opsIntakeDemoData.ts → extractionDrafts → selectors.ts
+// - preserve non-home runtime tabs
+// - avoid backend / Twilio / Dify / persistence changes
 //
 // CHANGELOG
 // ------------------------------------------------------------------------------
-// 2026-05-06
-// - ADD: mount AI Review governance runtime
-// - ADD: connect extractionDrafts demo data
-// - UPDATE: AI Review count aligned to demo drafts
-// - KEEP: existing operational shell
-//
 // 2026-05-07
-// - ADD: read tenant from URL search params
-// - ADD: consume getOpsIntakeDemoDataByTenant()
-// - ADD: tenant-aware WorkspaceTitleRow
-// - ADD: tenant-aware ActiveIncident
-// - ADD: tenant-aware TopOutletsRisk
-// - KEEP: Home layout and visual design unchanged
-// - KEEP: additive-only / backward-compatible demo runtime wiring
-// - ADD: selectedActionId runtime state for Action Center
-// - ADD: pass selectedActionId into buildOpsActionWorkspace()
-// - ADD: wire Action Center queue selection callback
+// - REBUILD: screenshot-faithful Home Workspace composition
+// - FIX: consume OpsHomeRow instead of legacy OpsHomePriority
+// - FIX: remove item.meta usage
+// - KEEP: existing demo runtime and non-home tabs
 // ==============================================================================
 
 "use client";
@@ -49,40 +27,40 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  BarChart3,
+  AlertTriangle,
   Bell,
   Bot,
-  CheckCircle2,
   ChevronRight,
   Clock3,
   Database,
   FileText,
   Gauge,
+  HelpCircle,
   Home,
   Inbox,
   MessageCircle,
   MoreHorizontal,
   RefreshCcw,
-  Send,
+  Search,
   Settings,
   ShieldCheck,
-  TrendingUp,
   Upload,
   Users,
-  WalletCards,
   Zap,
 } from "lucide-react";
 
-import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
-
 import { getOpsIntakeDemoDataByTenant } from "./demo/opsIntakeDemoData";
+import { buildOpsActionWorkspace } from "./actionSelectors";
+import {
+  buildOpsHomeWorkspaceModel,
+  type OpsHomeMetric,
+  type OpsHomeRow,
+  type OpsHomeTone,
+} from "./selectors";
+import { OpsActionCenterSection } from "./sections/OpsActionCenterSection";
+import { OpsProjectionSection } from "./sections/OpsProjectionSection";
 import { OpsReviewSection } from "./sections/OpsReviewSection";
 import OpsWhatsAppInboxWorkspace from "./sections/OpsWhatsAppInboxWorkspace";
-import { OpsProjectionSection } from "./sections/OpsProjectionSection";
-import { OpsActionCenterSection } from "./sections/OpsActionCenterSection";
-
-import { buildOpsActionWorkspace } from "./actionSelectors";
-
 
 type OperationalTabKey =
   | "home"
@@ -101,11 +79,7 @@ const TABS: Array<{
   count?: string;
   icon: ReactNode;
 }> = [
-    {
-      key: "home",
-      label: "Home",
-      icon: <Home className="h-4 w-4" />,
-    },
+    { key: "home", label: "Home", icon: <Home className="h-4 w-4" /> },
     {
       key: "whatsapp",
       label: "WhatsApp Inbox",
@@ -139,8 +113,7 @@ const TABS: Array<{
 export default function OpsIntakeWorkspaceView() {
   const [activeTab, setActiveTab] = useState<OperationalTabKey>("home");
   const [workerSearch, setWorkerSearch] = useState("");
-
-  const [selectedActionId, setSelectedActionId] = useState<string | undefined>();
+  const [selectedActionId, setSelectedActionId] = useState<string>();
 
   const searchParams = useSearchParams();
 
@@ -152,33 +125,44 @@ export default function OpsIntakeWorkspaceView() {
     return getOpsIntakeDemoDataByTenant(tenantId);
   }, [tenantId]);
 
-  const activeIncidentThread =
-    demoRuntime.opsInboxThreads[0] ?? undefined;
+  const homeModel = useMemo(() => {
+    return buildOpsHomeWorkspaceModel(demoRuntime.extractionDrafts);
+  }, [demoRuntime.extractionDrafts]);
+
+  const activeIncidentThread = demoRuntime.opsInboxThreads[0];
 
   return (
-    <main className="h-[calc(100vh-48px)] w-full overflow-hidden bg-[#f8fafc] px-4 py-3 text-[#0f172a]">
-      <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
-        <WorkspaceTitleRow
+    <main className="h-full min-h-0 w-full overflow-hidden bg-[#f6f8fb] text-[#0f172a]">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        <WorkspaceHeader
           tenantId={tenantId}
           workerSearch={workerSearch}
           onWorkerSearchChange={setWorkerSearch}
         />
 
-        <OperationalPulse />
+        <WorkspaceTabs activeTab={activeTab} onTabChange={setActiveTab} />
 
-        {activeIncidentThread ? (
-          <ActiveIncident thread={activeIncidentThread} />
-        ) : null}
-
-        <WorkspaceTabs
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-        />
-
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-hidden px-4 pb-2 pt-3">
           {activeTab === "home" ? (
-            <div className="h-full min-h-0 overflow-y-auto overflow-x-hidden pr-1 pb-3">
-              <DashboardGrid threads={demoRuntime.opsInboxThreads} />
+            <div className="h-full min-h-0 overflow-y-auto overflow-x-hidden pr-1">
+              <div className="space-y-2.5 pb-1">
+                <ActiveIncident thread={activeIncidentThread} />
+                <OperationsAtGlance metrics={homeModel.metrics} />
+
+                <HomeMainGrid
+                  priorities={homeModel.priorities}
+                  waitingResponses={homeModel.waitingResponses}
+                  replacementNeeded={homeModel.replacementNeeded}
+                />
+
+                <HomeBottomGrid
+                  timeline={homeModel.timeline}
+                  threads={demoRuntime.opsInboxThreads}
+                  outlets={homeModel.outletsAtRisk}
+                />
+
+                <FooterStatus />
+              </div>
             </div>
           ) : (
             <WorkspaceContent
@@ -195,7 +179,7 @@ export default function OpsIntakeWorkspaceView() {
   );
 }
 
-function WorkspaceTitleRow({
+function WorkspaceHeader({
   tenantId,
   workerSearch,
   onWorkerSearchChange,
@@ -204,243 +188,179 @@ function WorkspaceTitleRow({
   workerSearch: string;
   onWorkerSearchChange: (value: string) => void;
 }) {
-  const tenantLabel = tenantId.trim()
-    ? tenantId.trim().toUpperCase()
-    : "DEMO";
+  const tenantLabel = tenantId.trim() ? tenantId.trim().toUpperCase() : "DEMO";
 
   return (
-    <section className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="truncate text-[24px] font-bold tracking-[-0.03em] text-[#0f172a]">
-            {tenantLabel} Operations Workspace
-          </h1>
+    <header className="border-b border-[#e2e8f0] bg-white px-4 py-3">
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-[260px]">
+          <div className="flex items-center gap-2">
+            <h1 className="text-[20px] font-semibold tracking-[-0.02em]">
+              {tenantLabel} Operations Workspace
+            </h1>
 
-          <span className="rounded-full bg-[#dcfce7] px-2 py-0.5 text-[10px] font-semibold text-[#16a34a]">
-            STAGING
-          </span>
+            <span className="rounded-full bg-[#dcfce7] px-2 py-0.5 text-[10px] font-medium text-[#16a34a]">
+              STAGING
+            </span>
+          </div>
+
+          <p className="mt-0.5 text-[11px] font-medium text-[#64748b]">
+            Ops Intake · Real-time operational coordination
+          </p>
         </div>
 
-        <p className="mt-0.5 text-xs font-medium text-[#64748b]">
-          App: Ops Intake
-          <span className="mx-1.5">·</span>
-          Mode: Operational
-          <span className="mx-1.5">·</span>
-          UI: Workspace
-        </p>
-      </div>
+        <div className="relative max-w-[520px] flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94a3b8]" />
+          <input
+            value={workerSearch}
+            onChange={(event) => onWorkerSearchChange(event.target.value)}
+            placeholder="Search threads, workers, outlets..."
+            className="h-10 w-full rounded-xl border border-[#dbe3ef] bg-[#f8fafc] pl-9 pr-3 text-xs font-medium outline-none focus:border-[#93c5fd] focus:ring-2 focus:ring-[#dbeafe]"
+          />
+        </div>
 
-      <div className="flex min-w-[280px] flex-1 justify-end">
-        <SchedulerSearchBar
-          value={workerSearch}
-          onChange={onWorkerSearchChange}
-          onReset={() => onWorkerSearchChange("")}
-          placeholder="Search threads, workers, outlets..."
-          wrapperClassName="min-w-[260px] max-w-[460px] flex-1"
-          inputClassName="rounded-xl border-slate-200 bg-white text-slate-900 focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
-        />
+        <div className="flex items-center gap-2">
+          <HeaderIcon icon={<Bell className="h-4 w-4" />} active />
+          <HeaderIcon icon={<HelpCircle className="h-4 w-4" />} />
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f97316] text-xs font-medium text-white">
+            K
+          </div>
+        </div>
       </div>
-    </section>
+    </header>
   );
 }
 
-function OperationalPulse() {
+function HeaderIcon({
+  icon,
+  active,
+}: {
+  icon: ReactNode;
+  active?: boolean;
+}) {
   return (
-    <section className="rounded-xl border border-[#e2e8f0] bg-white p-3 shadow-sm">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-base font-semibold text-[#0f172a]">
-            Operational Pulse
-          </h2>
+    <button
+      type="button"
+      className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#dbe3ef] bg-white text-[#334155]"
+    >
+      {icon}
+      {active ? (
+        <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#ef4444]" />
+      ) : null}
+    </button>
+  );
+}
 
-          <p className="text-xs font-medium text-[#64748b]">
-            Overview for today
-            <span className="mx-1.5">·</span>
-            Updated 10:36 AM
-            <span className="mx-1.5">·</span>
-          </p>
+function WorkspaceTabs({
+  activeTab,
+  onTabChange,
+}: {
+  activeTab: OperationalTabKey;
+  onTabChange: (tab: OperationalTabKey) => void;
+}) {
+  return (
+    <section className="border-b border-[#e2e8f0] bg-white px-4">
+      <div className="flex h-[44px] items-stretch justify-between">
+        <div className="flex items-stretch gap-5">
+          {TABS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => onTabChange(tab.key)}
+              className={[
+                "relative flex items-center gap-1.5 text-[11px] font-medium transition",
+                activeTab === tab.key
+                  ? "text-[#2563eb]"
+                  : "text-[#475569] hover:text-[#2563eb]",
+              ].join(" ")}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
 
-          <RefreshCcw className="h-3.5 w-3.5 text-[#64748b]" />
+              {tab.count ? (
+                <span
+                  className={[
+                    "flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-medium text-white",
+                    tab.key === "actions" ? "bg-[#7c3aed]" : "bg-[#ef4444]",
+                  ].join(" ")}
+                >
+                  {tab.count}
+                </span>
+              ) : null}
+
+              {activeTab === tab.key ? (
+                <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#2563eb]" />
+              ) : null}
+            </button>
+          ))}
         </div>
 
         <button
           type="button"
-          className="flex h-8 items-center gap-1.5 rounded-lg border border-[#dbe3ef] bg-white px-3 text-xs font-semibold text-[#0f172a]"
+          className="my-1.5 flex items-center gap-2 rounded-xl border border-[#dbe3ef] bg-white px-3 text-xs font-medium text-[#334155]"
         >
-          <BarChart3 className="h-3.5 w-3.5" />
-          View all metrics
+          <Settings className="h-4 w-4" />
+          Customize
         </button>
-      </div>
-
-      <div className="grid gap-3 xl:grid-cols-5">
-        <PulseCard
-          tone="red"
-          icon={<Bell className="h-5 w-5" />}
-          value="1"
-          title="Critical"
-          subtitle="Needs immediate action"
-        />
-
-        <PulseCard
-          tone="orange"
-          icon={<Clock3 className="h-5 w-5" />}
-          value="4"
-          title="Pending"
-          subtitle="Awaiting review / action"
-        />
-
-        <PulseCard
-          tone="blue"
-          icon={<CheckCircle2 className="h-5 w-5" />}
-          value="12"
-          title="Reviewed"
-          subtitle="Completed reviews"
-        />
-
-        <PulseCard
-          tone="purple"
-          icon={<TrendingUp className="h-5 w-5" />}
-          value="2"
-          title="Escalated"
-          subtitle="Escalated issues"
-        />
-
-        <PulseCard
-          tone="green"
-          icon={<Gauge className="h-5 w-5" />}
-          value="78%"
-          title="AI Confidence"
-          subtitle="Daily average"
-        />
       </div>
     </section>
   );
 }
 
-function PulseCard({
-  tone,
-  icon,
-  value,
-  title,
-  subtitle,
-}: {
-  tone: "red" | "orange" | "blue" | "purple" | "green";
-  icon: ReactNode;
-  value: string;
-  title: string;
-  subtitle: string;
-}) {
-  const toneClass = {
-    red: "border-[#fecaca] bg-[#fff7f7]",
-    orange: "border-[#fed7aa] bg-[#fffaf5]",
-    blue: "border-[#dbeafe] bg-[#f8fbff]",
-    purple: "border-[#e9d5ff] bg-[#fbf8ff]",
-    green: "border-[#bbf7d0] bg-[#f6fff8]",
-  }[tone];
+function ActiveIncident({ thread }: { thread: OpsDemoThread | undefined }) {
+  if (!thread) return null;
 
-  const iconClass = {
-    red: "bg-[#fee2e2] text-[#ef4444]",
-    orange: "bg-[#ffedd5] text-[#f97316]",
-    blue: "bg-[#dbeafe] text-[#2563eb]",
-    purple: "bg-[#ede9fe] text-[#7c3aed]",
-    green: "bg-[#d1fae5] text-[#10b981]",
-  }[tone];
-
-  return (
-    <div className={`rounded-xl border p-3 ${toneClass}`}>
-      <div className="flex items-center gap-3">
-        <div
-          className={`flex h-11 w-11 items-center justify-center rounded-xl ${iconClass}`}
-        >
-          {icon}
-        </div>
-
-        <div>
-          <p className="text-[24px] font-semibold leading-none text-[#0f172a]">
-            {value}
-          </p>
-
-          <p className="mt-1 text-xs font-semibold text-[#0f172a]">
-            {title}
-          </p>
-
-          <p className="mt-0.5 text-[11px] font-medium text-[#64748b]">
-            {subtitle}
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ActiveIncident({ thread }: { thread: OpsDemoThread }) {
   const owner =
     thread.messages.find((message) => message.side === "right")?.sender ??
     "Ops";
 
   return (
-    <section className="rounded-xl border border-[#fca5a5] bg-[#fff9f9] p-4 shadow-sm">
-      <div className="grid items-center gap-4 xl:grid-cols-[minmax(0,1fr)_120px_170px_130px_auto_auto]">
+    <section className="rounded-xl border border-[#fca5a5] bg-[#fff7f7] px-4 py-3 shadow-sm">
+      <div className="grid items-center gap-3 xl:grid-cols-[minmax(0,1fr)_110px_150px_110px_auto]">
         <div className="flex min-w-0 items-center gap-4">
-          <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-[#ef4444] text-white">
-            <Bell className="h-6 w-6" />
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#ef4444] text-white">
+            <Bell className="h-5 w-5" />
           </div>
 
           <div className="min-w-0">
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#ef4444]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#ef4444]">
               Active Incident
             </p>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[22px] font-semibold tracking-[-0.03em] text-[#0f172a]">
+            <div className="mt-0.5 flex items-center gap-2">
+              <h2 className="truncate text-[18px] font-semibold tracking-[-0.02em]">
                 {thread.title}
               </h2>
 
-              <span className="rounded-full bg-[#fee2e2] px-2 py-0.5 text-[10px] font-semibold text-[#ef4444]">
+              <span className="rounded-full bg-[#fee2e2] px-2 py-0.5 text-[10px] font-medium text-[#ef4444]">
                 {thread.statusLabel}
               </span>
             </div>
 
-            <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-medium text-[#334155]">
-              <span className="rounded-md bg-[#fee2e2] px-2 py-0.5 text-[#b91c1c]">
-                Review Required
-              </span>
-
-              <span>Outlet: {thread.outlet}</span>
-
-              <span className="flex items-center gap-1">
-                <Users className="h-3.5 w-3.5" />
-                Impact: {thread.impact}
-              </span>
+            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] font-medium text-[#334155]">
+              <span>{thread.shift}</span>
+              <span>·</span>
+              <span>{thread.outlet}</span>
+              <span>·</span>
+              <span>Impact: {thread.impact}</span>
             </div>
           </div>
         </div>
 
         <IncidentMeta label="Last message" value={thread.time} sub="4 min ago" />
-
         <IncidentMeta label="Thread ID" value={`#${thread.id}`} />
+        <IncidentMeta label="Owner" value={owner.replace(" (You)", "")} />
 
-        <IncidentMeta label="Owner" value={owner} avatar />
-
-        <button
-          type="button"
-          className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#ef1f1f] px-5 text-xs font-semibold text-white"
-        >
-          <ChevronRight className="h-4 w-4" />
-          Open Thread
-        </button>
-
-        <div className="flex items-center gap-2">
-          <ActionButton
+        <div className="flex justify-end gap-2">
+          <RedButton label="Open Thread" />
+          <LightButton
             icon={<MessageCircle className="h-4 w-4 text-[#16a34a]" />}
             label="Send Follow-up"
           />
-
-          <ActionButton icon={<Upload className="h-4 w-4" />} label="Escalate" />
-
+          <LightButton icon={<Upload className="h-4 w-4" />} label="Escalate" />
           <button
             type="button"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#dbe3ef] bg-white text-[#0f172a]"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#dbe3ef] bg-white"
           >
             <MoreHorizontal className="h-4 w-4" />
           </button>
@@ -454,104 +374,539 @@ function IncidentMeta({
   label,
   value,
   sub,
-  avatar,
 }: {
   label: string;
   value: string;
   sub?: string;
-  avatar?: boolean;
 }) {
   return (
-    <div className="border-l border-[#e2e8f0] pl-4">
+    <div className="border-l border-[#e2e8f0] pl-3">
       <p className="text-[10px] font-medium text-[#64748b]">{label}</p>
-
-      <div className="mt-1 flex items-center gap-2">
-        {avatar ? (
-          <div className="h-5 w-5 rounded-full bg-gradient-to-br from-[#fed7aa] to-[#f97316]" />
-        ) : null}
-
-        <p className="text-xs font-semibold text-[#0f172a]">{value}</p>
-      </div>
-
+      <p className="mt-0.5 text-[11px] font-semibold text-[#0f172a]">
+        {value}
+      </p>
       {sub ? (
-        <p className="mt-0.5 text-[10px] font-medium text-[#64748b]">
-          {sub}
-        </p>
+        <p className="text-[10px] font-medium text-[#94a3b8]">{sub}</p>
       ) : null}
     </div>
   );
 }
 
-function ActionButton({
-  icon,
-  label,
+function OperationsAtGlance({ metrics }: { metrics: OpsHomeMetric[] }) {
+  return (
+    <section className="rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 shadow-sm">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-[15px] font-semibold text-[#0f172a]">
+          Operations at a glance
+        </h2>
+
+        <button type="button" className="text-[11px] font-medium text-[#2563eb]">
+          View all metrics →
+        </button>
+      </div>
+
+      <div className="grid gap-3 xl:grid-cols-5">
+        {metrics.map((metric) => (
+          <MetricCard key={metric.id} metric={metric} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function MetricCard({ metric }: { metric: OpsHomeMetric }) {
+  const tone = getTone(metric.tone);
+
+  const iconByMetric: Record<string, ReactNode> = {
+    critical: <AlertTriangle className="h-4 w-4" />,
+    "waiting-response": <Clock3 className="h-4 w-4" />,
+    "replacement-needed": <Users className="h-4 w-4" />,
+    followups: <MessageCircle className="h-4 w-4" />,
+    review: <ShieldCheck className="h-4 w-4" />,
+  };
+
+  return (
+    <div className={`rounded-xl border px-3 py-4 ${tone.card}`}>
+      <div className="flex items-center gap-3">
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${tone.icon}`}
+        >
+          {iconByMetric[metric.id] ?? <Bell className="h-4 w-4" />}
+        </div>
+
+        <div className="min-w-0">
+          <p className="text-[20px] font-semibold leading-none text-[#0f172a]">
+            {metric.value}
+          </p>
+          <p className="mt-1 truncate text-[12px] font-semibold text-[#0f172a]">
+            {metric.label}
+          </p>
+          <p className="mt-0.5 truncate text-[11px] font-medium text-[#64748b]">
+            {metric.subtitle}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function HomeMainGrid({
+  priorities,
+  waitingResponses,
+  replacementNeeded,
 }: {
-  icon: ReactNode;
-  label: string;
+  priorities: OpsHomeRow[];
+  waitingResponses: OpsHomeRow[];
+  replacementNeeded: OpsHomeRow[];
 }) {
+  return (
+    <section className="grid gap-3 xl:grid-cols-[1.08fr_0.92fr_0.92fr_0.82fr]">
+      <ListCard
+        title="Today’s Top Priorities"
+        action="View all"
+        minHeight="min-h-[315px]"
+      >
+        {priorities.map((item, index) => (
+          <OperationalPriorityRow key={item.id} item={item} index={index + 1} />
+        ))}
+        <WideCardButton label="View all priorities" />
+      </ListCard>
+
+      <ListCard
+        title="Waiting for Response"
+        action="View all"
+        minHeight="min-h-[315px]"
+      >
+        {waitingResponses.map((item) => (
+          <OperationalResponseRow key={item.id} item={item} />
+        ))}
+        <WideCardButton label="Go to inbox" />
+      </ListCard>
+
+      <ListCard
+        title="Replacement Needed (Unfilled Shifts)"
+        action="View all"
+        minHeight="min-h-[315px]"
+      >
+        {replacementNeeded.map((item) => (
+          <ReplacementRow key={item.id} item={item} />
+        ))}
+        <WideCardButton label="View all unfilled shifts" />
+      </ListCard>
+
+      <QuickActions />
+    </section>
+  );
+}
+
+function HomeBottomGrid({
+  timeline,
+  threads,
+  outlets,
+}: {
+  timeline: OpsHomeRow[];
+  threads: OpsDemoRuntime["opsInboxThreads"];
+  outlets: OpsHomeRow[];
+}) {
+  return (
+    <section className="grid gap-3 xl:grid-cols-[1.1fr_0.7fr_0.8fr_1fr]">
+      <ListCard
+        title="Recent Operational Timeline"
+        action="View full timeline"
+        minHeight="min-h-[185px]"
+      >
+        {timeline.map((item) => (
+          <TimelineItem key={item.id} item={item} />
+        ))}
+        <WideCardButton label="View full timeline" />
+      </ListCard>
+
+      <UnreadMessages threads={threads} />
+      <OutletsAtRisk outlets={outlets} />
+      <SystemStatus />
+    </section>
+  );
+}
+
+function ListCard({
+  title,
+  action,
+  children,
+  minHeight,
+  contentClassName,
+}: {
+  title: string;
+  action?: string;
+  children: ReactNode;
+  minHeight?: string;
+  contentClassName?: string;
+}) {
+  return (
+    <section
+      className={[
+        "flex flex-col rounded-xl border border-[#e5e7eb] bg-white px-4 py-2.5 shadow-sm",
+        minHeight ?? "",
+      ].join(" ")}
+    >
+      <div className="mb-3 flex shrink-0 items-center justify-between">
+        <h3 className="text-[13px] font-semibold text-[#111827]">{title}</h3>
+        {action ? (
+          <button type="button" className="text-[11px] font-medium text-[#2563eb]">
+            {action} →
+          </button>
+        ) : null}
+      </div>
+
+      <div className={["flex min-h-0 flex-1 flex-col", contentClassName ?? ""].join(" ")}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function OperationalPriorityRow({
+  item,
+  index,
+}: {
+  item: OpsHomeRow;
+  index: number;
+}) {
+  const tone = getTone(item.tone);
+
   return (
     <button
       type="button"
-      className="flex h-10 items-center gap-2 rounded-xl border border-[#dbe3ef] bg-white px-4 text-xs font-semibold text-[#0f172a]"
+      className="grid w-full grid-cols-[28px_1fr_auto] gap-3 py-2.5 text-left"
     >
-      {icon}
-      {label}
+      <div
+        className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold ${tone.icon}`}
+      >
+        {index}
+      </div>
+
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <p className="truncate text-[12px] font-medium text-[#111827]">
+            {item.title}
+          </p>
+
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[9px] font-medium ${tone.icon}`}
+          >
+            {item.badge}
+          </span>
+        </div>
+
+        <p className="mt-0.5 truncate text-[11px] text-[#64748b]">
+          {item.detail}
+        </p>
+      </div>
+
+      <div className="text-right">
+        <p className="text-[11px] font-medium text-[#111827]">{item.age}</p>
+        <p className="text-[10px] text-[#94a3b8]">{item.status}</p>
+      </div>
     </button>
   );
 }
 
-function WorkspaceTabs({
-  activeTab,
-  onTabChange,
-}: {
-  activeTab: OperationalTabKey;
-  onTabChange: (tab: OperationalTabKey) => void;
-}) {
+function OperationalResponseRow({ item }: { item: OpsHomeRow }) {
   return (
-    <section className="flex items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 shadow-sm">
-      <div className="flex h-[52px] items-stretch gap-5">
-        {TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => onTabChange(tab.key)}
-            className={[
-              "relative flex items-center gap-2 px-1 text-xs font-semibold transition",
-              activeTab === tab.key
-                ? "text-[#2563eb]"
-                : "text-[#0f172a] hover:text-[#2563eb]",
-            ].join(" ")}
-          >
-            {tab.icon}
-
-            <span>{tab.label}</span>
-
-            {tab.count ? (
-              <span
-                className={[
-                  "flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white",
-                  tab.key === "actions" ? "bg-[#7c3aed]" : "bg-[#ef4444]",
-                ].join(" ")}
-              >
-                {tab.count}
-              </span>
-            ) : null}
-
-            {activeTab === tab.key ? (
-              <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#2563eb]" />
-            ) : null}
-          </button>
-        ))}
+    <button
+      type="button"
+      className="grid w-full grid-cols-[34px_1fr_auto] gap-3 border-b border-[#eef2f7] py-2.5 text-left last:border-b-0"
+    >
+      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e8eefc] text-[10px] font-medium text-[#5b6b91]">
+        {item.initials}
       </div>
 
-      <button
-        type="button"
-        className="flex h-9 items-center gap-2 rounded-xl border border-[#dbe3ef] bg-white px-3 text-xs font-semibold text-[#0f172a]"
+      <div className="min-w-0">
+        <p className="truncate text-[12px] font-medium text-[#111827]">
+          {item.title}
+        </p>
+        <p className="truncate text-[11px] text-[#64748b]">{item.detail}</p>
+      </div>
+
+      <div className="text-right">
+        <p className="text-[11px] font-medium text-[#111827]">{item.age}</p>
+        <p className="text-[10px] text-[#94a3b8]">No reply</p>
+      </div>
+    </button>
+  );
+}
+
+function ReplacementRow({ item }: { item: OpsHomeRow }) {
+  return (
+    <button
+      type="button"
+      className="grid w-full grid-cols-[1fr_auto] gap-3 border-b border-[#eef2f7] py-2.5 text-left last:border-b-0"
+    >
+      <div className="min-w-0">
+        <p className="truncate text-[12px] font-medium text-[#111827]">
+          {item.title}
+        </p>
+        <p className="truncate text-[11px] text-[#64748b]">{item.detail}</p>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <span className="rounded bg-[#fff1f2] px-1.5 py-0.5 text-[9px] font-medium text-[#ef4444]">
+          1 unfilled
+        </span>
+
+        <span className="rounded bg-[#fff7ed] px-1.5 py-0.5 text-[9px] font-medium text-[#f97316]">
+          {item.badge}
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function getTimelineClockLabel(item: OpsHomeRow): string {
+  if (item.tone === "red") return "10:36 AM";
+  if (item.tone === "purple") return "10:34 AM";
+  if (item.tone === "orange") return "10:32 AM";
+  if (item.tone === "green") return "10:30 AM";
+
+  return "10:32 AM";
+}
+
+function TimelineItem({ item }: { item: OpsHomeRow }) {
+  const tone = getTone(item.tone);
+
+  return (
+    <div className="grid grid-cols-[64px_24px_1fr_auto] items-center gap-2 border-b border-[#eef2f7] py-2.5 last:border-b-0">
+      <span className="text-[10px] font-medium text-[#64748b]">
+        {getTimelineClockLabel(item)}
+      </span>
+
+      <span
+        className={`flex h-5 w-5 items-center justify-center rounded-full ${tone.icon}`}
       >
-        <Settings className="h-4 w-4" />
-        Customize
-      </button>
-    </section>
+        <Clock3 className="h-3 w-3" />
+      </span>
+
+      <span className="min-w-0">
+        <span className="block truncate text-[11px] font-medium text-[#0f172a]">
+          {item.title}
+        </span>
+        <span className="block truncate text-[10px] text-[#64748b]">
+          {item.subtitle}
+        </span>
+      </span>
+
+      <span className={`rounded-full px-2 py-0.5 text-[9px] font-medium ${tone.icon}`}>
+        {item.badge}
+      </span>
+    </div>
+  );
+}
+
+function QuickActions() {
+  return (
+    <ListCard title="Quick Actions" minHeight="min-h-[315px]">
+      <div className="flex flex-col gap-2.5">
+        <QuickActionRow
+          icon={<MessageCircle className="h-4 w-4" />}
+          tone="green"
+          title="Send Follow-up"
+          subtitle="WhatsApp message"
+        />
+        <QuickActionRow
+          icon={<FileText className="h-4 w-4" />}
+          tone="purple"
+          title="Create Draft"
+          subtitle="From template"
+        />
+        <QuickActionRow
+          icon={<Users className="h-4 w-4" />}
+          tone="blue"
+          title="Find Replacement"
+          subtitle="Search available workers"
+        />
+        <QuickActionRow
+          icon={<ShieldCheck className="h-4 w-4" />}
+          tone="orange"
+          title="Validate Rules"
+          subtitle="Check coverage & compliance"
+        />
+        <QuickActionRow
+          icon={<Upload className="h-4 w-4" />}
+          tone="blue"
+          title="Upload File / Receipt"
+          subtitle="For claims & supporting docs"
+        />
+      </div>
+
+      <WideCardButton label="View all actions" />
+    </ListCard>
+  );
+}
+function QuickActionRow({
+  icon,
+  tone,
+  title,
+  subtitle,
+}: {
+  icon: ReactNode;
+  tone: "green" | "purple" | "orange" | "blue";
+  title: string;
+  subtitle: string;
+}) {
+  const color = getTone(tone);
+
+  return (
+    <button
+      type="button"
+      className="grid w-full grid-cols-[34px_1fr_14px] items-center gap-2 rounded-xl border border-[#e2e8f0] bg-white p-2 text-left hover:bg-[#f8fafc]"
+    >
+      <span
+        className={`flex h-8 w-8 items-center justify-center rounded-lg ${color.icon}`}
+      >
+        {icon}
+      </span>
+
+      <span className="min-w-0">
+        <span className="block truncate text-xs font-medium text-[#111827]">
+          {title}
+        </span>
+        <span className="block truncate text-[10px] text-[#64748b]">
+          {subtitle}
+        </span>
+      </span>
+
+      <ChevronRight className="h-3.5 w-3.5 text-[#94a3b8]" />
+    </button>
+  );
+}
+
+function UnreadMessages({
+  threads,
+}: {
+  threads: OpsDemoRuntime["opsInboxThreads"];
+}) {
+  const unread = threads.slice(0, 5);
+  const criticalCount = threads.filter(
+    (thread) => thread.status === "critical",
+  ).length;
+
+  return (
+    <ListCard title="Unread Messages" action="Go to inbox" minHeight="min-h-[185px]">
+      <div className="px-1 py-2">
+        <div className="flex -space-x-2">
+          {unread.map((thread) => (
+            <span
+              key={thread.id}
+              className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#60a5fa] to-[#2563eb] text-[10px] font-medium text-white"
+            >
+              {thread.worker.slice(0, 1)}
+            </span>
+          ))}
+
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#e2e8f0] text-[10px] font-medium text-[#475569]">
+            +{Math.max(0, threads.length - unread.length)}
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-3 space-y-1">
+        <p className="text-xs font-medium text-[#111827]">
+          {threads.length} active conversations
+        </p>
+        <p className="text-[11px] font-medium text-[#ef4444]">
+          {criticalCount} require immediate response
+        </p>
+      </div>
+    </ListCard>
+  );
+}
+
+function OutletsAtRisk({ outlets }: { outlets: OpsHomeRow[] }) {
+  return (
+    <ListCard title="Outlets at Risk" action="View all outlets" minHeight="min-h-[185px]">
+      {outlets.map((outlet, index) => {
+        const tone = getTone(outlet.tone);
+
+        return (
+          <div
+            key={outlet.id}
+            className="flex items-center justify-between border-b border-[#eef2f7] py-2.5 last:border-b-0"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-lg text-[10px] font-medium ${tone.icon}`}
+              >
+                {index + 1}
+              </span>
+
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-[#111827]">
+                  {outlet.detail.split("·")[0]?.trim() || outlet.title}
+                </p>
+                <p className="truncate text-[10px] text-[#64748b]">
+                  {outlet.subtitle}
+                </p>
+              </div>
+            </div>
+
+            <span className={`rounded px-2 py-1 text-[13px] font-semibold ${tone.icon}`}>
+              {outlet.score}
+            </span>
+          </div>
+        );
+      })}
+    </ListCard>
+  );
+}
+
+function SystemStatus() {
+  return (
+    <ListCard title="System Status" minHeight="min-h-[185px]">
+      <p className="mb-4 text-xs font-medium text-[#16a34a]">
+        All systems operational
+      </p>
+
+      <div className="border-t border-[#eef2f7] pt-5">
+        <div className="grid grid-cols-4 gap-5">
+          <StatusItem icon={<Bot className="h-5 w-5" />} title="AI" status="Operational" />
+          <StatusItem icon={<MessageCircle className="h-5 w-5" />} title="WhatsApp" status="Connected" />
+          <StatusItem icon={<Database className="h-5 w-5" />} title="Database" status="Healthy" />
+          <StatusItem icon={<Zap className="h-5 w-5" />} title="Gateway" status="Healthy" />
+        </div>
+      </div>
+    </ListCard>
+  );
+}
+
+function StatusItem({
+  icon,
+  title,
+  status,
+}: {
+  icon: ReactNode;
+  title: string;
+  status: string;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="relative text-[#334155]">
+        {icon}
+        <span className="absolute -bottom-1 -right-1 h-2 w-2 rounded-full bg-[#22c55e]" />
+      </span>
+
+      <div>
+        <p className="text-[10px] font-medium text-[#111827]">{title}</p>
+        <p className="text-[9px] font-medium text-[#16a34a]">{status}</p>
+      </div>
+    </div>
+  );
+}
+
+function FooterStatus() {
+  return (
+    <div className="flex items-center justify-center gap-2 py-1 text-[10px] text-[#cbd5e1]">
+      <HelpCircle className="h-3 w-3" />
+      <span>Data is real-time. Auto-refresh every 30 seconds.</span>
+    </div>
   );
 }
 
@@ -573,6 +928,7 @@ function WorkspaceContent({
     threads: opsInboxThreads,
     selectedActionId,
   });
+
   if (activeTab === "whatsapp") {
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -611,685 +967,91 @@ function WorkspaceContent({
   return (
     <section className="flex h-full min-h-0 items-center justify-center rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-sm">
       <div className="text-center">
-        <p className="text-sm font-semibold text-[#0f172a]">
-          {activeTab} workspace
-        </p>
-
-        <p className="mt-2 text-xs text-[#64748b]">
-          Runtime module coming soon.
-        </p>
+        <p className="text-sm font-medium">{activeTab} workspace</p>
+        <p className="mt-2 text-xs text-[#64748b]">Runtime module coming soon.</p>
       </div>
     </section>
   );
 }
 
-function DashboardGrid({ threads }: { threads: OpsDemoRuntime["opsInboxThreads"] }) {
-  return (
-    <div className="space-y-3">
-      <section className="grid gap-3 xl:grid-cols-[1.32fr_0.84fr_0.76fr_0.9fr]">
-        <OperationalTimeline />
-        <ReviewQueues />
-        <ProjectionImpact />
-        <QuickActions />
-      </section>
-
-      <section className="grid gap-3 xl:grid-cols-[1fr_0.8fr_1.1fr]">
-        <TopOutletsRisk threads={threads} />
-        <UnreadMessages />
-        <SystemStatus />
-      </section>
-    </div>
-  );
-}
-
-function CardShell({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="rounded-xl border border-[#e2e8f0] bg-white p-4 shadow-sm">
-      <div className="mb-4 flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-[#0f172a]">{title}</h3>
-
-        {action ? (
-          <button type="button" className="text-xs font-semibold text-[#2563eb]">
-            {action}
-          </button>
-        ) : null}
-      </div>
-
-      {children}
-    </section>
-  );
-}
-
-function OperationalTimeline() {
-  return (
-    <CardShell title="Operational Timeline" action="View all timeline →">
-      <div className="space-y-4">
-        <TimelineRow
-          time="10:36 AM"
-          tone="red"
-          icon={<Bell className="h-3.5 w-3.5" />}
-          title="No response escalated"
-          subtitle="Alex Tan has not responded for 26h"
-          badge="Critical"
-          owner="Kasen"
-        />
-
-        <TimelineRow
-          time="10:34 AM"
-          tone="purple"
-          icon={<FileText className="h-3.5 w-3.5" />}
-          title="AI extraction completed"
-          subtitle="Schedule change request captured"
-          owner="AI Engine"
-        />
-
-        <TimelineRow
-          time="10:32 AM"
-          tone="orange"
-          icon={<FileText className="h-3.5 w-3.5" />}
-          title="Draft requires review"
-          subtitle="Receipt claim from Cindy Lee"
-          owner="Clara"
-        />
-
-        <TimelineRow
-          time="10:30 AM"
-          tone="green"
-          icon={<CheckCircle2 className="h-3.5 w-3.5" />}
-          title="Draft approved"
-          subtitle="Overtime request approved"
-          owner="Eugene"
-        />
-      </div>
-
-      <WideButton label="View full timeline & audit trail" />
-    </CardShell>
-  );
-}
-
-function TimelineRow({
-  time,
-  tone,
-  icon,
-  title,
-  subtitle,
-  badge,
-  owner,
-}: {
-  time: string;
-  tone: "red" | "purple" | "orange" | "green";
-  icon: ReactNode;
-  title: string;
-  subtitle: string;
-  badge?: string;
-  owner: string;
-}) {
-  const color = {
-    red: "bg-[#ef4444] text-white",
-    purple: "bg-[#ede9fe] text-[#7c3aed]",
-    orange: "bg-[#ffedd5] text-[#f97316]",
-    green: "bg-[#dcfce7] text-[#16a34a]",
-  }[tone];
-
-  return (
-    <div className="grid grid-cols-[68px_24px_1fr_64px] items-start gap-2">
-      <span className="pt-0.5 text-[11px] font-medium text-[#334155]">
-        {time}
-      </span>
-
-      <div
-        className={`flex h-6 w-6 items-center justify-center rounded-full ${color}`}
-      >
-        {icon}
-      </div>
-
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <p className="truncate text-xs font-semibold text-[#0f172a]">
-            {title}
-          </p>
-
-          {badge ? (
-            <span className="rounded-full bg-[#fee2e2] px-1.5 py-0.5 text-[9px] font-semibold text-[#ef4444]">
-              {badge}
-            </span>
-          ) : null}
-        </div>
-
-        <p className="mt-0.5 truncate text-[11px] font-medium text-[#64748b]">
-          {subtitle}
-        </p>
-      </div>
-
-      <div className="flex items-center justify-end gap-1.5">
-        <SmallAvatar name={owner} />
-      </div>
-    </div>
-  );
-}
-
-function ReviewQueues() {
-  return (
-    <CardShell title="Review Queues" action="View all →">
-      <div className="space-y-3">
-        <QueueRow
-          icon={<FileText className="h-4 w-4" />}
-          tone="purple"
-          title="AI Review"
-          subtitle="7 review drafts"
-          value="7"
-        />
-
-        <QueueRow
-          icon={<ShieldCheck className="h-4 w-4" />}
-          tone="orange"
-          title="Human Approval"
-          subtitle="1 critical · 2 high · 2 normal"
-          value="5"
-        />
-
-        <QueueRow
-          icon={<MessageCircle className="h-4 w-4" />}
-          tone="blue"
-          title="No Response"
-          subtitle="6 over 24h · 8 over 12h"
-          value="24"
-        />
-
-        <QueueRow
-          icon={<Send className="h-4 w-4" />}
-          tone="green"
-          title="Follow-up Due"
-          subtitle="2 overdue · 2 due today"
-          value="5"
-        />
-      </div>
-
-      <WideButton label="Go to all queues" />
-    </CardShell>
-  );
-}
-
-function QueueRow({
-  icon,
-  tone,
-  title,
-  subtitle,
-  value,
-}: {
-  icon: ReactNode;
-  tone: "purple" | "orange" | "blue" | "green";
-  title: string;
-  subtitle: string;
-  value: string;
-}) {
-  const color = {
-    purple: "bg-[#ede9fe] text-[#7c3aed]",
-    orange: "bg-[#ffedd5] text-[#f97316]",
-    blue: "bg-[#dbeafe] text-[#2563eb]",
-    green: "bg-[#dcfce7] text-[#16a34a]",
-  }[tone];
-
-  return (
-    <div className="grid grid-cols-[36px_1fr_24px] items-center gap-3 border-b border-[#e2e8f0] pb-3 last:border-b-0">
-      <div
-        className={`flex h-9 w-9 items-center justify-center rounded-lg ${color}`}
-      >
-        {icon}
-      </div>
-
-      <div>
-        <p className="text-xs font-semibold text-[#0f172a]">{title}</p>
-
-        <p className="mt-0.5 text-[11px] font-medium text-[#64748b]">
-          {subtitle}
-        </p>
-      </div>
-
-      <p className="text-lg font-semibold text-[#0f172a]">{value}</p>
-    </div>
-  );
-}
-
-function ProjectionImpact() {
-  return (
-    <CardShell title="Projection Impact" action="View details →">
-      <div className="mb-3 flex gap-5 border-b border-[#e2e8f0]">
-        {["Week", "Month", "MTD"].map((item, index) => (
-          <button
-            key={item}
-            type="button"
-            className={[
-              "pb-2 text-xs font-semibold",
-              index === 0
-                ? "border-b-2 border-[#2563eb] text-[#2563eb]"
-                : "text-[#64748b]",
-            ].join(" ")}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
-
-      <div className="space-y-3">
-        <ProjectionRow
-          icon={<Users className="h-4 w-4" />}
-          tone="blue"
-          title="Scheduler"
-          subtitle="Affected shifts"
-          value="23"
-          trend="+112%"
-        />
-
-        <ProjectionRow
-          icon={<FileText className="h-4 w-4" />}
-          tone="green"
-          title="Claims"
-          subtitle="In progress"
-          value="12"
-          trend="+18%"
-        />
-
-        <ProjectionRow
-          icon={<WalletCards className="h-4 w-4" />}
-          tone="orange"
-          title="Payroll"
-          subtitle="To process"
-          value="5"
-          trend="+15%"
-        />
-
-        <ProjectionRow
-          icon={<Clock3 className="h-4 w-4" />}
-          tone="purple"
-          title="Attendance"
-          subtitle="Anomalies"
-          value="2"
-          trend="+12"
-          danger
-        />
-      </div>
-
-      <WideButton label="View full impact analysis" />
-    </CardShell>
-  );
-}
-
-function ProjectionRow({
-  icon,
-  tone,
-  title,
-  subtitle,
-  value,
-  trend,
-  danger,
-}: {
-  icon: ReactNode;
-  tone: "blue" | "green" | "orange" | "purple";
-  title: string;
-  subtitle: string;
-  value: string;
-  trend: string;
-  danger?: boolean;
-}) {
-  const color = {
-    blue: "bg-[#dbeafe] text-[#2563eb]",
-    green: "bg-[#dcfce7] text-[#16a34a]",
-    orange: "bg-[#ffedd5] text-[#f97316]",
-    purple: "bg-[#ede9fe] text-[#7c3aed]",
-  }[tone];
-
-  return (
-    <div className="grid grid-cols-[36px_1fr_auto] items-center gap-3">
-      <div
-        className={`flex h-9 w-9 items-center justify-center rounded-lg ${color}`}
-      >
-        {icon}
-      </div>
-
-      <div>
-        <p className="text-xs font-semibold text-[#0f172a]">{title}</p>
-
-        <p className="mt-0.5 text-[11px] font-medium text-[#64748b]">
-          {subtitle}
-        </p>
-      </div>
-
-      <div className="text-right">
-        <p className="text-lg font-semibold text-[#0f172a]">{value}</p>
-
-        <span
-          className={[
-            "rounded-full px-1.5 py-0.5 text-[9px] font-semibold",
-            danger
-              ? "bg-[#fee2e2] text-[#ef4444]"
-              : "bg-[#dcfce7] text-[#16a34a]",
-          ].join(" ")}
-        >
-          ↑ {trend}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function QuickActions() {
-  return (
-    <CardShell title="Quick Actions">
-      <div className="space-y-2.5">
-        <QuickActionRow
-          icon={<MessageCircle className="h-4 w-4" />}
-          tone="green"
-          title="Send Follow-up WhatsApp"
-          subtitle="Use templates or start new"
-        />
-
-        <QuickActionRow
-          icon={<FileText className="h-4 w-4" />}
-          tone="purple"
-          title="Create Draft"
-          subtitle="From conversation or template"
-        />
-
-        <QuickActionRow
-          icon={<ShieldCheck className="h-4 w-4" />}
-          tone="orange"
-          title="Validate Rules"
-          subtitle="Check rules & compliance"
-        />
-
-        <QuickActionRow
-          icon={<Upload className="h-4 w-4" />}
-          tone="blue"
-          title="Upload Receipt / File"
-          subtitle="For claims or supporting docs"
-        />
-
-        <QuickActionRow
-          icon={<RefreshCcw className="h-4 w-4" />}
-          tone="purple"
-          title="Audit Replay"
-          subtitle="Replay thread & actions"
-        />
-      </div>
-
-      <WideButton label="View all actions" />
-    </CardShell>
-  );
-}
-
-function QuickActionRow({
-  icon,
-  tone,
-  title,
-  subtitle,
-}: {
-  icon: ReactNode;
-  tone: "green" | "purple" | "orange" | "blue";
-  title: string;
-  subtitle: string;
-}) {
-  const color = {
-    green: "bg-[#dcfce7] text-[#16a34a]",
-    purple: "bg-[#ede9fe] text-[#7c3aed]",
-    orange: "bg-[#ffedd5] text-[#f97316]",
-    blue: "bg-[#dbeafe] text-[#2563eb]",
-  }[tone];
-
+function RedButton({ label }: { label: string }) {
   return (
     <button
       type="button"
-      className="grid w-full grid-cols-[36px_1fr_16px] items-center gap-3 rounded-xl border border-[#e2e8f0] bg-white p-2.5 text-left"
+      className="flex h-9 items-center gap-1.5 rounded-xl bg-[#ef1f1f] px-4 text-xs font-medium text-white"
     >
-      <span
-        className={`flex h-9 w-9 items-center justify-center rounded-lg ${color}`}
-      >
-        {icon}
-      </span>
-
-      <span>
-        <span className="block text-xs font-semibold text-[#0f172a]">
-          {title}
-        </span>
-
-        <span className="mt-0.5 block text-[11px] font-medium text-[#64748b]">
-          {subtitle}
-        </span>
-      </span>
-
-      <ChevronRight className="h-4 w-4 text-[#64748b]" />
+      <ChevronRight className="h-4 w-4" />
+      {label}
     </button>
   );
 }
 
-function TopOutletsRisk({
-  threads,
-}: {
-  threads: OpsDemoRuntime["opsInboxThreads"];
-}) {
-  type RiskOutletTone = "red" | "orange" | "yellow";
-
-  const outlets = Array.from(
-    new Map(
-      threads.map((thread, index) => {
-        const tone: RiskOutletTone =
-          thread.riskLevel === "High"
-            ? "red"
-            : thread.riskLevel === "Medium"
-              ? "orange"
-              : "yellow";
-
-        return [
-          thread.outlet,
-          {
-            rank: String(index + 1),
-            name: thread.outlet,
-            issues: thread.impact,
-            tone,
-            badge: thread.riskLevel,
-          },
-        ];
-      })
-    ).values()
-  ).slice(0, 3);
-
-  return (
-    <CardShell title="Top Outlets by Risk" action="View all →">
-      <div className="grid gap-2 md:grid-cols-3">
-        {outlets.map((outlet) => (
-          <RiskOutlet
-            key={outlet.name}
-            rank={outlet.rank}
-            name={outlet.name}
-            issues={outlet.issues}
-            tone={outlet.tone}
-            badge={outlet.badge}
-          />
-        ))}
-      </div>
-    </CardShell>
-  );
-}
-
-function RiskOutlet({
-  rank,
-  name,
-  issues,
-  tone,
-  badge,
-}: {
-  rank: string;
-  name: string;
-  issues: string;
-  tone: "red" | "orange" | "yellow";
-  badge: string;
-}) {
-  const color = {
-    red: "bg-[#ef4444] text-white",
-    orange: "bg-[#f97316] text-white",
-    yellow: "bg-[#eab308] text-[#0f172a]",
-  }[tone];
-
-  const badgeColor = {
-    red: "bg-[#fee2e2] text-[#ef4444]",
-    orange: "bg-[#ffedd5] text-[#f97316]",
-    yellow: "bg-[#dbeafe] text-[#2563eb]",
-  }[tone];
-
-  return (
-    <div className="rounded-xl border border-[#e2e8f0] p-3">
-      <div className="flex items-center gap-2">
-        <span
-          className={`flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-semibold ${color}`}
-        >
-          {rank}
-        </span>
-
-        <p className="text-xs font-semibold text-[#0f172a]">{name}</p>
-
-        <span
-          className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${badgeColor}`}
-        >
-          {badge}
-        </span>
-      </div>
-
-      <p className="mt-2 pl-8 text-[11px] font-medium text-[#64748b]">
-        {issues}
-      </p>
-    </div>
-  );
-}
-
-function UnreadMessages() {
-  return (
-    <CardShell title="Unread Messages" action="Go to inbox →">
-      <div className="flex items-center gap-4">
-        <div className="flex -space-x-2">
-          {["E", "K", "C", "B", "H"].map((name, index) => (
-            <div
-              key={name}
-              className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#fed7aa] to-[#f97316] text-xs font-semibold text-white"
-            >
-              {name}
-
-              {index < 2 ? (
-                <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#ef4444] text-[8px] font-semibold text-white">
-                  {index + 1}
-                </span>
-              ) : null}
-            </div>
-          ))}
-
-          <div className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#e2e8f0] text-xs font-semibold text-[#475569]">
-            +6
-          </div>
-        </div>
-
-        <div>
-          <p className="text-xs font-medium text-[#64748b]">
-            10 unread conversations
-          </p>
-
-          <p className="mt-0.5 text-xs font-medium text-[#64748b]">
-            4 require response
-          </p>
-        </div>
-      </div>
-    </CardShell>
-  );
-}
-
-function SystemStatus() {
-  return (
-    <CardShell title="System Status">
-      <p className="-mt-1 mb-4 text-xs font-semibold text-[#16a34a]">
-        All systems operational
-      </p>
-
-      <div className="grid gap-3 md:grid-cols-4">
-        <StatusItem
-          icon={<Bot className="h-5 w-5" />}
-          title="Dify AI"
-          status="Operational"
-        />
-
-        <StatusItem
-          icon={<MessageCircle className="h-5 w-5" />}
-          title="WhatsApp"
-          status="Connected"
-        />
-
-        <StatusItem
-          icon={<Database className="h-5 w-5" />}
-          title="Database"
-          status="Healthy"
-        />
-
-        <StatusItem
-          icon={<Zap className="h-5 w-5" />}
-          title="Gateway"
-          status="Healthy"
-        />
-      </div>
-    </CardShell>
-  );
-}
-
-function StatusItem({
+function LightButton({
   icon,
-  title,
-  status,
+  label,
 }: {
   icon: ReactNode;
-  title: string;
-  status: string;
+  label: string;
 }) {
-  return (
-    <div className="flex items-center gap-2 border-r border-[#e2e8f0] last:border-r-0">
-      <div className="relative text-[#334155]">
-        {icon}
-
-        <span className="absolute -bottom-1 -right-1 h-2 w-2 rounded-full bg-[#22c55e]" />
-      </div>
-
-      <div>
-        <p className="text-xs font-semibold text-[#0f172a]">{title}</p>
-
-        <p className="mt-0.5 text-[10px] font-semibold text-[#16a34a]">
-          {status}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function WideButton({ label }: { label: string }) {
   return (
     <button
       type="button"
-      className="mt-4 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white text-xs font-semibold text-[#0f172a]"
+      className="flex h-9 items-center gap-1.5 rounded-xl border border-[#dbe3ef] bg-white px-3 text-xs font-medium text-[#334155]"
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function WideCardButton({ label }: { label: string }) {
+  return (
+    <button
+      type="button"
+      className="mt-auto flex h-8 w-full shrink-0 items-center justify-center gap-1 rounded-lg border border-[#dbe3ef] bg-white text-[11px] font-medium text-[#0f172a]"
     >
       {label}
-      <ChevronRight className="h-4 w-4" />
+      <ChevronRight className="h-3.5 w-3.5" />
     </button>
   );
 }
 
-function SmallAvatar({ name }: { name: string }) {
-  const initial = name.slice(0, 1).toUpperCase();
-
-  return (
-    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#fed7aa] to-[#f97316] text-[9px] font-semibold text-white">
-      {initial}
-    </span>
-  );
+function getTone(tone: OpsHomeTone) {
+  return {
+    red: {
+      card: "border-[#fecaca] bg-[#fff7f7]",
+      icon: "bg-[#fee2e2] text-[#ef4444]",
+      rail: "bg-[#ef4444]",
+    },
+    orange: {
+      card: "border-[#fed7aa] bg-[#fffaf5]",
+      icon: "bg-[#ffedd5] text-[#f97316]",
+      rail: "bg-[#f97316]",
+    },
+    yellow: {
+      card: "border-[#fde68a] bg-[#fffdf2]",
+      icon: "bg-[#fef3c7] text-[#d97706]",
+      rail: "bg-[#eab308]",
+    },
+    green: {
+      card: "border-[#bbf7d0] bg-[#f6fff8]",
+      icon: "bg-[#dcfce7] text-[#16a34a]",
+      rail: "bg-[#16a34a]",
+    },
+    blue: {
+      card: "border-[#dbeafe] bg-[#f8fbff]",
+      icon: "bg-[#dbeafe] text-[#2563eb]",
+      rail: "bg-[#2563eb]",
+    },
+    purple: {
+      card: "border-[#e9d5ff] bg-[#fbf8ff]",
+      icon: "bg-[#ede9fe] text-[#7c3aed]",
+      rail: "bg-[#7c3aed]",
+    },
+    slate: {
+      card: "border-[#e2e8f0] bg-[#f8fafc]",
+      icon: "bg-[#f1f5f9] text-[#64748b]",
+      rail: "bg-[#94a3b8]",
+    },
+  }[tone];
 }

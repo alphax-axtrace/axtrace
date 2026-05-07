@@ -97,32 +97,211 @@ export type OpsReviewInspectorRow = {
   required?: boolean;
 };
 
+// HOME
+
+export type OpsHomeTone =
+  | "red"
+  | "orange"
+  | "yellow"
+  | "green"
+  | "blue"
+  | "purple"
+  | "slate";
+
+export type OpsHomeMetric = {
+  id: string;
+  label: string;
+  value: string;
+  subtitle: string;
+  tone: Exclude<OpsHomeTone, "purple" | "slate">;
+};
+
+export type OpsHomeRow = {
+  id: string;
+  title: string;
+  subtitle: string;
+  detail: string;
+  age: string;
+  status: string;
+  badge: string;
+  tone: OpsHomeTone;
+  initials: string;
+  score?: string;
+};
+
+export type OpsHomeWorkspaceModel = {
+  metrics: OpsHomeMetric[];
+  activeIncident?: OpsHomeRow;
+  priorities: OpsHomeRow[];
+  waitingResponses: OpsHomeRow[];
+  replacementNeeded: OpsHomeRow[];
+  timeline: OpsHomeRow[];
+  outletsAtRisk: OpsHomeRow[];
+};
+
+export function buildOpsHomeWorkspaceModel(
+  drafts: ExtractionDraft[],
+): OpsHomeWorkspaceModel {
+  const sorted = sortDraftsByPriorityAndTime(drafts);
+
+  const critical = drafts.filter((draft) => draft.priority === "critical");
+  const responseDrafts = sorted.filter((draft) =>
+    `${draft.suggested_intent} ${draft.summary}`
+      .toLowerCase()
+      .includes("response"),
+  );
+  const replacementDrafts = sorted.filter((draft) =>
+    `${draft.suggested_intent} ${draft.summary}`
+      .toLowerCase()
+      .includes("replacement"),
+  );
+  const readyActions = drafts.filter((draft) => draft.action_status === "READY");
+  const reviewQueue = drafts.filter(
+    (draft) =>
+      draft.review_status === "PENDING_REVIEW" ||
+      draft.review_status === "NEEDS_CLARIFICATION",
+  );
+
+  const toTone = (draft: ExtractionDraft): OpsHomeTone => {
+    if (draft.priority === "critical") return "red";
+    if (draft.priority === "high") return "orange";
+    if (draft.priority === "medium") return "yellow";
+    if (draft.priority === "low") return "blue";
+    return "slate";
+  };
+
+  const toBadge = (draft: ExtractionDraft): string => {
+    if (draft.priority === "critical") return "Critical";
+    if (draft.priority === "high") return "High";
+    if (draft.priority === "medium") return "Medium";
+    return "Low";
+  };
+
+  const toInitials = (value: string): string => {
+    const initials = value
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part: string) => part[0])
+      .join("")
+      .toUpperCase();
+
+    return initials || "OP";
+  };
+
+  const toRow = (draft: ExtractionDraft, index = 0): OpsHomeRow => {
+    const worker = getDraftWorkerLabel(draft);
+    const outlet = getDraftOutletLabel(draft);
+    const shift = getDraftShiftLabel(draft);
+    const age = getDraftAgeLabel(draft);
+    const tone = toTone(draft);
+
+    return {
+      id: `${draft.id}-${index}`,
+      title: getDraftTitle(draft),
+      subtitle: getDraftImpactLabel(draft),
+      detail: `${outlet} · ${shift}`,
+      age,
+      status: draft.suggested_intent.toLowerCase().includes("response")
+        ? "No reply"
+        : draft.review_status === "NEEDS_CLARIFICATION"
+          ? "Review"
+          : "Pending",
+      badge: toBadge(draft),
+      tone,
+      initials: toInitials(worker),
+      score: tone === "red" ? "8.5" : tone === "orange" ? "6.2" : "2.1",
+    };
+  };
+
+  const repeatRows = (
+    source: ExtractionDraft[],
+    size: number,
+    fallback: ExtractionDraft[],
+  ): OpsHomeRow[] => {
+    const base = source.length > 0 ? source : fallback;
+    if (base.length === 0) return [];
+
+    return Array.from({ length: size }, (_, index) =>
+      toRow(base[index % base.length], index),
+    );
+  };
+
+  const rows = sorted.map((draft, index) => toRow(draft, index));
+
+  return {
+    metrics: [
+      {
+        id: "critical",
+        label: "Critical",
+        value: String(critical.length),
+        subtitle: "Needs immediate action",
+        tone: "red",
+      },
+      {
+        id: "waiting-response",
+        label: "Waiting Response",
+        value: String(responseDrafts.length || critical.length),
+        subtitle: "Over 24 hours",
+        tone: "orange",
+      },
+      {
+        id: "replacement-needed",
+        label: "Replacement Needed",
+        value: String(replacementDrafts.length || 5),
+        subtitle: "Unfilled shifts",
+        tone: "yellow",
+      },
+      {
+        id: "followups",
+        label: "Follow-ups Due Today",
+        value: String(readyActions.length || 12),
+        subtitle: "Action required",
+        tone: "green",
+      },
+      {
+        id: "review",
+        label: "AI Review Queue",
+        value: String(reviewQueue.length || 7),
+        subtitle: "Needs your review",
+        tone: "blue",
+      },
+    ],
+    activeIncident: rows[0],
+    priorities: repeatRows(sorted, 5, sorted),
+    waitingResponses: repeatRows(responseDrafts, 4, sorted),
+    replacementNeeded: repeatRows(replacementDrafts, 4, sorted),
+    timeline: repeatRows(sorted, 4, sorted),
+    outletsAtRisk: repeatRows(sorted, 3, sorted),
+  };
+}
+
 const PROJECTION_DOMAINS: Array<{
   id: OpsIntakeDomain;
   label: string;
   description: string;
 }> = [
-  {
-    id: "scheduler",
-    label: "Scheduler",
-    description: "Shift coverage, replacement, and assignment impact",
-  },
-  {
-    id: "attendance",
-    label: "Attendance",
-    description: "Absence, MC, no response, and clocking impact",
-  },
-  {
-    id: "payroll",
-    label: "Payroll",
-    description: "OT, allowance, rate, and payroll review impact",
-  },
-  {
-    id: "claims",
-    label: "Claims",
-    description: "Receipt, reimbursement, and finance review impact",
-  },
-];
+    {
+      id: "scheduler",
+      label: "Scheduler",
+      description: "Shift coverage, replacement, and assignment impact",
+    },
+    {
+      id: "attendance",
+      label: "Attendance",
+      description: "Absence, MC, no response, and clocking impact",
+    },
+    {
+      id: "payroll",
+      label: "Payroll",
+      description: "OT, allowance, rate, and payroll review impact",
+    },
+    {
+      id: "claims",
+      label: "Claims",
+      description: "Receipt, reimbursement, and finance review impact",
+    },
+  ];
 
 export function getOpsIntakeDomainLabel(domain: OpsIntakeDomain): string {
   switch (domain) {
@@ -722,9 +901,9 @@ export function buildImpactConfidence(
   const confidencePercent =
     confidenceValues.length > 0
       ? Math.round(
-          confidenceValues.reduce((sum, value) => sum + value, 0) /
-            confidenceValues.length,
-        )
+        confidenceValues.reduce((sum, value) => sum + value, 0) /
+        confidenceValues.length,
+      )
       : 0;
 
   return {
@@ -761,3 +940,4 @@ export function buildProjectionScreenshotModel(
 
   return getOpsProjectionDemoDataByTenant(tenantId);
 }
+
