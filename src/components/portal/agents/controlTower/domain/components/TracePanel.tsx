@@ -1,5 +1,5 @@
 import type { MesTraceResponse } from "@/lib/controlTower/types";
-
+import { downloadCsvFile } from "@/lib/utils/csv";
 export type SelectedWorkCenter = {
   plantId: string;
   workCenterCode: string;
@@ -88,6 +88,94 @@ function DetailItem({
     </div>
   );
 }
+function exportTraceRows(
+  rows: MesTraceResponse["trace"]["rows"],
+  selected: SelectedWorkCenter | null
+): void {
+  const headers = [
+    "plantId",
+    "plantName",
+    "workCenterCode",
+    "workCenterName",
+    "mitemCode",
+    "mitemName",
+    "moCode",
+    "reportId",
+    "reportBillNo",
+    "reportDate",
+    "processCode",
+    "processName",
+    "personCode",
+    "personName",
+    "okQty",
+    "ngQty",
+    "totalQty",
+    "qualityPct",
+    "ngPct",
+    "reportType",
+    "reportStatus",
+  ];
+
+  const csvRows = rows.map((row) => {
+    const totalQty = row.okQty + row.ngQty;
+
+    const qualityPct =
+      totalQty > 0
+        ? (row.okQty / totalQty) * 100
+        : 0;
+
+    const ngPct =
+      totalQty > 0
+        ? (row.ngQty / totalQty) * 100
+        : 0;
+
+    return [
+      row.plantId,
+      row.plantName,
+      row.workCenterCode,
+      row.workCenterName,
+      row.mitemCode,
+      row.mitemName,
+      row.moCode,
+      row.reportId,
+      row.reportBillNo,
+      row.reportDate,
+      row.processCode,
+      row.processName,
+      row.personCode,
+      row.personName,
+      row.okQty,
+      row.ngQty,
+      totalQty,
+      qualityPct.toFixed(2),
+      ngPct.toFixed(2),
+      row.reportType,
+      row.reportStatus || row.status,
+    ];
+  });
+
+const timestamp = new Date()
+  .toISOString()
+  .replaceAll(":", "-")
+  .replace("T", "_")
+  .slice(0, 19);
+
+const scope = [
+  selected?.plantId,
+  selected?.workCenterCode,
+  selected?.mitemCode,
+]
+  .filter(Boolean)
+  .join("-")
+  .replaceAll("/", "-")
+  .replaceAll(" ", "_");
+
+const filename = scope
+  ? `axtrace-quality-validation-${scope}-${timestamp}.csv`
+  : `axtrace-quality-validation-${timestamp}.csv`;
+
+downloadCsvFile(filename, headers, csvRows);
+}
 export function TracePanel({
   traceData,
   traceLoading,
@@ -165,7 +253,15 @@ const latestReportDate =
     {t("controlTower.formulaQuality")}
   </div>
 </div>
-
+<div className="mt-3 flex justify-end">
+  <button
+    type="button"
+    onClick={() => exportTraceRows(rows, selected)}
+    className="rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-blue-700"
+  >
+    {t("controlTower.validateInExcel")}
+  </button>
+</div>
 <div className="mt-2 text-[11px] text-slate-500">
   {rows.length} {t("controlTower.traceSummary")} {processCount}{" "}
   {t("controlTower.traceSummaryProcesses")} {formatNumber(totalNgQty)}.
