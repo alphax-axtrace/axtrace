@@ -226,6 +226,66 @@ export interface OpsAction {
   blocked_reason?: string;
 }
 
+export interface OpsActionQueueItem {
+  id: string;
+  action_id: string;
+  title: string;
+  subtitle: string;
+  domain: OpsIntakeDomain;
+  priority: OpsIntakePriority;
+  status: OpsIntakeActionStatus;
+  owner?: string;
+  due_label: string;
+  age_label: string;
+  selected: boolean;
+  source_thread_id: string;
+  source_draft_id?: string;
+}
+
+export interface OpsActionTimelineEntry {
+  id: string;
+  label: string;
+  description: string;
+  timestamp_label: string;
+  actor: string;
+  tone: "red" | "orange" | "blue" | "green" | "slate";
+}
+
+export interface OpsSuggestedAction {
+  id: string;
+  title: string;
+  description: string;
+  recommended_message: string;
+  target_channel: "whatsapp" | "manual" | "internal" | "email";
+  confidence_percent: number;
+}
+
+export interface OpsRelatedDocument {
+  id: string;
+  title: string;
+  subtitle: string;
+  type: "pdf" | "image" | "message" | "record";
+}
+
+export interface OpsActionThreadContext {
+  thread_id: string;
+  title: string;
+  summary: string;
+  last_message: string;
+  expected_reply: string;
+  alert_text: string;
+}
+
+export interface OpsActionWorkspaceModel {
+  queue: OpsActionQueueItem[];
+  selected_action?: OpsAction;
+  thread_context?: OpsActionThreadContext;
+  suggested_action?: OpsSuggestedAction;
+  timeline: OpsActionTimelineEntry[];
+  related_documents: OpsRelatedDocument[];
+  notes_enabled: boolean;
+}
+
 // ------------------------------------------------------------------------------
 // PROJECTION INTELLIGENCE RUNTIME CONTRACTS
 // ------------------------------------------------------------------------------

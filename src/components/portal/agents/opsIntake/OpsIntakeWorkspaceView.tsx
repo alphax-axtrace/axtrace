@@ -39,6 +39,9 @@
 // - ADD: tenant-aware TopOutletsRisk
 // - KEEP: Home layout and visual design unchanged
 // - KEEP: additive-only / backward-compatible demo runtime wiring
+// - ADD: selectedActionId runtime state for Action Center
+// - ADD: pass selectedActionId into buildOpsActionWorkspace()
+// - ADD: wire Action Center queue selection callback
 // ==============================================================================
 
 "use client";
@@ -76,6 +79,9 @@ import { getOpsIntakeDemoDataByTenant } from "./demo/opsIntakeDemoData";
 import { OpsReviewSection } from "./sections/OpsReviewSection";
 import OpsWhatsAppInboxWorkspace from "./sections/OpsWhatsAppInboxWorkspace";
 import { OpsProjectionSection } from "./sections/OpsProjectionSection";
+import { OpsActionCenterSection } from "./sections/OpsActionCenterSection";
+
+import { buildOpsActionWorkspace } from "./actionSelectors";
 
 
 type OperationalTabKey =
@@ -134,6 +140,8 @@ export default function OpsIntakeWorkspaceView() {
   const [activeTab, setActiveTab] = useState<OperationalTabKey>("home");
   const [workerSearch, setWorkerSearch] = useState("");
 
+  const [selectedActionId, setSelectedActionId] = useState<string | undefined>();
+
   const searchParams = useSearchParams();
 
   const tenantId = useMemo(() => {
@@ -177,6 +185,8 @@ export default function OpsIntakeWorkspaceView() {
               activeTab={activeTab}
               extractionDrafts={demoRuntime.extractionDrafts}
               opsInboxThreads={demoRuntime.opsInboxThreads}
+              selectedActionId={selectedActionId}
+              onSelectAction={setSelectedActionId}
             />
           )}
         </div>
@@ -549,11 +559,20 @@ function WorkspaceContent({
   activeTab,
   extractionDrafts,
   opsInboxThreads,
+  selectedActionId,
+  onSelectAction,
 }: {
   activeTab: OperationalTabKey;
   extractionDrafts: OpsDemoRuntime["extractionDrafts"];
   opsInboxThreads: OpsDemoRuntime["opsInboxThreads"];
+  selectedActionId?: string;
+  onSelectAction?: (actionId: string) => void;
 }) {
+  const actionWorkspace = buildOpsActionWorkspace({
+    drafts: extractionDrafts,
+    threads: opsInboxThreads,
+    selectedActionId,
+  });
   if (activeTab === "whatsapp") {
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -574,6 +593,17 @@ function WorkspaceContent({
     return (
       <div className="h-full min-h-0 overflow-y-auto overflow-x-hidden pr-1 pb-3">
         <OpsProjectionSection drafts={extractionDrafts} />
+      </div>
+    );
+  }
+
+  if (activeTab === "actions") {
+    return (
+      <div className="h-full min-h-0 overflow-y-auto overflow-x-hidden pr-1 pb-3">
+        <OpsActionCenterSection
+          workspace={actionWorkspace}
+          onSelectAction={onSelectAction}
+        />
       </div>
     );
   }
