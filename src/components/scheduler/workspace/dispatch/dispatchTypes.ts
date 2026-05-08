@@ -54,6 +54,16 @@
     - ADD: skipped_items to FrontendDispatchPreview for backend preview skipped worker groups
     - KEEP: legacy items[] field for backward compatibility with existing preview consumers
     - ALIGN: frontend preview type with current /api/messaging/dispatch/send preview response contract
+
+    2026-05-08
+    - ADD: manual_review display state for Pilot v1 runtime lifecycle
+    - KEEP: existing sendable/pending/accepted/retrying states unchanged
+    - ALIGN: frontend display contract with backend runtime_state projection
+    - RESULT: frontend can render supervisor follow-up runtime state safely
+    - ALIGN: previewDispatchAssignments can now accept worker_ids / overrides through DispatchPreviewRequest
+    - KEEP: existing /api/messaging/dispatch/send preview endpoint unchanged
+    - KEEP: existing batch preview behavior unchanged when worker_ids is omitted
+    - RESULT: single worker preview can use the same backend runtime preview contract
    ====================================================================== */
 
 export type DispatchResponseStatus =
@@ -226,13 +236,27 @@ export type DispatchPreviewRequest = {
   start_date: string;
   end_date: string;
   mode: "preview";
+
+  // ADDITIVE: optional worker scope for single-worker weekly preview.
+  worker_ids?: string[];
+
+  // ADDITIVE: optional phone override preview.
+  overrides?: Record<string, string>;
 };
 
 export type DispatchSendRequest = {
   tenant_id: string;
   start_date: string;
   end_date: string;
-  mode: "send";
+  mode: "preview" | "send";
+
+  // ADDITIVE: optional worker scope for single-worker weekly dispatch/send.
+  // When omitted, backend keeps existing week-level batch behavior.
+  worker_ids?: string[];
+
+  // ADDITIVE: optional phone override map for dispatch/send.
+  // Backend already supports this via payload.overrides.
+  overrides?: Record<string, string>;
 };
 
 export type RawDispatchItem = {
@@ -264,6 +288,10 @@ export type FrontendDispatchDisplayState =
   | "pending"
   | "accepted"
   | "retrying"
+
+  // ADDITIVE: Pilot v1 runtime supervisor follow-up state
+  | "manual_review"
+
   | "unknown";
 
 export type FrontendDispatchAction =
