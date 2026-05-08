@@ -60,7 +60,7 @@ import { SchedulerMiniShell } from "@/components/scheduler/ui/SchedulerMiniShell
 import { SchedulerMiniToolsSheet } from "@/components/scheduler/ui/SchedulerMiniToolsSheet";
 
 import { resolveInitialPortalRoute } from "@/lib/portal/resolveInitialPortalRoute";
-
+import { isEnabledLanguage } from "@/i18n/languages";
 export type UiVariant = "classic" | "workspace";
 export type InitialMode = "operational" | "conversation";
 
@@ -221,6 +221,19 @@ if (
   host === "127.0.0.1" ||
   host.endsWith(".localhost")
 ) {
+  if (devHost) {
+    if (effectiveHost.startsWith("staging-") && effectiveHost.endsWith(".axtrace.ai")) {
+      const first = effectiveHost.split(".")[0] || "";
+      const tenant = first.replace("staging-", "") || "multi";
+      return { tenant: qpTenant || tenant, env: "local" };
+    }
+
+    if (effectiveHost.endsWith(".axtrace.ai")) {
+      const tenant = effectiveHost.split(".")[0] || "multi";
+      return { tenant: qpTenant || tenant, env: "local" };
+    }
+  }
+
   return { tenant: qpTenant || "demo", env: "local" };
 }
 
@@ -648,7 +661,22 @@ useEffect(() => {
   const preferred = detectPreferredLanguage();
   setLang(preferred);
 }, [isDemoWechat, mounted, setLang]);
+useEffect(() => {
+  if (!mounted) return;
 
+  const localeFromUrl = sp?.get("locale");
+
+  const localeFromCookie = document.cookie
+    .split("; ")
+    .find((row) => row.startsWith("ax_locale="))
+    ?.split("=")[1];
+
+  const locale = localeFromUrl || localeFromCookie;
+
+if (isEnabledLanguage(locale)) {
+    setLang(locale);
+  }
+}, [mounted, sp, setLang]);
 const isMiniMode = useMemo(() => {
   return mounted && isDemoWechat;
 }, [mounted, isDemoWechat]);

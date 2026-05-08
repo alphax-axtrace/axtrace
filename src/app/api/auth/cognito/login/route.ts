@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
+import { isEnabledLanguage } from "@/i18n/languages";
 // ✅ ADD HERE (right after imports, before any other function)
 function getRequestOrigin(req: NextRequest): string {
   const host =
@@ -31,22 +31,40 @@ function buildLoginRedirect(req: NextRequest): string {
   const url = new URL(req.url);
   const redirectUri = `${origin}/api/auth/cognito/callback`;
 
-  const statePayload = {
-    tenant: url.searchParams.get("tenant"),
-    dev_host: url.searchParams.get("dev_host"),
-  };
+const requestedLocale =
+  url.searchParams.get("locale") ||
+  req.cookies.get("ax_locale")?.value ||
+  "en";
+
+const locale = isEnabledLanguage(requestedLocale)
+  ? requestedLocale
+  : "en";
+
+const statePayload = {
+  tenant:
+    url.searchParams.get("tenant") ||
+    req.cookies.get("ax_dev_tenant")?.value ||
+    "armstrong",
+  dev_host:
+    url.searchParams.get("dev_host") ||
+    req.cookies.get("ax_dev_host")?.value ||
+    null,
+  locale,
+};
 
   const state = Buffer.from(JSON.stringify(statePayload)).toString("base64url");
 
-  const params = new URLSearchParams({
-    client_id: clientId,
-    redirect_uri: redirectUri,
-    response_type: "code",
-    scope: "email openid profile",
-    state,
-  });
+const params = new URLSearchParams({
+  client_id: clientId,
+  redirect_uri: redirectUri,
+  response_type: "code",
+  scope: "email openid profile",
+  state,
+  lang: locale,
+  prompt: "login",
+});
 
-  return `https://${domain}/login?${params.toString()}`;
+return `https://${domain}/oauth2/authorize?${params.toString()}`;
 }
 
 export async function GET(req: NextRequest) {

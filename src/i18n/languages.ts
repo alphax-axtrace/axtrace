@@ -63,3 +63,11 @@ export const LANGUAGE_CONFIGS: Record<AppLanguage, LanguageConfig> = {
 export function getEnabledLanguages(): LanguageConfig[] {
   return Object.values(LANGUAGE_CONFIGS).filter((item) => item.enabled);
 }
+
+export function isEnabledLanguage(
+  value: string | null | undefined
+): value is AppLanguage {
+  if (!value) return false;
+
+  return getEnabledLanguages().some((item) => item.code === value);
+}
