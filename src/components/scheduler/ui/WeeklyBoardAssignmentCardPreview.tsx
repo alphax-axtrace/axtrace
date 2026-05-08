@@ -9,6 +9,14 @@
    - INIT: non-draggable visual clone for DragOverlay
    - KEEP: same slot info and shape as WeeklyBoardAssignmentCard
    - REMOVE: no useDraggable, no edit/delete/notify actions
+
+   2026-05-08
+    - ADD: manual_review runtime preview state
+    - ADD: Needs Review preview badge
+    - FIX: separate manual_review semantics from blocked/non-sendable preview states
+    - KEEP: drag overlay behavior unchanged
+    - KEEP: existing sendable/pending/accepted/rejected preview rendering unchanged
+    - ALIGN: preview runtime semantics with WeeklyBoardAssignmentCard
    ====================================================================== */
 
 import React from "react";
@@ -85,13 +93,22 @@ export default function WeeklyBoardAssignmentCardPreview(props: {
   const isSendable = displayState === "sendable";
   const isPending = displayState === "pending";
   const isAccepted = displayState === "accepted";
+
+  /* ADDITIVE: runtime supervisor follow-up preview state */
+  const isManualReview =
+    displayState === "manual_review";
+
   const isRejected = getSlotStatus(slot) === "REJECTED";
 
   const isAlreadyNotified =
     blockedReason === "already_notified" ||
     blockedReason === "already_dispatched";
 
-  const isBlocked = Boolean(blockedReason) && !isAlreadyNotified && !isRejected;
+  const isBlocked =
+    Boolean(blockedReason) &&
+    !isAlreadyNotified &&
+    !isRejected &&
+    !isManualReview;
   const isNonSendableState = !isSendable && !isPending && !isAccepted;
 
   const parsedTimeRange = parseShiftToTimeRange(
@@ -114,34 +131,38 @@ export default function WeeklyBoardAssignmentCardPreview(props: {
   const accentClass = isOff
     ? "bg-slate-300 dark:bg-slate-700"
     : isDiscipline
-    ? "bg-red-500 dark:bg-red-500"
-    : isSendable
-    ? "bg-blue-500 dark:bg-blue-500"
-    : isPending
-    ? "bg-yellow-400 dark:bg-yellow-500"
-    : isAccepted
-    ? "bg-emerald-500 dark:bg-emerald-500"
-    : isRejected
-    ? "bg-red-500 dark:bg-red-500"
-    : isNonSendableState
-    ? "bg-orange-500 dark:bg-orange-500"
-    : "bg-slate-300 dark:bg-slate-600";
+      ? "bg-red-500 dark:bg-red-500"
+      : isSendable
+        ? "bg-blue-500 dark:bg-blue-500"
+        : isPending
+          ? "bg-yellow-400 dark:bg-yellow-500"
+          : isAccepted
+            ? "bg-emerald-500 dark:bg-emerald-500"
+            : isManualReview
+              ? "bg-orange-500 dark:bg-orange-500"
+              : isRejected
+                ? "bg-red-500 dark:bg-red-500"
+                : isNonSendableState
+                  ? "bg-orange-500 dark:bg-orange-500"
+                  : "bg-slate-300 dark:bg-slate-600";
 
   const progressClass = isOff
     ? "bg-slate-300 dark:bg-slate-700"
     : isDiscipline
-    ? "bg-red-400 dark:bg-red-400"
-    : isSendable
-    ? "bg-blue-400 dark:bg-blue-500"
-    : isPending
-    ? "bg-yellow-400 dark:bg-yellow-500"
-    : isAccepted
-    ? "bg-emerald-400 dark:bg-emerald-500"
-    : isRejected
-    ? "bg-red-400 dark:bg-red-500"
-    : isNonSendableState
-    ? "bg-orange-400 dark:bg-orange-500"
-    : "bg-slate-300 dark:bg-slate-600";
+      ? "bg-red-400 dark:bg-red-400"
+      : isSendable
+        ? "bg-blue-400 dark:bg-blue-500"
+        : isPending
+          ? "bg-yellow-400 dark:bg-yellow-500"
+          : isAccepted
+            ? "bg-emerald-400 dark:bg-emerald-500"
+            : isManualReview
+              ? "bg-orange-400 dark:bg-orange-500"
+              : isRejected
+                ? "bg-red-400 dark:bg-red-500"
+                : isNonSendableState
+                  ? "bg-orange-400 dark:bg-orange-500"
+                  : "bg-slate-300 dark:bg-slate-600";
 
   const outletParts = outletLabel.includes(" - ")
     ? outletLabel.split(" - ")
@@ -158,8 +179,8 @@ export default function WeeklyBoardAssignmentCardPreview(props: {
         isOff
           ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
           : isDiscipline
-          ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
-          : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/95",
+            ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
+            : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/95",
         isSendable
           ? "border-blue-200 bg-blue-50 dark:border-blue-900/40 dark:bg-blue-950/20"
           : "",
@@ -168,7 +189,9 @@ export default function WeeklyBoardAssignmentCardPreview(props: {
           : "",
         isAccepted
           ? "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/20"
-          : "",
+          : isManualReview
+            ? "border-orange-300 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/20"
+            : "",
         isRejected
           ? "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/20"
           : "",
@@ -213,6 +236,12 @@ export default function WeeklyBoardAssignmentCardPreview(props: {
                 {isRejected ? (
                   <span className="inline-flex rounded-full border border-red-300 bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
                     Rejected
+                  </span>
+                ) : null}
+
+                {isManualReview ? (
+                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
+                    Needs Review
                   </span>
                 ) : null}
 
@@ -289,7 +318,7 @@ export default function WeeklyBoardAssignmentCardPreview(props: {
                 ) : null}
 
                 {(slot as unknown as Record<string, unknown>)["source"] ===
-                "COPY_WEEK" ? (
+                  "COPY_WEEK" ? (
                   <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
                     {t("scheduler.copiedBadge")}
                   </span>

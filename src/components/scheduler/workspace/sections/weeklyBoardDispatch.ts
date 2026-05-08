@@ -35,6 +35,12 @@
   - KEEP: normalizeItemDisplayState as base source of truth
   - KEEP: allowed_actions and blocked_reason contract unchanged
   - ALIGN: board dispatch view remains adapter layer only
+
+  2026-05-08
+  - ADD: runtime_state-first projection mapping
+  - KEEP: legacy assignment.status fallback behavior unchanged
+  - ALIGN: frontend board runtime adapter with backend /results truth
+  - RESULT: manual_review runtime state can propagate safely to UI
    ====================================================================== */
 
 import type { JobSlot } from "../../types";
@@ -59,7 +65,12 @@ export function getSlotDispatchViewFromBoard(
     getString(record["whatsapp_status"]) ||
     undefined;
 
+  /* ADDITIVE: backend runtime projection truth */
+  const rawRuntimeState =
+    getString(record["runtime_state"]) || undefined;
+
   const rawAssignmentStatus =
+    rawRuntimeState ||
     getString(record["status"]) ||
     getString(record["assignment_status"]) ||
     undefined;
@@ -129,6 +140,8 @@ export function getDispatchDrawerSubtitle(
       return "Confirmed";
     case "retrying":
       return "Retrying notification";
+    case "manual_review":
+      return "Needs supervisor follow-up";
     default:
       return "";
   }

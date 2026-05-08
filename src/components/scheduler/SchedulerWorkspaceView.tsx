@@ -246,6 +246,26 @@
     - KEEP: /results as the only UI truth source
     - KEEP: frontend state patching behavior for existing active slots unchanged
     - RESULT: deleted slots no longer reappear after refresh
+
+   2026-05-08
+    - ADD: backend-driven single worker preview handler via previewDispatchAssignments
+    - ADD: worker_ids scoped single worker send via sendDispatchAssignments
+    - FIX: prevent optimistic pending projection unless sent > 0
+    - KEEP: Workspace as backend orchestration layer only
+    - KEEP: single notify modal state outside Workspace
+    - KEEP: batch notify flow unchanged
+    - RESULT: single worker notify can preview/send through backend runtime truth without owning modal UI state
+    - FIX: remove source_pk/source_sk dependency from single worker preview flow
+    - ALIGN: single worker preview now resolves directly from worker_id weekly dispatch contract
+    - KEEP: legacy respond flow still uses source identity contract
+    - KEEP: batch notify flow unchanged
+    - FIX: allow single worker weekly preview when assignment is not currently notify-actionable
+    - CHANGE: separate preview visibility guard from send mutation guard
+    - KEEP: single worker send still protected by backend-driven allowed_actions.includes("notify")
+    - KEEP: backend previewDispatchAssignments as preview source of truth
+    - KEEP: source_pk / source_sk requirement only for send/respond mutation flows
+    - KEEP: batch notify and legacy respond flows unchanged
+    - RESULT: already-sent / pending / accepted worker schedules can open preview without triggering preview_failed
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -283,6 +303,8 @@ import {
   buildBlockedReason,
   normalizeItemDisplayState,
   notifyAndNormalize,
+  previewDispatchAssignments,
+  sendDispatchAssignments,
   respondLegacyAndNormalize,
 } from "./workspace/dispatch/dispatchClient";
 
@@ -679,6 +701,7 @@ function SchedulerWorkspaceViewContent(props: {
   const [notifyPreviewLoading, setNotifyPreviewLoading] = useState(false);
   const [notifyPreviewResult, setNotifyPreviewResult] =
     useState<FrontendDispatchPreview | null>(null);
+
   const [miniDetailOpen, setMiniDetailOpen] = useState(false);
   const [miniDetail, setMiniDetail] =
     useState<SchedulerMiniDetailData | null>(null);
@@ -1087,29 +1110,29 @@ function SchedulerWorkspaceViewContent(props: {
         }
 
         setState((prev) => {
-const prunedSlots = prev.slots.filter((slotItem) => {
-  const record = slotItem as unknown as Record<string, unknown>;
+          const prunedSlots = prev.slots.filter((slotItem) => {
+            const record = slotItem as unknown as Record<string, unknown>;
 
-  const slotId = (getString(record["id"]) || "").trim();
+            const slotId = (getString(record["id"]) || "").trim();
 
-  if (!slotId) {
-    return true;
-  }
+            if (!slotId) {
+              return true;
+            }
 
-  if (resultRowMap.has(slotId)) {
-    return true;
-  }
+            if (resultRowMap.has(slotId)) {
+              return true;
+            }
 
-  // ✅ CRITICAL FIX:
-  // /results refresh may temporarily omit OFF rows.
-  // Do not prune OFF from parent workspace state,
-  // otherwise Quick Load cannot recover it when switching from Board.
-  if (isWorkspaceOffSlot(slotItem)) {
-    return true;
-  }
+            // ✅ CRITICAL FIX:
+            // /results refresh may temporarily omit OFF rows.
+            // Do not prune OFF from parent workspace state,
+            // otherwise Quick Load cannot recover it when switching from Board.
+            if (isWorkspaceOffSlot(slotItem)) {
+              return true;
+            }
 
-  return false;
-});
+            return false;
+          });
 
           let changed = prunedSlots.length !== prev.slots.length;
 
@@ -1284,115 +1307,115 @@ const prunedSlots = prev.slots.filter((slotItem) => {
   );
 
 
-const persistWorkspaceState = useCallback(
-  async (
-    nextState: SchedulerState,
-    reason: "manual_assign" | "manual_unassign" | "board_move_swap",
-    resetDispatchSlotIds: string[] = []
-  ): Promise<void> => {
-    if (!tenantId || !scheduleStartDate) {
-      return;
-    }
+  const persistWorkspaceState = useCallback(
+    async (
+      nextState: SchedulerState,
+      reason: "manual_assign" | "manual_unassign" | "board_move_swap",
+      resetDispatchSlotIds: string[] = []
+    ): Promise<void> => {
+      if (!tenantId || !scheduleStartDate) {
+        return;
+      }
 
-    const nextOutputJson: SchedulerDemoOutputJson = {
-      ...outputJson,
-      policy,
-      state: nextState,
-    };
+      const nextOutputJson: SchedulerDemoOutputJson = {
+        ...outputJson,
+        policy,
+        state: nextState,
+      };
 
-    manualPublishQueueRef.current = manualPublishQueueRef.current
-      .catch(() => undefined)
-      .then(async () => {
-        manualPublishInFlightRef.current = true;
+      manualPublishQueueRef.current = manualPublishQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          manualPublishInFlightRef.current = true;
 
-        try {
-          const response = await fetch("/api/scheduler/publish", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            cache: "no-store",
-            body: JSON.stringify({
-              tenant_id: tenantId,
-              schedule_date: scheduleStartDate,
-              start_date: scheduleStartDate,
-              end_date: scheduleEndDate,
-              week_label: weekLabel,
-              reset_dispatch_slot_ids: Array.from(
-                new Set(resetDispatchSlotIds.map((id) => id.trim()).filter(Boolean))
-              ),
-              output_json: nextOutputJson,
-            }),
-          });
-
-          const json = (await response.json().catch(() => null)) as
-            | {
-              ok?: boolean;
-              reason?: string;
-            }
-            | null;
-
-          if (!response.ok || !json?.ok) {
-            toast.error({
-              title: "Schedule persist failed",
-              description: json?.reason || "Unable to publish latest board state",
+          try {
+            const response = await fetch("/api/scheduler/publish", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              cache: "no-store",
+              body: JSON.stringify({
+                tenant_id: tenantId,
+                schedule_date: scheduleStartDate,
+                start_date: scheduleStartDate,
+                end_date: scheduleEndDate,
+                week_label: weekLabel,
+                reset_dispatch_slot_ids: Array.from(
+                  new Set(resetDispatchSlotIds.map((id) => id.trim()).filter(Boolean))
+                ),
+                output_json: nextOutputJson,
+              }),
             });
 
+            const json = (await response.json().catch(() => null)) as
+              | {
+                ok?: boolean;
+                reason?: string;
+              }
+              | null;
+
+            if (!response.ok || !json?.ok) {
+              toast.error({
+                title: "Schedule persist failed",
+                description: json?.reason || "Unable to publish latest board state",
+              });
+
+              appendAuditItem({
+                title: "Schedule persist failed",
+                detail: `${reason} • ${json?.reason || "publish failed"}`,
+              });
+
+              manualPublishInFlightRef.current = false;
+              await refreshDispatchStatuses("publish");
+              return;
+            }
+
             appendAuditItem({
-              title: "Schedule persist failed",
-              detail: `${reason} • ${json?.reason || "publish failed"}`,
+              title: "Schedule persisted",
+              detail: `${reason} • ${tenantId} • ${scheduleStartDate} → ${scheduleEndDate}`,
             });
 
             manualPublishInFlightRef.current = false;
             await refreshDispatchStatuses("publish");
-            return;
+          } catch (error) {
+            console.error("[scheduler][manual-publish] failed", {
+              tenantId,
+              scheduleStartDate,
+              scheduleEndDate,
+              reason,
+              error,
+            });
+
+            toast.error({
+              title: "Schedule persist failed",
+              description: "Unable to publish latest board state",
+            });
+
+            appendAuditItem({
+              title: "Schedule persist failed",
+              detail: `${reason} • request error`,
+            });
+
+            manualPublishInFlightRef.current = false;
+            await refreshDispatchStatuses("publish");
+          } finally {
+            manualPublishInFlightRef.current = false;
           }
+        });
 
-          appendAuditItem({
-            title: "Schedule persisted",
-            detail: `${reason} • ${tenantId} • ${scheduleStartDate} → ${scheduleEndDate}`,
-          });
-
-          manualPublishInFlightRef.current = false;
-          await refreshDispatchStatuses("publish");
-        } catch (error) {
-          console.error("[scheduler][manual-publish] failed", {
-            tenantId,
-            scheduleStartDate,
-            scheduleEndDate,
-            reason,
-            error,
-          });
-
-          toast.error({
-            title: "Schedule persist failed",
-            description: "Unable to publish latest board state",
-          });
-
-          appendAuditItem({
-            title: "Schedule persist failed",
-            detail: `${reason} • request error`,
-          });
-
-          manualPublishInFlightRef.current = false;
-          await refreshDispatchStatuses("publish");
-        } finally {
-          manualPublishInFlightRef.current = false;
-        }
-      });
-
-    return manualPublishQueueRef.current;
-  },
-  [
-    tenantId,
-    scheduleStartDate,
-    scheduleEndDate,
-    weekLabel,
-    outputJson,
-    policy,
-    toast,
-    appendAuditItem,
-    refreshDispatchStatuses,
-  ]
-);
+      return manualPublishQueueRef.current;
+    },
+    [
+      tenantId,
+      scheduleStartDate,
+      scheduleEndDate,
+      weekLabel,
+      outputJson,
+      policy,
+      toast,
+      appendAuditItem,
+      refreshDispatchStatuses,
+    ]
+  );
 
   const onManualAssign = useCallback(
     (slotId: string, workerId: string | null) => {
@@ -1546,51 +1569,51 @@ const persistWorkspaceState = useCallback(
     });
   }
 
-const stopDispatchAutoRefresh = useCallback(() => {
-  if (dispatchAutoRefreshTimerRef.current !== null) {
-    window.clearInterval(dispatchAutoRefreshTimerRef.current);
-    dispatchAutoRefreshTimerRef.current = null;
-  }
-
-  dispatchAutoRefreshDeadlineRef.current = 0;
-}, []);
-
-const startDispatchAutoRefreshWindow = useCallback(
-  (durationMs = 45000) => {
-    if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
-      return;
-    }
-
-    dispatchAutoRefreshDeadlineRef.current = Date.now() + durationMs;
-
+  const stopDispatchAutoRefresh = useCallback(() => {
     if (dispatchAutoRefreshTimerRef.current !== null) {
-      return;
+      window.clearInterval(dispatchAutoRefreshTimerRef.current);
+      dispatchAutoRefreshTimerRef.current = null;
     }
 
-    dispatchAutoRefreshTimerRef.current = window.setInterval(async () => {
-      const latestState = dispatchAutoRefreshStateRef.current;
-      const expired = Date.now() >= dispatchAutoRefreshDeadlineRef.current;
+    dispatchAutoRefreshDeadlineRef.current = 0;
+  }, []);
 
-      if (
-        !latestState ||
-        expired ||
-        !hasPendingDispatchSlots(latestState.slots)
-      ) {
-        stopDispatchAutoRefresh();
+  const startDispatchAutoRefreshWindow = useCallback(
+    (durationMs = 45000) => {
+      if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
         return;
       }
 
-      await refreshDispatchStatuses("manual");
-    }, 4000);
-  },
-  [
-    tenantId,
-    scheduleStartDate,
-    scheduleEndDate,
-    refreshDispatchStatuses,
-    stopDispatchAutoRefresh,
-  ]
-);
+      dispatchAutoRefreshDeadlineRef.current = Date.now() + durationMs;
+
+      if (dispatchAutoRefreshTimerRef.current !== null) {
+        return;
+      }
+
+      dispatchAutoRefreshTimerRef.current = window.setInterval(async () => {
+        const latestState = dispatchAutoRefreshStateRef.current;
+        const expired = Date.now() >= dispatchAutoRefreshDeadlineRef.current;
+
+        if (
+          !latestState ||
+          expired ||
+          !hasPendingDispatchSlots(latestState.slots)
+        ) {
+          stopDispatchAutoRefresh();
+          return;
+        }
+
+        await refreshDispatchStatuses("manual");
+      }, 4000);
+    },
+    [
+      tenantId,
+      scheduleStartDate,
+      scheduleEndDate,
+      refreshDispatchStatuses,
+      stopDispatchAutoRefresh,
+    ]
+  );
 
   useEffect(() => {
     if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
@@ -1616,14 +1639,14 @@ const startDispatchAutoRefreshWindow = useCallback(
     ) {
       startDispatchAutoRefreshWindow();
     }
-}, [
-  state.slots,
-  tenantId,
-  scheduleStartDate,
-  scheduleEndDate,
-  stopDispatchAutoRefresh,
-  startDispatchAutoRefreshWindow,
-]);
+  }, [
+    state.slots,
+    tenantId,
+    scheduleStartDate,
+    scheduleEndDate,
+    stopDispatchAutoRefresh,
+    startDispatchAutoRefreshWindow,
+  ]);
 
   useEffect(() => {
     function handleWindowFocus() {
@@ -1637,11 +1660,11 @@ const startDispatchAutoRefreshWindow = useCallback(
     };
   }, [refreshDispatchStatuses]);
 
-useEffect(() => {
-  return () => {
-    stopDispatchAutoRefresh();
-  };
-}, [stopDispatchAutoRefresh]);
+  useEffect(() => {
+    return () => {
+      stopDispatchAutoRefresh();
+    };
+  }, [stopDispatchAutoRefresh]);
 
   function buildDispatchIntent(input: {
     slotIds: string[];
@@ -1716,6 +1739,73 @@ useEffect(() => {
     };
   }
 
+  async function handlePreviewSingleWorkerNotify(
+    slotId: string,
+    options?: { phoneOverride?: string }
+  ): Promise<FrontendDispatchPreview> {
+    if (!tenantId) {
+      throw new Error("tenant_missing");
+    }
+
+    const normalizedSlotId = slotId.trim();
+
+    if (!normalizedSlotId) {
+      throw new Error("No slot id provided");
+    }
+
+    const readySlot =
+      state.slots.find((s) => s.id === normalizedSlotId) ?? null;
+
+    if (!readySlot) {
+      throw new Error("slot_not_found");
+    }
+
+    const dispatchView = getSlotDispatchView(readySlot);
+
+    if (dispatchView.display_state === "unknown") {
+      throw new Error(
+        dispatchView.blocked_reason ||
+        "Unable to preview this assignment."
+      );
+    }
+
+    const workerIdForDispatch =
+      getString(
+        (readySlot as unknown as Record<string, unknown>)["worker_id"]
+      ) ||
+      getString(
+        (readySlot as unknown as Record<string, unknown>)[
+        "assigned_worker_id"
+        ]
+      ) ||
+      "";
+
+    if (!workerIdForDispatch) {
+      throw new Error(
+        "Unable to resolve worker_id for single worker preview."
+      );
+    }
+
+    const normalizedPhoneOverride =
+      options?.phoneOverride?.trim() || "";
+
+    const overrides = normalizedPhoneOverride
+      ? {
+        [`slot:${normalizedSlotId}`]:
+          normalizedPhoneOverride,
+      }
+      : undefined;
+
+    return await previewDispatchAssignments({
+      tenant_id: tenantId,
+      start_date: scheduleStartDate,
+      end_date: scheduleEndDate,
+      mode: "preview",
+      worker_ids: [workerIdForDispatch],
+      overrides,
+    });
+  }
+
   async function handleNotifySingleSlot(
     slotId: string,
     options?: { phoneOverride?: string }
@@ -1757,21 +1847,18 @@ useEffect(() => {
       };
     }
 
-    const readySlot = await ensureSlotIdentityReady({
-      slotId: normalizedSlotId,
-      stateRef: dispatchAutoRefreshStateRef,
-      refresh: () => refreshDispatchStatuses("manual"),
-    });
+    const readySlot =
+      state.slots.find((s) => s.id === normalizedSlotId) ?? null;
 
     if (!readySlot) {
       toast.error({
-        title: "Assignment not ready",
-        description: "Please wait a moment and try again.",
+        title: "Assignment not found",
+        description: "Unable to locate selected assignment.",
       });
 
       return {
         ok: false as const,
-        reason: "missing_source_identity",
+        reason: "slot_not_found",
       };
     }
 
@@ -1792,6 +1879,32 @@ useEffect(() => {
       };
     }
 
+    const normalizedPhoneOverride = options?.phoneOverride?.trim() || "";
+
+    const workerIdForDispatch =
+      getString((readySlot as unknown as Record<string, unknown>)["worker_id"]) ||
+      getString(
+        (readySlot as unknown as Record<string, unknown>)["assigned_worker_id"]
+      ) ||
+      "";
+
+    if (!workerIdForDispatch) {
+      const reason = "Unable to resolve worker_id for single worker dispatch.";
+
+      toast.error({
+        title: t("scheduler.toast.notifyFailed"),
+        description: reason,
+      });
+
+      return { ok: false as const, reason };
+    }
+
+    const overrides = normalizedPhoneOverride
+      ? {
+        [`slot:${normalizedSlotId}`]: normalizedPhoneOverride,
+      }
+      : undefined;
+
     singleNotifyInFlightRef.current.add(normalizedSlotId);
 
     try {
@@ -1801,57 +1914,19 @@ useEffect(() => {
           : [...current, normalizedSlotId]
       );
 
-      const latestSlots = dispatchAutoRefreshStateRef.current?.slots || [];
-
-      const allSlotsLite = buildDispatchSlotLiteList(
-        latestSlots as Array<Record<string, unknown> & { id: string }>
-      );
-
-      const intent = buildDispatchIntent({
-        slotIds: [normalizedSlotId],
-        scope: "single_slot",
-        phoneOverride: options?.phoneOverride,
-      });
-
-      let candidates = buildNotifyCandidatesFromIntent({
-        intent,
-        allSlots: allSlotsLite,
-      });
-
-      candidates = candidates.filter((candidate) => {
-        return Boolean(candidate.source_pk && candidate.source_sk);
-      });
-
-      const normalizedPhoneOverride = options?.phoneOverride?.trim() || "";
-
-      const finalCandidates = normalizedPhoneOverride
-        ? candidates.map((candidate) => ({
-          ...candidate,
-          phone: normalizedPhoneOverride,
-        }))
-        : candidates;
-
-      if (!finalCandidates.length) {
-        const reason = "No sendable notification candidate could be built.";
-
-        toast.error({
-          title: t("scheduler.toast.notifyFailed"),
-          description: reason,
-        });
-
-        return { ok: false as const, reason };
-      }
-
-      const result = await notifyAndNormalize({
+      const result = await sendDispatchAssignments({
         tenant_id: tenantId,
+        start_date: scheduleStartDate,
+        end_date: scheduleEndDate,
         mode: "send",
-        candidates: finalCandidates,
+        worker_ids: [workerIdForDispatch],
+        overrides,
       });
 
-      if (result.ok) {
+      if (result.ok && result.sent > 0) {
         setState((prev) => ({
           ...prev,
-          slots: applyDispatchItemsToSlots(prev.slots, result.items, "pending"),
+          slots: applyDispatchItemsToSlots(prev.slots, result.items),
         }));
       }
 
@@ -1865,7 +1940,7 @@ useEffect(() => {
 
         appendAuditItem({
           title: "Single notify failed",
-          detail: `${normalizedSlotId} • ${result.reason} • request: ${result.request_id}`,
+          detail: `${normalizedSlotId} • ${result.reason}`,
         });
 
         return {
@@ -1881,7 +1956,7 @@ useEffect(() => {
 
       appendAuditItem({
         title: "Single notify completed",
-        detail: `${normalizedSlotId} • sent: ${result.sent} • failed: ${result.failed} • skipped: ${result.skipped} • request: ${result.request_id}`,
+        detail: `${normalizedSlotId} • worker: ${workerIdForDispatch} • sent: ${result.sent} • failed: ${result.failed} • skipped: ${result.skipped}`,
       });
 
       startDispatchAutoRefreshWindow();
@@ -2015,10 +2090,10 @@ useEffect(() => {
         candidates,
       });
 
-      if (result.ok) {
+      if (result.ok && result.sent > 0) {
         setState((prev) => ({
           ...prev,
-          slots: applyDispatchItemsToSlots(prev.slots, result.items, "pending"),
+          slots: applyDispatchItemsToSlots(prev.slots, result.items),
         }));
       }
 
@@ -2297,24 +2372,24 @@ useEffect(() => {
     setHighlightedDayKey(dayKey);
   }
 
-const focusWorkspaceSlot = useCallback(
-  (slotItem: JobSlot | null, nextTab: Tab = "board") => {
-    if (!slotItem) return;
+  const focusWorkspaceSlot = useCallback(
+    (slotItem: JobSlot | null, nextTab: Tab = "board") => {
+      if (!slotItem) return;
 
-    const dayKey = getSlotDayKey(slotItem);
+      const dayKey = getSlotDayKey(slotItem);
 
-    setTab(nextTab);
-    setWorkflowStep("fix");
-    setPickerSlotId(slotItem.id);
-    setFocusedSlotId(slotItem.id);
-    setHighlightedDayKey(dayKey);
+      setTab(nextTab);
+      setWorkflowStep("fix");
+      setPickerSlotId(slotItem.id);
+      setFocusedSlotId(slotItem.id);
+      setHighlightedDayKey(dayKey);
 
-    if (rightCollapsed) {
-      setRightCollapsed(false);
-    }
-  },
-  [rightCollapsed] // ✅ include dependencies used inside
-);
+      if (rightCollapsed) {
+        setRightCollapsed(false);
+      }
+    },
+    [rightCollapsed] // ✅ include dependencies used inside
+  );
 
   const criticalSlots = useMemo(() => {
     return state.slots.filter((slotItem) => isSlotUnassigned(slotItem));
@@ -2769,86 +2844,61 @@ const focusWorkspaceSlot = useCallback(
   }
 
 
-  async function ensureSlotIdentityReady(params: {
-    slotId: string;
-    stateRef: React.MutableRefObject<SchedulerState | null>;
-    refresh: () => Promise<void>;
-  }): Promise<JobSlot | null> {
-    const { slotId, stateRef, refresh } = params;
+  const quickLoadStateWeekStart = useMemo(() => {
+    return getString(
+      (state.week as unknown as Record<string, unknown>)["week_start"]
+    );
+  }, [state.week]);
 
-    const currentSlots = stateRef.current?.slots || [];
-    const existing = currentSlots.find((s) => s.id === slotId) ?? null;
+  const quickLoadStateSynced =
+    !scheduleStartDate || quickLoadStateWeekStart === scheduleStartDate;
 
-    if (existing?.source_pk && existing?.source_sk) {
-      return existing;
-    }
-
-    await refresh();
-
-    const latestSlots = stateRef.current?.slots || [];
-    const refreshed = latestSlots.find((s) => s.id === slotId) ?? null;
-
-    if (refreshed?.source_pk && refreshed?.source_sk) {
-      return refreshed;
-    }
-
-    return null;
+  // ✅ ADD HERE (right below quickLoadStateSynced)
+  function handleQuickLoadDateRangeChange(start: string, end: string): void {
+    setQuickLoadLoading(true);
+    handleDateRangeChange(start, end);
   }
-const quickLoadStateWeekStart = useMemo(() => {
-  return getString(
-    (state.week as unknown as Record<string, unknown>)["week_start"]
-  );
-}, [state.week]);
 
-const quickLoadStateSynced =
-  !scheduleStartDate || quickLoadStateWeekStart === scheduleStartDate;
+  useEffect(() => {
+    if (quickLoadStateSynced) {
+      setQuickLoadLoading(false);
+    }
+  }, [quickLoadStateSynced]);
 
-// ✅ ADD HERE (right below quickLoadStateSynced)
-function handleQuickLoadDateRangeChange(start: string, end: string): void {
-  setQuickLoadLoading(true);
-  handleDateRangeChange(start, end);
-}
-
-useEffect(() => {
-  if (quickLoadStateSynced) {
-    setQuickLoadLoading(false);
-  }
-}, [quickLoadStateSynced]);
-
-const quickLoadSchedulerState = useMemo(() => {
-  return buildQuickLoadSchedulerStateWithOffFallback(state);
-}, [state]);
+  const quickLoadSchedulerState = useMemo(() => {
+    return buildQuickLoadSchedulerStateWithOffFallback(state);
+  }, [state]);
 
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(
       <>
-<div className="inline-flex h-9 items-center rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
-  <button
-    type="button"
-    onClick={() => setViewMode("board")}
-    className={[
-      "h-7 rounded-lg px-3 text-xs font-semibold transition",
-      viewMode === "board"
-        ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
-        : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
-    ].join(" ")}
-  >
-    {t("scheduler.quickload.boardView")}
-  </button>
+        <div className="inline-flex h-9 items-center rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+          <button
+            type="button"
+            onClick={() => setViewMode("board")}
+            className={[
+              "h-7 rounded-lg px-3 text-xs font-semibold transition",
+              viewMode === "board"
+                ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
+                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
+            ].join(" ")}
+          >
+            {t("scheduler.quickload.boardView")}
+          </button>
 
-  <button
-    type="button"
-    onClick={() => setViewMode("quickload")}
-    className={[
-      "h-7 rounded-lg px-3 text-xs font-semibold transition",
-      viewMode === "quickload"
-        ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
-        : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
-    ].join(" ")}
-  >
-    {t("scheduler.quickload.quickLoadView")}
-  </button>
-</div>
+          <button
+            type="button"
+            onClick={() => setViewMode("quickload")}
+            className={[
+              "h-7 rounded-lg px-3 text-xs font-semibold transition",
+              viewMode === "quickload"
+                ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
+                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
+            ].join(" ")}
+          >
+            {t("scheduler.quickload.quickLoadView")}
+          </button>
+        </div>
         <button
           type="button"
           className={workspaceIconButtonClass}
@@ -3392,166 +3442,169 @@ const quickLoadSchedulerState = useMemo(() => {
           </div>
         </div>
 
-{viewMode === "quickload" ? (
-  <div className="hidden lg:flex h-full min-h-0 flex-col overflow-hidden px-2 pb-2">
-<QuickLoadRoot
-  schedulerState={quickLoadSchedulerState}
-  startDate={scheduleStartDate}
-  endDate={scheduleEndDate}
-  isLoading={quickLoadLoading || !quickLoadStateSynced}
-onDateRangeChange={handleQuickLoadDateRangeChange}
-/>
-  </div>
-) : (
-  <div className="hidden lg:flex h-full min-h-0 items-stretch p-2 gap-3 overflow-hidden">
-          <section
-            className={workspaceRailShellClass}
-            style={{ width: leftCollapsed ? "56px" : "320px", flex: "0 0 auto" }}
-            aria-label={t("scheduler.workspace.config")}
-          >
-            {leftCollapsed ? (
-              <button
-                type="button"
-                className="flex h-full min-h-0 w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
-                onClick={() => setLeftCollapsed(false)}
-                title={t("scheduler.tooltips.openScheduleConfig")}
-                aria-label={t("scheduler.tooltips.openScheduleConfig")}
-              >
-                <div className="text-[10px] tracking-widest text-slate-500 rotate-90 select-none">
-                  {t("scheduler.workspace.config")}
+        {viewMode === "quickload" ? (
+          <div className="hidden lg:flex h-full min-h-0 flex-col overflow-hidden px-2 pb-2">
+            <QuickLoadRoot
+              schedulerState={quickLoadSchedulerState}
+              startDate={scheduleStartDate}
+              endDate={scheduleEndDate}
+              isLoading={quickLoadLoading || !quickLoadStateSynced}
+              onDateRangeChange={handleQuickLoadDateRangeChange}
+            />
+          </div>
+        ) : (
+          <div className="hidden lg:flex h-full min-h-0 items-stretch p-2 gap-3 overflow-hidden">
+            <section
+              className={workspaceRailShellClass}
+              style={{ width: leftCollapsed ? "56px" : "320px", flex: "0 0 auto" }}
+              aria-label={t("scheduler.workspace.config")}
+            >
+              {leftCollapsed ? (
+                <button
+                  type="button"
+                  className="flex h-full min-h-0 w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
+                  onClick={() => setLeftCollapsed(false)}
+                  title={t("scheduler.tooltips.openScheduleConfig")}
+                  aria-label={t("scheduler.tooltips.openScheduleConfig")}
+                >
+                  <div className="text-[10px] tracking-widest text-slate-500 rotate-90 select-none">
+                    {t("scheduler.workspace.config")}
+                  </div>
+                </button>
+              ) : (
+                <div className={`${workspaceRailBodyClass} flex flex-col p-3`}>
+                  <div className="flex-1 min-h-0">
+                    <SchedulerConfigPanel
+                      weekLabel={weekLabel}
+                      cutoffLabel="Wed 23:59"
+                      policy={policy}
+                      setPolicy={setPolicy}
+                      onLoadDemo={() => { }}
+                      onGenerateSlots={() => { }}
+                      onAutoAssign={onAutoAssign}
+                      onRerun={handleRerun}
+                      tenantId={tenantId}
+                      tenantLocked={tenantLocked}
+                      startDate={scheduleStartDate}
+                      endDate={scheduleEndDate}
+                      onDateRangeChange={handleDateRangeChange}
+                      workerTypeOptions={workerTypeOptions}
+                      zoneOptions={zoneOptions}
+                      outletOptions={outletOptions}
+                      selectedWorkerType={selectedWorkerType}
+                      setSelectedWorkerType={setSelectedWorkerType}
+                      selectedZone={selectedZone}
+                      setSelectedZone={setSelectedZone}
+                      selectedOutlet={selectedOutlet}
+                      setSelectedOutlet={setSelectedOutlet}
+                      selectedStatus={selectedStatus}
+                      setSelectedStatus={setSelectedStatus}
+                    />
+                  </div>
                 </div>
-              </button>
-            ) : (
-              <div className={`${workspaceRailBodyClass} flex flex-col p-3`}>
-                <div className="flex-1 min-h-0">
-                  <SchedulerConfigPanel
-                    weekLabel={weekLabel}
-                    cutoffLabel="Wed 23:59"
+              )}
+            </section>
+
+            <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40">
+              <div className="flex h-full min-h-0 flex-1 flex-col p-3">
+                <div className="mb-2 shrink-0 flex items-center justify-between gap-3">
+                  <div className="text-sm font-semibold">
+                    {t("scheduler.weeklySchedule")}
+                  </div>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  <SchedulerWeeklyBoard
+                    state={state}
                     policy={policy}
-                    setPolicy={setPolicy}
-                    onLoadDemo={() => { }}
-                    onGenerateSlots={() => { }}
-                    onAutoAssign={onAutoAssign}
-                    onRerun={handleRerun}
-                    tenantId={tenantId}
-                    tenantLocked={tenantLocked}
+                    onManualAssign={onManualAssign}
+                    onRefreshResults={() => refreshDispatchStatuses("manual")}
+                    onBoardMoveOrSwap={onBoardMoveOrSwap}
+                    onNotifySlot={handleNotifySingleSlot}
+                    onPreviewNotifySlot={
+                      handlePreviewSingleWorkerNotify
+                    }
+                    onNotifyWorkerSlots={handleNotifyMultipleSlots}
+                    onRespondWorkerSlots={handleRespondWorkerSlots}
+                    notifyingSlotIds={notifyingSlotIds}
+                    openShiftsPortalTargetId={openShiftsPanelTargetId}
+                    boardWorkerSearch={boardWorkerSearch}
+                    setBoardWorkerSearch={setBoardWorkerSearch}
+                    selectedWorkerType={selectedWorkerType}
+                    selectedZone={selectedZone}
+                    selectedOutlet={selectedOutlet}
+                    selectedStatus={selectedStatus}
+                    highlightedDayKey={highlightedDayKey}
+                    focusedSlotId={focusedSlotId}
+                    onOpenShiftFocus={handleOpenShiftFocus}
                     startDate={scheduleStartDate}
                     endDate={scheduleEndDate}
                     onDateRangeChange={handleDateRangeChange}
-                    workerTypeOptions={workerTypeOptions}
-                    zoneOptions={zoneOptions}
-                    outletOptions={outletOptions}
-                    selectedWorkerType={selectedWorkerType}
-                    setSelectedWorkerType={setSelectedWorkerType}
-                    selectedZone={selectedZone}
-                    setSelectedZone={setSelectedZone}
-                    selectedOutlet={selectedOutlet}
-                    setSelectedOutlet={setSelectedOutlet}
-                    selectedStatus={selectedStatus}
-                    setSelectedStatus={setSelectedStatus}
                   />
                 </div>
               </div>
-            )}
-          </section>
+            </section>
 
-          <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40">
-            <div className="flex h-full min-h-0 flex-1 flex-col p-3">
-              <div className="mb-2 shrink-0 flex items-center justify-between gap-3">
-                <div className="text-sm font-semibold">
-                  {t("scheduler.weeklySchedule")}
-                </div>
-              </div>
-
-              <div className="min-h-0 flex-1 overflow-hidden">
-                <SchedulerWeeklyBoard
-                  state={state}
-                  policy={policy}
-                  onManualAssign={onManualAssign}
-                  onRefreshResults={() => refreshDispatchStatuses("manual")}
-                  onBoardMoveOrSwap={onBoardMoveOrSwap}
-                  onNotifySlot={handleNotifySingleSlot}
-                  onNotifyWorkerSlots={handleNotifyMultipleSlots}
-                  onRespondWorkerSlots={handleRespondWorkerSlots}
-                  notifyingSlotIds={notifyingSlotIds}
-                  openShiftsPortalTargetId={openShiftsPanelTargetId}
-                  boardWorkerSearch={boardWorkerSearch}
-                  setBoardWorkerSearch={setBoardWorkerSearch}
-                  selectedWorkerType={selectedWorkerType}
-                  selectedZone={selectedZone}
-                  selectedOutlet={selectedOutlet}
-                  selectedStatus={selectedStatus}
-                  highlightedDayKey={highlightedDayKey}
-                  focusedSlotId={focusedSlotId}
-                  onOpenShiftFocus={handleOpenShiftFocus}
-                  startDate={scheduleStartDate}
-                  endDate={scheduleEndDate}
-                  onDateRangeChange={handleDateRangeChange}
-                />
-              </div>
-            </div>
-          </section>
-
-          <section
-            className={[
-              "relative h-full min-h-0 overflow-hidden",
-              workspaceRailShellClass,
-              focusMode ? "opacity-0 pointer-events-none" : "opacity-100",
-            ].join(" ")}
-            style={{ width: rightW, flex: "0 0 auto" }}
-            aria-label={t("scheduler.boardUI.openShifts")}
-            aria-hidden={focusMode}
-          >
-            <div
+            <section
               className={[
-                "absolute inset-0 transition-opacity duration-200",
-                rightCollapsed && !focusMode
-                  ? "opacity-100"
-                  : "opacity-0 pointer-events-none",
+                "relative h-full min-h-0 overflow-hidden",
+                workspaceRailShellClass,
+                focusMode ? "opacity-0 pointer-events-none" : "opacity-100",
               ].join(" ")}
-              aria-hidden={!rightCollapsed || focusMode}
-            >
-              <button
-                type="button"
-                className="flex h-full min-h-0 w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
-                onClick={() => setRightCollapsed(false)}
-                title={t("scheduler.tooltips.openShiftsPanel")}
-                aria-label={t("scheduler.tooltips.openShiftsPanel")}
-              >
-                <div className="text-[10px] tracking-widest text-slate-500 -rotate-90 select-none whitespace-nowrap">
-                  {t("scheduler.boardUI.openShifts")}
-                </div>
-              </button>
-            </div>
-
-            <div
-              className={[
-                "h-full min-h-0 overflow-hidden transition-opacity duration-200",
-                rightCollapsed || focusMode
-                  ? "opacity-0 pointer-events-none"
-                  : "opacity-100",
-              ].join(" ")}
-              aria-hidden={rightCollapsed || focusMode}
+              style={{ width: rightW, flex: "0 0 auto" }}
+              aria-label={t("scheduler.boardUI.openShifts")}
+              aria-hidden={focusMode}
             >
               <div
-                className={`scheduler-scrollbar ${workspaceRailBodyClass} flex flex-col`}
+                className={[
+                  "absolute inset-0 transition-opacity duration-200",
+                  rightCollapsed && !focusMode
+                    ? "opacity-100"
+                    : "opacity-0 pointer-events-none",
+                ].join(" ")}
+                aria-hidden={!rightCollapsed || focusMode}
               >
-                <div className="flex flex-1 min-h-0 flex-col p-3">
-                  <div className="mb-2 shrink-0 text-sm font-semibold">
+                <button
+                  type="button"
+                  className="flex h-full min-h-0 w-full items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-900/30"
+                  onClick={() => setRightCollapsed(false)}
+                  title={t("scheduler.tooltips.openShiftsPanel")}
+                  aria-label={t("scheduler.tooltips.openShiftsPanel")}
+                >
+                  <div className="text-[10px] tracking-widest text-slate-500 -rotate-90 select-none whitespace-nowrap">
                     {t("scheduler.boardUI.openShifts")}
                   </div>
+                </button>
+              </div>
 
-                  <div
-                    id={openShiftsPanelTargetId}
-                    className="flex-1 min-h-0 overflow-hidden"
-                  />
+              <div
+                className={[
+                  "h-full min-h-0 overflow-hidden transition-opacity duration-200",
+                  rightCollapsed || focusMode
+                    ? "opacity-0 pointer-events-none"
+                    : "opacity-100",
+                ].join(" ")}
+                aria-hidden={rightCollapsed || focusMode}
+              >
+                <div
+                  className={`scheduler-scrollbar ${workspaceRailBodyClass} flex flex-col`}
+                >
+                  <div className="flex flex-1 min-h-0 flex-col p-3">
+                    <div className="mb-2 shrink-0 text-sm font-semibold">
+                      {t("scheduler.boardUI.openShifts")}
+                    </div>
+
+                    <div
+                      id={openShiftsPanelTargetId}
+                      className="flex-1 min-h-0 overflow-hidden"
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
-          </section>
-        </div>
-      )}
-</div>
+            </section>
+          </div>
+        )}
+      </div>
       <div className="hidden lg:block">
         <SchedulerAssignDrawer
           open={drawerOpen}

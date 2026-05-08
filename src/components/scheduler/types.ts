@@ -21,6 +21,13 @@
    - FIX: DayOfWeek reverted to strict numeric union (0..6)
    - FIX: prevents TypeScript comparison errors such as `dow >= 5`
    - NOTE: if real backend weekday strings are needed later, map them before entering scheduler domain types
+
+   2026-05-08
+  - ADD: MANUAL_REVIEW JobSlot status for Pilot runtime lifecycle
+  - ADD: runtime_state optional projection field
+  - ADD: requires_supervisor_followup optional runtime metadata
+  - KEEP: existing ASSIGNED/UNASSIGNED/OPEN contract unchanged
+  - ALIGN: frontend slot typing with backend /results projection truth
    ====================================================================== */
 
 /* =========================================================
@@ -193,7 +200,16 @@ export type JobSlot = {
   assigned_worker_id?: string;
   assigned_worker_label?: string;
 
-  status: "ASSIGNED" | "UNASSIGNED" | "OPEN";
+  status:
+  | "ASSIGNED"
+  | "UNASSIGNED"
+  | "OPEN"
+  // ADDITIVE: Pilot runtime supervisor follow-up state
+  | "MANUAL_REVIEW";
+
+  runtime_state?: string;
+
+  requires_supervisor_followup?: boolean;
 
   source_pk?: string;
   source_sk?: string;

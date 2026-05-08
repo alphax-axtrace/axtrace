@@ -35,6 +35,15 @@
   - ADD: parseShiftToTimeRange helper
   - CHANGE: Time rendering now uses computed displayStart / displayEnd
   - KEEP: Existing UI layout and styling unchanged
+
+  2026-05-08
+  - ADD: dedicated manual_review runtime UI state
+  - ADD: orange runtime card projection for supervisor follow-up
+  - ADD: Needs Review runtime badge
+  - FIX: separate manual_review semantics from generic blocked/non-sendable states
+  - KEEP: existing sendable/pending/accepted/rejected rendering unchanged
+  - KEEP: drag/drop/runtime behavior unchanged
+  - ALIGN: card UI with backend runtime_state projection truth
    ====================================================================== */
 
 import React from "react";
@@ -146,16 +155,28 @@ export default function WeeklyBoardAssignmentCard(props: {
   const isPending = displayState === "pending";
   const isAccepted = displayState === "accepted";
 
+  /* ADDITIVE: runtime supervisor follow-up state */
+  const isManualReview =
+    displayState === "manual_review";
+
+
   const isRejected = getSlotStatus(slot) === "REJECTED";
 
   const isAlreadyNotified =
     blockedReason === "already_notified" ||
     blockedReason === "already_dispatched";
 
-  const isBlocked = Boolean(blockedReason) && !isAlreadyNotified && !isRejected;
+  const isBlocked =
+    Boolean(blockedReason) &&
+    !isAlreadyNotified &&
+    !isRejected &&
+    !isManualReview;
 
-  const isNonSendableState = !isSendable && !isPending && !isAccepted;
-
+  const isNonSendableState =
+    !isSendable &&
+    !isPending &&
+    !isAccepted &&
+    !isManualReview;
   const showWhatsappControls = false;
 
   const { attributes, listeners, setNodeRef, transform, isDragging } =
@@ -196,11 +217,13 @@ export default function WeeklyBoardAssignmentCard(props: {
           ? "bg-yellow-400 dark:bg-yellow-500"
           : isAccepted
             ? "bg-emerald-500 dark:bg-emerald-500"
-            : isRejected
-              ? "bg-red-500 dark:bg-red-500"
-              : isNonSendableState
-                ? "bg-orange-500 dark:bg-orange-500"
-                : "bg-slate-300 dark:bg-slate-600";
+            : isManualReview
+              ? "bg-orange-500 dark:bg-orange-500"
+              : isRejected
+                ? "bg-red-500 dark:bg-red-500"
+                : isNonSendableState
+                  ? "bg-orange-500 dark:bg-orange-500"
+                  : "bg-slate-300 dark:bg-slate-600";
 
   const progressClass = isOff
     ? "bg-slate-300 dark:bg-slate-700"
@@ -212,11 +235,13 @@ export default function WeeklyBoardAssignmentCard(props: {
           ? "bg-yellow-400 dark:bg-yellow-500"
           : isAccepted
             ? "bg-emerald-400 dark:bg-emerald-500"
-            : isRejected
-              ? "bg-red-400 dark:bg-red-500"
-              : isNonSendableState
-                ? "bg-orange-400 dark:bg-orange-500"
-                : "bg-slate-300 dark:bg-slate-600";
+            : isManualReview
+              ? "bg-orange-400 dark:bg-orange-500"
+              : isRejected
+                ? "bg-red-400 dark:bg-red-500"
+                : isNonSendableState
+                  ? "bg-orange-400 dark:bg-orange-500"
+                  : "bg-slate-300 dark:bg-slate-600";
 
   const outletParts = outletLabel.includes(" - ")
     ? outletLabel.split(" - ")
@@ -229,13 +254,13 @@ export default function WeeklyBoardAssignmentCard(props: {
   return (
     <div
       ref={setNodeRef}
-style={
-  transform
-    ? {
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+      style={
+        transform
+          ? {
+            transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+          }
+          : undefined
       }
-    : undefined
-}
       className={[
         "group relative w-full overflow-hidden rounded-2xl border transition-all duration-200",
         isOff
@@ -251,7 +276,9 @@ style={
           : "",
         isAccepted
           ? "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/20"
-          : "",
+          : isManualReview
+            ? "border-orange-300 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/20"
+            : "",
         isRejected
           ? "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/20"
           : "",
@@ -268,15 +295,17 @@ style={
           : "",
         isAccepted
           ? "ring-2 ring-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.20),0_10px_28px_rgba(16,185,129,0.18)]"
-          : "",
+          : isManualReview
+            ? "ring-1 ring-orange-200/80 shadow-[0_6px_18px_rgba(249,115,22,0.10)]"
+            : "",
         isRejected
           ? "ring-2 ring-red-300 shadow-[0_0_0_1px_rgba(239,68,68,0.18),0_10px_24px_rgba(239,68,68,0.10)]"
           : "",
         isNonSendableState
           ? "ring-1 ring-orange-200/80 shadow-[0_6px_18px_rgba(249,115,22,0.10)]"
           : "",
-isDragging
-  ? "opacity-40"
+        isDragging
+          ? "opacity-40"
           : "shadow-[0_4px_14px_rgba(15,23,42,0.08)] hover:-translate-y-[1px] hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)]",
       ].join(" ")}
       title={t("scheduler.boardUI.assign")}
@@ -323,6 +352,12 @@ isDragging
                 {isAccepted ? (
                   <span className="inline-flex rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
                     Confirmed
+                  </span>
+                ) : null}
+
+                {isManualReview ? (
+                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
+                    Needs Review
                   </span>
                 ) : null}
 
