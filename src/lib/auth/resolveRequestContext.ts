@@ -256,18 +256,10 @@ export async function resolveRequestContext(
   const url = req ? new URL(req.url) : null;
   const urlSearchParams = url?.searchParams ?? null;
 
-  const cookieDevHost = normalizeHost(
-    cookieStore.get("ax_dev_host")?.value || ""
-  );
-  const cookieDevTenant = normalizeTenant(
-    cookieStore.get("ax_dev_tenant")?.value || null
-  );
-
-  const devHost =
+  const explicitDevHost =
     normalizeHost(
       getSearchParamValue(explicitSearchParams, "dev_host") ||
         getSearchParamValue(urlSearchParams, "dev_host") ||
-        cookieDevHost ||
         ""
     ) || "";
 
@@ -285,13 +277,31 @@ export async function resolveRequestContext(
       ? "demo.axtrace.ai"
       : requestedHost;
 
-  const queryTenantId = normalizeTenant(
+  const isRequestedPlainLocalhost =
+    requestedHost === "localhost" ||
+    requestedHost === "127.0.0.1" ||
+    requestedHost === "0.0.0.0";
+
+  const cookieDevHost =
+    isRequestedPlainLocalhost && !explicitDevHost
+      ? ""
+      : normalizeHost(cookieStore.get("ax_dev_host")?.value || "");
+
+  const cookieDevTenant =
+    isRequestedPlainLocalhost && !explicitDevHost
+      ? null
+      : normalizeTenant(cookieStore.get("ax_dev_tenant")?.value || null);
+
+  const devHost = explicitDevHost || cookieDevHost || "";
+
+  const explicitQueryTenantId = normalizeTenant(
     getSearchParamValue(explicitSearchParams, "tenant") ||
       getSearchParamValue(explicitSearchParams, "tenantId") ||
       getSearchParamValue(urlSearchParams, "tenant") ||
-      getSearchParamValue(urlSearchParams, "tenantId") ||
-      cookieDevTenant
+      getSearchParamValue(urlSearchParams, "tenantId")
   );
+
+  const queryTenantId = explicitQueryTenantId || cookieDevTenant;
 
   const hostTenantHeader = normalizeTenant(h.get("x-ax-tenant"));
   const uiTenantHint = hostTenantHeader;
@@ -305,17 +315,12 @@ export async function resolveRequestContext(
   const hostTenantId = normalizeTenant(hostPolicy.tenantId);
   const sessionTenantId = normalizeTenant(realSessionUser?.tenantId);
 
-  const isPlainLocalhost =
-    (requestedHost === "localhost" ||
-      requestedHost === "127.0.0.1" ||
-      requestedHost === "0.0.0.0") &&
-    !devHost;
+  const isPlainLocalhost = isRequestedPlainLocalhost && !explicitDevHost;
 
   const hasExplicitSimulationContext =
     Boolean(uiTenantHint) ||
-    Boolean(queryTenantId) ||
-    Boolean(cookieDevHost) ||
-    Boolean(cookieDevTenant);
+    Boolean(explicitQueryTenantId) ||
+    Boolean(explicitDevHost);
 
   let resolvedTenantId: string | null = null;
 
