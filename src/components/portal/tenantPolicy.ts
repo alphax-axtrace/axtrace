@@ -1,4 +1,24 @@
-// src/components/portal/tenantPolicy.ts
+/* ======================================================================
+   src/components/portal/tenantPolicy.ts
+
+   PURPOSE
+
+   Controls tenant-level access:
+
+    1. which agents are visible per tenant
+    2. optional pinned shortcuts
+
+    Acts as:
+      authorization + feature exposure layer
+   --------------------------------------------------------------
+   CHANGELOG (local timestamp: 2026-03-05 +08:00)
+
+   2026-05-05
+    - ADD: opsIntake to TENANT_POLICY for target tenant(s)
+    - KEEP: no removal of existing agents
+    - OPTIONAL: add opsIntake to TENANT_PINNED for quick access
+    - NOTE: ensures opsIntake is accessible without affecting existing agents
+   ====================================================================== */
 import type { AppKey } from "./apps";
 export const TENANT_PINNED: Partial<Record<string, AppKey[]>> = {
   demo: ["scheduler", "control_tower", "replay"],
@@ -9,6 +29,7 @@ export const TENANT_PINNED: Partial<Record<string, AppKey[]>> = {
 export const TENANT_POLICY: Record<string, AppKey[]> = {
   demo: [
     "scheduler",
+    "opsIntake",
     "control_tower",
     "claims",
     "replay", 
@@ -24,6 +45,7 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
   infinix: [
     "scheduler",
     "workforce_insight",
+    "opsIntake",
   ],
 
   armstrong: [
@@ -43,5 +65,6 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "room_control",
     "seo_flow",
     "tracey",
+    "opsIntake",
   ],
 };

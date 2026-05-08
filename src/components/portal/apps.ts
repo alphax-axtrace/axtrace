@@ -1,5 +1,16 @@
 /* ======================================================================
    src/components/portal/apps.ts
+
+   PURPOSE
+  --------------------------------------------------------------
+    Defines the application catalog:
+
+    Source of truth for all available apps (agents)
+    Controls:
+    app identity (key)
+    display metadata (name)
+    routing type (workspace)
+    prompts (for chat-based apps)
    --------------------------------------------------------------
    CHANGELOG (local timestamp: 2026-03-05 +08:00)
 
@@ -29,6 +40,13 @@
    - ✅ KEEP: claims / scheduler / tracey can migrate prompt display to agent content resolver incrementally
    - ✅ KEEP: apps.ts remains the stable app metadata registry for current MVP
    - ✅ NO BREAK: no prompt removal yet until UI is switched to hybrid content source
+
+   2026-05-05
+    - ADD: opsIntake app entry
+    - KEEP: reuse scheduler demo envKey for placeholder
+    - KEEP: prompts aligned with scheduler use case
+    - FIX: ensure display name uses human-readable "Scheduler Agent_v2"
+    - NOTE: labelKey reused from scheduler (no i18n change in Phase 1)
    ====================================================================== */
 
 /* =========================================================
@@ -48,6 +66,7 @@ export type AppKey =
   | "finance_flow"
   | "seo_flow"
   | "scheduler"
+  | "opsIntake"
   | "claims"
   | "control_tower"
   | "room_control"
@@ -78,6 +97,7 @@ export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
   finance_flow: ["operational", "conversation"],
   seo_flow: ["conversation"],
   scheduler: ["operational", "conversation"],
+  opsIntake: ["operational", "conversation"],
   claims: ["operational", "conversation"],
   control_tower: ["operational"],
   room_control: ["operational"],
@@ -166,6 +186,22 @@ export const APPS: readonly AppDef[] = [
     key: "scheduler",
     name: "Scheduler Agent",
     labelKey: "platform.schedulerAgent",
+    shortLabelKey: "platform.scheduler",
+    type: "workspace",
+    envKey: "DIFY_APP_SCHEDULER_DEMO_UNUSED",
+    prompts: [
+      "Show unassigned shifts for next week",
+      "Why is Fri NIGHT Outlet A unassigned?",
+      "Summarize off-days and part-timer submissions",
+      "Balance fairness: distribute hours more evenly",
+      "Relax rule: allow untrained with warning for urgent coverage",
+    ],
+  },
+
+  {
+    key: "opsIntake",
+    name: "Ops Intelligence Agent",
+    labelKey: "platform.opsIntakeAgent",
     shortLabelKey: "platform.scheduler",
     type: "workspace",
     envKey: "DIFY_APP_SCHEDULER_DEMO_UNUSED",

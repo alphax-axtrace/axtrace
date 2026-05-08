@@ -56,6 +56,7 @@ const platform = {
   financeAgent: "Finance Agent",
   aiSeoAgent: "AI SEO Agent",
   schedulerAgent: "Scheduler Agent",
+  opsIntakeAgent: "Ops Intelligence Agent",
   claimsAgent: "Claims Agent",
   controlTowerAgent: "Control Tower", 
   replayAgent: "Replay", // ✅ ADD
