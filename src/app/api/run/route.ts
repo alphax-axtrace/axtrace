@@ -166,7 +166,25 @@ function extractWorkflowText(outputs?: Record<string, unknown>): string {
   const firstString = Object.values(outputs).find((x) => typeof x === "string");
   return typeof firstString === "string" ? firstString : "";
 }
+function buildAxTraceInjectedPrompt(body: RunReq, tenantId: string): string {
+  const userMessage = body.message.trim();
 
+  return [
+    "AxTrace Operating Context:",
+    "- You are responding inside AxTrace.",
+    "- Follow AxTrace principles: Security by Design, Audit by Default, AI Traceability.",
+    "- Rules first, scoring second, AI last.",
+    "- Backend/source data is the source of truth.",
+    "- Do not invent data. Explain assumptions clearly.",
+    "",
+    `Tenant: ${tenantId}`,
+    `App: ${body.appKey}`,
+    `Mode: ${body.mode}`,
+    "",
+    "User Prompt:",
+    userMessage,
+  ].join("\n");
+}
 /* =========================================================
    Mode normalization
    ========================================================= */
@@ -497,6 +515,7 @@ export async function POST(req: Request) {
 
     // 3) Trusted tenant comes ONLY from auth result
     const tenantId = auth.resolvedTenantId || "demo";
+const runtimePrompt = buildAxTraceInjectedPrompt(body, tenantId);
     const axEnv: AxEnv = inferEnvFromRequest(req);
     const policyVersion = (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
 
@@ -672,7 +691,7 @@ export async function POST(req: Request) {
         },
         body: JSON.stringify({
           inputs: {
-            query: body.message,
+            query: runtimePrompt,
             ...(body.audience ? { audience: body.audience } : {}),
           },
           response_mode: "blocking",
