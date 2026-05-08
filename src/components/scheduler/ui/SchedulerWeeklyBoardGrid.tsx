@@ -44,6 +44,14 @@
     - KEEP: existing batch notify behavior unchanged
     - KEEP: backward compatibility for older notify runtime paths unchanged
     - RESULT: worker-level “Send WhatsApp” now correctly sends all notify-eligible assignments for the selected worker instead of only one card
+    - FIX: enforce strict worker-row ownership validation before slot projection rendering
+    - FIX: prevent stale assigned_worker_id projection from leaking slots into wrong worker rows
+    - FIX: isolate assignedSlotsIndex rendering to resolved worker ownership only
+    - FIX: isolate assignedSlotsByWorker notify scope to resolved worker ownership only
+    - KEEP: existing notify runtime, dispatch flow, batch notify, DnD, copy-week, and drawer flows unchanged
+    - KEEP: existing mergedSlots recovery behavior unchanged
+    - KEEP: backward compatibility for injectedSlots and partial /results refresh unchanged
+    - RESULT: worker rows now remain strictly single-worker scoped and no longer display/send assignments belonging to other workers
     
    ====================================================================== */
 
@@ -783,9 +791,19 @@ export default function SchedulerWeeklyBoardGrid(props: {
       const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
       if (dayKey === "" || !workerId) continue;
 
+      const normalizedResolvedWorkerId = normalizeId(
+        getResolvedAssignedWorkerId(slot)
+      );
+
+      if (normalizedResolvedWorkerId !== workerId) {
+        continue;
+      }
+
       const key = getWorkerDayKey(workerId, dayKey);
       const current = map.get(key) ?? [];
+
       current.push(slot);
+
       map.set(key, current);
     }
 
@@ -1010,8 +1028,18 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
       if (!workerKey || !viewportWorkerSet.has(workerKey)) continue;
 
+      const normalizedResolvedWorkerId = normalizeId(
+        getResolvedAssignedWorkerId(slot)
+      );
+
+      if (normalizedResolvedWorkerId !== workerKey) {
+        continue;
+      }
+
       const current = map.get(workerKey) ?? [];
+
       current.push(slot);
+
       map.set(workerKey, current);
     }
 
