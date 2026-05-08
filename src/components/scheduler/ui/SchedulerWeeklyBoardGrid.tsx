@@ -33,6 +33,17 @@
     - KEEP: batch notify, card notify, DnD, copy-week, quick add, and drawer flows unchanged
     - RESULT: supervisor can preview current worker weekly WhatsApp schedule and skipped reasons before confirming send
 
+    2026-05-09
+    - FIX: worker-row WhatsApp confirm flow no longer dispatches only the first sendable slot
+    - FIX: align previewed weekly assignments with actual dispatch payload during worker-level notify
+    - CHANGE: replace single-slot onNotifySlot(firstSendableSlot.id) execution with multi-slot onNotifyWorkerSlots(slotIds) dispatch
+    - ADD: normalized slotIds collection from confirmWorkerNotify.sendableSlots before dispatch
+    - KEEP: existing card-level single notify flow unchanged
+    - KEEP: existing drawer notify flow unchanged
+    - KEEP: existing phoneOverride propagation behavior unchanged
+    - KEEP: existing batch notify behavior unchanged
+    - KEEP: backward compatibility for older notify runtime paths unchanged
+    - RESULT: worker-level “Send WhatsApp” now correctly sends all notify-eligible assignments for the selected worker instead of only one card
     
    ====================================================================== */
 
@@ -2471,11 +2482,13 @@ export default function SchedulerWeeklyBoardGrid(props: {
                 : current
             );
 
-            const firstSendableSlot = confirmWorkerNotify.sendableSlots[0];
+            const slotIds = confirmWorkerNotify.sendableSlots
+              .map((slot) => slot.id)
+              .filter(Boolean);
 
-            if (!firstSendableSlot) return;
+            if (!slotIds.length) return;
 
-            const notifyResult = await onNotifySlot(firstSendableSlot.id, {
+            const notifyResult = await onNotifyWorkerSlots(slotIds, {
               phoneOverride: normalizedPhoneOverride || undefined,
             });
 

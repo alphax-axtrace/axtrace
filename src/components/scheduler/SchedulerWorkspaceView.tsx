@@ -255,6 +255,17 @@
     - KEEP: single notify modal state outside Workspace
     - KEEP: batch notify flow unchanged
     - RESULT: single worker notify can preview/send through backend runtime truth without owning modal UI state
+    - FIX: remove source_pk/source_sk dependency from single worker preview flow
+    - ALIGN: single worker preview now resolves directly from worker_id weekly dispatch contract
+    - KEEP: legacy respond flow still uses source identity contract
+    - KEEP: batch notify flow unchanged
+    - FIX: allow single worker weekly preview when assignment is not currently notify-actionable
+    - CHANGE: separate preview visibility guard from send mutation guard
+    - KEEP: single worker send still protected by backend-driven allowed_actions.includes("notify")
+    - KEEP: backend previewDispatchAssignments as preview source of truth
+    - KEEP: source_pk / source_sk requirement only for send/respond mutation flows
+    - KEEP: batch notify and legacy respond flows unchanged
+    - RESULT: already-sent / pending / accepted worker schedules can open preview without triggering preview_failed
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1742,22 +1753,19 @@ function SchedulerWorkspaceViewContent(props: {
       throw new Error("No slot id provided");
     }
 
-    const readySlot = await ensureSlotIdentityReady({
-      slotId: normalizedSlotId,
-      stateRef: dispatchAutoRefreshStateRef,
-      refresh: () => refreshDispatchStatuses("manual"),
-    });
+    const readySlot =
+      state.slots.find((s) => s.id === normalizedSlotId) ?? null;
 
     if (!readySlot) {
-      throw new Error("missing_source_identity");
+      throw new Error("slot_not_found");
     }
 
     const dispatchView = getSlotDispatchView(readySlot);
 
-    if (!dispatchView.allowed_actions.includes("notify")) {
+    if (dispatchView.display_state === "unknown") {
       throw new Error(
         dispatchView.blocked_reason ||
-        "This assignment is not dispatchable."
+        "Unable to preview this assignment."
       );
     }
 
@@ -1839,21 +1847,18 @@ function SchedulerWorkspaceViewContent(props: {
       };
     }
 
-    const readySlot = await ensureSlotIdentityReady({
-      slotId: normalizedSlotId,
-      stateRef: dispatchAutoRefreshStateRef,
-      refresh: () => refreshDispatchStatuses("manual"),
-    });
+    const readySlot =
+      state.slots.find((s) => s.id === normalizedSlotId) ?? null;
 
     if (!readySlot) {
       toast.error({
-        title: "Assignment not ready",
-        description: "Please wait a moment and try again.",
+        title: "Assignment not found",
+        description: "Unable to locate selected assignment.",
       });
 
       return {
         ok: false as const,
-        reason: "missing_source_identity",
+        reason: "slot_not_found",
       };
     }
 
@@ -2839,31 +2844,6 @@ function SchedulerWorkspaceViewContent(props: {
   }
 
 
-  async function ensureSlotIdentityReady(params: {
-    slotId: string;
-    stateRef: React.MutableRefObject<SchedulerState | null>;
-    refresh: () => Promise<void>;
-  }): Promise<JobSlot | null> {
-    const { slotId, stateRef, refresh } = params;
-
-    const currentSlots = stateRef.current?.slots || [];
-    const existing = currentSlots.find((s) => s.id === slotId) ?? null;
-
-    if (existing?.source_pk && existing?.source_sk) {
-      return existing;
-    }
-
-    await refresh();
-
-    const latestSlots = stateRef.current?.slots || [];
-    const refreshed = latestSlots.find((s) => s.id === slotId) ?? null;
-
-    if (refreshed?.source_pk && refreshed?.source_sk) {
-      return refreshed;
-    }
-
-    return null;
-  }
   const quickLoadStateWeekStart = useMemo(() => {
     return getString(
       (state.week as unknown as Record<string, unknown>)["week_start"]
