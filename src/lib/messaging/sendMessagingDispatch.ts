@@ -48,6 +48,15 @@
           by removing slot_id-only filtering
    - KEEP: no Twilio logic, no DynamoDB access, no messaging business logic
    - KEEP: no response contract breaking change for callers
+
+   2026-05-09
+    - FIX: preserve worker_ids when proxying messaging dispatch requests to upstream gateway
+    - ADD: worker_ids passthrough support in DispatchRequestBody
+    - ADD: normalized worker_ids forwarding for single-worker weekly dispatch runtime
+    - KEEP: existing preview/send request contract unchanged for batch flows
+    - KEEP: gateway-first proxy architecture unchanged
+    - KEEP: no Twilio logic, no DynamoDB access, no messaging business logic in frontend proxy layer
+    - RESULT: single-worker Send WhatsApp flow now preserves worker-scoped dispatch targeting end-to-end
    ====================================================================== */
 
 export type DispatchMode = "preview" | "send";
@@ -58,6 +67,9 @@ export type DispatchRequestBody = {
   end_date?: string;
   mode?: DispatchMode;
   overrides?: Record<string, string>;
+
+  // ADDITIVE: single-worker scoped dispatch
+  worker_ids?: string[];
 };
 
 export type MessagingDispatchProxyResult = {
@@ -176,6 +188,15 @@ export async function sendMessagingDispatch(
   const endDate = asString(body.end_date);
   const mode = body.mode;
   const overrides = normalizeOverrides(body.overrides);
+  const workerIds = Array.isArray(body.worker_ids)
+    ? Array.from(
+      new Set(
+        body.worker_ids
+          .map((value) => asString(value))
+          .filter(Boolean)
+      )
+    )
+    : [];
 
   if (!tenantId || !startDate || !endDate || !mode) {
     return {
@@ -216,6 +237,9 @@ export async function sendMessagingDispatch(
         end_date: endDate,
         mode,
         ...(overrides ? { overrides } : {}),
+
+        // ADDITIVE: preserve worker scope for single-worker weekly send
+        ...(workerIds.length ? { worker_ids: workerIds } : {}),
       }),
     });
   } catch (error: unknown) {
