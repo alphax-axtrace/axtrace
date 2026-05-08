@@ -28,7 +28,27 @@ function formatRate(value: number | undefined): string {
     ? `${value.toFixed(2)}%`
     : "-";
 }
+function qualityFromNgRate(value: number | undefined): number | undefined {
+  return typeof value === "number" && Number.isFinite(value)
+    ? 100 - value
+    : undefined;
+}
 
+function okQtyFromTotalNg(
+  totalQty: number | undefined,
+  ngQty: number | undefined
+): number | undefined {
+  if (
+    typeof totalQty !== "number" ||
+    typeof ngQty !== "number" ||
+    !Number.isFinite(totalQty) ||
+    !Number.isFinite(ngQty)
+  ) {
+    return undefined;
+  }
+
+  return Math.max(totalQty - ngQty, 0);
+}
 export function ActionCards({ actions, t }: Props) {
   return (
     <div className="mt-3 flex gap-3 overflow-x-auto pb-1 xl:grid xl:grid-cols-3 xl:overflow-visible">
@@ -55,7 +75,11 @@ function ActionCardContent({
 }) {
   const { ngQty, ngRate } = parseEvidence(action.evidence);
   const hasProduct = Boolean(action.productCode);
-
+const displayNgRate = hasProduct ? action.productNgRatePct : ngRate;
+const displayQualityRate = qualityFromNgRate(displayNgRate);
+const displayTotalQty = hasProduct ? action.productOutputQty : undefined;
+const displayNgQty = hasProduct ? action.productNgQty : ngQty;
+const displayOkQty = okQtyFromTotalNg(displayTotalQty, displayNgQty);
   return (
     <>
       <div className="text-xs font-bold text-blue-700">
@@ -80,40 +104,48 @@ function ActionCardContent({
         </div>
       ) : null}
 
-      <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded-xl bg-white px-2 py-1">
-          <div className="text-slate-400">
-            {hasProduct
-              ? `${t("controlTower.table.product")} ${t(
-                  "controlTower.actions.ngQty"
-                )}`
-              : t("controlTower.actions.ngQty")}
-          </div>
-          <div className="font-bold text-red-600">
-            {hasProduct
-              ? formatNumber(action.productNgQty)
-              : ngQty.toLocaleString()}
-          </div>
-        </div>
+<div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+  <div className="rounded-xl bg-white px-2 py-1">
+    <div className="text-slate-400">
+      {t("controlTower.qualityPct")}
+    </div>
+    <div className="font-bold text-emerald-700">
+      {formatRate(displayQualityRate)}
+    </div>
+  </div>
 
-        <div className="rounded-xl bg-white px-2 py-1">
-          <div className="text-slate-400">
-            {hasProduct
-              ? `${t("controlTower.table.product")} ${t(
-                  "controlTower.actions.ngRate"
-                )}`
-              : t("controlTower.actions.ngRate")}
-          </div>
-          <div className="font-bold text-amber-600">
-            {hasProduct ? formatRate(action.productNgRatePct) : `${ngRate.toFixed(2)}%`}
-          </div>
-        </div>
-      </div>
+  <div className="rounded-xl bg-white px-2 py-1">
+    <div className="text-slate-400">
+      {t("controlTower.ngPct")}
+    </div>
+    <div className="font-bold text-amber-600">
+      {formatRate(displayNgRate)}
+    </div>
+  </div>
+
+  <div className="rounded-xl bg-white px-2 py-1">
+    <div className="text-slate-400">
+      {t("controlTower.trace.okQty")}
+    </div>
+    <div className="font-bold text-slate-900">
+      {formatNumber(displayOkQty)}
+    </div>
+  </div>
+
+  <div className="rounded-xl bg-white px-2 py-1">
+    <div className="text-slate-400">
+      {t("controlTower.actions.ngQty")}
+    </div>
+    <div className="font-bold text-red-600">
+      {formatNumber(displayNgQty)}
+    </div>
+  </div>
+</div>
 
       {hasProduct ? (
         <div className="mt-2 rounded-xl bg-white px-2 py-1">
           <div className="text-slate-400">
-            {t("controlTower.table.output")}
+            {t("controlTower.totalQty")}
           </div>
           <div className="font-bold text-slate-900">
             {formatNumber(action.productOutputQty)}

@@ -106,13 +106,31 @@ const controlTower = {
      🆕 MES CONTROL TOWER
      ============================================================ */
 
-  /* General */
-  loading: "Loading...",
-  error: "Error",
-  empty: "No data available",
-  title: "Control Tower",
-  traceableOperationsLayer: "Traceable Operations Control Layer",
-  refresh: "Refresh",
+/* General */
+loading: "Loading...",
+error: "Error",
+empty: "No data available",
+title: "Control Tower",
+traceableOperationsLayer: "Traceable Operations Control Layer",
+refresh: "Refresh",
+
+qualityPct: "Quality %",
+ngPct: "NG %",
+totalQty: "Total Qty",
+
+validationSummary: "Validation Summary",
+howComputed: "How This Was Computed",
+formulaQuality: "Quality % = OK Qty / (OK Qty + NG Qty)",
+
+mesReportDate: "MES Report Date",
+extractedAt: "Extracted At",
+
+validateInExcel: "Validate in Excel",
+
+productsRequiringValidation: "Products Requiring Validation",
+
+fieldSourceLogic: "Field Source Logic",
+rawMesEvidence: "Raw MES Evidence",
 
   /* Freshness */
   freshness: {
@@ -132,7 +150,7 @@ const controlTower = {
 
   /* Actions */
   actions: {
-    title: "Priority Actions",
+    title: "Products Requiring Validation",
     owner: "Owner",
     evidence: "Evidence",
     impact: "Impact",
@@ -144,11 +162,11 @@ const controlTower = {
 
   /* Table (MES) */
   table: {
-    title: "Quality Risk by Work Center",
+    title: "Quality Validation by Work Center",
     plant: "Plant",
     workCenter: "Work Center",
     output: "Output",
-    ngRate: "NG Rate",
+    ngRate: "NG %",
     latest: "Latest MES Activity",
     product: "Product",
   },
@@ -216,6 +234,60 @@ oeePartial: "Partial data available",
 productNgRate: "Product NG Rate",
 actionNextStepProductProcessOperatorTrace:
   "Trace Product → Process → Operator to identify root cause",
+
+dataCoverage: "Data Coverage",
+mesReports: "MES reports",
+latestMesReport: "Latest MES Report",
+lastRefresh: "Last Refresh",
+exportEvidenceRoadmap: "Export Evidence · Next",
+mvp2: {
+  eyebrow: "MVP2 · Manufacturing Intelligence Foundation",
+
+  title: "Operational Readiness & OEE Intelligence",
+
+  subtitle:
+    "AxTrace establishes the operational foundation required for scalable, context-aware manufacturing intelligence.",
+
+  quality: "Quality",
+  availability: "Availability",
+  performance: "Performance",
+  fullOee: "Manufacturing Intelligence",
+
+  ready: "Established",
+  partial: "Expanding",
+  missing: "In Progress",
+  notReady: "Foundation Stage",
+
+  high: "High",
+  medium: "Medium",
+  low: "Emerging",
+  blocked: "Roadmap",
+
+  qualityDetail:
+    "Product-level quality traceability is operational across work center, process, and operator levels.",
+
+  availabilityDetail:
+    "Production runtime and downtime visibility are progressively being operationalized.",
+
+  performanceDetail:
+    "Performance intelligence will evolve with standard cycle time and runtime instrumentation.",
+
+  fullOeeDetail:
+    "AxTrace progressively establishes Availability, Performance, and Quality intelligence for scalable manufacturing visibility.",
+
+  fullOeeStatus: "Transformation Readiness",
+
+  notTrustworthy: "Foundation Established",
+
+  insight1:
+    "AxTrace prioritizes operational explainability before advanced manufacturing intelligence.",
+
+  insight2:
+    "Product-aware traceability is operational from work center to process and operator layers.",
+
+  insight3:
+    "HMLV operations require context-aware interpretation beyond traditional OEE models.",
+},
 };
 
 export default controlTower;

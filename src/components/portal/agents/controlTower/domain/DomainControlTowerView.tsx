@@ -204,7 +204,7 @@ filters: {
 
   return (
     <div className="h-full min-h-0 w-full overflow-auto bg-gradient-to-br from-[#f8fbff] via-[#f3f7ff] to-[#eef4ff] text-[#0f172a]">
-      <div className="mx-auto w-full max-w-[1920px] px-2 pb-3 pt-2 sm:px-3 md:px-4 xl:px-5">
+      <div className="mx-auto w-full max-w-[1920px] px-2 pb-2 pt-2 sm:px-3 md:px-4 xl:px-5">
         <div className="space-y-3">
 <section className="space-y-2">
   <ExecutiveSummaryBar
@@ -216,33 +216,44 @@ filters: {
     onRefresh={refresh}
   />
 
-  <div className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-100 bg-white/80 px-3 py-2 text-[12px] text-slate-600 shadow-sm sm:grid-cols-2 xl:grid-cols-4">
-    <InfoLine
-      label="Data Coverage"
-      value={`${filteredKpis?.reportCount ?? data.freshness.reportCount} MES reports`}
-    />
+<div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-100 bg-white/80 px-3 py-2 text-[10px] leading-4 text-slate-600 shadow-sm sm:grid-cols-2 sm:text-[12px] xl:grid-cols-4">
+  <InfoLine
+    label={t("controlTower.dataCoverage")}
+    value={`${formatNumber(
+      filteredKpis?.reportCount ?? data.freshness.reportCount
+    )} ${t("controlTower.mesReports")}`}
+  />
 
-    <InfoLine
-      label="Latest MES Report"
-      value={
-        filteredKpis?.latestReportTime ||
-        sortedWorkCenters
-          .map((row) => row.latestReportTime)
-          .filter(Boolean)
-          .sort()
-          .at(-1) ||
-        data.freshness.latestReportTime ||
-        "-"
-      }
-    />
+  <InfoLine
+    label={t("controlTower.latestMesReport")}
+    value={
+      filteredKpis?.latestReportTime ||
+      sortedWorkCenters
+        .map((row) => row.latestReportTime)
+        .filter(Boolean)
+        .sort()
+        .at(-1) ||
+      data.freshness.latestReportTime ||
+      "-"
+    }
+  />
 
-    <InfoLine
-      label="Selected Plant"
-      value={plantFilter === "all" ? "All Plants" : plantFilter}
-    />
+  <InfoLine
+    label={t("controlTower.selectedPlant")}
+    value={
+      plantFilter === "all"
+        ? t("controlTower.plantFilterAll")
+        : plantFilter === "ATS"
+          ? t("controlTower.plantFilterATS")
+          : t("controlTower.plantFilterAOT")
+    }
+  />
 
-    <InfoLine label="Last Refresh" value={lastRefreshed ?? "-"} />
-  </div>
+  <InfoLine
+    label={t("controlTower.lastRefresh")}
+    value={lastRefreshed ?? "-"}
+  />
+</div>
 </section>
 
           <section className="rounded-[16px] border border-[rgba(148,163,184,0.12)] bg-white/95 px-3 py-2 shadow-sm">
@@ -303,12 +314,124 @@ filters: {
   />
 </div>
           </section>
+
+          <OeeReadinessPanel t={t} />
         </div>
       </div>
     </div>
   );
 }
+function OeeReadinessPanel({
+  t,
+}: {
+  t: (key: string) => string;
+}) {
+  const readiness = [
+    {
+      component: t("controlTower.mvp2.quality"),
+      status: t("controlTower.mvp2.ready"),
+      confidence: t("controlTower.mvp2.high"),
+      detail: t("controlTower.mvp2.qualityDetail"),
+      tone: "from-emerald-50 to-white border-emerald-100 text-emerald-700",
+    },
+    {
+      component: t("controlTower.mvp2.availability"),
+      status: t("controlTower.mvp2.partial"),
+      confidence: t("controlTower.mvp2.medium"),
+      detail: t("controlTower.mvp2.availabilityDetail"),
+      tone: "from-blue-50 to-white border-blue-100 text-blue-700",
+    },
+    {
+      component: t("controlTower.mvp2.performance"),
+      status: t("controlTower.mvp2.missing"),
+      confidence: t("controlTower.mvp2.low"),
+      detail: t("controlTower.mvp2.performanceDetail"),
+      tone: "from-violet-50 to-white border-violet-100 text-violet-700",
+    },
+    {
+      component: t("controlTower.mvp2.fullOee"),
+      status: t("controlTower.mvp2.notReady"),
+      confidence: t("controlTower.mvp2.blocked"),
+      detail: t("controlTower.mvp2.fullOeeDetail"),
+      tone: "from-amber-50 to-white border-amber-100 text-amber-700",
+    },
+  ];
 
+  const insights = [
+    t("controlTower.mvp2.insight1"),
+    t("controlTower.mvp2.insight2"),
+    t("controlTower.mvp2.insight3"),
+  ];
+
+  return (
+    <section className="relative overflow-hidden rounded-[26px] border border-amber-200/80 bg-[radial-gradient(circle_at_top_left,rgba(251,191,36,0.22),transparent_34%),linear-gradient(135deg,#ffffff_0%,#fffaf0_42%,#f8fbff_100%)] p-4 shadow-[0_22px_60px_rgba(15,23,42,0.10)]">
+      <div className="pointer-events-none absolute right-[-80px] top-[-90px] h-56 w-56 rounded-full bg-amber-300/20 blur-3xl" />
+      <div className="pointer-events-none absolute bottom-[-100px] left-[35%] h-56 w-56 rounded-full bg-blue-300/20 blur-3xl" />
+
+      <div className="relative flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="min-w-0">
+          <div className="inline-flex rounded-full border border-amber-200 bg-white/80 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.2em] text-amber-700 shadow-sm">
+            {t("controlTower.mvp2.eyebrow")}
+          </div>
+
+          <h2 className="mt-3 text-[22px] font-black leading-tight tracking-tight text-slate-950 sm:text-[28px]">
+            {t("controlTower.mvp2.title")}
+          </h2>
+
+          <p className="mt-2 max-w-4xl text-[13px] leading-6 text-slate-600">
+            {t("controlTower.mvp2.subtitle")}
+          </p>
+        </div>
+
+        <div className="shrink-0 rounded-[22px] border border-amber-200 bg-white/90 px-5 py-4 shadow-[0_18px_36px_rgba(245,158,11,0.14)]">
+          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">
+            {t("controlTower.mvp2.fullOeeStatus")}
+          </div>
+          <div className="mt-2 text-[20px] font-black text-amber-700">
+            {t("controlTower.mvp2.notTrustworthy")}
+          </div>
+        </div>
+      </div>
+
+      <div className="relative mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {readiness.map((item) => (
+          <div
+            key={item.component}
+            className={`rounded-[22px] border bg-gradient-to-br p-4 shadow-[0_14px_30px_rgba(15,23,42,0.07)] ${item.tone}`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="text-[13px] font-black text-slate-950">
+                {item.component}
+              </div>
+              <span className="rounded-full bg-white/90 px-2 py-1 text-[10px] font-black shadow-sm">
+                {item.confidence}
+              </span>
+            </div>
+
+            <div className="mt-3 text-[22px] font-black leading-none text-slate-950">
+              {item.status}
+            </div>
+
+            <p className="mt-3 line-clamp-3 text-[11px] leading-5 text-slate-600">
+              {item.detail}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <div className="relative mt-4 grid grid-cols-1 gap-2 xl:grid-cols-3">
+        {insights.map((insight) => (
+          <div
+            key={insight}
+            className="rounded-full border border-amber-200/80 bg-white/80 px-4 py-2 text-center text-[12px] font-bold text-slate-700 shadow-sm"
+          >
+            {insight}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 function InfoLine({ label, value }: { label: string; value: string }) {
   return (

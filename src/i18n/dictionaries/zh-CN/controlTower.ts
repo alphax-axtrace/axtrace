@@ -113,6 +113,23 @@ const controlTower = {
   title: "控制塔",
   traceableOperationsLayer: "可追溯运营控制层",
   refresh: "刷新",
+qualityPct: "良率",
+ngPct: "不良率",
+totalQty: "总产量",
+
+validationSummary: "验证摘要",
+howComputed: "计算逻辑",
+formulaQuality: "良率 = 良品数量 / (良品数量 + 不良数量)",
+
+mesReportDate: "MES报工时间",
+extractedAt: "抽取时间",
+
+validateInExcel: "导出Excel验证",
+
+productsRequiringValidation: "待验证产品",
+
+fieldSourceLogic: "字段来源逻辑",
+rawMesEvidence: "原始MES证据",
 
   /* Freshness */
   freshness: {
@@ -132,7 +149,7 @@ const controlTower = {
 
   /* Actions */
   actions: {
-    title: "优先行动",
+    title: "待验证产品",
     owner: "责任人",
     evidence: "依据",
     impact: "影响",
@@ -144,7 +161,7 @@ const controlTower = {
 
   /* Table (MES) */
   table: {
-    title: "工位质量风险排序",
+    title: "工位质量验证",
     plant: "工厂",
     workCenter: "工位",
     output: "产出",
@@ -211,6 +228,60 @@ oeePartial: "已有部分数据",
 productNgRate: "产品不良率",
 actionNextStepProductProcessOperatorTrace:
   "追溯 产品 → 工序 → 操作员 以定位根因",
+
+dataCoverage: "数据覆盖",
+mesReports: "MES 报工记录",
+latestMesReport: "最新 MES 报工",
+lastRefresh: "最后刷新",
+exportEvidenceRoadmap: "导出证据 · 下一阶段",
+mvp2: {
+  eyebrow: "MVP2 · 制造智能基础",
+
+  title: "运营成熟度与 OEE 智能",
+
+  subtitle:
+    "AxTrace 建立可扩展、具备情境感知能力的制造智能运营基础。",
+
+  quality: "质量",
+  availability: "可用率",
+  performance: "性能",
+  fullOee: "制造智能",
+
+  ready: "已建立",
+  partial: "持续扩展",
+  missing: "建设中",
+  notReady: "基础阶段",
+
+  high: "高",
+  medium: "中",
+  low: "发展中",
+  blocked: "路线图",
+
+  qualityDetail:
+    "产品级质量追溯已覆盖工作中心、工序与操作员层级。",
+
+  availabilityDetail:
+    "生产运行时间与停机可视化正在逐步建立。",
+
+  performanceDetail:
+    "性能智能将随着标准周期时间与运行数据逐步完善。",
+
+  fullOeeDetail:
+    "AxTrace 正逐步建立可用率、性能与质量智能，以实现可扩展制造可视化。",
+
+  fullOeeStatus: "转型成熟度",
+
+  notTrustworthy: "基础已建立",
+
+  insight1:
+    "AxTrace 在高级制造智能之前，优先确保运营可解释性。",
+
+  insight2:
+    "产品级追溯能力已覆盖工作中心、工序与操作员层级。",
+
+  insight3:
+    "HMLV 高混低量生产需要超越传统 OEE 模型的情境化解读。",
+},
 };
 
 export default controlTower;

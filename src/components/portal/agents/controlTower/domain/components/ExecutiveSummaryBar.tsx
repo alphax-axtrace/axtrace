@@ -78,9 +78,11 @@ export function ExecutiveSummaryBar({
   const qualityHeadline = topProductRisk
     ? `⚠️ ${topProductRisk.wc.plantId} · ${
         topProductRisk.wc.workCenterCode
-      } · ${topProductRisk.product.mitemCode} — ${formatPct(
-        topProductRisk.product.ngRatePct
-      )} ${t("controlTower.productNgRate")}`
+      } · ${topProductRisk.product.mitemCode} —${t("controlTower.qualityPct")} ${formatPct(
+  qualityPct(topProductRisk.product)
+)} · ${t("controlTower.ngPct")} ${formatPct(
+  topProductRisk.product.ngRatePct
+)}`
     : topRisk
       ? `⚠️ ${topRisk.plantId} · ${topRisk.workCenterCode} — ${formatPct(
           topRisk.ngRatePct
@@ -117,12 +119,12 @@ export function ExecutiveSummaryBar({
                   : t("controlTower.oeeLensFullOee")}
           </div>
 
-          <h1 className="mt-1 text-[20px] font-bold leading-tight text-slate-950 sm:text-[24px]">
+          <h1 className="mt-1 text-[15px] font-bold leading-snug text-slate-950 sm:text-[24px]">
             {headline}
           </h1>
 
           {oeeLens === "quality" && topProductRisk ? (
-            <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+            <p className="mt-1 text-[10px] leading-4 text-slate-500 sm:text-sm">
               {topProductRisk.product.mitemName ?? "-"} ·{" "}
               {t("controlTower.oeeQualityComponent")}:{" "}
               {formatPct(qualityPct(topProductRisk.product))} ·{" "}
@@ -132,7 +134,7 @@ export function ExecutiveSummaryBar({
               {topProductRisk.product.ngQty.toLocaleString()}
             </p>
           ) : (
-            <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+            <p className="mt-1 text-[10px] leading-4 text-slate-500 sm:text-sm">
               {oeeLens === "quality"
                 ? t("controlTower.executiveSignalSubtitle")
                 : t("controlTower.oeeReadinessMessage")}
@@ -141,14 +143,14 @@ export function ExecutiveSummaryBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs">
+          <div className="flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1 text-[10px] sm:text-xs">
             {(["quality", "availability", "performance", "fullOee"] as OeeLens[]).map(
               (lens) => (
                 <button
                   key={lens}
                   type="button"
                   onClick={() => setOeeLens(lens)}
-                  className={`rounded-lg px-2 py-1 font-semibold transition ${
+                  className={`rounded-lg px-2 py-1 text-[10px] font-semibold transition sm:text-xs ${
                     oeeLens === lens
                       ? "bg-white text-blue-700 shadow-sm"
                       : "text-slate-500 hover:text-slate-800"
@@ -169,14 +171,15 @@ export function ExecutiveSummaryBar({
           <button
             type="button"
             onClick={onRefresh}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+            className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-slate-700 shadow-sm hover:bg-slate-50 sm:px-3 sm:py-2 sm:text-xs"
           >
             {t("controlTower.refresh")}
           </button>
+
         </div>
       </div>
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-2 xl:grid-cols-4">
         <SignalItem
           label={t("controlTower.selectedPlant")}
           value={selectedPlant}
@@ -226,13 +229,13 @@ function SignalItem({
   compact?: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-100 bg-slate-50 px-3 py-2">
-      <div className="text-[11px] font-medium text-slate-500">{label}</div>
+    <div className="rounded-2xl border border-slate-100 bg-slate-50 px-2.5 py-2 sm:px-3">
+      <div className="text-[10px] font-medium leading-4 text-slate-500">{label}</div>
       <div
         className={
           compact
             ? "mt-1 truncate text-[12px] font-bold text-slate-950"
-            : "mt-1 text-[15px] font-bold text-slate-950"
+            : "mt-1 text-[13px] font-bold leading-tight text-slate-950 sm:text-[15px]"
         }
       >
         {value}

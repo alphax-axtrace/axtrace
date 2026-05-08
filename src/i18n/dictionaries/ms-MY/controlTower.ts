@@ -113,6 +113,24 @@ const controlTower = {
   title: "Menara Kawalan",
   traceableOperationsLayer: "Lapisan Kawalan Operasi Boleh Jejak",
   refresh: "Muat Semula",
+qualityPct: "Kualiti %",
+ngPct: "NG %",
+totalQty: "Jumlah Kuantiti",
+
+validationSummary: "Ringkasan Validasi",
+howComputed: "Cara Pengiraan",
+formulaQuality:
+  "Kualiti % = Kuantiti OK / (Kuantiti OK + Kuantiti NG)",
+
+mesReportDate: "Masa Laporan MES",
+extractedAt: "Masa Ekstrak",
+
+validateInExcel: "Sahkan Dalam Excel",
+
+productsRequiringValidation: "Produk Perlu Disahkan",
+
+fieldSourceLogic: "Logik Sumber Medan",
+rawMesEvidence: "Bukti MES Mentah",
 
   /* Freshness */
   freshness: {
@@ -132,7 +150,7 @@ const controlTower = {
 
   /* Actions */
   actions: {
-    title: "Tindakan Keutamaan",
+    title: "Produk Perlu Disahkan",
     owner: "Pemilik",
     evidence: "Bukti",
     impact: "Impak",
@@ -144,11 +162,11 @@ const controlTower = {
 
   /* Table (MES) */
   table: {
-    title: "Risiko Kualiti Mengikut Work Center",
+    title: "Validasi Kualiti Mengikut Work Center",
     plant: "Loji",
     workCenter: "Work Center",
     output: "Output",
-    ngRate: "Kadar NG",
+    ngRate: "NG %",
     latest: "Masa Laporan Terkini",
     product: "Produk",
   },
@@ -211,6 +229,61 @@ oeePartial: "Data separa tersedia",
 productNgRate: "Kadar NG Produk",
 actionNextStepProductProcessOperatorTrace:
   "Jejak Produk → Proses → Operator untuk kenal pasti punca",
+
+dataCoverage: "Liputan Data",
+mesReports: "rekod MES",
+latestMesReport: "Laporan MES Terkini",
+lastRefresh: "Muat Semula Terakhir",
+exportEvidenceRoadmap: "Eksport Bukti · Seterusnya",
+mvp2: {
+  eyebrow: "MVP2 · Asas Kecerdasan Pembuatan",
+
+  title: "Kesiapsiagaan Operasi & Kecerdasan OEE",
+
+  subtitle:
+    "AxTrace membina asas operasi untuk kecerdasan pembuatan yang boleh diskalakan dan memahami konteks operasi.",
+
+  quality: "Kualiti",
+  availability: "Ketersediaan",
+  performance: "Prestasi",
+  fullOee: "Kecerdasan Pembuatan",
+
+  ready: "Telah Dibina",
+  partial: "Sedang Dikembangkan",
+  missing: "Dalam Kemajuan",
+  notReady: "Peringkat Asas",
+
+  high: "Tinggi",
+  medium: "Sederhana",
+  low: "Berkembang",
+  blocked: "Pelan Hala Tuju",
+
+  qualityDetail:
+    "Kebolehkesanan kualiti peringkat produk tersedia merentasi pusat kerja, proses, dan operator.",
+
+  availabilityDetail:
+    "Keterlihatan masa operasi dan downtime pengeluaran sedang diperkukuhkan secara berperingkat.",
+
+  performanceDetail:
+    "Kecerdasan prestasi akan berkembang bersama standard cycle time dan instrumentasi runtime.",
+
+  fullOeeDetail:
+    "AxTrace membina kecerdasan Availability, Performance, dan Quality secara progresif untuk keterlihatan pembuatan yang boleh diskalakan.",
+
+  fullOeeStatus: "Kesiapsiagaan Transformasi",
+
+  notTrustworthy: "Asas Telah Dibina",
+
+  insight1:
+    "AxTrace mengutamakan kebolehjelasan operasi sebelum kecerdasan pembuatan lanjutan.",
+
+  insight2:
+    "Kebolehkesanan berasaskan produk tersedia dari pusat kerja ke proses dan operator.",
+
+  insight3:
+    "Operasi HMLV memerlukan interpretasi berasaskan konteks melebihi model OEE tradisional.",
+},
+
 };
 
 export default controlTower;
