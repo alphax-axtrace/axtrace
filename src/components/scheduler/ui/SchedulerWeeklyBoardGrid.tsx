@@ -17,6 +17,12 @@
     - KEEP: existing projection recovery behavior for partial /results refresh and missing worker hydration
     - KEEP: existing board rendering, DnD, notify, copy-week, open-shift, and virtualization flows unchanged
     - RESULT: worker search now correctly filters visible scheduler rows without ghost worker reinjection
+    - FIX: prioritize worker master phone number when opening single worker notify modal
+    - FIX: prevent false "No phone number" state when worker master already contains contact data
+    - IMPROVE: notify runtime now resolves phone from worker entity before slot projection fallback
+    - KEEP: existing temporary phone override flow and slot-level fallback behavior unchanged
+    - KEEP: existing notify modal UX, dispatch flow, and worker assignment projection unchanged
+    - RESULT: notify modal now correctly reflects worker master contact information
    ====================================================================== */
 
 import React, {
@@ -1891,22 +1897,24 @@ export default function SchedulerWeeklyBoardGrid(props: {
                                   const firstRecord =
                                     firstSlot as unknown as Record<string, unknown>;
 
+                                  const workerRecord =
+                                    worker as unknown as Record<string, unknown>;
+
                                   setConfirmWorkerNotify({
                                     workerId: worker.id,
                                     workerName:
-                                      getString(
-                                        firstRecord["assigned_worker_name"]
-                                      ) ||
+                                      getString(firstRecord["assigned_worker_name"]) ||
                                       getString(firstRecord["worker_name"]) ||
-                                      getString(
-                                        firstRecord["assigned_worker_label"]
-                                      ) ||
+                                      getString(firstRecord["assigned_worker_label"]) ||
                                       getWorkerDisplayLabel(worker),
+
                                     phone:
+                                      getString(workerRecord["phone"]) ||
+                                      getString(workerRecord["worker_phone"]) ||
+                                      getString(workerRecord["phone_number"]) ||
                                       getString(firstRecord["worker_phone"]) ||
-                                      getString(
-                                        firstRecord["assigned_worker_phone"]
-                                      ),
+                                      getString(firstRecord["assigned_worker_phone"]),
+
                                     phoneOverride: undefined,
                                     slots: workerAssignedSlots,
                                     sendableSlots: eligibleSendableSlots,
@@ -2388,6 +2396,15 @@ export default function SchedulerWeeklyBoardGrid(props: {
                   phoneOverride: normalizedPhoneOverride || undefined,
                 }
                 : current
+            );
+
+            console.log(
+              "[single_notify][slot_ids]",
+              confirmWorkerNotify.sendableSlots.map((slot) => ({
+                id: slot.id,
+                original_slot_id: (slot as any).original_slot_id,
+                slot_id: (slot as any).slot_id,
+              }))
             );
 
             const slotIds = confirmWorkerNotify.sendableSlots.map(
