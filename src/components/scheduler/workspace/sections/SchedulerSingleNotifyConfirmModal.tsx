@@ -73,6 +73,8 @@ import {
 import type { JobSlot } from "@/components/scheduler/types";
 import { getSlotDisplay } from "@/components/scheduler/workspace/utils/slotDisplay";
 
+import type { FrontendDispatchItem } from "@/components/scheduler/workspace/dispatch/dispatchTypes";
+
 type TranslateFn = (key: string) => string;
 
 type Props = {
@@ -83,6 +85,11 @@ type Props = {
   phone?: string;
   slots: JobSlot[];
   sendableSlots: JobSlot[];
+
+  // ADDITIVE: contract-driven inputs
+  previewItems?: FrontendDispatchItem[];
+  skippedItems?: FrontendDispatchItem[];
+
   t?: TranslateFn;
 };
 
@@ -184,6 +191,17 @@ function isOffSlot(slot: JobSlot): boolean {
   const status = normalizeText(record["status"]).toUpperCase();
 
   return status === "OFF" || outletName === "OFF" || shift === "OFF";
+}
+
+function isContractSendableItem(item: FrontendDispatchItem): boolean {
+  const allowedActions = Array.isArray((item as any).allowed_actions)
+    ? (item as any).allowed_actions
+    : [];
+
+  return (
+    allowedActions.includes("notify") &&
+    normalizeText(item.shift).toUpperCase() !== "OFF"
+  );
 }
 
 function formatDayLabel(value: string): string {
@@ -309,6 +327,8 @@ function SchedulerSingleNotifyConfirmModalContent({
   phone,
   slots,
   sendableSlots,
+  previewItems,
+  skippedItems,
   t,
 }: Omit<Props, "open">) {
   const translate: TranslateFn = t ?? ((key) => key);
@@ -547,7 +567,25 @@ function SchedulerSingleNotifyConfirmModalContent({
     return map;
   }, new Map<string, JobSlot[]>());
 
-  const rawSendableSlotsByDate = sendableSlots.reduce((map, slot) => {
+  const contractSendableSlotIds = useMemo(() => {
+    const items = Array.isArray(previewItems) ? previewItems : [];
+
+    return new Set(
+      items
+        .filter(isContractSendableItem)
+        .map((item) => normalizeText(item.slot_id))
+        .filter(Boolean)
+    );
+  }, [previewItems]);
+
+  const effectiveSendableSlots =
+    contractSendableSlotIds.size > 0
+      ? sendableSlots.filter((slot) => {
+        return contractSendableSlotIds.has(slot.id);
+      })
+      : sendableSlots;
+
+  const rawSendableSlotsByDate = effectiveSendableSlots.reduce((map, slot) => {
     const record = toRecord(slot);
     const date = normalizeText(record["date"]) || "Unknown date";
     const current = map.get(date) ?? [];
@@ -637,7 +675,7 @@ function SchedulerSingleNotifyConfirmModalContent({
     if (isDisabled) return;
 
     if (hasSavedPhone) {
-      onConfirm();
+      onConfirm(normalizePhoneOutput(effectivePhone));
       return;
     }
 
@@ -1134,6 +1172,8 @@ export default function SchedulerSingleNotifyConfirmModal(props: Props) {
     phone,
     slots,
     sendableSlots,
+    previewItems,
+    skippedItems
   } = props;
 
   if (!open) {
@@ -1145,6 +1185,8 @@ export default function SchedulerSingleNotifyConfirmModal(props: Props) {
     normalizeText(phone),
     slots.length,
     sendableSlots.length,
+    previewItems?.length ?? 0,
+    skippedItems?.length ?? 0,
   ].join("::");
 
   return (
