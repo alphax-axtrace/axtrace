@@ -124,7 +124,21 @@ function isLocalhostHost(host: string): boolean {
     normalized === "0.0.0.0"
   );
 }
+function getCookieValue(name: string): string {
+  if (typeof document === "undefined") {
+    return "";
+  }
 
+  const match = document.cookie
+    .split("; ")
+    .find((row) =>
+      row.startsWith(`${encodeURIComponent(name)}=`)
+    );
+
+  return match
+    ? decodeURIComponent(match.split("=")[1] || "")
+    : "";
+}
 function buildLogoutHref(): string {
   if (typeof window === "undefined") {
     return "/login";
@@ -139,13 +153,11 @@ function buildLogoutHref(): string {
   const devHost =
     (currentUrl.searchParams.get("dev_host") || "").trim();
 
-  const locale =
-    (currentUrl.searchParams.get("locale") || "").trim() ||
-    document.cookie
-      .split("; ")
-      .find((r) => r.startsWith("ax_locale="))
-      ?.split("=")[1] ||
-    "en";
+const locale =
+  (currentUrl.searchParams.get("locale") || "").trim() ||
+  getCookieValue("ax:locale") ||
+  getCookieValue("ax_locale") ||
+  "en";
 
   const isCognitoTenant = tenant === "armstrong";
 

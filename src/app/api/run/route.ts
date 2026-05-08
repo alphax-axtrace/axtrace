@@ -166,24 +166,12 @@ function extractWorkflowText(outputs?: Record<string, unknown>): string {
   const firstString = Object.values(outputs).find((x) => typeof x === "string");
   return typeof firstString === "string" ? firstString : "";
 }
-function buildAxTraceInjectedPrompt(body: RunReq, tenantId: string): string {
-  const userMessage = body.message.trim();
+function buildAxTraceInjectedPrompt(body: RunReq): string {
+  if (body.appKey !== "tracey") {
+    return body.message;
+  }
 
-  return [
-    "AxTrace Operating Context:",
-    "- You are responding inside AxTrace.",
-    "- Follow AxTrace principles: Security by Design, Audit by Default, AI Traceability.",
-    "- Rules first, scoring second, AI last.",
-    "- Backend/source data is the source of truth.",
-    "- Do not invent data. Explain assumptions clearly.",
-    "",
-    `Tenant: ${tenantId}`,
-    `App: ${body.appKey}`,
-    `Mode: ${body.mode}`,
-    "",
-    "User Prompt:",
-    userMessage,
-  ].join("\n");
+  return `AxTrace ${body.message.trim()}`;
 }
 /* =========================================================
    Mode normalization
@@ -515,7 +503,14 @@ export async function POST(req: Request) {
 
     // 3) Trusted tenant comes ONLY from auth result
     const tenantId = auth.resolvedTenantId || "demo";
-const runtimePrompt = buildAxTraceInjectedPrompt(body, tenantId);
+const runtimePrompt = buildAxTraceInjectedPrompt(body);
+console.log("[/api/run] PROMPT_INJECTION", {
+  appKey: body.appKey,
+  injected: body.appKey === "tracey",
+  originalChars: body.message.length,
+  runtimeChars: runtimePrompt.length,
+  prefixApplied: runtimePrompt.startsWith("AxTrace "),
+});
     const axEnv: AxEnv = inferEnvFromRequest(req);
     const policyVersion = (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
 
@@ -758,7 +753,7 @@ const runtimePrompt = buildAxTraceInjectedPrompt(body, tenantId);
       },
       body: JSON.stringify({
         inputs: body.audience ? { audience: body.audience } : {},
-        query: body.message,
+        query: runtimePrompt,
         response_mode: "blocking",
         conversation_id: body.conversationId || "",
         user: body.userId,
