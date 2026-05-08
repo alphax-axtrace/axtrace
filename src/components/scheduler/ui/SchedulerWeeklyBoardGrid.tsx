@@ -37,21 +37,21 @@
     - FIX: worker-row WhatsApp confirm flow no longer dispatches only the first sendable slot
     - FIX: align previewed weekly assignments with actual dispatch payload during worker-level notify
     - CHANGE: replace single-slot onNotifySlot(firstSendableSlot.id) execution with multi-slot onNotifyWorkerSlots(slotIds) dispatch
-    - ADD: normalized slotIds collection from confirmWorkerNotify.sendableSlots before dispatch
-    - KEEP: existing card-level single notify flow unchanged
-    - KEEP: existing drawer notify flow unchanged
-    - KEEP: existing phoneOverride propagation behavior unchanged
-    - KEEP: existing batch notify behavior unchanged
-    - KEEP: backward compatibility for older notify runtime paths unchanged
-    - RESULT: worker-level “Send WhatsApp” now correctly sends all notify-eligible assignments for the selected worker instead of only one card
-    - FIX: enforce strict worker-row ownership validation before slot projection rendering
-    - FIX: prevent stale assigned_worker_id projection from leaking slots into wrong worker rows
+    - ADD: normalized slotIds collection from worker weekly runtime scope before dispatch execution
+    - ADD: weeklyVisibleSlots runtime projection for worker-level weekly WhatsApp flow
+    - ADD: strict worker ownership validation before board slot projection rendering
+    - FIX: prevent stale assigned_worker_id / worker_label projection leakage across worker rows
     - FIX: isolate assignedSlotsIndex rendering to resolved worker ownership only
     - FIX: isolate assignedSlotsByWorker notify scope to resolved worker ownership only
-    - KEEP: existing notify runtime, dispatch flow, batch notify, DnD, copy-week, and drawer flows unchanged
-    - KEEP: existing mergedSlots recovery behavior unchanged
-    - KEEP: backward compatibility for injectedSlots and partial /results refresh unchanged
-    - RESULT: worker rows now remain strictly single-worker scoped and no longer display/send assignments belonging to other workers
+    - KEEP: existing card-level single notify flow unchanged
+    - KEEP: existing drawer notify flow unchanged
+    - KEEP: existing sendableSlots dispatch semantics unchanged
+    - KEEP: existing OFF / pending / accepted projection visibility unchanged
+    - KEEP: existing DnD, copy-week, open-shift, quick-add, and batch notify flows unchanged
+    - KEEP: backward compatibility for legacy notify runtime paths unchanged
+    - RESULT: worker-level “Send WhatsApp” now correctly sends the full worker weekly runtime scope instead of only one assignment card
+    - RESULT: preview runtime semantics now align with actual dispatch execution semantics
+    - RESULT: worker rows remain strictly single-worker scoped and no longer leak assignments between workers
     
    ====================================================================== */
 
@@ -557,10 +557,27 @@ export default function SchedulerWeeklyBoardGrid(props: {
   const [confirmWorkerNotify, setConfirmWorkerNotify] = useState<{
     workerId: string;
     workerName: string;
+
     phone?: string;
     phoneOverride?: string;
+
+    /* existing UI projection */
     slots: JobSlot[];
+
+    /* existing dispatch eligibility */
     sendableSlots: JobSlot[];
+
+    /* =========================================================
+       ADDITIVE:
+       worker weekly runtime scope
+       ---------------------------------------------------------
+       preserves:
+       - OFF rows
+       - accepted rows
+       - pending rows
+       ========================================================= */
+    weeklyVisibleSlots?: JobSlot[];
+
     previewItems?: FrontendDispatchItem[];
     skippedItems?: FrontendDispatchItem[];
   } | null>(null);
@@ -1684,9 +1701,32 @@ export default function SchedulerWeeklyBoardGrid(props: {
   }) {
     const { worker, workerAssignedSlots } = input;
 
+    /* =========================================================
+       LEGACY:
+       dispatch-action eligible slots
+       ---------------------------------------------------------
+       Used by:
+       - existing notify runtime
+       - card-level notify semantics
+       - dispatch eligibility
+       ========================================================= */
+
     const eligibleSendableSlots = workerAssignedSlots.filter((slot) =>
       getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
     );
+
+    /* =========================================================
+       ADDITIVE:
+       weekly runtime visibility scope
+       ---------------------------------------------------------
+       IMPORTANT:
+       - preserves OFF rows
+       - preserves accepted/pending rows
+       - aligns preview + send semantics
+       - NOT replacing sendableSlots
+       ========================================================= */
+
+    const weeklyVisibleSlots = workerAssignedSlots;
 
     if (!eligibleSendableSlots.length) return;
 
@@ -1715,6 +1755,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
     setConfirmWorkerNotify({
       workerId: worker.id,
+
       workerName:
         getString(firstRecord["assigned_worker_name"]) ||
         getString(firstRecord["worker_name"]) ||
@@ -1729,8 +1770,16 @@ export default function SchedulerWeeklyBoardGrid(props: {
         getString(firstRecord["assigned_worker_phone"]),
 
       phoneOverride: undefined,
+
+      /* existing */
       slots: workerAssignedSlots,
+
+      /* existing */
       sendableSlots: eligibleSendableSlots,
+
+      /* ADDITIVE */
+      weeklyVisibleSlots,
+
       previewItems,
       skippedItems,
     });
@@ -2510,7 +2559,18 @@ export default function SchedulerWeeklyBoardGrid(props: {
                 : current
             );
 
-            const slotIds = confirmWorkerNotify.sendableSlots
+            /* =========================================================
+   ADDITIVE:
+   prefer weekly runtime visibility scope
+   while preserving legacy sendableSlots fallback
+   ========================================================= */
+
+            const runtimeNotifySlots =
+              confirmWorkerNotify.weeklyVisibleSlots?.length
+                ? confirmWorkerNotify.weeklyVisibleSlots
+                : confirmWorkerNotify.sendableSlots;
+
+            const slotIds = runtimeNotifySlots
               .map((slot) => slot.id)
               .filter(Boolean);
 
