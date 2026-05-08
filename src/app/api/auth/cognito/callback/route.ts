@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-
+import { isEnabledLanguage } from "@/i18n/languages";
 const SESSION_COOKIE_NAME = "ax_session";
 
 type GatewaySessionUser = {
@@ -188,12 +188,25 @@ function buildRedirectWithError(origin: string, error: string): NextResponse {
 }
 
 function buildSessionRedirect(args: {
+  req: NextRequest;
   origin: string;
   sessionPayload: SessionPayload;
-  stateData?: { tenant?: string | null; dev_host?: string | null };
+  stateData?: {
+    tenant?: string | null;
+    dev_host?: string | null;
+    locale?: string | null;
+  };
 }): NextResponse {
   const tenant = args.stateData?.tenant || args.sessionPayload.tenantId;
   const devHost = args.stateData?.dev_host || null;
+const requestedLocale =
+  args.stateData?.locale ||
+  args.req.cookies.get("ax_locale")?.value ||
+  "en";
+
+const locale = isEnabledLanguage(requestedLocale)
+  ? requestedLocale
+  : "en";
 
   const redirectUrl = new URL("/", args.origin);
 
@@ -203,9 +216,11 @@ function buildSessionRedirect(args: {
 
   if (devHost) {
     redirectUrl.searchParams.set("dev_host", devHost);
-  }
+}
 
-  const res = NextResponse.redirect(redirectUrl);
+redirectUrl.searchParams.set("locale", locale);
+
+const res = NextResponse.redirect(redirectUrl);
 
   res.cookies.set({
     name: SESSION_COOKIE_NAME,
@@ -240,7 +255,15 @@ function buildSessionRedirect(args: {
       maxAge: 60 * 60 * 8,
     });
   }
-
+res.cookies.set({
+  name: "ax_locale",
+  value: locale,
+  httpOnly: false,
+  sameSite: "lax",
+  secure: args.origin.startsWith("https://"),
+  path: "/",
+  maxAge: 60 * 60 * 24 * 30,
+});
   return res;
 }
 
@@ -258,7 +281,11 @@ export async function GET(req: NextRequest) {
 
   const origin = `${forwardedProto}://${forwardedHost}`;
 
-  let stateData: { tenant?: string | null; dev_host?: string | null } = {};
+let stateData: {
+  tenant?: string | null;
+  dev_host?: string | null;
+  locale?: string | null;
+} = {};
 
   const stateParam = url.searchParams.get("state");
 
@@ -386,11 +413,12 @@ const sessionPayload: SessionPayload = {
   provider: "cognito",
 };
 
-    return buildSessionRedirect({
-      origin,
-      sessionPayload,
-      stateData,
-    });
+return buildSessionRedirect({
+  req,
+  origin,
+  sessionPayload,
+  stateData,
+});
   } catch (err) {
     console.error("[auth/cognito/callback] unexpected error", err);
     return buildRedirectWithError(origin, "unexpected_error");

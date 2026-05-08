@@ -201,6 +201,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { completeLogin } from "@/lib/auth/completeLogin";
+import { isEnabledLanguage } from "@/i18n/languages";
+
 type AuthProvider = "none" | "microsoft" | "cognito" | "local" | "select";
 
 type HostPolicy = {
@@ -356,7 +358,7 @@ export default function LoginPageClient({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [loadingMicrosoft, setLoadingMicrosoft] = useState(false);
+
   const [loadingLocal, setLoadingLocal] = useState(false);
 const [selectedProvider, setSelectedProvider] = useState<"local" | "cognito">(
   "local"
@@ -413,7 +415,17 @@ useEffect(() => {
 
   const devHost = searchParams.get("dev_host");
   const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
-  const locale = searchParams.get("locale") || "en";
+const requestedLocale =
+  searchParams.get("locale") ||
+  document.cookie
+    .split("; ")
+    .find((r) => r.startsWith("ax_locale="))
+    ?.split("=")[1] ||
+  "en";
+
+const locale = isEnabledLanguage(requestedLocale)
+  ? requestedLocale
+  : "en";
 
   if (devHost) target.searchParams.set("dev_host", devHost);
   if (tenant) target.searchParams.set("tenant", tenant);
@@ -430,7 +442,7 @@ useEffect(() => {
 
 
   async function onLocalPasswordLogin() {
-    if (loadingMicrosoft || loadingLocal) return;
+    if (loadingLocal) return;
 
     setError("");
 
@@ -501,7 +513,7 @@ useEffect(() => {
     }
   }
 
-  const anyLoading = loadingMicrosoft || loadingLocal;
+  const anyLoading = loadingLocal;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
@@ -619,9 +631,21 @@ const target = new URL("/api/auth/cognito/login", window.location.origin);
 
 const devHost = searchParams.get("dev_host");
 const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
+const requestedLocale =
+  searchParams.get("locale") ||
+  document.cookie
+    .split("; ")
+    .find((r) => r.startsWith("ax_locale="))
+    ?.split("=")[1] ||
+  "en";
+
+const locale = isEnabledLanguage(requestedLocale)
+  ? requestedLocale
+  : "en";
 
 if (devHost) target.searchParams.set("dev_host", devHost);
 if (tenant) target.searchParams.set("tenant", tenant);
+target.searchParams.set("locale", locale);
 
 window.location.href = `${target.pathname}${target.search}`;
       }}

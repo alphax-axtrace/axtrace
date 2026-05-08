@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
+import { isEnabledLanguage } from "@/i18n/languages";
 // ✅ ADD HERE (right after imports, before any other function)
 function getRequestOrigin(req: NextRequest): string {
   const host =
@@ -31,11 +31,24 @@ function buildLoginRedirect(req: NextRequest): string {
   const url = new URL(req.url);
   const redirectUri = `${origin}/api/auth/cognito/callback`;
 
-const locale = url.searchParams.get("locale") || "en";
+const requestedLocale =
+  url.searchParams.get("locale") ||
+  req.cookies.get("ax_locale")?.value ||
+  "en";
+
+const locale = isEnabledLanguage(requestedLocale)
+  ? requestedLocale
+  : "en";
 
 const statePayload = {
-  tenant: url.searchParams.get("tenant"),
-  dev_host: url.searchParams.get("dev_host"),
+  tenant:
+    url.searchParams.get("tenant") ||
+    req.cookies.get("ax_dev_tenant")?.value ||
+    "armstrong",
+  dev_host:
+    url.searchParams.get("dev_host") ||
+    req.cookies.get("ax_dev_host")?.value ||
+    null,
   locale,
 };
 
@@ -50,11 +63,6 @@ const params = new URLSearchParams({
   lang: locale,
   prompt: "login",
 });
-console.log("COGNITO ROUTE HIT");
-
-console.log(
-  `https://${domain}/oauth2/authorize?${params.toString()}`
-);
 
 return `https://${domain}/oauth2/authorize?${params.toString()}`;
 }

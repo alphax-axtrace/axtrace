@@ -127,41 +127,48 @@ function isLocalhostHost(host: string): boolean {
 
 function buildLogoutHref(): string {
   if (typeof window === "undefined") {
-    return "/api/auth/logout?next=/";
+    return "/login";
   }
 
   const currentUrl = new URL(window.location.href);
 
-  // Always call logout API on the CURRENT browser origin.
-  // Hosted domains stay hosted; localhost stays localhost.
-  const logoutUrl = new URL("/api/auth/logout", currentUrl.origin);
+  const tenant =
+    (currentUrl.searchParams.get("tenant") || "").trim() ||
+    "armstrong";
 
-  const currentParams = new URLSearchParams(currentUrl.search);
-  const devHost = (currentParams.get("dev_host") || "").trim();
-  const tenant = (currentParams.get("tenant") || "").trim();
+  const devHost =
+    (currentUrl.searchParams.get("dev_host") || "").trim();
 
-  if (devHost) {
-    currentParams.set("dev_host", devHost);
-  }
+  const locale =
+    (currentUrl.searchParams.get("locale") || "").trim() ||
+    document.cookie
+      .split("; ")
+      .find((r) => r.startsWith("ax_locale="))
+      ?.split("=")[1] ||
+    "en";
 
-  if (tenant) {
-    currentParams.set("tenant", tenant);
-  }
+  const isCognitoTenant = tenant === "armstrong";
 
-  const next =
-    currentParams.toString().length > 0
-      ? `${currentUrl.pathname}?${currentParams.toString()}`
-      : currentUrl.pathname || "/";
+  const logoutUrl = new URL(
+    isCognitoTenant
+      ? "/api/auth/cognito/logout"
+      : "/api/auth/logout",
+    currentUrl.origin
+  );
 
-  logoutUrl.searchParams.set("next", next);
+  logoutUrl.searchParams.set("tenant", tenant);
+  logoutUrl.searchParams.set("locale", locale);
 
   if (devHost) {
     logoutUrl.searchParams.set("dev_host", devHost);
   }
 
-  if (tenant) {
-    logoutUrl.searchParams.set("tenant", tenant);
-  }
+  const next =
+    currentUrl.search.length > 0
+      ? `${currentUrl.pathname}${currentUrl.search}`
+      : currentUrl.pathname || "/";
+
+  logoutUrl.searchParams.set("next", next);
 
   return `${logoutUrl.pathname}${logoutUrl.search}`;
 }

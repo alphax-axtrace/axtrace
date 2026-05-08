@@ -60,7 +60,7 @@ import { SchedulerMiniShell } from "@/components/scheduler/ui/SchedulerMiniShell
 import { SchedulerMiniToolsSheet } from "@/components/scheduler/ui/SchedulerMiniToolsSheet";
 
 import { resolveInitialPortalRoute } from "@/lib/portal/resolveInitialPortalRoute";
-
+import { isEnabledLanguage } from "@/i18n/languages";
 export type UiVariant = "classic" | "workspace";
 export type InitialMode = "operational" | "conversation";
 
@@ -661,7 +661,22 @@ useEffect(() => {
   const preferred = detectPreferredLanguage();
   setLang(preferred);
 }, [isDemoWechat, mounted, setLang]);
+useEffect(() => {
+  if (!mounted) return;
 
+  const localeFromUrl = sp?.get("locale");
+
+  const localeFromCookie = document.cookie
+    .split("; ")
+    .find((row) => row.startsWith("ax_locale="))
+    ?.split("=")[1];
+
+  const locale = localeFromUrl || localeFromCookie;
+
+if (isEnabledLanguage(locale)) {
+    setLang(locale);
+  }
+}, [mounted, sp, setLang]);
 const isMiniMode = useMemo(() => {
   return mounted && isDemoWechat;
 }, [mounted, isDemoWechat]);

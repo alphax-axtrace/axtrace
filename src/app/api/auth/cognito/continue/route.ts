@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
+import { isEnabledLanguage } from "@/i18n/languages";
 function getRequestOrigin(req: NextRequest): string {
   const host =
     req.headers.get("x-forwarded-host") ??
@@ -28,7 +28,14 @@ function buildLoginRedirect(req: NextRequest): string {
 
   const url = new URL(req.url);
   const redirectUri = `${origin}/api/auth/cognito/callback`;
-  const locale = url.searchParams.get("locale") || "en";
+const requestedLocale =
+  url.searchParams.get("locale") ||
+  req.cookies.get("ax_locale")?.value ||
+  "en";
+
+const locale = isEnabledLanguage(requestedLocale)
+  ? requestedLocale
+  : "en";
 
   const statePayload = {
     tenant: url.searchParams.get("tenant"),
