@@ -23,6 +23,17 @@
     - KEEP: existing temporary phone override flow and slot-level fallback behavior unchanged
     - KEEP: existing notify modal UX, dispatch flow, and worker assignment projection unchanged
     - RESULT: notify modal now correctly reflects worker master contact information
+    - ADD: onPreviewNotifySlot support for worker-row Single Send WhatsApp
+    - ADD: backend previewItems/skippedItems storage in confirmWorkerNotify state
+    - ADD: normalizePreviewDispatchItems type guard for safe preview result consumption
+    - ADD: handleOpenWorkerNotifyModal to load backend preview before opening modal
+    - CHANGE: worker-row Send WhatsApp now opens backend-driven preview modal
+    - CHANGE: confirm send uses onNotifySlot for worker-scoped dispatch instead of batch worker notify path
+    - KEEP: local sendableSlots fallback for backward compatibility
+    - KEEP: batch notify, card notify, DnD, copy-week, quick add, and drawer flows unchanged
+    - RESULT: supervisor can preview current worker weekly WhatsApp schedule and skipped reasons before confirming send
+
+    
    ====================================================================== */
 
 import React, {
@@ -48,7 +59,11 @@ import type {
   SchedulerState,
 } from "../types";
 import type { ManualVsAutoValidationResult } from "../application/validateManualVsAutoAssignment";
-import type { FrontendSlotDispatchView } from "../workspace/dispatch/dispatchTypes";
+import type {
+  FrontendDispatchItem,
+  FrontendDispatchPreview,
+  FrontendSlotDispatchView,
+} from "../workspace/dispatch/dispatchTypes";
 import {
   addDaysUtc,
   canAssignWorkerToSlot,
@@ -398,6 +413,11 @@ export default function SchedulerWeeklyBoardGrid(props: {
     slotId: string,
     options?: { phoneOverride?: string }
   ) => Promise<{ ok: boolean; reason?: string }>;
+
+  onPreviewNotifySlot?: (
+    slotId: string,
+    options?: { phoneOverride?: string }
+  ) => Promise<FrontendDispatchPreview>;
   onNotifyWorkerSlots: (
     slotIds: string[],
     options?: { phoneOverride?: string }
@@ -440,6 +460,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
     onManualAssign,
     onBoardMoveOrSwap,
     onNotifySlot,
+    onPreviewNotifySlot,
     onNotifyWorkerSlots,
     onRespondWorkerSlots,
     notifyingSlotIds,
@@ -521,6 +542,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
     phoneOverride?: string;
     slots: JobSlot[];
     sendableSlots: JobSlot[];
+    previewItems?: FrontendDispatchItem[];
+    skippedItems?: FrontendDispatchItem[];
   } | null>(null);
   const [confirmWorkerNotifySubmitting, setConfirmWorkerNotifySubmitting] =
     useState(false);
@@ -1593,6 +1616,87 @@ export default function SchedulerWeeklyBoardGrid(props: {
     });
   }, [quickCreateOutletOptions, quickAddOutletQuery]);
 
+  function normalizePreviewDispatchItems(
+    value: unknown
+  ): FrontendDispatchItem[] {
+    if (!Array.isArray(value)) {
+      return [];
+    }
+
+    return value.filter((item): item is FrontendDispatchItem => {
+      if (!item || typeof item !== "object") {
+        return false;
+      }
+
+      const record = item as Record<string, unknown>;
+
+      return (
+        typeof record["slot_id"] === "string" &&
+        typeof record["worker_id"] === "string" &&
+        typeof record["raw_dispatch_status"] === "string" &&
+        Array.isArray(record["allowed_actions"])
+      );
+    });
+  }
+
+  async function handleOpenWorkerNotifyModal(input: {
+    worker: SchedulerState["workers"][number];
+    workerAssignedSlots: JobSlot[];
+  }) {
+    const { worker, workerAssignedSlots } = input;
+
+    const eligibleSendableSlots = workerAssignedSlots.filter((slot) =>
+      getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
+    );
+
+    if (!eligibleSendableSlots.length) return;
+
+    const firstSlot = eligibleSendableSlots[0];
+    const firstRecord = firstSlot as unknown as Record<string, unknown>;
+    const workerRecord = worker as unknown as Record<string, unknown>;
+
+    let previewItems: FrontendDispatchItem[] = [];
+    let skippedItems: FrontendDispatchItem[] = [];
+
+    if (onPreviewNotifySlot) {
+      try {
+        const previewResult = await onPreviewNotifySlot(firstSlot.id);
+
+        previewItems = normalizePreviewDispatchItems(
+          previewResult.preview_items ?? previewResult.items
+        );
+
+        skippedItems = normalizePreviewDispatchItems(
+          previewResult.skipped_items
+        );
+      } catch (error) {
+        console.error("[single_notify][preview_failed]", error);
+      }
+    }
+
+    setConfirmWorkerNotify({
+      workerId: worker.id,
+      workerName:
+        getString(firstRecord["assigned_worker_name"]) ||
+        getString(firstRecord["worker_name"]) ||
+        getString(firstRecord["assigned_worker_label"]) ||
+        getWorkerDisplayLabel(worker),
+
+      phone:
+        getString(workerRecord["phone"]) ||
+        getString(workerRecord["worker_phone"]) ||
+        getString(workerRecord["phone_number"]) ||
+        getString(firstRecord["worker_phone"]) ||
+        getString(firstRecord["assigned_worker_phone"]),
+
+      phoneOverride: undefined,
+      slots: workerAssignedSlots,
+      sendableSlots: eligibleSendableSlots,
+      previewItems,
+      skippedItems,
+    });
+  }
+
   async function handleNotifySlot(
     slotId: string,
     options?: { phoneOverride?: string }
@@ -1884,40 +1988,9 @@ export default function SchedulerWeeklyBoardGrid(props: {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const eligibleSendableSlots =
-                                    workerAssignedSlots.filter((slot) =>
-                                      getSlotDispatchViewFromBoard(
-                                        slot
-                                      ).allowed_actions.includes("notify")
-                                    );
-
-                                  if (!eligibleSendableSlots.length) return;
-
-                                  const firstSlot = workerAssignedSlots[0];
-                                  const firstRecord =
-                                    firstSlot as unknown as Record<string, unknown>;
-
-                                  const workerRecord =
-                                    worker as unknown as Record<string, unknown>;
-
-                                  setConfirmWorkerNotify({
-                                    workerId: worker.id,
-                                    workerName:
-                                      getString(firstRecord["assigned_worker_name"]) ||
-                                      getString(firstRecord["worker_name"]) ||
-                                      getString(firstRecord["assigned_worker_label"]) ||
-                                      getWorkerDisplayLabel(worker),
-
-                                    phone:
-                                      getString(workerRecord["phone"]) ||
-                                      getString(workerRecord["worker_phone"]) ||
-                                      getString(workerRecord["phone_number"]) ||
-                                      getString(firstRecord["worker_phone"]) ||
-                                      getString(firstRecord["assigned_worker_phone"]),
-
-                                    phoneOverride: undefined,
-                                    slots: workerAssignedSlots,
-                                    sendableSlots: eligibleSendableSlots,
+                                  void handleOpenWorkerNotifyModal({
+                                    worker,
+                                    workerAssignedSlots,
                                   });
                                 }}
                                 disabled={workerNotifyGuard.disabled}
@@ -2398,20 +2471,11 @@ export default function SchedulerWeeklyBoardGrid(props: {
                 : current
             );
 
-            console.log(
-              "[single_notify][slot_ids]",
-              confirmWorkerNotify.sendableSlots.map((slot) => ({
-                id: slot.id,
-                original_slot_id: (slot as any).original_slot_id,
-                slot_id: (slot as any).slot_id,
-              }))
-            );
+            const firstSendableSlot = confirmWorkerNotify.sendableSlots[0];
 
-            const slotIds = confirmWorkerNotify.sendableSlots.map(
-              (slot) => slot.id
-            );
+            if (!firstSendableSlot) return;
 
-            const notifyResult = await onNotifyWorkerSlots(slotIds, {
+            const notifyResult = await onNotifySlot(firstSendableSlot.id, {
               phoneOverride: normalizedPhoneOverride || undefined,
             });
 
@@ -2430,6 +2494,12 @@ export default function SchedulerWeeklyBoardGrid(props: {
         }
         slots={confirmWorkerNotify?.slots || []}
         sendableSlots={confirmWorkerNotify?.sendableSlots || []}
+        previewItems={
+          confirmWorkerNotify?.previewItems || []
+        }
+        skippedItems={
+          confirmWorkerNotify?.skippedItems || []
+        }
       />
     </>
   );

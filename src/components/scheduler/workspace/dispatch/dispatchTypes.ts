@@ -60,6 +60,10 @@
     - KEEP: existing sendable/pending/accepted/retrying states unchanged
     - ALIGN: frontend display contract with backend runtime_state projection
     - RESULT: frontend can render supervisor follow-up runtime state safely
+    - ALIGN: previewDispatchAssignments can now accept worker_ids / overrides through DispatchPreviewRequest
+    - KEEP: existing /api/messaging/dispatch/send preview endpoint unchanged
+    - KEEP: existing batch preview behavior unchanged when worker_ids is omitted
+    - RESULT: single worker preview can use the same backend runtime preview contract
    ====================================================================== */
 
 export type DispatchResponseStatus =
@@ -232,13 +236,27 @@ export type DispatchPreviewRequest = {
   start_date: string;
   end_date: string;
   mode: "preview";
+
+  // ADDITIVE: optional worker scope for single-worker weekly preview.
+  worker_ids?: string[];
+
+  // ADDITIVE: optional phone override preview.
+  overrides?: Record<string, string>;
 };
 
 export type DispatchSendRequest = {
   tenant_id: string;
   start_date: string;
   end_date: string;
-  mode: "send";
+  mode: "preview" | "send";
+
+  // ADDITIVE: optional worker scope for single-worker weekly dispatch/send.
+  // When omitted, backend keeps existing week-level batch behavior.
+  worker_ids?: string[];
+
+  // ADDITIVE: optional phone override map for dispatch/send.
+  // Backend already supports this via payload.overrides.
+  overrides?: Record<string, string>;
 };
 
 export type RawDispatchItem = {

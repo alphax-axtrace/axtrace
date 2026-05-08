@@ -247,12 +247,14 @@
     - KEEP: frontend state patching behavior for existing active slots unchanged
     - RESULT: deleted slots no longer reappear after refresh
 
-    2026-05-08
-    - FIX: stabilize single notify candidate build using authoritative readySlot
-    - REMOVE: dependency on potentially stale dispatchAutoRefreshStateRef slot projection
-    - KEEP: existing dispatch/send API contract unchanged
-    - KEEP: batch notify flow behavior unchanged
-    - RESULT: single WhatsApp notify now supports immediate runtime send after assign/copy/update flows
+   2026-05-08
+    - ADD: backend-driven single worker preview handler via previewDispatchAssignments
+    - ADD: worker_ids scoped single worker send via sendDispatchAssignments
+    - FIX: prevent optimistic pending projection unless sent > 0
+    - KEEP: Workspace as backend orchestration layer only
+    - KEEP: single notify modal state outside Workspace
+    - KEEP: batch notify flow unchanged
+    - RESULT: single worker notify can preview/send through backend runtime truth without owning modal UI state
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -290,6 +292,8 @@ import {
   buildBlockedReason,
   normalizeItemDisplayState,
   notifyAndNormalize,
+  previewDispatchAssignments,
+  sendDispatchAssignments,
   respondLegacyAndNormalize,
 } from "./workspace/dispatch/dispatchClient";
 
@@ -686,6 +690,7 @@ function SchedulerWorkspaceViewContent(props: {
   const [notifyPreviewLoading, setNotifyPreviewLoading] = useState(false);
   const [notifyPreviewResult, setNotifyPreviewResult] =
     useState<FrontendDispatchPreview | null>(null);
+
   const [miniDetailOpen, setMiniDetailOpen] = useState(false);
   const [miniDetail, setMiniDetail] =
     useState<SchedulerMiniDetailData | null>(null);
@@ -1723,6 +1728,76 @@ function SchedulerWorkspaceViewContent(props: {
     };
   }
 
+  async function handlePreviewSingleWorkerNotify(
+    slotId: string,
+    options?: { phoneOverride?: string }
+  ): Promise<FrontendDispatchPreview> {
+    if (!tenantId) {
+      throw new Error("tenant_missing");
+    }
+
+    const normalizedSlotId = slotId.trim();
+
+    if (!normalizedSlotId) {
+      throw new Error("No slot id provided");
+    }
+
+    const readySlot = await ensureSlotIdentityReady({
+      slotId: normalizedSlotId,
+      stateRef: dispatchAutoRefreshStateRef,
+      refresh: () => refreshDispatchStatuses("manual"),
+    });
+
+    if (!readySlot) {
+      throw new Error("missing_source_identity");
+    }
+
+    const dispatchView = getSlotDispatchView(readySlot);
+
+    if (!dispatchView.allowed_actions.includes("notify")) {
+      throw new Error(
+        dispatchView.blocked_reason ||
+        "This assignment is not dispatchable."
+      );
+    }
+
+    const workerIdForDispatch =
+      getString(
+        (readySlot as unknown as Record<string, unknown>)["worker_id"]
+      ) ||
+      getString(
+        (readySlot as unknown as Record<string, unknown>)[
+        "assigned_worker_id"
+        ]
+      ) ||
+      "";
+
+    if (!workerIdForDispatch) {
+      throw new Error(
+        "Unable to resolve worker_id for single worker preview."
+      );
+    }
+
+    const normalizedPhoneOverride =
+      options?.phoneOverride?.trim() || "";
+
+    const overrides = normalizedPhoneOverride
+      ? {
+        [`slot:${normalizedSlotId}`]:
+          normalizedPhoneOverride,
+      }
+      : undefined;
+
+    return await previewDispatchAssignments({
+      tenant_id: tenantId,
+      start_date: scheduleStartDate,
+      end_date: scheduleEndDate,
+      mode: "preview",
+      worker_ids: [workerIdForDispatch],
+      overrides,
+    });
+  }
+
   async function handleNotifySingleSlot(
     slotId: string,
     options?: { phoneOverride?: string }
@@ -1799,6 +1874,32 @@ function SchedulerWorkspaceViewContent(props: {
       };
     }
 
+    const normalizedPhoneOverride = options?.phoneOverride?.trim() || "";
+
+    const workerIdForDispatch =
+      getString((readySlot as unknown as Record<string, unknown>)["worker_id"]) ||
+      getString(
+        (readySlot as unknown as Record<string, unknown>)["assigned_worker_id"]
+      ) ||
+      "";
+
+    if (!workerIdForDispatch) {
+      const reason = "Unable to resolve worker_id for single worker dispatch.";
+
+      toast.error({
+        title: t("scheduler.toast.notifyFailed"),
+        description: reason,
+      });
+
+      return { ok: false as const, reason };
+    }
+
+    const overrides = normalizedPhoneOverride
+      ? {
+        [`slot:${normalizedSlotId}`]: normalizedPhoneOverride,
+      }
+      : undefined;
+
     singleNotifyInFlightRef.current.add(normalizedSlotId);
 
     try {
@@ -1808,55 +1909,19 @@ function SchedulerWorkspaceViewContent(props: {
           : [...current, normalizedSlotId]
       );
 
-      const allSlotsLite = buildDispatchSlotLiteList([
-        readySlot as unknown as Record<string, unknown> & { id: string },
-      ]);
-
-      const intent = buildDispatchIntent({
-        slotIds: [normalizedSlotId],
-        scope: "single_slot",
-        phoneOverride: options?.phoneOverride,
-      });
-
-      let candidates = buildNotifyCandidatesFromIntent({
-        intent,
-        allSlots: allSlotsLite,
-      });
-
-      candidates = candidates.filter((candidate) => {
-        return Boolean(candidate.source_pk && candidate.source_sk);
-      });
-
-      const normalizedPhoneOverride = options?.phoneOverride?.trim() || "";
-
-      const finalCandidates = normalizedPhoneOverride
-        ? candidates.map((candidate) => ({
-          ...candidate,
-          phone: normalizedPhoneOverride,
-        }))
-        : candidates;
-
-      if (!finalCandidates.length) {
-        const reason = "No sendable notification candidate could be built.";
-
-        toast.error({
-          title: t("scheduler.toast.notifyFailed"),
-          description: reason,
-        });
-
-        return { ok: false as const, reason };
-      }
-
-      const result = await notifyAndNormalize({
+      const result = await sendDispatchAssignments({
         tenant_id: tenantId,
+        start_date: scheduleStartDate,
+        end_date: scheduleEndDate,
         mode: "send",
-        candidates: finalCandidates,
+        worker_ids: [workerIdForDispatch],
+        overrides,
       });
 
-      if (result.ok) {
+      if (result.ok && result.sent > 0) {
         setState((prev) => ({
           ...prev,
-          slots: applyDispatchItemsToSlots(prev.slots, result.items, "pending"),
+          slots: applyDispatchItemsToSlots(prev.slots, result.items),
         }));
       }
 
@@ -1870,7 +1935,7 @@ function SchedulerWorkspaceViewContent(props: {
 
         appendAuditItem({
           title: "Single notify failed",
-          detail: `${normalizedSlotId} • ${result.reason} • request: ${result.request_id}`,
+          detail: `${normalizedSlotId} • ${result.reason}`,
         });
 
         return {
@@ -1886,7 +1951,7 @@ function SchedulerWorkspaceViewContent(props: {
 
       appendAuditItem({
         title: "Single notify completed",
-        detail: `${normalizedSlotId} • sent: ${result.sent} • failed: ${result.failed} • skipped: ${result.skipped} • request: ${result.request_id}`,
+        detail: `${normalizedSlotId} • worker: ${workerIdForDispatch} • sent: ${result.sent} • failed: ${result.failed} • skipped: ${result.skipped}`,
       });
 
       startDispatchAutoRefreshWindow();
@@ -2020,10 +2085,10 @@ function SchedulerWorkspaceViewContent(props: {
         candidates,
       });
 
-      if (result.ok) {
+      if (result.ok && result.sent > 0) {
         setState((prev) => ({
           ...prev,
-          slots: applyDispatchItemsToSlots(prev.slots, result.items, "pending"),
+          slots: applyDispatchItemsToSlots(prev.slots, result.items),
         }));
       }
 
@@ -3476,6 +3541,9 @@ function SchedulerWorkspaceViewContent(props: {
                     onRefreshResults={() => refreshDispatchStatuses("manual")}
                     onBoardMoveOrSwap={onBoardMoveOrSwap}
                     onNotifySlot={handleNotifySingleSlot}
+                    onPreviewNotifySlot={
+                      handlePreviewSingleWorkerNotify
+                    }
                     onNotifyWorkerSlots={handleNotifyMultipleSlots}
                     onRespondWorkerSlots={handleRespondWorkerSlots}
                     notifyingSlotIds={notifyingSlotIds}

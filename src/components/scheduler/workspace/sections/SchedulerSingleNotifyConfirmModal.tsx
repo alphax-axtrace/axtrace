@@ -53,6 +53,13 @@
    - FIX: exclude OFF slots from sendable preview/day-state calculation
    - FIX: ensure OFF days count correctly in weekly summary
    - KEEP: existing onConfirm contract by returning one normalized phone string
+
+   2026-05-08
+    - ADD: render backend-driven skippedItems in single worker notify modal
+    - ADD: skipped reason section inside Message Preview panel
+    - KEEP: existing previewItems / sendableSlots fallback behavior unchanged
+    - KEEP: phone override and confirm send behavior unchanged
+    - RESULT: modal explains why selected worker schedule items are sendable or skipped before WhatsApp dispatch
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -475,6 +482,21 @@ function SchedulerSingleNotifyConfirmModalContent({
       "scheduler.singleNotify.previewFooter",
       "Preview shows only sendable shifts"
     ),
+    skippedTitle: safeTranslate(
+      translate,
+      "scheduler.singleNotify.skippedTitle",
+      "Skipped Items"
+    ),
+    skippedDescription: safeTranslate(
+      translate,
+      "scheduler.singleNotify.skippedDescription",
+      "These items will not be sent based on backend dispatch rules."
+    ),
+    skippedEmpty: safeTranslate(
+      translate,
+      "scheduler.singleNotify.skippedEmpty",
+      "No skipped items."
+    ),
     noPendingItems: safeTranslate(
       translate,
       "scheduler.singleNotify.noPendingItems",
@@ -655,6 +677,10 @@ function SchedulerSingleNotifyConfirmModalContent({
     (total, day) => total + day.sendableSlots.length,
     0
   );
+
+  const normalizedSkippedItems = Array.isArray(skippedItems)
+    ? skippedItems.filter((item) => normalizeText(item.slot_id))
+    : [];
 
   let disabledReason: string | null = null;
   if (!effectivePhone) {
@@ -976,6 +1002,54 @@ function SchedulerSingleNotifyConfirmModalContent({
                   </div>
                 )}
               </div>
+              {normalizedSkippedItems.length > 0 ? (
+                <div className="mt-3 rounded-[14px] border border-amber-200 bg-amber-50 px-3 py-2.5">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12px] font-semibold text-amber-900">
+                        {copy.skippedTitle}
+                      </div>
+                      <div className="mt-0.5 text-[11px] font-medium text-amber-800">
+                        {copy.skippedDescription}
+                      </div>
+
+                      <div className="mt-2 space-y-1.5">
+                        {normalizedSkippedItems.map((item) => {
+                          const reason =
+                            normalizeText(item.raw_skip_reason) ||
+                            normalizeText((item as unknown as Record<string, unknown>)["skip_reason"]) ||
+                            "skipped";
+
+                          return (
+                            <div
+                              key={item.slot_id}
+                              className="rounded-xl border border-amber-200 bg-white px-2.5 py-2"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0 text-[11px] font-semibold text-slate-900">
+                                  {normalizeText(item.date) || "Unknown date"} •{" "}
+                                  {normalizeText(item.restaurant_name) || "Unknown outlet"}
+                                </div>
+
+                                <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-semibold text-amber-800">
+                                  {reason}
+                                </span>
+                              </div>
+
+                              {normalizeText(item.shift) ? (
+                                <div className="mt-1 text-[10px] font-medium text-slate-500">
+                                  {normalizeText(item.shift)}
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <div className="flex min-h-0 flex-col rounded-[16px] border border-slate-200 bg-white p-3">
@@ -1117,6 +1191,7 @@ function SchedulerSingleNotifyConfirmModalContent({
                 })}
               </div>
             </div>
+
           </div>
 
           <div className="mt-3 rounded-[14px] border border-amber-200 bg-amber-50 px-3 py-2.5">
