@@ -92,6 +92,18 @@ export function normalizeItemDisplayState(
     return "sendable"; // open shift
   }
 
+  // === MANUAL REVIEW ===
+  //
+  // ADDITIVE:
+  // Runtime supervisor follow-up state.
+  // Backend remains source of truth.
+  if (
+    assignmentStatus === "MANUAL_REVIEW" ||
+    dispatchStatus === "MANUAL_REVIEW"
+  ) {
+    return "manual_review";
+  }
+
   // === ASSIGNED SLOT ===
   if (assignmentStatus === "ASSIGNED") {
     switch (dispatchStatus) {
@@ -130,6 +142,17 @@ export function buildAllowedActions(
     return [];
   }
 
+  // ✅ MANUAL REVIEW
+  //
+  // ADDITIVE:
+  // Supervisor intervention required.
+  if (
+    assignment === "MANUAL_REVIEW" ||
+    dispatch === "MANUAL_REVIEW"
+  ) {
+    return ["preview", "send", "notify"];
+  }
+
   // ✅ ASSIGNED SLOT
   if (assignment === "ASSIGNED") {
     if (!dispatch || dispatch === "NOT_SENT") {
@@ -157,6 +180,17 @@ export function buildBlockedReason(
   // OPEN slot
   if (assignment === "OPEN" || assignment === "UNASSIGNED") {
     return "This slot is not assigned yet.";
+  }
+
+  // MANUAL REVIEW
+  //
+  // ADDITIVE:
+  // Supervisor follow-up required.
+  if (
+    assignment === "MANUAL_REVIEW" ||
+    dispatch === "MANUAL_REVIEW"
+  ) {
+    return "Supervisor follow-up required.";
   }
 
   // ASSIGNED slot
@@ -192,11 +226,16 @@ function normalizeRespondDisplayState(
     case "ACCEPTED":
       return "accepted";
 
+    // ADDITIVE:
+    // Runtime supervisor review state.
+    case "MANUAL_REVIEW":
+      return "manual_review";
+
     /**
      * 🔥 CRITICAL:
      * REJECTED must NOT exist in UI state.
-     * Backend converts rejected → OPEN + RESET lifecycle.
-     */
+       * Backend converts rejected → OPEN + RESET lifecycle.
+       */
     case "REJECTED":
       return "unknown";
 
@@ -214,6 +253,24 @@ function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
     raw.dispatch_status,
     raw.worker_response ?? raw.response_status,
     (raw as RawDispatchItem & { status?: unknown }).status
+  );
+
+  const computedAllowedActions = buildAllowedActions(
+    displayState,
+    (raw as any).status,
+    raw.dispatch_status
+  );
+
+  console.log(
+    "[dispatch][allowed_actions]",
+    {
+      slot_id: raw.slot_id,
+      worker_name: raw.worker_name,
+      display_state: displayState,
+      assignment_status: (raw as any).status,
+      dispatch_status: raw.dispatch_status,
+      allowed_actions: computedAllowedActions,
+    }
   );
 
   return {
@@ -252,11 +309,8 @@ function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
       (raw as any).status,
       raw.dispatch_status
     ),
-    allowed_actions: buildAllowedActions(
-      displayState,
-      (raw as any).status,
-      raw.dispatch_status
-    ),
+
+    allowed_actions: computedAllowedActions,
   };
 }
 
@@ -299,6 +353,11 @@ export async function notifyAndNormalize(
   request: NotifyRequest
 ): Promise<FrontendDispatchOperationResult> {
   const raw = await notifySchedulerAssignments(request);
+
+  console.log("[notify][raw_response]", raw);
+  console.log("[notify][raw_items]", raw.items);
+  console.log("[notify][raw_preview_items]", (raw as any).preview_items);
+  console.log("[notify][raw_skipped_items]", (raw as any).skipped_items);
 
   return {
     ok: Boolean(raw.ok),

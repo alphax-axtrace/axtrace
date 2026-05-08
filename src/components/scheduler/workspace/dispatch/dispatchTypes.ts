@@ -54,6 +54,12 @@
     - ADD: skipped_items to FrontendDispatchPreview for backend preview skipped worker groups
     - KEEP: legacy items[] field for backward compatibility with existing preview consumers
     - ALIGN: frontend preview type with current /api/messaging/dispatch/send preview response contract
+
+    2026-05-08
+    - ADD: manual_review display state for Pilot v1 runtime lifecycle
+    - KEEP: existing sendable/pending/accepted/retrying states unchanged
+    - ALIGN: frontend display contract with backend runtime_state projection
+    - RESULT: frontend can render supervisor follow-up runtime state safely
    ====================================================================== */
 
 export type DispatchResponseStatus =
@@ -264,6 +270,10 @@ export type FrontendDispatchDisplayState =
   | "pending"
   | "accepted"
   | "retrying"
+
+  // ADDITIVE: Pilot v1 runtime supervisor follow-up state
+  | "manual_review"
+
   | "unknown";
 
 export type FrontendDispatchAction =
