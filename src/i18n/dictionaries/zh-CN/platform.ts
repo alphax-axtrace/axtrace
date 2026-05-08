@@ -48,6 +48,7 @@ const platform = {
   financeAgent: "财务代理",
   aiSeoAgent: "AI SEO 代理",
   schedulerAgent: "排班代理",
+  opsIntakeAgent: "运营智能代理",
   claimsAgent: "理赔代理",
   controlTowerAgent: "控制塔",
   replayAgent: "回放",
