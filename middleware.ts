@@ -88,6 +88,7 @@
 ========================================================= */
 
 import { NextRequest, NextResponse } from "next/server";
+import { isEnabledLanguage } from "@/i18n/languages";
 
 type AxEnv = "prod" | "staging";
 
@@ -158,6 +159,11 @@ function withDevHost(req: NextRequest, url: URL): URL {
     url.searchParams.set("dev_host", devHost);
   }
   return url;
+}
+function resolveRequestedLocale(req: NextRequest): string | null {
+  const requestedLocale = req.nextUrl.searchParams.get("locale");
+
+  return isEnabledLanguage(requestedLocale) ? requestedLocale : null;
 }
 
 function inferEnvFromHost(hostname: string): AxEnv {
@@ -634,16 +640,22 @@ export function middleware(req: NextRequest): NextResponse {
     return applyAxHeaders(req, ctx, hostname);
   }
 
-  if (hostPolicy.requireLogin && !hasSession) {
-    const loginUrl = withDevHost(req, new URL("/login", req.url));
-    loginUrl.searchParams.set("next", pathname + req.nextUrl.search);
+if (hostPolicy.requireLogin && !hasSession) {
+  const loginUrl = withDevHost(req, new URL("/login", req.url));
+  loginUrl.searchParams.set("next", pathname + req.nextUrl.search);
 
-    return applyDevSimulationCookies(
-      req,
-      NextResponse.redirect(loginUrl),
-      ctx.tenant
-    );
+  const locale = resolveRequestedLocale(req);
+
+  if (locale) {
+    loginUrl.searchParams.set("locale", locale);
   }
+
+  return applyDevSimulationCookies(
+    req,
+    NextResponse.redirect(loginUrl),
+    ctx.tenant
+  );
+}
 
   if (hostPolicy.sharedPortal && pathname === "/" && !ctx.tenant) {
     const loginUrl = withDevHost(req, new URL("/login", req.url));
