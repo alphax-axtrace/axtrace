@@ -202,8 +202,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { completeLogin } from "@/lib/auth/completeLogin";
 import { isEnabledLanguage } from "@/i18n/languages";
-
-type AuthProvider = "none" | "microsoft" | "cognito" | "local" | "select";
+import {
+  resolveAuthProviderForTenant,
+  tenantSupportsCognito,
+  type AuthProvider,
+} from "@/lib/auth/tenantAuthProviders";
 
 type HostPolicy = {
   host: string;
@@ -249,37 +252,9 @@ function isGenericTenantValue(value: string | null | undefined): boolean {
     normalized === "root"
   );
 }
-function resolveDefaultAuthProviderForTenant(
-  tenantId: string
-): AuthProvider {
-  if (tenantId === "armstrong") return "cognito";
 
-  return "local";
-}
 function resolveClientHostPolicy(hostname: string): HostPolicy {
   const host = normalizeHost(hostname);
-
-  if (host === "alphaxtec.axtrace.ai") {
-    return {
-      host,
-      env: "prod",
-      tenantId: "alphaxtec",
-      sharedPortal: false,
-      requireLogin: true,
-      authProvider: "local",
-    };
-  }
-
-  if (host === "staging-alphaxtec.axtrace.ai") {
-    return {
-      host,
-      env: "staging",
-      tenantId: "alphaxtec",
-      sharedPortal: false,
-      requireLogin: true,
-      authProvider: "local",
-    };
-  }
 
   if (host === "demo.axtrace.ai") {
     return {
@@ -323,21 +298,21 @@ function resolveClientHostPolicy(hostname: string): HostPolicy {
     };
   }
 
-const tenantId =
-  host.startsWith("staging-") && host.endsWith(".axtrace.ai")
-    ? host.replace("staging-", "").replace(".axtrace.ai", "")
-    : host.endsWith(".axtrace.ai")
-      ? host.replace(".axtrace.ai", "")
-      : "";
+  const tenantId =
+    host.startsWith("staging-") && host.endsWith(".axtrace.ai")
+      ? host.replace("staging-", "").replace(".axtrace.ai", "")
+      : host.endsWith(".axtrace.ai")
+        ? host.replace(".axtrace.ai", "")
+        : "";
 
-return {
-  host,
-  env: host.startsWith("staging-") ? "staging" : "prod",
-  tenantId: tenantId || undefined,
-  sharedPortal: !tenantId,
-  requireLogin: true,
-  authProvider: resolveDefaultAuthProviderForTenant(tenantId),
-};
+  return {
+    host,
+    env: host.startsWith("staging-") ? "staging" : "prod",
+    tenantId: tenantId || undefined,
+    sharedPortal: !tenantId,
+    requireLogin: true,
+    authProvider: resolveAuthProviderForTenant(tenantId),
+  };
 }
 
 function deriveTenantFromNext(next: string): string {
@@ -405,7 +380,7 @@ const [selectedProvider, setSelectedProvider] = useState<"local" | "cognito">(
 
 const canShowCognitoOption = useMemo(() => {
   const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
-  return tenant === "armstrong";
+  return tenantSupportsCognito(tenant);
 }, [explicitTenantForLogin, policy.tenantId, effectiveTenant]);
   
 useEffect(() => {
@@ -415,13 +390,7 @@ useEffect(() => {
 
   const devHost = searchParams.get("dev_host");
   const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
-const requestedLocale =
-  searchParams.get("locale") ||
-  document.cookie
-    .split("; ")
-    .find((r) => r.startsWith("ax_locale="))
-    ?.split("=")[1] ||
-  "en";
+const requestedLocale = searchParams.get("locale") || "en";
 
 const locale = isEnabledLanguage(requestedLocale)
   ? requestedLocale
@@ -631,13 +600,7 @@ const target = new URL("/api/auth/cognito/login", window.location.origin);
 
 const devHost = searchParams.get("dev_host");
 const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
-const requestedLocale =
-  searchParams.get("locale") ||
-  document.cookie
-    .split("; ")
-    .find((r) => r.startsWith("ax_locale="))
-    ?.split("=")[1] ||
-  "en";
+const requestedLocale = searchParams.get("locale") || "en";
 
 const locale = isEnabledLanguage(requestedLocale)
   ? requestedLocale

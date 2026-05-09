@@ -143,7 +143,8 @@
 import "server-only";
 import { headers, cookies } from "next/headers";
 import { getSessionUser, type SessionUser } from "./getSessionUser";
-import { resolveHostPolicy, type AuthProvider } from "./resolveHostPolicy";
+import { resolveHostPolicy } from "./resolveHostPolicy";
+import type { AuthProvider } from "./tenantAuthProviders";
 
 export type ResolvedRequestContext = {
   host: string;

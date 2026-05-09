@@ -210,14 +210,10 @@
    - no fake error overlay for normal resolver tracing
 
    ====================================================================== */
-
-export type AuthProvider =
-  | "none"
-  | "local"
-  | "microsoft"
-  | "cognito"
-  | "select";
-
+import {
+  resolveAuthProviderForTenant,
+  type AuthProvider,
+} from "@/lib/auth/tenantAuthProviders";
 export type HostPolicy = {
   host: string;
   env: "staging" | "prod";
@@ -335,15 +331,7 @@ function inferTenantFromHost(host: string): string {
 
   return "";
 }
-function resolveDefaultAuthProviderForTenant(
-  tenantId: string
-): AuthProvider {
-  if (tenantId === "armstrong") {
-    return "cognito";
-  }
 
-  return "select";
-}
 function buildPolicy(args: {
   host: string;
   env: "staging" | "prod";
@@ -402,23 +390,6 @@ function resolveHostPolicyDeterministic(hostname: string): HostPolicy {
     });
   }
 
-  if (
-    host === "alphaxtec.axtrace.ai" ||
-    host === "staging-alphaxtec.axtrace.ai"
-  ) {
-    return buildPolicy({
-      host,
-      env,
-      tenantId: "alphaxtec",
-      sharedPortal: false,
-      requireLogin: true,
-      authProvider: "local",
-      useGatewayAuth: env === "staging" ? gatewayEnabled : false,
-      loginEnabled: true,
-      loginPath: "/login",
-    });
-  }
-
   if (host.endsWith(".axtrace.ai")) {
     const inferredTenantId = inferTenantFromHost(host);
 
@@ -433,7 +404,7 @@ function resolveHostPolicyDeterministic(hostname: string): HostPolicy {
         tenantId: inferredTenantId,
         sharedPortal: false,
         requireLogin: true,
-        authProvider: resolveDefaultAuthProviderForTenant(inferredTenantId),
+        authProvider: resolveAuthProviderForTenant(inferredTenantId),
         useGatewayAuth: env === "staging" ? gatewayEnabled : false,
         loginEnabled: true,
         loginPath: "/login",
