@@ -694,7 +694,7 @@ export function useRoomControlVM() {
   }, []);
 
   return {
-    title: "Room Control",
+    title: "Room Operations",
     subtitle: "Live room operations, bookings, and actions",
     kpis,
     rooms,

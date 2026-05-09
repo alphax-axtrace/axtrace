@@ -34,7 +34,7 @@
 
 const claims = {
   /* ===== CORE ===== */
-  title: "Claims Agent",
+  title: "Claims Review",
 
   /* ===== STATUS ===== */
   pending: "Pending",

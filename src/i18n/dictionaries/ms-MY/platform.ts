@@ -1,14 +1,3 @@
-/* ======================================================================
-   src/i18n/dictionaries/ms-MY/platform.ts
-
-   CHANGELOG
-   ----------------------------------------------------------------------
-   2026-04-12
-   - ADD: Bahasa Melayu (ms-MY) 1-1 mapping from en/platform.ts
-   - KEEP: exact same keys, no structural changes
-   - KEEP: aligned with AxTrace i18n strict parity rule
-   ====================================================================== */
-
 const platform = {
   /* ===== CORE ===== */
   dashboard: "Papan Pemuka",
@@ -18,14 +7,14 @@ const platform = {
 
   /* ===== NAV ===== */
   apps: "Aplikasi",
-  newChat: "Perbualan baharu",
+  newChat: "Sembang baharu",
 
   /* ===== DOMAIN ===== */
   claims: "Tuntutan",
   scheduler: "Penjadual",
   controlTower: "Menara Kawalan",
   replay: "Main Semula",
-  roomControl: "Kawalan Bilik",
+  roomControl: "Operasi Bilik",
   workforceInsight: "Wawasan Tenaga Kerja",
 
   /* ===== SHORT LABELS ===== */
@@ -37,37 +26,37 @@ const platform = {
   controlTowerShort: "Menara",
   workforceInsightShort: "Tenaga Kerja",
 
-  /* ===== AGENT LABELS (PRIMARY DISPLAY SOURCE) ===== */
-  traceyAgent: "Ejen TRACEY",
-  assetAgent: "Ejen Aset",
-  hrAgent: "Ejen HR",
-  financeAgent: "Ejen Kewangan",
+  /* ===== AGENT LABELS ===== */
+  traceyAgent: "TRACEY",
+  assetAgent: "Aset",
+  hrAgent: "Operasi HR",
+  financeAgent: "Operasi Kewangan",
   aiSeoAgent: "Ejen AI SEO",
-  schedulerAgent: "Ejen Penjadual",
-  opsIntakeAgent: "Ejen Pengurusan Operasi",
-  claimsAgent: "Ejen Tuntutan",
+  schedulerAgent: "Penjadualan",
+  opsIntakeAgent: "Pusat Situasi",
+  claimsAgent: "Semakan Tuntutan",
   controlTowerAgent: "Menara Kawalan",
   replayAgent: "Main Semula",
-  roomControlAgent: "Kawalan Bilik",
+  roomControlAgent: "Operasi Bilik",
   workforceInsightAgent: "Wawasan Tenaga Kerja",
 
   group: {
-    core: "Teras",
-    workforce: "Operasi Tenaga Kerja",
-    finance: "Operasi Kewangan",
-    facility: "Operasi Fasiliti",
-    tools: "Alat",
-    platform: "Platform",
-    pinned: "Dipinkan",
+    pinned: "Disemat",
+    home: "Utama",
+    monitor: "Pantau",
+    investigate: "Siasat",
+    operate: "Operasi",
+    knowledge: "Pengetahuan",
   },
 
   actions: {
     reset: "Tetapkan Semula",
-    pin: "Pin",
-    unpin: "Nyahpin",
-    resetPinnedConfirm: "Tetapkan semula aplikasi pin?",
-    expandAll: "Buka semua",
-    collapseAll: "Tutup semua",
+    pin: "Semat",
+    unpin: "Nyahsemat",
+    resetPinnedConfirm:
+      "Tetapkan semula aplikasi yang disemat?",
+    expandAll: "Kembangkan semua",
+    collapseAll: "Runtuhkan semua",
   },
 };
 

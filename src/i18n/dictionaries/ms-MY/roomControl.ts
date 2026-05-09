@@ -14,7 +14,7 @@
 
 const roomControl = {
   /* ===== CORE ===== */
-  title: "Kawalan Bilik",
+  title: "Operasi Bilik",
   tagline: "Operasi bilik, tempahan dan tindakan secara langsung",
   bullets: [
     "Pantau tempahan dan ketibaan secara langsung",

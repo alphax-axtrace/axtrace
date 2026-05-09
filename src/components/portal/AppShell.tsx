@@ -202,7 +202,7 @@ const searchParams = useSearchParams();
 
   const tenantLabel = useTenantLabel();
 
-const fallbackKey = "tracey" as AppKey;
+const fallbackKey = "opsIntake" as AppKey;
 
 const selectedAppKey: AppKey = useMemo(() => {
   if (forcedAppKey) return forcedAppKey;
@@ -271,7 +271,7 @@ const selectedApp = useMemo(() => {
   const anyDrawerOpen = sidebarOpen || inspectorOpen;
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(true);
 
   useEffect(() => {
     try {

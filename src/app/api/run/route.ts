@@ -119,6 +119,7 @@ function isAppKey(x: string): x is AppKey {
     "control_tower",
     "room_control",
     "workforce_insight",
+    "opsIntake",
   ].includes(x);
 }
 

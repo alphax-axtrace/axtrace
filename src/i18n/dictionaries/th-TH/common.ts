@@ -1,0 +1,100 @@
+/* ======================================================================
+   src/i18n/dictionaries/th-TH/common.ts
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-05-09
+   - ADD: Thai (th-TH) localization for shared common dictionary
+   - KEEP: full key parity with en/common.ts
+   - KEEP: AxTrace operational wording consistency
+   - KEEP: no logic impact, dictionary-only addition
+   ====================================================================== */
+
+const common = {
+  /* ===== CORE ACTIONS ===== */
+  language: "ภาษา",
+  save: "บันทึก",
+  cancel: "ยกเลิก",
+  close: "ปิด",
+  open: "เปิด",
+  loading: "กำลังโหลด...",
+  settings: "การตั้งค่า",
+  search: "ค้นหา",
+  reload: "โหลดใหม่",
+  confirm: "ยืนยัน",
+  notify: "แจ้งเตือน",
+  generate: "สร้าง",
+  publish: "เผยแพร่",
+  run: "ดำเนินการ",
+  back: "ย้อนกลับ",
+  next: "ถัดไป",
+  prev: "ก่อนหน้า",
+  edit: "แก้ไข",
+  update: "อัปเดต",
+
+  /* ===== STATUS ===== */
+  ready: "พร้อม",
+  thinking: "กำลังคิด...",
+  saving: "กำลังบันทึก...",
+  copied: "คัดลอกแล้ว",
+
+  /* ===== MODE ===== */
+  conversational: "สนทนา",
+  operational: "ปฏิบัติการ",
+
+  /* ===== MODE (UI LABELS) ===== */
+  interactionMode: "โหมดการทำงาน",
+  structuredExecution: "การดำเนินงานแบบมีโครงสร้างและการกำกับดูแล",
+  mode: "โหมด",
+
+  /* ===== DESCRIPTIVE TEXT ===== */
+  guidedDialogue: "บทสนทนาแบบมีแนวทางเพื่อข้อมูลเชิงลึก",
+
+  /* ===== CHAT / PANEL ===== */
+  jumpToLatest: "ไปยังข้อความล่าสุด",
+  tip: "เคล็ดลับ",
+  appLabel: "แอป",
+  newLabel: "ใหม่",
+  noAnswerReturned: "ไม่มีคำตอบที่ส่งกลับ",
+  errorOccurred: "เกิดข้อผิดพลาด",
+  assetInsight: "ข้อมูลเชิงลึกของสินทรัพย์",
+  confidence: "ความเชื่อมั่น",
+  copyJson: "คัดลอก JSON",
+  keyFindings: "ประเด็นสำคัญ",
+  recommendedActions: "คำแนะนำในการดำเนินการ",
+  copyMessage: "คัดลอกข้อความ",
+  copy: "คัดลอก",
+  executeTaskPlaceholder: "ดำเนินงาน...",
+  sendHelperText:
+    "กด Enter เพื่อส่ง • Shift+Enter ขึ้นบรรทัดใหม่ • ↑ เรียกงานล่าสุด",
+
+  /* ===== COMPOSER ===== */
+  collapse: "ย่อ",
+  expand: "ขยาย",
+  executing: "กำลังดำเนินการ…",
+  running: "กำลังทำงาน",
+  runningSelected: "กำลังรันคำสั่งที่เลือก…",
+  runPinnedTask: "รันงานที่ปักหมุด",
+  unpin: "เลิกปักหมุด",
+  unpinTask: "เลิกปักหมุดงาน",
+  rerunTask: "รันงานอีกครั้ง",
+  pin: "ปักหมุด",
+  pinTask: "ปักหมุดงาน",
+  sharedTasksHint:
+    "งานที่แชร์ • แตะเพื่อรัน • ปักหมุดเพื่อแสดงงานเสมอ • ↑ เรียกงานล่าสุด",
+  send: "ส่ง",
+
+  /* ===== INSPECTOR / PAGING ===== */
+  showMore: "แสดงเพิ่มเติม",
+  showing: "กำลังแสดง",
+  showLessReset: "แสดงน้อยลง (รีเซ็ต)",
+  updating: "กำลังอัปเดต…",
+  page: "หน้า",
+  total: "ทั้งหมด",
+  of: "จาก",
+
+  /* ===== GENERIC META ===== */
+  by: "โดย",
+};
+
+export default common;
