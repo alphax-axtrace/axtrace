@@ -60,6 +60,14 @@
     - KEEP: existing previewItems / sendableSlots fallback behavior unchanged
     - KEEP: phone override and confirm send behavior unchanged
     - RESULT: modal explains why selected worker schedule items are sendable or skipped before WhatsApp dispatch
+
+    2026-05-09
+    - FIX: align modal confirm enablement with weekly runtime schedule visibility
+    - CHANGE: allow confirm when worker has any weekly visible schedule, including OFF-only or already-confirmed weeks
+    - KEEP: message preview limited to sendable backend preview items
+    - KEEP: weekly overview showing OFF / working / sendable / no-shift states
+    - KEEP: skippedItems, manual phone override, and existing modal contract unchanged
+    - RESULT: modal no longer blocks valid worker weekly schedule sends when no sendable-only slots exist
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -201,8 +209,8 @@ function isOffSlot(slot: JobSlot): boolean {
 }
 
 function isContractSendableItem(item: FrontendDispatchItem): boolean {
-  const allowedActions = Array.isArray((item as any).allowed_actions)
-    ? (item as any).allowed_actions
+  const allowedActions: string[] = Array.isArray(item.allowed_actions)
+    ? item.allowed_actions
     : [];
 
   return (
@@ -682,12 +690,15 @@ function SchedulerSingleNotifyConfirmModalContent({
     ? skippedItems.filter((item) => normalizeText(item.slot_id))
     : [];
 
+  const hasWeeklyVisibleSchedule =
+    groupedDays.some((day) => day.state !== "none");
+
   let disabledReason: string | null = null;
   if (!effectivePhone) {
     disabledReason = copy.missingPhoneReason;
   } else if (showPhoneInput && !hasValidManualPhone) {
     disabledReason = copy.invalidPhoneReason;
-  } else if (totalSendableSlots === 0) {
+  } else if (!hasWeeklyVisibleSchedule) {
     disabledReason = copy.noSendableReason;
   }
 

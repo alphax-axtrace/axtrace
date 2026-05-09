@@ -266,6 +266,15 @@
     - KEEP: source_pk / source_sk requirement only for send/respond mutation flows
     - KEEP: batch notify and legacy respond flows unchanged
     - RESULT: already-sent / pending / accepted worker schedules can open preview without triggering preview_failed
+
+    2026-05-09
+    - ADD: worker_weekly branch in handleNotifyMultipleSlots for single-worker weekly WhatsApp dispatch
+    - ADD: handleNotifyWorkerWeeklySchedule using sendDispatchAssignments with worker_ids weekly contract
+    - FIX: bypass generic allowed_actions.notify filtering for worker weekly schedule sends
+    - FIX: preserve OFF / pending / accepted rows in worker weekly dispatch scope
+    - FIX: align temporary phone override key with backend resolver by using worker_id:<workerId>
+    - KEEP: generic batch notify, single-slot notify, respond flow, and /results refresh behavior unchanged
+    - RESULT: single-worker Send WhatsApp now dispatches through backend weekly runtime truth and supports temporary phone override correctly
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1971,10 +1980,124 @@ function SchedulerWorkspaceViewContent(props: {
     }
   }
 
+  async function handleNotifyWorkerWeeklySchedule(input: {
+    workerId: string;
+    slotIds: string[];
+    phoneOverride?: string;
+  }): Promise<{ ok: boolean; reason?: string }> {
+    if (!tenantId) {
+      return { ok: false, reason: "tenant_missing" };
+    }
+
+    if (!input.workerId.trim()) {
+      return { ok: false, reason: "worker_id_missing" };
+    }
+
+    const normalizedSlotIds = Array.from(
+      new Set(input.slotIds.map((id) => id.trim()).filter(Boolean))
+    );
+
+    if (!normalizedSlotIds.length) {
+      return { ok: false, reason: "No weekly slot ids provided" };
+    }
+
+    const actionKey = buildBatchActionKey(
+      `worker_weekly_notify:${input.workerId}`,
+      normalizedSlotIds
+    );
+
+    if (notifyBatchInFlightRef.current.has(actionKey)) {
+      const reason =
+        "Weekly worker notify request already in progress for this worker.";
+
+      toast.info({
+        title: t("scheduler.toast.notifyFailed"),
+        description: reason,
+      });
+
+      return { ok: false, reason };
+    }
+
+    const normalizedPhoneOverride = input.phoneOverride?.trim() || "";
+
+    const overrides = normalizedPhoneOverride
+      ? { [`worker_id:${input.workerId}`]: normalizedPhoneOverride }
+      : undefined;
+
+    notifyBatchInFlightRef.current.add(actionKey);
+
+    try {
+      const result = await sendDispatchAssignments({
+        tenant_id: tenantId,
+        start_date: scheduleStartDate,
+        end_date: scheduleEndDate,
+        mode: "send",
+        worker_ids: [input.workerId],
+        overrides,
+      });
+
+      if (result.ok && result.sent > 0) {
+        setState((prev) => ({
+          ...prev,
+          slots: applyDispatchItemsToSlots(prev.slots, result.items),
+        }));
+      }
+
+      await refreshDispatchStatuses("notify");
+
+      if (!result.ok) {
+        toast.error({
+          title: t("scheduler.toast.notifyFailed"),
+          description: result.reason ?? "Notify failed",
+        });
+
+        appendAuditItem({
+          title: "Worker weekly notify failed",
+          detail: `${input.workerId} • ${result.reason ?? "Notify failed"}`,
+        });
+
+        return {
+          ok: false,
+          reason: result.reason ?? "Notify failed",
+        };
+      }
+
+      toast.success({
+        title: t("scheduler.toast.notificationSent"),
+        description: `worker: ${input.workerId} • sent: ${result.sent} • failed: ${result.failed} • skipped: ${result.skipped}`,
+      });
+
+      appendAuditItem({
+        title: "Worker weekly notify completed",
+        detail: `${input.workerId} • weekly slots: ${normalizedSlotIds.length} • sent: ${result.sent} • failed: ${result.failed} • skipped: ${result.skipped}`,
+      });
+
+      startDispatchAutoRefreshWindow();
+
+      return { ok: true };
+    } catch {
+      await refreshDispatchStatuses("manual");
+      return { ok: false, reason: "Request error" };
+    } finally {
+      notifyBatchInFlightRef.current.delete(actionKey);
+    }
+  }
+
   async function handleNotifyMultipleSlots(
     slotIds: string[],
-    options?: { phoneOverride?: string }
-  ) {
+    options?: {
+      phoneOverride?: string;
+      mode?: "worker_weekly" | "generic_batch";
+      workerId?: string;
+    }
+  ): Promise<{ ok: boolean; reason?: string }> {
+    if (options?.mode === "worker_weekly" && options.workerId) {
+      return await handleNotifyWorkerWeeklySchedule({
+        workerId: options.workerId,
+        slotIds,
+        phoneOverride: options.phoneOverride,
+      });
+    }
     if (!tenantId) {
       console.error("[dispatch][batch] tenantId missing");
 

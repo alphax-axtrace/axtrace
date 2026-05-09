@@ -52,6 +52,12 @@
     - RESULT: worker-level “Send WhatsApp” now correctly sends the full worker weekly runtime scope instead of only one assignment card
     - RESULT: preview runtime semantics now align with actual dispatch execution semantics
     - RESULT: worker rows remain strictly single-worker scoped and no longer leak assignments between workers
+    - FIX: align worker-row Send WhatsApp with single-worker weekly notify scope
+    - ADD: pass mode="worker_weekly" and workerId through onNotifyWorkerSlots
+    - ADD: preserve weeklyVisibleSlots as the runtime send scope including OFF / pending / accepted rows
+    - FIX: worker row notify guard now depends on weekly assigned slots instead of sendable-only slots
+    - KEEP: card-level single notify, drawer notify, batch notify, DnD, copy-week, quick-add, and open-shift flows unchanged
+    - RESULT: worker-row Send WhatsApp now sends the selected worker's weekly schedule instead of degrading to single-slot notify
     
    ====================================================================== */
 
@@ -439,7 +445,11 @@ export default function SchedulerWeeklyBoardGrid(props: {
   ) => Promise<FrontendDispatchPreview>;
   onNotifyWorkerSlots: (
     slotIds: string[],
-    options?: { phoneOverride?: string }
+    options?: {
+      phoneOverride?: string;
+      mode?: "worker_weekly" | "generic_batch";
+      workerId?: string;
+    }
   ) => Promise<{ ok: boolean; reason?: string }>;
   onRespondWorkerSlots: (
     slotIds: string[],
@@ -1711,9 +1721,9 @@ export default function SchedulerWeeklyBoardGrid(props: {
        - dispatch eligibility
        ========================================================= */
 
-    const eligibleSendableSlots = workerAssignedSlots.filter((slot) =>
-      getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
-    );
+    // const eligibleSendableSlots = workerAssignedSlots.filter((slot) =>
+    //   getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
+    // );
 
     /* =========================================================
        ADDITIVE:
@@ -1726,11 +1736,15 @@ export default function SchedulerWeeklyBoardGrid(props: {
        - NOT replacing sendableSlots
        ========================================================= */
 
-    const weeklyVisibleSlots = workerAssignedSlots;
+    const weeklyVisibleSlots = workerAssignedSlots.filter(Boolean);
 
-    if (!eligibleSendableSlots.length) return;
+    const eligibleSendableSlots = weeklyVisibleSlots.filter((slot) =>
+      getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
+    );
 
-    const firstSlot = eligibleSendableSlots[0];
+    if (!weeklyVisibleSlots.length) return;
+
+    const firstSlot = eligibleSendableSlots[0] ?? weeklyVisibleSlots[0];
     const firstRecord = firstSlot as unknown as Record<string, unknown>;
     const workerRecord = worker as unknown as Record<string, unknown>;
 
@@ -2050,8 +2064,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
                       );
 
                       const workerNotifyGuard = {
-                        disabled: sendableSlots.length === 0,
-                        reason: workerNotifyCopy.helperText,
+                        disabled: workerAssignedSlots.length === 0,
+                        reason: workerAssignedSlots.length === 0 ? workerNotifyCopy.helperText : "",
                       };
 
                       return (
@@ -2578,6 +2592,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
             const notifyResult = await onNotifyWorkerSlots(slotIds, {
               phoneOverride: normalizedPhoneOverride || undefined,
+              mode: "worker_weekly",
+              workerId: confirmWorkerNotify.workerId,
             });
 
             if (!notifyResult.ok) return;
