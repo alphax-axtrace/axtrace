@@ -20,6 +20,16 @@
 // - FIX: consume OpsHomeRow instead of legacy OpsHomePriority
 // - FIX: remove item.meta usage
 // - KEEP: existing demo runtime and non-home tabs
+// 2026-05-09
+// - FIX: corrected tenant fallback behavior from "infinix" to "demo" when URL query param `tenant` is missing
+// - KEEP: explicit tenant override behavior via `?tenant=<id>` unchanged
+// - KEEP: existing operational workspace routing behavior unchanged
+// - KEEP: existing app/mode/ui query parameter behavior unchanged
+// - IMPROVE: tenant resolution now aligns with intended default demo workspace behavior
+// - IMPROVE: prevents incorrect workspace identity rendering when tenant query param is omitted
+// - RESULT: `/ ?app=opsIntake&mode=operational&ui=workspace` now correctly resolves to demo tenant instead of infinix
+// - RESULT: workspace header, demo data, and operational context now remain consistent with default environment expectations
+// - RISK: low — additive fallback correction only, no schema or routing changes
 // ==============================================================================
 
 "use client";
@@ -118,8 +128,10 @@ export default function OpsIntakeWorkspaceView() {
 
   const searchParams = useSearchParams();
 
+  const DEFAULT_TENANT = "demo";
+
   const tenantId = useMemo(() => {
-    return searchParams.get("tenant") || "infinix";
+    return searchParams.get("tenant") || DEFAULT_TENANT;
   }, [searchParams]);
 
   const demoRuntime = useMemo(() => {
