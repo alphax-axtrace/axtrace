@@ -14,15 +14,21 @@ function getRequestOrigin(req: NextRequest): string {
 
   return `${proto}://${host}`;
 }
+function normalizeCognitoDomain(value?: string): string {
+  return String(value || "")
+    .trim()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "");
+}
 
 export async function GET(req: NextRequest) {
   const origin = getRequestOrigin(req);
   const url = new URL(req.url);
 
-  const domain = process.env.COGNITO_DOMAIN;
+  const domain = normalizeCognitoDomain(process.env.COGNITO_DOMAIN);
   const clientId = process.env.COGNITO_CLIENT_ID;
 
-  const tenant = url.searchParams.get("tenant") || "armstrong";
+  const tenant = url.searchParams.get("tenant") || "";
   const devHost = url.searchParams.get("dev_host") || "";
 const referer = req.headers.get("referer") || "";
 
@@ -37,22 +43,27 @@ try {
 const requestedLocale =
   url.searchParams.get("locale") ||
   refererLocale ||
-  req.cookies.get("ax_locale")?.value ||
   "en";
 
 const locale = isEnabledLanguage(requestedLocale)
   ? requestedLocale
   : "en";
 
-const loginUrl = new URL("/login", origin);
+const loginUrl = new URL(
+  "/api/auth/cognito/logout/continue",
+  origin
+);
 
-const res = NextResponse.redirect(
+const logoutTarget =
   domain && clientId
     ? `https://${domain}/logout?client_id=${encodeURIComponent(
         clientId
       )}&logout_uri=${encodeURIComponent(loginUrl.toString())}`
-    : loginUrl
-);
+    : loginUrl.toString();
+
+console.log("[auth/cognito/logout] redirect", logoutTarget);
+
+const res = NextResponse.redirect(logoutTarget);
 
   res.cookies.set("ax_session", "", {
     path: "/",
@@ -61,13 +72,6 @@ const res = NextResponse.redirect(
     sameSite: "lax",
     secure: origin.startsWith("https://"),
   });
-res.cookies.set("ax_locale", locale, {
-  path: "/",
-  httpOnly: false,
-  sameSite: "lax",
-  secure: origin.startsWith("https://"),
-  maxAge: 60 * 60 * 24 * 30,
-});
 
 res.cookies.set("ax_dev_host", devHost, {
   path: "/",
@@ -76,7 +80,13 @@ res.cookies.set("ax_dev_host", devHost, {
   secure: origin.startsWith("https://"),
   maxAge: 60 * 60 * 24 * 30,
 });
-
+res.cookies.set("ax_logout_locale", locale, {
+  path: "/",
+  httpOnly: false,
+  sameSite: "lax",
+  secure: origin.startsWith("https://"),
+  maxAge: 60 * 5,
+});
 res.cookies.set("ax_dev_tenant", tenant, {
   path: "/",
   httpOnly: false,

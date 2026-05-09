@@ -201,7 +201,6 @@ function buildSessionRedirect(args: {
   const devHost = args.stateData?.dev_host || null;
 const requestedLocale =
   args.stateData?.locale ||
-  args.req.cookies.get("ax_locale")?.value ||
   "en";
 
 const locale = isEnabledLanguage(requestedLocale)
@@ -221,17 +220,15 @@ const locale = isEnabledLanguage(requestedLocale)
 redirectUrl.searchParams.set("locale", locale);
 
 const res = NextResponse.redirect(redirectUrl);
-
-  res.cookies.set({
-    name: SESSION_COOKIE_NAME,
-    value: JSON.stringify(args.sessionPayload),
-    httpOnly: true,
-    sameSite: "lax",
-    secure: args.origin.startsWith("https://"),
-    path: "/",
-    maxAge: 60 * 60 * 8,
-  });
-
+res.cookies.set({
+  name: SESSION_COOKIE_NAME,
+  value: JSON.stringify(args.sessionPayload),
+  httpOnly: true,
+  sameSite: "lax",
+  secure: args.origin.startsWith("https://"),
+  path: "/",
+  maxAge: 60 * 60 * 8,
+});
   if (devHost) {
     res.cookies.set({
       name: "ax_dev_host",
@@ -255,15 +252,7 @@ const res = NextResponse.redirect(redirectUrl);
       maxAge: 60 * 60 * 8,
     });
   }
-res.cookies.set({
-  name: "ax_locale",
-  value: locale,
-  httpOnly: false,
-  sameSite: "lax",
-  secure: args.origin.startsWith("https://"),
-  path: "/",
-  maxAge: 60 * 60 * 24 * 30,
-});
+
   return res;
 }
 
@@ -340,12 +329,13 @@ let stateData: {
 
     const { email } = await verifyCognitoIdToken(tokenJson.id_token);
 
-    const portalHost = normalizeHostValue(
-      req.headers.get("x-forwarded-host") ||
-        req.headers.get("host") ||
-        url.host ||
-        ""
-    );
+const portalHost = normalizeHostValue(
+  stateData.dev_host ||
+    req.headers.get("x-forwarded-host") ||
+    req.headers.get("host") ||
+    url.host ||
+    ""
+);
 
     const gatewayBase = resolveGatewayBase(portalHost);
     const bootstrapPath = resolveGatewayBootstrapPath();

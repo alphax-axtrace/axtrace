@@ -64,8 +64,14 @@ import { isEnabledLanguage } from "@/i18n/languages";
 export type UiVariant = "classic" | "workspace";
 export type InitialMode = "operational" | "conversation";
 
+type PortalSearchParams = Record<
+  string,
+  string | string[] | undefined
+>;
+
 type Props = {
   initialMode: InitialMode;
+  searchParams?: PortalSearchParams;
 };
 
 type WindowWithAx = Window & {
@@ -126,10 +132,21 @@ function buildLoginHref(): string {
   const loginUrl = new URL(LOGIN_PATH, window.location.origin);
   loginUrl.searchParams.set("next", next);
 
-  const devHost = (currentUrl.searchParams.get("dev_host") || "").trim();
-  if (devHost) {
-    loginUrl.searchParams.set("dev_host", devHost);
-  }
+const devHost = (currentUrl.searchParams.get("dev_host") || "").trim();
+const tenant = (currentUrl.searchParams.get("tenant") || "").trim();
+const locale = (currentUrl.searchParams.get("locale") || "").trim();
+
+if (devHost) {
+  loginUrl.searchParams.set("dev_host", devHost);
+}
+
+if (tenant) {
+  loginUrl.searchParams.set("tenant", tenant);
+}
+
+if (locale) {
+  loginUrl.searchParams.set("locale", locale);
+}
 
   return `${loginUrl.pathname}${loginUrl.search}`;
 }
@@ -143,8 +160,14 @@ function buildDebugContextUrl(): string {
   const apiUrl = new URL("/api/debug/context", window.location.origin);
 
   const devHost = (currentUrl.searchParams.get("dev_host") || "").trim();
+  const tenant = (currentUrl.searchParams.get("tenant") || "").trim();
+
   if (devHost) {
     apiUrl.searchParams.set("dev_host", devHost);
+  }
+
+  if (tenant) {
+    apiUrl.searchParams.set("tenant", tenant);
   }
 
   return `${apiUrl.pathname}${apiUrl.search}`;
@@ -661,22 +684,26 @@ useEffect(() => {
   const preferred = detectPreferredLanguage();
   setLang(preferred);
 }, [isDemoWechat, mounted, setLang]);
+
 useEffect(() => {
   if (!mounted) return;
 
   const localeFromUrl = sp?.get("locale");
 
-  const localeFromCookie = document.cookie
-    .split("; ")
-    .find((row) => row.startsWith("ax_locale="))
-    ?.split("=")[1];
+  if (isEnabledLanguage(localeFromUrl)) {
+    setLang(localeFromUrl);
+    return;
+  }
 
-  const locale = localeFromUrl || localeFromCookie;
+  const hasExplicitTenantContext =
+    Boolean((sp?.get("tenant") || "").trim()) ||
+    Boolean((sp?.get("dev_host") || "").trim());
 
-if (isEnabledLanguage(locale)) {
-    setLang(locale);
+  if (hasExplicitTenantContext) {
+    setLang("en");
   }
 }, [mounted, sp, setLang]);
+
 const isMiniMode = useMemo(() => {
   return mounted && isDemoWechat;
 }, [mounted, isDemoWechat]);
@@ -762,6 +789,14 @@ if (!mounted) {
   );
 }
 
-export default function PortalRoot({ initialMode }: Props) {
-  return <PortalRootInner initialMode={initialMode} />;
+export default function PortalRoot({
+  initialMode,
+  searchParams,
+}: Props) {
+  return (
+    <PortalRootInner
+      initialMode={initialMode}
+      searchParams={searchParams}
+    />
+  );
 }

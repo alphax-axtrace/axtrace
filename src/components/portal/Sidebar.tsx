@@ -77,6 +77,7 @@ import { useI18n } from "@/i18n/LanguageProvider";
 import { buildSidebar } from "./sidebarBuilder";
 import type { AgentDefinition } from "./agentRegistry";
 import { TENANT_POLICY, TENANT_PINNED } from "./tenantPolicy";
+import { tenantSupportsCognito } from "@/lib/auth/tenantAuthProviders";
 
 type Props = {
   selectedKey: AppKey;
@@ -128,21 +129,7 @@ function isLocalhostHost(host: string): boolean {
     normalized === "0.0.0.0"
   );
 }
-function getCookieValue(name: string): string {
-  if (typeof document === "undefined") {
-    return "";
-  }
 
-  const match = document.cookie
-    .split("; ")
-    .find((row) =>
-      row.startsWith(`${encodeURIComponent(name)}=`)
-    );
-
-  return match
-    ? decodeURIComponent(match.split("=")[1] || "")
-    : "";
-}
 function buildLogoutHref(): string {
   if (typeof window === "undefined") {
     return "/login";
@@ -150,20 +137,16 @@ function buildLogoutHref(): string {
 
   const currentUrl = new URL(window.location.href);
 
-  const tenant =
-    (currentUrl.searchParams.get("tenant") || "").trim() ||
-    "armstrong";
+  const tenant = (currentUrl.searchParams.get("tenant") || "").trim();
 
   const devHost =
     (currentUrl.searchParams.get("dev_host") || "").trim();
 
-const locale =
-  (currentUrl.searchParams.get("locale") || "").trim() ||
-  getCookieValue("ax:locale") ||
-  getCookieValue("ax_locale") ||
-  "en";
+  const locale =
+    (currentUrl.searchParams.get("locale") || "").trim() ||
+    "en";
 
-  const isCognitoTenant = tenant === "armstrong";
+  const isCognitoTenant = tenantSupportsCognito(tenant);
 
   const logoutUrl = new URL(
     isCognitoTenant

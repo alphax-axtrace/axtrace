@@ -31,10 +31,7 @@ function buildLoginRedirect(req: NextRequest): string {
   const url = new URL(req.url);
   const redirectUri = `${origin}/api/auth/cognito/callback`;
 
-const requestedLocale =
-  url.searchParams.get("locale") ||
-  req.cookies.get("ax_locale")?.value ||
-  "en";
+const requestedLocale = url.searchParams.get("locale") || "en";
 
 const locale = isEnabledLanguage(requestedLocale)
   ? requestedLocale
@@ -43,11 +40,9 @@ const locale = isEnabledLanguage(requestedLocale)
 const statePayload = {
   tenant:
     url.searchParams.get("tenant") ||
-    req.cookies.get("ax_dev_tenant")?.value ||
-    "armstrong",
+    null,
   dev_host:
     url.searchParams.get("dev_host") ||
-    req.cookies.get("ax_dev_host")?.value ||
     null,
   locale,
 };
