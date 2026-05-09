@@ -77,7 +77,7 @@ import PortalRoot from "@/components/portal/PortalRoot";
  *   /?mode=conversation
  *   /?ui=classic
  */
-type Params = {
+type Params = Record<string, string | string[] | undefined> & {
   ui?: string;
   mode?: string;
 };
@@ -169,7 +169,10 @@ export default async function Page({
         </div>
       }
     >
-      <PortalRoot initialMode={initialMode} />
+<PortalRoot
+  initialMode={initialMode}
+  searchParams={params}
+/>
     </Suspense>
   );
 }

@@ -53,6 +53,7 @@ import {
   Search,
   PlusSquare,
   BriefcaseConveyorBelt,
+  MessagesSquare,
   CalendarClock,
   LogOut,
   CreditCard,
@@ -63,6 +64,7 @@ import {
   ChevronDown,
   ChevronUp,
   RotateCcw,
+  BotMessageSquare,
 } from "lucide-react";
 import type { AppKey } from "./apps";
 import { getTenantBrandingFromBrowser } from "./tenantBranding";
@@ -75,6 +77,7 @@ import { useI18n } from "@/i18n/LanguageProvider";
 import { buildSidebar } from "./sidebarBuilder";
 import type { AgentDefinition } from "./agentRegistry";
 import { TENANT_POLICY, TENANT_PINNED } from "./tenantPolicy";
+import { tenantSupportsCognito } from "@/lib/auth/tenantAuthProviders";
 
 type Props = {
   selectedKey: AppKey;
@@ -101,6 +104,8 @@ function iconFor(key: AppKey) {
       return Sparkles;
     case "scheduler":
       return CalendarClock;
+    case "opsIntake":
+      return MessagesSquare;
     case "claims":
       return CreditCard;
     case "control_tower":
@@ -124,21 +129,7 @@ function isLocalhostHost(host: string): boolean {
     normalized === "0.0.0.0"
   );
 }
-function getCookieValue(name: string): string {
-  if (typeof document === "undefined") {
-    return "";
-  }
 
-  const match = document.cookie
-    .split("; ")
-    .find((row) =>
-      row.startsWith(`${encodeURIComponent(name)}=`)
-    );
-
-  return match
-    ? decodeURIComponent(match.split("=")[1] || "")
-    : "";
-}
 function buildLogoutHref(): string {
   if (typeof window === "undefined") {
     return "/login";
@@ -146,20 +137,16 @@ function buildLogoutHref(): string {
 
   const currentUrl = new URL(window.location.href);
 
-  const tenant =
-    (currentUrl.searchParams.get("tenant") || "").trim() ||
-    "armstrong";
+  const tenant = (currentUrl.searchParams.get("tenant") || "").trim();
 
   const devHost =
     (currentUrl.searchParams.get("dev_host") || "").trim();
 
-const locale =
-  (currentUrl.searchParams.get("locale") || "").trim() ||
-  getCookieValue("ax:locale") ||
-  getCookieValue("ax_locale") ||
-  "en";
+  const locale =
+    (currentUrl.searchParams.get("locale") || "").trim() ||
+    "en";
 
-  const isCognitoTenant = tenant === "armstrong";
+  const isCognitoTenant = tenantSupportsCognito(tenant);
 
   const logoutUrl = new URL(
     isCognitoTenant
@@ -297,6 +284,8 @@ function getAppLabel(key: AppKey, t: (key: string) => string): string {
       return t("platform.aiSeoAgent");
     case "scheduler":
       return t("platform.schedulerAgent");
+    case "opsIntake":
+      return t("platform.opsIntakeAgent");
     case "claims":
       return t("platform.claimsAgent");
     case "control_tower":
@@ -320,20 +309,8 @@ export default function Sidebar({
 }: Props) {
   const { t } = useI18n();
   const branding = getTenantBrandingFromBrowser();
-  
-const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-  pinned: true,
-  core: true,
-  workforce: true,
-  finance: true,
-  facility: true,
-  tools: true,
-  platform: true,
-});
 
-/* ✅ ADD HERE (exactly below state) */
-function expandAll() {
-  setOpenGroups({
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     pinned: true,
     core: true,
     workforce: true,
@@ -342,172 +319,184 @@ function expandAll() {
     tools: true,
     platform: true,
   });
-}
 
-function collapseAll() {
-  setOpenGroups({
-    pinned: true, // always open
-    core: false,
-    workforce: false,
-    finance: false,
-    facility: false,
-    tools: false,
-    platform: false,
-  });
-}
+  /* ✅ ADD HERE (exactly below state) */
+  function expandAll() {
+    setOpenGroups({
+      pinned: true,
+      core: true,
+      workforce: true,
+      finance: true,
+      facility: true,
+      tools: true,
+      platform: true,
+    });
+  }
 
-const allNonPinnedClosed =
-  !openGroups.core &&
-  !openGroups.workforce &&
-  !openGroups.finance &&
-  !openGroups.facility &&
-  !openGroups.tools &&
-  !openGroups.platform;
+  function collapseAll() {
+    setOpenGroups({
+      pinned: true, // always open
+      core: false,
+      workforce: false,
+      finance: false,
+      facility: false,
+      tools: false,
+      platform: false,
+    });
+  }
 
-function renderGroup(
-  groupKey: string,
-  title: string,
-  items: AgentDefinition[]
-) {
-  if (!items || items.length === 0) return null;
+  const allNonPinnedClosed =
+    !openGroups.core &&
+    !openGroups.workforce &&
+    !openGroups.finance &&
+    !openGroups.facility &&
+    !openGroups.tools &&
+    !openGroups.platform;
 
-  const isOpen = openGroups[groupKey];
+  function renderGroup(
+    groupKey: string,
+    title: string,
+    items: AgentDefinition[]
+  ) {
+    if (!items || items.length === 0) return null;
 
-  return (
-<div
-  className={cx(
-    "mb-2",
-    groupKey === "pinned" &&
-      "bg-[rgba(37,99,235,0.04)] rounded-xl py-1"
-  )}
->
-      {/* HEADER */}
-      {!isCollapsed && (
-<div className="flex items-center justify-between px-3 py-2 mt-2 mb-1">
-<button
-  type="button"
-  onClick={() => {
-    if (groupKey === "pinned") return;
+    const isOpen = openGroups[groupKey];
 
-    setOpenGroups((prev) => ({
-      ...prev,
-      [groupKey]: !prev[groupKey],
-    }));
-  }}
-  className={cx(
-    "flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em]",
-    "text-neutral-500 hover:text-neutral-900",
-    groupKey === "pinned" && "cursor-default hover:text-neutral-500"
-  )}
->
-  <span>{title}</span>
-
-  {groupKey !== "pinned" && (
-    <span
-      className={cx(
-        "text-[10px] transition-transform",
-        isOpen ? "rotate-90" : ""
-      )}
-    >
-      ▶
-    </span>
-  )}
-</button>
-
-  {/* ✅ ONLY FOR PINNED */}
-  {groupKey === "pinned" && !isCollapsed && (
-    <button
-      type="button"
-      onClick={resetPinned}
-      className="text-[10px] text-blue-500 hover:underline"
-    >
-      {t("platform.actions.reset")}
-    </button>
-  )}
-</div>
-      )}
-
-      {/* ITEMS */}
-<div
-  className={cx(
-    "grid transition-[grid-template-rows,opacity] duration-200 ease-out",
-    isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-  )}
->
-  <div className="overflow-hidden">
-    {items.map((app) => {
-      const Icon = iconFor(app.key);
-      const active = app.key === selectedKey;
-      const appLabel = getAppLabel(app.key, t);
-const isPinned = pinnedKeys.includes(app.key);
-const isDefaultPinned = (TENANT_PINNED[safeTenant] ?? []).includes(app.key);
-return (
-  <div key={app.key} className="group flex items-center gap-1">
-    <button
-      type="button"
-      onClick={() => onSelect(app.key)}
-      className={cx(
-        "relative flex-1 rounded-xl transition-all duration-150",
-        isCollapsed
-          ? "h-10 flex items-center justify-center"
-          : "px-3 py-2.5 flex items-center gap-3",
-        "hover:bg-[var(--ax-hover)] hover:translate-x-[1px]",
-        "focus:outline-none"
-      )}
-    >
-      {active && (
-        <span
-          className="absolute inset-0 rounded-xl"
-          style={{
-background:
-  "linear-gradient(90deg, rgba(37,99,235,.18), rgba(37,99,235,.08))",
-boxShadow:
-  "inset 3px 0 0 var(--ax-accent, #2563eb), 0 2px 6px rgba(37,99,235,0.12)",
-          }}
-        />
-      )}
-
-      <span className="relative z-10 flex items-center gap-3">
-        <Icon size={18} />
-        {!isCollapsed && (
-          <span className="text-sm font-medium">{appLabel}</span>
-        )}
-      </span>
-    </button>
-
-    {!isCollapsed && (
-      <button
-        type="button"
-        onClick={() => togglePinned(app.key)}
+    return (
+      <div
         className={cx(
-          "h-8 w-8 rounded-lg flex items-center justify-center",
-          "opacity-0 group-hover:opacity-100 transition-all duration-150 scale-90 group-hover:scale-100",
-          pinnedKeys.includes(app.key) && "opacity-100",
-          "hover:bg-[var(--ax-hover)]"
+          "mb-2",
+          groupKey === "pinned" &&
+          "bg-[rgba(37,99,235,0.04)] rounded-xl py-1"
         )}
-        title={isPinned ? t("platform.actions.unpin") : t("platform.actions.pin")}
-aria-label={isPinned ? t("platform.actions.unpin") : t("platform.actions.pin")}
       >
-<Star
-  size={15}
-  className={cx(
-    isPinned
-      ? isDefaultPinned
-        ? "fill-current text-blue-500"   // 🔵 default pinned
-        : "fill-current text-yellow-400" // ⭐ user pinned
-      : "opacity-45"
-  )}
-/>
-      </button>
-    )}
-  </div>
-);
-    })}
-  </div>
-</div>
-    </div>
-  );
-}
+        {/* HEADER */}
+        {!isCollapsed && (
+          <div className="flex items-center justify-between px-3 py-2 mt-2 mb-1">
+            <button
+              type="button"
+              onClick={() => {
+                if (groupKey === "pinned") return;
+
+                setOpenGroups((prev) => ({
+                  ...prev,
+                  [groupKey]: !prev[groupKey],
+                }));
+              }}
+              className={cx(
+                "flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em]",
+                "text-neutral-500 hover:text-neutral-900",
+                groupKey === "pinned" && "cursor-default hover:text-neutral-500"
+              )}
+            >
+              <span>{title}</span>
+
+              {groupKey !== "pinned" && (
+                <span
+                  className={cx(
+                    "text-[10px] transition-transform",
+                    isOpen ? "rotate-90" : ""
+                  )}
+                >
+                  ▶
+                </span>
+              )}
+            </button>
+
+            {/* ✅ ONLY FOR PINNED */}
+            {groupKey === "pinned" && !isCollapsed && (
+              <button
+                type="button"
+                onClick={resetPinned}
+                className="text-[10px] text-blue-500 hover:underline"
+              >
+                {t("platform.actions.reset")}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* ITEMS */}
+        <div
+          className={cx(
+            "grid transition-[grid-template-rows,opacity] duration-200 ease-out",
+            isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+          )}
+        >
+          <div className="overflow-hidden">
+            {items.map((app) => {
+              const Icon = iconFor(app.key);
+              const active = app.key === selectedKey;
+              const appLabel = getAppLabel(app.key, t);
+              const isPinned = pinnedKeys.includes(app.key);
+              const isDefaultPinned = (TENANT_PINNED[safeTenant] ?? []).includes(app.key);
+              return (
+                <div key={app.key} className="group flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onSelect(app.key)}
+                    className={cx(
+                      "relative flex-1 rounded-xl transition-all duration-150",
+                      isCollapsed
+                        ? "h-10 flex items-center justify-center"
+                        : "px-3 py-2.5 flex items-center gap-3",
+                      "hover:bg-[var(--ax-hover)] hover:translate-x-[1px]",
+                      "focus:outline-none"
+                    )}
+                  >
+                    {active && (
+                      <span
+                        className="absolute inset-0 rounded-xl"
+                        style={{
+                          background:
+                            "linear-gradient(90deg, rgba(37,99,235,.18), rgba(37,99,235,.08))",
+                          boxShadow:
+                            "inset 3px 0 0 var(--ax-accent, #2563eb), 0 2px 6px rgba(37,99,235,0.12)",
+                        }}
+                      />
+                    )}
+
+                    <span className="relative z-10 flex items-center gap-3">
+                      <Icon size={18} />
+                      {!isCollapsed && (
+                        <span className="text-sm font-medium">{appLabel}</span>
+                      )}
+                    </span>
+                  </button>
+
+                  {!isCollapsed && (
+                    <button
+                      type="button"
+                      onClick={() => togglePinned(app.key)}
+                      className={cx(
+                        "h-8 w-8 rounded-lg flex items-center justify-center",
+                        "opacity-0 group-hover:opacity-100 transition-all duration-150 scale-90 group-hover:scale-100",
+                        pinnedKeys.includes(app.key) && "opacity-100",
+                        "hover:bg-[var(--ax-hover)]"
+                      )}
+                      title={isPinned ? t("platform.actions.unpin") : t("platform.actions.pin")}
+                      aria-label={isPinned ? t("platform.actions.unpin") : t("platform.actions.pin")}
+                    >
+                      <Star
+                        size={15}
+                        className={cx(
+                          isPinned
+                            ? isDefaultPinned
+                              ? "fill-current text-blue-500"   // 🔵 default pinned
+                              : "fill-current text-yellow-400" // ⭐ user pinned
+                            : "opacity-45"
+                        )}
+                      />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
   const isCollapsed = Boolean(collapsed);
   const settingsVariant: SettingsButtonVariant = isCollapsed ? "icon" : "pill";
 
@@ -517,61 +506,61 @@ aria-label={isPinned ? t("platform.actions.unpin") : t("platform.actions.pin")}
     return getTenantBadgeLabelFromBrowser();
   }, [tenantLabel]);
 
-const tenant = useMemo(() => getTenantFromBrowser(), []);
-const showLogout = useMemo(() => !isDemoPortalFromBrowser(), []);
+  const tenant = useMemo(() => getTenantFromBrowser(), []);
+  const showLogout = useMemo(() => !isDemoPortalFromBrowser(), []);
 
-const safeTenant: keyof typeof TENANT_POLICY =
-  tenant && Object.prototype.hasOwnProperty.call(TENANT_POLICY, tenant)
-    ? (tenant as keyof typeof TENANT_POLICY)
-    : "demo";
+  const safeTenant: keyof typeof TENANT_POLICY =
+    tenant && Object.prototype.hasOwnProperty.call(TENANT_POLICY, tenant)
+      ? (tenant as keyof typeof TENANT_POLICY)
+      : "demo";
 
-const defaultPinnedKeys: AppKey[] = TENANT_PINNED[safeTenant] ?? [];
+  const defaultPinnedKeys: AppKey[] = TENANT_PINNED[safeTenant] ?? [];
 
-const pinnedStorageKey = `axtrace:sidebar:pinned:${safeTenant}`;
+  const pinnedStorageKey = `axtrace:sidebar:pinned:${safeTenant}`;
 
-const [pinnedKeys, setPinnedKeys] = useState<AppKey[]>(() => {
-  if (typeof window === "undefined") return defaultPinnedKeys;
+  const [pinnedKeys, setPinnedKeys] = useState<AppKey[]>(() => {
+    if (typeof window === "undefined") return defaultPinnedKeys;
 
-  try {
-    const raw = window.localStorage.getItem(pinnedStorageKey);
-    if (!raw) return defaultPinnedKeys;
+    try {
+      const raw = window.localStorage.getItem(pinnedStorageKey);
+      if (!raw) return defaultPinnedKeys;
 
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return defaultPinnedKeys;
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return defaultPinnedKeys;
 
-    const allowedSet = new Set<AppKey>(TENANT_POLICY[safeTenant]);
+      const allowedSet = new Set<AppKey>(TENANT_POLICY[safeTenant]);
 
-const cleaned = parsed.filter((key): key is AppKey => {
-  return typeof key === "string" && allowedSet.has(key as AppKey);
-});
+      const cleaned = parsed.filter((key): key is AppKey => {
+        return typeof key === "string" && allowedSet.has(key as AppKey);
+      });
 
-return cleaned.length > 0 ? cleaned : defaultPinnedKeys;
-  } catch {
-    return defaultPinnedKeys;
-  }
-});
-
-useEffect(() => {
-  try {
-    window.localStorage.setItem(pinnedStorageKey, JSON.stringify(pinnedKeys));
-  } catch {}
-}, [pinnedStorageKey, pinnedKeys]);
-
-function resetPinned() {
-  setPinnedKeys(TENANT_PINNED[safeTenant] ?? []);
-}
-
-function togglePinned(appKey: AppKey) {
-  setPinnedKeys((prev) => {
-    if (prev.includes(appKey)) {
-      return prev.filter((key) => key !== appKey);
+      return cleaned.length > 0 ? cleaned : defaultPinnedKeys;
+    } catch {
+      return defaultPinnedKeys;
     }
-
-    return [appKey, ...prev];
   });
-}
 
-const { pinned, groups } = buildSidebar(safeTenant, pinnedKeys);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(pinnedStorageKey, JSON.stringify(pinnedKeys));
+    } catch { }
+  }, [pinnedStorageKey, pinnedKeys]);
+
+  function resetPinned() {
+    setPinnedKeys(TENANT_PINNED[safeTenant] ?? []);
+  }
+
+  function togglePinned(appKey: AppKey) {
+    setPinnedKeys((prev) => {
+      if (prev.includes(appKey)) {
+        return prev.filter((key) => key !== appKey);
+      }
+
+      return [appKey, ...prev];
+    });
+  }
+
+  const { pinned, groups } = buildSidebar(safeTenant, pinnedKeys);
 
   return (
     <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">
@@ -588,49 +577,49 @@ const { pinned, groups } = buildSidebar(safeTenant, pinnedKeys);
             isCollapsed && "justify-center"
           )}
         >
-<div className="flex items-center justify-center h-10">
-  {isCollapsed ? (
-    <>
-      <Image
-        src={branding.icon}
-        alt={branding.name}
-        width={branding.iconSize}
-        height={branding.iconSize}
-        className="object-contain ax-logo-light"
-        priority
-      />
+          <div className="flex items-center justify-center h-10">
+            {isCollapsed ? (
+              <>
+                <Image
+                  src={branding.icon}
+                  alt={branding.name}
+                  width={branding.iconSize}
+                  height={branding.iconSize}
+                  className="object-contain ax-logo-light"
+                  priority
+                />
 
-      <Image
-        src={branding.icon}
-        alt={branding.name}
-        width={branding.iconSize}
-        height={branding.iconSize}
-        className="object-contain ax-logo-dark"
-        priority
-      />
-    </>
-  ) : (
-    <>
-      <Image
-        src={branding.logo}
-        alt={branding.name}
-        width={branding.logoWidth}
-        height={branding.logoHeight}
-        className="object-contain ax-logo-light"
-        priority
-      />
+                <Image
+                  src={branding.icon}
+                  alt={branding.name}
+                  width={branding.iconSize}
+                  height={branding.iconSize}
+                  className="object-contain ax-logo-dark"
+                  priority
+                />
+              </>
+            ) : (
+              <>
+                <Image
+                  src={branding.logo}
+                  alt={branding.name}
+                  width={branding.logoWidth}
+                  height={branding.logoHeight}
+                  className="object-contain ax-logo-light"
+                  priority
+                />
 
-      <Image
-        src={branding.logoDark ?? branding.logo}
-        alt={branding.name}
-        width={branding.logoWidth}
-        height={branding.logoHeight}
-        className="object-contain ax-logo-dark"
-        priority
-      />
-    </>
-  )}
-</div>
+                <Image
+                  src={branding.logoDark ?? branding.logo}
+                  alt={branding.name}
+                  width={branding.logoWidth}
+                  height={branding.logoHeight}
+                  className="object-contain ax-logo-dark"
+                  priority
+                />
+              </>
+            )}
+          </div>
 
 
         </div>
@@ -661,43 +650,43 @@ const { pinned, groups } = buildSidebar(safeTenant, pinnedKeys);
       ) : null}
 
       <div className="flex-1 min-h-0 overflow-y-auto">
-<div className={cx("py-2", isCollapsed ? "px-2" : "px-3")}>
-{!isCollapsed && (
-  <div className="flex items-center justify-end px-1 mb-2">
-    <button
-      type="button"
-      onClick={() => {
-        if (allNonPinnedClosed) {
-          expandAll();
-        } else {
-          collapseAll();
-        }
-      }}
-      className="flex items-center gap-1 text-[10px] px-2 py-1 rounded-md text-neutral-500 hover:text-neutral-900 hover:bg-[var(--ax-hover)] transition active:scale-95"
-    >
-      {allNonPinnedClosed ? (
-        <ChevronDown size={12} />
-      ) : (
-        <ChevronUp size={12} />
-      )}
+        <div className={cx("py-2", isCollapsed ? "px-2" : "px-3")}>
+          {!isCollapsed && (
+            <div className="flex items-center justify-end px-1 mb-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (allNonPinnedClosed) {
+                    expandAll();
+                  } else {
+                    collapseAll();
+                  }
+                }}
+                className="flex items-center gap-1 text-[10px] px-2 py-1 rounded-md text-neutral-500 hover:text-neutral-900 hover:bg-[var(--ax-hover)] transition active:scale-95"
+              >
+                {allNonPinnedClosed ? (
+                  <ChevronDown size={12} />
+                ) : (
+                  <ChevronUp size={12} />
+                )}
 
-      <span>
-        {allNonPinnedClosed
-          ? t("platform.actions.expandAll")
-          : t("platform.actions.collapseAll")}
-      </span>
-    </button>
-  </div>
-)}
-  {renderGroup("pinned", `★ ${t("platform.group.pinned")}`, pinned)}
+                <span>
+                  {allNonPinnedClosed
+                    ? t("platform.actions.expandAll")
+                    : t("platform.actions.collapseAll")}
+                </span>
+              </button>
+            </div>
+          )}
+          {renderGroup("pinned", `★ ${t("platform.group.pinned")}`, pinned)}
 
-  {renderGroup("core", t("platform.group.core"), groups.core)}
-  {renderGroup("workforce", t("platform.group.workforce"), groups.workforce)}
-  {renderGroup("finance", t("platform.group.finance"), groups.finance)}
-  {renderGroup("facility", t("platform.group.facility"), groups.facility)}
-  {renderGroup("tools", t("platform.group.tools"), groups.tools)}
-  {renderGroup("platform", t("platform.group.platform"), groups.platform)}
-</div>
+          {renderGroup("core", t("platform.group.core"), groups.core)}
+          {renderGroup("workforce", t("platform.group.workforce"), groups.workforce)}
+          {renderGroup("finance", t("platform.group.finance"), groups.finance)}
+          {renderGroup("facility", t("platform.group.facility"), groups.facility)}
+          {renderGroup("tools", t("platform.group.tools"), groups.tools)}
+          {renderGroup("platform", t("platform.group.platform"), groups.platform)}
+        </div>
       </div>
 
       <div

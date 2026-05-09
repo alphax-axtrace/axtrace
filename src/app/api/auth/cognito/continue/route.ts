@@ -16,10 +16,16 @@ function getRequestOrigin(req: NextRequest): string {
   return `${proto}://${host}`;
 }
 
+function normalizeCognitoDomain(value?: string): string {
+  return String(value || "")
+    .trim()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "");
+}
 function buildLoginRedirect(req: NextRequest): string {
   const origin = getRequestOrigin(req);
 
-  const domain = process.env.COGNITO_DOMAIN;
+const domain = normalizeCognitoDomain(process.env.COGNITO_DOMAIN);
   const clientId = process.env.COGNITO_CLIENT_ID;
 
   if (!domain || !clientId) {
@@ -28,10 +34,7 @@ function buildLoginRedirect(req: NextRequest): string {
 
   const url = new URL(req.url);
   const redirectUri = `${origin}/api/auth/cognito/callback`;
-const requestedLocale =
-  url.searchParams.get("locale") ||
-  req.cookies.get("ax_locale")?.value ||
-  "en";
+const requestedLocale = url.searchParams.get("locale") || "en";
 
 const locale = isEnabledLanguage(requestedLocale)
   ? requestedLocale

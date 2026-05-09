@@ -14,6 +14,7 @@
    - FIX: enable ms-MY for active usage (language switch support)
    ====================================================================== */
 
+export type { AppLanguage } from "./config";
 import type { AppLanguage } from "./config";
 
 export type LanguageConfig = {

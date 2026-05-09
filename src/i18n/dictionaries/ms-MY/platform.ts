@@ -44,6 +44,7 @@ const platform = {
   financeAgent: "Ejen Kewangan",
   aiSeoAgent: "Ejen AI SEO",
   schedulerAgent: "Ejen Penjadual",
+  opsIntakeAgent: "Ejen Pengurusan Operasi",
   claimsAgent: "Ejen Tuntutan",
   controlTowerAgent: "Menara Kawalan",
   replayAgent: "Main Semula",
