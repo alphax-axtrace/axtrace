@@ -15,12 +15,12 @@ export async function GET(req: NextRequest) {
     ? requestedLocale
     : "en";
 
-  const loginUrl = new URL("/login", origin);
+const loginUrl = new URL("/", origin);
 
   if (tenant) loginUrl.searchParams.set("tenant", tenant);
   if (devHost) loginUrl.searchParams.set("dev_host", devHost);
   loginUrl.searchParams.set("locale", locale);
-
+loginUrl.searchParams.set("logged_out", "1");
   const res = NextResponse.redirect(loginUrl);
 
   res.cookies.set("ax_logout_locale", "", {

@@ -53,12 +53,10 @@ const logoutContinueUrl = new URL(
   "/api/auth/cognito/logout/continue",
   origin
 );
-if (tenant) logoutContinueUrl.searchParams.set("tenant", tenant);
-if (devHost) logoutContinueUrl.searchParams.set("dev_host", devHost);
-if (locale) logoutContinueUrl.searchParams.set("locale", locale);
+
 const logoutTarget =
   domain && clientId
-    ? `https://${domain}/oauth2/logout?client_id=${encodeURIComponent(
+    ? `https://${domain}/logout?client_id=${encodeURIComponent(
         clientId
       )}&logout_uri=${encodeURIComponent(logoutContinueUrl.toString())}`
     : logoutContinueUrl.toString();
