@@ -45,7 +45,7 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
   infinix: [
     "scheduler",
     "workforce_insight",
-    "opsIntake",
+    // "opsIntake",
   ],
 
   armstrong: [
