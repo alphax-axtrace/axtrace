@@ -224,16 +224,16 @@ function getSearchParamValue(
 function buildDevBypassSessionUser(
   resolvedTenantId: string | null
 ): SessionUser {
-return {
-  userId: process.env.AUTH_BYPASS_USER_ID?.trim() || "dev-bypass-user",
-  email:
-    process.env.AUTH_BYPASS_USER_EMAIL?.trim() ||
-    "dev-bypass@local.axtrace.ai",
-  tenantId: resolvedTenantId ?? "",
-  role: process.env.AUTH_BYPASS_USER_ROLE?.trim() || "admin",
-  status: "active",
-  provider: "local",
-};
+  return {
+    userId: process.env.AUTH_BYPASS_USER_ID?.trim() || "dev-bypass-user",
+    email:
+      process.env.AUTH_BYPASS_USER_EMAIL?.trim() ||
+      "dev-bypass@local.axtrace.ai",
+    tenantId: resolvedTenantId ?? "",
+    role: process.env.AUTH_BYPASS_USER_ROLE?.trim() || "admin",
+    status: "active",
+    provider: "local",
+  };
 }
 
 export async function resolveRequestContext(
@@ -302,7 +302,15 @@ export async function resolveRequestContext(
       getSearchParamValue(urlSearchParams, "tenantId")
   );
 
-  const queryTenantId = explicitQueryTenantId || cookieDevTenant;
+const shouldUseCookieDevTenant =
+  Boolean(cookieDevTenant) &&
+  Boolean(cookieDevHost) &&
+  !explicitQueryTenantId &&
+  !explicitDevHost;
+
+const queryTenantId = shouldUseCookieDevTenant
+  ? cookieDevTenant
+  : explicitQueryTenantId;
 
   const hostTenantHeader = normalizeTenant(h.get("x-ax-tenant"));
   const uiTenantHint = hostTenantHeader;
@@ -348,9 +356,35 @@ export async function resolveRequestContext(
     resolvedTenantId = null;
   }
 
-  const sessionUser = AUTH_BYPASS_ENABLED
-    ? buildDevBypassSessionUser(resolvedTenantId)
-    : realSessionUser;
+const rawSessionUser = AUTH_BYPASS_ENABLED
+  ? buildDevBypassSessionUser(resolvedTenantId)
+  : realSessionUser;
+
+const rawSessionTenantId = normalizeTenant(rawSessionUser?.tenantId);
+
+const isSessionTenantMismatch =
+  Boolean(rawSessionTenantId) &&
+  Boolean(resolvedTenantId) &&
+  rawSessionTenantId !== resolvedTenantId;
+
+const isPublicDemoContext =
+  resolvedTenantId === "demo" &&
+  hostPolicy.requireLogin === false;
+
+const hasExplicitTenantContext =
+  Boolean(explicitQueryTenantId) ||
+  Boolean(hostTenantId) ||
+  Boolean(uiTenantHint);
+
+const shouldInvalidateSession =
+  isSessionTenantMismatch &&
+  (
+    isPublicDemoContext ||
+    hasExplicitTenantContext ||
+    !hostPolicy.sharedPortal
+  );
+
+const sessionUser = shouldInvalidateSession ? null : rawSessionUser;
 
   const isGenericSharedPortalWithoutTenant =
     hostPolicy.sharedPortal === true &&
@@ -408,6 +442,7 @@ export async function resolveRequestContext(
     forwardedHost: forwardedHost || null,
     axHost: axHost || null,
     queryTenantId,
+    shouldUseCookieDevTenant,
     hostTenantHeader,
     authBypassEnabled: AUTH_BYPASS_ENABLED,
     isPlainLocalhost,
@@ -421,6 +456,10 @@ export async function resolveRequestContext(
     uiTenantHint: context.uiTenantHint,
     queryTenantId,
     sessionTenantId,
+    rawSessionTenantId,
+    isSessionTenantMismatch,
+    isPublicDemoContext,
+    shouldInvalidateSession,
     resolvedTenantId: context.resolvedTenantId,
     sharedPortal: context.sharedPortal,
     requireLogin: context.requireLogin,

@@ -144,9 +144,17 @@ function firstRole(profile: UserProfile | null): string | null {
  * reintroduced into the shared auth profile contract later.
  */
 export async function authorizeRequest(
-  req?: Request
+  input?:
+    | Request
+    | {
+        req?: Request;
+        searchParams?:
+          | Record<string, string | string[] | undefined>
+          | URLSearchParams
+          | null;
+      }
 ): Promise<AuthorizationDecision> {
-  const context = await resolveRequestContext(req);
+const context = await resolveRequestContext(input);
 
   /* =========================================================
      Public tenant access
