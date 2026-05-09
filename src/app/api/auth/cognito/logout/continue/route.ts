@@ -3,7 +3,7 @@ import { isEnabledLanguage } from "@/i18n/languages";
 
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
-  const origin = url.origin;
+  const requestOrigin = url.origin;
 
   const tenant = req.cookies.get("ax_dev_tenant")?.value || "";
   const devHost = req.cookies.get("ax_dev_host")?.value || "";
@@ -15,7 +15,12 @@ export async function GET(req: NextRequest) {
     ? requestedLocale
     : "en";
 
-const loginUrl = new URL("/", origin);
+const redirectOrigin =
+  devHost && !devHost.includes("localhost")
+    ? `https://${devHost}`
+    : requestOrigin;
+
+const loginUrl = new URL("/", redirectOrigin);
 
   if (tenant) loginUrl.searchParams.set("tenant", tenant);
   if (devHost) loginUrl.searchParams.set("dev_host", devHost);
