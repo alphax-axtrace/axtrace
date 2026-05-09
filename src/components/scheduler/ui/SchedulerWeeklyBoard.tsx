@@ -19,6 +19,13 @@
     - KEEP: hiddenDeletedSlotIds as temporary UX masking only
     - KEEP: quickCreatedSlots cleanup behavior unchanged
     - RESULT: delete slot updates UI immediately and stays consistent after refresh
+
+    2026-05-08
+    - ADD: onPreviewNotifySlot optional pass-through prop
+    - ADD: FrontendDispatchPreview type support for preview relay
+    - KEEP: SchedulerWeeklyBoard as shell/relay layer only
+    - KEEP: existing notify, copy, delete, DnD, search, and board loading flows unchanged
+    - RESULT: backend preview handler can flow from Workspace to SchedulerWeeklyBoardGrid without adding business logic here
    ====================================================================== */
 
 import React, {
@@ -53,6 +60,8 @@ import {
   type WeeklyBoardDay,
 } from "../workspace/utils/weeklyBoardHelpers";
 import SchedulerWeeklyBoardGrid from "./SchedulerWeeklyBoardGrid";
+
+import type { FrontendDispatchPreview } from "../workspace/dispatch/dispatchTypes";
 
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -115,6 +124,11 @@ export default function SchedulerWeeklyBoard(props: {
     slotId: string,
     options?: { phoneOverride?: string }
   ) => Promise<{ ok: boolean; reason?: string }>;
+
+  onPreviewNotifySlot?: (
+    slotId: string,
+    options?: { phoneOverride?: string }
+  ) => Promise<FrontendDispatchPreview>;
   onNotifyWorkerSlots: (
     slotIds: string[],
     options?: { phoneOverride?: string }
@@ -145,6 +159,7 @@ export default function SchedulerWeeklyBoard(props: {
     onManualAssign,
     onBoardMoveOrSwap,
     onNotifySlot,
+    onPreviewNotifySlot,
     onNotifyWorkerSlots,
     onRespondWorkerSlots,
     notifyingSlotIds,
@@ -1037,6 +1052,7 @@ export default function SchedulerWeeklyBoard(props: {
           onManualAssign={onManualAssign}
           onBoardMoveOrSwap={onBoardMoveOrSwap}
           onNotifySlot={onNotifySlot}
+          onPreviewNotifySlot={onPreviewNotifySlot}
           onNotifyWorkerSlots={onNotifyWorkerSlots}
           onRespondWorkerSlots={onRespondWorkerSlots}
           notifyingSlotIds={notifyingSlotIds}

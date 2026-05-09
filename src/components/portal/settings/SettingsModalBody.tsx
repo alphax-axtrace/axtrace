@@ -18,6 +18,7 @@
    ====================================================================== */
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useI18n } from "@/i18n/LanguageProvider";
 import SettingsAccountPanel from "./SettingsAccountPanel";
 import SettingsGeneralPanel from "./SettingsGeneralPanel";
@@ -33,7 +34,7 @@ export default function SettingsModalBody({
   initialThemePref: ThemePref;
 }) {
   const { t, lang, setLang } = useI18n();
-
+const router = useRouter();
   const leftNav: { key: ActiveTab; label: string }[] = useMemo(
     () => [
       { key: "Account", label: t("settings.account") },
@@ -53,7 +54,36 @@ export default function SettingsModalBody({
     setThemePrefState(pref);
     applyThemePref(pref);
   };
+async function handleSetLang(nextLang: typeof lang) {
+  setLang(nextLang);
 
+  try {
+    if (typeof window !== "undefined") {
+      window.sessionStorage.setItem("ax:locale", nextLang);
+      window.localStorage.setItem("ax:locale", nextLang);
+    }
+
+    await fetch("/api/locale", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        locale: nextLang,
+      }),
+    });
+
+    const currentUrl = new URL(window.location.href);
+
+    currentUrl.searchParams.set("locale", nextLang);
+
+    window.history.replaceState({}, "", currentUrl.toString());
+
+    router.refresh();
+  } catch {
+    // keep UI locale even if persistence fails
+  }
+}
   const currentTabLabel = leftNav.find((item) => item.key === tab)?.label ?? tab;
 
   return (
@@ -156,7 +186,7 @@ export default function SettingsModalBody({
               <SettingsGeneralPanel
                 t={t}
                 lang={lang}
-                setLang={setLang}
+                setLang={handleSetLang}
                 themePref={themePref}
                 onSelectTheme={selectTheme}
               />
