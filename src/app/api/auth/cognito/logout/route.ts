@@ -10,10 +10,9 @@ function getRequestOrigin(req: NextRequest): string {
     return new URL(req.url).origin;
   }
 
-  const normalizedHost = host.toLowerCase();
   const isLocalhost =
-    normalizedHost.startsWith("localhost") ||
-    normalizedHost.startsWith("127.0.0.1");
+    host.startsWith("localhost") ||
+    host.startsWith("127.0.0.1");
 
   const proto =
     req.headers.get("x-forwarded-proto") ??
@@ -38,26 +37,15 @@ function isLocalhostOrigin(origin: string): boolean {
   );
 }
 
-export async function GET(req: NextRequest) {
-  const requestOrigin = getRequestOrigin(req);
-  const url = new URL(req.url);
-
-  const domain = normalizeCognitoDomain(process.env.COGNITO_DOMAIN);
-  const clientId = process.env.COGNITO_CLIENT_ID;
-
-  const isLocalSimulation = isLocalhostOrigin(requestOrigin);
-
-  const tenant = url.searchParams.get("tenant") || "";
-  const devHost = isLocalSimulation
-    ? url.searchParams.get("dev_host") || ""
-    : "";
-
+function resolveLogoutLocale(req: NextRequest, url: URL): string {
   const referer = req.headers.get("referer") || "";
 
   let refererLocale = "";
 
   try {
-    refererLocale = new URL(referer).searchParams.get("locale") || "";
+    refererLocale = referer
+      ? new URL(referer).searchParams.get("locale") || ""
+      : "";
   } catch {
     refererLocale = "";
   }
@@ -67,9 +55,25 @@ export async function GET(req: NextRequest) {
     refererLocale ||
     "en";
 
-  const locale = isEnabledLanguage(requestedLocale)
-    ? requestedLocale
-    : "en";
+  return isEnabledLanguage(requestedLocale) ? requestedLocale : "en";
+}
+
+export async function GET(req: NextRequest) {
+  const requestOrigin = getRequestOrigin(req);
+  const url = new URL(req.url);
+
+  const domain = normalizeCognitoDomain(process.env.COGNITO_DOMAIN);
+  const clientId = process.env.COGNITO_CLIENT_ID;
+
+  const secure = requestOrigin.startsWith("https://");
+  const isLocalSimulation = isLocalhostOrigin(requestOrigin);
+
+  const tenant = url.searchParams.get("tenant") || "";
+  const devHost = isLocalSimulation
+    ? url.searchParams.get("dev_host") || ""
+    : "";
+
+  const locale = resolveLogoutLocale(req, url);
 
   const logoutContinueUrl = new URL(
     "/api/auth/cognito/logout/continue",
@@ -89,6 +93,7 @@ export async function GET(req: NextRequest) {
     tenant,
     devHost,
     locale,
+    logoutContinueUrl: logoutContinueUrl.toString(),
     logoutTarget,
   });
 
@@ -99,14 +104,14 @@ export async function GET(req: NextRequest) {
     expires: new Date(0),
     httpOnly: true,
     sameSite: "lax",
-    secure: requestOrigin.startsWith("https://"),
+    secure,
   });
 
   res.cookies.set("ax_logout_locale", locale, {
     path: "/",
     httpOnly: false,
     sameSite: "lax",
-    secure: requestOrigin.startsWith("https://"),
+    secure,
     maxAge: 60 * 5,
   });
 
@@ -115,7 +120,7 @@ export async function GET(req: NextRequest) {
       path: "/",
       httpOnly: false,
       sameSite: "lax",
-      secure: requestOrigin.startsWith("https://"),
+      secure,
       maxAge: 60 * 5,
     });
   }
@@ -125,7 +130,7 @@ export async function GET(req: NextRequest) {
       path: "/",
       httpOnly: false,
       sameSite: "lax",
-      secure: requestOrigin.startsWith("https://"),
+      secure,
       maxAge: 60 * 5,
     });
   }
