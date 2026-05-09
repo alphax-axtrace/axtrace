@@ -420,7 +420,9 @@ const allNonPinnedClosed =
           <div className="overflow-hidden">
             {items.map((app) => {
               const Icon = iconFor(app.key);
-              const active = app.key === selectedKey;
+const active =
+  groupKey !== "pinned" &&
+  app.key === selectedKey;
               const appLabel = getAppLabel(app.key, t);
               const isPinned = pinnedKeys.includes(app.key);
               const isDefaultPinned = (TENANT_PINNED[safeTenant] ?? []).includes(app.key);

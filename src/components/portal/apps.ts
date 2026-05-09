@@ -2,51 +2,70 @@
    src/components/portal/apps.ts
 
    PURPOSE
-  --------------------------------------------------------------
-    Defines the application catalog:
-
-    Source of truth for all available apps (agents)
-    Controls:
-    app identity (key)
-    display metadata (name)
-    routing type (workspace)
-    prompts (for chat-based apps)
    --------------------------------------------------------------
-   CHANGELOG (local timestamp: 2026-03-05 +08:00)
+   Defines the application catalog:
 
-   - ✅ ADD: Scheduler Agent (key="scheduler")
-       • type: "demo" (local deterministic MVP; no Dify required yet)
-       • envKey placeholder kept for backward-compat (future Dify hookup)
-       • prompts tuned for scheduling enquiry + gap/fairness/conflicts
+   Source of truth for all available apps (agents)
 
-   - ✅ Types improved:
-       • AppType explicitly includes "demo"
-       • getAppDef() safer typing
+   Controls:
+   - app identity (key)
+   - display metadata (name)
+   - routing type (workspace)
+   - prompts (for app experiences)
+
+   --------------------------------------------------------------
+   CHANGELOG
+
+   2026-03-05
+   - ADD: Scheduler app (key="scheduler")
+     • type: "demo" for deterministic local MVP execution
+     • envKey placeholder preserved for future backend integration
+     • prompts aligned to workforce scheduling and operational gaps
+   - IMPROVE: AppType typing safety
+   - IMPROVE: safer getAppDef() typing
 
    2026-03-23
-   - ✅ ADD: i18n label metadata for app display
-       • labelKey for full translated app name
-       • shortLabelKey for optional short translated label
-   - ✅ KEEP: existing app name / key / type / envKey / prompts unchanged
-   - ✅ KEEP: no behavior change until UI chooses to use labelKey
+   - ADD: i18n metadata support
+     • labelKey for translated app labels
+     • shortLabelKey for compact UI labels
+   - KEEP: existing app identity and behavior unchanged
+   - KEEP: backward compatibility for current UI rendering
 
    2026-03-23 (typing fix)
-   - ✅ FIX: explicitly type APPS as readonly AppDef[]
-   - ✅ FIX: ensure selectedApp.labelKey / shortLabelKey are recognized by TypeScript
-   - ✅ KEEP: no runtime logic change
+   - FIX: explicitly type APPS as readonly AppDef[]
+   - FIX: ensure labelKey / shortLabelKey are TypeScript-safe
+   - KEEP: no runtime behavior changes
 
    2026-03-24
-   - ✅ HYBRID CONTENT PREP: keep prompts in apps.ts as backward-compatible fallback
-   - ✅ KEEP: claims / scheduler / tracey can migrate prompt display to agent content resolver incrementally
-   - ✅ KEEP: apps.ts remains the stable app metadata registry for current MVP
-   - ✅ NO BREAK: no prompt removal yet until UI is switched to hybrid content source
+   - PREP: hybrid content migration support
+   - KEEP: prompts as fallback source during phased migration
+   - KEEP: stable app metadata registry for MVP compatibility
+   - KEEP: no breaking changes during hybrid rollout
 
    2026-05-05
-    - ADD: opsIntake app entry
-    - KEEP: reuse scheduler demo envKey for placeholder
-    - KEEP: prompts aligned with scheduler use case
-    - FIX: ensure display name uses human-readable "Scheduler Agent_v2"
-    - NOTE: labelKey reused from scheduler (no i18n change in Phase 1)
+   - ADD: opsIntake app entry
+   - KEEP: placeholder envKey reuse for MVP stability
+   - KEEP: additive-only implementation approach
+   - KEEP: no routing or backend workflow changes
+
+   2026-05-09
+   - MVP1: reposition AxTrace toward AI-powered Operations Workspace
+   - ADD: operational workspace mode support mapping
+   - ADD: operational-only app enforcement for:
+       • Situation Center
+       • Control Tower
+       • Replay
+       • Room Operations
+       • Workforce Insight
+   - RENAME: Scheduler Agent -> Scheduling
+   - RENAME: HR Agent -> HR Operations
+   - RENAME: Finance Agent -> Finance Operations
+   - RENAME: Claims Agent -> Claims Review
+   - RENAME: Room Control -> Room Operations
+   - RENAME: Ops Intelligence Agent -> Situation Center
+   - ALIGN: app naming with operational workflow navigation
+   - KEEP: app keys, tenant logic, routing, auth, and backend contracts unchanged
+   - KEEP: Security by Design and additive-only MVP implementation
    ====================================================================== */
 
 /* =========================================================
@@ -206,11 +225,11 @@ export const APPS: readonly AppDef[] = [
     type: "workspace",
     envKey: "DIFY_APP_SCHEDULER_DEMO_UNUSED",
     prompts: [
-      "Show unassigned shifts for next week",
-      "Why is Fri NIGHT Outlet A unassigned?",
-      "Summarize off-days and part-timer submissions",
-      "Balance fairness: distribute hours more evenly",
-      "Relax rule: allow untrained with warning for urgent coverage",
+      "Show operational situations requiring attention",
+      "Investigate production quality drift",
+      "Review workforce allocation conflicts",
+      "Validate claims anomaly evidence",
+      "Summarize operational risks across teams",
     ],
   },
 
