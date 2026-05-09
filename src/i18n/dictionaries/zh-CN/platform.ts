@@ -1,35 +1,20 @@
-/* ======================================================================
-   src/i18n/dictionaries/zh-CN/platform.ts
-
-   CHANGELOG
-   ----------------------------------------------------------------------
-   2026-03-23
-   - ADD: zh-CN translation for platform UI labels
-
-   2026-03-24
-   - ALIGN: all agent labels with en version
-   - KEEP: claimsAgent as workspace title source
-   - KEEP: workspace key used across shell (no hardcoded text)
-   - NO BREAK: same key structure as en/platform.ts
-   ====================================================================== */
-
 const platform = {
   /* ===== CORE ===== */
   dashboard: "仪表板",
   workspace: "工作区",
   settings: "设置",
-  logout: "登出",
+  logout: "退出登录",
 
   /* ===== NAV ===== */
   apps: "应用",
   newChat: "新对话",
 
   /* ===== DOMAIN ===== */
-  claims: "理赔",
+  claims: "报销",
   scheduler: "排班",
   controlTower: "控制塔",
-  replay: "回放", 
-  roomControl: "房间控制",
+  replay: "回放",
+  roomControl: "房间运营",
   workforceInsight: "劳动力洞察",
 
   /* ===== SHORT LABELS ===== */
@@ -38,40 +23,39 @@ const platform = {
   hr: "人力资源",
   finance: "财务",
   seo: "AI SEO",
-  controlTowerShort: "控制塔",
-  workforceInsightShort: "劳动",
+  controlTowerShort: "塔台",
+  workforceInsightShort: "劳动力",
 
-  /* ===== AGENT LABELS (PRIMARY DISPLAY SOURCE) ===== */
-  traceyAgent: "TRACEY 代理",
-  assetAgent: "资产代理",
-  hrAgent: "人力资源代理",
-  financeAgent: "财务代理",
-  aiSeoAgent: "AI SEO 代理",
-  schedulerAgent: "排班代理",
-  opsIntakeAgent: "运营智能代理",
-  claimsAgent: "理赔代理",
+  /* ===== AGENT LABELS ===== */
+  traceyAgent: "TRACEY",
+  assetAgent: "资产",
+  hrAgent: "人力资源运营",
+  financeAgent: "财务运营",
+  aiSeoAgent: "AI SEO 助手",
+  schedulerAgent: "排班",
+  opsIntakeAgent: "态势中心",
+  claimsAgent: "报销审核",
   controlTowerAgent: "控制塔",
   replayAgent: "回放",
-  roomControlAgent: "房间控制",
+  roomControlAgent: "房间运营",
   workforceInsightAgent: "劳动力洞察",
 
   group: {
-    core: "核心",
-    workforce: "人力运营",
-    finance: "财务运营",
-    facility: "设施运营",
-    tools: "工具",
-    platform: "平台",
     pinned: "已置顶",
+    home: "首页",
+    monitor: "监控",
+    investigate: "调查",
+    operate: "运营",
+    knowledge: "知识",
   },
 
   actions: {
     reset: "重置",
-    pin: "置顶",
-    unpin: "取消置顶",
-    resetPinnedConfirm: "重置置顶应用？",
-    expandAll: "全部展开",
-    collapseAll: "全部收起",
+    pin: "固定",
+    unpin: "取消固定",
+    resetPinnedConfirm: "重置已固定应用？",
+    expandAll: "展开全部",
+    collapseAll: "收起全部",
   },
 };
 

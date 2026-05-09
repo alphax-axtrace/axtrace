@@ -37,7 +37,7 @@ const platform = {
   scheduler: "Scheduler",
   controlTower: "Control Tower",
   replay: "Replay",
-  roomControl: "Room Control",
+  roomControl: "Room Operations",
   workforceInsight: "Workforce Insight",
 
   /* ===== SHORT LABELS ===== */
@@ -50,27 +50,26 @@ const platform = {
   workforceInsightShort: "Workforce",
 
   /* ===== AGENT LABELS (PRIMARY DISPLAY SOURCE) ===== */
-  traceyAgent: "TRACEY Agent",
-  assetAgent: "Asset Agent",
-  hrAgent: "HR Agent",
-  financeAgent: "Finance Agent",
+  traceyAgent: "TRACEY",
+  assetAgent: "Assets",
+  hrAgent: "HR Operations",
+  financeAgent: "Finance Operations",
   aiSeoAgent: "AI SEO Agent",
-  schedulerAgent: "Scheduler Agent",
-  opsIntakeAgent: "Ops Intelligence Agent",
-  claimsAgent: "Claims Agent",
+  schedulerAgent: "Scheduling",
+  opsIntakeAgent: "Situation Center",
+  claimsAgent: "Claims Review",
   controlTowerAgent: "Control Tower", 
   replayAgent: "Replay", // ✅ ADD
-  roomControlAgent: "Room Control",
+  roomControlAgent: "Room Operations",
   workforceInsightAgent: "Workforce Insight",
 
   group: {
-    core: "Core",
-    workforce: "Workforce Ops",
-    finance: "Finance Ops",
-    facility: "Facility Ops",
-    tools: "Tools",
-    platform: "Platform",
-    pinned: "Pinned",            // ✅ ADD
+    pinned: "Pinned",
+    home: "Home",
+    monitor: "Monitor",
+    investigate: "Investigate",
+    operate: "Operate",
+    knowledge: "Knowledge",
   },
 
   actions: {

@@ -55,7 +55,7 @@ export const LANGUAGE_CONFIGS: Record<AppLanguage, LanguageConfig> = {
     code: "th-TH",
     label: "Thai",
     nativeLabel: "ไทย",
-    enabled: false,
+    enabled: true,
     editableByTenant: true,
     fallback: "en",
   },

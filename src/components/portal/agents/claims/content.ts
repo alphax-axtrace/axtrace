@@ -38,7 +38,7 @@ export type AgentContent = {
 
 const enContent: AgentContent = {
   welcome: {
-    title: "Claims Agent",
+    title: "Claims Review",
     tagline:
       "AI-assisted claims processing with validation, audit and workflow visibility.",
     bullets: [
@@ -59,7 +59,7 @@ const enContent: AgentContent = {
 
 const zhCNContent: AgentContent = {
   welcome: {
-    title: "理赔代理",
+    title: "理赔审核",
     tagline: "通过 AI 辅助理赔处理，实现校验、审计与流程可视化。",
     bullets: [
       "查看理赔并识别缺失信息。",

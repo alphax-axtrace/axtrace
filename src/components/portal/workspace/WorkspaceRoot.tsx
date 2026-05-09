@@ -140,19 +140,20 @@ useEffect(() => {
   const params = new URLSearchParams(window.location.search);
   const app = (params.get("app") || "").trim().toLowerCase();
 
-  const validApps: AppKey[] = [
-    "tracey",
-    "asset",
-    "hr",
-    "finance_flow",
-    "seo_flow",
-    "scheduler",
-    "opsIntake",
-    "claims",
-    "control_tower",
-    "room_control",
-    "workforce_insight",
-  ];
+const validApps: AppKey[] = [
+  "tracey",
+  "asset",
+  "hr",
+  "finance_flow",
+  "seo_flow",
+  "scheduler",
+  "opsIntake",
+  "claims",
+  "control_tower",
+  "room_control",
+  "workforce_insight",
+  "replay",
+];
 
   if (validApps.includes(app as AppKey)) {
     setSelectedAppKey(app as AppKey);

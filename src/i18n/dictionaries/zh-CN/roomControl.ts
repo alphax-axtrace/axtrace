@@ -14,7 +14,7 @@
 
 const roomControl = {
   /* ===== CORE ===== */
-  title: "房间控制",
+  title: "房间运营",
   tagline: "实时房间运营、预订与操作",
   bullets: [
     "监控实时预订与到达情况",

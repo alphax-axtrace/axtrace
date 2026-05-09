@@ -855,7 +855,7 @@ function tryParseSchedulerReport(textOrJson: string): SchedulerReport | null {
     (meta ? getNumber(meta.confidencePct) ?? getNumber(meta.confidence_pct) : null) ??
     undefined;
 
-  const title = getString(payload.title) ?? "Scheduler Agent — Operational";
+  const title = getString(payload.title) ?? "Scheduling — Operational";
 
   const report: SchedulerReport = {
     title,
@@ -1377,6 +1377,18 @@ export default function WorkspaceCanvas({
     return { ...parsedHrReport, statusLabel: effectiveStatusLabel };
   }, [parsedHrReport, fallbackHrReport, effectiveStatusLabel, statusOverride]);
 
+  if (appKey === "control_tower") {
+    return <ControlTowerView />;
+  }
+
+  if (appKey === "opsIntake") {
+  return <OpsIntakeWorkspaceView />;
+  }
+
+  if (appKey === "replay") {
+    return <ReplayControlTowerView />;
+  }
+
   if (appKey === "asset" && parsedAssetReport) {
     return (
       <AssetWorkspaceView
@@ -1414,14 +1426,6 @@ export default function WorkspaceCanvas({
     return <ClaimsWorkspaceView statusLabel={effectiveStatusLabel} />;
   }
 
-  if (appKey === "control_tower") {
-    return <ControlTowerView  />;
-  }
-
-  if (appKey === "replay") {
-    return <ReplayControlTowerView />;
-  }
-
   if (appKey === "room_control") {
     return <RoomControlHQView />;
   }
@@ -1429,10 +1433,6 @@ export default function WorkspaceCanvas({
   if (appKey === "workforce_insight") {
     return <WorkforceInsightView />;
   }
-
-  if (appKey === "opsIntake") {
-  return <OpsIntakeWorkspaceView />;
-}
 
   return (
     <div

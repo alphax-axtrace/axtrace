@@ -1,111 +1,115 @@
-/* ======================================================================
-   src/i18n/dictionaries/ms-MY/welcome.ts
-
-   CHANGELOG
-   ----------------------------------------------------------------------
-   2026-04-12
-   - ADD: Bahasa Melayu (ms-MY) 1-to-1 mapping from en/welcome.ts
-   - KEEP: exact same keys, no structural changes
-   - KEEP: aligned with AxTrace i18n strict parity rule
-   ====================================================================== */
+// ms
 
 const welcome = {
   default: {
     title: "Platform AxTrace",
-    tagline: "“Tunjukkan kepada saya apa yang anda ada.”",
-    bullets: ["Tanya satu soalan untuk bermula."],
-    cta: "Petua: Gunakan prompt pantas di bawah.",
+    tagline: "“Tunjukkan apa yang anda ada.”",
+    bullets: ["Tanya soalan untuk bermula."],
+    cta: "Tip: Gunakan arahan pantas di bawah untuk bermula lebih cepat.",
   },
 
   tracey: {
-    title: "Ejen TRACEY",
-    tagline: "“Tunjukkan kepada saya apa yang anda ada.”",
+    title: "TRACEY",
+    tagline: "Pengetahuan operasi yang boleh dipercayai dan boleh dijejaki.",
     bullets: [
-      "Tanya tentang AxTrace: kebolehkesanan, bukti, sumber, harga.",
-      "Minta jawapan ringkas + rujukan boleh klik.",
-      "Cuba: “Apakah kebolehkesanan AI dan mengapa ia penting?”",
+      "Tanya tentang AxTrace: kebolehkesanan, bukti, sumber dan harga.",
+      "Minta jawapan ringkas dengan rujukan yang boleh diklik.",
+      "Contoh: “Apakah AI traceability dan kenapa ia penting?”",
     ],
-    cta: "Petua: Gunakan prompt pantas di bawah untuk bermula dengan lebih cepat.",
+    cta: "Tip: Gunakan arahan pantas di bawah untuk bermula lebih cepat.",
   },
 
   asset: {
-    title: "Ejen Aset",
+    title: "Aset",
     tagline:
-      "Keterlihatan pangkalan terpasang untuk pengedar: waranti, pendedahan alat ganti, servis & inventori.",
+      "Keterlihatan operasi merangkumi aset, jaminan, alat ganti, servis dan inventori.",
     bullets: [
-      "Cari risiko waranti mengikut jenama/negara/pelanggan.",
-      "Jejaki satu batch alat ganti ke aset terpasang yang terjejas (kesediaan panggil balik).",
-      "Kenal pasti inventori bergerak perlahan dan cadangan pemindahan merentas ASEAN.",
-      "Kenal pasti pelanggan yang perlu penyelenggaraan pada suku tahun hadapan (upsell servis).",
+      "Kenal pasti risiko jaminan mengikut jenama, negara atau pelanggan.",
+      "Jejak kelompok alat ganti kepada aset terlibat (kesediaan recall).",
+      "Kenal pasti inventori perlahan bergerak dan cadangan pemindahan ASEAN.",
+      "Kenal pasti pelanggan yang memerlukan servis suku tahun depan.",
     ],
-    cta: "Petua: Gunakan prompt pantas di bawah untuk menjalankan demo dalam 10 saat.",
+    cta: "Tip: Gunakan arahan pantas di bawah untuk demo dalam 10 saat.",
   },
 
   hr: {
-    title: "Ejen HR",
+    title: "Operasi HR",
     tagline:
-      "Jawapan HR berdasarkan Akta Pekerjaan Singapura 1968 Bahagian 10 - Hak Cuti Umum, Cuti Tahunan Dan Cuti Sakit",
+      "Panduan operasi HR berdasarkan Akta Kerja Singapura berkaitan cuti dan kelayakan pekerja.",
     bullets: [
-      "Tanya tentang hak cuti, cuti tahunan dan kewajipan cuti umum.",
-      "Saya akan berikan ringkasan eksekutif yang ringkas dahulu, dengan rujukan seksyen tersedia jika diminta.",
+      "Tanya tentang hak cuti, cuti tahunan dan cuti umum.",
+      "Sistem akan beri ringkasan eksekutif dahulu dengan rujukan lanjut jika diperlukan.",
     ],
   },
 
   finance_flow: {
-    title: "Ejen Kewangan",
-    tagline: "Nombor, dijelaskan.",
+    title: "Operasi Kewangan",
+    tagline: "Nombor yang lebih mudah difahami.",
     bullets: [
-      "Tanya tentang aliran kerja kewangan, laporan, atau definisi KPI.",
-      "Minta “format jadual” apabila anda perlukan output salin-tampal.",
+      "Tanya tentang aliran kerja kewangan, laporan atau definisi KPI.",
+      "Gunakan “format jadual” untuk output mudah salin.",
     ],
   },
 
   seo_flow: {
-    title: "Ejen AI SEO",
-    tagline: "Tukar kandungan anda ke format HTML SEO",
+    title: "AI SEO Tool",
+    tagline: "Tukar kandungan anda kepada format SEO HTML",
     bullets: [
-      "Jana FAQ + schema, meta title/description, dan seksyen ringkas.",
-      "Tampal teks anda untuk menjana halaman HTML SEO bagi hasil terbaik.",
+      "Jana FAQ, schema, meta title dan description.",
+      "Tampal kandungan anda untuk hasil terbaik.",
     ],
   },
 
   scheduler: {
-    title: "Ejen Penjadual",
+    title: "Penjadualan",
     tagline:
-      "Penjadualan tenaga kerja dibantu AI untuk outlet, syif dan pengimbangan keadilan.",
+      "Penyelarasan tenaga kerja operasi merentasi outlet, syif dan keperluan staf.",
     bullets: [
-      "Lihat syif mana yang belum ditugaskan dan sebabnya.",
+      "Lihat syif yang belum diisi dan sebabnya.",
       "Seimbangkan keadilan antara pekerja sepenuh masa dan separuh masa.",
-      "Semak konflik peraturan seperti keperluan latihan, larangan atau had visa.",
-      "Gunakan Papan untuk menugaskan pekerja secara manual dan menutup jurang.",
+      "Semak konflik latihan, larangan atau syarat visa.",
+      "Gunakan Board untuk menetapkan pekerja secara manual.",
     ],
-    cta: "Petua: Gunakan prompt pantas di bawah untuk meneroka demo jadual.",
+    cta: "Tip: Gunakan arahan pantas di bawah untuk meneroka demo jadual.",
   },
 
   claims: {
-    title: "Ejen Tuntutan",
+    title: "Semakan Tuntutan",
     tagline:
-      "Pemprosesan tuntutan dibantu AI dengan pengesahan, pengesanan anomali dan kebolehkesanan sedia audit.",
+      "Pengurusan tuntutan operasi dengan semakan bukti, siasatan anomali dan kebolehkesanan audit.",
     bullets: [
-      "Lihat tuntutan mana yang tidak lengkap, ditolak atau menunggu kelulusan.",
-      "Kesan anomali seperti tuntutan pendua, pelanggaran polisi atau dokumen hilang.",
-      "Sahkan tuntutan terhadap peraturan polisi, had dan kelayakan.",
-      "Gunakan ruang kerja untuk menyemak, meluluskan dan menjejak status tuntutan dari awal hingga akhir.",
+      "Lihat tuntutan yang belum lengkap, ditolak atau menunggu kelulusan.",
+      "Kesan tuntutan berganda, pelanggaran polisi atau dokumen hilang.",
+      "Sahkan tuntutan berdasarkan polisi, had dan kelayakan.",
+      "Gunakan workspace untuk menyemak dan menjejak status tuntutan.",
     ],
-    cta: "Petua: Gunakan prompt pantas di bawah untuk meneroka demo tuntutan.",
+    cta: "Tip: Gunakan arahan pantas di bawah untuk meneroka demo tuntutan.",
   },
 
   control_tower: {
     title: "Menara Kawalan",
     tagline:
-      "Pandangan eksekutif tentang prestasi kilang, risiko, dan keutamaan tindakan.",
+      "Keterlihatan operasi merentasi risiko pengeluaran, isyarat kualiti dan keutamaan tindakan.",
     bullets: [
-      "Kenal pasti kilang mana yang memerlukan perhatian segera merentas rangkaian.",
-      "Lihat di mana risiko output dan masa henti tertumpu terlebih dahulu.",
-      "Utamakan tindakan berdasarkan impak operasi, bukan jumlah data mentah.",
-      "Gunakan menara kawalan untuk bergerak daripada kesedaran rangkaian ke drill-down kilang.",
+      "Kenal pasti kilang yang memerlukan perhatian segera.",
+      "Lihat lokasi risiko output dan downtime tertinggi.",
+      "Utamakan tindakan berdasarkan impak operasi.",
+      "Gunakan paparan rangkaian untuk drill-down ke peringkat kilang.",
     ],
-    cta: "Petua: Mulakan dengan paparan rangkaian untuk melihat di mana perhatian diperlukan terlebih dahulu.",
+    cta: "Tip: Mulakan dengan paparan rangkaian untuk melihat fokus utama.",
+  },
+
+  ops_intelligence: {
+    title: "Pusat Situasi Operasi",
+    tagline:
+      "Pantau operasi. Siasat isu. Selaraskan tindakan dengan yakin.",
+    bullets: [
+      "Kenal pasti situasi operasi yang memerlukan perhatian segera.",
+      "Semak impak operasi, bukti dan faktor penyumbang.",
+      "Sahkan tahap keyakinan menggunakan rekod dan sejarah operasi.",
+      "Selaraskan tindakan merentasi aliran kerja operasi.",
+    ],
+    cta: "Tip: Mulakan dengan situasi operasi yang memerlukan perhatian.",
   },
 };
 

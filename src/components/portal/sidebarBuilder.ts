@@ -14,12 +14,11 @@ export type SidebarModel = {
 
 function makeEmptyGroups(): Record<AgentGroup, AgentDefinition[]> {
   return {
-    core: [],
-    workforce: [],
-    finance: [],
-    facility: [],
-    tools: [],
-    platform: [],
+    home: [],
+    monitor: [],
+    investigate: [],
+    operate: [],
+    knowledge: [],
   };
 }
 
@@ -29,19 +28,17 @@ export function buildSidebar(
 ): SidebarModel {
   const allowed = TENANT_POLICY[tenant];
   const pinnedKeys = pinnedOverride ?? TENANT_PINNED[tenant] ?? [];
-  const pinnedSet = new Set(pinnedKeys);
 
   const pinned: AgentDefinition[] = [];
   const groups = makeEmptyGroups();
 
   pinnedKeys.forEach((key) => {
     if (!allowed.includes(key)) return;
+
     pinned.push(AGENT_REGISTRY[key]);
   });
 
   allowed.forEach((key) => {
-    if (pinnedSet.has(key)) return;
-
     const agent = AGENT_REGISTRY[key];
     groups[agent.group].push(agent);
   });

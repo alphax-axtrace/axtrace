@@ -1,17 +1,10 @@
 /* ======================================================================
-   src/i18n/dictionaries/ms-MY/claims.ts
-
-   CHANGELOG
-   ----------------------------------------------------------------------
-   2026-04-12
-   - ADD: Bahasa Melayu (ms-MY) 1-1 mapping from en/claims.ts
-   - KEEP: exact same keys, no structural changes
-   - KEEP: aligned with AxTrace i18n strict parity rule
+   src/i18n/dictionaries/ms/claims.ts
    ====================================================================== */
 
 const claims = {
   /* ===== CORE ===== */
-  title: "Ejen Tuntutan",
+  title: "Semakan Tuntutan",
 
   /* ===== STATUS ===== */
   pending: "Menunggu",
@@ -25,7 +18,7 @@ const claims = {
 
   /* ===== VALIDATION ===== */
   policyValidation: "Pengesahan Polisi",
-  missingDocuments: "Dokumen Tidak Lengkap",
+  missingDocuments: "Dokumen Hilang",
 
   /* ===== ACTIONS ===== */
   approve: "Luluskan",
@@ -33,7 +26,7 @@ const claims = {
   review: "Semak",
 
   /* ===== META ===== */
-  traceability: "Jejak Audit",
+  traceability: "Kebolehkesanan",
 
   /* ===== EMPLOYEE DIRECTORY ===== */
   employeeDirectoryConfig: "Konfigurasi Direktori Pekerja",
@@ -47,9 +40,9 @@ const claims = {
   status: "Status",
   active: "Aktif",
 
-  new: "Baru",
+  new: "Baharu",
   save: "Simpan",
-  update: "Kemas Kini",
+  update: "Kemas kini",
   saving: "Menyimpan...",
 
   total: "Jumlah",
@@ -57,9 +50,9 @@ const claims = {
 
   /* ===== PAGINATION ===== */
   page: "Halaman",
-  prev: "Sebelum",
+  prev: "Sebelumnya",
   next: "Seterusnya",
-  showing: "Memaparkan",
+  showing: "Menunjukkan",
   of: "daripada",
 
   /* ===== TABLE ===== */
@@ -69,7 +62,7 @@ const claims = {
   category: "Kategori",
   description: "Penerangan",
   amount: "Jumlah",
-  client: "Pelanggan",
+  client: "Klien",
   rejectedReason: "Sebab Penolakan",
 
   /* ===== DRAWER ===== */
@@ -77,8 +70,8 @@ const claims = {
   summary: "Ringkasan",
   submittedLocal: "Dihantar (Tempatan)",
   submittedBy: "Dihantar Oleh",
-  currentApprovalStage: "Tahap Kelulusan Semasa",
-  completedStages: "Tahap Selesai",
+  currentApprovalStage: "Peringkat Kelulusan Semasa",
+  completedStages: "Peringkat Selesai",
   financeStage: "Kewangan",
   receipt: "Resit",
   audit: "Audit",
@@ -92,12 +85,13 @@ const claims = {
 
   copyFullClaimId: "Salin ID tuntutan penuh",
 
-  markAsPaid: "Tandakan sebagai Dibayar",
+  markAsPaid: "Tandakan sebagai dibayar",
   rejectClaim: "Tolak Tuntutan",
   confirmReject: "Sahkan Penolakan",
 
-  rejectReasonHelp: "Sila berikan sebab. Ini akan direkodkan dalam audit.",
-  rejectReasonRequired: "Sebab penolakan (wajib)",
+  rejectReasonHelp:
+    "Sila berikan sebab. Ini akan direkodkan dalam audit.",
+  rejectReasonRequired: "Sebab penolakan (diperlukan)",
 
   approving: "Meluluskan...",
   rejecting: "Menolak...",
@@ -118,17 +112,20 @@ const claims = {
 
   /* ===== ERRORS / STATES ===== */
   noEmployeeMappingsFound: "Tiada pemetaan pekerja ditemui.",
-  failedToLoadEmployeeDirectory: "Gagal memuatkan direktori pekerja",
-  failedToSaveEmployeeDirectory: "Gagal menyimpan direktori pekerja",
+  failedToLoadEmployeeDirectory:
+    "Gagal memuatkan direktori pekerja",
+  failedToSaveEmployeeDirectory:
+    "Gagal menyimpan direktori pekerja",
 
   noClaimsFound: "Tiada tuntutan ditemui.",
   failedToLoadClaims: "Gagal memuatkan tuntutan",
-  failedToLoadClaimDetail: "Gagal memuatkan butiran tuntutan",
+  failedToLoadClaimDetail:
+    "Gagal memuatkan butiran tuntutan",
 
-  approveFailed: "Gagal meluluskan",
-  rejectFailed: "Gagal menolak",
-  markPaidFailed: "Gagal tandakan sebagai dibayar",
-  saveFailed: "Gagal menyimpan",
+  approveFailed: "Kelulusan gagal",
+  rejectFailed: "Penolakan gagal",
+  markPaidFailed: "Tanda bayar gagal",
+  saveFailed: "Simpan gagal",
 };
 
 export default claims;

@@ -6,29 +6,41 @@
    Central registry for:
    1. agent grouping (sidebar grouping)
    2. display label (UI name)
-   3. domain classification (workforce, finance, etc.)
+   3. operational workflow classification
 
-    Acts as:
-      UI grouping + display abstraction layer
-   --------------------------------------------------------------
-   CHANGELOG (local timestamp: 2026-03-05 +08:00)
+   Acts as:
+   UI grouping + display abstraction layer
+
+   ----------------------------------------------------------------------
+   CHANGELOG
 
    2026-05-05
-    - ADD: opsIntake agent definition
-    - KEEP: group aligned with workforce domain
-    - KEEP: label consistent with scheduler naming
-    - NOTE: no change to existing agents (strict additive)
+   - ADD: opsIntake agent definition
+   - KEEP: group aligned with workforce domain
+   - KEEP: label consistent with scheduler naming
+   - NOTE: no change to existing agents (strict additive)
+
+   2026-05-09
+   - MVP1: reposition AxTrace into AI-powered Operations Workspace
+   - REPLACE: legacy domain groups with operational workflow groups
+   - ADD: home / monitor / investigate / operate / knowledge
+   - MOVE: apps into operational lifecycle navigation
+   - KEEP: app keys, routing, permissions, tenant logic unchanged
+
+   2026-05-09 (update)
+   - MOVE: TRACEY before AI SEO Agent in knowledge section
+   - RENAME: Finance Agent -> Finance Operations
+   - RENAME: Room Control -> Room Operations
    ====================================================================== */
 
 import type { AppKey } from "./apps";
 
 export type AgentGroup =
-  | "core"
-  | "workforce"
-  | "finance"
-  | "facility"
-  | "tools"
-  | "platform";
+  | "home"
+  | "monitor"
+  | "investigate"
+  | "operate"
+  | "knowledge";
 
 export type AgentDefinition = {
   key: AppKey;
@@ -37,41 +49,75 @@ export type AgentDefinition = {
 };
 
 export const AGENT_REGISTRY: Record<AppKey, AgentDefinition> = {
-  tracey: { key: "tracey", label: "TRACEY Agent", group: "platform" },
+  opsIntake: {
+    key: "opsIntake",
+    label: "Situation Center",
+    group: "home",
+  },
 
-  scheduler: { key: "scheduler", label: "Scheduler Agent", group: "workforce" },
-  opsIntake: { key: "opsIntake", label: "Ops Intelligence Agent", group: "workforce" },
-  control_tower: { key: "control_tower", label: "Control Tower", group: "core" },
-  claims: { key: "claims", label: "Claims Agent", group: "finance" },
+  control_tower: {
+    key: "control_tower",
+    label: "Control Tower",
+    group: "monitor",
+  },
 
-  hr: { key: "hr", label: "HR Agent", group: "workforce" },
   workforce_insight: {
     key: "workforce_insight",
     label: "Workforce Insight",
-    group: "workforce",
+    group: "monitor",
+  },
+
+  replay: {
+    key: "replay",
+    label: "Replay",
+    group: "investigate",
+  },
+
+  claims: {
+    key: "claims",
+    label: "Claims Review",
+    group: "investigate",
+  },
+
+  scheduler: {
+    key: "scheduler",
+    label: "Scheduling",
+    group: "operate",
+  },
+
+  hr: {
+    key: "hr",
+    label: "HR Operations",
+    group: "operate",
   },
 
   finance_flow: {
     key: "finance_flow",
-    label: "Finance Agent",
-    group: "finance",
+    label: "Finance Operations",
+    group: "operate",
   },
 
-  asset: { key: "asset", label: "Asset Agent", group: "facility" },
+  asset: {
+    key: "asset",
+    label: "Assets",
+    group: "operate",
+  },
+
   room_control: {
     key: "room_control",
-    label: "Room Control",
-    group: "facility",
+    label: "Room Operations",
+    group: "operate",
+  },
+
+  tracey: {
+    key: "tracey",
+    label: "TRACEY",
+    group: "knowledge",
   },
 
   seo_flow: {
     key: "seo_flow",
     label: "AI SEO Agent",
-    group: "tools",
-  },
-  replay: {
-    key: "replay",
-    label: "Replay",
-    group: "core",
+    group: "knowledge",
   },
 };

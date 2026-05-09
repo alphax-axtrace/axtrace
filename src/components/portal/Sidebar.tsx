@@ -64,7 +64,6 @@ import {
   ChevronDown,
   ChevronUp,
   RotateCcw,
-  BotMessageSquare,
 } from "lucide-react";
 import type { AppKey } from "./apps";
 import { getTenantBrandingFromBrowser } from "./tenantBranding";
@@ -310,48 +309,43 @@ export default function Sidebar({
   const { t } = useI18n();
   const branding = getTenantBrandingFromBrowser();
 
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+  pinned: true,
+  home: true,
+  monitor: true,
+  investigate: true,
+  operate: true,
+  knowledge: true,
+});
+
+function expandAll() {
+  setOpenGroups({
     pinned: true,
-    core: true,
-    workforce: true,
-    finance: true,
-    facility: true,
-    tools: true,
-    platform: true,
+    home: true,
+    monitor: true,
+    investigate: true,
+    operate: true,
+    knowledge: true,
   });
+}
 
-  /* ✅ ADD HERE (exactly below state) */
-  function expandAll() {
-    setOpenGroups({
-      pinned: true,
-      core: true,
-      workforce: true,
-      finance: true,
-      facility: true,
-      tools: true,
-      platform: true,
-    });
-  }
+function collapseAll() {
+  setOpenGroups({
+    pinned: true,
+    home: false,
+    monitor: false,
+    investigate: false,
+    operate: false,
+    knowledge: false,
+  });
+}
 
-  function collapseAll() {
-    setOpenGroups({
-      pinned: true, // always open
-      core: false,
-      workforce: false,
-      finance: false,
-      facility: false,
-      tools: false,
-      platform: false,
-    });
-  }
-
-  const allNonPinnedClosed =
-    !openGroups.core &&
-    !openGroups.workforce &&
-    !openGroups.finance &&
-    !openGroups.facility &&
-    !openGroups.tools &&
-    !openGroups.platform;
+const allNonPinnedClosed =
+  !openGroups.home &&
+  !openGroups.monitor &&
+  !openGroups.investigate &&
+  !openGroups.operate &&
+  !openGroups.knowledge;
 
   function renderGroup(
     groupKey: string,
@@ -479,13 +473,15 @@ export default function Sidebar({
                     >
                       <Star
                         size={15}
-                        className={cx(
-                          isPinned
-                            ? isDefaultPinned
-                              ? "fill-current text-blue-500"   // 🔵 default pinned
-                              : "fill-current text-yellow-400" // ⭐ user pinned
-                            : "opacity-45"
-                        )}
+className={cx(
+  groupKey === "pinned"
+    ? isDefaultPinned
+      ? "fill-current text-blue-500"
+      : "fill-current text-yellow-400"
+    : isPinned
+      ? "opacity-0 group-hover:opacity-40"
+      : "opacity-45"
+)}
                       />
                     </button>
                   )}
@@ -680,12 +676,15 @@ export default function Sidebar({
           )}
           {renderGroup("pinned", `★ ${t("platform.group.pinned")}`, pinned)}
 
-          {renderGroup("core", t("platform.group.core"), groups.core)}
-          {renderGroup("workforce", t("platform.group.workforce"), groups.workforce)}
-          {renderGroup("finance", t("platform.group.finance"), groups.finance)}
-          {renderGroup("facility", t("platform.group.facility"), groups.facility)}
-          {renderGroup("tools", t("platform.group.tools"), groups.tools)}
-          {renderGroup("platform", t("platform.group.platform"), groups.platform)}
+{renderGroup("home", t("platform.group.home"), groups.home)}
+{renderGroup("monitor", t("platform.group.monitor"), groups.monitor)}
+{renderGroup(
+  "investigate",
+  t("platform.group.investigate"),
+  groups.investigate
+)}
+{renderGroup("operate", t("platform.group.operate"), groups.operate)}
+{renderGroup("knowledge", t("platform.group.knowledge"), groups.knowledge)}
         </div>
       </div>
 

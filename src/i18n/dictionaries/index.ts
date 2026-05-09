@@ -23,6 +23,7 @@
 import en from "./en";
 import zhCN from "./zh-CN";
 import msMY from "./ms-MY";
+import thTH from "./th-TH";
 
 import type { AppLanguage } from "../config";
 
@@ -55,7 +56,7 @@ export type Dictionary = {
  * → ensures ZERO breaking change
  * → allows gradual rollout
  */
-const thTH: Dictionary = en;
+//dconst thTH: Dictionary = en;
 
 /* ================= REGISTRY ================= */
 

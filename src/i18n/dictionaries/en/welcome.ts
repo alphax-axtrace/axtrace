@@ -7,7 +7,7 @@ const welcome = {
   },
 
   tracey: {
-    title: "TRACEY Agent",
+    title: "TRACEY",
     tagline: "“Show me what you’ve got.”",
     bullets: [
       "Ask about AxTrace: traceability, evidence, sources, pricing.",
@@ -18,7 +18,7 @@ const welcome = {
   },
 
   asset: {
-    title: "Asset Agent",
+    title: "Assets",
     tagline:
       "Installed base visibility for distributors: warranty, parts exposure, service & inventory.",
     bullets: [
@@ -31,7 +31,7 @@ const welcome = {
   },
 
   hr: {
-    title: "HR Agent",
+    title: "HR Operations",
     tagline:
       "HR answers in the Singapore Employment Act. 1968 Part 10 - Holiday, Annual Leave And Sick Leave Entitlements",
     bullets: [
@@ -41,7 +41,7 @@ const welcome = {
   },
 
   finance_flow: {
-    title: "Finance Agent",
+    title: "Finance Operations",
     tagline: "Numbers, explained.",
     bullets: [
       "Ask about finance workflows, reports, or KPI definitions.",
@@ -59,9 +59,9 @@ const welcome = {
   },
 
   scheduler: {
-    title: "Scheduler Agent",
+    title: "Scheduling",
     tagline:
-      "AI-assisted workforce scheduling for outlets, shifts and fairness balancing.",
+      "Operational workforce coordination across outlets, shifts and staffing requirements.",
     bullets: [
       "See which shifts are unassigned and why.",
       "Balance fairness between full-time and part-time workers.",
@@ -72,7 +72,7 @@ const welcome = {
   },
 
   claims: {
-    title: "Claims Agent",
+    title: "Claims Review",
     tagline:
       "AI-assisted claims processing with validation, anomaly detection and audit-ready traceability.",
     bullets: [
@@ -95,6 +95,18 @@ const welcome = {
     ],
     cta: "Tip: Start with the network view to see where attention is needed first.",
   },  
+ops_intelligence: {
+  title: "Situation Center",
+  tagline:
+    "Monitor operations. Investigate issues. Coordinate actions with confidence.",
+  bullets: [
+    "Identify operational situations requiring immediate attention.",
+    "Review operational impact, evidence and contributing factors.",
+    "Validate confidence using linked operational records and history.",
+    "Coordinate recommended actions across operational workflows.",
+  ],
+  cta: "Tip: Start with operational situations requiring attention.",
+},
 };
 
 export default welcome;

@@ -38,8 +38,9 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "finance_flow",
     "asset",
     "room_control",
-    "seo_flow",
     "tracey",
+    "seo_flow",
+
   ],
 
   infinix: [
@@ -55,15 +56,15 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
   ],
 
   alphaxtec: [
-    "scheduler",
-    "control_tower",
+//    "scheduler",
+//    "control_tower",
     "claims",
-    "hr",
-    "workforce_insight",
+//    "hr",
+//    "workforce_insight",
     "finance_flow",
-    "asset",
-    "room_control",
-    "seo_flow",
+//    "asset",
+//    "room_control",
+//    "seo_flow",
     "tracey",
     "opsIntake",
   ],

@@ -97,7 +97,7 @@ export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
   finance_flow: ["operational", "conversation"],
   seo_flow: ["conversation"],
   scheduler: ["operational", "conversation"],
-  opsIntake: ["operational", "conversation"],
+  opsIntake: ["operational"],
   claims: ["operational", "conversation"],
   control_tower: ["operational"],
   room_control: ["operational"],
@@ -112,7 +112,7 @@ export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
 export const APPS: readonly AppDef[] = [
   {
     key: "tracey",
-    name: "TRACEY Agent",
+    name: "TRACEY",
     labelKey: "platform.traceyAgent",
     shortLabelKey: "platform.tracey",
     type: "chatbot",
@@ -126,7 +126,7 @@ export const APPS: readonly AppDef[] = [
 
   {
     key: "asset",
-    name: "Asset Agent",
+    name: "Assets",
     labelKey: "platform.assetAgent",
     shortLabelKey: "platform.asset",
     type: "demo",
@@ -141,7 +141,7 @@ export const APPS: readonly AppDef[] = [
 
   {
     key: "hr",
-    name: "HR Agent",
+    name: "HR Operations",
     labelKey: "platform.hrAgent",
     shortLabelKey: "platform.hr",
     type: "chatbot",
@@ -157,7 +157,7 @@ export const APPS: readonly AppDef[] = [
 
   {
     key: "finance_flow",
-    name: "Finance Agent",
+    name: "Finance Operations",
     labelKey: "platform.financeAgent",
     shortLabelKey: "platform.finance",
     type: "chatbot",
@@ -184,7 +184,7 @@ export const APPS: readonly AppDef[] = [
 
   {
     key: "scheduler",
-    name: "Scheduler Agent",
+    name: "Scheduling",
     labelKey: "platform.schedulerAgent",
     shortLabelKey: "platform.scheduler",
     type: "workspace",
@@ -200,9 +200,9 @@ export const APPS: readonly AppDef[] = [
 
   {
     key: "opsIntake",
-    name: "Ops Intelligence Agent",
+    name: "Situation Center",
     labelKey: "platform.opsIntakeAgent",
-    shortLabelKey: "platform.scheduler",
+    shortLabelKey: "platform.opsIntake",
     type: "workspace",
     envKey: "DIFY_APP_SCHEDULER_DEMO_UNUSED",
     prompts: [
@@ -216,7 +216,7 @@ export const APPS: readonly AppDef[] = [
 
   {
     key: "claims",
-    name: "Claims Agent",
+    name: "Claims Review",
     labelKey: "platform.claimsAgent",
     shortLabelKey: "platform.claims",
     type: "workspace",
@@ -256,7 +256,7 @@ export const APPS: readonly AppDef[] = [
   },
   {
     key: "room_control",
-    name: "Room Control",
+    name: "Room Operations",
     labelKey: "platform.roomControl",
     shortLabelKey: "platform.roomControlShort",
     type: "workspace",
