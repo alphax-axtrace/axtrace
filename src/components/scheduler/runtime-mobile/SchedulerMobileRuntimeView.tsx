@@ -204,7 +204,7 @@ className="
   border border-slate-200
   bg-white
   px-4 py-3
-  text-sm
+  text-[16px]
   shadow-[0_1px_2px_rgba(15,23,42,0.04)]
   outline-none
   transition
