@@ -21,7 +21,7 @@ type DayInfo={
 };
 
 const DAY_NAMES=["SUN","MON","TUE","WED","THU","FRI","SAT"] as const;
-const gridColumns="82px repeat(7,minmax(0,1fr))";
+const gridColumns="72px repeat(7,minmax(0,1fr))";
 
 function parseDateLocal(value:string):Date|null{
   if(!value)return null;
@@ -233,13 +233,18 @@ export default function RuntimeWorkerWeekMatrix({
         </div>
       ):null}
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="w-full">
-          <div
-            className="grid border-b border-slate-200 bg-slate-50"
-            style={{gridTemplateColumns:gridColumns}}
-          >
-            <div className="sticky left-0 z-10 bg-slate-50 px-2 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+<div
+className="
+  sticky top-[170px] z-20
+  grid
+  border-b border-slate-200
+  bg-slate-50
+"
+  style={{gridTemplateColumns:gridColumns}}
+>
+            <div className="sticky left-0 z-30 bg-slate-50 px-0.5 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500">
               {t("scheduler.quickload.worker")}
             </div>
 
@@ -261,33 +266,36 @@ export default function RuntimeWorkerWeekMatrix({
               className="grid border-b border-slate-100 last:border-b-0"
               style={{gridTemplateColumns:gridColumns}}
             >
-              <div className="sticky left-0 z-10 bg-white px-1.5 py-2">
-<div className="flex items-start gap-1">
-  <span
-    className="
-      mt-[1px]
-      rounded-md
-      bg-slate-100
-      px-1
-      py-[1px]
-      text-[8px]
-      font-bold
-      uppercase
-      tracking-wide
-      text-slate-600
-    "
-  >
-    {t(getWorkerTypeLabelKey(worker.worker))}
-  </span>
+<div className="sticky left-0 z-10 bg-white px-0.5 py-1">
+  <div className="flex min-h-[48px] flex-col justify-start">
+    <span
+      className="
+        inline-flex
+        w-fit
+        rounded-md
+        bg-slate-100
+        px-1
+        py-[1px]
+        text-[7px]
+        font-bold
+        uppercase
+        leading-none
+        tracking-wide
+        text-slate-600
+      "
+    >
+      {t(getWorkerTypeLabelKey(worker.worker))}
+    </span>
 
-  <div className="line-clamp-2 break-words text-[11px] font-extrabold leading-tight text-slate-900">
-    {worker.worker.name||worker.worker.id}
+    <div className="mt-1 line-clamp-2 break-words text-[10px] font-extrabold leading-tight text-slate-900">
+      {worker.worker.name||worker.worker.id}
+    </div>
+
+    <div className="mt-0.5 text-[10px] leading-none text-slate-500">
+      {worker.totalHours.toFixed(0)}h
+    </div>
   </div>
 </div>
-                <div className="mt-0.5 text-[10px] text-slate-500">
-                  {worker.totalHours.toFixed(0)}h
-                </div>
-              </div>
 
               {days.map((day)=>{
                 const daySlots=getSlotsForDay(worker.slots,day.dateKey,selectedOutlets);
