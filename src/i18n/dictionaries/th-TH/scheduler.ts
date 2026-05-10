@@ -1426,7 +1426,58 @@ mdm: {
   },
 
 },
+runtime: {
+  liveRuntime: "รันไทม์สด",
+  title: "การประสานงานรันไทม์",
+  updatedJustNow: "อัปเดตเมื่อสักครู่",
+  awaiting: "รอการตอบกลับ",
+  accepted: "ตอบรับแล้ว",
+  rejected: "ปฏิเสธแล้ว",
+  sent: "ส่งแล้ว",
+  offline: "ออฟไลน์",
+  noResponse: "ไม่มีการตอบกลับ",
+  noWorkersFound: "ไม่พบพนักงาน",
+  off: "หยุด",
+  workedThisWeek: "ชั่วโมงทำงานสัปดาห์นี้",
+  searchWorker: "ค้นหาพนักงาน...",
+  unknownOutlet: "ไม่ทราบสาขา",
+  today: "วันนี้",
+  selected: "เลือกแล้ว",
+  clear: "ล้าง",
+  
+  filterLabels: {
+    outlet: "สาขา",
+    type: "ประเภท",
+    workers: "พนักงาน",
+  },
+  filters: {
+    pt: "PT",
+    ft: "FT",
+    floater: "พนักงานลอยตัว",
+    awaiting: "รอการตอบกลับ",
+    rejected: "ปฏิเสธแล้ว",
+    all: "ทั้งหมด",
+    accepted: "ตอบรับแล้ว",
+  },
+  notifyState: {
+    sendable: "พร้อมส่ง",
+    pending: "รอการตอบกลับ",
+    accepted: "ตอบรับแล้ว",
+    unavailable: "ไม่พร้อมใช้งาน",
+  },
+  tabs: {
+    runtime: "รันไทม์",
+    staffing: "กำลังคน",
+  },
+  workerType:{
+    fullTime:"ประจำ",
+    partTime:"พาร์ท",
+    floater:"ลอย",
+    workPermit:"ใบงาน",
+    relief:"แทน",
+  },
 
+},
 };
 
 export default scheduler;

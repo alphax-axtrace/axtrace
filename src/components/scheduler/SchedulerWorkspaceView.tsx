@@ -395,7 +395,7 @@ import SchedulerOpenShiftsContent, {
 } from "./ui/SchedulerOpenShiftsContent";
 import { getOpenShiftPriority } from "./ui/openShiftPriority";
 import { SchedulerMiniWeekPickerSheet } from "./ui/SchedulerMiniWeekPickerSheet";
-
+import SchedulerMobileRuntimeView from "@/components/scheduler/runtime-mobile/SchedulerMobileRuntimeView";
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
 type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
@@ -3266,7 +3266,7 @@ function SchedulerWorkspaceViewContent(props: {
         </div>
       </div>
 
-      <div className="lg:hidden px-4 pt-3 pb-2 space-y-2">
+      <div className="hidden lg:hidden px-4 pt-3 pb-2 space-y-2">
         {workspaceUiVariant.showStorySwitcher ? (
           <div className="overflow-x-auto no-scrollbar">
             <div className="inline-flex min-w-full rounded-full bg-slate-100 p-1 dark:bg-slate-900/70">
@@ -3419,151 +3419,12 @@ function SchedulerWorkspaceViewContent(props: {
       </div>
 
       <div className="flex-1 min-h-0">
-        <div className="lg:hidden h-full min-h-0 overflow-auto">
-          <div className="sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 px-4 pb-2 backdrop-blur">
-            <div className="flex rounded-full bg-slate-100 dark:bg-slate-900/70 p-1">
-              {mobileTabs.map((item) => {
-                const active = tab === item.key;
-
-                return (
-                  <button
-                    key={item.key}
-                    onClick={() => setTab(item.key)}
-                    className={[
-                      "flex-1 rounded-full py-2 text-xs font-medium transition",
-                      active
-                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                        : "text-slate-500",
-                    ].join(" ")}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="p-4 space-y-4">
-            {tab === "board" && (
-              <>
-                <button
-                  className={[
-                    "w-full h-11 rounded-xl text-sm font-semibold transition",
-                    autoAssignLoading
-                      ? "bg-slate-300 text-slate-500 cursor-not-allowed"
-                      : "bg-blue-600 text-white hover:bg-blue-700 active:scale-[0.99]",
-                  ].join(" ")}
-                  onClick={onAutoAssign}
-                  disabled={autoAssignLoading}
-                >
-                  {autoAssignLoading
-                    ? t("scheduler.status.assigning")
-                    : t("scheduler.autoAssign")}
-                </button>
-
-                <ScheduleBoardMobile
-                  state={state}
-                  policy={policy}
-                  setPolicy={setPolicy}
-                  onLoadDemo={() => { }}
-                  onGenerateSlots={() => { }}
-                  onAutoAssign={onAutoAssign}
-                  onManualAssign={(slotId: string) => {
-                    setPickerSlotId(slotId);
-                  }}
-                />
-              </>
-            )}
-
-            {tab === "gaps" && (
-              <SchedulerOpenShiftsContent
-                showOpenShifts
-                groups={mobileOpenShiftGroups}
-                canUnassignDrop={false}
-                showUnassignDropHint={false}
-                enableDrag={false}
-                showInstructionBanner={false}
-                emptyMessage={t("scheduler.boardUI.empty.noShifts")}
-                onAssignClick={(slotId) => {
-                  const slotItem =
-                    state.slots.find((s) => s.id === slotId) ?? null;
-
-                  if (!slotItem) return;
-
-                  const detail = buildMiniDetailFromSlot(slotItem);
-                  handleOpenMiniDetail(detail);
-                }}
-              />
-            )}
-
-            {tab === "insights" &&
-              (() => {
-                const safeInsights = state.insights
-                  ? {
-                    ...state.insights,
-                    submissions: {
-                      received: state.insights.submissions?.received ?? 0,
-                      total: state.insights.submissions?.total ?? 0,
-                    },
-                    fairness: {
-                      avg_pt_hours: state.insights.fairness?.avg_pt_hours ?? 0,
-                      top: state.insights.fairness?.top ?? [],
-                      bottom: state.insights.fairness?.bottom ?? [],
-                    },
-                    gaps: state.insights.gaps ?? [],
-                    conflicts: state.insights.conflicts ?? [],
-                    recommendations: state.insights.recommendations ?? [],
-                  }
-                  : null;
-
-                return (
-                  <SchedulerInspectorPanel
-                    insights={safeInsights}
-                    auditItems={auditItems}
-                    onRelaxRule={() =>
-                      setPolicy({ ...policy, enforce_trained_outlet: false })
-                    }
-                    onRebalance={() =>
-                      setPolicy({
-                        ...policy,
-                        fairness_weight: Math.min(0.9, policy.fairness_weight + 0.1),
-                      })
-                    }
-                    onRerun={onAutoAssign}
-                  />
-                );
-              })()}
-
-            {tab === "config" && (
-              <SchedulerConfigPanel
-                weekLabel={weekLabel}
-                cutoffLabel="Wed 23:59"
-                policy={policy}
-                setPolicy={setPolicy}
-                onLoadDemo={() => { }}
-                onGenerateSlots={() => { }}
-                onAutoAssign={onAutoAssign}
-                onRerun={handleRerun}
-                tenantId={tenantId}
-                tenantLocked={tenantLocked}
-                startDate={scheduleStartDate}
-                endDate={scheduleEndDate}
-                onDateRangeChange={handleDateRangeChange}
-                workerTypeOptions={workerTypeOptions}
-                zoneOptions={zoneOptions}
-                outletOptions={outletOptions}
-                selectedWorkerType={selectedWorkerType}
-                setSelectedWorkerType={setSelectedWorkerType}
-                selectedZone={selectedZone}
-                setSelectedZone={setSelectedZone}
-                selectedOutlet={selectedOutlet}
-                setSelectedOutlet={setSelectedOutlet}
-                selectedStatus={selectedStatus}
-                setSelectedStatus={setSelectedStatus}
-              />
-            )}
-          </div>
-        </div>
+<div className="lg:hidden h-full min-h-0 overflow-auto">
+<SchedulerMobileRuntimeView
+  state={quickLoadSchedulerState}
+  slots={quickLoadSchedulerState.slots}
+/>
+</div>
 
         {viewMode === "quickload" ? (
           <div className="hidden lg:flex h-full min-h-0 flex-col overflow-hidden px-2 pb-2">

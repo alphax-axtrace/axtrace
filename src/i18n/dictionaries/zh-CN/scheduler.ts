@@ -1381,7 +1381,57 @@ help: {
   },
 
 },
+runtime: {
+  liveRuntime: "实时运营",
+  title: "运营协调",
+  updatedJustNow: "刚刚更新",
+  awaiting: "等待回复",
+  accepted: "已接受",
+  rejected: "已拒绝",
+  sent: "已发送",
+  offline: "离线",
+  noResponse: "未回复",
+  noWorkersFound: "未找到员工",
+  off: "休息",
+  workedThisWeek: "本周工时",
+  searchWorker: "搜索员工...",
+  unknownOutlet: "未知门店",
+  today: "今天",
+  selected: "已选",
+  clear: "清除",
+  filterLabels: {
+    outlet: "门店",
+    type: "类型",
+    workers: "员工",
+  },
+  filters: {
+    pt: "兼职",
+    ft: "全职",
+    floater: "浮动员工",
+    awaiting: "等待回复",
+    rejected: "已拒绝",
+    all: "全部",
+    accepted: "已接受",
+  },
+  notifyState: {
+    sendable: "可发送",
+    pending: "等待回复",
+    accepted: "已接受",
+    unavailable: "不可用",
+  },
+  tabs: {
+    runtime: "运行",
+    staffing: "人手",
+  },
 
+  workerType:{
+    fullTime:"全职",
+    partTime:"兼职",
+    floater:"机动",
+    workPermit:"准证",
+    relief:"替班",
+  },
+},
 };
 
 export default scheduler;

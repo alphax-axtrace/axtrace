@@ -1403,7 +1403,57 @@ help: {
   },
 
 },
-
+runtime: {
+  liveRuntime: "RUNTIME LANGSUNG",
+  title: "Penyelarasan Runtime",
+  updatedJustNow: "Dikemas kini sebentar tadi",
+  awaiting: "Menunggu Respon",
+  accepted: "Diterima",
+  rejected: "Ditolak",
+  sent: "Dihantar",
+  offline: "Luar Talian",
+  noResponse: "Tiada Respon",
+  noWorkersFound: "Tiada pekerja ditemui",
+  off: "CUTI",
+  workedThisWeek: "jam bekerja minggu ini",
+  searchWorker: "Cari pekerja...",
+  unknownOutlet: "Outlet Tidak Diketahui",
+  today: "Hari ini",
+  selected: "Dipilih",
+  clear: "Kosongkan",
+  
+  filterLabels: {
+    outlet: "Outlet",
+    type: "Jenis",
+    workers: "Pekerja",
+  },
+  filters: {
+    pt: "PT",
+    ft: "FT",
+    floater: "Floater",
+    awaiting: "Menunggu",
+    rejected: "Ditolak",
+    all: "Semua",
+    accepted: "Diterima",
+  },
+  notifyState: {
+    sendable: "Boleh Hantar",
+    pending: "Menunggu",
+    accepted: "Diterima",
+    unavailable: "Tidak Tersedia",
+  },
+  tabs: {
+    runtime: "Runtime",
+    staffing: "Penugasan",
+  },
+  workerType:{
+    fullTime:"FT",
+    partTime:"PT",
+    floater:"FL",
+    workPermit:"WP",
+    relief:"Ganti",
+  },
+},
 };
 
 export default scheduler;
