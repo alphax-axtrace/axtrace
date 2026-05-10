@@ -261,7 +261,7 @@ export default function RuntimeWorkerWeekMatrix({
               className="grid border-b border-slate-100 last:border-b-0"
               style={{gridTemplateColumns:gridColumns}}
             >
-              <div className="sticky left-0 z-10 bg-white px-2 py-2">
+              <div className="sticky left-0 z-10 bg-white px-1.5 py-2">
 <div className="flex items-start gap-1">
   <span
     className="
@@ -280,7 +280,7 @@ export default function RuntimeWorkerWeekMatrix({
     {t(getWorkerTypeLabelKey(worker.worker))}
   </span>
 
-  <div className="line-clamp-2 break-words text-[12px] font-extrabold leading-tight text-slate-900">
+  <div className="line-clamp-2 break-words text-[11px] font-extrabold leading-tight text-slate-900">
     {worker.worker.name||worker.worker.id}
   </div>
 </div>
