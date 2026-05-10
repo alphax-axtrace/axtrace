@@ -21,7 +21,7 @@ type DayInfo={
 };
 
 const DAY_NAMES=["SUN","MON","TUE","WED","THU","FRI","SAT"] as const;
-const gridColumns="104px repeat(7,minmax(56px,1fr))";
+const gridColumns="82px repeat(7,minmax(0,1fr))";
 
 function parseDateLocal(value:string):Date|null{
   if(!value)return null;
@@ -234,7 +234,7 @@ export default function RuntimeWorkerWeekMatrix({
       ):null}
 
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="min-w-[520px]">
+        <div className="w-full">
           <div
             className="grid border-b border-slate-200 bg-slate-50"
             style={{gridTemplateColumns:gridColumns}}
