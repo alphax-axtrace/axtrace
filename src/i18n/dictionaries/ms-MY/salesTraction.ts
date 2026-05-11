@@ -1,0 +1,57 @@
+export const salesTraction = {
+  breadcrumb: "Laman Utama / Sales Traction",
+  title: "Sales Traction",
+  subtitle:
+    "Pastikan perbualan pelanggan terus bergerak. Tiada admin CRM. Tiada menunggu.",
+
+  movementFeed: "Aliran Pergerakan",
+  movementFeedSubtitle:
+    "Perbualan yang menunggu tindakan seterusnya.",
+  conversations: "perbualan",
+
+  painSignal: "Isyarat masalah",
+  suggestedOpener: "Pembuka cadangan",
+  suggestedNextMove: "Langkah seterusnya",
+  lastMove: "Tindakan terakhir",
+  today: "Hari ini",
+
+  movementPulse: "Nadi Pergerakan",
+  active: "Aktif",
+  slowing: "Perlahan",
+  dormant: "Tidak aktif",
+
+  dueNow: "Perlu Tindakan",
+  dueNowSubtitle:
+    "Tindakan susulan yang dijanjikan oleh sales.",
+  noDueNow: "Tiada susulan diperlukan sekarang.",
+
+  revive: "Aktifkan Semula",
+  reviveSubtitle:
+    "Perbualan tidak aktif yang perlu digerakkan semula.",
+  noDormant: "Tiada perbualan tidak aktif.",
+  daysWithoutMovement: "hari tanpa pergerakan",
+
+  mondayReview: "Semakan Isnin",
+  mondayReviewTime: "2:00 PM – 3:00 PM",
+  mondayReviewPulse: "2:00 – 2:10 · Nadi pergerakan",
+  mondayReviewMovement: "2:10 – 2:30 · Semakan pergerakan",
+  mondayReviewRnd: "2:30 – 3:00 · Kemaskini R&D / produk",
+
+  status: {
+    noMovement: "Tiada pergerakan",
+    dueToday: "Perlu hari ini",
+    dormant: "Tidak aktif",
+    movingWell: "Bergerak baik",
+  },
+
+  action: {
+    call: "Panggil",
+    whatsapp: "WhatsApp",
+    email: "E-mel",
+    linkedin: "LinkedIn",
+    followUp: "Susulan",
+    revive: "Aktifkan Semula",
+    nextMove: "Langkah Seterusnya",
+  },
+};
+export default salesTraction;

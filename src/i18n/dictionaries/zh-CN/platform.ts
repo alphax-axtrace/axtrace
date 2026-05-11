@@ -10,34 +10,37 @@ const platform = {
   newChat: "新对话",
 
   /* ===== DOMAIN ===== */
-  claims: "报销",
+  claims: "索赔",
   scheduler: "排班",
+  salesTraction: "销售推进",
   controlTower: "控制塔",
   replay: "回放",
-  roomControl: "房间运营",
+  roomControl: "房务运营",
   workforceInsight: "劳动力洞察",
 
   /* ===== SHORT LABELS ===== */
   tracey: "TRACEY",
   asset: "资产",
-  hr: "人力资源",
+  hr: "人资",
   finance: "财务",
   seo: "AI SEO",
-  controlTowerShort: "塔台",
+  salesTractionShort: "销售",
+  controlTowerShort: "控制塔",
   workforceInsightShort: "劳动力",
 
   /* ===== AGENT LABELS ===== */
   traceyAgent: "TRACEY",
-  assetAgent: "资产",
-  hrAgent: "人力资源运营",
+  assetAgent: "资产管理",
+  hrAgent: "人资运营",
   financeAgent: "财务运营",
   aiSeoAgent: "AI SEO 助手",
   schedulerAgent: "排班",
-  opsIntakeAgent: "态势中心",
-  claimsAgent: "报销审核",
+  opsIntakeAgent: "情况中心",
+  salesTractionAgent: "销售推进",
+  claimsAgent: "索赔审核",
   controlTowerAgent: "控制塔",
   replayAgent: "回放",
-  roomControlAgent: "房间运营",
+  roomControlAgent: "房务运营",
   workforceInsightAgent: "劳动力洞察",
 
   group: {

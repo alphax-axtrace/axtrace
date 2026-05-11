@@ -35,6 +35,7 @@ const platform = {
   /* ===== DOMAIN ===== */
   claims: "Claims",
   scheduler: "Scheduler",
+  salesTraction: "Sales Traction",
   controlTower: "Control Tower",
   replay: "Replay",
   roomControl: "Room Operations",
@@ -46,6 +47,7 @@ const platform = {
   hr: "HR",
   finance: "Finance",
   seo: "AI SEO",
+  salesTractionShort: "Sales",
   controlTowerShort: "Tower",
   workforceInsightShort: "Workforce",
 
@@ -57,6 +59,7 @@ const platform = {
   aiSeoAgent: "AI SEO Agent",
   schedulerAgent: "Scheduling",
   opsIntakeAgent: "Situation Center",
+  salesTractionAgent: "Sales Traction",
   claimsAgent: "Claims Review",
   controlTowerAgent: "Control Tower", 
   replayAgent: "Replay", // ✅ ADD

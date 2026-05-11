@@ -11,6 +11,7 @@ import controlTower from "./controlTower";
 import roomControl  from "./roomControl";
 import workforceInsight  from "./workforceInsight";
 import replay  from "./replay";
+import salesTraction  from "./salesTraction";
 
 const msMY = {
   common,
@@ -26,6 +27,7 @@ const msMY = {
   roomControl,
   workforceInsight,
   replay,
+  salesTraction,
 };
 
 export default msMY;

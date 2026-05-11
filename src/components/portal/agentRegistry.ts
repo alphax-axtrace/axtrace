@@ -31,6 +31,11 @@
    - MOVE: TRACEY before AI SEO Agent in knowledge section
    - RENAME: Finance Agent -> Finance Operations
    - RENAME: Room Control -> Room Operations
+
+   2026-05-11
+   - ADD: sales_traction under home group
+   - KEEP: Situation Center first in home group
+   - KEEP: strict additive registry update
    ====================================================================== */
 
 import type { AppKey } from "./apps";
@@ -52,6 +57,12 @@ export const AGENT_REGISTRY: Record<AppKey, AgentDefinition> = {
   opsIntake: {
     key: "opsIntake",
     label: "Situation Center",
+    group: "home",
+  },
+
+  sales_traction: {
+    key: "sales_traction",
+    label: "Sales Traction",
     group: "home",
   },
 

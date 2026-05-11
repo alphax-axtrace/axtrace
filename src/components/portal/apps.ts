@@ -16,56 +16,12 @@
    --------------------------------------------------------------
    CHANGELOG
 
-   2026-03-05
-   - ADD: Scheduler app (key="scheduler")
-     • type: "demo" for deterministic local MVP execution
-     • envKey placeholder preserved for future backend integration
-     • prompts aligned to workforce scheduling and operational gaps
-   - IMPROVE: AppType typing safety
-   - IMPROVE: safer getAppDef() typing
-
-   2026-03-23
-   - ADD: i18n metadata support
-     • labelKey for translated app labels
-     • shortLabelKey for compact UI labels
-   - KEEP: existing app identity and behavior unchanged
-   - KEEP: backward compatibility for current UI rendering
-
-   2026-03-23 (typing fix)
-   - FIX: explicitly type APPS as readonly AppDef[]
-   - FIX: ensure labelKey / shortLabelKey are TypeScript-safe
-   - KEEP: no runtime behavior changes
-
-   2026-03-24
-   - PREP: hybrid content migration support
-   - KEEP: prompts as fallback source during phased migration
-   - KEEP: stable app metadata registry for MVP compatibility
-   - KEEP: no breaking changes during hybrid rollout
-
-   2026-05-05
-   - ADD: opsIntake app entry
-   - KEEP: placeholder envKey reuse for MVP stability
-   - KEEP: additive-only implementation approach
-   - KEEP: no routing or backend workflow changes
-
-   2026-05-09
-   - MVP1: reposition AxTrace toward AI-powered Operations Workspace
-   - ADD: operational workspace mode support mapping
-   - ADD: operational-only app enforcement for:
-       • Situation Center
-       • Control Tower
-       • Replay
-       • Room Operations
-       • Workforce Insight
-   - RENAME: Scheduler Agent -> Scheduling
-   - RENAME: HR Agent -> HR Operations
-   - RENAME: Finance Agent -> Finance Operations
-   - RENAME: Claims Agent -> Claims Review
-   - RENAME: Room Control -> Room Operations
-   - RENAME: Ops Intelligence Agent -> Situation Center
-   - ALIGN: app naming with operational workflow navigation
-   - KEEP: app keys, tenant logic, routing, auth, and backend contracts unchanged
-   - KEEP: Security by Design and additive-only MVP implementation
+   2026-05-11
+   - ADD: Sales Traction workspace app
+   - ADD: sales_traction AppKey
+   - ADD: operational-only mode support
+   - KEEP: additive-only implementation
+   - KEEP: existing app keys, tenant logic, routing, auth, and backend contracts unchanged
    ====================================================================== */
 
 /* =========================================================
@@ -86,12 +42,12 @@ export type AppKey =
   | "seo_flow"
   | "scheduler"
   | "opsIntake"
+  | "sales_traction"
   | "claims"
   | "control_tower"
   | "room_control"
   | "workforce_insight"
-  | "replay"
-  ;
+  | "replay";
 
 export type AppDef = {
   readonly key: AppKey;
@@ -117,6 +73,7 @@ export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
   seo_flow: ["conversation"],
   scheduler: ["operational", "conversation"],
   opsIntake: ["operational"],
+  sales_traction: ["operational"],
   claims: ["operational", "conversation"],
   control_tower: ["operational"],
   room_control: ["operational"],
@@ -181,10 +138,7 @@ export const APPS: readonly AppDef[] = [
     shortLabelKey: "platform.finance",
     type: "chatbot",
     envKey: "DIFY_APP_FINANCE_FLOW_KEY",
-    prompts: [
-      "Check AP",
-      "Check AR",
-    ],
+    prompts: ["Check AP", "Check AR"],
   },
 
   {
@@ -234,6 +188,21 @@ export const APPS: readonly AppDef[] = [
   },
 
   {
+    key: "sales_traction",
+    name: "Sales Traction",
+    labelKey: "platform.salesTraction",
+    shortLabelKey: "platform.salesTractionShort",
+    type: "workspace",
+    envKey: "SALES_TRACTION_DEMO",
+    prompts: [
+      "Show conversations needing movement",
+      "Show dormant sales conversations",
+      "Show follow-ups due today",
+      "Summarize weekly traction health",
+    ],
+  },
+
+  {
     key: "claims",
     name: "Claims Review",
     labelKey: "platform.claimsAgent",
@@ -246,6 +215,7 @@ export const APPS: readonly AppDef[] = [
       "Open latest claim detail",
     ],
   },
+
   {
     key: "control_tower",
     name: "Control Tower",
@@ -260,12 +230,13 @@ export const APPS: readonly AppDef[] = [
       "Highlight output impact across plants",
     ],
   },
+
   {
     key: "replay",
     name: "Replay",
     labelKey: "platform.replay",
     shortLabelKey: "platform.replayShort",
-    type: "workspace", // ✅ important (same as control tower feel)
+    type: "workspace",
     envKey: "REPLAY_LOCAL_DEMO",
     prompts: [
       "Replay operations timeline",
@@ -273,6 +244,7 @@ export const APPS: readonly AppDef[] = [
       "Investigate what happened",
     ],
   },
+
   {
     key: "room_control",
     name: "Room Operations",
@@ -287,6 +259,7 @@ export const APPS: readonly AppDef[] = [
       "Compare long-term vs short-term invoices",
     ],
   },
+
   {
     key: "workforce_insight",
     name: "Workforce Insight",

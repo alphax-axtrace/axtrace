@@ -24,15 +24,16 @@ export const TENANT_PINNED: Partial<Record<string, AppKey[]>> = {
   demo: ["scheduler", "control_tower", "replay"],
   infinix: ["scheduler"],
   armstrong: ["control_tower"],
-  alphaxtec: ["claims", "room_control"],
+  alphaxtec: ["sales_traction"],
 };
 export const TENANT_POLICY: Record<string, AppKey[]> = {
   demo: [
     "scheduler",
     "opsIntake",
+    "sales_traction",
     "control_tower",
     "claims",
-    "replay", 
+    "replay",
     "hr",
     "workforce_insight",
     "finance_flow",
@@ -40,7 +41,6 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "room_control",
     "tracey",
     "seo_flow",
-
   ],
 
   infinix: [
@@ -67,5 +67,6 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
 //    "seo_flow",
     "tracey",
     "opsIntake",
+    "sales_traction",
   ],
 };

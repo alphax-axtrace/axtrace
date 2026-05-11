@@ -11,9 +11,10 @@ const platform = {
 
   /* ===== DOMAIN ===== */
   claims: "Tuntutan",
-  scheduler: "Penjadual",
+  scheduler: "Penjadualan",
+  salesTraction: "Traksi Jualan",
   controlTower: "Menara Kawalan",
-  replay: "Main Semula",
+  replay: "Ulangan",
   roomControl: "Operasi Bilik",
   workforceInsight: "Wawasan Tenaga Kerja",
 
@@ -23,6 +24,7 @@ const platform = {
   hr: "HR",
   finance: "Kewangan",
   seo: "AI SEO",
+  salesTractionShort: "Jualan",
   controlTowerShort: "Menara",
   workforceInsightShort: "Tenaga Kerja",
 
@@ -34,9 +36,10 @@ const platform = {
   aiSeoAgent: "Ejen AI SEO",
   schedulerAgent: "Penjadualan",
   opsIntakeAgent: "Pusat Situasi",
+  salesTractionAgent: "Traksi Jualan",
   claimsAgent: "Semakan Tuntutan",
   controlTowerAgent: "Menara Kawalan",
-  replayAgent: "Main Semula",
+  replayAgent: "Ulangan",
   roomControlAgent: "Operasi Bilik",
   workforceInsightAgent: "Wawasan Tenaga Kerja",
 

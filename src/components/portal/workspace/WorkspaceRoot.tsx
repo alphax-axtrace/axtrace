@@ -148,6 +148,7 @@ const validApps: AppKey[] = [
   "seo_flow",
   "scheduler",
   "opsIntake",
+  "sales_traction",
   "claims",
   "control_tower",
   "room_control",
@@ -379,6 +380,7 @@ function onSelectApp(nextKey: AppKey) {
 const showChatPanel =
   (selectedApp.key !== "scheduler" 
     && selectedApp.key !== "opsIntake" 
+    && selectedApp.key !== "sales_traction" 
     && selectedApp.key !== "control_tower" 
     && selectedApp.key !== "room_control"
     && selectedApp.key !== "workforce_insight"
