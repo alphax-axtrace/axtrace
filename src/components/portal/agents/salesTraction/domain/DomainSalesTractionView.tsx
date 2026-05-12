@@ -102,33 +102,36 @@ export default function DomainSalesTractionView() {
           </div>
         ) : (
           <>
-            <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
-              <div className="min-w-0">
-                <SalesTractionMovementFeed
-                  items={data.items}
-                  t={t}
-                  onMove={(id, action) =>
-                    moveConversation({ id, action })
-                  }
-                />
-              </div>
+<section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
+  <div className="min-w-0 xl:order-2">
+    <SalesTractionSidePanel
+      items={data.items}
+      pulse={data.pulse}
+      selectedPulseFilter={selectedPulseFilter}
+      t={t}
+      onPulseFilterChange={setSelectedPulseFilter}
+      onMove={(id, action) =>
+        moveConversation({
+          id,
+          action,
+        })
+      }
+    />
+  </div>
 
-              <div className="min-w-0">
-<SalesTractionSidePanel
-  items={data.items}
-  pulse={data.pulse}
-  selectedPulseFilter={selectedPulseFilter}
-  t={t}
-  onPulseFilterChange={setSelectedPulseFilter}
-  onMove={(id, action) =>
-    moveConversation({
-      id,
-      action,
-    })
-  }
-/>
-              </div>
-            </section>
+  <div className="min-w-0 xl:order-1">
+    <SalesTractionMovementFeed
+      items={data.items}
+      t={t}
+      onMove={(id, action) =>
+        moveConversation({
+          id,
+          action,
+        })
+      }
+    />
+  </div>
+</section>
 
             {hasMore ? (
               <div className="mt-4 flex justify-center">
