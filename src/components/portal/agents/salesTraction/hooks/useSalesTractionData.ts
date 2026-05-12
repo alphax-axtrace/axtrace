@@ -32,6 +32,7 @@ import type {
   SalesTractionItem,
   SalesTractionScope,
 } from "../types";
+import { isDemoTenant } from "@/lib/tenant/isDemoTenant";
 
 type UseSalesTractionDataResult = {
   data: SalesTractionData;
@@ -76,8 +77,11 @@ function filterByScope(
 }
 
 export function useSalesTractionData(): UseSalesTractionDataResult {
-  const [items, setItems] = useState<SalesTractionItem[]>(
-    SALES_TRACTION_DEMO_ITEMS,
+const [items, setItems] =
+  useState<SalesTractionItem[]>(() =>
+    isDemoTenant()
+      ? SALES_TRACTION_DEMO_ITEMS
+      : [],
   );
 
   const [selectedScopeId, setSelectedScopeId] = useState<string>("all");
