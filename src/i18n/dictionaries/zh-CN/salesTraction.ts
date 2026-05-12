@@ -1,7 +1,8 @@
 export const salesTraction = {
-  breadcrumb: "主页 / Sales Traction",
+  breadcrumb: "Sales Traction",
   title: "Sales Traction",
   subtitle: "持续推动客户沟通。无需CRM管理。无需等待。",
+  scope: "查看",
 
   movementFeed: "沟通动态",
   movementFeedSubtitle: "等待下一步行动的客户沟通。",

@@ -8,10 +8,11 @@
    ====================================================================== */
 
 export const salesTraction = {
-  breadcrumb: "Home / Sales Traction",
+  breadcrumb: "Sales Traction",
   title: "Sales Traction",
   subtitle: "Keep conversations moving. No CRM admin. No waiting.",
-
+  scope: "View",
+  
   movementFeed: "Movement Feed",
   movementFeedSubtitle: "Conversations waiting for the next move.",
   conversations: "conversations",

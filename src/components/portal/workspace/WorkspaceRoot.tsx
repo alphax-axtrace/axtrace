@@ -85,6 +85,7 @@ import InteractionModeSwitch from "../InteractionModeSwitch";
 import { usePortalSession } from "@/components/portal/state/PortalSessionStore";
 import { useTenantLabel } from "@/components/portal/tenantLabel";
 import { useI18n } from "@/i18n/LanguageProvider";
+import { APP_MODE_SUPPORT } from "@/components/portal/apps";
 
 /* =========================================================
    Feature flags
@@ -462,7 +463,13 @@ const workspaceCanvasScrollClass = isSchedulerApp
             <div className="text-xs opacity-60">• {t("platform.workspace")}</div>
           </div>
 
-          <InteractionModeSwitch />
+<InteractionModeSwitch
+  supportedModes={
+    selectedAppKey
+      ? APP_MODE_SUPPORT[selectedAppKey]
+      : ["operational"]
+  }
+/>
 
           <div className="text-xs opacity-70" title={statusLabel}>
             {statusLabel}
@@ -491,7 +498,14 @@ const workspaceCanvasScrollClass = isSchedulerApp
           </div>
 
           <div className="shrink-0">
-            <InteractionModeSwitch compact />
+<InteractionModeSwitch
+  compact
+  supportedModes={
+    selectedAppKey
+      ? APP_MODE_SUPPORT[selectedAppKey]
+      : ["operational"]
+  }
+/>
           </div>
 
           <button

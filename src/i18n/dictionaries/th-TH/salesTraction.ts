@@ -1,8 +1,9 @@
 export const salesTraction = {
-  breadcrumb: "หน้าหลัก / Sales Traction",
+  breadcrumb: "Sales Traction",
   title: "Sales Traction",
   subtitle:
     "ขับเคลื่อนบทสนทนากับลูกค้าอย่างต่อเนื่อง ไม่ต้องทำ CRM admin ไม่ต้องรอ",
+  scope: "มุมมอง",
 
   movementFeed: "ฟีดการเคลื่อนไหว",
   movementFeedSubtitle:

@@ -68,6 +68,7 @@ import InteractionModeSwitch from "./InteractionModeSwitch";
 import { usePortalSession } from "@/components/portal/state/PortalSessionStore";
 import { useTenantLabel } from "@/components/portal/tenantLabel";
 import { useI18n } from "@/i18n/LanguageProvider";
+import { APP_MODE_SUPPORT } from "@/components/portal/apps";
 
 /* =========================================================
    Helpers
@@ -497,7 +498,13 @@ function onSelectApp(nextKey: AppKey) {
             <div className="text-xs opacity-60">• {modeLabel}</div>
           </div>
 
-          <InteractionModeSwitch />
+<InteractionModeSwitch
+  supportedModes={
+    selectedAppKey
+      ? APP_MODE_SUPPORT[selectedAppKey]
+      : ["operational"]
+  }
+/>
 
           <div className="text-xs opacity-70" title={workspaceStatus.label}>
             {workspaceStatus.label}
@@ -525,7 +532,14 @@ function onSelectApp(nextKey: AppKey) {
           </div>
 
           <div className="shrink-0">
-            <InteractionModeSwitch compact />
+<InteractionModeSwitch
+  compact
+  supportedModes={
+    selectedAppKey
+      ? APP_MODE_SUPPORT[selectedAppKey]
+      : ["operational"]
+  }
+/>
           </div>
 
           <button

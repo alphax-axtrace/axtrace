@@ -66,7 +66,7 @@ export type AppDef = {
 export type AppMode = "conversation" | "operational";
 
 export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
-  tracey: ["operational", "conversation"],
+  tracey: ["conversation", "operational"],
   asset: ["operational", "conversation"],
   hr: ["conversation", "operational"],
   finance_flow: ["operational", "conversation"],
@@ -74,7 +74,7 @@ export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
   scheduler: ["operational", "conversation"],
   opsIntake: ["operational"],
   sales_traction: ["operational"],
-  claims: ["operational", "conversation"],
+  claims: ["operational"],
   control_tower: ["operational"],
   room_control: ["operational"],
   workforce_insight: ["operational"],

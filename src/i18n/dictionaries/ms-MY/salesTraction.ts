@@ -1,8 +1,9 @@
 export const salesTraction = {
-  breadcrumb: "Laman Utama / Sales Traction",
+  breadcrumb: "Sales Traction",
   title: "Sales Traction",
   subtitle:
     "Pastikan perbualan pelanggan terus bergerak. Tiada admin CRM. Tiada menunggu.",
+  scope: "Paparan",
 
   movementFeed: "Aliran Pergerakan",
   movementFeedSubtitle:

@@ -12,6 +12,12 @@
    - KEEP: zero logic change
    - KEEP: hydration-safe (useSyncExternalStore)
    - RESULT: multilingual-ready (EN / ZH)
+
+   2026-05-11
+   - ADD: supportedModes prop
+   - ADD: hide mode switcher when app supports only one mode
+   - ADD: safe effectiveMode fallback
+   - KEEP: backward compatible default modes
    ========================================================= */
 
 "use client";
@@ -63,7 +69,7 @@ function setQueryMode(sp: URLSearchParams, mode: InteractionMode) {
 }
 
 /* =========================================================
-   localStorage store (unchanged)
+   localStorage store
    ========================================================= */
 
 type Listener = () => void;
@@ -128,14 +134,24 @@ const modeStore = (() => {
 export default function InteractionModeSwitch({
   className,
   compact = false,
+  supportedModes = ["conversation", "operational"],
 }: {
   className?: string;
   compact?: boolean;
+  supportedModes?: readonly InteractionMode[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { t } = useI18n(); // ✅ i18n added
+  const { t } = useI18n();
+
+  const normalizedSupportedModes = useMemo<readonly InteractionMode[]>(() => {
+    if (supportedModes.length === 0) {
+      return ["operational"];
+    }
+
+    return supportedModes;
+  }, [supportedModes]);
 
   const urlMode = useMemo(() => {
     const sp = new URLSearchParams(searchParams?.toString() || "");
@@ -148,12 +164,24 @@ export default function InteractionModeSwitch({
     modeStore.getServerSnapshot
   );
 
-  const mode: InteractionMode = urlMode ?? savedMode;
+  const rawMode: InteractionMode = urlMode ?? savedMode;
+
+  const effectiveMode: InteractionMode = normalizedSupportedModes.includes(
+    rawMode
+  )
+    ? rawMode
+    : normalizedSupportedModes[0];
+
+  const hasModeSwitcher = normalizedSupportedModes.length > 1;
 
   const [open, setOpen] = useState(false);
 
   const applyMode = useCallback(
     (nextMode: InteractionMode) => {
+      if (!normalizedSupportedModes.includes(nextMode)) {
+        return;
+      }
+
       setOpen(false);
       modeStore.set(nextMode);
 
@@ -164,13 +192,17 @@ export default function InteractionModeSwitch({
 
       router.push(`${pathname}?${next.toString()}`);
     },
-    [router, pathname, searchParams]
+    [router, pathname, searchParams, normalizedSupportedModes]
   );
 
   const label =
-    mode === "operational"
+    effectiveMode === "operational"
       ? t("common.operational")
       : t("common.conversational");
+
+  if (!hasModeSwitcher) {
+    return null;
+  }
 
   return (
     <div className={["flex items-center gap-2", className ?? ""].join(" ")}>
@@ -180,7 +212,7 @@ export default function InteractionModeSwitch({
             {t("common.interactionMode") ?? "Interaction Mode"}
           </div>
           <div className="text-[12px] text-neutral-700 dark:text-neutral-200">
-            {mode === "operational"
+            {effectiveMode === "operational"
               ? t("common.structuredExecution")
               : t("common.guidedDialogue")}
           </div>
@@ -191,31 +223,35 @@ export default function InteractionModeSwitch({
       <div className="hidden sm:flex items-center">
         <div className="relative rounded-full border px-1 py-1">
           <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => applyMode("conversation")}
-              className={[
-                "rounded-full px-3 py-1.5 text-sm",
-                mode === "conversation"
-                  ? "bg-neutral-900 text-white"
-                  : "text-neutral-700",
-              ].join(" ")}
-            >
-              {t("common.conversational")}
-            </button>
+            {normalizedSupportedModes.includes("conversation") && (
+              <button
+                type="button"
+                onClick={() => applyMode("conversation")}
+                className={[
+                  "rounded-full px-3 py-1.5 text-sm",
+                  effectiveMode === "conversation"
+                    ? "bg-neutral-900 text-white"
+                    : "text-neutral-700",
+                ].join(" ")}
+              >
+                {t("common.conversational")}
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => applyMode("operational")}
-              className={[
-                "rounded-full px-3 py-1.5 text-sm",
-                mode === "operational"
-                  ? "bg-blue-600 text-white"
-                  : "text-neutral-700",
-              ].join(" ")}
-            >
-              {t("common.operational")}
-            </button>
+            {normalizedSupportedModes.includes("operational") && (
+              <button
+                type="button"
+                onClick={() => applyMode("operational")}
+                className={[
+                  "rounded-full px-3 py-1.5 text-sm",
+                  effectiveMode === "operational"
+                    ? "bg-blue-600 text-white"
+                    : "text-neutral-700",
+                ].join(" ")}
+              >
+                {t("common.operational")}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -238,29 +274,31 @@ export default function InteractionModeSwitch({
               {t("common.interactionMode") ?? "Interaction Mode"}
             </div>
 
-            <button
-              onClick={() => applyMode("conversation")}
-              className="w-full text-left px-3 py-3 text-sm"
-            >
-              <div className="font-medium">
-                {t("common.conversational")}
-              </div>
-              <div className="text-xs text-neutral-500">
-                {t("common.guidedDialogue")}
-              </div>
-            </button>
+            {normalizedSupportedModes.includes("conversation") && (
+              <button
+                onClick={() => applyMode("conversation")}
+                className="w-full text-left px-3 py-3 text-sm"
+              >
+                <div className="font-medium">
+                  {t("common.conversational")}
+                </div>
+                <div className="text-xs text-neutral-500">
+                  {t("common.guidedDialogue")}
+                </div>
+              </button>
+            )}
 
-            <button
-              onClick={() => applyMode("operational")}
-              className="w-full text-left px-3 py-3 text-sm"
-            >
-              <div className="font-medium">
-                {t("common.operational")}
-              </div>
-              <div className="text-xs text-neutral-500">
-                {t("common.structuredExecution")}
-              </div>
-            </button>
+            {normalizedSupportedModes.includes("operational") && (
+              <button
+                onClick={() => applyMode("operational")}
+                className="w-full text-left px-3 py-3 text-sm"
+              >
+                <div className="font-medium">{t("common.operational")}</div>
+                <div className="text-xs text-neutral-500">
+                  {t("common.structuredExecution")}
+                </div>
+              </button>
+            )}
           </div>
         )}
       </div>
