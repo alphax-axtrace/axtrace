@@ -58,6 +58,14 @@ export function sortMovementFeed(
   items: SalesTractionItem[],
 ): SalesTractionItem[] {
   return [...items].sort((a, b) => {
+    const daysDiff =
+      a.daysSinceMovement -
+      b.daysSinceMovement;
+
+    if (daysDiff !== 0) {
+      return daysDiff;
+    }
+
     const priorityDiff =
       getMovementPriority(a) -
       getMovementPriority(b);
@@ -66,10 +74,7 @@ export function sortMovementFeed(
       return priorityDiff;
     }
 
-    return (
-      b.daysSinceMovement -
-      a.daysSinceMovement
-    );
+    return a.company.localeCompare(b.company);
   });
 }
 

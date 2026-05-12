@@ -1,14 +1,5 @@
 /* ======================================================================
    src/components/portal/agents/salesTraction/sections/SalesTractionSidePanel.tsx
-
-   CHANGELOG
-   ----------------------------------------------------------------------
-   2026-05-11
-   - ADD: Sales Traction compact side panel
-   - ADD: tiny movement pulse, due-now, revive, Monday review
-   - KEEP: secondary visibility only, no dashboard-first layout
-   - KEEP: strict typing
-   - KEEP: no any
    ====================================================================== */
 
 import {
@@ -19,65 +10,128 @@ import {
 import type {
   MovementAction,
   MovementPulse,
+  MovementPulseFilter,
   SalesTractionItem,
 } from "../types";
 
 type SalesTractionSidePanelProps = {
   items: SalesTractionItem[];
-
   pulse: MovementPulse;
-
+  selectedPulseFilter: MovementPulseFilter;
   t: (key: string) => string;
-
-  onMove: (
-    id: string,
-    action: MovementAction,
-  ) => void;
+  onPulseFilterChange: (filter: MovementPulseFilter) => void;
+  onMove: (id: string, action: MovementAction) => void;
 };
+
+type PulseCardProps = {
+  active: boolean;
+  count: number;
+  label: string;
+  className: string;
+  countClassName: string;
+  labelClassName: string;
+  onClick: () => void;
+};
+
+function PulseCard({
+  active,
+  count,
+  label,
+  className,
+  countClassName,
+  labelClassName,
+  onClick,
+}: PulseCardProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={[
+        "rounded-[14px] p-2 text-center transition",
+        "hover:scale-[1.02] hover:shadow-sm",
+        active
+          ? "ring-2 ring-[#2563eb] ring-offset-2"
+          : "ring-1 ring-transparent",
+        className,
+      ].join(" ")}
+    >
+      <div className={`text-[18px] font-bold ${countClassName}`}>
+        {count}
+      </div>
+      <div className={`text-[10px] font-medium ${labelClassName}`}>
+        {label}
+      </div>
+    </button>
+  );
+}
 
 export default function SalesTractionSidePanel({
   items,
   pulse,
+  selectedPulseFilter,
   t,
+  onPulseFilterChange,
   onMove,
 }: SalesTractionSidePanelProps) {
   const dueItems = getDueItems(items);
   const dormantItems = getDormantItems(items);
 
+  function togglePulseFilter(filter: MovementPulseFilter): void {
+    onPulseFilterChange(
+      selectedPulseFilter === filter ? "all" : filter,
+    );
+  }
+
   return (
     <aside className="space-y-3">
       <section className="rounded-[18px] border border-[rgba(148,163,184,0.18)] bg-white p-4 shadow-[0_8px_18px_rgba(15,23,42,0.045)]">
-        <div className="text-[14px] font-semibold text-[#0f172a]">
-          {t("salesTraction.movementPulse")}
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[14px] font-semibold text-[#0f172a]">
+            {t("salesTraction.movementPulse")}
+          </div>
+
+          {selectedPulseFilter !== "all" ? (
+            <button
+              type="button"
+              onClick={() => onPulseFilterChange("all")}
+              className="rounded-full bg-[#f1f5f9] px-2 py-1 text-[10px] font-semibold text-[#475569] transition hover:bg-[#e2e8f0]"
+            >
+              {t("salesTraction.clear")}
+            </button>
+          ) : null}
         </div>
 
         <div className="mt-3 grid grid-cols-3 gap-2">
-          <div className="rounded-[14px] bg-emerald-50 p-2 text-center">
-            <div className="text-[18px] font-bold text-emerald-600">
-              {pulse.active}
-            </div>
-            <div className="text-[10px] font-medium text-emerald-700">
-              {t("salesTraction.active")}
-            </div>
-          </div>
+          <PulseCard
+            active={selectedPulseFilter === "active"}
+            count={pulse.active}
+            label={t("salesTraction.active")}
+            className="bg-emerald-50"
+            countClassName="text-emerald-600"
+            labelClassName="text-emerald-700"
+            onClick={() => togglePulseFilter("active")}
+          />
 
-          <div className="rounded-[14px] bg-amber-50 p-2 text-center">
-            <div className="text-[18px] font-bold text-amber-500">
-              {pulse.slowing}
-            </div>
-            <div className="text-[10px] font-medium text-amber-700">
-              {t("salesTraction.slowing")}
-            </div>
-          </div>
+          <PulseCard
+            active={selectedPulseFilter === "slowing"}
+            count={pulse.slowing}
+            label={t("salesTraction.slowing")}
+            className="bg-amber-50"
+            countClassName="text-amber-500"
+            labelClassName="text-amber-700"
+            onClick={() => togglePulseFilter("slowing")}
+          />
 
-          <div className="rounded-[14px] bg-red-50 p-2 text-center">
-            <div className="text-[18px] font-bold text-red-600">
-              {pulse.dormant}
-            </div>
-            <div className="text-[10px] font-medium text-red-700">
-              {t("salesTraction.dormant")}
-            </div>
-          </div>
+          <PulseCard
+            active={selectedPulseFilter === "dormant"}
+            count={pulse.dormant}
+            label={t("salesTraction.dormant")}
+            className="bg-red-50"
+            countClassName="text-red-600"
+            labelClassName="text-red-700"
+            onClick={() => togglePulseFilter("dormant")}
+          />
         </div>
       </section>
 
@@ -99,9 +153,7 @@ export default function SalesTractionSidePanel({
               <button
                 key={item.id}
                 type="button"
-                onClick={() =>
-                  onMove(item.id, "follow_up")
-                }
+                onClick={() => onMove(item.id, "follow_up")}
                 className="w-full rounded-[14px] border border-amber-100 bg-amber-50 p-3 text-left transition hover:border-amber-300"
               >
                 <div className="truncate text-[13px] font-semibold text-[#0f172a]">
@@ -134,9 +186,7 @@ export default function SalesTractionSidePanel({
               <button
                 key={item.id}
                 type="button"
-                onClick={() =>
-                  onMove(item.id, "revive")
-                }
+                onClick={() => onMove(item.id, "revive")}
                 className="w-full rounded-[14px] border border-purple-100 bg-purple-50 p-3 text-left transition hover:border-purple-300"
               >
                 <div className="truncate text-[13px] font-semibold text-[#0f172a]">

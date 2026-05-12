@@ -8,6 +8,12 @@ export type MovementStatus =
   | "dormant"
   | "moving";
 
+export type MovementPulseFilter =
+  | "all"
+  | "active"
+  | "slowing"
+  | "dormant";
+
 export type MovementAction =
   | "call"
   | "whatsapp"
@@ -57,6 +63,7 @@ export type SalesTractionData = {
   pulse: MovementPulse;
   scopes: SalesTractionScope[];
   selectedScopeId: string;
+  selectedPulseFilter: MovementPulseFilter;
 };
 
 export type MoveConversationInput = {

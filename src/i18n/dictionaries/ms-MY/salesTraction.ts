@@ -54,5 +54,12 @@ export const salesTraction = {
     revive: "Aktifkan Semula",
     nextMove: "Langkah Seterusnya",
   },
+refresh: "Muat Semula",
+refreshing: "Sedang Memuat Semula...",
+loadMore: "Muat Lagi",
+loading: "Sedang Memuat...",
+loadingAccounts:
+  "Sedang memuat akaun Sales Traction...",
+clear: "Kosongkan",
 };
 export default salesTraction;

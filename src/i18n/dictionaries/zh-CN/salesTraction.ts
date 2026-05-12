@@ -50,5 +50,12 @@ export const salesTraction = {
     revive: "重新激活",
     nextMove: "下一步",
   },
+refresh: "刷新",
+refreshing: "刷新中...",
+loadMore: "加载更多",
+loading: "加载中...",
+loadingAccounts:
+  "正在加载销售跟进账户...",
+clear: "清除筛选",
 };
 export default salesTraction;

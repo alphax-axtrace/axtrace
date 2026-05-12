@@ -54,5 +54,12 @@ export const salesTraction = {
     revive: "กระตุ้นอีกครั้ง",
     nextMove: "ขั้นตอนถัดไป",
   },
+refresh: "รีเฟรช",
+refreshing: "กำลังรีเฟรช...",
+loadMore: "โหลดเพิ่มเติม",
+loading: "กำลังโหลด...",
+loadingAccounts:
+  "กำลังโหลดบัญชี Sales Traction...",
+clear: "ล้างตัวกรอง",
 };
 export default salesTraction;

@@ -59,5 +59,12 @@ export const salesTraction = {
     revive: "Revive",
     nextMove: "Next Move",
   },
+refresh: "Refresh",
+refreshing: "Refreshing...",
+loadMore: "Load More",
+loading: "Loading...",
+loadingAccounts:
+  "Loading Sales Traction accounts...",
+clear: "Clear",
 };
 export default salesTraction;
