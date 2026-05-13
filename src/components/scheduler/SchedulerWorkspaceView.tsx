@@ -373,7 +373,7 @@ import {
   type SchedulerMiniDetailData,
 } from "./ui/SchedulerMiniDetailSheet";
 
-import type { SchedulerPolicy, SchedulerState, JobSlot } from "./types";
+import type { SchedulerPolicy, SchedulerState, JobSlot, DayOfWeek } from "./types";
 import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
 import type { ManualVsAutoValidationResult } from "./application/validateManualVsAutoAssignment";
 import { resolveSchedulerDemoStory } from "./demo/resolveSchedulerDemoStory";
@@ -449,27 +449,15 @@ function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
 const lastWorkspaceOffSlotMap = new Map<string, JobSlot>();
 
 function getWorkspaceQuickLoadSlotKey(slotItem: JobSlot): string {
-  const record = slotItem as unknown as Record<string, unknown>;
+  const record = slotItem as Record<string, unknown>;
 
-  const workerId =
-    getString(record["assigned_worker_id"]) ||
-    getString(record["worker_id"]) ||
-    getString(record["assigned_worker_label"]) ||
-    "UNKNOWN_WORKER";
-
-  const date = getString(record["date"]) || "";
-  const outlet =
-    getString(record["outlet_id"]) ||
-    getString(record["outlet_name"]) ||
-    getString(record["status"]) ||
-    "UNKNOWN_OUTLET";
-
-  const shift =
-    getString(record["shift"]) ||
-    getString(record["status"]) ||
-    "UNKNOWN_SHIFT";
-
-  return `${workerId}__${date}__${outlet}__${shift}`;
+  return (
+    getString(record["source_sk"]) ||
+    getString(record["sk"]) ||
+    getString(record["id"]) ||
+    getString(record["slot_id"]) ||
+    crypto.randomUUID()
+  );
 }
 
 function buildQuickLoadSchedulerStateWithOffFallback(
@@ -1118,181 +1106,194 @@ function SchedulerWorkspaceViewContent(props: {
           return;
         }
 
-        setState((prev) => {
-          const prunedSlots = prev.slots.filter((slotItem) => {
-            const record = slotItem as unknown as Record<string, unknown>;
+setState((prev) => {
+  const existingBySourceIdentity = new Map<string, JobSlot>();
 
-            const slotId = (getString(record["id"]) || "").trim();
+  for (const slotItem of prev.slots) {
+    const record = slotItem as unknown as Record<string, unknown>;
+    const identity =
+      getString(record["source_sk"]) ||
+      getString(record["sk"]) ||
+      getString(record["id"]) ||
+      "";
 
-            if (!slotId) {
-              return true;
-            }
+    if (identity) {
+      existingBySourceIdentity.set(identity, slotItem);
+    }
+  }
 
-            if (resultRowMap.has(slotId)) {
-              return true;
-            }
+  const resultSlots = rows
+    .filter((row) => {
+      const id = getResultRowSlotId(row);
+      const entityType = (getString(row["entity_type"]) || "").trim().toUpperCase();
 
-            // ✅ CRITICAL FIX:
-            // /results refresh may temporarily omit OFF rows.
-            // Do not prune OFF from parent workspace state,
-            // otherwise Quick Load cannot recover it when switching from Board.
-            if (isWorkspaceOffSlot(slotItem)) {
-              return true;
-            }
+      if (!id) return false;
+      if (entityType === "DISPATCH_ATTEMPT") return false;
+      if (id.startsWith("ATTEMPT#")) return false;
 
-            return false;
-          });
+      return true;
+    })
+    .map((row) => {
+      const id = getResultRowSlotId(row);
+      const existing = existingBySourceIdentity.get(id);
+      const existingRecord = existing as unknown as Record<string, unknown> | undefined;
 
-          let changed = prunedSlots.length !== prev.slots.length;
+      const status = (getString(row["status"]) || "").toLowerCase();
+      const isUnassigned = status === "unassigned" || status === "open";
 
-          const nextSlots = prunedSlots.map((slotItem) => {
-            const resultRow = resultRowMap.get(slotItem.id);
-            if (!resultRow) return slotItem;
+      return {
+        ...(existing ?? {}),
 
-            const currentRecord = slotItem as unknown as Record<string, unknown>;
+        id,
+        sk: getString(row["sk"]) || getString(existingRecord?.["sk"]) || undefined,
+        source_pk:
+          getString(row["source_pk"]) ||
+          getString(row["pk"]) ||
+          getString(existingRecord?.["source_pk"]) ||
+          undefined,
+        source_sk:
+          getString(row["source_sk"]) ||
+          getString(row["sk"]) ||
+          getString(existingRecord?.["source_sk"]) ||
+          undefined,
 
-            const incomingDispatchStatus = getString(resultRow["dispatch_status"]);
+        slot_id:
+          getString(row["slot_id"]) ||
+          getString(row["slotId"]) ||
+          getString(existingRecord?.["slot_id"]) ||
+          undefined,
 
-            const nextDispatchStatus =
-              incomingDispatchStatus && incomingDispatchStatus.length > 0
-                ? incomingDispatchStatus
-                : getString(currentRecord["dispatch_status"]) || "not_sent";
+        date: getString(row["date"]) || getString(existingRecord?.["date"]) || "",
+        dow: Number(row["dow"] ?? existingRecord?.["dow"] ?? 0),
+        start:
+          getString(row["start"]) ||
+          getString(row["start_time"]) ||
+          getString(existingRecord?.["start"]) ||
+          "",
+        end:
+          getString(row["end"]) ||
+          getString(row["end_time"]) ||
+          getString(existingRecord?.["end"]) ||
+          "",
+        shift: getString(row["shift"]) || getString(existingRecord?.["shift"]) || "",
 
-            const nextWorkerResponse =
-              getString(resultRow["worker_response"]) ??
-              getString(resultRow["response_status"]) ??
-              getString(currentRecord["worker_response"]) ??
-              "";
+        status: isUnassigned ? "OPEN" : "ASSIGNED",
 
-            const nextResponseStatus =
-              getString(resultRow["response_status"]) ??
-              getString(currentRecord["response_status"]) ??
-              "";
+        assigned_worker_id: isUnassigned
+          ? undefined
+          : getString(row["worker_id"]) ||
+            getString(row["assigned_worker_id"]) ||
+            getString(existingRecord?.["assigned_worker_id"]) ||
+            undefined,
 
-            const nextWhatsappStatus =
-              getString(resultRow["whatsapp_status"]) ??
-              getString(currentRecord["whatsapp_status"]) ??
-              "";
+        assigned_worker_name: isUnassigned
+          ? undefined
+          : getString(row["worker_name"]) ||
+            getString(existingRecord?.["assigned_worker_name"]) ||
+            undefined,
 
-            const nextDispatchRespondedAt =
-              getString(resultRow["dispatch_responded_at"]) ??
-              getString(currentRecord["dispatch_responded_at"]) ??
-              "";
+        assigned_worker_label: isUnassigned
+          ? undefined
+          : getString(row["worker_label"]) ||
+            getString(row["assigned_worker_label"]) ||
+            getString(row["worker_name"]) ||
+            getString(existingRecord?.["assigned_worker_label"]) ||
+            undefined,
 
-            const nextNotifySentAt =
-              getString(resultRow["notify_sent_at"]) ??
-              getString(currentRecord["notify_sent_at"]) ??
-              "";
+        worker_phone:
+          getString(row["worker_phone"]) ||
+          getString(existingRecord?.["worker_phone"]) ||
+          undefined,
 
-            const nextUpdatedAt =
-              getString(resultRow["updated_at"]) ??
-              getString(currentRecord["updated_at"]) ??
-              "";
+        outlet_id:
+          getString(row["outlet_id"]) ||
+          getString(row["restaurant_id"]) ||
+          getString(existingRecord?.["outlet_id"]) ||
+          undefined,
 
-            const nextSourcePk =
-              getString(resultRow["source_pk"]) ||
-              getString(resultRow["pk"]) ||
-              getString(currentRecord["source_pk"]) ||
-              "";
+        outlet_name:
+          getString(row["outlet_name"]) ||
+          getString(row["restaurant_name"]) ||
+          getString(existingRecord?.["outlet_name"]) ||
+          undefined,
 
-            const nextSourceSk =
-              getString(resultRow["source_sk"]) ||
-              getString(resultRow["sk"]) ||
-              getString(currentRecord["source_sk"]) ||
-              "";
+        dispatch_status: isUnassigned
+          ? "not_sent"
+          : getString(row["dispatch_status"]) ||
+            getString(existingRecord?.["dispatch_status"]) ||
+            "not_sent",
 
-            const resultStatus = (getString(resultRow["status"]) || "").toLowerCase();
-            const isResultUnassigned =
-              resultStatus === "unassigned" || resultStatus === "open";
+        worker_response: isUnassigned
+          ? undefined
+          : getString(row["worker_response"]) ||
+            getString(row["response_status"]) ||
+            getString(existingRecord?.["worker_response"]) ||
+            undefined,
 
-            const nextAssignmentStatus = isResultUnassigned
-              ? "OPEN"
-              : "ASSIGNED";
+        response_status: isUnassigned
+          ? undefined
+          : getString(row["response_status"]) ||
+            getString(existingRecord?.["response_status"]) ||
+            undefined,
 
-            const nextAssignedWorkerId = isResultUnassigned
-              ? undefined
-              : getString(resultRow["worker_id"]) || slotItem.assigned_worker_id;
+        whatsapp_status: isUnassigned
+          ? undefined
+          : getString(row["whatsapp_status"]) ||
+            getString(existingRecord?.["whatsapp_status"]) ||
+            undefined,
 
-            const nextAssignedWorkerLabel = isResultUnassigned
-              ? undefined
-              : getString(resultRow["worker_label"]) ||
-              getString(resultRow["worker_name"]) ||
-              slotItem.assigned_worker_label;
+        dispatch_responded_at:
+          getString(row["dispatch_responded_at"]) ||
+          getString(existingRecord?.["dispatch_responded_at"]) ||
+          undefined,
 
-            const normalizedDispatchStatus = isResultUnassigned
-              ? "not_sent"
-              : nextDispatchStatus;
+        notify_sent_at:
+          getString(row["notify_sent_at"]) ||
+          getString(existingRecord?.["notify_sent_at"]) ||
+          undefined,
 
-            const normalizedWorkerResponse = isResultUnassigned
-              ? ""
-              : nextWorkerResponse;
+        updated_at:
+          getString(row["updated_at"]) ||
+          getString(existingRecord?.["updated_at"]) ||
+          undefined,
 
-            const normalizedResponseStatus = isResultUnassigned
-              ? ""
-              : nextResponseStatus;
+        remarks: getString(row["remarks"]) || getString(existingRecord?.["remarks"]) || "",
+        flags: Array.isArray(row["flags"]) ? row["flags"] : existing?.flags ?? [],
+      } as unknown as JobSlot;
+    });
 
-            const normalizedWhatsappStatus = isResultUnassigned
-              ? ""
-              : nextWhatsappStatus;
+  const resultIdentities = new Set(
+    resultSlots
+      .map((slotItem) => {
+        const record = slotItem as unknown as Record<string, unknown>;
+        return (
+          getString(record["source_sk"]) ||
+          getString(record["sk"]) ||
+          getString(record["id"]) ||
+          ""
+        );
+      })
+      .filter(Boolean)
+  );
 
-            const normalizedDispatchRespondedAt = isResultUnassigned
-              ? ""
-              : nextDispatchRespondedAt;
+  const preservedOffSlots = prev.slots.filter((slotItem) => {
+    if (!isWorkspaceOffSlot(slotItem)) return false;
 
-            const normalizedNotifySentAt = isResultUnassigned
-              ? ""
-              : nextNotifySentAt;
+    const record = slotItem as unknown as Record<string, unknown>;
+    const identity =
+      getString(record["source_sk"]) ||
+      getString(record["sk"]) ||
+      getString(record["id"]) ||
+      "";
 
-            const hasChanged =
-              getString(currentRecord["dispatch_status"]) !== normalizedDispatchStatus ||
-              getString(currentRecord["worker_response"]) !== normalizedWorkerResponse ||
-              getString(currentRecord["response_status"]) !== normalizedResponseStatus ||
-              getString(currentRecord["whatsapp_status"]) !== normalizedWhatsappStatus ||
-              getString(currentRecord["dispatch_responded_at"]) !==
-              normalizedDispatchRespondedAt ||
-              getString(currentRecord["notify_sent_at"]) !== normalizedNotifySentAt ||
-              getString(currentRecord["updated_at"]) !== nextUpdatedAt ||
-              getString(currentRecord["source_pk"]) !== nextSourcePk ||
-              getString(currentRecord["source_sk"]) !== nextSourceSk ||
-              slotItem.status !== nextAssignmentStatus ||
-              slotItem.assigned_worker_id !== nextAssignedWorkerId ||
-              slotItem.assigned_worker_label !== nextAssignedWorkerLabel;
+    return identity && !resultIdentities.has(identity);
+  });
 
-            if (!hasChanged) {
-              return slotItem;
-            }
-
-            changed = true;
-
-            return {
-              ...slotItem,
-              status: nextAssignmentStatus,
-              assigned_worker_id: nextAssignedWorkerId,
-              assigned_worker_label: nextAssignedWorkerLabel,
-
-              dispatch_status: normalizedDispatchStatus || undefined,
-              worker_response: normalizedWorkerResponse || undefined,
-              response_status: normalizedResponseStatus || undefined,
-              whatsapp_status: normalizedWhatsappStatus || undefined,
-              dispatch_responded_at: normalizedDispatchRespondedAt || undefined,
-              notify_sent_at: normalizedNotifySentAt || undefined,
-              updated_at: nextUpdatedAt || undefined,
-
-              // 🔥 ADD THIS (CRITICAL)
-              source_pk: nextSourcePk || undefined,
-              source_sk: nextSourceSk || undefined,
-            } as JobSlot;
-          });
-
-          if (!changed) {
-            return prev;
-          }
-
-          return {
-            ...prev,
-            slots: nextSlots,
-          };
-        });
+  return {
+    ...prev,
+    slots: [...resultSlots, ...preservedOffSlots],
+  };
+});
 
         if (reason !== "init") {
           appendAuditItem({
@@ -2955,16 +2956,18 @@ function SchedulerWorkspaceViewContent(props: {
     return [];
   }
 
-  function getResultRowSlotId(row: Record<string, unknown>): string {
-    return (
-      getString(row["slot_id"]) ||
-      getString(row["slotId"]) ||
-      getString(row["assignment_slot_id"]) ||
-      getString(row["job_slot_id"]) ||
-      getString(row["id"]) ||
-      ""
-    ).trim();
-  }
+function getResultRowSlotId(row: Record<string, unknown>): string {
+  return (
+    getString(row["source_sk"]) ||
+    getString(row["sk"]) ||
+    getString(row["id"]) ||
+    getString(row["slot_id"]) ||
+    getString(row["slotId"]) ||
+    getString(row["assignment_slot_id"]) ||
+    getString(row["job_slot_id"]) ||
+    ""
+  ).trim();
+}
 
 
   const quickLoadStateWeekStart = useMemo(() => {

@@ -69,13 +69,6 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 import { Send } from "lucide-react";
-import {
-  DndContext,
-  DragOverlay,
-  type DragEndEvent,
-  type DragMoveEvent,
-  type DragStartEvent,
-} from "@dnd-kit/core";
 
 import type {
   DayOfWeek,
@@ -91,7 +84,6 @@ import type {
 } from "../workspace/dispatch/dispatchTypes";
 import {
   addDaysUtc,
-  canAssignWorkerToSlot,
   formatHoursLabel,
   getEligibleOpenSlotsForWorkerDay,
   getOutletLabel,
@@ -99,11 +91,9 @@ import {
   getSlotDurationHours,
   getString,
   getWorkerDisplayLabel,
-  getWorkerId,
   getWorkerLabel,
   getWorkerPersonName,
   getWorkerType,
-  isAssignedSlot,
   isTodayBoardDay,
   isUnassignedSlot,
   parseIsoDateAsUtc,
@@ -134,7 +124,6 @@ import { useI18n } from "@/i18n/LanguageProvider";
 import WorkerPicker from "./WorkerPicker";
 import WeeklyBoardCell from "./WeeklyBoardCell";
 import WeeklyBoardAssignmentCard from "./WeeklyBoardAssignmentCard";
-import WeeklyBoardAssignmentCardPreview from "./WeeklyBoardAssignmentCardPreview";
 import SchedulerOpenShiftsContent, {
   type OpenShiftGroup,
 } from "./SchedulerOpenShiftsContent";
@@ -149,32 +138,6 @@ import type {
 import SchedulerSingleNotifyConfirmModal from "@/components/scheduler/workspace/sections/SchedulerSingleNotifyConfirmModal";
 
 type FilterStatus = "all" | "assigned" | "open";
-
-type DragUnassignedCardData = {
-  type: "unassigned-slot";
-  slotId: string;
-  dayKey: string;
-};
-
-type DragCardData = {
-  type: "slot-card";
-  slotId: string;
-  sourceWorkerId: string;
-  dayKey: string;
-};
-
-type OpenShiftDropData = {
-  type: "open-shifts-dropzone";
-};
-
-type DropCellData = {
-  type: "board-cell";
-  targetWorkerId: string;
-  targetDayKey: string;
-};
-
-type BoardDragData = DragCardData | DragUnassignedCardData;
-type BoardDropData = DropCellData | OpenShiftDropData;
 
 type WorkerNotifySummaryState =
   | "sendable"
@@ -210,65 +173,34 @@ function createEmptyQuickCreateDraft(): QuickAddDraft {
 function getResolvedAssignedWorkerId(slot: JobSlot): string {
   const record = slot as unknown as Record<string, unknown>;
 
-  const assignedLabel = getString(record["assigned_worker_label"]).trim();
-  const workerLabel = getString(record["worker_label"]).trim();
-
-  const assignedLabelId =
-    assignedLabel.split("—")[0]?.trim() ||
-    assignedLabel.split("-")[0]?.trim() ||
-    "";
-
-  const workerLabelId =
-    workerLabel.split("—")[0]?.trim() ||
-    workerLabel.split("-")[0]?.trim() ||
-    "";
-
   return (
     getString(record["assigned_worker_id"]).trim() ||
     getString(record["worker_id"]).trim() ||
-    assignedLabelId ||
-    workerLabelId ||
-    getString(record["assigned_worker_name"]).trim() ||
-    getString(record["worker_name"]).trim() ||
-    getWorkerId(slot) ||
-    `UNKNOWN_${slot.id}`
+    ""
   );
 }
-function getBoardSlotMapKey(slot: JobSlot): string {
-  const record = slot as unknown as Record<string, unknown>;
 
-  const workerId = normalizeId(getResolvedAssignedWorkerId(slot));
-  const date = getSlotBoardDate(slot);
-  const outlet = getString(record["outlet_id"]).trim();
-  const shift = getString(record["shift"]).trim();
-
-  return `${workerId}__${date}__${outlet}__${shift}`;
-}
-function toBoardSlot(slot: JobSlot): JobSlot {
-  const boardSlotId = getOriginalSlotId(slot);
-
-  return {
-    ...(slot as unknown as Record<string, unknown>),
-    id: boardSlotId,
-    original_slot_id: slot.id,
-  } as unknown as JobSlot;
-}
-
-function getOriginalSlotId(slot: JobSlot): string {
-  const record = slot as unknown as Record<string, unknown>;
-
-  return getString(record["original_slot_id"]).trim() || slot.id;
-}
 function getSlotBoardDate(slot: JobSlot): string {
   const record = slot as unknown as Record<string, unknown>;
 
-  return (
+  const directDate =
     getString(record["date"]).trim() ||
     getString(record["schedule_date"]).trim() ||
     getString(record["shift_date"]).trim() ||
     getString(record["slot_date"]).trim() ||
-    getString(record["work_date"]).trim()
-  );
+    getString(record["work_date"]).trim();
+
+  if (directDate) return directDate;
+
+  const candidateText = [
+    getString(record["sk"]).trim(),
+    getString(record["source_sk"]).trim(),
+    getString(record["id"]).trim(),
+    getString(record["slot_id"]).trim(),
+    getString(record["original_slot_id"]).trim(),
+  ].join(" ");
+
+  return candidateText.match(/\d{4}-\d{2}-\d{2}/)?.[0] || "";
 }
 function normalizeId(value: string): string {
   return value
@@ -280,27 +212,29 @@ function normalizeId(value: string): string {
 }
 
 function isAssignedLikeSlot(slot: JobSlot): boolean {
-  if (isAssignedSlot(slot)) return true;
-
   const record = slot as unknown as Record<string, unknown>;
-  const status = getString(record["status"]).trim().toLowerCase();
-  const workerId = getResolvedAssignedWorkerId(slot).trim();
 
-  return (
-    !!workerId &&
-    (status === "assigned" ||
-      isOffSlot(slot) ||
-      status === "discipline_issue")
-  );
+  const sk = getString(record["sk"]).trim();
+  const id = getString(record["id"]).trim();
+
+if (isDispatchAttemptRow(slot)) {
+  return false;
 }
-function isOffSlot(slot: JobSlot): boolean {
+
+  return !!getResolvedAssignedWorkerId(slot).trim();
+}
+
+function isDispatchAttemptRow(slot: JobSlot): boolean {
   const record = slot as unknown as Record<string, unknown>;
 
+  const entityType = getString(record["entity_type"]).trim().toUpperCase();
+  const sk = getString(record["sk"]).trim();
+  const id = getString(record["id"]).trim();
+
   return (
-    getString(record["status"]).trim().toLowerCase() === "off" ||
-    getString(record["shift"]).trim().toUpperCase() === "OFF" ||
-    getString(record["outlet_id"]).trim().toUpperCase() === "OFF" ||
-    getString(record["outlet_name"]).trim().toUpperCase() === "OFF"
+    entityType === "DISPATCH_ATTEMPT" ||
+    sk.startsWith("ATTEMPT#") ||
+    id.startsWith("ATTEMPT#")
   );
 }
 function getWorkerKey(workerId: string): string {
@@ -309,6 +243,30 @@ function getWorkerKey(workerId: string): string {
 
 function getWorkerDayKey(workerId: string, dayKey: string): string {
   return `${getWorkerKey(workerId)}__${dayKey}`;
+}
+function getRenderRowKey(slot: JobSlot, index: number): string {
+  const record = slot as unknown as Record<string, unknown>;
+
+  const sk = getString(record["sk"]).trim();
+  const sourceSk = getString(record["source_sk"]).trim();
+  const id = getString(record["id"]).trim();
+
+  const workerId = getResolvedAssignedWorkerId(slot);
+  const date = getSlotBoardDate(slot);
+
+  const outlet =
+    getString(record["outlet_id"]).trim() ||
+    getString(record["restaurant_id"]).trim();
+
+  const start = getString(record["start"]).trim();
+  const end = getString(record["end"]).trim();
+
+  const identity =
+    sk ||
+    sourceSk ||
+    `${workerId}|${date}|${outlet}|${start}|${end}|${id}`;
+
+  return `${identity}__${index}`;
 }
 
 function normalizeWorkerType(value: string): string {
@@ -477,7 +435,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
   ) => void | Promise<void>;
   copyingWorkerId: string | null;
   bulkCopying: boolean;
-  dndReady: boolean;
   boardScrollRef: React.MutableRefObject<HTMLDivElement | null>;
   days: WeeklyBoardDay[];
   weekStartIso: string;
@@ -508,7 +465,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
     onCopyPreviousWeek,
     copyingWorkerId,
     bulkCopying,
-    dndReady,
     boardScrollRef,
     days,
     weekStartIso,
@@ -519,16 +475,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
   const [cellAssignTarget, setCellAssignTarget] = useState<CellAssignTarget | null>(null);
-  const [activeDragDayKey, setActiveDragDayKey] = useState<string | null>(null);
-  const [activeDragType, setActiveDragType] = useState<BoardDragData["type"] | null>(null);
-  const [activeDragSlot, setActiveDragSlot] = useState<JobSlot | null>(null);
-  const [activeDropTarget, setActiveDropTarget] = useState<{
-    workerId: string | null;
-    dayKey: string | null;
-  }>({
-    workerId: null,
-    dayKey: null,
-  });
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -638,70 +584,44 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
     return String(diffDays);
   }
-  const lastMergedSlotsRef = useRef<Map<string, JobSlot>>(new Map());
 
-  const mergedSlots = useMemo(() => {
-    const hiddenSet = new Set(hiddenDeletedSlotIds);
-    const map = new Map<string, JobSlot>();
 
-    function getSlotIdentity(slot: JobSlot): { id: string; slotId: string } {
-      const record = slot as unknown as Record<string, unknown>;
-      return {
-        id: getString(record["id"]),
-        slotId: getString(record["slot_id"]),
-      };
-    }
+const mergedSlots = useMemo(() => {
+  const hiddenSet = new Set(hiddenDeletedSlotIds);
 
-    function isDeleted(slot: JobSlot): boolean {
-      const record = slot as unknown as Record<string, unknown>;
-      return record["is_deleted"] === true;
-    }
+  function shouldHideRow(slot: JobSlot): boolean {
+    const record = slot as unknown as Record<string, unknown>;
 
-    function isHidden(slot: JobSlot): boolean {
-      const { id, slotId } = getSlotIdentity(slot);
-      return (!!id && hiddenSet.has(id)) || (!!slotId && hiddenSet.has(slotId));
-    }
+    const sk = getString(record["sk"]).trim();
+    const id = getString(record["id"]).trim();
 
-    for (const slot of state.slots) {
-      if (isHidden(slot) || isDeleted(slot)) continue;
-      map.set(getBoardSlotMapKey(slot), slot);
-    }
+const entityType = getString(record["entity_type"]).trim().toUpperCase();
 
-    for (const slot of injectedSlots) {
-      if (isHidden(slot) || isDeleted(slot)) continue;
-      map.set(getBoardSlotMapKey(slot), slot);
-    }
+if (record["is_deleted"] === true) return true;
+if (entityType === "DISPATCH_ATTEMPT") return true;
+if (sk.startsWith("ATTEMPT#")) return true;
+if (id.startsWith("ATTEMPT#")) return true;
 
-    // Keep last known valid assigned/OFF slots if parent refresh briefly drops them.
-    for (const [key, previousSlot] of lastMergedSlotsRef.current.entries()) {
-      if (map.has(key)) continue;
-      if (isHidden(previousSlot) || isDeleted(previousSlot)) continue;
-      if (!isAssignedLikeSlot(previousSlot)) continue;
+    if (sk && hiddenSet.has(sk)) return true;
+    if (id && hiddenSet.has(id)) return true;
 
-      map.set(key, previousSlot);
-    }
+    return false;
+  }
 
-    lastMergedSlotsRef.current = map;
-
-    return Array.from(map.values());
-  }, [state.slots, injectedSlots, hiddenDeletedSlotIds]);
-
-  const baseAssignedSlots = useMemo(
-    () =>
-      mergedSlots.filter((slot) => {
-        const record = slot as unknown as Record<string, unknown>;
-
-        const isDeleted = record["is_deleted"] === true;
-
-        return !isDeleted && isAssignedLikeSlot(slot);
-      }),
-    [mergedSlots]
+  return [...state.slots, ...injectedSlots].filter(
+    (slot) => !shouldHideRow(slot)
   );
+}, [state.slots, injectedSlots, hiddenDeletedSlotIds]);
 
-  const baseUnassignedSlots = useMemo(
-    () => mergedSlots.filter((slot) => isUnassignedSlot(slot)),
-    [mergedSlots]
-  );
+const baseAssignedSlots = useMemo(
+  () => mergedSlots.filter((slot) => isAssignedLikeSlot(slot)),
+  [mergedSlots]
+);
+
+const baseUnassignedSlots = useMemo(
+  () => mergedSlots.filter((slot) => isUnassignedSlot(slot)),
+  [mergedSlots]
+);
 
   const visibleWorkers = useMemo(() => {
     const keyword = (boardWorkerSearch || "").trim().toLowerCase();
@@ -732,8 +652,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
     });
   }, [boardWorkerSearch, selectedWorkerType, state.workers]);
 
-
-
   const assignedSlots = useMemo(() => {
     return baseAssignedSlots
       .filter((slot) => {
@@ -748,7 +666,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
         return true;
       })
-      .map(toBoardSlot);
+      .map((slot) => slot);
   }, [baseAssignedSlots, selectedOutlet, selectedZone, state.outlets]);
 
   const progressiveWorkers = useMemo(() => {
@@ -765,31 +683,31 @@ export default function SchedulerWeeklyBoardGrid(props: {
       }
     }
 
-    if (!boardWorkerSearch?.trim()) {
-      for (const slot of assignedSlots) {
-        const workerId = normalizeId(getResolvedAssignedWorkerId(slot));
-        const workerKey = getWorkerKey(workerId);
+if (!boardWorkerSearch?.trim()) {
+  for (const slot of assignedSlots) {
+    const workerId = getResolvedAssignedWorkerId(slot).trim();
+    const workerKey = getWorkerKey(workerId);
 
-        if (!workerId || workerMap.has(workerKey)) continue;
+    if (!workerId || workerMap.has(workerKey)) continue;
 
-        const record = slot as unknown as Record<string, unknown>;
-        const workerName =
-          getString(record["assigned_worker_name"]) ||
-          getString(record["worker_name"]) ||
-          workerId;
+    const record = slot as unknown as Record<string, unknown>;
+    const workerName =
+      getString(record["assigned_worker_name"]) ||
+      getString(record["worker_name"]) ||
+      workerId;
 
-        workerMap.set(workerKey, {
-          id: workerId,
-          name: workerName,
-          worker_name: workerName,
-          display_label:
-            getString(record["assigned_worker_label"]) ||
-            getString(record["worker_label"]) ||
-            workerId,
-          type: normalizeWorkerType(getString(record["worker_type"])),
-        } as unknown as SchedulerState["workers"][number]);
-      }
-    }
+    workerMap.set(workerKey, {
+      id: workerId,
+      name: workerName,
+      worker_name: workerName,
+      display_label:
+        getString(record["assigned_worker_label"]) ||
+        getString(record["worker_label"]) ||
+        workerId,
+      type: normalizeWorkerType(getString(record["worker_type"])),
+    } as unknown as SchedulerState["workers"][number]);
+  }
+}
 
     for (const worker of visibleWorkers) {
       const workerKey = getWorkerKey(worker.id);
@@ -804,42 +722,35 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
       return aLabel.localeCompare(bLabel);
     });
-  }, [visibleWorkers, assignedSlots]);
+    }, [visibleWorkers, assignedSlots, boardWorkerSearch]);
 
   const hasMoreWorkers = false;
 
-  const viewportWorkers = progressiveWorkers;
-  const assignedSlotsIndex = useMemo(() => {
-    const map = new Map<string, JobSlot[]>();
+const viewportWorkers = progressiveWorkers;
 
-    for (const slot of assignedSlots) {
-      const workerId = normalizeId(getResolvedAssignedWorkerId(slot));
-      const slotDate = getSlotBoardDate(slot);
-      const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
-      if (dayKey === "" || !workerId) continue;
+const assignedSlotsIndex = useMemo(() => {
+  const map = new Map<string, JobSlot[]>();
 
-      const normalizedResolvedWorkerId = normalizeId(
-        getResolvedAssignedWorkerId(slot)
-      );
+  for (const slot of assignedSlots) {
+    const workerId = getWorkerKey(getResolvedAssignedWorkerId(slot));
+    const slotDate = getSlotBoardDate(slot);
+    const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
 
-      if (normalizedResolvedWorkerId !== workerId) {
-        continue;
-      }
+    if (!workerId || dayKey === "") continue;
 
-      const key = getWorkerDayKey(workerId, dayKey);
-      const current = map.get(key) ?? [];
+    const key = `${workerId}__${dayKey}`;
+    const current = map.get(key) ?? [];
 
-      current.push(slot);
+    current.push(slot);
+    map.set(key, current);
+  }
 
-      map.set(key, current);
-    }
+  for (const [key, slots] of map.entries()) {
+    map.set(key, sortAssignedSlots(slots));
+  }
 
-    for (const [key, slots] of map.entries()) {
-      map.set(key, sortAssignedSlots(slots));
-    }
-
-    return map;
-  }, [assignedSlots, weekStartIso]);
+  return map;
+}, [assignedSlots, weekStartIso]);
 
   const unassignedSlots = useMemo(() => {
     return baseUnassignedSlots.filter((slot) => {
@@ -856,20 +767,26 @@ export default function SchedulerWeeklyBoardGrid(props: {
     });
   }, [baseUnassignedSlots, selectedOutlet, selectedZone, state.outlets]);
 
-  const slotById = useMemo(() => {
-    const map = new Map<string, JobSlot>();
+const slotById = useMemo(() => {
+  const map = new Map<string, JobSlot>();
 
-    for (const slot of assignedSlots) {
-      map.set(slot.id, slot);
-      map.set(getOriginalSlotId(slot), slot);
-    }
+  function addLookup(slot: JobSlot) {
+    const record = slot as unknown as Record<string, unknown>;
 
-    for (const slot of unassignedSlots) {
-      map.set(slot.id, slot);
-    }
+    const id = getString(record["id"]).trim();
+    const sk = getString(record["sk"]).trim();
+    const sourceSk = getString(record["source_sk"]).trim();
 
-    return map;
-  }, [assignedSlots, unassignedSlots]);
+    if (id) map.set(id, slot);
+    if (sk) map.set(sk, slot);
+    if (sourceSk) map.set(sourceSk, slot);
+  }
+
+  for (const slot of assignedSlots) addLookup(slot);
+  for (const slot of unassignedSlots) addLookup(slot);
+
+  return map;
+}, [assignedSlots, unassignedSlots]);
 
   const dayLabelMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -932,7 +849,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
     const map = new Map<string, number>();
 
     for (const slot of assignedSlots) {
-      const workerId = normalizeId(getResolvedAssignedWorkerId(slot));
+      const workerId = getWorkerKey(getResolvedAssignedWorkerId(slot));
       const slotDate = getSlotBoardDate(slot);
       const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
       if (dayKey === "" || !workerId) continue;
@@ -958,7 +875,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
         }
 
         const assignedHoursForDay =
-          assignedHoursByWorkerDayMap.get(`${normalizeId(worker.id)}__${day.key}`) ?? 0;
+          assignedHoursByWorkerDayMap.get(`${getWorkerKey(worker.id)}__${day.key}`) ?? 0;
 
         if (assignedHoursForDay >= MAX_HOURS_PER_DAY) {
           map.set(key, []);
@@ -1019,75 +936,65 @@ export default function SchedulerWeeklyBoardGrid(props: {
     weekStartIso,
   ]);
 
-  const workerHoursMap = useMemo(() => {
-    const map = new Map<string, number>();
+const workerHoursMap = useMemo(() => {
+  const map = new Map<string, number>();
 
-    for (const worker of viewportWorkers) {
-      map.set(normalizeId(worker.id), 0);
-    }
+  for (const worker of viewportWorkers) {
+    map.set(getWorkerKey(worker.id), 0);
+  }
 
-    const viewportWorkerSet = new Set(
-      viewportWorkers.map((worker) => normalizeId(worker.id))
-    );
+  const viewportWorkerSet = new Set(
+    viewportWorkers.map((worker) => getWorkerKey(worker.id))
+  );
 
-    for (const slot of assignedSlots) {
-      const workerId = getResolvedAssignedWorkerId(slot);
-      const workerKey = normalizeId(workerId);
+  for (const slot of assignedSlots) {
+    const workerId = getResolvedAssignedWorkerId(slot);
+    const workerKey = getWorkerKey(workerId);
 
-      if (!workerKey || !viewportWorkerSet.has(workerKey)) continue;
+    if (!workerKey || !viewportWorkerSet.has(workerKey)) continue;
 
-      const current = map.get(workerKey) ?? 0;
-      map.set(workerKey, current + getSlotDurationHours(slot));
-    }
+    const current = map.get(workerKey) ?? 0;
+    map.set(workerKey, current + getSlotDurationHours(slot));
+  }
 
-    return map;
-  }, [assignedSlots, viewportWorkers]);
+  return map;
+}, [assignedSlots, viewportWorkers]);
 
-  const assignedSlotsByWorker = useMemo(() => {
-    const map = new Map<string, JobSlot[]>();
-    const viewportWorkerSet = new Set(
-      viewportWorkers.map((worker) => normalizeId(worker.id))
-    );
+const assignedSlotsByWorker = useMemo(() => {
+  const map = new Map<string, JobSlot[]>();
+  const viewportWorkerSet = new Set(
+    viewportWorkers.map((worker) => getWorkerKey(worker.id))
+  );
 
-    for (const slot of assignedSlots) {
-      const workerId = getResolvedAssignedWorkerId(slot);
-      const workerKey = normalizeId(workerId);
+  for (const slot of assignedSlots) {
+    const workerId = getResolvedAssignedWorkerId(slot);
+    const workerKey = getWorkerKey(workerId);
 
-      if (!workerKey || !viewportWorkerSet.has(workerKey)) continue;
+    if (!workerKey || !viewportWorkerSet.has(workerKey)) continue;
 
-      const normalizedResolvedWorkerId = normalizeId(
-        getResolvedAssignedWorkerId(slot)
-      );
+    const current = map.get(workerKey) ?? [];
+    current.push(slot);
+    map.set(workerKey, current);
+  }
 
-      if (normalizedResolvedWorkerId !== workerKey) {
-        continue;
-      }
+  for (const [workerId, slots] of map.entries()) {
+    const sortedSlots = [...slots].sort((a, b) => {
+      const aDate = getString((a as unknown as Record<string, unknown>)["date"]);
+      const bDate = getString((b as unknown as Record<string, unknown>)["date"]);
 
-      const current = map.get(workerKey) ?? [];
+      if (aDate !== bDate) return aDate.localeCompare(bDate);
 
-      current.push(slot);
+      const aStart = getString((a as unknown as Record<string, unknown>)["start"]);
+      const bStart = getString((b as unknown as Record<string, unknown>)["start"]);
 
-      map.set(workerKey, current);
-    }
+      return aStart.localeCompare(bStart);
+    });
 
-    for (const [workerId, slots] of map.entries()) {
-      const sortedSlots = [...slots].sort((a, b) => {
-        const aDate = getString((a as unknown as Record<string, unknown>)["date"]);
-        const bDate = getString((b as unknown as Record<string, unknown>)["date"]);
+    map.set(workerId, sortedSlots);
+  }
 
-        if (aDate !== bDate) return aDate.localeCompare(bDate);
-
-        const aStart = getString((a as unknown as Record<string, unknown>)["start"]);
-        const bStart = getString((b as unknown as Record<string, unknown>)["start"]);
-
-        return aStart.localeCompare(bStart);
-      });
-
-      map.set(workerId, sortedSlots);
-    }
-
-    return map;
-  }, [assignedSlots, viewportWorkers]);
+  return map;
+}, [assignedSlots, viewportWorkers]);
 
   const pickerSlot = useMemo(() => {
     if (!pickerSlotId) return null;
@@ -1163,18 +1070,12 @@ export default function SchedulerWeeklyBoardGrid(props: {
     [policy]
   );
 
-  const isDragActive = activeDragType !== null;
-  const isAssignedCardDrag = activeDragType === "slot-card";
-
-  const showUnassignDropHint = isAssignedCardDrag;
-  const canUnassignDrop = isAssignedCardDrag;
-
   const openShiftsPanelContent = (
     <SchedulerOpenShiftsContent
       showOpenShifts={showOpenShifts}
-      groups={isDragActive ? [] : aggregatedOpenShiftGroups}
-      canUnassignDrop={canUnassignDrop}
-      showUnassignDropHint={showUnassignDropHint}
+groups={aggregatedOpenShiftGroups}
+canUnassignDrop={false}
+showUnassignDropHint={false}
       onAssignClick={(slotId, dayKey) => {
         if (onOpenShiftFocus) {
           onOpenShiftFocus(slotId, dayKey);
@@ -1182,7 +1083,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
         }
         setPickerSlotId(slotId);
       }}
-      enableDrag
       showInstructionBanner
       emptyMessage={t("scheduler.boardUI.empty.noShifts")}
     />
@@ -1400,79 +1300,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
     setQuickAddFieldErrors({});
     setQuickCreateOpen(true);
   }
-
-  function handleDragStart(event: DragStartEvent) {
-    const data = event.active.data.current as BoardDragData | undefined;
-    if (!data) return;
-
-    setActiveDragDayKey(data.dayKey ?? null);
-    setActiveDragType(data.type);
-
-    if (data.type === "slot-card" && data.slotId) {
-      const slot = slotById.get(data.slotId) ?? null;
-      setActiveDragSlot(slot);
-      return;
-    }
-
-    setActiveDragSlot(null);
-  }
-
-  function handleDragMove(event: DragMoveEvent) {
-    const overData = event.over?.data.current as BoardDropData | undefined;
-
-    if (!overData) {
-      setActiveDropTarget((current) => {
-        if (current.workerId === null && current.dayKey === null) {
-          return current;
-        }
-
-        return {
-          workerId: null,
-          dayKey: null,
-        };
-      });
-      return;
-    }
-
-    if (overData.type === "board-cell") {
-      setActiveDropTarget((current) => {
-        if (
-          current.workerId === overData.targetWorkerId &&
-          current.dayKey === overData.targetDayKey
-        ) {
-          return current;
-        }
-
-        return {
-          workerId: overData.targetWorkerId,
-          dayKey: overData.targetDayKey,
-        };
-      });
-      return;
-    }
-
-    setActiveDropTarget((current) => {
-      if (current.workerId === null && current.dayKey === null) {
-        return current;
-      }
-
-      return {
-        workerId: null,
-        dayKey: null,
-      };
-    });
-  }
-
-  function handleDragCancel() {
-    setActiveDragDayKey(null);
-    setActiveDragType(null);
-    setActiveDragSlot(null);
-    setActiveDropTarget({
-      workerId: null,
-      dayKey: null,
-    });
-  }
-
   function validateQuickCreateDraft(
     draft: QuickAddDraft
   ): {
@@ -1606,23 +1433,35 @@ export default function SchedulerWeeklyBoardGrid(props: {
           ? "ASSIGNED"
           : result.item.status.toUpperCase();
 
-      const newSlot = {
-        id: result.item.id,
-        slot_id: result.item.slot_id,
-        date: result.item.date,
-        dow: result.item.dow as DayOfWeek,
-        start: result.item.start,
-        end: result.item.end,
-        shift: result.item.shift,
-        status: normalizedBoardStatus,
-        assigned_worker_id: result.item.worker_id,
-        assigned_worker_name: result.item.worker_name,
-        assigned_worker_label: result.item.worker_label,
-        outlet_id: result.item.outlet_id,
-        outlet_name: result.item.outlet_name,
-        remarks: result.item.remarks ?? "",
-        source: result.item.source ?? "QUICK_ADD",
-      } as unknown as JobSlot;
+const resultRecord = result.item as unknown as Record<string, unknown>;
+
+const rowIdentity =
+  getString(resultRecord["sk"]).trim() ||
+  getString(resultRecord["source_sk"]).trim() ||
+  result.item.id;
+
+const newSlot = {
+  id: rowIdentity,
+
+  sk: result.item.sk,
+  source_sk: result.item.source_sk,
+
+slot_id: result.item.slot_id,
+
+  date: result.item.date,
+  dow: result.item.dow as DayOfWeek,
+  start: result.item.start,
+  end: result.item.end,
+  shift: result.item.shift,
+  status: normalizedBoardStatus,
+  assigned_worker_id: result.item.worker_id,
+  assigned_worker_name: result.item.worker_name,
+  assigned_worker_label: result.item.worker_label,
+  outlet_id: result.item.outlet_id,
+  outlet_name: result.item.outlet_name,
+  remarks: result.item.remarks ?? "",
+  source: result.item.source ?? "QUICK_ADD",
+} as unknown as JobSlot;
 
       onInjectQuickCreatedSlot(newSlot);
 
@@ -1873,76 +1712,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
     }
   }
 
-  function handleDragEnd(event: DragEndEvent) {
-    const activeData = event.active.data.current as BoardDragData | undefined;
-    const overData = event.over?.data.current as BoardDropData | undefined;
-
-    setActiveDragDayKey(null);
-    setActiveDragType(null);
-    setActiveDragSlot(null);
-    setActiveDropTarget({
-      workerId: null,
-      dayKey: null,
-    });
-
-    if (!activeData || !overData) return;
-
-    if (
-      activeData.type === "unassigned-slot" &&
-      overData.type === "board-cell"
-    ) {
-      if (activeData.dayKey !== overData.targetDayKey) return;
-
-      const targetWorker =
-        visibleWorkers.find((worker) => worker.id === overData.targetWorkerId) ??
-        null;
-
-      const candidateSlot =
-        state.slots.find((slot) => slot.id === activeData.slotId) ?? null;
-
-      if (!targetWorker || !candidateSlot) return;
-
-      const canAssign = canAssignWorkerToSlot({
-        worker: targetWorker,
-        dayKey: overData.targetDayKey,
-        candidateSlot,
-        assignedSlots,
-        outlets: state.outlets,
-        maxHoursPerDay: MAX_HOURS_PER_DAY,
-      });
-
-      if (!canAssign) return;
-
-      const applied = handleGovernedOpenShiftAssign({
-        slotId: activeData.slotId,
-        workerId: overData.targetWorkerId,
-        source: "drag_open_shift",
-      });
-
-      if (!applied) return;
-      return;
-    }
-
-    if (
-      activeData.type === "slot-card" &&
-      overData.type === "open-shifts-dropzone"
-    ) {
-      onManualAssign(activeData.slotId, null);
-      return;
-    }
-
-    if (activeData.type === "slot-card" && overData.type === "board-cell") {
-      if (activeData.dayKey !== overData.targetDayKey) return;
-
-      handleGovernedBoardMoveOrSwap({
-        slotId: activeData.slotId,
-        targetWorkerId: overData.targetWorkerId,
-        targetDayKey: overData.targetDayKey,
-        source: "drag_assigned_swap",
-      });
-    }
-  }
-
   const assignedBoardContent = (
     <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-[22px] border border-slate-200/70 dark:border-slate-800/80 bg-white/92 dark:bg-slate-950/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm">
       {viewportWorkers.length === 0 ? (
@@ -2045,13 +1814,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
                   <div className="sticky left-0 z-[70] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
                     {(() => {
                       const workerAssignedSlots =
-                        assignedSlotsByWorker.get(normalizeId(worker.id)) ?? [];
-
-                      const sendableSlots = workerAssignedSlots.filter((slot) =>
-                        getSlotDispatchViewFromBoard(slot).allowed_actions.includes(
-                          "notify"
-                        )
-                      );
+                        assignedSlotsByWorker.get(getWorkerKey(worker.id)) ?? [];
 
                       const workerNotifySummaryState =
                         getWorkerNotifySummaryState(
@@ -2082,7 +1845,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
                             <div className="flex flex-wrap items-center gap-2">
                               <div className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                                 {formatHoursLabel(
-                                  workerHoursMap.get(normalizeId(worker.id)) ?? 0
+                                  workerHoursMap.get(getWorkerKey(worker.id)) ?? 0
                                 )}{" "}
                                 {t("scheduler.boardUI.assigned").toLowerCase()}
                               </div>
@@ -2175,7 +1938,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
                   </div>
 
                   {days.map((day) => {
-                    const workerKey = normalizeId(worker.id);
+                    const workerKey = getWorkerKey(worker.id);
 
                     const cellDayKey =
                       /^\d+$/.test(day.key)
@@ -2191,40 +1954,34 @@ export default function SchedulerWeeklyBoardGrid(props: {
                       0
                     );
 
-                    const canDrop =
-                      activeDragDayKey === null || activeDragDayKey === day.key;
-
-                    const isActiveDropCell =
-                      activeDropTarget.workerId === worker.id &&
-                      activeDropTarget.dayKey === day.key;
+const canDrop = false;
+const isActiveDropCell = false;
 
                     const assignedHoursForCell =
                       cellDayKey
                         ? assignedHoursByWorkerDayMap.get(`${workerKey}__${cellDayKey}`) ?? 0
                         : 0;
 
-                    const eligibleOpenSlotsForCell = isDragActive
-                      ? []
-                      : workerDayEligibleCache.get(getWorkerDayKey(worker.id, cellDayKey)) ?? [];
+const eligibleOpenSlotsForCell =
+  workerDayEligibleCache.get(getWorkerDayKey(worker.id, cellDayKey)) ?? [];
 
-                    const showInlineAdd =
-                      !isDragActive &&
-                      assignedHoursForCell < MAX_HOURS_PER_DAY &&
-                      eligibleOpenSlotsForCell.length > 0;
+const showInlineAdd =
+  assignedHoursForCell < MAX_HOURS_PER_DAY &&
+  eligibleOpenSlotsForCell.length > 0;
 
-                    const disableInlineAdd = isDragActive;
+const disableInlineAdd = false;
 
                     return (
                       <WeeklyBoardCell
                         onClickEmpty={() => openQuickCreate(worker, day.key)}
-                        key={`${normalizeId(worker.id)}-${day.key}`}
+                        key={`${getWorkerKey(worker.id)}-${day.key}`}
                         workerId={worker.id}
                         dayKey={day.key}
                         canDrop={canDrop}
                         isDropHintVisible={isActiveDropCell}
                         isHighlightedDay={effectiveHighlightedDayKey === day.key}
                         showInlineAdd={showInlineAdd}
-                        isDragActive={isDragActive}
+                        isDragActive={false}
                         disableInlineAdd={disableInlineAdd}
                         onInlineAdd={() => openQuickCreate(worker, day.key)}
                       >
@@ -2259,35 +2016,29 @@ export default function SchedulerWeeklyBoardGrid(props: {
                             </div>
 
                             <div className="flex flex-col gap-1.5">
-                              {cellSlots.map((slot) => {
+                              {cellSlots.map((slot, index) => {
                                 const dispatchView = getSlotDispatchViewFromBoard(slot);
-                                const originalSlotId = getOriginalSlotId(slot);
 
                                 return (
-                                  <WeeklyBoardAssignmentCard
-                                    key={slot.id}
-                                    dispatchView={dispatchView}
-                                    attemptCount={dispatchView.attempt_count}
-                                    latestAttemptNo={dispatchView.latest_attempt_no}
-                                    slot={slot}
-                                    onEdit={() => setPickerSlotId(slot.id)}
-                                    onDelete={() => {
-                                      void onDeleteSlot(originalSlotId);
-                                    }}
-                                    onNotify={() => {
-                                      void handleNotifySlot(slot.id);
-                                    }}
-                                    deleting={
-                                      deletingSlotIds.includes(slot.id) ||
-                                      deletingSlotIds.includes(originalSlotId)
-                                    }
-                                    notifying={
-                                      notifyingSlotIds.includes(slot.id) ||
-                                      respondingSlotIds.includes(slot.id) ||
-                                      notifyingSlotIds.includes(originalSlotId) ||
-                                      respondingSlotIds.includes(originalSlotId)
-                                    }
-                                  />
+<WeeklyBoardAssignmentCard
+  key={getRenderRowKey(slot, index)}
+  dispatchView={dispatchView}
+  attemptCount={dispatchView.attempt_count}
+  latestAttemptNo={dispatchView.latest_attempt_no}
+  slot={slot}
+  onEdit={() => setPickerSlotId(slot.id)}
+  onDelete={() => {
+    void onDeleteSlot(slot.id);
+  }}
+  onNotify={() => {
+    void handleNotifySlot(slot.id);
+  }}
+  deleting={deletingSlotIds.includes(slot.id)}
+  notifying={
+    notifyingSlotIds.includes(slot.id) ||
+    respondingSlotIds.includes(slot.id)
+  }
+/>
                                 );
                               })}
                             </div>
@@ -2621,27 +2372,5 @@ export default function SchedulerWeeklyBoardGrid(props: {
     </>
   );
 
-  return dndReady ? (
-    <DndContext
-      onDragStart={handleDragStart}
-      onDragMove={handleDragMove}
-      onDragCancel={handleDragCancel}
-      onDragEnd={handleDragEnd}
-    >
-      {boardBody}
-
-      <DragOverlay>
-        {activeDragSlot ? (
-          <div className="pointer-events-none w-full max-w-[180px]">
-            <WeeklyBoardAssignmentCardPreview
-              slot={activeDragSlot}
-              dispatchView={getSlotDispatchViewFromBoard(activeDragSlot)}
-            />
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
-  ) : (
-    boardBody
-  );
+return boardBody;
 }

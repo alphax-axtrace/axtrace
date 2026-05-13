@@ -162,6 +162,9 @@ export type SchedulerQuickAddRequest = {
 
 export type SchedulerQuickAddResponseItem = {
   id: string;
+  sk?: string;
+  source_sk?: string;
+  original_slot_id?: string;
   slot_id: string;
   date: string;
   dow: number;
@@ -169,11 +172,11 @@ export type SchedulerQuickAddResponseItem = {
   end: string;
   shift: string;
   status: string;
-  outlet_id: string;
-  outlet_name: string;
   worker_id: string;
   worker_name: string;
   worker_label: string;
+  outlet_id: string;
+  outlet_name: string;
   remarks?: string;
   source?: string;
 };

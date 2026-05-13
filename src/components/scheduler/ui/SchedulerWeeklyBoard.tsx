@@ -86,7 +86,10 @@ function normalizeCopiedApiItemToBoardSlot(item: {
     item.status === "discipline_issue" ? "ASSIGNED" : item.status.toUpperCase();
 
   return {
-    id: item.id,
+id:
+  getString((item as unknown as Record<string, unknown>)["source_sk"]) ||
+  getString((item as unknown as Record<string, unknown>)["sk"]) ||
+  item.id,
     slot_id: item.slot_id,
     date: item.date,
     dow: item.dow as DayOfWeek,
@@ -217,7 +220,6 @@ export default function SchedulerWeeklyBoard(props: {
   >("success");
 
   const [boardUiReady, setBoardUiReady] = useState(false);
-  const [dndReady, setDndReady] = useState(false);
 
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -314,25 +316,6 @@ export default function SchedulerWeeklyBoard(props: {
     selectedStatus,
   ]);
 
-  useEffect(() => {
-    setDndReady(false);
-
-    const id = window.requestAnimationFrame(() => {
-      setDndReady(true);
-    });
-
-    return () => {
-      window.cancelAnimationFrame(id);
-    };
-  }, [
-    weekStartIso,
-    deferredBoardWorkerSearch,
-    selectedWorkerType,
-    selectedZone,
-    selectedOutlet,
-    selectedStatus,
-  ]);
-
   function getBoardDateIso(weekStartIsoValue: string, dayKey: string): string {
     const base = parseIsoDateAsUtc(weekStartIsoValue);
     if (!base) return "";
@@ -362,38 +345,24 @@ export default function SchedulerWeeklyBoard(props: {
     setCopyWeekMessageKind(kind);
   }
 
-  function mergeInjectedSlots(slots: JobSlot[]) {
-    if (!slots.length) return;
+function mergeInjectedSlots(slots: JobSlot[]) {
+  if (!slots.length) return;
 
-    const restoredIds = new Set<string>();
+  const restoredIds = new Set<string>();
 
-    for (const slot of slots) {
-      const record = slot as unknown as Record<string, unknown>;
-      const id = getString(record["id"]);
-      const slotId = getString(record["slot_id"]);
+  for (const slot of slots) {
+    const record = slot as unknown as Record<string, unknown>;
+    const id = getString(record["id"]);
 
-      if (id) restoredIds.add(id);
-      if (slotId) restoredIds.add(slotId);
-    }
-
-    setHiddenDeletedSlotIds((current) =>
-      current.filter((id) => !restoredIds.has(id))
-    );
-
-    setQuickCreatedSlots((current) => {
-      const map = new Map<string, JobSlot>();
-
-      for (const slot of current) {
-        map.set(slot.id, slot);
-      }
-
-      for (const slot of slots) {
-        map.set(slot.id, slot);
-      }
-
-      return Array.from(map.values());
-    });
+    if (id) restoredIds.add(id);
   }
+
+  setHiddenDeletedSlotIds((current) =>
+    current.filter((id) => !restoredIds.has(id))
+  );
+
+  setQuickCreatedSlots((current) => [...current, ...slots]);
+}
 
   async function runCopyPreviousWeek(workerId: string) {
     const result = await copyPreviousWeekSchedulerApi({
@@ -645,9 +614,9 @@ export default function SchedulerWeeklyBoard(props: {
         setQuickCreatedSlots((current) =>
           current.filter((slot) => {
             const record = slot as unknown as Record<string, unknown>;
-            const id = getString(record["id"]);
-            const sid = getString(record["slot_id"]);
-            return !nextHiddenIds.has(id) && !nextHiddenIds.has(sid);
+const id = getString(record["id"]);
+
+return !nextHiddenIds.has(id);
           })
         );
       }
@@ -722,9 +691,9 @@ export default function SchedulerWeeklyBoard(props: {
       setQuickCreatedSlots((current) =>
         current.filter((slot) => {
           const record = slot as unknown as Record<string, unknown>;
-          const id = getString(record["id"]);
-          const sid = getString(record["slot_id"]);
-          return id !== slotId && sid !== slotId;
+const id = getString(record["id"]);
+
+return id !== slotId;
         })
       );
 
@@ -1075,13 +1044,12 @@ export default function SchedulerWeeklyBoard(props: {
           onCopyPreviousWeek={handleCopyPreviousWeek}
           copyingWorkerId={copyingWorkerId}
           bulkCopying={bulkCopying}
-          dndReady={dndReady}
           boardScrollRef={boardScrollRef}
           days={days}
           weekStartIso={weekStartIso}
           onInjectQuickCreatedSlot={(slot) => {
-            mergeInjectedSlots([slot]);
-          }}
+  setQuickCreatedSlots((current) => [...current, slot]);
+}}
         />
       )}
     </div>

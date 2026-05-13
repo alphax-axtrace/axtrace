@@ -52,6 +52,10 @@ export type SchedulerResultsRowWithSkill = SchedulerResultsRow & {
   dow?: number;
 
   slot_id?: string;
+  id?: string;
+  sk?: string;
+  source_pk?: string;
+  source_sk?: string;
   dispatch_status?: string;
   worker_response?: string;
   response_status?: string;
@@ -61,9 +65,6 @@ export type SchedulerResultsRowWithSkill = SchedulerResultsRow & {
   dispatch_accepted_at?: string;
   dispatch_rejected_at?: string;
   updated_at?: string;
-
-  source_pk?: string;
-  source_sk?: string;
 };
 
 type ScheduleSummaryWorker = {
@@ -358,39 +359,22 @@ export async function getSchedulerResults(req: Request): Promise<{
   const items = Array.isArray(upstream.data?.items) ? upstream.data.items : [];
 
   const normalizedRows: SchedulerResultsRowWithSkill[] = [];
-  const seen = new Set<string>();
 
-  for (const item of items) {
-    const row = normalizeScheduleRow(item, tenantId);
+for (const item of items) {
+  const row = normalizeScheduleRow(item, tenantId);
 
-    if (
-      !isDateWithinInclusiveRange(
-        row.date,
-        resolvedRange.startDate,
-        resolvedRange.endDate
-      )
-    ) {
-      continue;
-    }
-
-    const dedupeKey = [
-      row.tenant_id,
-      row.restaurant_id,
+  if (
+    !isDateWithinInclusiveRange(
       row.date,
-      row.shift,
-      row.required_skill || "",
-      row.worker_id || "open",
-      row.status,
-      row.slot_id || "",
-    ].join("::");
-
-    if (seen.has(dedupeKey)) {
-      continue;
-    }
-
-    seen.add(dedupeKey);
-    normalizedRows.push(row);
+      resolvedRange.startDate,
+      resolvedRange.endDate
+    )
+  ) {
+    continue;
   }
+
+  normalizedRows.push(row);
+}
 
   normalizedRows.sort((a, b) => {
     const dateCompare = a.date.localeCompare(b.date);
@@ -720,6 +704,12 @@ function normalizeScheduleRow(
 
   const normalizedDate = asString(item.date);
 
+const rowIdentity =
+  asString(item.source_sk) ||
+  asString(item.sk) ||
+  asString(item.id) ||
+  asString(item.slot_id);
+
   return {
     tenant_id:
       asString(item.tenant_id) || asString(item.tenant) || fallbackTenantId,
@@ -733,7 +723,8 @@ function normalizeScheduleRow(
     worker_name: workerName,
     worker_phone: workerPhone,
     status: normalizedStatus,
-
+id: rowIdentity,
+sk: asString(item.sk) || rowIdentity,
     slot_id: asString(item.slot_id) || asString(item.id),
 
     dispatch_status: asString(item.dispatch_status),
