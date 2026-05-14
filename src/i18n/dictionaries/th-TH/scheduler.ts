@@ -1230,6 +1230,11 @@ form: {
     bestMatches: "รายการที่ตรงที่สุด",
     enterBadge: "Enter",
     aiBadge: "AI",
+  categoryShift: "กะงาน",
+  categoryStandby: "สแตนด์บาย",
+  categorySchool: "เรียน",
+  categoryOff: "วันหยุด",
+  categoryDiscipline: "ปัญหาด้านวินัย",
   },
   quickload: {
     title: "Quick Load",

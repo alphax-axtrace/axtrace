@@ -186,9 +186,46 @@ export default function SchedulerWeeklyBoard(props: {
 
   const deferredBoardWorkerSearch = useDeferredValue(boardWorkerSearch || "");
 
-  const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
-  const [hiddenDeletedSlotIds, setHiddenDeletedSlotIds] = useState<string[]>([]);
-  const [deletingSlotIds, setDeletingSlotIds] = useState<string[]>([]);
+const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
+const [hiddenDeletedSlotIds, setHiddenDeletedSlotIds] = useState<string[]>([]);
+const [deletingSlotIds, setDeletingSlotIds] = useState<string[]>([]);
+
+useEffect(() => {
+  if (!quickCreatedSlots.length || !state.slots.length) return;
+
+  const liveKeys = new Set<string>();
+
+  for (const slot of state.slots) {
+    const record = slot as unknown as Record<string, unknown>;
+
+    [
+      getString(record["slot_id"]),
+      getString(record["sk"]),
+      getString(record["source_sk"]),
+      getString(record["id"]),
+    ]
+      .map((value) => value.trim())
+      .filter(Boolean)
+      .forEach((value) => liveKeys.add(value));
+  }
+
+  setQuickCreatedSlots((current) =>
+    current.filter((slot) => {
+      const record = slot as unknown as Record<string, unknown>;
+
+      const injectedKeys = [
+        getString(record["slot_id"]),
+        getString(record["sk"]),
+        getString(record["source_sk"]),
+        getString(record["id"]),
+      ]
+        .map((value) => value.trim())
+        .filter(Boolean);
+
+      return !injectedKeys.some((key) => liveKeys.has(key));
+    })
+  );
+}, [state.slots, quickCreatedSlots.length]);
 
   const [copyingWorkerId, setCopyingWorkerId] = useState<string | null>(null);
   const [workerCopyProgress, setWorkerCopyProgress] = useState<{
@@ -1047,7 +1084,20 @@ return id !== slotId;
           boardScrollRef={boardScrollRef}
           days={days}
           weekStartIso={weekStartIso}
-          onInjectQuickCreatedSlot={(slot) => {
+onInjectQuickCreatedSlot={(slot) => {
+  const record = slot as unknown as Record<string, unknown>;
+
+  const idsToRestore = [
+    getString(record["id"]),
+    getString(record["slot_id"]),
+    getString(record["sk"]),
+    getString(record["source_sk"]),
+  ].filter(Boolean);
+
+  setHiddenDeletedSlotIds((current) =>
+    current.filter((id) => !idsToRestore.includes(id))
+  );
+
   setQuickCreatedSlots((current) => [...current, slot]);
 }}
         />

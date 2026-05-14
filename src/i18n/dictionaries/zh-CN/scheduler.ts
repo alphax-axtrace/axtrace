@@ -1191,6 +1191,11 @@ form: {
     bestMatches: "最佳匹配",
     enterBadge: "回车",
     aiBadge: "AI",
+  categoryShift: "班次",
+  categoryStandby: "待命",
+  categorySchool: "上课",
+  categoryOff: "休息",
+  categoryDiscipline: "纪律问题",
   },
   quickload: {
     title: "快速排班视图",

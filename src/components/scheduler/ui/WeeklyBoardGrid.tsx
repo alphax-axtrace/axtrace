@@ -1,15 +1,28 @@
 "use client";
 
-/* ======================================================================
-   WeeklyBoardGrid.tsx
-   PURPOSE: Main grid renderer (rows × days)
-   ====================================================================== */
-
 import React from "react";
 import WeeklyBoardCell from "./WeeklyBoardCell";
 import WeeklyBoardAssignmentCard from "./WeeklyBoardAssignmentCard";
+import type { JobSlot } from "../types";
+import type { FrontendSlotDispatchView } from "../workspace/dispatch/dispatchTypes";
 
-export default function WeeklyBoardGrid(props: any) {
+type WeeklyBoardGridProps = {
+  workers: Array<{ id: string; name: string }>;
+  days: Array<{ key: string }>;
+  getSlots: (workerId: string, dayKey: string) => JobSlot[];
+  getDispatchView: (slot: JobSlot) => FrontendSlotDispatchView;
+  onEdit: (slotId: string) => void;
+  onDelete: (slotId: string) => void;
+  onNotify: (slotId: string) => void;
+  highlightedDay?: string | null;
+  dndState?: {
+    over?: string;
+    active?: boolean;
+  };
+  onInlineAdd: (workerId: string, dayKey: string) => void;
+};
+
+export default function WeeklyBoardGrid(props: WeeklyBoardGridProps) {
   const {
     workers,
     days,
@@ -25,22 +38,20 @@ export default function WeeklyBoardGrid(props: any) {
 
   return (
     <div className="grid grid-cols-[180px_1fr]">
-      {/* Worker column */}
       <div>
-        {workers.map((w: any) => (
+        {workers.map((worker) => (
           <div
-            key={w.id}
-            className="h-[64px] border-b border-slate-200 px-2 flex items-center text-xs font-semibold dark:border-slate-800"
+            key={worker.id}
+            className="flex h-[64px] items-center border-b border-slate-200 px-2 text-xs font-semibold dark:border-slate-800"
           >
-            {w.name}
+            {worker.name}
           </div>
         ))}
       </div>
 
-      {/* Grid */}
       <div className="grid grid-cols-7">
-        {workers.map((worker: any) =>
-          days.map((day: any) => {
+        {workers.flatMap((worker) =>
+          days.map((day) => {
             const slots = getSlots(worker.id, day.key);
 
             return (
@@ -50,20 +61,22 @@ export default function WeeklyBoardGrid(props: any) {
                 dayKey={day.key}
                 isHighlightedDay={highlightedDay === day.key}
                 canDrop
-                isDropHintVisible={dndState?.over === `${worker.id}-${day.key}`}
-                isDragActive={dndState?.active}
+                isDropHintVisible={
+                  dndState?.over === `${worker.id}-${day.key}`
+                }
+                isDragActive={Boolean(dndState?.active)}
                 showInlineAdd
                 disableInlineAdd={false}
                 onInlineAdd={() => onInlineAdd(worker.id, day.key)}
               >
-                {slots.map((slot: any) => (
+                {slots.map((slot) => (
                   <WeeklyBoardAssignmentCard
                     key={slot.id}
                     slot={slot}
                     dispatchView={getDispatchView(slot)}
-                    onEdit={onEdit}
-                    onDelete={onDelete}
-                    onNotify={onNotify}
+                    onEdit={() => onEdit(slot.id)}
+                    onDelete={() => onDelete(slot.id)}
+                    onNotify={() => onNotify(slot.id)}
                   />
                 ))}
               </WeeklyBoardCell>

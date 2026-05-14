@@ -50,7 +50,11 @@ import {
 export type SchedulerResultsRowWithSkill = SchedulerResultsRow & {
   required_skill?: string;
   dow?: number;
-
+category?: string;
+start?: string;
+end?: string;
+outlet_id?: string;
+outlet_name?: string;
   slot_id?: string;
   id?: string;
   sk?: string;
@@ -122,11 +126,12 @@ type GatewaySchedulerItem = {
   restaurant_id?: string;
   restaurant_name?: string;
 
-  date?: string;
-  shift?: string;
-  start?: string;
-  end?: string;
-  status?: string;
+date?: string;
+shift?: string;
+start?: string;
+end?: string;
+status?: string;
+category?: string;
 
   required_skill?: string;
   requiredSkill?: string;
@@ -717,9 +722,16 @@ const rowIdentity =
     restaurant_name: restaurantName,
     date: normalizedDate,
     dow: getDowFromDate(normalizedDate),
-    shift: asString(item.shift),
-    required_skill: requiredSkill || "",
-    worker_id: workerId,
+shift: asString(item.shift),
+
+category: asString(item.category),
+start: asString(item.start),
+end: asString(item.end),
+outlet_id: asString(item.outlet_id),
+outlet_name: asString(item.outlet_name),
+
+required_skill: requiredSkill || "",
+worker_id: workerId,
     worker_name: workerName,
     worker_phone: workerPhone,
     status: normalizedStatus,

@@ -1230,6 +1230,11 @@ form: {
     bestMatches: "Best matches",
     enterBadge: "Enter",
     aiBadge: "AI",
+categoryShift: "Shift",
+categoryStandby: "Standby",
+categorySchool: "School",
+categoryOff: "OFF",
+categoryDiscipline: "Discipline",
   },
   quickload: {
     title: "Quick Load",

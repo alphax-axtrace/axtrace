@@ -1207,6 +1207,11 @@ form: {
     bestMatches: "Padanan terbaik",
     enterBadge: "Enter",
     aiBadge: "AI",
+  categoryShift: "Syif",
+  categoryStandby: "Standby",
+  categorySchool: "Sekolah",
+  categoryOff: "Cuti",
+  categoryDiscipline: "Disiplin",
   },
   quickload: {
     title: "Paparan Cepat",

@@ -152,7 +152,8 @@ export type SchedulerQuickAddRequest = {
   worker_name: string;
   worker_label: string;
   worker_phone?: string;
-  mode: SchedulerQuickAddMode;
+  mode: "shift" | "off" | "discipline_issue";
+  category?: string;
   outlet_id?: string;
   outlet_name?: string;
   start: string;
@@ -179,6 +180,7 @@ export type SchedulerQuickAddResponseItem = {
   outlet_name: string;
   remarks?: string;
   source?: string;
+  category?: string;
 };
 
 export type SchedulerQuickAddResponse = {
@@ -188,7 +190,12 @@ export type SchedulerQuickAddResponse = {
 };
 
 export type SchedulerRecommendationItem = {
-  pattern_type: "shift" | "off" | "discipline_issue";
+  pattern_type:
+  | "shift"
+  | "standby"
+  | "off"
+  | "school"
+  | "discipline_issue";
   outlet_id: string;
   outlet_name: string;
   start: string;

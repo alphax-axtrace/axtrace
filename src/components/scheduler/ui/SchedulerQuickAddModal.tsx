@@ -9,7 +9,11 @@ import {
   type SchedulerRecommendationItem,
 } from "../workspace/api/schedulerWorkspaceApi";
 import { formatTimeOptionLabel } from "@/components/scheduler/workspace/utils/quickAddTime";
-
+import {
+  QUICK_ADD_CATEGORY_OPTIONS,
+  getQuickAddCategoryConfig,
+  type SchedulerQuickAddCategory,
+} from "./quickAdd/categoryConfig";
 /* ======================================================================
    src/components/scheduler/ui/SchedulerQuickAddModal.tsx
 
@@ -39,6 +43,12 @@ type RecentQuickAddItem = {
   startTime: string;
   endTime: string;
   mode: SchedulerQuickAddMode;
+  patternType?:
+  | "shift"
+  | "standby"
+  | "off"
+  | "school"
+  | "discipline_issue";
   usageCount?: number;
 };
 type RecommendationCacheEntry = {
@@ -95,6 +105,7 @@ function invalidateCachedRecommendations(
 
 export type QuickAddDraft = {
   mode: SchedulerQuickAddMode;
+  category: SchedulerQuickAddCategory;
   locationId: string;
   startTime: string;
   endTime: string;
@@ -156,12 +167,17 @@ function mapRecommendationToRecentItem(
     outletName: item.outlet_name,
     startTime: item.start,
     endTime: item.end,
+
+    patternType: item.pattern_type,
+
     mode:
       item.pattern_type === "off"
         ? "off"
-        : item.pattern_type === "discipline_issue"
-          ? "discipline_issue"
-          : "shift",
+        : item.pattern_type === "school"
+          ? "off"
+          : item.pattern_type === "discipline_issue"
+            ? "discipline_issue"
+            : "shift",
     usageCount: item.usage_count ?? 0,
   };
 }
@@ -262,6 +278,13 @@ const [selectedRecentKey, setSelectedRecentKey] = useState<string>("");
       allOutletOptions.find((item) => item.id === draft.locationId) ?? null
     );
   }, [allOutletOptions, draft.locationId]);
+
+const selectedCategory = useMemo(() => {
+  return getQuickAddCategoryConfig(draft.category);
+}, [draft.category]);
+
+const isSystemCategory =
+  selectedCategory.locationId.trim().length > 0;
 
 useEffect(() => {
   let cancelled = false;
@@ -374,9 +397,14 @@ useEffect(() => {
   const isValid = useMemo(() => {
     if (!draft.startTime || !draft.endTime) return false;
     if (draft.startTime >= draft.endTime) return false;
-    if (draft.mode === "shift" && !draft.locationId.trim()) return false;
+if (
+  selectedCategory.requireOutlet &&
+  !draft.locationId.trim()
+) {
+  return false;
+}
     return true;
-  }, [draft]);
+  }, [draft, selectedCategory.requireOutlet]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -409,6 +437,7 @@ useEffect(() => {
 
 function applyRecentQuickAddItem(item: RecentQuickAddItem) {
   setPulseTopRecent(true);
+
   window.setTimeout(() => {
     setPulseTopRecent(false);
   }, 300);
@@ -417,11 +446,27 @@ function applyRecentQuickAddItem(item: RecentQuickAddItem) {
 
   setDraft((prev) => ({
     ...prev,
+
     mode: item.mode,
+
+    category:
+      item.patternType === "school"
+        ? "SCHOOL"
+        : item.patternType === "off"
+          ? "OFF"
+          : item.patternType === "discipline_issue"
+            ? "DISCIPLINE_ISSUE"
+            : item.patternType === "standby"
+              ? "STANDBY"
+              : item.outletId === "IHM_STANDBY"
+                ? "STANDBY"
+                : "SHIFT",
+
     locationId: item.outletId,
     startTime: item.startTime,
     endTime: item.endTime,
   }));
+
   setOutletQuery(item.outletName);
   setIsOutletOpen(false);
   setIsOutletFocused(false);
@@ -490,61 +535,53 @@ async function handleSave() {
         <div className="px-4 py-3.5">
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-                {t("scheduler.quickAdd.modeLabel")}
-              </label>
+<div className="space-y-1.5">
+  <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+    {t("scheduler.quickAdd.categoryLabel")}
+  </label>
 
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  {
-                    value: "shift" as SchedulerQuickAddMode,
-                    label: t("scheduler.quickAdd.modeShift"),
-                    icon: "🕒",
-                  },
-                  {
-                    value: "off" as SchedulerQuickAddMode,
-                    label: t("scheduler.quickAdd.modeOff"),
-                    icon: "🌙",
-                  },
-                  {
-                    value: "discipline_issue" as SchedulerQuickAddMode,
-                    label: t("scheduler.quickAdd.modeDisciplineIssue"),
-                    icon: "⚠️",
-                  },
-                ].map((item) => {
-                  const active = draft.mode === item.value;
+  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+    {QUICK_ADD_CATEGORY_OPTIONS.map((item) => {
+      const active = draft.category === item.key;
 
-                  return (
-                    <button
-                      key={item.value}
-                      type="button"
-onClick={() => {
-  setSelectedRecentKey("");
-  setDraft((prev) => ({
-    ...prev,
-    mode: item.value,
-    locationId:
-      item.value === "discipline_issue"
-        ? ""
-        : prev.locationId,
-  }));
-}}
-                      className={[
-                        "flex h-10 items-center justify-center gap-1.5 rounded-2xl border text-sm font-semibold transition-all duration-150",
-                        active
-                          ? "border-slate-900 bg-slate-900 text-white shadow-[0_8px_24px_rgba(15,23,42,0.16)] dark:border-white dark:bg-white dark:text-slate-900"
-                          : "border-slate-200 bg-white text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
-                      ].join(" ")}
-                    >
-                      <span className="text-[13px]">{item.icon}</span>
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+      return (
+        <button
+          key={item.key}
+          type="button"
+          onClick={() => {
+            setSelectedRecentKey("");
+
+            setDraft((prev) => ({
+              ...prev,
+              category: item.key,
+              mode: item.mode,
+              locationId: item.locationId,
+            }));
+
+            setOutletQuery(item.locationLabel);
+
+            setIsOutletOpen(false);
+            setIsOutletFocused(false);
+            setHighlightIndex(0);
+          }}
+          className={[
+            "flex h-10 items-center justify-center rounded-2xl border text-sm font-semibold transition-all duration-150",
+            active
+              ? "border-slate-900 bg-slate-900 text-white shadow-[0_8px_24px_rgba(15,23,42,0.16)] dark:border-white dark:bg-white dark:text-slate-900"
+              : "border-slate-200 bg-white text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
+          ].join(" ")}
+        >
+          {t(item.labelKey)}
+        </button>
+      );
+    })}
+  </div>
+</div>
+
+
             </div>
 
-            {draft.mode !== "discipline_issue" ? (
+            {!isSystemCategory ? (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
@@ -619,7 +656,7 @@ className={[
             ) : null}
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {draft.mode !== "discipline_issue" ? (
+              {!isSystemCategory ? (
                 <div className="space-y-1.5 md:col-span-2">
                   <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
                     {t("scheduler.quickAdd.outletLabel")}

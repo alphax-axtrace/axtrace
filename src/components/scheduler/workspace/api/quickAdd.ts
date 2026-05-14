@@ -76,8 +76,12 @@ function validateQuickAddRequest(input: QuickAddRequest): QuickAddRequest {
   const workerPhone = (input.workerPhone ?? "").trim();
   const remarks = (input.remarks ?? "").trim();
 
-  if (input.mode !== "shift" && input.mode !== "off") {
-    throw new Error("mode must be shift or off");
+  if (
+    input.mode !== "shift" &&
+    input.mode !== "off" &&
+    input.mode !== "discipline_issue"
+  ) {
+    throw new Error("mode must be shift, off, or discipline_issue");
   }
 
   if (input.mode === "shift") {
@@ -97,18 +101,51 @@ function validateQuickAddRequest(input: QuickAddRequest): QuickAddRequest {
     };
   }
 
-  return {
-    tenantId,
-    date,
-    workerId,
-    workerName,
-    workerLabel,
-    workerPhone,
-    remarks,
-    mode: "off",
-    start: requireTime(input.start, "start"),
-    end: requireTime(input.end, "end"),
-  };
+const category = (input.category ?? "OFF").trim();
+
+return {
+  tenantId,
+  date,
+  workerId,
+  workerName,
+  workerLabel,
+  workerPhone,
+  remarks,
+
+  mode:
+    category === "DISCIPLINE_ISSUE"
+      ? "discipline_issue"
+      : category === "STANDBY"
+        ? "shift"
+        : "off",
+
+  category,
+
+  outletId:
+    category === "SCHOOL"
+      ? "SCHOOL"
+      : category === "OFF"
+        ? "OFF"
+        : category === "DISCIPLINE_ISSUE"
+          ? "DISCIPLINE_ISSUE"
+          : category === "STANDBY"
+            ? "IHM_STANDBY"
+            : "OFF",
+
+  outletName:
+    category === "SCHOOL"
+      ? "SCHOOL"
+      : category === "OFF"
+        ? "OFF"
+        : category === "DISCIPLINE_ISSUE"
+          ? "DISCIPLINE ISSUE"
+          : category === "STANDBY"
+            ? "IHM - STANDBY"
+            : "OFF",
+
+  start: requireTime(input.start, "start"),
+  end: requireTime(input.end, "end"),
+};
 }
 
 function extractSeqFromSlotId(slotId: string): number {
@@ -134,8 +171,15 @@ function isSameSequenceFamily(args: {
   if (existingDate !== request.date) return false;
   if (existingWorkerId && existingWorkerId !== request.workerId) return false;
 
-  if (normalized.shift === "OFF") {
-    return existingShift === "OFF" && existingOutletId === "OFF";
+  if (
+    normalized.shift === "OFF" ||
+    normalized.shift === "SCHOOL" ||
+    normalized.shift === "DISCIPLINE_ISSUE"
+  ) {
+    return (
+      existingShift === normalized.shift &&
+      existingOutletId === normalized.outletId
+    );
   }
 
   return (

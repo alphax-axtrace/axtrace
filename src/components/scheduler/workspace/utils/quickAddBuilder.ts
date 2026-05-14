@@ -18,21 +18,17 @@ export type QuickAddMode = "shift" | "off";
 export type QuickAddInput = {
   tenantId: string;
   date: string;
-
   workerId: string;
   workerName: string;
   workerLabel: string;
-  workerPhone?: string | null;
-
-  mode: QuickAddMode;
-
+  workerPhone?: string;
+  remarks?: string;
+  mode: "shift" | "off" | "discipline_issue";
+  category?: string;
   outletId?: string;
   outletName?: string;
-
   start?: string;
   end?: string;
-
-  remarks?: string;
 };
 
 export type NormalizedQuickAdd = {
@@ -122,6 +118,34 @@ function normalizeOff(input: QuickAddInput): NormalizedQuickAdd {
   const start = requireNonEmpty(input.start, "start");
   const end = requireNonEmpty(input.end, "end");
 
+  const category = (input.category ?? "OFF").trim();
+
+  if (category === "SCHOOL") {
+    return {
+      outletId: "SCHOOL",
+      outletName: "SCHOOL",
+      restaurantId: "SCHOOL",
+      restaurantName: "SCHOOL",
+      shift: "SCHOOL",
+      start,
+      end,
+      status: "off",
+    };
+  }
+
+  if (category === "DISCIPLINE_ISSUE") {
+    return {
+      outletId: "DISCIPLINE_ISSUE",
+      outletName: "DISCIPLINE ISSUE",
+      restaurantId: "DISCIPLINE_ISSUE",
+      restaurantName: "DISCIPLINE ISSUE",
+      shift: "DISCIPLINE_ISSUE",
+      start,
+      end,
+      status: "off",
+    };
+  }
+
   return {
     outletId: "OFF",
     outletName: "OFF",
@@ -132,6 +156,14 @@ function normalizeOff(input: QuickAddInput): NormalizedQuickAdd {
     end,
     status: "off",
   };
+}
+
+function isSpecialRuntimeShift(shift: string): boolean {
+  return (
+    shift === "OFF" ||
+    shift === "SCHOOL" ||
+    shift === "DISCIPLINE_ISSUE"
+  );
 }
 
 export function normalizeQuickAdd(input: QuickAddInput): NormalizedQuickAdd {
@@ -149,8 +181,8 @@ export function buildQuickAddSlotId(args: {
 }): string {
   const { normalized, date, seq } = args;
 
-  if (normalized.shift === "OFF") {
-    return `OFF__${date}__OFF__${seq}`;
+  if (isSpecialRuntimeShift(normalized.shift)) {
+    return `${normalized.shift}__${date}__${normalized.shift}__${seq}`;
   }
 
   return `${normalized.outletId}__${date}__${padTime(normalized.start)}_${padTime(
@@ -177,13 +209,13 @@ export function buildQuickAddKeys(args: {
   const sk = `RESTAURANT#${normalized.restaurantId}#SHIFT#${normalized.shift}#WORKER#${workerId}#SLOT#${slotId}`;
 
   const assignmentSkLegacy =
-    normalized.shift === "OFF"
-      ? `ASSIGNMENT#${date}#OFF#OFF#OFF#OFF`
+    isSpecialRuntimeShift(normalized.shift)
+      ? `ASSIGNMENT#${date}#${normalized.outletId}#${normalized.shift}#${normalized.shift}#${normalized.shift}`
       : `ASSIGNMENT#${date}#${normalized.outletId}#${normalized.shift}#${normalized.start}#${normalized.end}`;
 
   const assignmentSkV2 =
-    normalized.shift === "OFF"
-      ? `ASSIGNMENT#${date}#OFF#OFF#OFF#OFF#${slotId}`
+    isSpecialRuntimeShift(normalized.shift)
+      ? `ASSIGNMENT#${date}#${normalized.outletId}#${normalized.shift}#${normalized.shift}#${normalized.shift}#${slotId}`
       : `ASSIGNMENT#${date}#${normalized.outletId}#${normalized.shift}#${normalized.start}#${normalized.end}#${slotId}`;
 
   return {
@@ -244,8 +276,8 @@ export function buildQuickAddPatternKey(args: {
   const pk = `TENANT#${tenantId}#WORKER#${workerId}`;
 
   const sk =
-    normalized.shift === "OFF"
-      ? "PATTERN#TYPE#OFF"
+    isSpecialRuntimeShift(normalized.shift)
+      ? `PATTERN#TYPE#${normalized.shift}`
       : `PATTERN#TYPE#SHIFT#OUTLET#${normalized.outletId}#SHIFT#${normalized.shift}`;
 
   return { pk, sk };

@@ -162,11 +162,12 @@ const MAX_HOURS_PER_DAY = 12;
 
 function createEmptyQuickCreateDraft(): QuickAddDraft {
   return {
-    mode: "shift",
-    locationId: "",
-    startTime: "",
-    endTime: "",
-    remarks: "",
+mode: "shift",
+category: "SHIFT",
+locationId: "",
+startTime: "",
+endTime: "",
+remarks: "",
   };
 }
 
@@ -607,9 +608,66 @@ if (id.startsWith("ATTEMPT#")) return true;
     return false;
   }
 
-  return [...state.slots, ...injectedSlots].filter(
-    (slot) => !shouldHideRow(slot)
+const merged = [...state.slots];
+
+const existingKeys = new Set<string>();
+
+for (const slot of state.slots) {
+  const record = slot as unknown as Record<string, unknown>;
+
+  [
+    getString(record["slot_id"]),
+    getString(record["sk"]),
+    getString(record["source_sk"]),
+    getString(record["id"]),
+  ]
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .forEach((value) => existingKeys.add(value));
+}
+
+for (const slot of injectedSlots) {
+  const record = slot as unknown as Record<string, unknown>;
+
+const injectedKeys = [
+  getString(record["slot_id"]),
+  getString(record["sk"]),
+  getString(record["source_sk"]),
+  getString(record["id"]),
+]
+  .map((value) => value.trim())
+  .filter(Boolean);
+
+const injectedAlreadyExists = injectedKeys.some((key) =>
+  existingKeys.has(key)
+);
+
+if (!injectedAlreadyExists) {
+  merged.push(slot);
+}
+
+const alreadyExists = merged.some((existing) => {
+  const existingRecord =
+    existing as unknown as Record<string, unknown>;
+
+  return (
+    getString(existingRecord["slot_id"]) ===
+      getString(record["slot_id"]) &&
+    getString(existingRecord["start"]) ===
+      getString(record["start"]) &&
+    getString(existingRecord["end"]) ===
+      getString(record["end"]) &&
+    getString(existingRecord["category"]) ===
+      getString(record["category"])
   );
+});
+
+if (!alreadyExists) {
+  merged.push(slot);
+}
+}
+
+return merged.filter((slot) => !shouldHideRow(slot));
 }, [state.slots, injectedSlots, hiddenDeletedSlotIds]);
 
 const baseAssignedSlots = useMemo(
@@ -1296,6 +1354,7 @@ showUnassignDropHint={false}
     }
 
     const mode = quickCreateDraft.mode;
+    const category = quickCreateDraft.category ?? "SHIFT";
     const locationId = quickCreateDraft.locationId.trim();
     const startTime = quickCreateDraft.startTime.trim();
     const endTime = quickCreateDraft.endTime.trim();
@@ -1309,13 +1368,19 @@ const workerName = worker
   : quickCreateTarget.workerName;
 
     const slotDate = getBoardDateIso(weekStartIso, quickCreateTarget.dateKey);
-    const isOffMode = mode === "off";
-    const isDisciplineIssue = mode === "discipline_issue";
+const isSchool = category === "SCHOOL";
+const isOff = category === "OFF";
+const isDisciplineIssue = category === "DISCIPLINE_ISSUE";
+const isStandby = category === "STANDBY";
 
-    const effectiveLocationId = isOffMode
-      ? "OFF"
-      : isDisciplineIssue
-        ? "DISCIPLINE_ISSUE"
+const effectiveLocationId = isSchool
+  ? "SCHOOL"
+  : isOff
+    ? "OFF"
+    : isDisciplineIssue
+      ? "DISCIPLINE_ISSUE"
+      : isStandby
+        ? "IHM_STANDBY"
         : locationId;
 
     const outlet =
@@ -1341,19 +1406,14 @@ const workerName = worker
 worker_name: workerName,
 worker_label: `${quickCreateTarget.workerId} — ${workerName}`,
         worker_phone: "",
-        mode,
-        outlet_id:
-          mode === "shift"
-            ? outletRecord
-              ? getString(outletRecord["id"])
-              : effectiveLocationId
-            : undefined,
-        outlet_name:
-          mode === "shift"
-            ? outletRecord
-              ? getString(outletRecord["name"])
-              : effectiveLocationId
-            : undefined,
+mode,
+category,
+outlet_id: outletRecord
+  ? getString(outletRecord["id"])
+  : effectiveLocationId,
+outlet_name: outletRecord
+  ? getString(outletRecord["name"])
+  : effectiveLocationId,
         start: startTime,
         end: endTime,
         remarks: remarks || undefined,
@@ -1390,15 +1450,17 @@ slot_id: result.item.slot_id,
 
   date: result.item.date,
   dow: result.item.dow as DayOfWeek,
-  start: result.item.start,
-  end: result.item.end,
-  shift: result.item.shift,
-  status: normalizedBoardStatus,
+start: startTime,
+end: endTime,
+shift: result.item.shift || category,
+category: result.item.category || category,
+status: category === "SCHOOL" ? "SCHOOL" : normalizedBoardStatus,
+outlet_id: result.item.outlet_id || effectiveLocationId,
+outlet_name: result.item.outlet_name || effectiveLocationId,
   assigned_worker_id: result.item.worker_id,
   assigned_worker_name: result.item.worker_name,
   assigned_worker_label: result.item.worker_label,
-  outlet_id: result.item.outlet_id,
-  outlet_name: result.item.outlet_name,
+
   remarks: result.item.remarks ?? "",
   source: result.item.source ?? "QUICK_ADD",
 } as unknown as JobSlot;
@@ -1931,20 +1993,6 @@ const disableInlineAdd = false;
                             </div>
                           </div>
                         ) : null}
-
-<div className="mb-1 flex justify-end">
-  <button
-    type="button"
-    onClick={(event) => {
-      event.stopPropagation();
-      openQuickCreate(worker, day.key);
-    }}
-    className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-  >
-    {t("scheduler.addShift")}
-  </button>
-</div>
-
 {cellSlots.length ? (
   <div className="flex flex-col gap-1.5">
     {cellSlots.map((slot, index) => {
@@ -1961,6 +2009,7 @@ const disableInlineAdd = false;
           onDelete={() => {
             void onDeleteSlot(slot.id);
           }}
+          onInlineAdd={() => openQuickCreate(worker, day.key)}
           onNotify={() => {
             void handleNotifySlot(slot.id);
           }}

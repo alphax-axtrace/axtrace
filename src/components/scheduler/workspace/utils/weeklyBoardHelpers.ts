@@ -373,6 +373,34 @@ export function slotConflictsWithAssignedSlot(
   candidateSlot: JobSlot,
   assignedSlot: JobSlot
 ): boolean {
+  const candidateRecord =
+    candidateSlot as unknown as Record<string, unknown>;
+
+  const assignedRecord =
+    assignedSlot as unknown as Record<string, unknown>;
+
+  const candidateCategory = getString(
+    candidateRecord["category"]
+  ).toUpperCase();
+
+  const assignedCategory = getString(
+    assignedRecord["category"]
+  ).toUpperCase();
+
+  const nonBlockingCategories = new Set([
+    "OFF",
+    "SCHOOL",
+    "STANDBY",
+    "DISCIPLINE_ISSUE",
+  ]);
+
+  if (
+    nonBlockingCategories.has(candidateCategory) ||
+    nonBlockingCategories.has(assignedCategory)
+  ) {
+    return false;
+  }
+
   const candidateTime = getEffectiveSlotStartEnd(candidateSlot);
   const assignedTime = getEffectiveSlotStartEnd(assignedSlot);
 

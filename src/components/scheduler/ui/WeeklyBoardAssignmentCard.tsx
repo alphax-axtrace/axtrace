@@ -112,6 +112,7 @@ export default function WeeklyBoardAssignmentCard(props: {
   onEdit: (slotId: string) => void;
   onDelete: (slotId: string) => void;
   onNotify: (slotId: string) => void;
+  onInlineAdd?: () => void;
   deleting?: boolean;
   notifying?: boolean;
   attemptCount?: number;
@@ -123,6 +124,7 @@ export default function WeeklyBoardAssignmentCard(props: {
     onEdit,
     onDelete,
     onNotify,
+    onInlineAdd,
     deleting = false,
     notifying = false,
   } = props;
@@ -142,6 +144,16 @@ export default function WeeklyBoardAssignmentCard(props: {
 
   const slotRecord = slot as unknown as Record<string, unknown>;
   const outletId = getString(slotRecord["outlet_id"]).toUpperCase();
+const category = getString(slotRecord["category"]).toUpperCase();
+
+const isSchool =
+  category === "SCHOOL" ||
+  outletId === "SCHOOL" ||
+  shiftLabel === "SCHOOL";
+
+const isStandby =
+  category === "STANDBY" ||
+  outletId === "IHM_STANDBY";
 
   const isDiscipline =
     getSlotStatus(slot) === "DISCIPLINE_ISSUE" ||
@@ -194,20 +206,28 @@ export default function WeeklyBoardAssignmentCard(props: {
     getString((slot as unknown as Record<string, unknown>)["shift"])
   );
 
-  const displayStart =
-    getString((slot as unknown as Record<string, unknown>)["start"]) ||
-    parsedTimeRange.start ||
-    "";
+const displayStart =
+  getString(slotRecord["start"]) ||
+  getString(slotRecord["start_time"]) ||
+  getString(slotRecord["shift_start"]) ||
+  parsedTimeRange.start ||
+  "";
 
-  const displayEnd =
-    getString((slot as unknown as Record<string, unknown>)["end"]) ||
-    parsedTimeRange.end ||
-    "";
+const displayEnd =
+  getString(slotRecord["end"]) ||
+  getString(slotRecord["end_time"]) ||
+  getString(slotRecord["shift_end"]) ||
+  parsedTimeRange.end ||
+  "";
 
   const duration = getSlotDurationHours(slot);
   const progressWidth = `${Math.min(100, (duration / 12) * 100)}%`;
 
-  const accentClass = isOff
+const accentClass = isSchool
+  ? "bg-blue-400 dark:bg-blue-500"
+  : isStandby
+    ? "bg-purple-500 dark:bg-purple-500"
+    : isOff
     ? "bg-slate-300 dark:bg-slate-700"
     : isDiscipline
       ? "bg-red-500 dark:bg-red-500"
@@ -225,7 +245,11 @@ export default function WeeklyBoardAssignmentCard(props: {
                   ? "bg-orange-500 dark:bg-orange-500"
                   : "bg-slate-300 dark:bg-slate-600";
 
-  const progressClass = isOff
+const progressClass = isSchool
+  ? "bg-blue-300 dark:bg-blue-400"
+  : isStandby
+    ? "bg-purple-400 dark:bg-purple-400"
+    : isOff
     ? "bg-slate-300 dark:bg-slate-700"
     : isDiscipline
       ? "bg-red-400 dark:bg-red-400"
@@ -334,7 +358,7 @@ export default function WeeklyBoardAssignmentCard(props: {
             }
           }}
         >
-          {!isOff && !isDiscipline ? (
+          {!isOff && !isSchool && !isDiscipline ? (
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {isSendable ? (
@@ -438,19 +462,7 @@ export default function WeeklyBoardAssignmentCard(props: {
             </div>
           ) : null}
 
-          {isOff ? (
-            <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2">
-                <span className="rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  {t("scheduler.boardUI.off")}
-                </span>
-                <span className="text-[11px] font-medium text-slate-400">
-                  {formatDurationHours(slot)?.replace("hrs", "h")}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <>
+<>
               <div className="space-y-1">
                 <div className="whitespace-nowrap text-[11px] font-semibold text-slate-800 dark:text-slate-100">
                   {formatTimeOptionLabel(displayStart)} →{" "}
@@ -474,7 +486,19 @@ export default function WeeklyBoardAssignmentCard(props: {
                       e.stopPropagation();
                     }}
                   >
-                    ⋮
+                    <button
+  type="button"
+  onClick={(e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onInlineAdd?.();
+  }}
+  className="inline-flex h-5 w-5 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+  title="Add shift"
+  aria-label="Add shift"
+>
+  +
+</button>
                   </div>
                 </div>
               </div>
@@ -496,7 +520,13 @@ export default function WeeklyBoardAssignmentCard(props: {
                         : "text-slate-700 dark:text-slate-200",
                     ].join(" ")}
                   >
-                    {primaryOutlet}
+                    {isSchool
+  ? "SCHOOL"
+  : isOff
+    ? "OFF"
+    : isStandby
+      ? "IHM - STANDBY"
+      : primaryOutlet}
                   </div>
                 </div>
 
@@ -514,7 +544,7 @@ export default function WeeklyBoardAssignmentCard(props: {
                 ) : null}
               </div>
             </>
-          )}
+
 
           {remarks ? (
             <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-1 text-[10px] leading-4 text-amber-700 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-200">

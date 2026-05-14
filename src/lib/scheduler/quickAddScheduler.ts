@@ -70,8 +70,19 @@ export async function quickAddScheduler(
     };
   }
 
-  const body = (await req.json()) as unknown;
+const parsedBody = (await req.json()) as unknown;
 
+const rawBody: Record<string, unknown> =
+  parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody)
+    ? (parsedBody as Record<string, unknown>)
+    : {};
+
+const category = asString(rawBody.category).toUpperCase();
+
+const body: Record<string, unknown> = {
+  ...rawBody,
+  ...(category ? { category } : {}),
+};
   const attempts: Array<{ path: string }> = [
     { path: "/scheduler/quick-add" },
     { path: "/quick-add" },
