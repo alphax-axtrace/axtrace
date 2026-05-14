@@ -444,7 +444,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
     state,
     policy,
     onManualAssign,
-    onBoardMoveOrSwap,
     onNotifySlot,
     onPreviewNotifySlot,
     onNotifyWorkerSlots,
@@ -1225,65 +1224,6 @@ showUnassignDropHint={false}
     return true;
   }
 
-  function handleGovernedBoardMoveOrSwap(args: {
-    slotId: string;
-    targetWorkerId: string;
-    targetDayKey: string;
-    source: "drag_assigned_swap";
-  }): boolean {
-    const { slotId, targetWorkerId, targetDayKey, source } = args;
-
-    const slot = slotById.get(slotId) ?? null;
-    if (!slot) return false;
-
-    const validation = validateManualVsAutoAssignment({
-      slot,
-      slots: state.slots,
-      workers: state.workers,
-      outlets: state.outlets,
-      policy: effectivePolicy,
-      selectedWorkerId: targetWorkerId,
-    });
-
-    const governanceEvent: SchedulerGovernanceEvent = {
-      kind: "scheduler_manual_override_review_v1",
-      source,
-      slotId,
-      selectedWorkerId: targetWorkerId,
-      targetDayKey,
-      overrideLevel: validation.overrideLevel,
-      summary: validation.summary,
-      bestMatchWorkerId: validation.bestMatchWorkerId ?? null,
-      isValidated: validation.isValidated,
-      status: "review_open",
-      timestamp: new Date().toISOString(),
-    };
-
-    logSchedulerGovernanceEvent(governanceEvent);
-
-    if (shouldRequireOverrideConfirmation(validation)) {
-      setConfirmState({
-        open: true,
-        payload: {
-          type: "drag_assigned_swap",
-          slotId,
-          workerId: targetWorkerId,
-          targetDayKey,
-          validation,
-          governanceEvent,
-          onConfirmAction: () => {
-            onBoardMoveOrSwap(slotId, targetWorkerId, targetDayKey);
-          },
-        },
-      });
-
-      return false;
-    }
-
-    onBoardMoveOrSwap(slotId, targetWorkerId, targetDayKey);
-    return true;
-  }
-
   function openQuickCreate(
     worker: SchedulerState["workers"][number],
     dayKey: string
@@ -1361,10 +1301,12 @@ showUnassignDropHint={false}
     const endTime = quickCreateDraft.endTime.trim();
     const remarks = quickCreateDraft.remarks.trim();
 
-    const worker = state.workers.find(
-      (item) => item.id === quickCreateTarget.workerId
-    );
-    if (!worker) return;
+const worker =
+  state.workers.find((item) => item.id === quickCreateTarget.workerId) ?? null;
+
+const workerName = worker
+  ? getWorkerPersonName(worker)
+  : quickCreateTarget.workerName;
 
     const slotDate = getBoardDateIso(weekStartIso, quickCreateTarget.dateKey);
     const isOffMode = mode === "off";
@@ -1396,10 +1338,8 @@ showUnassignDropHint={false}
           "infinix",
         date: slotDate,
         worker_id: quickCreateTarget.workerId,
-        worker_name: getWorkerPersonName(worker),
-        worker_label: `${quickCreateTarget.workerId} — ${getWorkerPersonName(
-          worker
-        )}`,
+worker_name: workerName,
+worker_label: `${quickCreateTarget.workerId} — ${workerName}`,
         worker_phone: "",
         mode,
         outlet_id:
@@ -1957,18 +1897,7 @@ slot_id: result.item.slot_id,
 const canDrop = false;
 const isActiveDropCell = false;
 
-                    const assignedHoursForCell =
-                      cellDayKey
-                        ? assignedHoursByWorkerDayMap.get(`${workerKey}__${cellDayKey}`) ?? 0
-                        : 0;
-
-const eligibleOpenSlotsForCell =
-  workerDayEligibleCache.get(getWorkerDayKey(worker.id, cellDayKey)) ?? [];
-
-const showInlineAdd =
-  assignedHoursForCell < MAX_HOURS_PER_DAY &&
-  eligibleOpenSlotsForCell.length > 0;
-
+const showInlineAdd = true;
 const disableInlineAdd = false;
 
                     return (
@@ -2003,47 +1932,48 @@ const disableInlineAdd = false;
                           </div>
                         ) : null}
 
-                        {cellSlots.length ? (
-                          <div>
-                            <div className="mb-1 flex justify-end">
-                              <button
-                                type="button"
-                                onClick={() => openQuickCreate(worker, day.key)}
-                                className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                              >
-                                {t("scheduler.addShift")}
-                              </button>
-                            </div>
+<div className="mb-1 flex justify-end">
+  <button
+    type="button"
+    onClick={(event) => {
+      event.stopPropagation();
+      openQuickCreate(worker, day.key);
+    }}
+    className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+  >
+    {t("scheduler.addShift")}
+  </button>
+</div>
 
-                            <div className="flex flex-col gap-1.5">
-                              {cellSlots.map((slot, index) => {
-                                const dispatchView = getSlotDispatchViewFromBoard(slot);
+{cellSlots.length ? (
+  <div className="flex flex-col gap-1.5">
+    {cellSlots.map((slot, index) => {
+      const dispatchView = getSlotDispatchViewFromBoard(slot);
 
-                                return (
-<WeeklyBoardAssignmentCard
-  key={getRenderRowKey(slot, index)}
-  dispatchView={dispatchView}
-  attemptCount={dispatchView.attempt_count}
-  latestAttemptNo={dispatchView.latest_attempt_no}
-  slot={slot}
-  onEdit={() => setPickerSlotId(slot.id)}
-  onDelete={() => {
-    void onDeleteSlot(slot.id);
-  }}
-  onNotify={() => {
-    void handleNotifySlot(slot.id);
-  }}
-  deleting={deletingSlotIds.includes(slot.id)}
-  notifying={
-    notifyingSlotIds.includes(slot.id) ||
-    respondingSlotIds.includes(slot.id)
-  }
-/>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ) : null}
+      return (
+        <WeeklyBoardAssignmentCard
+          key={getRenderRowKey(slot, index)}
+          dispatchView={dispatchView}
+          attemptCount={dispatchView.attempt_count}
+          latestAttemptNo={dispatchView.latest_attempt_no}
+          slot={slot}
+          onEdit={() => setPickerSlotId(slot.id)}
+          onDelete={() => {
+            void onDeleteSlot(slot.id);
+          }}
+          onNotify={() => {
+            void handleNotifySlot(slot.id);
+          }}
+          deleting={deletingSlotIds.includes(slot.id)}
+          notifying={
+            notifyingSlotIds.includes(slot.id) ||
+            respondingSlotIds.includes(slot.id)
+          }
+        />
+      );
+    })}
+  </div>
+) : null}
                       </WeeklyBoardCell>
                     );
                   })}
