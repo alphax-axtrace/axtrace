@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Ban, Pencil, RotateCcw } from "lucide-react";
+import { Ban, Pencil, RotateCcw, CalendarCheck2 } from "lucide-react";
 import type { SchedulerWorkerRow } from "./WorkerFormModal";
 
 type TranslateFn = (key: string) => string;
@@ -164,6 +164,42 @@ function getLanguageLabel(value: string): string {
   const option = LANGUAGE_OPTIONS.find((item) => item.value === normalized);
 
   return option ? t(option.labelKey) : format(value);
+}
+async function handleAvailabilityRequest(worker: SchedulerWorkerRow) {
+  if (!worker.phone?.trim()) {
+    alert("Worker phone number is missing");
+    return;
+  }
+  const response = await fetch("/api/workforce/availability/request", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      worker_id: worker.workerId,
+      worker_name: worker.workerName,
+      phone: worker.phone,
+      preferred_language: worker.preferredLanguage,
+    }),
+  });
+
+  if (!response.ok) {
+    alert("Failed to create availability request");
+    return;
+  }
+
+  const result = (await response.json()) as {
+    phone: string;
+    message: string;
+  };
+
+  const phone = result.phone.replace(/\D/g, "");
+
+  const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(
+    result.message,
+  )}`;
+
+  window.open(whatsappUrl, "_blank", "noopener,noreferrer");
 }
   return (
     <div className="hidden w-full md:block">
@@ -787,32 +823,54 @@ onChange={() => {
 
                 {/* ACTIONS */}
                 <td className={cellCls("text-right")}>
-                  <div className="flex justify-end gap-2">
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onEditWorker(w); }}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
+<div className="flex justify-end gap-2">
 
-                    {isActive ? (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); onDisableWorker(w); }}
-                        disabled={isDisablingWorker}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
-                      >
-                        <Ban className="h-3.5 w-3.5" />
-                      </button>
-                    ) : (
-                      <button
-                        onClick={async (e) => { e.stopPropagation(); await onEnableWorker(w); }}
-                        disabled={isDisablingWorker}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
+  <button
+onClick={(e) => {
+  e.stopPropagation();
+  void handleAvailabilityRequest(w);
+}}
+    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-600 shadow-sm hover:bg-blue-100"
+    title="Request availability"
+  >
+    <CalendarCheck2 className="h-3.5 w-3.5" />
+  </button>
+
+  <button
+    onClick={(e) => {
+      e.stopPropagation();
+      onEditWorker(w);
+    }}
+    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+  >
+    <Pencil className="h-3.5 w-3.5" />
+  </button>
+
+  {isActive ? (
+    <button
+      onClick={(e) => {
+        e.stopPropagation();
+        onDisableWorker(w);
+      }}
+      disabled={isDisablingWorker}
+      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+    >
+      <Ban className="h-3.5 w-3.5" />
+    </button>
+  ) : (
+    <button
+      onClick={async (e) => {
+        e.stopPropagation();
+        await onEnableWorker(w);
+      }}
+      disabled={isDisablingWorker}
+      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
+    >
+      <RotateCcw className="h-3.5 w-3.5" />
+    </button>
+  )}
+
+</div>
                 </td>
               </tr>
             );

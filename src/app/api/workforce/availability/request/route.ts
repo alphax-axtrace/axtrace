@@ -1,0 +1,153 @@
+import { createHmac, randomBytes } from "crypto";
+import { NextRequest, NextResponse } from "next/server";
+
+type AvailabilityRequestBody = {
+  worker_id: string;
+  worker_name?: string;
+  phone?: string;
+  preferred_language?: string;
+  tenant?: string;
+};
+
+type TokenPayload = {
+  tenant: string;
+  worker_id: string;
+  week_start: string;
+  exp: number;
+  nonce: string;
+};
+
+function getNextMonday(): string {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+
+  const day = date.getDay();
+  const daysUntilNextMonday = day === 0 ? 1 : 8 - day;
+
+  date.setDate(date.getDate() + daysUntilNextMonday);
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const dateOfMonth = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${dateOfMonth}`;
+}
+
+function base64UrlEncode(value: string): string {
+  return Buffer.from(value)
+    .toString("base64")
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+}
+
+function signToken(payload: TokenPayload): string {
+  const secret = process.env.WORKFORCE_AVAILABILITY_TOKEN_SECRET;
+
+  if (!secret) {
+    throw new Error("Missing WORKFORCE_AVAILABILITY_TOKEN_SECRET");
+  }
+
+  const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+
+  const signature = createHmac("sha256", secret)
+    .update(encodedPayload)
+    .digest("base64")
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+
+  return `${encodedPayload}.${signature}`;
+}
+
+function getOrigin(request: NextRequest): string {
+  const forwardedProto = request.headers.get("x-forwarded-proto");
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const host = forwardedHost || request.headers.get("host");
+
+  if (!host) {
+    throw new Error("Missing request host");
+  }
+
+  const proto =
+    forwardedProto ||
+    (host.includes("localhost") ? "http" : "https");
+
+  return `${proto}://${host}`;
+}
+
+function buildMessage(params: {
+  workerName?: string;
+  language?: string;
+  url: string;
+}): string {
+  const name = params.workerName?.trim();
+
+if (params.language?.toLowerCase().startsWith("zh")) {
+  return `${name ? `${name}，` : ""}你好\n\n请更新你下周的可上班时间：\n${params.url}`;
+}
+
+return `Hi${name ? ` ${name}` : ""}\n\nPlease update your availability for next week:\n${params.url}`;
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = (await request.json()) as AvailabilityRequestBody;
+
+    if (!body.worker_id?.trim()) {
+      return NextResponse.json(
+        { error: "worker_id is required" },
+        { status: 400 },
+      );
+    }
+
+    if (!body.phone?.trim()) {
+      return NextResponse.json(
+        { error: "worker phone is required" },
+        { status: 400 },
+      );
+    }
+
+    const tenant =
+      body.tenant?.trim() ||
+      request.nextUrl.searchParams.get("tenant") ||
+      "infinix";
+
+    const weekStart = getNextMonday();
+
+    const payload: TokenPayload = {
+      tenant,
+      worker_id: body.worker_id,
+      week_start: weekStart,
+      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
+      nonce: randomBytes(12).toString("hex"),
+    };
+
+    const token = signToken(payload);
+    const origin = getOrigin(request);
+    const availabilityUrl = `${origin}/a/${token}`;
+
+    const message = buildMessage({
+      workerName: body.worker_name,
+      language: body.preferred_language,
+      url: availabilityUrl,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      phone: body.phone,
+      worker_id: body.worker_id,
+      tenant,
+      week_start: weekStart,
+      url: availabilityUrl,
+      message,
+    });
+  } catch (error) {
+    console.error("[workforce availability request]", error);
+
+    return NextResponse.json(
+      { error: "Failed to create availability request" },
+      { status: 500 },
+    );
+  }
+}
