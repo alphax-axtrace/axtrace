@@ -45,11 +45,11 @@ function base64UrlEncode(value: string): string {
 }
 
 function signToken(payload: TokenPayload): string {
-  const secret = process.env.WORKFORCE_AVAILABILITY_TOKEN_SECRET;
+  const secret = process.env.AX_WORKFORCE_AVAILABILITY_TOKEN_SECRET;
 
   if (!secret) {
     throw new Error(
-      "Missing WORKFORCE_AVAILABILITY_TOKEN_SECRET"
+      "Missing AX_WORKFORCE_AVAILABILITY_TOKEN_SECRET"
     );
   }
 
@@ -188,10 +188,7 @@ export async function POST(
       "[workforce availability request]",
       error
     );
-    console.log(
-    "[availability env check]",
-    Boolean(process.env.WORKFORCE_AVAILABILITY_TOKEN_SECRET),
-    );
+
     return NextResponse.json(
       {
         error:
