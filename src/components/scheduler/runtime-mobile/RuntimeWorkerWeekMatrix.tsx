@@ -5,7 +5,16 @@ import type { JobSlot } from "@/components/scheduler/types";
 import type { QuickLoadShift } from "@/components/scheduler/quickload/types";
 import { getQuickLoadShiftColorClass } from "@/components/scheduler/quickload/quickLoadShiftColorConfig";
 import type { RuntimeWorkerWeek } from "@/lib/scheduler/runtime/runtimeTypes";
-import { getString,isOffSlot,isSchoolSlot } from "@/lib/scheduler/runtime/runtimeUtils";
+import {
+  getSlotResponseState,
+  getString,
+  isOffSlot,
+  isSchoolSlot,
+} from "@/lib/scheduler/runtime/runtimeUtils";
+import {
+  RUNTIME_STATUS_CONFIG,
+  normalizeRuntimeStatus,
+} from "./runtimeStatusConfig";
 
 type Props={
   workers:RuntimeWorkerWeek[];
@@ -311,16 +320,45 @@ className="
                       </div>
                     ):(
                       <div className="space-y-0.5">
-                        {daySlots.slice(0,2).map((slot,index)=>(
+                        {daySlots.slice(0,2).map((slot,index)=>{
+                          const slotRecord =
+  slot as unknown as Record<string, unknown>;
+  console.log("[runtime-mobile-status]", {
+    slotId: slot.id,
+    display_state: slotRecord["display_state"],
+    dispatch_display_state: slotRecord["dispatch_display_state"],
+    runtime_state: slotRecord["runtime_state"],
+    runtime_status: slotRecord["runtime_status"],
+    response_status: slotRecord["response_status"],
+    status: slotRecord["status"],
+  });
+
+const responseState = getSlotResponseState(slot);
+
+const runtimeStatus =
+  normalizeRuntimeStatus(
+    responseState ||
+      slotRecord["display_state"] ||
+      slotRecord["runtime_status"] ||
+      slotRecord["response_status"] ||
+      ""
+  );
+
+const runtimeTheme =
+  runtimeStatus
+    ? RUNTIME_STATUS_CONFIG[runtimeStatus]
+    : null;
+    return (
                           <button
                             key={`${worker.worker.id}-${day.dateKey}-${slot.id}-${index}`}
                             type="button"
                             onClick={()=>setSelectedSlot(slot)}
-                            className={[
-                              "block min-h-[48px] w-full rounded-md px-0.5 py-1 text-center text-[8px] font-medium leading-tight",
-                              getSlotTone(slot),
-                              selectedSlot?.id===slot.id?"ring-2 ring-slate-900":"",
-                            ].join(" ")}
+className={[
+  "block min-h-[48px] w-full rounded-md px-0.5 py-1 text-center text-[8px] font-medium leading-tight",
+  getSlotTone(slot),
+  runtimeTheme?.borderClass || "",
+  selectedSlot?.id===slot.id?"ring-2 ring-slate-900":"",
+].join(" ")}
                             title={`${getSlotLabel(slot)} ${getTimeLabel(slot)}`.trim()}
                           >
                             <div className="line-clamp-2 whitespace-pre-line break-words">
@@ -331,8 +369,20 @@ className="
                                 {getTimeLabel(slot)}
                               </div>
                             ):null}
+{runtimeTheme ? (
+  <div
+    className={[
+      "mt-0.5 rounded px-[2px] py-[1px]",
+      "text-[7px] font-bold uppercase leading-none",
+      runtimeTheme.footerClass,
+    ].join(" ")}
+  >
+    {runtimeTheme.shortLabel}
+  </div>
+) : null}
                           </button>
-                        ))}
+    );
+                        })}
                       </div>
                     )}
                   </div>
