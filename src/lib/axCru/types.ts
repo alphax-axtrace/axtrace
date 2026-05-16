@@ -24,6 +24,8 @@ export interface AxCruRunPayload {
   limit?: number;
   view?: string;
   cursor?: AxCruCursor;
+
+  input?: unknown;
 }
 
 export interface AxCruRunInput {
