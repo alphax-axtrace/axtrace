@@ -1,6 +1,8 @@
 import { createHmac, randomBytes } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 
+export const runtime = "nodejs";
+
 type AvailabilityRequestBody = {
   worker_id: string;
   worker_name?: string;
@@ -19,6 +21,7 @@ type TokenPayload = {
 
 function getNextMonday(): string {
   const date = new Date();
+
   date.setHours(0, 0, 0, 0);
 
   const day = date.getDay();
@@ -45,10 +48,14 @@ function signToken(payload: TokenPayload): string {
   const secret = process.env.WORKFORCE_AVAILABILITY_TOKEN_SECRET;
 
   if (!secret) {
-    throw new Error("Missing WORKFORCE_AVAILABILITY_TOKEN_SECRET");
+    throw new Error(
+      "Missing WORKFORCE_AVAILABILITY_TOKEN_SECRET"
+    );
   }
 
-  const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+  const encodedPayload = base64UrlEncode(
+    JSON.stringify(payload)
+  );
 
   const signature = createHmac("sha256", secret)
     .update(encodedPayload)
@@ -61,9 +68,15 @@ function signToken(payload: TokenPayload): string {
 }
 
 function getOrigin(request: NextRequest): string {
-  const forwardedProto = request.headers.get("x-forwarded-proto");
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const host = forwardedHost || request.headers.get("host");
+  const forwardedProto =
+    request.headers.get("x-forwarded-proto");
+
+  const forwardedHost =
+    request.headers.get("x-forwarded-host");
+
+  const host =
+    forwardedHost ||
+    request.headers.get("host");
 
   if (!host) {
     throw new Error("Missing request host");
@@ -71,7 +84,9 @@ function getOrigin(request: NextRequest): string {
 
   const proto =
     forwardedProto ||
-    (host.includes("localhost") ? "http" : "https");
+    (host.includes("localhost")
+      ? "http"
+      : "https");
 
   return `${proto}://${host}`;
 }
@@ -83,28 +98,43 @@ function buildMessage(params: {
 }): string {
   const name = params.workerName?.trim();
 
-if (params.language?.toLowerCase().startsWith("zh")) {
-  return `${name ? `${name}，` : ""}你好\n\n请更新你下周的可上班时间：\n${params.url}`;
+  if (
+    params.language
+      ?.toLowerCase()
+      .startsWith("zh")
+  ) {
+    return `${name ? `${name}，` : ""}你好\n\n请更新你下周的可上班时间：\n${params.url}`;
+  }
+
+  return `Hi${name ? ` ${name}` : ""}\n\nPlease update your availability for next week:\n${params.url}`;
 }
 
-return `Hi${name ? ` ${name}` : ""}\n\nPlease update your availability for next week:\n${params.url}`;
-}
-
-export async function POST(request: NextRequest) {
+export async function POST(
+  request: NextRequest
+) {
   try {
-    const body = (await request.json()) as AvailabilityRequestBody;
+    const body =
+      (await request.json()) as AvailabilityRequestBody;
 
     if (!body.worker_id?.trim()) {
       return NextResponse.json(
-        { error: "worker_id is required" },
-        { status: 400 },
+        {
+          error: "worker_id is required",
+        },
+        {
+          status: 400,
+        },
       );
     }
 
     if (!body.phone?.trim()) {
       return NextResponse.json(
-        { error: "worker phone is required" },
-        { status: 400 },
+        {
+          error: "worker phone is required",
+        },
+        {
+          status: 400,
+        },
       );
     }
 
@@ -119,13 +149,18 @@ export async function POST(request: NextRequest) {
       tenant,
       worker_id: body.worker_id,
       week_start: weekStart,
-      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
+      exp:
+        Math.floor(Date.now() / 1000) +
+        60 * 60 * 24 * 7,
       nonce: randomBytes(12).toString("hex"),
     };
 
     const token = signToken(payload);
+
     const origin = getOrigin(request);
-    const availabilityUrl = `${origin}/a/${token}`;
+
+    const availabilityUrl =
+      `${origin}/a/${token}`;
 
     const message = buildMessage({
       workerName: body.worker_name,
@@ -143,11 +178,21 @@ export async function POST(request: NextRequest) {
       message,
     });
   } catch (error) {
-    console.error("[workforce availability request]", error);
+    console.error(
+      "[workforce availability request]",
+      error
+    );
 
     return NextResponse.json(
-      { error: "Failed to create availability request" },
-      { status: 500 },
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to create availability request",
+      },
+      {
+        status: 500,
+      },
     );
   }
 }
