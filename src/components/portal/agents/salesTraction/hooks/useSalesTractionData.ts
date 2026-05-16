@@ -727,23 +727,6 @@ const visibleItems = useMemo(() => {
       }
 
       const mappedItems = (result.data?.items || []).map(mapBackendItem);
-console.log(
-  "[sales-traction] raw/mapped building check",
-  {
-    raw: result.data?.items?.slice(0, 5).map((item) => ({
-      company: item.company,
-      building: item.building,
-      building_block: item.building_block,
-      building_address: item.building_address,
-    })),
-    mapped: mappedItems.slice(0, 5).map((item) => ({
-      company: item.company,
-      building: item.building,
-      buildingBlock: item.buildingBlock,
-      buildingAddress: item.buildingAddress,
-    })),
-  },
-);
       setItems((current) =>
         mode === "more" ? mergeItems(current, mappedItems) : mappedItems,
       );

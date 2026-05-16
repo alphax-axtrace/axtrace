@@ -102,19 +102,27 @@ export default function DemoSalesTractionView() {
   </div>
 
   <div className="min-w-0 xl:order-1">
-    <SalesTractionMovementFeed
-      items={data.items}
-      t={t}
-      onMove={(
-        id: string,
-        action: MovementAction,
-      ) =>
-        moveConversation({
-          id,
-          action,
-        })
-      }
-    />
+<SalesTractionMovementFeed
+  items={data.items}
+  t={t}
+  searchQuery=""
+  onSearchQueryChange={() => {}}
+  industryFilter="all"
+  onIndustryFilterChange={() => {}}
+  industryOptions={[]}
+  buildingFilter="all"
+  onBuildingFilterChange={() => {}}
+  buildingOptions={[]}
+  focusFilter="all"
+  onFocusFilterChange={() => {}}
+  focusOptions={[]}
+onMove={(id: string, action: MovementAction) =>
+  moveConversation({
+    id,
+    action,
+  })
+}
+/>
   </div>
 </section>
       </div>
