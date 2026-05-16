@@ -113,6 +113,12 @@ export async function POST(
   request: NextRequest
 ) {
   try {
+
+    console.log(
+      "[availability env check before sign]",
+      Boolean(process.env.WORKFORCE_AVAILABILITY_TOKEN_SECRET),
+    );
+
     const body =
       (await request.json()) as AvailabilityRequestBody;
 
@@ -182,7 +188,10 @@ export async function POST(
       "[workforce availability request]",
       error
     );
-
+    console.log(
+    "[availability env check]",
+    Boolean(process.env.WORKFORCE_AVAILABILITY_TOKEN_SECRET),
+    );
     return NextResponse.json(
       {
         error:
