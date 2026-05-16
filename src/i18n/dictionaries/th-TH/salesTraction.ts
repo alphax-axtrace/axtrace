@@ -1,8 +1,7 @@
 export const salesTraction = {
   breadcrumb: "Sales Traction",
   title: "Sales Traction",
-  subtitle:
-    "ขับเคลื่อนบทสนทนากับลูกค้าอย่างต่อเนื่อง ไม่ต้องทำ CRM admin ไม่ต้องรอ",
+  subtitle: "ข้อมูลข่าวกรองการขายสำหรับภาคสนาม เคลื่อนไหว บันทึก และติดตามได้อย่างรวดเร็ว",
   scope: "มุมมอง",
 
   movementFeed: "ฟีดการเคลื่อนไหว",
@@ -11,9 +10,16 @@ export const salesTraction = {
   conversations: "บทสนทนา",
 
   painSignal: "สัญญาณปัญหา",
-  suggestedOpener: "คำเปิดบทสนทนา",
-  suggestedNextMove: "ขั้นตอนถัดไป",
-  lastMove: "การดำเนินการล่าสุด",
+  suggestedOpener: "คำเปิดบทสนทนาแนะนำ",
+  suggestedNextMove: "ขั้นตอนถัดไปที่แนะนำ",
+
+  whoFeelsPain: "ใครได้รับผลกระทบ",
+  nextAction: "การดำเนินการถัดไป",
+  attackAngle: "แนวทางเข้าหา",
+  confidence: "ความมั่นใจ",
+  weeklyStory: "สรุปรายสัปดาห์",
+
+  lastMove: "ความเคลื่อนไหวล่าสุด",
   today: "วันนี้",
 
   movementPulse: "สถานะการเคลื่อนไหว",
@@ -40,9 +46,10 @@ export const salesTraction = {
 
   status: {
     noMovement: "ไม่มีความเคลื่อนไหว",
-    dueToday: "ต้องติดตามวันนี้",
-    dormant: "หยุดนิ่ง",
-    movingWell: "กำลังดำเนินการ",
+    dueToday: "ครบกำหนดติดตามวันนี้",
+    overdue: "เกินกำหนด",
+    dormant: "ไม่มีความเคลื่อนไหว",
+    movingWell: "กำลังดำเนินไปได้ดี",
   },
 
   action: {
@@ -61,5 +68,18 @@ loading: "กำลังโหลด...",
 loadingAccounts:
   "กำลังโหลดบัญชี Sales Traction...",
 clear: "ล้างตัวกรอง",
+
+highConfidence: "ความมั่นใจสูง",
+highConfidenceSubtitle:
+  "บัญชีที่มีความเหมาะสมด้านปฏิบัติการสูง",
+noHighConfidence:
+  "ไม่มีบัญชีที่มีความมั่นใจสูง",
+
+owner: "ผู้รับผิดชอบ",
+nextFollowUp: "ติดตามครั้งถัดไป",
+visited: "เยี่ยมแล้ว",
+note: "บันทึก",
+photo: "รูปภาพ",
+fieldMode: "โหมดภาคสนาม",
 };
 export default salesTraction;

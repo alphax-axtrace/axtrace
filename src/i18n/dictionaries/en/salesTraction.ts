@@ -10,7 +10,7 @@
 export const salesTraction = {
   breadcrumb: "Sales Traction",
   title: "Sales Traction",
-  subtitle: "Keep conversations moving. No CRM admin. No waiting.",
+  subtitle: "Field-ready sales intelligence. Move, log, and follow up fast.",
   scope: "View",
   
   movementFeed: "Movement Feed",
@@ -20,6 +20,13 @@ export const salesTraction = {
   painSignal: "Pain signal",
   suggestedOpener: "Suggested opener",
   suggestedNextMove: "Suggested next move",
+
+  whoFeelsPain: "Who feels the pain",
+  nextAction: "Next action",
+  attackAngle: "Attack angle",
+  confidence: "Confidence",
+  weeklyStory: "Weekly story",
+
   lastMove: "Last move",
   today: "Today",
 
@@ -46,6 +53,7 @@ export const salesTraction = {
   status: {
     noMovement: "No movement",
     dueToday: "Due today",
+    overdue: "Overdue",
     dormant: "Dormant",
     movingWell: "Moving well",
   },
@@ -66,5 +74,18 @@ loading: "Loading...",
 loadingAccounts:
   "Loading Sales Traction accounts...",
 clear: "Clear",
+
+highConfidence: "High Confidence",
+highConfidenceSubtitle:
+  "Accounts with strong operational fit.",
+noHighConfidence:
+  "No high confidence accounts.",
+
+owner: "Owner",
+nextFollowUp: "Next follow-up",
+visited: "Visited",
+note: "Note",
+photo: "Photo",
+fieldMode: "Field mode",
 };
 export default salesTraction;

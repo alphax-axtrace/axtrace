@@ -1,7 +1,7 @@
 export const salesTraction = {
   breadcrumb: "Sales Traction",
   title: "Sales Traction",
-  subtitle: "持续推动客户沟通。无需CRM管理。无需等待。",
+  subtitle: "面向外勤的销售情报，快速推进、记录与跟进。",
   scope: "查看",
 
   movementFeed: "沟通动态",
@@ -11,7 +11,14 @@ export const salesTraction = {
   painSignal: "痛点信号",
   suggestedOpener: "建议开场",
   suggestedNextMove: "建议下一步",
-  lastMove: "上次动作",
+
+  whoFeelsPain: "谁感受到痛点",
+  nextAction: "下一步行动",
+  attackAngle: "切入方向",
+  confidence: "信心度",
+  weeklyStory: "每周动态摘要",
+
+  lastMove: "最后动作",
   today: "今天",
 
   movementPulse: "动态脉搏",
@@ -35,10 +42,11 @@ export const salesTraction = {
   mondayReviewRnd: "2:30 – 3:00 · R&D / 产品更新",
 
   status: {
-    noMovement: "无动态",
-    dueToday: "今日待跟进",
-    dormant: "沉寂",
-    movingWell: "推进中",
+    noMovement: "暂无进展",
+    dueToday: "今日需跟进",
+    overdue: "已逾期",
+    dormant: "沉寂中",
+    movingWell: "进展良好",
   },
 
   action: {
@@ -57,5 +65,18 @@ loading: "加载中...",
 loadingAccounts:
   "正在加载销售跟进账户...",
 clear: "清除筛选",
+
+highConfidence: "高信心客户",
+highConfidenceSubtitle:
+  "具备较高运营匹配度的客户。",
+noHighConfidence:
+  "暂无高信心客户。",
+
+owner: "负责人",
+nextFollowUp: "下一次跟进",
+visited: "已拜访",
+note: "备注",
+photo: "照片",
+fieldMode: "外勤模式",
 };
 export default salesTraction;

@@ -1,8 +1,7 @@
 export const salesTraction = {
   breadcrumb: "Sales Traction",
   title: "Sales Traction",
-  subtitle:
-    "Pastikan perbualan pelanggan terus bergerak. Tiada admin CRM. Tiada menunggu.",
+  subtitle: "Risikan jualan sedia lapangan. Gerak, log dan susulan dengan pantas.",
   scope: "Paparan",
 
   movementFeed: "Aliran Pergerakan",
@@ -11,9 +10,16 @@ export const salesTraction = {
   conversations: "perbualan",
 
   painSignal: "Isyarat masalah",
-  suggestedOpener: "Pembuka cadangan",
-  suggestedNextMove: "Langkah seterusnya",
-  lastMove: "Tindakan terakhir",
+  suggestedOpener: "Cadangan pembukaan",
+  suggestedNextMove: "Cadangan langkah seterusnya",
+
+  whoFeelsPain: "Siapa yang terasa kesakitan",
+  nextAction: "Tindakan seterusnya",
+  attackAngle: "Sudut pendekatan",
+  confidence: "Keyakinan",
+  weeklyStory: "Ringkasan mingguan",
+
+  lastMove: "Pergerakan terakhir",
   today: "Hari ini",
 
   movementPulse: "Nadi Pergerakan",
@@ -40,9 +46,10 @@ export const salesTraction = {
 
   status: {
     noMovement: "Tiada pergerakan",
-    dueToday: "Perlu hari ini",
+    dueToday: "Perlu susulan hari ini",
+    overdue: "Tertunggak",
     dormant: "Tidak aktif",
-    movingWell: "Bergerak baik",
+    movingWell: "Berjalan lancar",
   },
 
   action: {
@@ -61,5 +68,18 @@ loading: "Sedang Memuat...",
 loadingAccounts:
   "Sedang memuat akaun Sales Traction...",
 clear: "Kosongkan",
+
+highConfidence: "Keyakinan Tinggi",
+highConfidenceSubtitle:
+  "Akaun dengan kesesuaian operasi yang kuat.",
+noHighConfidence:
+  "Tiada akaun keyakinan tinggi.",
+
+owner: "Pemilik",
+nextFollowUp: "Susulan seterusnya",
+visited: "Dilawati",
+note: "Nota",
+photo: "Foto",
+fieldMode: "Mod lapangan",
 };
 export default salesTraction;

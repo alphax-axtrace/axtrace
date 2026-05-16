@@ -103,7 +103,20 @@ export default function DomainSalesTractionView() {
         ) : (
           <>
 <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
-  <div className="min-w-0 xl:order-2">
+  <div className="min-w-0">
+    <SalesTractionMovementFeed
+      items={data.items}
+      t={t}
+      onMove={(id, action) =>
+        moveConversation({
+          id,
+          action,
+        })
+      }
+    />
+  </div>
+
+  <div className="hidden min-w-0 xl:block">
     <SalesTractionSidePanel
       items={data.items}
       pulse={data.pulse}
@@ -118,35 +131,13 @@ export default function DomainSalesTractionView() {
       }
     />
   </div>
-
-  <div className="min-w-0 xl:order-1">
-    <SalesTractionMovementFeed
-      items={data.items}
-      t={t}
-      onMove={(id, action) =>
-        moveConversation({
-          id,
-          action,
-        })
-      }
-    />
-  </div>
 </section>
 
-            {hasMore ? (
-              <div className="mt-4 flex justify-center">
-                <button
-                  type="button"
-                  onClick={loadMore}
-                  disabled={loadingMore}
-                  className="h-10 rounded-full bg-[#2563eb] px-5 text-[13px] font-semibold text-white shadow-[0_10px_24px_rgba(37,99,235,0.22)] transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {loadingMore
-                    ? t("salesTraction.loading")
-                    : t("salesTraction.loadMore")}
-                </button>
-              </div>
-            ) : null}
+{loadingMore ? (
+  <div className="mt-4 rounded-full bg-white px-4 py-3 text-center text-[12px] font-semibold text-[#64748b] shadow-sm">
+    {t("salesTraction.loading")}
+  </div>
+) : null}
           </>
         )}
       </div>

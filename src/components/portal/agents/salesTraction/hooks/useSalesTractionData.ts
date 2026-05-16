@@ -12,8 +12,6 @@ import {
   useState,
 } from "react";
 
-import { SALES_TRACTION_OWNERS } from "../demo/demoData";
-
 import {
   buildMovementPulse,
   sortMovementFeed,
@@ -34,16 +32,53 @@ type SalesTractionCursor = {
 };
 
 type SalesTractionBackendItem = {
+  sk?: string;
   company?: string;
   company_key?: string;
   industry?: string;
+  industry_group?: string;
+
   movement_status?: string;
+  movement_notes?: string;
   owner?: string;
   owner_key?: string;
   sales_owner_code?: string;
+
   last_follow_up_at?: string;
   next_follow_up_at?: string;
-  sk?: string;
+
+  operational_maturity?: string;
+  operational_complexity?: string;
+  icp_fit?: string;
+  confidence_score?: number | string;
+  ai_readiness_hint?: string;
+
+  attack_angle?: string;
+  recommended_axtrace_plan?: string;
+  suggested_pain_points?: string;
+  suggested_cta?: string;
+  suggested_next_action?: string;
+
+  operational_pain_signals?: string;
+  manual_process_pain?: string;
+  workforce_pain?: string;
+  reporting_pain?: string;
+  traceability_pain?: string;
+  management_visibility_pain?: string;
+  whatsapp_dependency?: string;
+
+  who_feels_the_pain?: string;
+  decision_maker_guess?: string;
+  weekly_storytelling_summary?: string;
+
+  field_visit_priority?: string;
+  meeting_opportunity_score?: number | string;
+
+  validation_status?: string;
+  record_status?: string;
+  source_key?: string;
+  source_row_index?: number | string;
+  job_id?: string;
 };
 
 type SalesTractionBackendResponse = {
@@ -58,51 +93,43 @@ type SalesTractionBackendResponse = {
 
 type UseSalesTractionDataResult = {
   data: SalesTractionData;
-
   lastAction: string;
-
   selectedScopeId: string;
-
-  setSelectedScopeId: (
-    scopeId: string,
-  ) => void;
-
+  setSelectedScopeId: (scopeId: string) => void;
   selectedPulseFilter: MovementPulseFilter;
-
-  setSelectedPulseFilter: (
-    filter: MovementPulseFilter,
-  ) => void;
-
-  moveConversation: (
-    input: MoveConversationInput,
-  ) => void;
-
+  setSelectedPulseFilter: (filter: MovementPulseFilter) => void;
+  moveConversation: (input: MoveConversationInput) => void;
   loading: boolean;
-
   loadingMore: boolean;
-
   error: string;
-
   hasMore: boolean;
-
   loadMore: () => void;
-
   refresh: () => void;
 };
 
 const PAGE_LIMIT = 25;
-const AUTO_LOAD_DELAY_MS = 350;
+const AUTO_LOAD_DELAY_MS = 50;
 
-function normalize(value?: string): string {
-  return String(value || "").trim();
+function normalize(value?: string | number | null): string {
+  return String(value ?? "").trim();
+}
+
+function toNumber(value?: string | number): number | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function buildActionLabel(action: MovementAction): string {
+  if (action === "visited") return "Visited";
   if (action === "call") return "Call";
   if (action === "whatsapp") return "WhatsApp";
   if (action === "email") return "Email";
   if (action === "linkedin") return "LinkedIn";
   if (action === "follow_up") return "Follow Up";
+  if (action === "note") return "Note";
+  if (action === "photo") return "Photo";
 
   return "Revive";
 }
@@ -110,14 +137,10 @@ function buildActionLabel(action: MovementAction): string {
 function buildScopes(items: SalesTractionItem[]): SalesTractionScope[] {
   const ownerMap = new Map<string, string>();
 
-  SALES_TRACTION_OWNERS.forEach((owner) => {
-    ownerMap.set(owner.id, owner.name);
-  });
+  ownerMap.set("all", "All");
 
   items.forEach((item) => {
-    if (!ownerMap.has(item.owner.id)) {
-      ownerMap.set(item.owner.id, item.owner.name);
-    }
+    ownerMap.set(item.owner.id, item.owner.name);
   });
 
   return Array.from(ownerMap.entries())
@@ -143,49 +166,49 @@ function filterByScope(
 
   return items.filter((item) => item.owner.id === selectedScopeId);
 }
+
 function filterByPulse(
   items: SalesTractionItem[],
   selectedPulseFilter: MovementPulseFilter,
 ): SalesTractionItem[] {
-  if (selectedPulseFilter === "all") {
-    return items;
-  }
+  if (selectedPulseFilter === "all") return items;
 
   if (selectedPulseFilter === "active") {
+    return items.filter((item) => item.status === "moving");
+  }
+
+  if (selectedPulseFilter === "slowing") {
     return items.filter(
-      (item) => item.status === "moving",
+      (item) =>
+        item.status === "needs_movement" ||
+        item.status === "follow_up_due",
     );
   }
 
-if (selectedPulseFilter === "slowing") {
-  return items.filter(
-    (item) =>
-      item.status === "needs_movement" ||
-      item.status === "follow_up_due",
-  );
+  return items.filter((item) => item.status === "dormant");
 }
 
-  return items.filter(
-    (item) =>
-      item.status === "dormant",
-  );
-}
 function mapBackendStatus(
   movementStatus?: string,
 ): SalesTractionItem["status"] {
   const status = normalize(movementStatus).toLowerCase();
 
   if (status === "active") return "moving";
+  if (status === "moving") return "moving";
+  if (status === "slowing") return "follow_up_due";
+  if (status === "needs_movement") return "needs_movement";
+  if (status === "follow_up_due") return "follow_up_due";
+  if (status === "dormant") return "dormant";
 
-  return "dormant";
+  return "needs_movement";
 }
 
-function daysSince(dateValue?: string): number {
+function daysSince(dateValue?: string): number | null {
   const value = normalize(dateValue);
-  if (!value) return 999;
+  if (!value) return null;
 
   const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return 999;
+  if (Number.isNaN(date.getTime())) return null;
 
   const today = new Date();
 
@@ -203,6 +226,7 @@ function daysSince(dateValue?: string): number {
 
   return Math.max(0, Math.floor((todayUtc - valueUtc) / 86_400_000));
 }
+
 function buildInitials(value: string): string {
   const words = value
     .split(/\s+/)
@@ -216,35 +240,114 @@ function buildInitials(value: string): string {
     .map((word) => word.charAt(0).toUpperCase())
     .join("");
 }
+
+function buildPainSignal(item: SalesTractionBackendItem): string {
+  return (
+    normalize(item.operational_pain_signals) ||
+    normalize(item.manual_process_pain) ||
+    normalize(item.workforce_pain) ||
+    normalize(item.reporting_pain) ||
+    normalize(item.traceability_pain) ||
+    normalize(item.management_visibility_pain) ||
+    normalize(item.whatsapp_dependency) ||
+    normalize(item.suggested_pain_points) ||
+    "Operational follow-up required"
+  );
+}
+
 function mapBackendItem(item: SalesTractionBackendItem): SalesTractionItem {
   const company = normalize(item.company) || "Unknown Company";
   const companyKey = normalize(item.company_key) || company.toLowerCase();
+
   const ownerCode = normalize(item.sales_owner_code);
-  const ownerKey = ownerCode || normalize(item.owner_key) || "unknown";
+  const ownerKey = ownerCode || normalize(item.owner_key) || "unassigned";
   const ownerName = ownerCode || normalize(item.owner) || "Unassigned";
+
   const lastFollowUpAt = normalize(item.last_follow_up_at);
   const nextFollowUpAt = normalize(item.next_follow_up_at);
 
-return {
-  id: normalize(item.sk) || `${companyKey}__${ownerKey}`,
-  company,
-  initials: buildInitials(company),
-  industry: normalize(item.industry) || "Unknown",
-  painSignal: normalize(item.industry) || "Needs movement",
-  status: mapBackendStatus(item.movement_status),
-  owner: {
-    id: ownerKey,
-    name: ownerName,
-    type: "sales",
-  },
-  daysSinceMovement: daysSince(lastFollowUpAt),
-  lastMove: lastFollowUpAt
-    ? `Last follow-up on ${lastFollowUpAt}`
-    : "No recent follow-up",
-  suggestedNextMove: nextFollowUpAt
-    ? `Next follow-up on ${nextFollowUpAt}`
-    : "Set next follow-up",
-};
+  return {
+    id: normalize(item.sk) || `${companyKey}__${ownerKey}`,
+    company,
+    companyKey,
+    initials: buildInitials(company),
+    industry: normalize(item.industry_group) || normalize(item.industry) || "Unknown",
+
+    painSignal: buildPainSignal(item),
+    status: mapBackendStatus(item.movement_status),
+
+    owner: {
+      id: ownerKey,
+      name: ownerName,
+      type: "sales",
+    },
+
+    daysSinceMovement: daysSince(lastFollowUpAt),
+
+    lastMove: lastFollowUpAt
+      ? `Last follow-up on ${lastFollowUpAt}`
+      : normalize(item.movement_notes) || "No recent follow-up",
+
+    suggestedNextMove:
+      normalize(item.suggested_next_action) ||
+      normalize(item.suggested_cta) ||
+      (nextFollowUpAt ? `Next follow-up on ${nextFollowUpAt}` : "Set next follow-up"),
+
+    movementStatus: normalize(item.movement_status),
+    movementNotes: normalize(item.movement_notes),
+    nextFollowUpAt,
+    lastFollowUpAt,
+
+    icpFit: normalize(item.icp_fit),
+    confidenceScore: toNumber(item.confidence_score),
+    aiReadinessHint: normalize(item.ai_readiness_hint),
+    operationalComplexity: normalize(item.operational_complexity),
+    operationalMaturity: normalize(item.operational_maturity),
+
+    attackAngle: normalize(item.attack_angle),
+    recommendedAxtracePlan: normalize(item.recommended_axtrace_plan),
+    suggestedPainPoints: normalize(item.suggested_pain_points),
+    suggestedCta: normalize(item.suggested_cta),
+    suggestedNextAction: normalize(item.suggested_next_action),
+
+    operationalPainSignals: normalize(item.operational_pain_signals),
+    manualProcessPain: normalize(item.manual_process_pain),
+    workforcePain: normalize(item.workforce_pain),
+    reportingPain: normalize(item.reporting_pain),
+    traceabilityPain: normalize(item.traceability_pain),
+    managementVisibilityPain: normalize(item.management_visibility_pain),
+    whatsappDependency: normalize(item.whatsapp_dependency),
+
+    whoFeelsThePain: normalize(item.who_feels_the_pain),
+    decisionMakerGuess: normalize(item.decision_maker_guess),
+    weeklyStorytellingSummary: normalize(item.weekly_storytelling_summary),
+
+    fieldVisitPriority: normalize(item.field_visit_priority),
+    meetingOpportunityScore: toNumber(item.meeting_opportunity_score),
+
+    validationStatus: normalize(item.validation_status),
+    recordStatus: normalize(item.record_status),
+    sourceKey: normalize(item.source_key),
+    sourceRowIndex: toNumber(item.source_row_index),
+    jobId: normalize(item.job_id),
+  };
+}
+
+function mergeItems(
+  current: SalesTractionItem[],
+  incoming: SalesTractionItem[],
+): SalesTractionItem[] {
+  const merged = new Map<string, SalesTractionItem>();
+
+  current.forEach((item) => {
+    merged.set(item.id, item);
+  });
+
+  incoming.forEach((item) => {
+    merged.set(item.id, item);
+  });
+
+  return Array.from(merged.values());
 }
 
 async function fetchPage(
@@ -262,7 +365,7 @@ async function fetchPage(
       action: "list",
       payload: {
         limit: PAGE_LIMIT,
-        view: "compact",
+        view: "mvp2a",
         ...(cursor ? { cursor } : {}),
       },
     }),
@@ -277,10 +380,9 @@ export function useSalesTractionData(): UseSalesTractionDataResult {
 
   const [items, setItems] = useState<SalesTractionItem[]>([]);
   const [selectedScopeId, setSelectedScopeId] = useState<string>("all");
-  const [
-  selectedPulseFilter,
-  setSelectedPulseFilter,
-] = useState<MovementPulseFilter>("all");
+  const [selectedPulseFilter, setSelectedPulseFilter] =
+    useState<MovementPulseFilter>("all");
+
   const [lastAction, setLastAction] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
@@ -289,47 +391,30 @@ export function useSalesTractionData(): UseSalesTractionDataResult {
 
   const scopes = useMemo(() => buildScopes(items), [items]);
 
-const visibleItems = useMemo(() => {
-  const scopedItems =
-    filterByScope(
-      items,
-      selectedScopeId,
+  const visibleItems = useMemo(() => {
+    return filterByPulse(
+      filterByScope(items, selectedScopeId),
+      selectedPulseFilter,
     );
-
-  return filterByPulse(
-    scopedItems,
-    selectedPulseFilter,
-  );
-}, [
-  items,
-  selectedScopeId,
-  selectedPulseFilter,
-]);
+  }, [items, selectedScopeId, selectedPulseFilter]);
 
   const sortedItems = useMemo(
     () => sortMovementFeed(visibleItems),
     [visibleItems],
   );
 
-const pulse = useMemo(() => {
-  const scopedItems =
-    filterByScope(
-      items,
-      selectedScopeId,
-    );
-
-  return buildMovementPulse(
-    scopedItems,
-  );
-}, [
-  items,
-  selectedScopeId,
-]);
+  const pulse = useMemo(() => {
+    return buildMovementPulse(filterByScope(items, selectedScopeId));
+  }, [items, selectedScopeId]);
 
   const loadPage = useCallback(async (mode: "refresh" | "more") => {
+    if (mode === "more" && !nextCursorRef.current) return;
+
     try {
       if (mode === "refresh") {
         setLoading(true);
+        setItems([]);
+        setHasMore(false);
         nextCursorRef.current = undefined;
       } else {
         setLoadingMore(true);
@@ -349,10 +434,10 @@ const pulse = useMemo(() => {
       const mappedItems = (result.data?.items || []).map(mapBackendItem);
 
       setItems((current) =>
-        mode === "more" ? [...current, ...mappedItems] : mappedItems,
+        mode === "more" ? mergeItems(current, mappedItems) : mappedItems,
       );
 
-      setHasMore(Boolean(result.data?.has_more));
+      setHasMore(Boolean(result.data?.has_more && result.data?.next_cursor));
       nextCursorRef.current = result.data?.next_cursor;
     } catch (loadError) {
       setError(
@@ -365,25 +450,26 @@ const pulse = useMemo(() => {
       setLoadingMore(false);
     }
   }, []);
+useEffect(() => {
+  if (mountedRef.current) return;
 
-  useEffect(() => {
-    if (mountedRef.current) return;
+  mountedRef.current = true;
+  void loadPage("refresh");
+}, [loadPage]);
 
-    mountedRef.current = true;
-    void loadPage("refresh");
-  }, [loadPage]);
+useEffect(() => {
+  if (!hasMore) return;
+  if (loading || loadingMore) return;
+  if (!nextCursorRef.current) return;
 
-  useEffect(() => {
-    if (!hasMore || loading || loadingMore) return;
+  const timer = window.setTimeout(() => {
+    void loadPage("more");
+  }, AUTO_LOAD_DELAY_MS);
 
-    const timer = window.setTimeout(() => {
-      void loadPage("more");
-    }, AUTO_LOAD_DELAY_MS);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [hasMore, loading, loadingMore, loadPage]);
+  return () => {
+    window.clearTimeout(timer);
+  };
+}, [hasMore, loading, loadingMore, loadPage]);
 
   function moveConversation(input: MoveConversationInput): void {
     const actionLabel = buildActionLabel(input.action);
@@ -393,8 +479,8 @@ const pulse = useMemo(() => {
         item.id === input.id
           ? {
               ...item,
-              status: "moving",
-              daysSinceMovement: 0,
+status: item.status,
+daysSinceMovement: item.daysSinceMovement,
               lastMove: `${actionLabel} logged just now`,
               suggestedNextMove: "Set next follow-up",
             }
@@ -402,26 +488,22 @@ const pulse = useMemo(() => {
       ),
     );
 
-    setLastAction(`${actionLabel} logged. Conversation is moving again.`);
+    setLastAction(`${actionLabel} logged locally. Gateway write is pending.`);
   }
 
   return {
-data: {
-  items: sortedItems,
-
-  pulse,
-
-  scopes,
-
-  selectedScopeId,
-
-  selectedPulseFilter,
-},
+    data: {
+      items: sortedItems,
+      pulse,
+      scopes,
+      selectedScopeId,
+      selectedPulseFilter,
+    },
     lastAction,
     selectedScopeId,
     setSelectedScopeId,
-selectedPulseFilter,
-setSelectedPulseFilter,
+    selectedPulseFilter,
+    setSelectedPulseFilter,
     moveConversation,
     loading,
     loadingMore,

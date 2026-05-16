@@ -15,11 +15,14 @@ export type MovementPulseFilter =
   | "dormant";
 
 export type MovementAction =
+  | "visited"
   | "call"
   | "whatsapp"
   | "email"
   | "linkedin"
   | "follow_up"
+  | "note"
+  | "photo"
   | "revive";
 
 export type SalesTractionOwnerType =
@@ -41,15 +44,59 @@ export type SalesTractionScope = {
 export type SalesTractionItem = {
   id: string;
   company: string;
+  companyKey?: string;
   industry: string;
   initials: string;
+
   owner: SalesTractionOwner;
   status: MovementStatus;
-  daysSinceMovement: number;
+
+  daysSinceMovement: number | null;
+
   painSignal: string;
   lastMove?: string;
   suggestedOpener?: string;
   suggestedNextMove: string;
+
+  movementStatus?: string;
+  movementNotes?: string;
+  nextFollowUpAt?: string;
+  lastFollowUpAt?: string;
+
+  icpFit?: string;
+  confidenceScore?: number;
+  aiReadinessHint?: string;
+  operationalComplexity?: string;
+  operationalMaturity?: string;
+
+  attackAngle?: string;
+  recommendedAxtracePlan?: string;
+  suggestedPainPoints?: string;
+  suggestedCta?: string;
+  suggestedNextAction?: string;
+
+  operationalPainSignals?: string;
+  manualProcessPain?: string;
+  workforcePain?: string;
+  reportingPain?: string;
+  traceabilityPain?: string;
+  managementVisibilityPain?: string;
+  whatsappDependency?: string;
+
+  whoFeelsThePain?: string;
+  decisionMakerGuess?: string;
+
+  weeklyStorytellingSummary?: string;
+
+  fieldVisitPriority?: string;
+  meetingOpportunityScore?: number;
+
+  validationStatus?: string;
+  recordStatus?: string;
+
+  sourceKey?: string;
+  sourceRowIndex?: number;
+  jobId?: string;
 };
 
 export type MovementPulse = {
