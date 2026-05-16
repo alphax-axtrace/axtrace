@@ -212,6 +212,8 @@ function isEntryPortalHost(hostname: string): boolean {
 function isPublicPath(pathname: string): boolean {
   return (
     pathname === "/login" ||
+    pathname.startsWith("/a/") ||
+    pathname.startsWith("/api/workforce/availability/") ||
     pathname.startsWith("/api/auth/") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon.ico")
