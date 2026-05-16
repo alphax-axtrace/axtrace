@@ -25,7 +25,10 @@ import type {
   SalesTractionItem,
   SalesTractionScope,
 } from "../types";
-
+type FilterOption = {
+  value: string;
+  label: string;
+};
 type SalesTractionCursor = {
   pk: string;
   sk: string;
@@ -37,6 +40,10 @@ type SalesTractionBackendItem = {
   company_key?: string;
   industry?: string;
   industry_group?: string;
+
+  building?: string;
+  building_block?: string;
+  building_address?: string;
 
   movement_status?: string;
   movement_notes?: string;
@@ -79,6 +86,7 @@ type SalesTractionBackendItem = {
   source_key?: string;
   source_row_index?: number | string;
   job_id?: string;
+  
 };
 
 type SalesTractionBackendResponse = {
@@ -98,6 +106,8 @@ type UseSalesTractionDataResult = {
   setSelectedScopeId: (scopeId: string) => void;
   selectedPulseFilter: MovementPulseFilter;
   setSelectedPulseFilter: (filter: MovementPulseFilter) => void;
+searchQuery: string;
+setSearchQuery: (value: string) => void;
   moveConversation: (input: MoveConversationInput) => void;
   loading: boolean;
   loadingMore: boolean;
@@ -105,6 +115,19 @@ type UseSalesTractionDataResult = {
   hasMore: boolean;
   loadMore: () => void;
   refresh: () => void;
+
+industryFilter: string;
+setIndustryFilter: (value: string) => void;
+
+buildingFilter: string;
+setBuildingFilter: (value: string) => void;
+
+focusFilter: string;
+setFocusFilter: (value: string) => void;
+
+industryOptions: FilterOption[];
+buildingOptions: FilterOption[];
+focusOptions: FilterOption[];
 };
 
 const PAGE_LIMIT = 25;
@@ -165,6 +188,120 @@ function filterByScope(
   if (selectedScopeId === "all") return items;
 
   return items.filter((item) => item.owner.id === selectedScopeId);
+}
+
+function filterBySearch(
+  items: SalesTractionItem[],
+  searchQuery: string,
+): SalesTractionItem[] {
+  const query = normalize(searchQuery).toLowerCase();
+
+  if (!query) return items;
+
+  return items.filter((item) => {
+const searchable = [
+  item.company,
+  item.companyKey,
+  item.industry,
+
+item.building,
+item.buildingBlock,
+item.buildingAddress,
+
+  item.owner?.name,
+
+  item.painSignal,
+  item.attackAngle,
+  item.recommendedAxtracePlan,
+  item.suggestedPainPoints,
+  item.suggestedNextAction,
+
+  item.operationalPainSignals,
+  item.manualProcessPain,
+  item.workforcePain,
+  item.reportingPain,
+  item.traceabilityPain,
+  item.managementVisibilityPain,
+  item.whatsappDependency,
+
+  item.whoFeelsThePain,
+  item.decisionMakerGuess,
+  item.weeklyStorytellingSummary,
+
+  item.aiReadinessHint,
+  item.operationalComplexity,
+  item.operationalMaturity,
+
+  item.validationStatus,
+  item.recordStatus,
+]
+  .map((value) => value || "")
+  .join(" ")
+  .toLowerCase();
+
+    return searchable.includes(query);
+  });
+}
+function filterByIndustry(
+  items: SalesTractionItem[],
+  industryFilter: string,
+): SalesTractionItem[] {
+  if (industryFilter === "all") return items;
+
+  return items.filter(
+    (item) =>
+      (item.industry || "").toLowerCase() === industryFilter.toLowerCase()
+  );
+}
+
+function filterByBuilding(
+  items: SalesTractionItem[],
+  buildingFilter: string,
+): SalesTractionItem[] {
+  if (buildingFilter === "all") return items;
+
+  return items.filter(
+    (item) =>
+      (item.building || "").toLowerCase() ===
+      buildingFilter.toLowerCase(),
+  );
+}
+
+function filterByFocus(
+  items: SalesTractionItem[],
+  focusFilter: string,
+): SalesTractionItem[] {
+  if (focusFilter === "all") return items;
+
+  if (focusFilter === "ai_ready") {
+    return items.filter((item) => !!item.aiReadinessHint);
+  }
+
+if (focusFilter === "high_icp") {
+  return items.filter((item) => {
+    const icpFit = item.icpFit?.toLowerCase() || "";
+
+    return (
+      icpFit === "high" ||
+      icpFit === "strong"
+    );
+  });
+}
+
+  if (focusFilter === "high_priority") {
+    return items.filter(
+      (item) =>
+        (item.fieldVisitPriority?.toLowerCase() || "") === "high"
+    );
+  }
+
+  if (focusFilter === "follow_up_due") {
+    return items.filter(
+      (item) => item.status === "follow_up_due",
+    );
+  }
+
+  return items;
 }
 
 function filterByPulse(
@@ -271,7 +408,14 @@ function mapBackendItem(item: SalesTractionBackendItem): SalesTractionItem {
     company,
     companyKey,
     initials: buildInitials(company),
-    industry: normalize(item.industry_group) || normalize(item.industry) || "Unknown",
+    industry:
+  normalize(item.industry_group) ||
+  normalize(item.industry) ||
+  "Unknown",
+
+building: normalize(item.building),
+buildingBlock: normalize(item.building_block),
+buildingAddress: normalize(item.building_address),
 
     painSignal: buildPainSignal(item),
     status: mapBackendStatus(item.movement_status),
@@ -382,7 +526,20 @@ export function useSalesTractionData(): UseSalesTractionDataResult {
   const [selectedScopeId, setSelectedScopeId] = useState<string>("all");
   const [selectedPulseFilter, setSelectedPulseFilter] =
     useState<MovementPulseFilter>("all");
+const [searchQuery, setSearchQuery] = useState<string>("");
+const [industryFilter, setIndustryFilter] = useState<string>("all");
+const [buildingFilter, setBuildingFilter] = useState<string>("all");
+const [focusFilter, setFocusFilter] = useState<string>("all");
+const handleSearchQueryChange = useCallback((value: string) => {
+  setSearchQuery(value);
 
+  if (value.trim()) {
+    setIndustryFilter("all");
+    setBuildingFilter("all");
+    setFocusFilter("all");
+    setSelectedPulseFilter("all");
+  }
+}, []);
   const [lastAction, setLastAction] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
@@ -390,13 +547,151 @@ export function useSalesTractionData(): UseSalesTractionDataResult {
   const [hasMore, setHasMore] = useState<boolean>(false);
 
   const scopes = useMemo(() => buildScopes(items), [items]);
+const industryOptions = useMemo<FilterOption[]>(() => {
+  const counts = new Map<string, number>();
 
-  const visibleItems = useMemo(() => {
-    return filterByPulse(
-      filterByScope(items, selectedScopeId),
-      selectedPulseFilter,
+  items.forEach((item) => {
+    const key = item.industry || "Unknown";
+
+    counts.set(
+      key,
+      (counts.get(key) || 0) + 1,
     );
-  }, [items, selectedScopeId, selectedPulseFilter]);
+  });
+
+  return [
+    {
+      value: "all",
+      label: `All industries (${items.length})`,
+    },
+
+    ...Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([value, count]) => ({
+        value,
+        label: `${value} (${count})`,
+      })),
+  ];
+}, [items]);
+
+const buildingOptions = useMemo<FilterOption[]>(() => {
+  const counts = new Map<string, number>();
+
+  items.forEach((item) => {
+    const building = item.building?.trim();
+
+    if (!building) return;
+
+    counts.set(
+      building,
+      (counts.get(building) || 0) + 1,
+    );
+  });
+
+  return [
+    {
+      value: "all",
+      label: `All buildings (${items.length})`,
+    },
+
+    ...Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([value, count]) => ({
+        value,
+        label: `${value} (${count})`,
+      })),
+  ];
+}, [items]);
+
+const focusOptions = useMemo<FilterOption[]>(() => {
+  const aiReady = items.filter(
+    (item) => !!item.aiReadinessHint,
+  ).length;
+
+  const highIcp = items.filter((item) => {
+    const icpFit =
+      item.icpFit?.toLowerCase() || "";
+
+    return (
+      icpFit === "high" ||
+      icpFit === "strong"
+    );
+  }).length;
+
+  const highPriority = items.filter(
+    (item) =>
+      (item.fieldVisitPriority?.toLowerCase() || "") ===
+      "high",
+  ).length;
+
+  const followUpDue = items.filter(
+    (item) => item.status === "follow_up_due",
+  ).length;
+
+  return [
+    {
+      value: "all",
+      label: `All focus (${items.length})`,
+    },
+    {
+      value: "ai_ready",
+      label: `AI ready (${aiReady})`,
+    },
+    {
+      value: "high_icp",
+      label: `Top ICP (${highIcp})`,
+    },
+    {
+      value: "high_priority",
+      label: `High priority (${highPriority})`,
+    },
+    {
+      value: "follow_up_due",
+      label: `Follow-up due (${followUpDue})`,
+    },
+  ];
+}, [items]);
+
+const visibleItems = useMemo(() => {
+  const scopedItems = filterByScope(
+    items,
+    selectedScopeId,
+  );
+
+  const searchedItems = filterBySearch(
+    scopedItems,
+    searchQuery,
+  );
+
+  const industryItems = filterByIndustry(
+    searchedItems,
+    industryFilter,
+  );
+
+  const buildingItems = filterByBuilding(
+    industryItems,
+    buildingFilter,
+  );
+
+  const focusedItems = filterByFocus(
+    buildingItems,
+    focusFilter,
+  );
+
+  return filterByPulse(
+    focusedItems,
+    selectedPulseFilter,
+    
+  );
+}, [
+  items,
+  selectedScopeId,
+  selectedPulseFilter,
+  searchQuery,
+  industryFilter,
+  buildingFilter,
+  focusFilter,
+]);
 
   const sortedItems = useMemo(
     () => sortMovementFeed(visibleItems),
@@ -432,7 +727,23 @@ export function useSalesTractionData(): UseSalesTractionDataResult {
       }
 
       const mappedItems = (result.data?.items || []).map(mapBackendItem);
-
+console.log(
+  "[sales-traction] raw/mapped building check",
+  {
+    raw: result.data?.items?.slice(0, 5).map((item) => ({
+      company: item.company,
+      building: item.building,
+      building_block: item.building_block,
+      building_address: item.building_address,
+    })),
+    mapped: mappedItems.slice(0, 5).map((item) => ({
+      company: item.company,
+      building: item.building,
+      buildingBlock: item.buildingBlock,
+      buildingAddress: item.buildingAddress,
+    })),
+  },
+);
       setItems((current) =>
         mode === "more" ? mergeItems(current, mappedItems) : mappedItems,
       );
@@ -479,8 +790,12 @@ useEffect(() => {
         item.id === input.id
           ? {
               ...item,
-status: item.status,
-daysSinceMovement: item.daysSinceMovement,
+status:
+  input.action === "follow_up"
+    ? "moving"
+    : item.status,
+
+daysSinceMovement: 0,
               lastMove: `${actionLabel} logged just now`,
               suggestedNextMove: "Set next follow-up",
             }
@@ -491,29 +806,46 @@ daysSinceMovement: item.daysSinceMovement,
     setLastAction(`${actionLabel} logged locally. Gateway write is pending.`);
   }
 
-  return {
-    data: {
-      items: sortedItems,
-      pulse,
-      scopes,
-      selectedScopeId,
-      selectedPulseFilter,
-    },
-    lastAction,
+return {
+  data: {
+    items: sortedItems,
+    pulse,
+    scopes,
     selectedScopeId,
-    setSelectedScopeId,
     selectedPulseFilter,
-    setSelectedPulseFilter,
-    moveConversation,
-    loading,
-    loadingMore,
-    error,
-    hasMore,
-    loadMore: () => {
-      void loadPage("more");
-    },
-    refresh: () => {
-      void loadPage("refresh");
-    },
-  };
+  },
+  lastAction,
+  selectedScopeId,
+  setSelectedScopeId,
+  selectedPulseFilter,
+  setSelectedPulseFilter,
+
+  searchQuery,
+  setSearchQuery: handleSearchQueryChange,
+
+  industryFilter,
+  setIndustryFilter,
+
+  buildingFilter,
+  setBuildingFilter,
+
+  focusFilter,
+  setFocusFilter,
+
+  industryOptions,
+  buildingOptions,
+  focusOptions,
+
+  moveConversation,
+  loading,
+  loadingMore,
+  error,
+  hasMore,
+  loadMore: () => {
+    void loadPage("more");
+  },
+  refresh: () => {
+    void loadPage("refresh");
+  },
+};
 }

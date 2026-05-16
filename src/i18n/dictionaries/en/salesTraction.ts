@@ -87,5 +87,23 @@ visited: "Visited",
 note: "Note",
 photo: "Photo",
 fieldMode: "Field mode",
+searchPlaceholder: "Search company, industry, owner or pain...",
+clearSearch: "Clear search",
+
+noMatchingConversations:
+  "No matching conversations",
+
+filters: {
+  allIndustries: "All industries",
+  allBuildings: "All buildings",
+
+  focus: {
+    all: "All focus",
+    ai_ready: "AI ready",
+    high_icp: "Top ICP",
+    high_priority: "High priority",
+    follow_up_due: "Follow-up due",
+  },
+},
 };
 export default salesTraction;

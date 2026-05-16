@@ -78,5 +78,23 @@ visited: "已拜访",
 note: "备注",
 photo: "照片",
 fieldMode: "外勤模式",
+searchPlaceholder: "搜索公司、行业、负责人或痛点...",
+clearSearch: "清除搜索",
+
+noMatchingConversations:
+  "没有匹配的客户动态",
+
+filters: {
+  allIndustries: "全部行业",
+  allBuildings: "全部楼宇",
+
+  focus: {
+    all: "全部重点",
+    ai_ready: "AI 就绪",
+    high_icp: "高 ICP",
+    high_priority: "高优先级",
+    follow_up_due: "待跟进",
+  },
+},
 };
 export default salesTraction;

@@ -81,5 +81,23 @@ visited: "Dilawati",
 note: "Nota",
 photo: "Foto",
 fieldMode: "Mod lapangan",
+searchPlaceholder: "Cari syarikat, industri, pemilik atau masalah...",
+clearSearch: "Kosongkan carian",
+
+noMatchingConversations:
+  "Tiada pergerakan pelanggan yang sepadan",
+
+filters: {
+  allIndustries: "Semua industri",
+  allBuildings: "Semua bangunan",
+
+  focus: {
+    all: "Semua fokus",
+    ai_ready: "Sedia AI",
+    high_icp: "ICP tinggi",
+    high_priority: "Keutamaan tinggi",
+    follow_up_due: "Perlu susulan",
+  },
+},
 };
 export default salesTraction;

@@ -87,8 +87,6 @@ export type SalesTractionItem = {
   decisionMakerGuess?: string;
 
   weeklyStorytellingSummary?: string;
-
-  fieldVisitPriority?: string;
   meetingOpportunityScore?: number;
 
   validationStatus?: string;
@@ -97,6 +95,11 @@ export type SalesTractionItem = {
   sourceKey?: string;
   sourceRowIndex?: number;
   jobId?: string;
+
+  building?: string;
+  buildingBlock?: string;
+  buildingAddress?: string;
+  fieldVisitPriority?: string;
 };
 
 export type MovementPulse = {

@@ -30,33 +30,57 @@ function MobileFieldActions({
   t,
   onMove,
 }: FieldActionsProps) {
-  return (
-    <div className="mt-3 grid grid-cols-2 gap-2 sm:hidden">
-      <button type="button" onClick={() => onMove(item.id, "visited")} className="min-h-[44px] rounded-[14px] bg-[#16a34a] px-3 py-2 text-[14px] font-bold text-white shadow-sm active:scale-[0.98]">
-        {t("salesTraction.visited")}
-      </button>
+return (
+  <div className="mt-2 grid grid-cols-3 gap-1.5 sm:hidden">
+    <button
+      type="button"
+      onClick={() => onMove(item.id, "visited")}
+      className="h-9 rounded-[10px] bg-[#16a34a] px-2 text-[12px] font-semibold text-white active:scale-[0.98]"
+    >
+      {t("salesTraction.visited")}
+    </button>
 
-      <button type="button" onClick={() => onMove(item.id, "whatsapp")} className="min-h-[44px] rounded-[14px] bg-[#f0fdf4] px-3 py-2 text-[14px] font-bold text-[#166534] ring-1 ring-[#bbf7d0] active:scale-[0.98]">
-        {t("salesTraction.action.whatsapp")}
-      </button>
+    <button
+      type="button"
+      onClick={() => onMove(item.id, "whatsapp")}
+      className="h-9 rounded-[10px] bg-[#f0fdf4] px-2 text-[12px] font-semibold text-[#166534] ring-1 ring-[#bbf7d0] active:scale-[0.98]"
+    >
+      WhatsApp
+    </button>
 
-      <button type="button" onClick={() => onMove(item.id, "call")} className="min-h-[44px] rounded-[14px] bg-[#eff6ff] px-3 py-2 text-[14px] font-bold text-[#1d4ed8] ring-1 ring-[#bfdbfe] active:scale-[0.98]">
-        {t("salesTraction.action.call")}
-      </button>
+    <button
+      type="button"
+      onClick={() => onMove(item.id, "call")}
+      className="h-9 rounded-[10px] bg-[#eff6ff] px-2 text-[12px] font-semibold text-[#1d4ed8] ring-1 ring-[#bfdbfe] active:scale-[0.98]"
+    >
+      {t("salesTraction.action.call")}
+    </button>
 
-      <button type="button" onClick={() => onMove(item.id, "note")} className="min-h-[44px] rounded-[14px] bg-[#f8fafc] px-3 py-2 text-[14px] font-bold text-[#334155] ring-1 ring-[#e2e8f0] active:scale-[0.98]">
-        {t("salesTraction.note")}
-      </button>
+    <button
+      type="button"
+      onClick={() => onMove(item.id, "note")}
+      className="h-9 rounded-[10px] bg-[#f8fafc] px-2 text-[12px] font-semibold text-[#334155] ring-1 ring-[#e2e8f0] active:scale-[0.98]"
+    >
+      {t("salesTraction.note")}
+    </button>
 
-      <button type="button" onClick={() => onMove(item.id, "photo")} className="min-h-[44px] rounded-[14px] bg-[#faf5ff] px-3 py-2 text-[14px] font-bold text-[#6d28d9] ring-1 ring-[#ddd6fe] active:scale-[0.98]">
-        {t("salesTraction.photo")}
-      </button>
+    <button
+      type="button"
+      onClick={() => onMove(item.id, "photo")}
+      className="h-9 rounded-[10px] bg-[#faf5ff] px-2 text-[12px] font-semibold text-[#6d28d9] ring-1 ring-[#ddd6fe] active:scale-[0.98]"
+    >
+      {t("salesTraction.photo")}
+    </button>
 
-      <button type="button" onClick={() => onMove(item.id, "follow_up")} className="min-h-[44px] rounded-[14px] bg-[#fff7ed] px-3 py-2 text-[14px] font-bold text-[#c2410c] ring-1 ring-[#fed7aa] active:scale-[0.98]">
-        {t("salesTraction.action.followUp")}
-      </button>
-    </div>
-  );
+    <button
+      type="button"
+      onClick={() => onMove(item.id, "follow_up")}
+      className="h-9 rounded-[10px] bg-[#fff7ed] px-2 text-[12px] font-semibold text-[#c2410c] ring-1 ring-[#fed7aa] active:scale-[0.98]"
+    >
+      Follow-up
+    </button>
+  </div>
+);
 }
 
 function DesktopFieldActions({
@@ -95,11 +119,11 @@ export default function SalesTractionMovementCard({
   onMove,
 }: SalesTractionMovementCardProps) {
   return (
-    <article className="relative overflow-hidden rounded-[18px] border border-[rgba(148,163,184,0.18)] bg-white p-3 shadow-[0_8px_18px_rgba(15,23,42,0.045)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_24px_rgba(15,23,42,0.075)] sm:p-4">
+    <article className="relative overflow-hidden rounded-[18px] border border-[rgba(148,163,184,0.18)] bg-white p-2 shadow-[0_8px_18px_rgba(15,23,42,0.045)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_24px_rgba(15,23,42,0.075)] sm:p-4">
       <div className={`absolute left-0 top-0 h-full w-1 ${getMovementAccentClass(item)}`} />
 
       <div className="flex gap-3">
-        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] text-[13px] font-bold text-white ${getMovementAccentClass(item)}`}>
+        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] text-[13px] font-bold text-white ${getMovementAccentClass(item)}`}>
           {item.initials}
         </div>
 

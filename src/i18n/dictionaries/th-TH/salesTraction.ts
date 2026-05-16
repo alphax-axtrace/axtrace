@@ -81,5 +81,23 @@ visited: "เยี่ยมแล้ว",
 note: "บันทึก",
 photo: "รูปภาพ",
 fieldMode: "โหมดภาคสนาม",
+searchPlaceholder: "ค้นหาบริษัท อุตสาหกรรม ผู้รับผิดชอบ หรือปัญหา...",
+clearSearch: "ล้างการค้นหา",
+
+noMatchingConversations:
+  "ไม่พบข้อมูลที่ตรงกัน",
+
+filters: {
+  allIndustries: "ทุกอุตสาหกรรม",
+  allBuildings: "ทุกอาคาร",
+
+  focus: {
+    all: "ทั้งหมด",
+    ai_ready: "พร้อมสำหรับ AI",
+    high_icp: "ICP สูง",
+    high_priority: "ลำดับความสำคัญสูง",
+    follow_up_due: "รอติดตาม",
+  },
+},
 };
 export default salesTraction;
