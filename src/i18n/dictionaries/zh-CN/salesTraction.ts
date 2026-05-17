@@ -96,5 +96,22 @@ filters: {
     follow_up_due: "待跟进",
   },
 },
+// zh-CN
+selectCompany: "选择公司",
+unknown: "未知",
+emptyValue: "-",
+close: "关闭",
+
+detailsBuilding: "大厦",
+detailsBlock: "楼层 / 区域",
+detailsAddress: "地址",
+detailsDecisionMaker: "决策人",
+
+quickActions: "快捷操作",
+
+pulseAll: "全部",
+pulseActive: "活跃",
+pulseSlowing: "放缓",
+pulseDormant: "沉寂",
 };
 export default salesTraction;

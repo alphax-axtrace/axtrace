@@ -99,5 +99,22 @@ filters: {
     follow_up_due: "Perlu susulan",
   },
 },
+// ms-MY
+selectCompany: "Pilih syarikat",
+unknown: "Tidak diketahui",
+emptyValue: "-",
+close: "Tutup",
+
+detailsBuilding: "Bangunan",
+detailsBlock: "Blok / Zon",
+detailsAddress: "Alamat",
+detailsDecisionMaker: "Pembuat keputusan",
+
+quickActions: "Tindakan Pantas",
+
+pulseAll: "Semua",
+pulseActive: "Aktif",
+pulseSlowing: "Perlahan",
+pulseDormant: "Tidak aktif",
 };
 export default salesTraction;

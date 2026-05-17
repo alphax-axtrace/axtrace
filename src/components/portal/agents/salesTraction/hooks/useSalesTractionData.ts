@@ -14,7 +14,6 @@ import {
 
 import {
   buildMovementPulse,
-  sortMovementFeed,
 } from "../selectors";
 
 import type {
@@ -547,24 +546,36 @@ const handleSearchQueryChange = useCallback((value: string) => {
   const [hasMore, setHasMore] = useState<boolean>(false);
 
   const scopes = useMemo(() => buildScopes(items), [items]);
+const scopedItems = useMemo(() => {
+  return filterByScope(items, selectedScopeId);
+}, [items, selectedScopeId]);
+
+const searchedItems = useMemo(() => {
+  return filterBySearch(scopedItems, searchQuery);
+}, [scopedItems, searchQuery]);
+
+const pulseItems = useMemo(() => {
+  return filterByPulse(searchedItems, selectedPulseFilter);
+}, [searchedItems, selectedPulseFilter]);
+
 const industryOptions = useMemo<FilterOption[]>(() => {
+  const baseItems = filterByFocus(
+    filterByBuilding(pulseItems, buildingFilter),
+    focusFilter,
+  );
+
   const counts = new Map<string, number>();
 
-  items.forEach((item) => {
+  baseItems.forEach((item) => {
     const key = item.industry || "Unknown";
-
-    counts.set(
-      key,
-      (counts.get(key) || 0) + 1,
-    );
+    counts.set(key, (counts.get(key) || 0) + 1);
   });
 
   return [
     {
       value: "all",
-      label: `All industries (${items.length})`,
+      label: `All industries (${baseItems.length})`,
     },
-
     ...Array.from(counts.entries())
       .sort((a, b) => b[1] - a[1])
       .map(([value, count]) => ({
@@ -572,28 +583,28 @@ const industryOptions = useMemo<FilterOption[]>(() => {
         label: `${value} (${count})`,
       })),
   ];
-}, [items]);
+}, [pulseItems, buildingFilter, focusFilter]);
 
 const buildingOptions = useMemo<FilterOption[]>(() => {
+  const baseItems = filterByFocus(
+    filterByIndustry(pulseItems, industryFilter),
+    focusFilter,
+  );
+
   const counts = new Map<string, number>();
 
-  items.forEach((item) => {
+  baseItems.forEach((item) => {
     const building = item.building?.trim();
-
     if (!building) return;
 
-    counts.set(
-      building,
-      (counts.get(building) || 0) + 1,
-    );
+    counts.set(building, (counts.get(building) || 0) + 1);
   });
 
   return [
     {
       value: "all",
-      label: `All buildings (${items.length})`,
+      label: `All buildings (${baseItems.length})`,
     },
-
     ...Array.from(counts.entries())
       .sort((a, b) => b[1] - a[1])
       .map(([value, count]) => ({
@@ -601,37 +612,37 @@ const buildingOptions = useMemo<FilterOption[]>(() => {
         label: `${value} (${count})`,
       })),
   ];
-}, [items]);
+}, [pulseItems, industryFilter, focusFilter]);
 
 const focusOptions = useMemo<FilterOption[]>(() => {
-  const aiReady = items.filter(
+  const baseItems = filterByBuilding(
+    filterByIndustry(pulseItems, industryFilter),
+    buildingFilter,
+  );
+
+  const aiReady = baseItems.filter(
     (item) => !!item.aiReadinessHint,
   ).length;
 
-  const highIcp = items.filter((item) => {
-    const icpFit =
-      item.icpFit?.toLowerCase() || "";
+  const highIcp = baseItems.filter((item) => {
+    const icpFit = item.icpFit?.toLowerCase() || "";
 
-    return (
-      icpFit === "high" ||
-      icpFit === "strong"
-    );
+    return icpFit === "high" || icpFit === "strong";
   }).length;
 
-  const highPriority = items.filter(
+  const highPriority = baseItems.filter(
     (item) =>
-      (item.fieldVisitPriority?.toLowerCase() || "") ===
-      "high",
+      (item.fieldVisitPriority?.toLowerCase() || "") === "high",
   ).length;
 
-  const followUpDue = items.filter(
+  const followUpDue = baseItems.filter(
     (item) => item.status === "follow_up_due",
   ).length;
 
   return [
     {
       value: "all",
-      label: `All focus (${items.length})`,
+      label: `All focus (${baseItems.length})`,
     },
     {
       value: "ai_ready",
@@ -650,21 +661,11 @@ const focusOptions = useMemo<FilterOption[]>(() => {
       label: `Follow-up due (${followUpDue})`,
     },
   ];
-}, [items]);
+}, [pulseItems, industryFilter, buildingFilter]);
 
 const visibleItems = useMemo(() => {
-  const scopedItems = filterByScope(
-    items,
-    selectedScopeId,
-  );
-
-  const searchedItems = filterBySearch(
-    scopedItems,
-    searchQuery,
-  );
-
   const industryItems = filterByIndustry(
-    searchedItems,
+    pulseItems,
     industryFilter,
   );
 
@@ -673,30 +674,21 @@ const visibleItems = useMemo(() => {
     buildingFilter,
   );
 
-  const focusedItems = filterByFocus(
+  return filterByFocus(
     buildingItems,
     focusFilter,
   );
-
-  return filterByPulse(
-    focusedItems,
-    selectedPulseFilter,
-    
-  );
 }, [
-  items,
-  selectedScopeId,
-  selectedPulseFilter,
-  searchQuery,
+  pulseItems,
   industryFilter,
   buildingFilter,
   focusFilter,
 ]);
 
-  const sortedItems = useMemo(
-    () => sortMovementFeed(visibleItems),
-    [visibleItems],
-  );
+const stableItems = useMemo(
+  () => visibleItems,
+  [visibleItems],
+);
 
   const pulse = useMemo(() => {
     return buildMovementPulse(filterByScope(items, selectedScopeId));
@@ -791,7 +783,7 @@ daysSinceMovement: 0,
 
 return {
   data: {
-    items: sortedItems,
+    items: stableItems,
     pulse,
     scopes,
     selectedScopeId,

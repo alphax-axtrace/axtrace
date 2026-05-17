@@ -105,23 +105,44 @@ export default function DemoSalesTractionView() {
 <SalesTractionMovementFeed
   items={data.items}
   t={t}
+  selectedScopeId={selectedScopeId}
+  onSelectedScopeIdChange={setSelectedScopeId}
+  scopeOptions={data.scopes}
+  loading={false}
+  onRefresh={() => {}}
   searchQuery=""
   onSearchQueryChange={() => {}}
   industryFilter="all"
   onIndustryFilterChange={() => {}}
-  industryOptions={[]}
+  industryOptions={[
+    {
+      value: "all",
+      label: t("salesTraction.allIndustries"),
+    },
+  ]}
   buildingFilter="all"
   onBuildingFilterChange={() => {}}
-  buildingOptions={[]}
+  buildingOptions={[
+    {
+      value: "all",
+      label: t("salesTraction.allBuildings"),
+    },
+  ]}
   focusFilter="all"
   onFocusFilterChange={() => {}}
-  focusOptions={[]}
-onMove={(id: string, action: MovementAction) =>
-  moveConversation({
-    id,
-    action,
-  })
-}
+  focusOptions={[
+    {
+      value: "all",
+      label: t("salesTraction.allFocus"),
+    },
+  ]}
+  onSelect={() => {}}
+  onMove={(id, action) =>
+    moveConversation({
+      id,
+      action,
+    })
+  }
 />
   </div>
 </section>

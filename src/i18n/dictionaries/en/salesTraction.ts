@@ -105,5 +105,21 @@ filters: {
     follow_up_due: "Follow-up due",
   },
 },
+selectCompany: "Select a company",
+unknown: "Unknown",
+emptyValue: "-",
+close: "Close",
+
+detailsBuilding: "Building",
+detailsBlock: "Block",
+detailsAddress: "Address",
+detailsDecisionMaker: "Decision Maker",
+
+quickActions: "Quick Actions",
+
+pulseAll: "All",
+pulseActive: "Active",
+pulseSlowing: "Slowing",
+pulseDormant: "Dormant",
 };
 export default salesTraction;

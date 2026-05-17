@@ -99,5 +99,22 @@ filters: {
     follow_up_due: "รอติดตาม",
   },
 },
+// th-TH
+selectCompany: "เลือกบริษัท",
+unknown: "ไม่ทราบ",
+emptyValue: "-",
+close: "ปิด",
+
+detailsBuilding: "อาคาร",
+detailsBlock: "บล็อก / โซน",
+detailsAddress: "ที่อยู่",
+detailsDecisionMaker: "ผู้ตัดสินใจ",
+
+quickActions: "การดำเนินการด่วน",
+
+pulseAll: "ทั้งหมด",
+pulseActive: "ใช้งาน",
+pulseSlowing: "ชะลอ",
+pulseDormant: "ไม่มีความเคลื่อนไหว",
 };
 export default salesTraction;
