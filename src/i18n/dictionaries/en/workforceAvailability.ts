@@ -54,6 +54,7 @@ const workforceAvailability = {
   setToFullDay: "Set to Full Day",
   tapToEdit: "Tap to edit",
   done: "Done",
+  close: "Close",
 };
 
 export default workforceAvailability;

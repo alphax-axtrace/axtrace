@@ -115,9 +115,9 @@ function getSummary(
   entry: AvailabilityEntry | null,
   t: (key: string) => string,
 ) {
-  if (!entry) {
-    return t("workforceAvailability.notSet");
-  }
+if (!entry) {
+  return t("workforceAvailability.fullDay");
+}
 
   if (entry.availability_mode === "ALL_DAY") {
     return t("workforceAvailability.fullDay");
@@ -241,18 +241,22 @@ export default function AvailabilityDayCard({
     draft &&
     draft.availability_mode !== "ALL_DAY";
 
+  const isFullDay = draft?.availability_mode === "ALL_DAY";
+  const isNotSet = !draft;
+  const showFullDayPill = isFullDay || isNotSet;
+
   return (
-    <section className="rounded-xl border border-[#d7dde8] bg-white shadow-sm">
-      <div className="flex items-center gap-3 px-3 py-3">
+    <section className="min-h-[60px] rounded-xl border border-[#d7dde8] bg-white shadow-sm">
+      <div className="flex items-center gap-2 px-2.5 py-1.5">
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          className="flex w-[64px] shrink-0 flex-col items-center justify-center rounded-lg border border-[#e5e7eb] bg-[#f8fafc] px-2 py-2 text-center"
+          className="flex w-[58px] shrink-0 flex-col items-center justify-center rounded-lg border border-[#e5e7eb] bg-[#f8fafc] px-1.5 py-1.5 text-center"
         >
-          <span className="text-[16px] font-bold leading-none text-[#101827]">
+          <span className="text-[14px] font-bold leading-none text-[#101827]">
             {dateParts.weekday}
           </span>
-          <span className="mt-1 text-[13px] font-semibold leading-none text-[#667085]">
+          <span className="mt-1 text-[11px] font-semibold leading-none text-[#667085]">
             {dateParts.dayMonth}
           </span>
         </button>
@@ -263,37 +267,45 @@ export default function AvailabilityDayCard({
             onClick={() => setExpanded((prev) => !prev)}
             className="block w-full text-left"
           >
-            <div className="truncate text-[17px] font-bold leading-tight text-[#101827]">
+            <div className="truncate text-[15px] font-bold leading-tight text-[#101827]">
               {summary}
             </div>
 {draft?.note?.trim() ? (
-  <div className="mt-1 line-clamp-1 text-[13px] font-medium text-[#667085]">
+  <div className="mt-1 line-clamp-1 text-[12px] font-medium text-[#667085]">
     {draft.note}
   </div>
-) : (
-  <div className="mt-1 text-[14px] font-medium text-[#667085]">
-    {t("workforceAvailability.tapToEdit")}
-  </div>
-)}
+) : null}
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={setFullDay}
-          className={[
-            "shrink-0 rounded-lg px-3 py-3 text-[16px] font-bold transition",
-            draft?.availability_mode === "ALL_DAY"
-              ? "bg-[#dcfce7] text-[#166534]"
-              : "bg-[#eef5ff] text-[#0758e8]",
-          ].join(" ")}
-        >
-          {t("workforceAvailability.fullDay")}
-        </button>
+{showFullDayPill ? (
+  <button
+    type="button"
+    onClick={setFullDay}
+    className={[
+      "shrink-0 rounded-lg px-2.5 py-2 text-[14px] font-bold transition",
+      isFullDay
+        ? "bg-[#dcfce7] text-[#166534]"
+        : "bg-[#eef5ff] text-[#0758e8]",
+    ].join(" ")}
+  >
+    {t("workforceAvailability.fullDay")}
+  </button>
+) : (
+  <button
+    type="button"
+    onClick={() => setExpanded((prev) => !prev)}
+    className="shrink-0 rounded-lg bg-[#f1f5f9] px-2.5 py-2 text-[14px] font-bold text-[#0758e8]"
+  >
+    {expanded
+      ? t("workforceAvailability.close")
+      : t("workforceAvailability.edit")}
+  </button>
+)}
       </div>
 
       {expanded ? (
-        <div className="border-t border-[#edf1f7] px-3 pb-3 pt-3">
+        <div className="border-t border-[#edf1f7] px-2.5 pb-2.5 pt-2">
           <div className="mb-3 grid grid-cols-3 gap-2">
             {EXCEPTION_MODES.map((mode) => (
               <button
@@ -301,7 +313,7 @@ export default function AvailabilityDayCard({
                 type="button"
                 onClick={() => selectException(mode)}
                 className={[
-                  "rounded-lg border px-3 py-3 text-[16px] font-semibold transition",
+                  "rounded-lg border px-2 py-2.5 text-[15px] font-semibold transition",
                   draft?.availability_mode === mode
                     ? "border-[#93c5fd] bg-[#eff6ff] text-[#0758e8]"
                     : "border-[#d7dde8] bg-white text-[#101827]",

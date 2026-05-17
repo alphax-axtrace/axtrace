@@ -53,6 +53,7 @@ const workforceAvailability = {
   setToFullDay: "设为全天",
   tapToEdit: "点击编辑",
   done: "完成",
+  close: "关闭",
 };
 
 export default workforceAvailability;

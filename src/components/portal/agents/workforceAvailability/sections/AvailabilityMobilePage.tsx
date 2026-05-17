@@ -5,11 +5,20 @@ import { useI18n } from "@/i18n/LanguageProvider";
 import AvailabilityDayCard from "./AvailabilityDayCard";
 import type { AvailabilityEntry } from "../types";
 import Image from "next/image";
+import type { AppLanguage } from "@/i18n/config";
 
 type Props = {
   token: string;
+  lang?: string;
 };
-
+function isAppLanguage(value: string): value is AppLanguage {
+  return (
+    value === "en" ||
+    value === "zh-CN" ||
+    value === "ms-MY" ||
+    value === "th-TH"
+  );
+}
 function formatLocalDate(date: Date) {
   const year = date.getFullYear();
 
@@ -69,19 +78,31 @@ function formatWeekRange(days: string[]) {
   return `${firstDay} – ${lastDay} ${month} ${year}`;
 }
 
-export default function AvailabilityMobilePage({ token }: Props) {
-  const { t } = useI18n();
-const mountedRef = useRef(false);
+export default function AvailabilityMobilePage({
+  token,
+  lang,
+}: Props) {
+  const { t, setLang } = useI18n();
+  const mountedRef = useRef(false);
   const days = useMemo(() => getNextWeekDatesFromToday(), []);
 
-  const weekRange = useMemo(() => formatWeekRange(days), [days]);
+const weekRange = useMemo(() => formatWeekRange(days), [days]);
 
-  const [entries, setEntries] = useState<
-    Record<string, AvailabilityEntry | null>
-  >({});
+useEffect(() => {
+  if (!lang || !isAppLanguage(lang)) {
+    return;
+  }
+
+  setLang(lang);
+}, [lang, setLang]);
+
+const [entries, setEntries] = useState<
+  Record<string, AvailabilityEntry | null>
+>({});
 
 const [saving, setSaving] = useState(false);
 const [expandAll, setExpandAll] = useState(false);
+const [showHelp, setShowHelp] = useState(false);
 
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saved" | "error"
@@ -234,9 +255,9 @@ setSaveStatus("saved");
 
   return (
     <div className="min-h-screen bg-[#fbfcff] text-[#08111f]">
-      <div className="mx-auto flex w-full max-w-md flex-col px-4 pb-44 pt-7">
-        <header className="mb-6">
-          <div className="mb-6 flex items-center justify-between gap-3">
+      <div className="mx-auto flex w-full max-w-md flex-col px-3 pb-24 pt-3">
+        <header className="mb-3">
+          <div className="mb-3 flex items-center justify-between gap-3">
 <Image
   src="/branding/infinix/logo-light.gif"
   alt="Infinix"
@@ -246,10 +267,11 @@ setSaveStatus("saved");
   className="h-11 w-auto object-contain"
 />
 
-            <button
-              type="button"
-              className="flex items-center gap-1.5 text-[16px] font-semibold text-[#0b57d0]"
-            >
+<button
+  type="button"
+  onClick={() => setShowHelp((prev) => !prev)}
+  className="flex items-center gap-1.5 text-[16px] font-semibold text-[#0b57d0]"
+>
               <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#0b57d0] text-sm">
                 ?
               </span>
@@ -257,16 +279,18 @@ setSaveStatus("saved");
             </button>
           </div>
 
-          <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em]">
+          <h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em]">
             {t("workforceAvailability.title")}
           </h1>
         </header>
-
-
-
-        <section className="mb-5">
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div className="min-w-0 text-[20px] font-bold tracking-[-0.02em]">
+{showHelp ? (
+  <div className="mb-3 rounded-xl border border-[#bfdbfe] bg-[#eff6ff] px-3 py-2 text-[14px] font-medium leading-snug text-[#1e3a8a]">
+    {t("workforceAvailability.needHelpHint")}
+  </div>
+) : null}
+        <section className="mb-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="min-w-0 text-[16px] font-bold tracking-[-0.02em]">
               {weekRange
                 ? `${weekRange}`
                 : t("workforceAvailability.weekUnavailable")}
@@ -283,7 +307,7 @@ setSaveStatus("saved");
 </button>
           </div>
 
-          <div className="space-y-3">
+          <div className="flex flex-col gap-[6px]">
             {days.map((date) => (
 <AvailabilityDayCard
   key={date}
@@ -318,7 +342,7 @@ setSaveStatus("saved");
 </div>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 bg-white/95 px-4 pb-7 pt-3 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 bg-white/95 px-3 pb-3 pt-2 backdrop-blur">
         <div className="mx-auto w-full max-w-md">
           <button
             type="button"

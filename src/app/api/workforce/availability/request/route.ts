@@ -17,6 +17,7 @@ type TokenPayload = {
   week_start: string;
   exp: number;
   nonce: string;
+  lang: string;
 };
 
 function getNextMonday(): string {
@@ -36,6 +37,29 @@ function getNextMonday(): string {
   return `${year}-${month}-${dateOfMonth}`;
 }
 
+function normalizeLanguage(value?: string): string {
+  const language =
+    value?.trim().toLowerCase();
+
+  if (!language) {
+    return "en";
+  }
+
+  if (language === "zh") {
+    return "zh-CN";
+  }
+
+  if (language === "ms") {
+    return "ms-MY";
+  }
+
+  if (language === "th") {
+    return "th-TH";
+  }
+
+  return value!.trim();
+}
+
 function base64UrlEncode(value: string): string {
   return Buffer.from(value)
     .toString("base64")
@@ -45,16 +69,17 @@ function base64UrlEncode(value: string): string {
 }
 
 function signToken(payload: TokenPayload): string {
-  const secret = process.env.AX_WORKFORCE_AVAILABILITY_TOKEN_SECRET;
+  const secret =
+    process.env.AX_WORKFORCE_AVAILABILITY_TOKEN_SECRET;
 
   if (!secret) {
     throw new Error(
-      "Missing AX_WORKFORCE_AVAILABILITY_TOKEN_SECRET"
+      "Missing AX_WORKFORCE_AVAILABILITY_TOKEN_SECRET",
     );
   }
 
   const encodedPayload = base64UrlEncode(
-    JSON.stringify(payload)
+    JSON.stringify(payload),
   );
 
   const signature = createHmac("sha256", secret)
@@ -93,30 +118,34 @@ function getOrigin(request: NextRequest): string {
 
 function buildMessage(params: {
   workerName?: string;
-  language?: string;
+  language: string;
   url: string;
 }): string {
   const name = params.workerName?.trim();
+  const language = params.language.toLowerCase();
 
-  if (
-    params.language
-      ?.toLowerCase()
-      .startsWith("zh")
-  ) {
+  if (language.startsWith("zh")) {
     return `${name ? `${name}，` : ""}你好\n\n请更新你下周的可上班时间：\n${params.url}`;
+  }
+
+  if (language.startsWith("ms")) {
+    return `Hi${name ? ` ${name}` : ""}\n\nSila kemas kini ketersediaan anda untuk minggu depan:\n${params.url}`;
+  }
+
+  if (language.startsWith("th")) {
+    return `สวัสดี${name ? ` ${name}` : ""}\n\nกรุณาอัปเดตเวลาที่คุณพร้อมทำงานสำหรับสัปดาห์หน้า:\n${params.url}`;
   }
 
   return `Hi${name ? ` ${name}` : ""}\n\nPlease update your availability for next week:\n${params.url}`;
 }
 
-export async function POST(
-  request: NextRequest
-) {
+export async function POST(request: NextRequest) {
   try {
-
     console.log(
       "[availability env check before sign]",
-      Boolean(process.env.WORKFORCE_AVAILABILITY_TOKEN_SECRET),
+      Boolean(
+        process.env.AX_WORKFORCE_AVAILABILITY_TOKEN_SECRET,
+      ),
     );
 
     const body =
@@ -149,16 +178,21 @@ export async function POST(
       request.nextUrl.searchParams.get("tenant") ||
       "infinix";
 
+    const language = normalizeLanguage(
+      body.preferred_language,
+    );
+
     const weekStart = getNextMonday();
 
     const payload: TokenPayload = {
       tenant,
-      worker_id: body.worker_id,
+      worker_id: body.worker_id.trim(),
       week_start: weekStart,
       exp:
         Math.floor(Date.now() / 1000) +
         60 * 60 * 24 * 7,
       nonce: randomBytes(12).toString("hex"),
+      lang: language,
     };
 
     const token = signToken(payload);
@@ -166,27 +200,28 @@ export async function POST(
     const origin = getOrigin(request);
 
     const availabilityUrl =
-      `${origin}/a/${token}`;
+      `${origin}/a/${token}?lang=${encodeURIComponent(language)}`;
 
     const message = buildMessage({
       workerName: body.worker_name,
-      language: body.preferred_language,
+      language,
       url: availabilityUrl,
     });
 
     return NextResponse.json({
       ok: true,
       phone: body.phone,
-      worker_id: body.worker_id,
+      worker_id: body.worker_id.trim(),
       tenant,
       week_start: weekStart,
+      lang: language,
       url: availabilityUrl,
       message,
     });
   } catch (error) {
     console.error(
       "[workforce availability request]",
-      error
+      error,
     );
 
     return NextResponse.json(
