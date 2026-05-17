@@ -1,46 +1,59 @@
-// src/i18n/dictionaries/th-TH/workforceAvailability.ts
-
 const workforceAvailability = {
-  title: "เวลาที่สามารถทำงานได้สัปดาห์หน้า",
-
-  noEntryTitle: "หากไม่กรอก = ไม่พร้อมทำงาน",
+  title: "ความพร้อมสำหรับสัปดาห์หน้า",
+  noEntryTitle: "ค่าเริ่มต้น = พร้อมทั้งวัน",
   noEntrySubtitle:
-    "กรุณาระบุเฉพาะช่วงเวลาที่คุณสามารถทำงานได้",
-
+    "อัปเดตเฉพาะวันที่คุณไม่พร้อมทำงานทั้งวัน",
   allDay: "ทั้งวัน",
-  after: "หลังเวลา",
-  before: "ก่อนเวลา",
+  fullDay: "ทั้งวัน",
+  after: "หลัง",
+  before: "ก่อน",
   between: "ระหว่าง",
-
-  availableAfter: "ฉันสามารถทำงานได้หลังเวลา",
-  availableBefore: "ฉันสามารถทำงานได้ก่อนเวลา",
-  availableBetween: "ฉันสามารถทำงานได้ระหว่าง",
-
-  submit: "ส่งเวลาที่สามารถทำงานได้",
-
+  off: "หยุด",
+  availableAfter: "ฉันว่างหลังเวลา",
+  availableBefore: "ฉันว่างก่อนเวลา",
+  availableBetween: "ฉันว่างระหว่างเวลา",
+  submit: "ส่งความพร้อม",
   privacy:
-    "ข้อมูลนี้จะแสดงให้หัวหน้างานของคุณเท่านั้น",
-
+    "ข้อมูลของคุณจะถูกมองเห็นโดยหัวหน้างานเท่านั้น",
   availableAfterHelper:
-    "คุณจะถูกระบุว่าสามารถทำงานได้หลัง {time}",
-
+    "คุณจะถูกระบุว่าพร้อมหลังเวลา {time}",
   availableBeforeHelper:
-    "คุณจะถูกระบุว่าสามารถทำงานได้ก่อน {time}",
-
+    "คุณจะถูกระบุว่าพร้อมก่อนเวลา {time}",
   availableBetweenHelper:
-    "คุณจะถูกระบุว่าสามารถทำงานได้ระหว่าง {start} ถึง {end}",
-
+    "คุณจะถูกระบุว่าพร้อมตั้งแต่ {start} ถึง {end}",
   expired: "ลิงก์นี้หมดอายุแล้ว",
-// th-TH
-notSubmitted: "ยังไม่ได้ส่ง",
-add: "+",
-edit: "แก้ไข",
-start: "เริ่ม",
-end: "สิ้นสุด",
-clearThisDay: "ล้างวันนี้",
-available: "พร้อมทำงาน",
-unavailable: "ไม่พร้อมทำงาน",
-optionalNote: "หมายเหตุเพิ่มเติม (ไม่บังคับ)",
+  notSubmitted: "ยังไม่ได้ส่ง",
+  notSet: "ยังไม่ได้ตั้งค่า",
+  add: "+",
+  edit: "แก้ไข",
+  start: "เริ่ม",
+  end: "สิ้นสุด",
+  startTime: "เวลาเริ่ม",
+  endTime: "เวลาสิ้นสุด",
+  clearThisDay: "ล้างวันนี้",
+  available: "ทั้งวัน",
+  unavailable: "ไม่พร้อม",
+  optionalNote: "หมายเหตุเพิ่มเติม",
+  poweredBy: "ขับเคลื่อนโดย AxTrace™",
+  needHelp: "ต้องการความช่วยเหลือ?",
+  needHelpHint:
+    "เลือก “ทั้งวัน” หากพร้อมทั้งวัน มิฉะนั้นเลือก หลัง, ก่อน, ระหว่าง หรือ หยุด",
+  onlyTellLimited:
+    "แจ้งเฉพาะวันที่คุณไม่พร้อมทั้งวัน",
+  updateLimitedDaysOnly:
+    "อัปเดตเฉพาะวันที่มีข้อจำกัดด้านเวลา",
+  visibleAfterSubmit:
+    "ข้อมูลของคุณจะเห็นโดยหัวหน้างานหลังจากส่งแล้วเท่านั้น",
+  weekOf: "สัปดาห์ของ",
+  weekUnavailable: "ไม่พบข้อมูลสัปดาห์",
+  expandAll: "ขยายทั้งหมด",
+  collapseAll: "ย่อทั้งหมด",
+  saving: "กำลังบันทึก...",
+  saved: "บันทึกความพร้อมแล้ว",
+  saveFailed: "บันทึกไม่สำเร็จ กรุณาลองใหม่",
+  setToFullDay: "ตั้งค่าเป็นทั้งวัน",
+  tapToEdit: "แตะเพื่อแก้ไข",
+  done: "เสร็จสิ้น",
 };
 
 export default workforceAvailability;

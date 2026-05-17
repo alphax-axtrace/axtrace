@@ -2,12 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { runAxCruAction } from "@/lib/axCru/runAxCruAction";
 
+type CruResult = {
+  ok?: boolean;
+  status?: number;
+  entries?: unknown;
+  error?: unknown;
+  [key: string]: unknown;
+};
+
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get("token");
+  const token = request.nextUrl.searchParams.get("token")?.trim();
 
-  if (!token?.trim()) {
+  if (!token) {
     return NextResponse.json(
       {
         ok: false,
@@ -18,7 +26,11 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const result = await runAxCruAction({
+    console.log("[availability/load] incoming", {
+      hasToken: Boolean(token),
+    });
+
+    const result = (await runAxCruAction({
       tenant: "infinix",
       actor: "worker_magic_link",
       body: {
@@ -31,12 +43,16 @@ export async function GET(request: NextRequest) {
           },
         },
       },
-    });
+    })) as CruResult;
+
+    console.log("[availability/load] result", result);
 
     return NextResponse.json(result, {
-      status: result.ok ? 200 : result.status ?? 500,
+      status: result.ok === false ? result.status ?? 500 : 200,
     });
   } catch (error) {
+    console.error("[availability/load] error", error);
+
     return NextResponse.json(
       {
         ok: false,

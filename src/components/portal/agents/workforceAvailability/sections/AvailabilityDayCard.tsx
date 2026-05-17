@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "@/i18n/LanguageProvider";
 
@@ -13,29 +13,67 @@ type Props = {
   date: string;
   value: AvailabilityEntry | null;
   onChange: (entry: AvailabilityEntry | null) => void;
+  forceExpanded?: boolean;
 };
 
-const MODES: AvailabilityMode[] = [
-  "ALL_DAY",
+type ExceptionMode = Extract<
+  AvailabilityMode,
+  "AFTER" | "BEFORE" | "BETWEEN"
+>;
+
+const EXCEPTION_MODES: ExceptionMode[] = [
   "AFTER",
   "BEFORE",
   "BETWEEN",
 ];
 
-function formatDay(date: string) {
-  return new Date(`${date}T00:00:00`).toLocaleDateString(
-    "en-SG",
-    {
+function parseLocalDate(date: string) {
+  return new Date(`${date}T00:00:00`);
+}
+
+function formatDateParts(date: string) {
+  const localDate = parseLocalDate(date);
+
+  return {
+    weekday: localDate.toLocaleDateString("en-SG", {
       weekday: "short",
+    }),
+    dayMonth: localDate.toLocaleDateString("en-SG", {
       day: "numeric",
       month: "short",
-    },
-  );
+    }),
+  };
+}
+
+function formatTimeLabel(value?: string) {
+  if (!value) {
+    return "";
+  }
+
+  const [hourRaw, minuteRaw] = value.split(":");
+
+  const hour = Number(hourRaw);
+  const minute = Number(minuteRaw);
+
+  if (
+    Number.isNaN(hour) ||
+    Number.isNaN(minute)
+  ) {
+    return value;
+  }
+
+  const date = new Date();
+  date.setHours(hour, minute, 0, 0);
+
+  return date.toLocaleTimeString("en-SG", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 function buildEntry(
   date: string,
-  mode: AvailabilityMode,
+  mode: "ALL_DAY" | ExceptionMode,
   current: AvailabilityEntry | null,
 ): AvailabilityEntry {
   if (mode === "ALL_DAY") {
@@ -59,7 +97,7 @@ function buildEntry(
     return {
       date,
       availability_mode: "BEFORE",
-      end_time: current?.end_time ?? "17:00",
+      end_time: current?.end_time ?? "18:00",
       note: current?.note ?? "",
     };
   }
@@ -73,52 +111,100 @@ function buildEntry(
   };
 }
 
+function getSummary(
+  entry: AvailabilityEntry | null,
+  t: (key: string) => string,
+) {
+  if (!entry) {
+    return t("workforceAvailability.notSet");
+  }
+
+  if (entry.availability_mode === "ALL_DAY") {
+    return t("workforceAvailability.fullDay");
+  }
+
+  if (entry.availability_mode === "AFTER") {
+    return `${t("workforceAvailability.after")} ${formatTimeLabel(
+      entry.start_time,
+    )}`;
+  }
+
+  if (entry.availability_mode === "BEFORE") {
+    return `${t("workforceAvailability.before")} ${formatTimeLabel(
+      entry.end_time,
+    )}`;
+  }
+
+  if (entry.availability_mode === "BETWEEN") {
+    return `${formatTimeLabel(
+      entry.start_time,
+    )} – ${formatTimeLabel(entry.end_time)}`;
+  }
+
+  return t("workforceAvailability.notSet");
+}
+
 export default function AvailabilityDayCard({
   date,
   value,
   onChange,
+  forceExpanded,
 }: Props) {
   const { t } = useI18n();
 
   const [draft, setDraft] =
     useState<AvailabilityEntry | null>(value);
 
+  const [expanded, setExpanded] = useState(false);
+
   useEffect(() => {
     setDraft(value);
   }, [value]);
 
-  const isAvailable = Boolean(draft);
+  useEffect(() => {
+    if (typeof forceExpanded === "boolean") {
+      setExpanded(forceExpanded);
+    }
+  }, [forceExpanded]);
 
-  const mode: AvailabilityMode =
-    draft?.availability_mode ?? "ALL_DAY";
+  const dateParts = useMemo(
+    () => formatDateParts(date),
+    [date],
+  );
+
+  const summary = useMemo(
+    () => getSummary(draft, t),
+    [draft, t],
+  );
 
   function commit(next: AvailabilityEntry | null) {
     setDraft(next);
     onChange(next);
   }
 
-  function toggleAvailable(enabled: boolean) {
-    if (!enabled) {
-      commit(null);
-      return;
-    }
-
+  function setFullDay() {
     commit(buildEntry(date, "ALL_DAY", draft));
+    setExpanded(false);
   }
 
-  function setMode(nextMode: AvailabilityMode) {
-    commit(buildEntry(date, nextMode, draft));
+  function selectException(mode: ExceptionMode) {
+    const next = buildEntry(date, mode, draft);
+
+    setDraft(next);
+    onChange(next);
+    setExpanded(true);
   }
 
   function updateTime(
     field: "start_time" | "end_time",
     next: string,
   ) {
-    const safeDraft =
-      draft ?? buildEntry(date, "AFTER", draft);
+    if (!draft) {
+      return;
+    }
 
     const nextDraft = {
-      ...safeDraft,
+      ...draft,
       [field]: next,
     };
 
@@ -126,131 +212,215 @@ export default function AvailabilityDayCard({
     onChange(nextDraft);
   }
 
-  const labelByMode: Record<AvailabilityMode, string> = {
-    ALL_DAY: t("workforceAvailability.allDay"),
+  function updateNote(note: string) {
+    if (!draft) {
+      return;
+    }
+
+    const nextDraft = {
+      ...draft,
+      note,
+    };
+
+    setDraft(nextDraft);
+    onChange(nextDraft);
+  }
+
+  function handleDone() {
+    setExpanded(false);
+  }
+
+  const exceptionLabel: Record<ExceptionMode, string> = {
     AFTER: t("workforceAvailability.after"),
     BEFORE: t("workforceAvailability.before"),
     BETWEEN: t("workforceAvailability.between"),
   };
 
+  const canShowDetail =
+    expanded &&
+    draft &&
+    draft.availability_mode !== "ALL_DAY";
+
   return (
-    <section className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 shadow-sm">
-      <div className="flex items-center gap-1.5">
-        <div className="w-[74px] shrink-0 text-[13px] font-semibold leading-none text-[#0f172a]">
-          {formatDay(date)}
+    <section className="rounded-xl border border-[#d7dde8] bg-white shadow-sm">
+      <div className="flex items-center gap-3 px-3 py-3">
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          className="flex w-[64px] shrink-0 flex-col items-center justify-center rounded-lg border border-[#e5e7eb] bg-[#f8fafc] px-2 py-2 text-center"
+        >
+          <span className="text-[16px] font-bold leading-none text-[#101827]">
+            {dateParts.weekday}
+          </span>
+          <span className="mt-1 text-[13px] font-semibold leading-none text-[#667085]">
+            {dateParts.dayMonth}
+          </span>
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="block w-full text-left"
+          >
+            <div className="truncate text-[17px] font-bold leading-tight text-[#101827]">
+              {summary}
+            </div>
+{draft?.note?.trim() ? (
+  <div className="mt-1 line-clamp-1 text-[13px] font-medium text-[#667085]">
+    {draft.note}
+  </div>
+) : (
+  <div className="mt-1 text-[14px] font-medium text-[#667085]">
+    {t("workforceAvailability.tapToEdit")}
+  </div>
+)}
+          </button>
         </div>
 
         <button
           type="button"
-          onClick={() =>
-            toggleAvailable(!isAvailable)
-          }
+          onClick={setFullDay}
           className={[
-            "h-7 rounded-md px-2 text-[10px] font-medium leading-none transition whitespace-nowrap",
-isAvailable
-  ? "border border-[#bfdbfe] bg-[#eff6ff] text-[#1d4ed8]"
-  : "border border-[#e2e8f0] bg-white text-[#94a3b8]"
+            "shrink-0 rounded-lg px-3 py-3 text-[16px] font-bold transition",
+            draft?.availability_mode === "ALL_DAY"
+              ? "bg-[#dcfce7] text-[#166534]"
+              : "bg-[#eef5ff] text-[#0758e8]",
           ].join(" ")}
         >
-          {t("workforceAvailability.available")}
+          {t("workforceAvailability.fullDay")}
         </button>
-
-        {isAvailable ? (
-          <div className="flex min-w-0 flex-1 gap-1 overflow-hidden">
-            {MODES.map((item) => (
-<button
-  key={item}
-  type="button"
-  onClick={() => setMode(item)}
-  className={[
-    "h-7 min-w-0 flex-1 rounded-md border px-1 text-[10px] font-semibold leading-none transition",
-    mode === item
-      ? "border-[#93c5fd] bg-[#eff6ff] text-[#1d4ed8]"
-      : "border-[#e2e8f0] bg-white text-[#0f172a]",
-  ].join(" ")}
->
-  <span className="block truncate">
-    {labelByMode[item]}
-  </span>
-</button>
-            ))}
-          </div>
-        ) : null}
       </div>
 
-      {draft &&
-      draft.availability_mode !== "ALL_DAY" ? (
-        <div className="mt-1.5 space-y-1.5">
-          {draft.availability_mode === "AFTER" ? (
-            <input
-              type="time"
-              value={draft.start_time ?? "16:00"}
-              onChange={(event) =>
-                updateTime(
-                  "start_time",
-                  event.target.value,
-                )
-              }
-              className="h-8 w-full rounded-md border border-[#e2e8f0] bg-white px-2 text-[16px] leading-none text-[#0f172a] outline-none"
-            />
-          ) : null}
+      {expanded ? (
+        <div className="border-t border-[#edf1f7] px-3 pb-3 pt-3">
+          <div className="mb-3 grid grid-cols-3 gap-2">
+            {EXCEPTION_MODES.map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => selectException(mode)}
+                className={[
+                  "rounded-lg border px-3 py-3 text-[16px] font-semibold transition",
+                  draft?.availability_mode === mode
+                    ? "border-[#93c5fd] bg-[#eff6ff] text-[#0758e8]"
+                    : "border-[#d7dde8] bg-white text-[#101827]",
+                ].join(" ")}
+              >
+                {exceptionLabel[mode]}
+              </button>
+            ))}
+          </div>
 
-          {draft.availability_mode === "BEFORE" ? (
-            <input
-              type="time"
-              value={draft.end_time ?? "17:00"}
-              onChange={(event) =>
-                updateTime(
-                  "end_time",
-                  event.target.value,
-                )
-              }
-              className="h-8 w-full rounded-md border border-[#e2e8f0] bg-white px-2 text-[16px] leading-none text-[#0f172a] outline-none"
-            />
-          ) : null}
+          {canShowDetail ? (
+            <div className="space-y-3">
+              {draft.availability_mode === "AFTER" ? (
+                <label className="block">
+                  <span className="mb-1 block text-[14px] font-semibold text-[#667085]">
+                    {t("workforceAvailability.startTime")}
+                  </span>
+                  <input
+                    type="time"
+                    value={draft.start_time ?? "16:00"}
+                    onChange={(event) =>
+                      updateTime(
+                        "start_time",
+                        event.target.value,
+                      )
+                    }
+                    className="h-12 w-full rounded-lg border border-[#d7dde8] bg-white px-3 text-[16px] font-medium text-[#101827] outline-none"
+                  />
+                </label>
+              ) : null}
 
-          {draft.availability_mode === "BETWEEN" ? (
-            <div className="grid grid-cols-2 gap-1.5">
-              <input
-                type="time"
-                value={draft.start_time ?? "10:00"}
+              {draft.availability_mode === "BEFORE" ? (
+                <label className="block">
+                  <span className="mb-1 block text-[14px] font-semibold text-[#667085]">
+                    {t("workforceAvailability.endTime")}
+                  </span>
+                  <input
+                    type="time"
+                    value={draft.end_time ?? "18:00"}
+                    onChange={(event) =>
+                      updateTime(
+                        "end_time",
+                        event.target.value,
+                      )
+                    }
+                    className="h-12 w-full rounded-lg border border-[#d7dde8] bg-white px-3 text-[16px] font-medium text-[#101827] outline-none"
+                  />
+                </label>
+              ) : null}
+
+              {draft.availability_mode === "BETWEEN" ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[14px] font-semibold text-[#667085]">
+                      {t("workforceAvailability.startTime")}
+                    </span>
+                    <input
+                      type="time"
+                      value={draft.start_time ?? "10:00"}
+                      onChange={(event) =>
+                        updateTime(
+                          "start_time",
+                          event.target.value,
+                        )
+                      }
+                      className="h-12 w-full rounded-lg border border-[#d7dde8] bg-white px-3 text-[16px] font-medium text-[#101827] outline-none"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1 block text-[14px] font-semibold text-[#667085]">
+                      {t("workforceAvailability.endTime")}
+                    </span>
+                    <input
+                      type="time"
+                      value={draft.end_time ?? "14:00"}
+                      onChange={(event) =>
+                        updateTime(
+                          "end_time",
+                          event.target.value,
+                        )
+                      }
+                      className="h-12 w-full rounded-lg border border-[#d7dde8] bg-white px-3 text-[16px] font-medium text-[#101827] outline-none"
+                    />
+                  </label>
+                </div>
+              ) : null}
+
+              <textarea
+                placeholder={t(
+                  "workforceAvailability.optionalNote",
+                )}
+                value={draft.note ?? ""}
                 onChange={(event) =>
-                  updateTime(
-                    "start_time",
-                    event.target.value,
-                  )
+                  updateNote(event.target.value)
                 }
-                className="h-8 w-full rounded-md border border-[#e2e8f0] bg-white px-2 text-[16px] leading-none text-[#0f172a] outline-none"
+                rows={2}
+                className="min-h-[52px] w-full resize-none rounded-lg border border-[#d7dde8] bg-white px-3 py-2 text-[16px] font-medium leading-snug text-[#101827] outline-none"
               />
 
-              <input
-                type="time"
-                value={draft.end_time ?? "14:00"}
-                onChange={(event) =>
-                  updateTime(
-                    "end_time",
-                    event.target.value,
-                  )
-                }
-                className="h-8 w-full rounded-md border border-[#e2e8f0] bg-white px-2 text-[16px] leading-none text-[#0f172a] outline-none"
-              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={setFullDay}
+                  className="flex-1 rounded-lg border border-[#d7dde8] bg-white px-3 py-3 text-[16px] font-bold text-[#0758e8]"
+                >
+                  {t("workforceAvailability.setToFullDay")}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDone}
+                  className="flex-1 rounded-lg bg-[#0758e8] px-3 py-3 text-[16px] font-bold text-white"
+                >
+                  ✓ {t("workforceAvailability.done")}
+                </button>
+              </div>
             </div>
           ) : null}
-
-          <textarea
-            placeholder={t(
-              "workforceAvailability.optionalNote",
-            )}
-            value={draft.note ?? ""}
-            onChange={(event) =>
-              commit({
-                ...draft,
-                note: event.target.value,
-              })
-            }
-            rows={1}
-            className="min-h-[32px] w-full resize-none rounded-md border border-[#e2e8f0] bg-white px-2 py-1 text-[16px] leading-tight text-[#0f172a] outline-none"
-          />
         </div>
       ) : null}
     </section>

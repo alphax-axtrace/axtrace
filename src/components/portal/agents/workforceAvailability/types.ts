@@ -2,8 +2,9 @@ export type AvailabilityMode =
   | "ALL_DAY"
   | "AFTER"
   | "BEFORE"
-  | "BETWEEN";
-
+  | "BETWEEN"
+  | "OFF"
+  | "NEED_HELP";
 export type AvailabilityEntry = {
   date: string;
 
