@@ -60,6 +60,7 @@ export const salesTraction = {
     followUp: "Susulan",
     revive: "Aktifkan Semula",
     nextMove: "Langkah Seterusnya",
+    survey: "Tinjauan",
   },
 refresh: "Muat Semula",
 refreshing: "Sedang Memuat Semula...",

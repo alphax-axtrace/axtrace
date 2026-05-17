@@ -60,6 +60,7 @@ export const salesTraction = {
     followUp: "ติดตาม",
     revive: "กระตุ้นอีกครั้ง",
     nextMove: "ขั้นตอนถัดไป",
+    survey: "แบบสำรวจ",
   },
 refresh: "รีเฟรช",
 refreshing: "กำลังรีเฟรช...",

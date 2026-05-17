@@ -66,6 +66,7 @@ export const salesTraction = {
     followUp: "Follow Up",
     revive: "Revive",
     nextMove: "Next Move",
+    survey: "Survey",
   },
 refresh: "Refresh",
 refreshing: "Refreshing...",

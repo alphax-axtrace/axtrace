@@ -114,6 +114,24 @@ function buildMobileActions(t: Translate): ActionConfig[] {
         "h-9 rounded-[10px] bg-[#eff6ff] px-2 text-[12px] font-semibold text-[#1d4ed8] ring-1 ring-[#bfdbfe] active:scale-[0.98]",
     },
     {
+      action: "email",
+      label: t("salesTraction.action.email"),
+      className:
+        "h-9 rounded-[10px] bg-[#fff7ed] px-2 text-[12px] font-semibold text-[#c2410c] ring-1 ring-[#fed7aa] active:scale-[0.98]",
+    },
+    {
+      action: "linkedin",
+      label: t("salesTraction.action.linkedin"),
+      className:
+        "h-9 rounded-[10px] bg-[#eef6ff] px-2 text-[12px] font-semibold text-[#075985] ring-1 ring-[#bae6fd] active:scale-[0.98]",
+    },
+    {
+      action: "survey",
+      label: t("salesTraction.action.survey"),
+      className:
+        "h-9 rounded-[10px] bg-[#fefce8] px-2 text-[12px] font-semibold text-[#854d0e] ring-1 ring-[#fef08a] active:scale-[0.98]",
+    },
+    {
       action: "note",
       label: t("salesTraction.note"),
       className:
@@ -147,6 +165,24 @@ function buildDesktopActions(t: Translate): ActionConfig[] {
       label: t("salesTraction.action.call"),
       className:
         "rounded-[12px] border border-[#dbeafe] bg-[#eff6ff] px-3.5 py-2 text-[13px] font-semibold text-[#1d4ed8] transition hover:border-[#2563eb]",
+    },
+    {
+      action: "email",
+      label: t("salesTraction.action.email"),
+      className:
+        "rounded-[12px] border border-[#fed7aa] bg-[#fff7ed] px-3.5 py-2 text-[13px] font-semibold text-[#c2410c] transition hover:border-[#fb923c]",
+    },
+    {
+      action: "linkedin",
+      label: t("salesTraction.action.linkedin"),
+      className:
+        "rounded-[12px] border border-[#bae6fd] bg-[#eef6ff] px-3.5 py-2 text-[13px] font-semibold text-[#075985] transition hover:border-[#38bdf8]",
+    },
+    {
+      action: "survey",
+      label: t("salesTraction.action.survey"),
+      className:
+        "rounded-[12px] border border-[#fef08a] bg-[#fefce8] px-3.5 py-2 text-[13px] font-semibold text-[#854d0e] transition hover:border-[#eab308]",
     },
     {
       action: "note",

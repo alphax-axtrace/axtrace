@@ -57,6 +57,7 @@ export const salesTraction = {
     followUp: "跟进",
     revive: "重新激活",
     nextMove: "下一步",
+    survey: "调查",
   },
 refresh: "刷新",
 refreshing: "刷新中...",

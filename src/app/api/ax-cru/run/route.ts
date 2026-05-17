@@ -5,10 +5,15 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { runAxCruAction } from "@/lib/axCru/runAxCruAction";
+import { resolveRequestContext } from "@/lib/auth/resolveRequestContext";
 
 import type { AxCruRunInput } from "@/lib/axCru/types";
 
 export const runtime = "nodejs";
+
+const DEV_FALLBACK_ACTOR =
+  process.env.AX_CRU_DEV_ACTOR?.trim() ||
+  "danny.kwok@alphaxtec.com";
 
 function normalize(value?: string | null): string {
   return String(value || "").trim();
@@ -24,17 +29,43 @@ function resolveTenant(req: NextRequest): string {
   return "alphaxtec";
 }
 
-function resolveActor(req: NextRequest): string {
+function resolveCookieActor(req: NextRequest): string {
+  const axEmail = normalize(req.cookies.get("ax_email")?.value);
+  if (axEmail) return axEmail;
+
   const axUserId = normalize(req.cookies.get("ax_user_id")?.value);
   if (axUserId) return axUserId;
 
   const axUser = normalize(req.cookies.get("ax_user")?.value);
   if (axUser) return axUser;
 
-  const axEmail = normalize(req.cookies.get("ax_email")?.value);
-  if (axEmail) return axEmail;
+  return "";
+}
 
-  return "staging-test";
+function resolveContextActor(
+  context: Awaited<ReturnType<typeof resolveRequestContext>>,
+): string {
+  return normalize(context.sessionUser?.email);
+}
+
+function resolveDevActor(req: NextRequest): string {
+  const devTenant = normalize(req.cookies.get("ax_dev_tenant")?.value);
+  const devHost = normalize(req.cookies.get("ax_dev_host")?.value);
+
+  const isLocalhost =
+    req.nextUrl.hostname === "localhost" ||
+    req.nextUrl.hostname === "127.0.0.1";
+
+  if (
+    process.env.NODE_ENV !== "production" &&
+    isLocalhost &&
+    devTenant &&
+    devHost
+  ) {
+    return DEV_FALLBACK_ACTOR;
+  }
+
+  return "";
 }
 
 function isValidCruInput(value: unknown): value is AxCruRunInput {
@@ -63,14 +94,49 @@ export async function POST(req: NextRequest) {
           error:
             "Invalid Ax CRU request. agent, entity and action are required.",
         },
-        { status: 400 }
+        { status: 400 },
+      );
+    }
+
+    const context = await resolveRequestContext({ req });
+
+    const tenant = resolveTenant(req);
+
+    const contextActor = resolveContextActor(context);
+    const cookieActor = resolveCookieActor(req);
+    const devActor = resolveDevActor(req);
+    const actor = contextActor || cookieActor || devActor;
+
+    console.log("[ax-cru/run] actor resolution", {
+      tenant,
+      contextTenant: context.resolvedTenantId,
+      hasSessionUser: Boolean(context.sessionUser),
+      sessionEmail: context.sessionUser?.email ?? null,
+      contextActor: contextActor || null,
+      cookieActor: cookieActor || null,
+      devActor: devActor || null,
+      cookieAxEmail: req.cookies.get("ax_email")?.value ?? null,
+      cookieAxUser: req.cookies.get("ax_user")?.value ?? null,
+      cookieAxUserId: req.cookies.get("ax_user_id")?.value ?? null,
+      cookieDevTenant: req.cookies.get("ax_dev_tenant")?.value ?? null,
+      cookieDevHost: req.cookies.get("ax_dev_host")?.value ?? null,
+    });
+
+    if (!actor) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Authenticated user is required for Ax CRU request.",
+        },
+        { status: 401 },
       );
     }
 
     const result = await runAxCruAction({
       body,
-      tenant: resolveTenant(req),
-      actor: resolveActor(req),
+      tenant,
+      actor,
     });
 
     return NextResponse.json(result, {
@@ -85,7 +151,7 @@ export async function POST(req: NextRequest) {
             ? error.message
             : "Ax CRU request failed",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

@@ -21,6 +21,7 @@ export type MovementAction =
   | "email"
   | "linkedin"
   | "follow_up"
+  | "survey"
   | "note"
   | "photo"
   | "revive";
