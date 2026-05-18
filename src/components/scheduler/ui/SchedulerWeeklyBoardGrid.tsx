@@ -68,6 +68,10 @@
    - KEEP: existing status mapping (pending → Waiting for response, accepted → All confirmed)
    - KEEP: prevent duplicate submission via confirmWorkerNotifySubmitting guard
    - KEEP: backward compatibility for slot dispatch, worker-row rendering, and notify behavior
+   - ADD: pass confirmWorkerNotifySubmitting to SchedulerSingleNotifyConfirmModal as submitting
+   - KEEP: existing notify flow (modal preview → confirm → /notify → messaging-service → Twilio)
+   - KEEP: existing duplicate submit guard and close guard logic
+   - RESULT: modal can reflect loading state during notify API execution
    ====================================================================== */
 
 import React, {
@@ -2398,10 +2402,10 @@ export default function SchedulerWeeklyBoardGrid(props: {
             );
 
             /* =========================================================
-   ADDITIVE:
-   prefer weekly runtime visibility scope
-   while preserving legacy sendableSlots fallback
-   ========================================================= */
+               ADDITIVE:
+               prefer weekly runtime visibility scope
+               while preserving legacy sendableSlots fallback
+               ========================================================= */
 
             const runtimeNotifySlots =
               confirmWorkerNotify.weeklyVisibleSlots?.length
@@ -2427,6 +2431,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
             setConfirmWorkerNotifySubmitting(false);
           }
         }}
+        submitting={confirmWorkerNotifySubmitting}
         workerName={confirmWorkerNotify?.workerName || ""}
         phone={
           confirmWorkerNotify?.phoneOverride ||
@@ -2435,12 +2440,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
         }
         slots={confirmWorkerNotify?.slots || []}
         sendableSlots={confirmWorkerNotify?.sendableSlots || []}
-        previewItems={
-          confirmWorkerNotify?.previewItems || []
-        }
-        skippedItems={
-          confirmWorkerNotify?.skippedItems || []
-        }
+        previewItems={confirmWorkerNotify?.previewItems || []}
+        skippedItems={confirmWorkerNotify?.skippedItems || []}
       />
     </>
   );
