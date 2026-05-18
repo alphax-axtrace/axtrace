@@ -51,6 +51,26 @@ function getNextWeekDatesFromToday() {
   return dates;
 }
 
+function getWeekDatesFromStart(weekStart: string) {
+  const dates: string[] = [];
+
+  const start = new Date(`${weekStart}T00:00:00`);
+
+  if (Number.isNaN(start.getTime())) {
+    return getNextWeekDatesFromToday();
+  }
+
+  for (let index = 0; index < 7; index += 1) {
+    const current = new Date(start);
+
+    current.setDate(start.getDate() + index);
+
+    dates.push(formatLocalDate(current));
+  }
+
+  return dates;
+}
+
 function formatWeekRange(days: string[]) {
   if (days.length !== 7) {
     return "";
@@ -84,7 +104,9 @@ export default function AvailabilityMobilePage({
 }: Props) {
   const { t, setLang } = useI18n();
   const mountedRef = useRef(false);
-  const days = useMemo(() => getNextWeekDatesFromToday(), []);
+  const [days, setDays] = useState<string[]>(() =>
+  getNextWeekDatesFromToday(),
+);
 
 const weekRange = useMemo(() => formatWeekRange(days), [days]);
 
@@ -103,6 +125,7 @@ const [entries, setEntries] = useState<
 const [saving, setSaving] = useState(false);
 const [expandAll, setExpandAll] = useState(false);
 const [showHelp, setShowHelp] = useState(false);
+const [workerName, setWorkerName] = useState("");
 
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saved" | "error"
@@ -135,6 +158,20 @@ const loadAvailability = useCallback(async () => {
     if (!res.ok || result?.ok === false) {
       return;
     }
+
+const weekStart = String(
+  result.data?.week_start ?? "",
+).trim();
+
+if (weekStart) {
+  setDays(
+    getWeekDatesFromStart(weekStart),
+  );
+}
+
+setWorkerName(
+  String(result.data?.worker_name ?? "").trim(),
+);
 
     const nextEntries: Record<string, AvailabilityEntry | null> = {};
 
@@ -282,6 +319,11 @@ setSaveStatus("saved");
           <h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em]">
             {t("workforceAvailability.title")}
           </h1>
+{workerName ? (
+  <div className="mt-1 text-[15px] font-semibold text-[#667085]">
+    {workerName}
+  </div>
+) : null}
         </header>
 {showHelp ? (
   <div className="mb-3 rounded-xl border border-[#bfdbfe] bg-[#eff6ff] px-3 py-2 text-[14px] font-medium leading-snug text-[#1e3a8a]">
@@ -348,7 +390,7 @@ setSaveStatus("saved");
             type="button"
             onClick={handleSubmit}
             disabled={saving}
-            className="flex w-full items-center justify-center gap-3 rounded-xl bg-[#0758e8] px-4 py-4 text-[18px] font-bold text-white shadow-[0_10px_24px_rgba(7,88,232,0.25)] transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0758e8] px-4 py-3 text-[17px] font-bold text-white shadow-[0_10px_24px_rgba(7,88,232,0.25)] transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span>➤</span>
             {saving
@@ -356,7 +398,7 @@ setSaveStatus("saved");
               : t("workforceAvailability.submit")}
           </button>
 
-          <div className="mt-4 flex items-center gap-3 text-center text-[16px] font-medium text-[#667085]">
+          <div className="mt-2 flex items-center gap-2 text-center text-[12px] font-medium text-[#667085]">
             <div className="h-px flex-1 bg-[#e5e7eb]" />
             <div>
               {t("workforceAvailability.poweredBy")}
