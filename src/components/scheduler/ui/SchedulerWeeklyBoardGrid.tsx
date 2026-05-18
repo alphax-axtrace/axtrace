@@ -59,6 +59,20 @@
     - KEEP: card-level single notify, drawer notify, batch notify, DnD, copy-week, quick-add, and open-shift flows unchanged
     - RESULT: worker-row Send WhatsApp now sends the selected worker's weekly schedule instead of degrading to single-slot notify
     
+  2026-05-18
+   - ADD: support Resend WhatsApp label in worker-row notify action (UI-only, additive)
+   - ADD: detect dispatch history via notify_sent_at, current_attempt_no, and attempt-level fields
+   - ADD: exclude invalid history records (is_deleted=true, dispatch_status=rolled_back)
+   - CHANGE: allow resend when pending slots exist but new notify-able slots are present (Pending + Ready → sendable)
+   - KEEP: existing send flow (modal preview → confirm → /notify → messaging-service → Twilio)
+   - KEEP: existing status mapping (pending → Waiting for response, accepted → All confirmed)
+   - KEEP: prevent duplicate submission via confirmWorkerNotifySubmitting guard
+   - KEEP: backward compatibility for slot dispatch, worker-row rendering, and notify behavior
+   - ADD: pass confirmWorkerNotifySubmitting to SchedulerSingleNotifyConfirmModal as submitting
+   - KEEP: existing notify flow (modal preview → confirm → /notify → messaging-service → Twilio)
+   - KEEP: existing duplicate submit guard and close guard logic
+   - RESULT: modal can reflect loading state during notify API execution
+
     2026-05-19
       CHANGE: Refined inline Add Shift button from pill style to compact icon button (match toolbar style)
       CHANGE: Reduced default button width by removing horizontal padding and tightening layout
