@@ -54,6 +54,8 @@ const workforceAvailability = {
   tapToEdit: "点击编辑",
   done: "完成",
   close: "关闭",
+partTimeTitle: "兼职可上班时间",
+fullTimeTitle: "全职休息申请",
 };
 
 export default workforceAvailability;

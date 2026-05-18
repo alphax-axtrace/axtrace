@@ -8,6 +8,7 @@ type AvailabilityRequestBody = {
   worker_name?: string;
   phone?: string;
   preferred_language?: string;
+  employment_type?: string;
   tenant?: string;
 };
 
@@ -15,6 +16,7 @@ type TokenPayload = {
   tenant: string;
   worker_id: string;
   worker_name?: string;
+  employment_type?: string;
   week_start: string;
   exp: number;
   nonce: string;
@@ -188,15 +190,13 @@ export async function POST(request: NextRequest) {
 const payload: TokenPayload = {
   tenant,
   worker_id: body.worker_id.trim(),
-  worker_name:
-    body.worker_name?.trim() || undefined,
+  worker_name: body.worker_name?.trim() || undefined,
+  employment_type: body.employment_type?.trim() || undefined,
   week_start: weekStart,
-      exp:
-        Math.floor(Date.now() / 1000) +
-        60 * 60 * 24 * 7,
-      nonce: randomBytes(12).toString("hex"),
-      lang: language,
-    };
+  exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
+  nonce: randomBytes(12).toString("hex"),
+  lang: language,
+};
 
     const token = signToken(payload);
 

@@ -126,6 +126,12 @@ const [saving, setSaving] = useState(false);
 const [expandAll, setExpandAll] = useState(false);
 const [showHelp, setShowHelp] = useState(false);
 const [workerName, setWorkerName] = useState("");
+const [
+  availabilityMode,
+  setAvailabilityMode,
+] = useState<
+  "part_time" | "full_time_off"
+>("part_time");
 
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saved" | "error"
@@ -172,6 +178,17 @@ if (weekStart) {
 setWorkerName(
   String(result.data?.worker_name ?? "").trim(),
 );
+const employmentType = String(
+  result.data?.employment_type ?? "",
+)
+  .trim()
+  .toLowerCase();
+
+setAvailabilityMode(
+  employmentType.includes("full")
+    ? "full_time_off"
+    : "part_time",
+);
 
     const nextEntries: Record<string, AvailabilityEntry | null> = {};
 
@@ -197,9 +214,19 @@ useEffect(() => {
   async function handleSubmit() {
     console.log("[availability-submit] clicked");
 
-    const cleanEntries = Object.values(entries).filter(
-      (entry): entry is AvailabilityEntry => Boolean(entry),
-    );
+const cleanEntries = Object.values(entries).filter(
+  (entry): entry is AvailabilityEntry => {
+    if (!entry) {
+      return false;
+    }
+
+    if (availabilityMode === "full_time_off") {
+      return entry.availability_mode === "OFF";
+    }
+
+    return true;
+  },
+);
 
     const payload = {
       token,
@@ -316,9 +343,11 @@ setSaveStatus("saved");
             </button>
           </div>
 
-          <h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em]">
-            {t("workforceAvailability.title")}
-          </h1>
+<h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em]">
+  {availabilityMode === "full_time_off"
+    ? t("workforceAvailability.fullTimeTitle")
+    : t("workforceAvailability.partTimeTitle")}
+</h1>
 {workerName ? (
   <div className="mt-1 text-[15px] font-semibold text-[#667085]">
     {workerName}
@@ -356,9 +385,8 @@ setSaveStatus("saved");
   date={date}
   value={entries[date] ?? null}
   forceExpanded={expandAll}
-  onChange={(entry) =>
-    handleChange(date, entry)
-  }
+  mode={availabilityMode}
+  onChange={(entry) => handleChange(date, entry)}
 />
             ))}
           </div>

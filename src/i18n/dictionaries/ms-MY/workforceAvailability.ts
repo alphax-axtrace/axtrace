@@ -55,6 +55,8 @@ const workforceAvailability = {
   tapToEdit: "Tekan untuk edit",
   done: "Selesai",
   close: "Tutup",
+partTimeTitle: "Ketersediaan Sambilan",
+fullTimeTitle: "Permohonan Cuti Pekerja Tetap",
 };
 
 export default workforceAvailability;

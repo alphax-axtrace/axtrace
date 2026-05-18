@@ -55,6 +55,8 @@ const workforceAvailability = {
   tapToEdit: "แตะเพื่อแก้ไข",
   done: "เสร็จสิ้น",
   close: "ปิด",
+partTimeTitle: "เวลาว่างพาร์ทไทม์",
+fullTimeTitle: "คำขอวันหยุดพนักงานประจำ",  
 };
 
 export default workforceAvailability;

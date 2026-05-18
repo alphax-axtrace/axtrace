@@ -152,28 +152,32 @@ function getSlotTone(slot:JobSlot|null):string{
 function getWorkerTypeLabelKey(
   worker:RuntimeWorkerWeek["worker"]
 ):string{
-  const raw=(
-    getString(
-      (worker as unknown as Record<string,unknown>)["planning_label"]
-    )||
-    getString(
-      (worker as unknown as Record<string,unknown>)["worker_type"]
-    )||
-    getString(
-      (worker as unknown as Record<string,unknown>)["employment_type"]
-    )||
-    ""
-  )
-    .trim()
-    .toLowerCase();
+
+const raw=(
+  getString(
+    (worker as unknown as Record<string,unknown>)["type"]
+  )||
+  getString(
+    (worker as unknown as Record<string,unknown>)["worker_type"]
+  )||
+  getString(
+    (worker as unknown as Record<string,unknown>)["employment_type"]
+  )||
+  getString(
+    (worker as unknown as Record<string,unknown>)["planning_label"]
+  )||
+  ""
+)
+  .trim()
+  .toLowerCase();
 
   if(raw.includes("float")){
     return "scheduler.runtime.workerType.floater";
   }
 
-  if(raw.includes("part")){
-    return "scheduler.runtime.workerType.partTime";
-  }
+if(raw==="pt" || raw.includes("part")){
+  return "scheduler.runtime.workerType.partTime";
+}
 
   if(raw.includes("permit")||raw.includes("wp")){
     return "scheduler.runtime.workerType.workPermit";
@@ -246,7 +250,7 @@ export default function RuntimeWorkerWeekMatrix({
         <div className="w-full">
 <div
 className="
-  sticky top-[170px] z-20
+  sticky top-0 z-20
   grid
   border-b border-slate-200
   bg-slate-50

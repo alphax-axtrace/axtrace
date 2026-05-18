@@ -55,6 +55,8 @@ const workforceAvailability = {
   tapToEdit: "Tap to edit",
   done: "Done",
   close: "Close",
+partTimeTitle: "Part Time Availability",
+fullTimeTitle: "Full Time OFF Request",  
 };
 
 export default workforceAvailability;

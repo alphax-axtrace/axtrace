@@ -14,6 +14,7 @@ type Props = {
   value: AvailabilityEntry | null;
   onChange: (entry: AvailabilityEntry | null) => void;
   forceExpanded?: boolean;
+  mode?: "part_time" | "full_time_off";
 };
 
 type ExceptionMode = Extract<
@@ -111,13 +112,31 @@ function buildEntry(
   };
 }
 
+function buildOffEntry(
+  date: string,
+  current: AvailabilityEntry | null,
+): AvailabilityEntry {
+  return {
+    date,
+    availability_mode: "OFF",
+    note: current?.note ?? "",
+  };
+}
+
 function getSummary(
   entry: AvailabilityEntry | null,
   t: (key: string) => string,
+  mode: "part_time" | "full_time_off",
 ) {
-if (!entry) {
-  return t("workforceAvailability.fullDay");
-}
+  if (!entry) {
+    return mode === "full_time_off"
+      ? t("workforceAvailability.available")
+      : t("workforceAvailability.unavailable");
+  }
+
+  if (entry.availability_mode === "OFF") {
+    return t("workforceAvailability.off");
+  }
 
   if (entry.availability_mode === "ALL_DAY") {
     return t("workforceAvailability.fullDay");
@@ -149,6 +168,7 @@ export default function AvailabilityDayCard({
   value,
   onChange,
   forceExpanded,
+  mode = "part_time",
 }: Props) {
   const { t } = useI18n();
 
@@ -172,10 +192,10 @@ export default function AvailabilityDayCard({
     [date],
   );
 
-  const summary = useMemo(
-    () => getSummary(draft, t),
-    [draft, t],
-  );
+const summary = useMemo(
+  () => getSummary(draft, t, mode),
+  [draft, t, mode],
+);
 
   function commit(next: AvailabilityEntry | null) {
     setDraft(next);
@@ -186,6 +206,17 @@ export default function AvailabilityDayCard({
     commit(buildEntry(date, "ALL_DAY", draft));
     setExpanded(false);
   }
+
+function toggleFullTimeOff() {
+  if (draft?.availability_mode === "OFF") {
+    commit(null);
+    setExpanded(false);
+    return;
+  }
+
+  commit(buildOffEntry(date, draft));
+  setExpanded(false);
+}
 
   function selectException(mode: ExceptionMode) {
     const next = buildEntry(date, mode, draft);
@@ -278,7 +309,22 @@ export default function AvailabilityDayCard({
           </button>
         </div>
 
-{showFullDayPill ? (
+{mode === "full_time_off" ? (
+  <button
+    type="button"
+    onClick={toggleFullTimeOff}
+    className={[
+      "shrink-0 rounded-lg px-2.5 py-2 text-[14px] font-bold transition",
+      draft?.availability_mode === "OFF"
+        ? "bg-[#fee2e2] text-[#991b1b]"
+        : "bg-[#dcfce7] text-[#166534]",
+    ].join(" ")}
+  >
+    {draft?.availability_mode === "OFF"
+      ? t("workforceAvailability.off")
+      : t("workforceAvailability.available")}
+  </button>
+) : showFullDayPill ? (
   <button
     type="button"
     onClick={setFullDay}
@@ -304,7 +350,7 @@ export default function AvailabilityDayCard({
 )}
       </div>
 
-      {expanded ? (
+      {expanded && mode !== "full_time_off" ? (
         <div className="border-t border-[#edf1f7] px-2.5 pb-2.5 pt-2">
           <div className="mb-3 grid grid-cols-3 gap-2">
             {EXCEPTION_MODES.map((mode) => (

@@ -175,12 +175,13 @@ async function handleAvailabilityRequest(worker: SchedulerWorkerRow) {
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      worker_id: worker.workerId,
-      worker_name: worker.workerName,
-      phone: worker.phone,
-      preferred_language: worker.preferredLanguage,
-    }),
+body: JSON.stringify({
+  worker_id: worker.workerId,
+  worker_name: worker.workerName,
+  phone: worker.phone,
+  preferred_language: worker.preferredLanguage,
+  employment_type: worker.employmentType,
+}),
   });
 
   if (!response.ok) {
