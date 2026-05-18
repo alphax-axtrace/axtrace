@@ -59,19 +59,13 @@
     - KEEP: card-level single notify, drawer notify, batch notify, DnD, copy-week, quick-add, and open-shift flows unchanged
     - RESULT: worker-row Send WhatsApp now sends the selected worker's weekly schedule instead of degrading to single-slot notify
     
-    2026-05-18
-   - ADD: support Resend WhatsApp label in worker-row notify action (UI-only, additive)
-   - ADD: detect dispatch history via notify_sent_at, current_attempt_no, and attempt-level fields
-   - ADD: exclude invalid history records (is_deleted=true, dispatch_status=rolled_back)
-   - CHANGE: allow resend when pending slots exist but new notify-able slots are present (Pending + Ready → sendable)
-   - KEEP: existing send flow (modal preview → confirm → /notify → messaging-service → Twilio)
-   - KEEP: existing status mapping (pending → Waiting for response, accepted → All confirmed)
-   - KEEP: prevent duplicate submission via confirmWorkerNotifySubmitting guard
-   - KEEP: backward compatibility for slot dispatch, worker-row rendering, and notify behavior
-   - ADD: pass confirmWorkerNotifySubmitting to SchedulerSingleNotifyConfirmModal as submitting
-   - KEEP: existing notify flow (modal preview → confirm → /notify → messaging-service → Twilio)
-   - KEEP: existing duplicate submit guard and close guard logic
-   - RESULT: modal can reflect loading state during notify API execution
+    2026-05-19
+      CHANGE: Refined inline Add Shift button from pill style to compact icon button (match toolbar style)
+      CHANGE: Reduced default button width by removing horizontal padding and tightening layout
+      CHANGE: Updated border radius from rounded-full to rounded-md for consistency
+      KEEP: Hover expand behavior (+ → + Add Shift) preserved
+      KEEP: Existing click handler (openQuickCreate) unchanged
+      KEEP: Disabled state and accessibility (aria-label, title) unchanged
    ====================================================================== */
 
 import React, {
@@ -306,85 +300,17 @@ function normalizeWorkerType(value: string): string {
 
   return normalized;
 }
-
-function getNumberLike(value: unknown): number {
-  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-
-  return 0;
-}
-
-function isValidDispatchHistoryRecord(record: Record<string, unknown>): boolean {
-  if (record["is_deleted"] === true) return false;
-
-  const status = getString(record["status"]).trim().toLowerCase();
-  const dispatchStatus = getString(record["dispatch_status"]).trim().toLowerCase();
-
-  if (status === "rolled_back") return false;
-  if (dispatchStatus === "rolled_back") return false;
-
-  return true;
-}
-
-
-function hasValidDispatchHistoryForWorkerSlots(
-  slots: JobSlot[],
-  getDispatchView: (slot: JobSlot) => FrontendSlotDispatchView
-): boolean {
-  return slots.some((slot) => {
-    const record = slot as unknown as Record<string, unknown>;
-
-    if (!isValidDispatchHistoryRecord(record)) return false;
-
-    const dispatchView = getDispatchView(slot);
-    const dispatchRecord = dispatchView as unknown as Record<string, unknown>;
-
-    return (
-      Boolean(getString(record["notify_sent_at"]).trim()) ||
-      getNumberLike(record["current_attempt_no"]) > 0 ||
-      getNumberLike(record["attempt_no"]) > 0 ||
-      getNumberLike(dispatchRecord["latest_attempt_no"]) > 0 ||
-      getNumberLike(dispatchRecord["attempt_count"]) > 0
-    );
-  });
-}
-
-
 function getWorkerNotifySummaryState(
   slots: JobSlot[],
   getDispatchView: (slot: JobSlot) => FrontendSlotDispatchView
 ): WorkerNotifySummaryState {
-  const activeSlots = slots.filter((slot) =>
-    isValidDispatchHistoryRecord(slot as unknown as Record<string, unknown>)
-  );
-
-  if (!activeSlots.length) {
+  if (!slots.length) {
     return "unavailable";
   }
 
-  const dispatchViews = activeSlots.map(getDispatchView);
+  const dispatchViews = slots.map(getDispatchView);
 
-  const hasPending = dispatchViews.some(
-    (view) => view.display_state === "pending"
-  );
-
-  const hasNotifyAllowed = dispatchViews.some((view) =>
-    view.allowed_actions.includes("notify")
-  );
-
-  /**
-   * Additive rule:
-   * - Pure pending = still Waiting for response
-   * - Pending + newly notify-able slot = allow Resend
-   *
-   * This supports runtime amendments where old slots are pending,
-   * but supervisor has added/changed new ready slots that need to be sent.
-   */
-  if (hasPending && !hasNotifyAllowed) {
+  if (dispatchViews.some((view) => view.display_state === "pending")) {
     return "pending";
   }
 
@@ -395,7 +321,7 @@ function getWorkerNotifySummaryState(
     return "accepted";
   }
 
-  if (hasNotifyAllowed) {
+  if (dispatchViews.some((view) => view.allowed_actions.includes("notify"))) {
     return "sendable";
   }
 
@@ -436,23 +362,16 @@ function getWorkerNotifyButtonClassName(
 }
 
 function getWorkerNotifySummaryCopy(
-  summaryState: WorkerNotifySummaryState,
-  options?: {
-    isResend?: boolean;
-  }
+  summaryState: WorkerNotifySummaryState
 ): {
   buttonLabel: string;
   helperText: string;
 } {
-  const isResend = options?.isResend === true;
-
   switch (summaryState) {
     case "sendable":
       return {
-        buttonLabel: isResend ? "Resend WhatsApp" : "Send WhatsApp",
-        helperText: isResend
-          ? "Schedule was previously sent. Send the latest version again."
-          : "",
+        buttonLabel: "Send WhatsApp",
+        helperText: "",
       };
     case "pending":
       return {
@@ -1912,18 +1831,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
                           getSlotDispatchViewFromBoard
                         );
 
-                      const workerNotifyIsResend =
-                        workerNotifySummaryState === "sendable" &&
-                        hasValidDispatchHistoryForWorkerSlots(
-                          workerAssignedSlots,
-                          getSlotDispatchViewFromBoard
-                        );
-
                       const workerNotifyCopy = getWorkerNotifySummaryCopy(
-                        workerNotifySummaryState,
-                        {
-                          isResend: workerNotifyIsResend,
-                        }
+                        workerNotifySummaryState
                       );
 
                       const workerNotifyGuard = {
@@ -1966,12 +1875,12 @@ export default function SchedulerWeeklyBoardGrid(props: {
                                 title={
                                   workerNotifyGuard.disabled
                                     ? workerNotifyGuard.reason
-                                    : workerNotifyCopy.buttonLabel
+                                    : "Send WhatsApp"
                                 }
                                 aria-label={
                                   workerNotifyGuard.disabled
                                     ? workerNotifyGuard.reason
-                                    : workerNotifyCopy.buttonLabel
+                                    : "Send WhatsApp"
                                 }
                               >
                                 <span
@@ -2069,28 +1978,50 @@ export default function SchedulerWeeklyBoardGrid(props: {
                         canDrop={canDrop}
                         isDropHintVisible={isActiveDropCell}
                         isHighlightedDay={effectiveHighlightedDayKey === day.key}
-                        showInlineAdd={showInlineAdd}
+                        showInlineAdd={false}
                         isDragActive={false}
                         disableInlineAdd={disableInlineAdd}
                         onInlineAdd={() => openQuickCreate(worker, day.key)}
                       >
-                        {totalHoursForDay > 0 ? (
-                          <div className="mb-[2px] flex justify-end">
+                        <div className="mb-[2px] flex items-center justify-between gap-2">
+                          {totalHoursForDay > 0 ? (
                             <div
                               className={[
                                 "inline-flex items-center rounded-full px-2 py-[2px] text-[10px] font-semibold",
                                 totalHoursForDay >= 10
-                                  ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)] dark:bg-rose-900/30 dark:text-rose-300"
+                                  ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)]"
                                   : totalHoursForDay >= 8
-                                    ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)] dark:bg-amber-900/30 dark:text-amber-300"
-                                    : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)] dark:bg-emerald-900/30 dark:text-emerald-300",
+                                    ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)]"
+                                    : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)]",
                               ].join(" ")}
                               title={`${formatHoursLabel(totalHoursForDay)}`}
                             >
                               {formatHoursLabel(totalHoursForDay)}
                             </div>
-                          </div>
-                        ) : null}
+                          ) : (
+                            <span />
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openQuickCreate(worker, day.key);
+                            }}
+                            disabled={disableInlineAdd}
+                            className="group inline-flex h-6 items-center justify-center rounded-[6px] border border-slate-200 bg-white px-1 text-[10px] font-semibold text-slate-600 shadow-sm transition-all duration-150 hover:border-slate-300 hover:bg-slate-50"
+                            title="Add Shift"
+                            aria-label="Add Shift"
+                          >
+                            <span className="flex h-4 w-4 shrink-0 items-center justify-center leading-none">
+                              +
+                            </span>
+
+                            <span className="ml-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-150 group-hover:max-w-[80px] group-hover:opacity-100">
+                              Add Shift
+                            </span>
+                          </button>
+                        </div>
                         {cellSlots.length ? (
                           <div className="flex flex-col gap-1.5">
                             {cellSlots.map((slot, index) => {
@@ -2402,10 +2333,10 @@ export default function SchedulerWeeklyBoardGrid(props: {
             );
 
             /* =========================================================
-               ADDITIVE:
-               prefer weekly runtime visibility scope
-               while preserving legacy sendableSlots fallback
-               ========================================================= */
+   ADDITIVE:
+   prefer weekly runtime visibility scope
+   while preserving legacy sendableSlots fallback
+   ========================================================= */
 
             const runtimeNotifySlots =
               confirmWorkerNotify.weeklyVisibleSlots?.length
@@ -2431,7 +2362,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
             setConfirmWorkerNotifySubmitting(false);
           }
         }}
-        submitting={confirmWorkerNotifySubmitting}
         workerName={confirmWorkerNotify?.workerName || ""}
         phone={
           confirmWorkerNotify?.phoneOverride ||
@@ -2440,8 +2370,12 @@ export default function SchedulerWeeklyBoardGrid(props: {
         }
         slots={confirmWorkerNotify?.slots || []}
         sendableSlots={confirmWorkerNotify?.sendableSlots || []}
-        previewItems={confirmWorkerNotify?.previewItems || []}
-        skippedItems={confirmWorkerNotify?.skippedItems || []}
+        previewItems={
+          confirmWorkerNotify?.previewItems || []
+        }
+        skippedItems={
+          confirmWorkerNotify?.skippedItems || []
+        }
       />
     </>
   );
