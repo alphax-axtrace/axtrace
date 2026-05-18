@@ -14,6 +14,7 @@ type AvailabilityRequestBody = {
 type TokenPayload = {
   tenant: string;
   worker_id: string;
+  worker_name?: string;
   week_start: string;
   exp: number;
   nonce: string;
@@ -184,10 +185,12 @@ export async function POST(request: NextRequest) {
 
     const weekStart = getNextMonday();
 
-    const payload: TokenPayload = {
-      tenant,
-      worker_id: body.worker_id.trim(),
-      week_start: weekStart,
+const payload: TokenPayload = {
+  tenant,
+  worker_id: body.worker_id.trim(),
+  worker_name:
+    body.worker_name?.trim() || undefined,
+  week_start: weekStart,
       exp:
         Math.floor(Date.now() / 1000) +
         60 * 60 * 24 * 7,
