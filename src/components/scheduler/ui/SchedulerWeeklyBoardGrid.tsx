@@ -73,13 +73,10 @@
    - KEEP: existing duplicate submit guard and close guard logic
    - RESULT: modal can reflect loading state during notify API execution
 
-    2026-05-19
-      CHANGE: Refined inline Add Shift button from pill style to compact icon button (match toolbar style)
-      CHANGE: Reduced default button width by removing horizontal padding and tightening layout
-      CHANGE: Updated border radius from rounded-full to rounded-md for consistency
-      KEEP: Hover expand behavior (+ → + Add Shift) preserved
-      KEEP: Existing click handler (openQuickCreate) unchanged
-      KEEP: Disabled state and accessibility (aria-label, title) unchanged
+  2026-05-19
+    - ADD: worker-level resend detection based on attempt history
+    - ADD: pass isResend flag into notify modal flow
+    - KEEP: existing notify flow and backend contract unchanged
    ====================================================================== */
 
 import React, {
@@ -324,7 +321,16 @@ function getWorkerNotifySummaryState(
 
   const dispatchViews = slots.map(getDispatchView);
 
-  if (dispatchViews.some((view) => view.display_state === "pending")) {
+  const hasPending = dispatchViews.some(
+    (view) => view.display_state === "pending"
+  );
+
+  const hasNotifyAllowed = dispatchViews.some((view) =>
+    view.allowed_actions.includes("notify")
+  );
+
+  // ADDITIVE: Pending + new notify-able slot = resend scenario
+  if (hasPending && !hasNotifyAllowed) {
     return "pending";
   }
 
@@ -335,7 +341,7 @@ function getWorkerNotifySummaryState(
     return "accepted";
   }
 
-  if (dispatchViews.some((view) => view.allowed_actions.includes("notify"))) {
+  if (hasNotifyAllowed) {
     return "sendable";
   }
 
@@ -376,16 +382,22 @@ function getWorkerNotifyButtonClassName(
 }
 
 function getWorkerNotifySummaryCopy(
-  summaryState: WorkerNotifySummaryState
+  summaryState: WorkerNotifySummaryState,
+  options?: {
+    isResend?: boolean;
+  }
 ): {
   buttonLabel: string;
   helperText: string;
 } {
+  const isResend = options?.isResend === true;
   switch (summaryState) {
     case "sendable":
       return {
-        buttonLabel: "Send WhatsApp",
-        helperText: "",
+        buttonLabel: isResend ? "Resend WhatsApp" : "Send WhatsApp",
+        helperText: isResend
+          ? "Schedule was previously sent. Send the latest version again."
+          : "",
       };
     case "pending":
       return {
@@ -557,6 +569,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
     previewItems?: FrontendDispatchItem[];
     skippedItems?: FrontendDispatchItem[];
+    isResend?: boolean;
   } | null>(null);
   const [confirmWorkerNotifySubmitting, setConfirmWorkerNotifySubmitting] =
     useState(false);
@@ -1570,8 +1583,9 @@ export default function SchedulerWeeklyBoardGrid(props: {
   async function handleOpenWorkerNotifyModal(input: {
     worker: SchedulerState["workers"][number];
     workerAssignedSlots: JobSlot[];
+    isResend?: boolean;
   }) {
-    const { worker, workerAssignedSlots } = input;
+    const { worker, workerAssignedSlots, isResend = false } = input;
 
     /* =========================================================
        LEGACY:
@@ -1646,18 +1660,12 @@ export default function SchedulerWeeklyBoardGrid(props: {
         getString(firstRecord["assigned_worker_phone"]),
 
       phoneOverride: undefined,
-
-      /* existing */
       slots: workerAssignedSlots,
-
-      /* existing */
       sendableSlots: eligibleSendableSlots,
-
-      /* ADDITIVE */
       weeklyVisibleSlots,
-
       previewItems,
       skippedItems,
+      isResend,
     });
   }
 
@@ -1845,8 +1853,26 @@ export default function SchedulerWeeklyBoardGrid(props: {
                           getSlotDispatchViewFromBoard
                         );
 
+                      const workerNotifyIsResend =
+                        workerNotifySummaryState === "sendable" &&
+                        workerAssignedSlots.some((slot) => {
+                          const record = slot as unknown as Record<string, unknown>;
+
+                          return (
+                            Boolean(getString(record["notify_sent_at"]).trim()) ||
+                            Boolean(getString(record["current_attempt_no"]).trim()) ||
+                            Boolean(getString(record["latest_attempt_no"]).trim()) ||
+                            Boolean(getString(record["attempt_no"]).trim()) ||
+                            Boolean(getString(record["attempt_count"]).trim()) ||
+                            Boolean(getString(record["dispatch_status"]).trim())
+                          );
+                        });
+
                       const workerNotifyCopy = getWorkerNotifySummaryCopy(
-                        workerNotifySummaryState
+                        workerNotifySummaryState,
+                        {
+                          isResend: workerNotifyIsResend,
+                        }
                       );
 
                       const workerNotifyGuard = {
@@ -1879,6 +1905,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
                                   void handleOpenWorkerNotifyModal({
                                     worker,
                                     workerAssignedSlots,
+                                    isResend: workerNotifyIsResend,
                                   });
                                 }}
                                 disabled={workerNotifyGuard.disabled}
@@ -1889,12 +1916,12 @@ export default function SchedulerWeeklyBoardGrid(props: {
                                 title={
                                   workerNotifyGuard.disabled
                                     ? workerNotifyGuard.reason
-                                    : "Send WhatsApp"
+                                    : workerNotifyCopy.buttonLabel
                                 }
                                 aria-label={
                                   workerNotifyGuard.disabled
                                     ? workerNotifyGuard.reason
-                                    : "Send WhatsApp"
+                                    : workerNotifyCopy.buttonLabel
                                 }
                               >
                                 <span
@@ -2390,6 +2417,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
         skippedItems={
           confirmWorkerNotify?.skippedItems || []
         }
+        isResend={confirmWorkerNotify?.isResend === true}
       />
     </>
   );

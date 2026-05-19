@@ -75,6 +75,11 @@
    - ADD: show loading indicator and "Sending..." label during submission
    - KEEP: existing modal layout, preview rendering, and confirm flow unchanged
    - RESULT: improved UX feedback and prevents duplicate send during API latency
+
+   2026-05-19
+    - ADD: support isResend UI state for confirm action
+    - ADD: dynamic CTA label (Resend WhatsApp / Resending...)
+    - KEEP: existing confirm logic and send flow unchanged
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -108,11 +113,9 @@ type Props = {
   phone?: string;
   slots: JobSlot[];
   sendableSlots: JobSlot[];
-
-  // ADDITIVE: contract-driven inputs
   previewItems?: FrontendDispatchItem[];
   skippedItems?: FrontendDispatchItem[];
-
+  isResend?: boolean;
   t?: TranslateFn;
 };
 
@@ -353,6 +356,7 @@ function SchedulerSingleNotifyConfirmModalContent({
   sendableSlots,
   previewItems,
   skippedItems,
+  isResend = false,
   t,
 }: Omit<Props, "open">) {
   const translate: TranslateFn = t ?? ((key) => key);
@@ -716,7 +720,13 @@ function SchedulerSingleNotifyConfirmModalContent({
   const avatarToneClass = getAvatarToneClass(workerName);
   const scheduleRangeText = formatHeaderRange(sortedSlots);
   const primaryCtaLabel =
-    totalSendableSlots > 0 ? copy.sendSingle : copy.sendZero;
+    totalSendableSlots > 0
+      ? isResend
+        ? "Resend WhatsApp"
+        : copy.sendSingle
+      : copy.sendZero;
+
+  const submittingCtaLabel = isResend ? "Resending..." : "Sending...";
 
   function handleConfirm() {
     if (isDisabled || isSubmitting) return;
@@ -1259,7 +1269,7 @@ function SchedulerSingleNotifyConfirmModalContent({
                   <MessageCircleMore className="h-3.5 w-3.5" />
                 )}
 
-                {isSubmitting ? "Sending..." : primaryCtaLabel}
+                {isSubmitting ? submittingCtaLabel : primaryCtaLabel}
               </button>
             </div>
           </div>
@@ -1291,6 +1301,7 @@ export default function SchedulerSingleNotifyConfirmModal(props: Props) {
     sendableSlots.length,
     previewItems?.length ?? 0,
     skippedItems?.length ?? 0,
+    props.isResend === true ? "resend" : "send",
   ].join("::");
 
   return (
