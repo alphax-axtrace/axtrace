@@ -214,17 +214,27 @@ useEffect(() => {
   async function handleSubmit() {
     console.log("[availability-submit] clicked");
 
-const cleanEntries = Object.values(entries).filter(
-  (entry): entry is AvailabilityEntry => {
-    if (!entry) {
-      return false;
+const cleanEntries: AvailabilityEntry[] = days.map(
+  (date) => {
+    const existing = entries[date];
+
+    if (existing) {
+      return existing;
     }
 
     if (availabilityMode === "full_time_off") {
-      return entry.availability_mode === "OFF";
+      return {
+        date,
+        availability_mode: "ALL_DAY",
+        note: "",
+      };
     }
 
-    return true;
+    return {
+      date,
+      availability_mode: "OFF",
+      note: "",
+    };
   },
 );
 
