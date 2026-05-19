@@ -70,7 +70,25 @@ type SchedulerWorkersTabProps = {
   initialWorkers?: SchedulerWorkerRow[];
   restaurants?: RestaurantOptionItem[];
 };
+type WorkerAvailabilityEntry = {
+  date: string;
+  availability_mode: string;
+  start_time?: string;
+  end_time?: string;
+  note?: string;
+};
 
+type WorkerAvailabilityRecord = {
+  tenant?: string;
+  worker_id?: string;
+  worker_name?: string;
+  employment_type?: string;
+  week_start?: string;
+  entries?: WorkerAvailabilityEntry[];
+  submitted_at?: string | null;
+  updated_at?: string | null;
+  source?: string | null;
+};
 type WorkerTimelineEvent = {
   id: string;
   label: string;
@@ -272,7 +290,20 @@ function formatLabel(value?: string): string {
   if (!value) return "—";
   return value;
 }
+function getCurrentWeekStart(): string {
+  const now = new Date();
+  const day = now.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
 
+  const monday = new Date(now);
+  monday.setDate(now.getDate() + diffToMonday);
+
+const year = monday.getFullYear();
+const month = String(monday.getMonth() + 1).padStart(2, "0");
+const date = String(monday.getDate()).padStart(2, "0");
+
+return `${year}-${month}-${date}`;
+}
 function normalizeEmploymentTypeForApi(value: string): string {
   const normalized = value.trim().toLowerCase();
 
@@ -712,6 +743,8 @@ function getDisciplineScoreLabel(
 function WorkerDetailDrawer({
   t,
   worker,
+  availability,
+  isLoadingAvailability,
   isDisabling,
   onClose,
   onEdit,
@@ -719,6 +752,8 @@ function WorkerDetailDrawer({
 }: {
   t: TranslateFn;
   worker: SchedulerWorkerRow | null;
+  availability: WorkerAvailabilityRecord | null;
+  isLoadingAvailability: boolean;
   isDisabling: boolean;
   onClose: () => void;
   onEdit: (worker: SchedulerWorkerRow) => void;
@@ -826,6 +861,71 @@ function WorkerDetailDrawer({
               </div>
             </div>
 
+            
+<section
+  className={`mt-4 relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-sm before:absolute before:bottom-0 before:left-0 before:top-0 before:w-1.5 ${getDrawerSectionAccentClass(
+    "emerald"
+  )} dark:border-slate-800 dark:bg-slate-950`}
+>
+  <div className="pl-3">
+    <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      {t("scheduler.masterData.workers.drawer.availability")}
+    </h4>
+
+    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+      {t("scheduler.masterData.workers.drawer.availabilitySubtitle")}
+    </p>
+
+    <div className="mt-4 space-y-2">
+      {isLoadingAvailability ? (
+        <div className="text-sm text-slate-500 dark:text-slate-400">
+          {t("scheduler.masterData.workers.drawer.loadingAvailability")}
+        </div>
+      ) : availability?.entries?.length ? (
+        availability.entries.map((entry, index) => (
+          <div
+            key={`${entry.date}-${index}`}
+            className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {entry.date}
+              </div>
+
+              <div className="text-xs font-medium text-emerald-600 dark:text-emerald-300">
+                {entry.availability_mode}
+              </div>
+            </div>
+
+            {(entry.start_time || entry.end_time) && (
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {entry.start_time || "--:--"}
+                {" → "}
+                {entry.end_time || "--:--"}
+              </div>
+            )}
+
+            {entry.note ? (
+              <div className="mt-2 rounded-xl bg-white px-2 py-1 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-300">
+                {entry.note}
+              </div>
+            ) : null}
+          </div>
+        ))
+      ) : (
+        <div className="text-sm text-slate-500 dark:text-slate-400">
+          {t("scheduler.masterData.workers.drawer.noAvailabilitySubmitted")}
+        </div>
+      )}
+    </div>
+  </div>
+</section>
+
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-5">
+          <div className="space-y-5">
             <div className="mt-4 grid grid-cols-2 gap-2.5">
               <div
                 className={`rounded-2xl border p-3 shadow-sm ${getDrawerMetricToneClass(
@@ -871,11 +971,6 @@ function WorkerDetailDrawer({
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-5 py-5">
-          <div className="space-y-5">
             <section
               className={`relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-sm before:absolute before:bottom-0 before:left-0 before:top-0 before:w-1.5 ${getDrawerSectionAccentClass(
                 "blue"
@@ -1808,9 +1903,14 @@ export function SchedulerWorkersTab({
     useState<WorkerFormState>(EMPTY_WORKER_FORM);
   const [workerToDisable, setWorkerToDisable] =
     useState<SchedulerWorkerRow | null>(null);
-  const [selectedWorker, setSelectedWorker] =
-    useState<SchedulerWorkerRow | null>(null);
-  const [isSavingWorker, setIsSavingWorker] = useState(false);
+const [selectedWorker, setSelectedWorker] =
+  useState<SchedulerWorkerRow | null>(null);
+
+const [workerAvailability, setWorkerAvailability] =
+  useState<WorkerAvailabilityRecord | null>(null);
+const [isLoadingAvailability, setIsLoadingAvailability] = useState(false);
+
+const [isSavingWorker, setIsSavingWorker] = useState(false);
   const [isDisablingWorker, setIsDisablingWorker] = useState(false);
   const [isLoadingWorkers, setIsLoadingWorkers] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -2096,7 +2196,36 @@ const handleWorkersScroll = useCallback((): void => {
 useEffect(() => {
   void reloadWorkers();
 }, [reloadWorkers]);
+const loadWorkerAvailability = useCallback(
+  async (workerId: string) => {
+    if (!tenantId.trim() || !workerId.trim()) return;
 
+    try {
+      setIsLoadingAvailability(true);
+      setWorkerAvailability(null);
+
+const response = await fetch(
+  `/api/scheduler/workforce-availability/view-by-worker?${new URLSearchParams({
+    tenant_id: tenantId,
+    worker_id: workerId,
+    week_start: getCurrentWeekStart(),
+  }).toString()}`
+);
+
+      const data = await response.json();
+
+      if (!response.ok || !data.ok) {
+        setWorkerAvailability(null);
+        return;
+      }
+
+      setWorkerAvailability(data.item || data.data || null);
+    } finally {
+      setIsLoadingAvailability(false);
+    }
+  },
+  [tenantId]
+);
 useEffect(() => {
   const container = workersScrollContainerRef.current;
 
@@ -2736,7 +2865,10 @@ setSelectedWorker((prev) =>
       workers={visibleWorkers}
       selectedWorkerId={selectedWorker?.workerId}
       isDisablingWorker={isDisablingWorker}
-      onSelect={(worker) => setSelectedWorker(worker)}
+onSelect={(worker) => {
+  setSelectedWorker(worker);
+  void loadWorkerAvailability(worker.workerId);
+}}
       onEdit={openEditWorkerModal}
       onDisable={async (worker) => {
         if (worker.status.toLowerCase() === "active") {
@@ -2754,7 +2886,10 @@ setSelectedWorker((prev) =>
   workers={visibleWorkers}
   selectedWorkerId={selectedWorker?.workerId}
   isDisablingWorker={isDisablingWorker}
-  onSelectWorker={(worker) => setSelectedWorker(worker)}
+onSelectWorker={(worker) => {
+  setSelectedWorker(worker);
+  void loadWorkerAvailability(worker.workerId);
+}}
   onEditWorker={openEditWorkerModal}
   onDisableWorker={(worker) => setWorkerToDisable(worker)}
   onEnableWorker={async (worker) => {
@@ -2815,10 +2950,12 @@ outletOptions={outletOptions}
   }
 />
 
-      <WorkerDetailDrawer
-        t={t}
-        worker={selectedWorker}
-        isDisabling={isDisablingWorker}
+<WorkerDetailDrawer
+  t={t}
+  worker={selectedWorker}
+  availability={workerAvailability}
+  isLoadingAvailability={isLoadingAvailability}
+  isDisabling={isDisablingWorker}
         onClose={() => setSelectedWorker(null)}
         onEdit={openEditWorkerModal}
         onDisable={(worker) => {

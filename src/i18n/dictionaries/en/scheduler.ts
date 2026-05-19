@@ -990,6 +990,10 @@ outlets: {
         editWorker: "Edit Worker",
         disabling: "Disabling...",
         disable: "Disable",
+availability: "Availability",
+availabilitySubtitle: "Latest submitted workforce availability.",
+loadingAvailability: "Loading availability...",
+noAvailabilitySubmitted: "No availability submitted.",
       },
 form: {
   header: {

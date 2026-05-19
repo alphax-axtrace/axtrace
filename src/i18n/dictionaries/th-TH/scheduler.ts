@@ -990,6 +990,10 @@ outlets: {
         editWorker: "แก้ไขพนักงาน",
         disabling: "กำลังปิดใช้งาน...",
         disable: "ปิดใช้งาน",
+availability: "เวลาว่างทำงาน",
+availabilitySubtitle: "ข้อมูลเวลาว่างล่าสุดที่พนักงานส่งมา",
+loadingAvailability: "กำลังโหลดเวลาว่าง...",
+noAvailabilitySubmitted: "ยังไม่มีการส่งเวลาว่าง",
       },
 form: {
   header: {
