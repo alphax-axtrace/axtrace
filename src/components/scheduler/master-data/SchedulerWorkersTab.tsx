@@ -983,22 +983,22 @@ const isOff =
       <span
         className={[
           "shrink-0 rounded-lg px-2.5 py-2 text-[13px] font-bold",
-isAvailable
-  ? "bg-[#dcfce7] text-[#166534]"
-  : isOff
-    ? "bg-[#ede9fe] text-[#5b21b6]"
-    : "bg-[#fee2e2] text-[#991b1b]"
-        ].join(" ")}
-      >
-        {isAvailable
-  ? "Available"
-  : isOff
-    ? "OFF"
-    : "Unavailable"}
-      </span>
-    </div>
-  );
-})
+              isAvailable
+                ? "bg-[#dcfce7] text-[#166534]"
+                : isOff
+                  ? "bg-[#ede9fe] text-[#5b21b6]"
+                  : "bg-[#fee2e2] text-[#991b1b]"
+                      ].join(" ")}
+                    >
+                      {isAvailable
+                ? "Available"
+                : isOff
+                  ? "OFF"
+                  : "Unavailable"}
+                    </span>
+                  </div>
+                );
+              })
       ) : (
         <div className="text-sm text-slate-500 dark:text-slate-400">
           {t("scheduler.masterData.workers.drawer.noAvailabilitySubmitted")}
@@ -2074,9 +2074,6 @@ const totalWorkers = localWorkers.length;
   const activeRatio = totalWorkers > 0 ? activeWorkers / totalWorkers : 0;
   const riskWorkers = localWorkers.filter(
     (worker) => worker.reliability === "risk"
-  ).length;
-  const warningWorkers = localWorkers.filter(
-    (worker) => worker.reliability === "warning"
   ).length;
 
   const sortedWorkers = useMemo(() => {
