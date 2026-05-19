@@ -290,19 +290,19 @@ function formatLabel(value?: string): string {
   if (!value) return "—";
   return value;
 }
-function getCurrentWeekStart(): string {
+function getNextWeekStart(): string {
   const now = new Date();
   const day = now.getDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const diffToThisMonday = day === 0 ? -6 : 1 - day;
 
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + diffToMonday);
+  const nextMonday = new Date(now);
+  nextMonday.setDate(now.getDate() + diffToThisMonday + 7);
 
-const year = monday.getFullYear();
-const month = String(monday.getMonth() + 1).padStart(2, "0");
-const date = String(monday.getDate()).padStart(2, "0");
+  const year = nextMonday.getFullYear();
+  const month = String(nextMonday.getMonth() + 1).padStart(2, "0");
+  const date = String(nextMonday.getDate()).padStart(2, "0");
 
-return `${year}-${month}-${date}`;
+  return `${year}-${month}-${date}`;
 }
 function normalizeEmploymentTypeForApi(value: string): string {
   const normalized = value.trim().toLowerCase();
@@ -2205,10 +2205,10 @@ const loadWorkerAvailability = useCallback(
       setWorkerAvailability(null);
 
 const response = await fetch(
-  `/api/scheduler/workforce-availability/view-by-worker?${new URLSearchParams({
+  `/api/workforce/availability/view-by-worker?${new URLSearchParams({
     tenant_id: tenantId,
     worker_id: workerId,
-    week_start: getCurrentWeekStart(),
+    week_start: getNextWeekStart(),
   }).toString()}`
 );
 
@@ -2219,7 +2219,11 @@ const response = await fetch(
         return;
       }
 
-      setWorkerAvailability(data.item || data.data || null);
+      setWorkerAvailability(
+  data?.data?.item ||
+  data?.item ||
+  null
+);
     } finally {
       setIsLoadingAvailability(false);
     }

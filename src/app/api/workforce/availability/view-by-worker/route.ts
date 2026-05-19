@@ -2,15 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { runAxCruAction } from "@/lib/axCru/runAxCruAction";
 
-type CruResult = {
-  ok?: boolean;
-  status?: number;
-  item?: unknown;
-  data?: unknown;
-  error?: unknown;
-  [key: string]: unknown;
-};
-
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
@@ -22,14 +13,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         ok: false,
-        error: "tenant_id, worker_id, and week_start are required",
+        error: "Missing tenant_id, worker_id, or week_start",
       },
-      { status: 400 },
+      { status: 400 }
     );
   }
 
   try {
-    const result = (await runAxCruAction({
+    const result = await runAxCruAction({
       tenant: tenantId,
       actor: "scheduler_mdm",
       body: {
@@ -44,21 +35,18 @@ export async function GET(request: NextRequest) {
           },
         },
       },
-    })) as CruResult;
-
-    return NextResponse.json(result, {
-      status: result.ok === false ? result.status ?? 500 : 200,
     });
+
+    return NextResponse.json(result);
   } catch (error) {
+    console.error("[view-by-worker] Failed", error);
+
     return NextResponse.json(
       {
         ok: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to load worker availability",
+        error: "Failed to load workforce availability",
       },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }
