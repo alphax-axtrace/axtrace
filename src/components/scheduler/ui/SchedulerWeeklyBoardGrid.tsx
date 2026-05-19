@@ -77,6 +77,12 @@
     - ADD: worker-level resend detection based on attempt history
     - ADD: pass isResend flag into notify modal flow
     - KEEP: existing notify flow and backend contract unchanged
+    - ADD: selectedSlots support in confirmWorkerNotify state (additive, optional)
+    - ADD: accept selectedSlots in notify modal onConfirm handler
+    - CHANGE: dispatch scope prioritizes selectedSlots over weeklyVisibleSlots
+    - CHANGE: slotIds derived from runtimeNotifySlots (aligned with UI selection)
+    - FIX: worker-level resend detection refined (exclude non-sent statuses)
+    - KEEP: existing notify flow, API contract, and fallback full-week behavior unchanged
    ====================================================================== */
 
 import React, {
@@ -566,7 +572,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
        - pending rows
        ========================================================= */
     weeklyVisibleSlots?: JobSlot[];
-
+    selectedSlots?: JobSlot[];
     previewItems?: FrontendDispatchItem[];
     skippedItems?: FrontendDispatchItem[];
     isResend?: boolean;
@@ -1858,13 +1864,17 @@ export default function SchedulerWeeklyBoardGrid(props: {
                         workerAssignedSlots.some((slot) => {
                           const record = slot as unknown as Record<string, unknown>;
 
+                          const dispatchStatus = getString(record["dispatch_status"])
+                            .trim()
+                            .toLowerCase();
+
                           return (
                             Boolean(getString(record["notify_sent_at"]).trim()) ||
                             Boolean(getString(record["current_attempt_no"]).trim()) ||
                             Boolean(getString(record["latest_attempt_no"]).trim()) ||
                             Boolean(getString(record["attempt_no"]).trim()) ||
                             Boolean(getString(record["attempt_count"]).trim()) ||
-                            Boolean(getString(record["dispatch_status"]).trim())
+                            ["pending", "accepted", "rejected", "manual_review", "timeout"].includes(dispatchStatus)
                           );
                         });
 
@@ -2350,7 +2360,10 @@ export default function SchedulerWeeklyBoardGrid(props: {
           if (confirmWorkerNotifySubmitting) return;
           setConfirmWorkerNotify(null);
         }}
-        onConfirm={async (phoneOverride?: string) => {
+        onConfirm={async (
+          phoneOverride?: string,
+          selectedSlots?: JobSlot[]
+        ) => {
           if (confirmWorkerNotifySubmitting) return;
           if (!confirmWorkerNotify?.sendableSlots.length) return;
 
@@ -2369,20 +2382,17 @@ export default function SchedulerWeeklyBoardGrid(props: {
                   ...current,
                   phone: nextPhone,
                   phoneOverride: normalizedPhoneOverride || undefined,
+                  selectedSlots,
                 }
                 : current
             );
 
-            /* =========================================================
-   ADDITIVE:
-   prefer weekly runtime visibility scope
-   while preserving legacy sendableSlots fallback
-   ========================================================= */
-
             const runtimeNotifySlots =
-              confirmWorkerNotify.weeklyVisibleSlots?.length
-                ? confirmWorkerNotify.weeklyVisibleSlots
-                : confirmWorkerNotify.sendableSlots;
+              selectedSlots?.length
+                ? selectedSlots
+                : confirmWorkerNotify.weeklyVisibleSlots?.length
+                  ? confirmWorkerNotify.weeklyVisibleSlots
+                  : confirmWorkerNotify.sendableSlots;
 
             const slotIds = runtimeNotifySlots
               .map((slot) => slot.id)

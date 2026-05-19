@@ -80,6 +80,13 @@
     - ADD: support isResend UI state for confirm action
     - ADD: dynamic CTA label (Resend WhatsApp / Resending...)
     - KEEP: existing confirm logic and send flow unchanged
+    - ADD: selectedDates state to support per-day selection in resend flow
+    - ADD: derive selectedSlots from user selection for send scope control
+    - ADD: pass selectedSlots via onConfirm to parent component
+    - CHANGE: Message Preview badge driven by selection (Will send / Not selected)
+    - CHANGE: OFF day icon behavior (X when unselected, Send when selected)
+    - ADD: scroll isolation for Message Preview list (exclude Select All row)
+    - KEEP: existing notify modal structure and backend contract unchanged
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -107,7 +114,10 @@ type TranslateFn = (key: string) => string;
 type Props = {
   open: boolean;
   onClose: () => void;
-  onConfirm: (phoneOverride?: string) => void;
+  onConfirm: (
+    phoneOverride?: string,
+    selectedSlots?: JobSlot[]
+  ) => void;
   submitting?: boolean;
   workerName: string;
   phone?: string;
@@ -498,10 +508,25 @@ function SchedulerSingleNotifyConfirmModalContent({
       "scheduler.singleNotify.willSend",
       "Will send"
     ),
+    notSelected: safeTranslate(
+      translate,
+      "scheduler.singleNotify.notSelected",
+      "Not selected"
+    ),
     previewFooter: safeTranslate(
       translate,
       "scheduler.singleNotify.previewFooter",
       "Preview shows only sendable shifts"
+    ),
+    selectionCount: safeTranslate(
+      translate,
+      "scheduler.singleNotify.selectionCount",
+      "Selected"
+    ),
+    noSelectionReason: safeTranslate(
+      translate,
+      "scheduler.singleNotify.noSelectionReason",
+      "Select at least one shift to send."
     ),
     skippedTitle: safeTranslate(
       translate,
@@ -688,6 +713,37 @@ function SchedulerSingleNotifyConfirmModalContent({
   });
 
   const previewDays = groupedDays.filter((day) => day.state !== "none");
+
+  const selectableDays = previewDays;
+
+  const [selectedDates, setSelectedDates] = useState<Set<string>>(
+    () => new Set(selectableDays.map((day) => day.date))
+  );
+
+  const selectedCount = selectedDates.size;
+  const totalSelectableCount = selectableDays.length;
+
+  const selectedSlots = sortedSlots.filter((slot) => {
+    const date = normalizeText(toRecord(slot)["date"]);
+    return selectedDates.has(date);
+  });
+
+  function toggleSelectAll() {
+    setSelectedDates(
+      selectedCount === totalSelectableCount
+        ? new Set()
+        : new Set(selectableDays.map((day) => day.date))
+    );
+  }
+
+  function toggleDate(date: string) {
+    setSelectedDates((current) => {
+      const next = new Set(current);
+      if (next.has(date)) next.delete(date);
+      else next.add(date);
+      return next;
+    });
+  }
   const workingDays = groupedDays.filter(
     (day) => day.state === "working" || day.state === "sendable"
   ).length;
@@ -715,16 +771,17 @@ function SchedulerSingleNotifyConfirmModalContent({
     disabledReason = copy.noSendableReason;
   }
 
+  if (!disabledReason && selectedSlots.length === 0) {
+    disabledReason = copy.noSelectionReason;
+  }
+
   const isSubmitting = !!submitting;
   const isDisabled = !!disabledReason || isSubmitting;
   const avatarToneClass = getAvatarToneClass(workerName);
   const scheduleRangeText = formatHeaderRange(sortedSlots);
-  const primaryCtaLabel =
-    totalSendableSlots > 0
-      ? isResend
-        ? "Resend WhatsApp"
-        : copy.sendSingle
-      : copy.sendZero;
+  const primaryCtaLabel = isResend
+    ? `Resend WhatsApp (${selectedCount})`
+    : `Send WhatsApp (${selectedCount})`;
 
   const submittingCtaLabel = isResend ? "Resending..." : "Sending...";
 
@@ -732,11 +789,11 @@ function SchedulerSingleNotifyConfirmModalContent({
     if (isDisabled || isSubmitting) return;
 
     if (hasSavedPhone) {
-      onConfirm(normalizePhoneOutput(effectivePhone));
+      onConfirm(normalizePhoneOutput(effectivePhone), selectedSlots);
       return;
     }
 
-    onConfirm(fullManualPhone);
+    onConfirm(fullManualPhone, selectedSlots);
   }
 
   return (
@@ -807,7 +864,7 @@ function SchedulerSingleNotifyConfirmModalContent({
 
                 <span className="inline-flex items-center gap-1.5 rounded-2xl bg-amber-50 px-3 py-1.5 text-[12px] font-semibold text-amber-700">
                   <Send className="h-3.5 w-3.5" />
-                  {sendableDays} {copy.willSend}
+                  {selectedCount} {copy.selectionCount}
                 </span>
 
                 <span className="inline-flex items-center gap-1.5 rounded-2xl bg-rose-50 px-3 py-1.5 text-[12px] font-semibold text-rose-700">
@@ -932,95 +989,132 @@ function SchedulerSingleNotifyConfirmModalContent({
               <div className="mt-3 min-h-0 flex-1 rounded-[16px] border border-slate-200 bg-slate-50 p-2.5">
                 {previewDays.length > 0 ? (
                   <div className="space-y-2">
-                    {previewDays.map((day, index) => {
-                      const previewBadgeText =
-                        day.state === "sendable"
+                    <div className="mb-2 flex items-center justify-between rounded-[12px] border border-slate-200 bg-slate-50 px-2.5 py-2">
+
+                      <button
+                        type="button"
+                        onClick={toggleSelectAll}
+                        disabled={isSubmitting}
+                        className="text-[12px] font-semibold text-sky-600 hover:text-sky-700 disabled:text-slate-300"
+                      >
+                        {selectedCount === totalSelectableCount
+                          ? "Clear All"
+                          : "Select All"}
+                      </button>
+
+                      <span className="text-[11px] font-medium text-slate-500">
+                        Selected: {selectedCount}/{totalSelectableCount}
+                      </span>
+
+                    </div>
+                    <div className="max-h-[400px] space-y-2 overflow-y-auto pr-1">
+                      {previewDays.map((day, index) => {
+                        const isSelected = selectedDates.has(day.date);
+
+                        const previewBadgeText = isSelected
                           ? copy.willSend
-                          : day.state === "off"
-                            ? copy.off
-                            : copy.workingDay;
+                          : copy.notSelected;
 
-                      const previewBadgeClass =
-                        day.state === "sendable"
+                        const previewBadgeClass = isSelected
                           ? "bg-amber-100 text-amber-800"
-                          : day.state === "off"
-                            ? "bg-rose-100 text-rose-700"
-                            : "bg-emerald-100 text-emerald-700";
+                          : "bg-slate-100 text-slate-500";
 
-                      return (
-                        <div key={day.date}>
-                          <div className="rounded-[12px] bg-white px-2.5 py-2">
-                            <div className="flex items-start gap-2">
-                              <div
-                                className={[
-                                  "mt-0.5 flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-md",
-                                  day.state === "sendable"
-                                    ? "bg-amber-100"
-                                    : day.state === "off"
-                                      ? "bg-rose-100"
-                                      : "bg-emerald-100",
-                                ].join(" ")}
-                              >
-                                {day.state === "sendable" ? (
-                                  <Send className="h-3 w-3 text-amber-700" />
-                                ) : day.state === "off" ? (
-                                  <XCircle className="h-3 w-3 text-rose-700" />
-                                ) : (
-                                  <Check className="h-3 w-3 text-emerald-700" />
-                                )}
-                              </div>
-
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1">
-                                  <div className="text-[12px] font-semibold text-slate-900">
-                                    {day.dayLabel}
-                                  </div>
-
-                                  <span
-                                    className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${previewBadgeClass}`}
-                                  >
-                                    {previewBadgeText}
-                                  </span>
+                        return (
+                          <div key={day.date}>
+                            <div
+                              onClick={() => toggleDate(day.date)}
+                              className={[
+                                "cursor-pointer rounded-[12px] border px-2.5 py-2 transition",
+                                selectedDates.has(day.date)
+                                  ? "border-sky-200 bg-sky-50"
+                                  : "border-slate-200 bg-white hover:bg-slate-50",
+                              ].join(" ")}
+                            >
+                              <div className="flex items-start gap-2">
+                                <div
+                                  className={[
+                                    "mt-0.5 flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-md",
+                                    isSelected
+                                      ? "bg-amber-100"
+                                      : day.state === "off"
+                                        ? "bg-rose-100"
+                                        : "bg-emerald-100",
+                                  ].join(" ")}
+                                >
+                                  {isSelected ? (
+                                    <Send className="h-3 w-3 text-amber-700" />
+                                  ) : day.state === "off" ? (
+                                    <XCircle className="h-3 w-3 text-rose-700" />
+                                  ) : (
+                                    <Check className="h-3 w-3 text-emerald-600" />
+                                  )}
                                 </div>
 
-                                {day.state === "off" ? (
-                                  <div className="mt-1 text-[11px] font-semibold text-rose-700">
-                                    {copy.off}
-                                  </div>
-                                ) : (
-                                  <div className="mt-1 space-y-1">
-                                    {day.slots
-                                      .filter((slot) => !isOffSlot(slot))
-                                      .map((slot) => {
-                                        const display = getSlotDisplay(slot);
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <div className="text-[12px] font-semibold text-slate-900">
+                                      {day.dayLabel}
+                                    </div>
 
-                                        return (
-                                          <div
-                                            key={slot.id}
-                                            className="flex flex-wrap items-center gap-1"
-                                          >
-                                            <div className="min-w-0 text-[11px] font-semibold text-slate-900">
-                                              {display.outletLabel}
+                                    <span
+                                      className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${previewBadgeClass}`}
+                                    >
+                                      {previewBadgeText}
+                                    </span>
+                                  </div>
+
+                                  {day.state === "off" ? (
+                                    <div className="mt-1 text-[11px] font-semibold text-rose-700">
+                                      {copy.off}
+                                    </div>
+                                  ) : (
+                                    <div className="mt-1 space-y-1">
+                                      {day.slots
+                                        .filter((slot) => !isOffSlot(slot))
+                                        .map((slot) => {
+                                          const display = getSlotDisplay(slot);
+
+                                          return (
+                                            <div
+                                              key={slot.id}
+                                              className="flex flex-wrap items-center gap-1"
+                                            >
+                                              <div className="min-w-0 text-[11px] font-semibold text-slate-900">
+                                                {display.outletLabel}
+                                              </div>
+
+                                              <span className="inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-700">
+                                                {display.timeLabel}
+                                              </span>
                                             </div>
-
-                                            <span className="inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-700">
-                                              {display.timeLabel}
-                                            </span>
-                                          </div>
-                                        );
-                                      })}
-                                  </div>
-                                )}
+                                          );
+                                        })}
+                                    </div>
+                                  )}
+                                </div>
+                                <input
+                                  type="checkbox"
+                                  checked={selectedDates.has(day.date)}
+                                  onChange={(event) => {
+                                    event.stopPropagation();
+                                    toggleDate(day.date);
+                                  }}
+                                  onClick={(event) => event.stopPropagation()}
+                                  disabled={isSubmitting}
+                                  className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 self-center shrink-0"
+                                />
                               </div>
                             </div>
-                          </div>
 
-                          {index < previewDays.length - 1 ? (
-                            <div className="mt-2 border-t border-slate-200" />
-                          ) : null}
-                        </div>
-                      );
-                    })}
+                            {index < previewDays.length - 1 ? (
+                              <div className="mt-2 border-t border-slate-200" />
+                            ) : null}
+
+                          </div>
+                        );
+                      })}
+                    </div>
+
 
                     <div className="pt-0.5 text-right text-[10px] font-medium text-slate-400">
                       {copy.previewFooter}
@@ -1114,55 +1208,19 @@ function SchedulerSingleNotifyConfirmModalContent({
                 </div>
 
                 <div className="inline-flex items-center gap-1.5">
-                  <Send className="h-3.5 w-3.5 text-amber-600" />
-                  <span>{copy.willSend}</span>
-                </div>
-
-                <div className="inline-flex items-center gap-1.5">
                   <AlertTriangle className="h-3.5 w-3.5 text-slate-400" />
                   <span>{copy.noShift}</span>
                 </div>
               </div>
 
-              {/* <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-emerald-700">
-                    {copy.workingDay}
-                  </div>
-                  <div className="mt-0.5 text-[17px] font-semibold text-emerald-900">
-                    {workingDays}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-700">
-                    {copy.willSend}
-                  </div>
-                  <div className="mt-0.5 text-[17px] font-semibold text-amber-900">
-                    {sendableDays}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-rose-700">
-                    {copy.off}
-                  </div>
-                  <div className="mt-0.5 text-[17px] font-semibold text-rose-900">
-                    {offDays}
-                  </div>
-                </div>
-              </div> */}
-
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
                 {groupedDays.map((day) => {
                   const tileTone =
-                    day.state === "sendable"
-                      ? "border-amber-300 bg-amber-50"
-                      : day.state === "off"
-                        ? "border-rose-200 bg-rose-50"
-                        : day.state === "working"
-                          ? "border-slate-200 bg-white"
-                          : "border-slate-200 bg-slate-50";
+                    day.state === "off"
+                      ? "border-rose-200 bg-rose-50"
+                      : day.state === "none"
+                        ? "border-slate-200 bg-slate-50"
+                        : "border-slate-200 bg-white";
 
                   return (
                     <div
@@ -1174,14 +1232,12 @@ function SchedulerSingleNotifyConfirmModalContent({
                       </div>
 
                       <div className="mt-2.5">
-                        {day.state === "sendable" ? (
-                          <Send className="mx-auto h-4.5 w-4.5 text-amber-600" />
-                        ) : day.state === "off" ? (
+                        {day.state === "off" ? (
                           <XCircle className="mx-auto h-4.5 w-4.5 text-rose-600" />
-                        ) : day.state === "working" ? (
-                          <Check className="mx-auto h-4.5 w-4.5 text-emerald-600" />
-                        ) : (
+                        ) : day.state === "none" ? (
                           <AlertTriangle className="mx-auto h-4.5 w-4.5 text-slate-400" />
+                        ) : (
+                          <Check className="mx-auto h-4.5 w-4.5 text-emerald-600" />
                         )}
                       </div>
 
@@ -1209,13 +1265,11 @@ function SchedulerSingleNotifyConfirmModalContent({
                                 : "text-slate-400"
                             }`}
                         >
-                          {day.state === "sendable"
-                            ? copy.willSend
-                            : day.state === "off"
-                              ? copy.off
-                              : day.state === "none"
-                                ? copy.noShift
-                                : "."}
+                          {day.state === "off"
+                            ? copy.off
+                            : day.state === "none"
+                              ? copy.noShift
+                              : copy.workingDay}
                         </div>
                       </div>
                     </div>
