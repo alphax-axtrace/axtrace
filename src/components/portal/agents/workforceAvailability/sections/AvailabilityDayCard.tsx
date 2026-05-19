@@ -480,7 +480,7 @@ export default function AvailabilityDayCard({
                 ) : null}
 
                 {draft.availability_mode === "BETWEEN" ? (
-                  <div className="grid w-full grid-cols-2 gap-2 overflow-hidden">
+                  <div className="grid w-full grid-cols-2 gap-3 overflow-hidden">
                     <label className="block min-w-0">
                       <span className="mb-1 block text-[14px] font-semibold text-[#667085]">
                         {t("workforceAvailability.startTime")}
@@ -494,7 +494,7 @@ export default function AvailabilityDayCard({
       event.target.value,
     )
   }
-  className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-2 text-[16px] font-medium text-[#101827] outline-none"
+  className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-1 text-center text-[15px] font-medium text-[#101827] outline-none"
 />
                     </label>
 
@@ -511,7 +511,7 @@ export default function AvailabilityDayCard({
                             event.target.value,
                           )
                         }
-                        className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-2 text-[16px] font-medium text-[#101827] outline-none"
+                        className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-1 text-center text-[15px] font-medium text-[#101827] outline-none"
                       />
                     </label>
                   </div>
