@@ -126,22 +126,30 @@ const isFullTime =
   ].includes(entry.availability_mode),
 );
 
-const normalizedEntries =
-  entries.length > 0
-    ? getWeekDatesFromEntries(entries).map((date) => {
-        const existing = existingByDate.get(date);
+if (entries.length === 0) {
+  return NextResponse.json(
+    {
+      ok: false,
+      saved: false,
+      error: "entries must not be empty",
+    },
+    { status: 400 },
+  );
+}
 
-        if (existing) {
-          return existing;
-        }
+const normalizedEntries = getWeekDatesFromEntries(entries).map((date) => {
+  const existing = existingByDate.get(date);
 
-        return {
-          date,
-          availability_mode: isFullTime ? "ALL_DAY" : "UNAVAILABLE",
-          note: "",
-        };
-      })
-    : [];
+  if (existing) {
+    return existing;
+  }
+
+  return {
+    date,
+    availability_mode: isFullTime ? "ALL_DAY" : "UNAVAILABLE",
+    note: "",
+  };
+});
 
     if (!token) {
       return NextResponse.json(
