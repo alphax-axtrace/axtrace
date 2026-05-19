@@ -304,7 +304,7 @@ export default function AvailabilityDayCard({
   const showFullDayPill = isFullDay || isNotSet;
 
   return (
-    <section className="min-h-[60px] rounded-xl border border-[#d7dde8] bg-white shadow-sm">
+    <section className="min-h-[60px] overflow-hidden rounded-xl border border-[#d7dde8] bg-white shadow-sm">
       <div className="flex items-center gap-2 px-2.5 py-1.5">
         <button
           type="button"
@@ -442,7 +442,7 @@ export default function AvailabilityDayCard({
             {canShowDetail ? (
               <div className="space-y-3">
                 {draft.availability_mode === "AFTER" ? (
-                  <label className="block">
+                  <label className="block min-w-0">
                     <span className="mb-1 block text-[14px] font-semibold text-[#667085]">
                       {t("workforceAvailability.startTime")}
                     </span>
@@ -480,25 +480,25 @@ export default function AvailabilityDayCard({
                 ) : null}
 
                 {draft.availability_mode === "BETWEEN" ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="block">
+                  <div className="grid w-full grid-cols-2 gap-2 overflow-hidden">
+                    <label className="block min-w-0">
                       <span className="mb-1 block text-[14px] font-semibold text-[#667085]">
                         {t("workforceAvailability.startTime")}
                       </span>
-                      <input
-                        type="time"
-                        value={draft.start_time ?? "10:00"}
-                        onChange={(event) =>
-                          updateTime(
-                            "start_time",
-                            event.target.value,
-                          )
-                        }
-                        className="h-12 w-full rounded-lg border border-[#d7dde8] bg-white px-3 text-[16px] font-medium text-[#101827] outline-none"
-                      />
+<input
+  type="time"
+  value={draft.start_time ?? "10:00"}
+  onChange={(event) =>
+    updateTime(
+      "start_time",
+      event.target.value,
+    )
+  }
+  className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-2 text-[16px] font-medium text-[#101827] outline-none"
+/>
                     </label>
 
-                    <label className="block">
+                    <label className="block min-w-0">
                       <span className="mb-1 block text-[14px] font-semibold text-[#667085]">
                         {t("workforceAvailability.endTime")}
                       </span>
@@ -511,7 +511,7 @@ export default function AvailabilityDayCard({
                             event.target.value,
                           )
                         }
-                        className="h-12 w-full rounded-lg border border-[#d7dde8] bg-white px-3 text-[16px] font-medium text-[#101827] outline-none"
+                        className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-2 text-[16px] font-medium text-[#101827] outline-none"
                       />
                     </label>
                   </div>
@@ -526,7 +526,7 @@ export default function AvailabilityDayCard({
                     updateNote(event.target.value)
                   }
                   rows={2}
-                  className="min-h-[52px] w-full resize-none rounded-lg border border-[#d7dde8] bg-white px-3 py-2 text-[16px] font-medium leading-snug text-[#101827] outline-none"
+                  className="min-h-[52px] w-full box-border resize-none rounded-lg border border-[#d7dde8] bg-white px-3 py-2 text-[16px] font-medium leading-snug text-[#101827] outline-none"
                 />
 
                 <div className="flex gap-2">
