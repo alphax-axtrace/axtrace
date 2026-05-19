@@ -68,6 +68,18 @@
     - KEEP: weekly overview showing OFF / working / sendable / no-shift states
     - KEEP: skippedItems, manual phone override, and existing modal contract unchanged
     - RESULT: modal no longer blocks valid worker weekly schedule sends when no sendable-only slots exist
+
+    2026-05-18
+   - ADD: support submitting state for notify confirm action
+   - ADD: disable confirm / cancel / close actions while submitting
+   - ADD: show loading indicator and "Sending..." label during submission
+   - KEEP: existing modal layout, preview rendering, and confirm flow unchanged
+   - RESULT: improved UX feedback and prevents duplicate send during API latency
+
+   2026-05-19
+    - ADD: support isResend UI state for confirm action
+    - ADD: dynamic CTA label (Resend WhatsApp / Resending...)
+    - KEEP: existing confirm logic and send flow unchanged
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -96,15 +108,14 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onConfirm: (phoneOverride?: string) => void;
+  submitting?: boolean;
   workerName: string;
   phone?: string;
   slots: JobSlot[];
   sendableSlots: JobSlot[];
-
-  // ADDITIVE: contract-driven inputs
   previewItems?: FrontendDispatchItem[];
   skippedItems?: FrontendDispatchItem[];
-
+  isResend?: boolean;
   t?: TranslateFn;
 };
 
@@ -338,12 +349,14 @@ function startOfWeekMonday(date: Date): Date {
 function SchedulerSingleNotifyConfirmModalContent({
   onClose,
   onConfirm,
+  submitting = false,
   workerName,
   phone,
   slots,
   sendableSlots,
   previewItems,
   skippedItems,
+  isResend = false,
   t,
 }: Omit<Props, "open">) {
   const translate: TranslateFn = t ?? ((key) => key);
@@ -702,14 +715,21 @@ function SchedulerSingleNotifyConfirmModalContent({
     disabledReason = copy.noSendableReason;
   }
 
-  const isDisabled = !!disabledReason;
+  const isSubmitting = !!submitting;
+  const isDisabled = !!disabledReason || isSubmitting;
   const avatarToneClass = getAvatarToneClass(workerName);
   const scheduleRangeText = formatHeaderRange(sortedSlots);
   const primaryCtaLabel =
-    totalSendableSlots > 0 ? copy.sendSingle : copy.sendZero;
+    totalSendableSlots > 0
+      ? isResend
+        ? "Resend WhatsApp"
+        : copy.sendSingle
+      : copy.sendZero;
+
+  const submittingCtaLabel = isResend ? "Resending..." : "Sending...";
 
   function handleConfirm() {
-    if (isDisabled) return;
+    if (isDisabled || isSubmitting) return;
 
     if (hasSavedPhone) {
       onConfirm(normalizePhoneOutput(effectivePhone));
@@ -742,6 +762,7 @@ function SchedulerSingleNotifyConfirmModalContent({
             <button
               type="button"
               onClick={onClose}
+              disabled={isSubmitting}
               aria-label={copy.close}
               className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
             >
@@ -1223,6 +1244,7 @@ function SchedulerSingleNotifyConfirmModalContent({
               <button
                 type="button"
                 onClick={onClose}
+                disabled={isSubmitting}
                 className="inline-flex h-10 items-center justify-center rounded-2xl border border-slate-300 bg-white px-4 text-[13px] font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 {copy.cancel}
@@ -1232,6 +1254,7 @@ function SchedulerSingleNotifyConfirmModalContent({
                 type="button"
                 onClick={handleConfirm}
                 disabled={isDisabled}
+                aria-busy={isSubmitting}
                 title={disabledReason ?? ""}
                 className={[
                   "inline-flex h-10 items-center justify-center gap-2 rounded-2xl px-4 text-[13px] font-semibold text-white transition",
@@ -1240,8 +1263,13 @@ function SchedulerSingleNotifyConfirmModalContent({
                     : "bg-emerald-600 hover:bg-emerald-700",
                 ].join(" ")}
               >
-                <MessageCircleMore className="h-3.5 w-3.5" />
-                {primaryCtaLabel}
+                {isSubmitting ? (
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/70 border-t-transparent" />
+                ) : (
+                  <MessageCircleMore className="h-3.5 w-3.5" />
+                )}
+
+                {isSubmitting ? submittingCtaLabel : primaryCtaLabel}
               </button>
             </div>
           </div>
@@ -1273,6 +1301,7 @@ export default function SchedulerSingleNotifyConfirmModal(props: Props) {
     sendableSlots.length,
     previewItems?.length ?? 0,
     skippedItems?.length ?? 0,
+    props.isResend === true ? "resend" : "send",
   ].join("::");
 
   return (

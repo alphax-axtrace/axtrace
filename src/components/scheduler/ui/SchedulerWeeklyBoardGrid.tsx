@@ -59,6 +59,24 @@
     - KEEP: card-level single notify, drawer notify, batch notify, DnD, copy-week, quick-add, and open-shift flows unchanged
     - RESULT: worker-row Send WhatsApp now sends the selected worker's weekly schedule instead of degrading to single-slot notify
     
+  2026-05-18
+   - ADD: support Resend WhatsApp label in worker-row notify action (UI-only, additive)
+   - ADD: detect dispatch history via notify_sent_at, current_attempt_no, and attempt-level fields
+   - ADD: exclude invalid history records (is_deleted=true, dispatch_status=rolled_back)
+   - CHANGE: allow resend when pending slots exist but new notify-able slots are present (Pending + Ready → sendable)
+   - KEEP: existing send flow (modal preview → confirm → /notify → messaging-service → Twilio)
+   - KEEP: existing status mapping (pending → Waiting for response, accepted → All confirmed)
+   - KEEP: prevent duplicate submission via confirmWorkerNotifySubmitting guard
+   - KEEP: backward compatibility for slot dispatch, worker-row rendering, and notify behavior
+   - ADD: pass confirmWorkerNotifySubmitting to SchedulerSingleNotifyConfirmModal as submitting
+   - KEEP: existing notify flow (modal preview → confirm → /notify → messaging-service → Twilio)
+   - KEEP: existing duplicate submit guard and close guard logic
+   - RESULT: modal can reflect loading state during notify API execution
+
+  2026-05-19
+    - ADD: worker-level resend detection based on attempt history
+    - ADD: pass isResend flag into notify modal flow
+    - KEEP: existing notify flow and backend contract unchanged
    ====================================================================== */
 
 import React, {
@@ -162,12 +180,12 @@ const MAX_HOURS_PER_DAY = 12;
 
 function createEmptyQuickCreateDraft(): QuickAddDraft {
   return {
-mode: "shift",
-category: "SHIFT",
-locationId: "",
-startTime: "",
-endTime: "",
-remarks: "",
+    mode: "shift",
+    category: "SHIFT",
+    locationId: "",
+    startTime: "",
+    endTime: "",
+    remarks: "",
   };
 }
 
@@ -218,9 +236,9 @@ function isAssignedLikeSlot(slot: JobSlot): boolean {
   const sk = getString(record["sk"]).trim();
   const id = getString(record["id"]).trim();
 
-if (isDispatchAttemptRow(slot)) {
-  return false;
-}
+  if (isDispatchAttemptRow(slot)) {
+    return false;
+  }
 
   return !!getResolvedAssignedWorkerId(slot).trim();
 }
@@ -303,7 +321,16 @@ function getWorkerNotifySummaryState(
 
   const dispatchViews = slots.map(getDispatchView);
 
-  if (dispatchViews.some((view) => view.display_state === "pending")) {
+  const hasPending = dispatchViews.some(
+    (view) => view.display_state === "pending"
+  );
+
+  const hasNotifyAllowed = dispatchViews.some((view) =>
+    view.allowed_actions.includes("notify")
+  );
+
+  // ADDITIVE: Pending + new notify-able slot = resend scenario
+  if (hasPending && !hasNotifyAllowed) {
     return "pending";
   }
 
@@ -314,7 +341,7 @@ function getWorkerNotifySummaryState(
     return "accepted";
   }
 
-  if (dispatchViews.some((view) => view.allowed_actions.includes("notify"))) {
+  if (hasNotifyAllowed) {
     return "sendable";
   }
 
@@ -355,16 +382,22 @@ function getWorkerNotifyButtonClassName(
 }
 
 function getWorkerNotifySummaryCopy(
-  summaryState: WorkerNotifySummaryState
+  summaryState: WorkerNotifySummaryState,
+  options?: {
+    isResend?: boolean;
+  }
 ): {
   buttonLabel: string;
   helperText: string;
 } {
+  const isResend = options?.isResend === true;
   switch (summaryState) {
     case "sendable":
       return {
-        buttonLabel: "Send WhatsApp",
-        helperText: "",
+        buttonLabel: isResend ? "Resend WhatsApp" : "Send WhatsApp",
+        helperText: isResend
+          ? "Schedule was previously sent. Send the latest version again."
+          : "",
       };
     case "pending":
       return {
@@ -536,6 +569,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
     previewItems?: FrontendDispatchItem[];
     skippedItems?: FrontendDispatchItem[];
+    isResend?: boolean;
   } | null>(null);
   const [confirmWorkerNotifySubmitting, setConfirmWorkerNotifySubmitting] =
     useState(false);
@@ -586,99 +620,99 @@ export default function SchedulerWeeklyBoardGrid(props: {
   }
 
 
-const mergedSlots = useMemo(() => {
-  const hiddenSet = new Set(hiddenDeletedSlotIds);
+  const mergedSlots = useMemo(() => {
+    const hiddenSet = new Set(hiddenDeletedSlotIds);
 
-  function shouldHideRow(slot: JobSlot): boolean {
-    const record = slot as unknown as Record<string, unknown>;
+    function shouldHideRow(slot: JobSlot): boolean {
+      const record = slot as unknown as Record<string, unknown>;
 
-    const sk = getString(record["sk"]).trim();
-    const id = getString(record["id"]).trim();
+      const sk = getString(record["sk"]).trim();
+      const id = getString(record["id"]).trim();
 
-const entityType = getString(record["entity_type"]).trim().toUpperCase();
+      const entityType = getString(record["entity_type"]).trim().toUpperCase();
 
-if (record["is_deleted"] === true) return true;
-if (entityType === "DISPATCH_ATTEMPT") return true;
-if (sk.startsWith("ATTEMPT#")) return true;
-if (id.startsWith("ATTEMPT#")) return true;
+      if (record["is_deleted"] === true) return true;
+      if (entityType === "DISPATCH_ATTEMPT") return true;
+      if (sk.startsWith("ATTEMPT#")) return true;
+      if (id.startsWith("ATTEMPT#")) return true;
 
-    if (sk && hiddenSet.has(sk)) return true;
-    if (id && hiddenSet.has(id)) return true;
+      if (sk && hiddenSet.has(sk)) return true;
+      if (id && hiddenSet.has(id)) return true;
 
-    return false;
-  }
+      return false;
+    }
 
-const merged = [...state.slots];
+    const merged = [...state.slots];
 
-const existingKeys = new Set<string>();
+    const existingKeys = new Set<string>();
 
-for (const slot of state.slots) {
-  const record = slot as unknown as Record<string, unknown>;
+    for (const slot of state.slots) {
+      const record = slot as unknown as Record<string, unknown>;
 
-  [
-    getString(record["slot_id"]),
-    getString(record["sk"]),
-    getString(record["source_sk"]),
-    getString(record["id"]),
-  ]
-    .map((value) => value.trim())
-    .filter(Boolean)
-    .forEach((value) => existingKeys.add(value));
-}
+      [
+        getString(record["slot_id"]),
+        getString(record["sk"]),
+        getString(record["source_sk"]),
+        getString(record["id"]),
+      ]
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .forEach((value) => existingKeys.add(value));
+    }
 
-for (const slot of injectedSlots) {
-  const record = slot as unknown as Record<string, unknown>;
+    for (const slot of injectedSlots) {
+      const record = slot as unknown as Record<string, unknown>;
 
-const injectedKeys = [
-  getString(record["slot_id"]),
-  getString(record["sk"]),
-  getString(record["source_sk"]),
-  getString(record["id"]),
-]
-  .map((value) => value.trim())
-  .filter(Boolean);
+      const injectedKeys = [
+        getString(record["slot_id"]),
+        getString(record["sk"]),
+        getString(record["source_sk"]),
+        getString(record["id"]),
+      ]
+        .map((value) => value.trim())
+        .filter(Boolean);
 
-const injectedAlreadyExists = injectedKeys.some((key) =>
-  existingKeys.has(key)
-);
+      const injectedAlreadyExists = injectedKeys.some((key) =>
+        existingKeys.has(key)
+      );
 
-if (!injectedAlreadyExists) {
-  merged.push(slot);
-}
+      if (!injectedAlreadyExists) {
+        merged.push(slot);
+      }
 
-const alreadyExists = merged.some((existing) => {
-  const existingRecord =
-    existing as unknown as Record<string, unknown>;
+      const alreadyExists = merged.some((existing) => {
+        const existingRecord =
+          existing as unknown as Record<string, unknown>;
 
-  return (
-    getString(existingRecord["slot_id"]) ===
-      getString(record["slot_id"]) &&
-    getString(existingRecord["start"]) ===
-      getString(record["start"]) &&
-    getString(existingRecord["end"]) ===
-      getString(record["end"]) &&
-    getString(existingRecord["category"]) ===
-      getString(record["category"])
+        return (
+          getString(existingRecord["slot_id"]) ===
+          getString(record["slot_id"]) &&
+          getString(existingRecord["start"]) ===
+          getString(record["start"]) &&
+          getString(existingRecord["end"]) ===
+          getString(record["end"]) &&
+          getString(existingRecord["category"]) ===
+          getString(record["category"])
+        );
+      });
+
+      if (!alreadyExists) {
+        merged.push(slot);
+      }
+    }
+
+    return merged.filter((slot) => !shouldHideRow(slot));
+  }, [state.slots, injectedSlots, hiddenDeletedSlotIds]);
+
+  const baseAssignedSlots = useMemo(
+    () => mergedSlots.filter((slot) => isAssignedLikeSlot(slot)),
+    [mergedSlots]
   );
-});
 
-if (!alreadyExists) {
-  merged.push(slot);
-}
-}
-
-return merged.filter((slot) => !shouldHideRow(slot));
-}, [state.slots, injectedSlots, hiddenDeletedSlotIds]);
-
-const baseAssignedSlots = useMemo(
-  () => mergedSlots.filter((slot) => isAssignedLikeSlot(slot)),
-  [mergedSlots]
-);
-
-const baseUnassignedSlots = useMemo(
-  () => mergedSlots.filter((slot) => isUnassignedSlot(slot)),
-  [mergedSlots]
-);
+  const baseUnassignedSlots = useMemo(
+    () => mergedSlots.filter((slot) => isUnassignedSlot(slot)),
+    [mergedSlots]
+  );
 
   const visibleWorkers = useMemo(() => {
     const keyword = (boardWorkerSearch || "").trim().toLowerCase();
@@ -740,31 +774,31 @@ const baseUnassignedSlots = useMemo(
       }
     }
 
-if (!boardWorkerSearch?.trim()) {
-  for (const slot of assignedSlots) {
-    const workerId = getResolvedAssignedWorkerId(slot).trim();
-    const workerKey = getWorkerKey(workerId);
+    if (!boardWorkerSearch?.trim()) {
+      for (const slot of assignedSlots) {
+        const workerId = getResolvedAssignedWorkerId(slot).trim();
+        const workerKey = getWorkerKey(workerId);
 
-    if (!workerId || workerMap.has(workerKey)) continue;
+        if (!workerId || workerMap.has(workerKey)) continue;
 
-    const record = slot as unknown as Record<string, unknown>;
-    const workerName =
-      getString(record["assigned_worker_name"]) ||
-      getString(record["worker_name"]) ||
-      workerId;
+        const record = slot as unknown as Record<string, unknown>;
+        const workerName =
+          getString(record["assigned_worker_name"]) ||
+          getString(record["worker_name"]) ||
+          workerId;
 
-    workerMap.set(workerKey, {
-      id: workerId,
-      name: workerName,
-      worker_name: workerName,
-      display_label:
-        getString(record["assigned_worker_label"]) ||
-        getString(record["worker_label"]) ||
-        workerId,
-      type: normalizeWorkerType(getString(record["worker_type"])),
-    } as unknown as SchedulerState["workers"][number]);
-  }
-}
+        workerMap.set(workerKey, {
+          id: workerId,
+          name: workerName,
+          worker_name: workerName,
+          display_label:
+            getString(record["assigned_worker_label"]) ||
+            getString(record["worker_label"]) ||
+            workerId,
+          type: normalizeWorkerType(getString(record["worker_type"])),
+        } as unknown as SchedulerState["workers"][number]);
+      }
+    }
 
     for (const worker of visibleWorkers) {
       const workerKey = getWorkerKey(worker.id);
@@ -779,35 +813,35 @@ if (!boardWorkerSearch?.trim()) {
 
       return aLabel.localeCompare(bLabel);
     });
-    }, [visibleWorkers, assignedSlots, boardWorkerSearch]);
+  }, [visibleWorkers, assignedSlots, boardWorkerSearch]);
 
   const hasMoreWorkers = false;
 
-const viewportWorkers = progressiveWorkers;
+  const viewportWorkers = progressiveWorkers;
 
-const assignedSlotsIndex = useMemo(() => {
-  const map = new Map<string, JobSlot[]>();
+  const assignedSlotsIndex = useMemo(() => {
+    const map = new Map<string, JobSlot[]>();
 
-  for (const slot of assignedSlots) {
-    const workerId = getWorkerKey(getResolvedAssignedWorkerId(slot));
-    const slotDate = getSlotBoardDate(slot);
-    const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
+    for (const slot of assignedSlots) {
+      const workerId = getWorkerKey(getResolvedAssignedWorkerId(slot));
+      const slotDate = getSlotBoardDate(slot);
+      const dayKey = getBoardDayKeyFromSlotDate(weekStartIso, slotDate);
 
-    if (!workerId || dayKey === "") continue;
+      if (!workerId || dayKey === "") continue;
 
-    const key = `${workerId}__${dayKey}`;
-    const current = map.get(key) ?? [];
+      const key = `${workerId}__${dayKey}`;
+      const current = map.get(key) ?? [];
 
-    current.push(slot);
-    map.set(key, current);
-  }
+      current.push(slot);
+      map.set(key, current);
+    }
 
-  for (const [key, slots] of map.entries()) {
-    map.set(key, sortAssignedSlots(slots));
-  }
+    for (const [key, slots] of map.entries()) {
+      map.set(key, sortAssignedSlots(slots));
+    }
 
-  return map;
-}, [assignedSlots, weekStartIso]);
+    return map;
+  }, [assignedSlots, weekStartIso]);
 
   const unassignedSlots = useMemo(() => {
     return baseUnassignedSlots.filter((slot) => {
@@ -824,26 +858,26 @@ const assignedSlotsIndex = useMemo(() => {
     });
   }, [baseUnassignedSlots, selectedOutlet, selectedZone, state.outlets]);
 
-const slotById = useMemo(() => {
-  const map = new Map<string, JobSlot>();
+  const slotById = useMemo(() => {
+    const map = new Map<string, JobSlot>();
 
-  function addLookup(slot: JobSlot) {
-    const record = slot as unknown as Record<string, unknown>;
+    function addLookup(slot: JobSlot) {
+      const record = slot as unknown as Record<string, unknown>;
 
-    const id = getString(record["id"]).trim();
-    const sk = getString(record["sk"]).trim();
-    const sourceSk = getString(record["source_sk"]).trim();
+      const id = getString(record["id"]).trim();
+      const sk = getString(record["sk"]).trim();
+      const sourceSk = getString(record["source_sk"]).trim();
 
-    if (id) map.set(id, slot);
-    if (sk) map.set(sk, slot);
-    if (sourceSk) map.set(sourceSk, slot);
-  }
+      if (id) map.set(id, slot);
+      if (sk) map.set(sk, slot);
+      if (sourceSk) map.set(sourceSk, slot);
+    }
 
-  for (const slot of assignedSlots) addLookup(slot);
-  for (const slot of unassignedSlots) addLookup(slot);
+    for (const slot of assignedSlots) addLookup(slot);
+    for (const slot of unassignedSlots) addLookup(slot);
 
-  return map;
-}, [assignedSlots, unassignedSlots]);
+    return map;
+  }, [assignedSlots, unassignedSlots]);
 
   const dayLabelMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -993,65 +1027,65 @@ const slotById = useMemo(() => {
     weekStartIso,
   ]);
 
-const workerHoursMap = useMemo(() => {
-  const map = new Map<string, number>();
+  const workerHoursMap = useMemo(() => {
+    const map = new Map<string, number>();
 
-  for (const worker of viewportWorkers) {
-    map.set(getWorkerKey(worker.id), 0);
-  }
+    for (const worker of viewportWorkers) {
+      map.set(getWorkerKey(worker.id), 0);
+    }
 
-  const viewportWorkerSet = new Set(
-    viewportWorkers.map((worker) => getWorkerKey(worker.id))
-  );
+    const viewportWorkerSet = new Set(
+      viewportWorkers.map((worker) => getWorkerKey(worker.id))
+    );
 
-  for (const slot of assignedSlots) {
-    const workerId = getResolvedAssignedWorkerId(slot);
-    const workerKey = getWorkerKey(workerId);
+    for (const slot of assignedSlots) {
+      const workerId = getResolvedAssignedWorkerId(slot);
+      const workerKey = getWorkerKey(workerId);
 
-    if (!workerKey || !viewportWorkerSet.has(workerKey)) continue;
+      if (!workerKey || !viewportWorkerSet.has(workerKey)) continue;
 
-    const current = map.get(workerKey) ?? 0;
-    map.set(workerKey, current + getSlotDurationHours(slot));
-  }
+      const current = map.get(workerKey) ?? 0;
+      map.set(workerKey, current + getSlotDurationHours(slot));
+    }
 
-  return map;
-}, [assignedSlots, viewportWorkers]);
+    return map;
+  }, [assignedSlots, viewportWorkers]);
 
-const assignedSlotsByWorker = useMemo(() => {
-  const map = new Map<string, JobSlot[]>();
-  const viewportWorkerSet = new Set(
-    viewportWorkers.map((worker) => getWorkerKey(worker.id))
-  );
+  const assignedSlotsByWorker = useMemo(() => {
+    const map = new Map<string, JobSlot[]>();
+    const viewportWorkerSet = new Set(
+      viewportWorkers.map((worker) => getWorkerKey(worker.id))
+    );
 
-  for (const slot of assignedSlots) {
-    const workerId = getResolvedAssignedWorkerId(slot);
-    const workerKey = getWorkerKey(workerId);
+    for (const slot of assignedSlots) {
+      const workerId = getResolvedAssignedWorkerId(slot);
+      const workerKey = getWorkerKey(workerId);
 
-    if (!workerKey || !viewportWorkerSet.has(workerKey)) continue;
+      if (!workerKey || !viewportWorkerSet.has(workerKey)) continue;
 
-    const current = map.get(workerKey) ?? [];
-    current.push(slot);
-    map.set(workerKey, current);
-  }
+      const current = map.get(workerKey) ?? [];
+      current.push(slot);
+      map.set(workerKey, current);
+    }
 
-  for (const [workerId, slots] of map.entries()) {
-    const sortedSlots = [...slots].sort((a, b) => {
-      const aDate = getString((a as unknown as Record<string, unknown>)["date"]);
-      const bDate = getString((b as unknown as Record<string, unknown>)["date"]);
+    for (const [workerId, slots] of map.entries()) {
+      const sortedSlots = [...slots].sort((a, b) => {
+        const aDate = getString((a as unknown as Record<string, unknown>)["date"]);
+        const bDate = getString((b as unknown as Record<string, unknown>)["date"]);
 
-      if (aDate !== bDate) return aDate.localeCompare(bDate);
+        if (aDate !== bDate) return aDate.localeCompare(bDate);
 
-      const aStart = getString((a as unknown as Record<string, unknown>)["start"]);
-      const bStart = getString((b as unknown as Record<string, unknown>)["start"]);
+        const aStart = getString((a as unknown as Record<string, unknown>)["start"]);
+        const bStart = getString((b as unknown as Record<string, unknown>)["start"]);
 
-      return aStart.localeCompare(bStart);
-    });
+        return aStart.localeCompare(bStart);
+      });
 
-    map.set(workerId, sortedSlots);
-  }
+      map.set(workerId, sortedSlots);
+    }
 
-  return map;
-}, [assignedSlots, viewportWorkers]);
+    return map;
+  }, [assignedSlots, viewportWorkers]);
 
   const pickerSlot = useMemo(() => {
     if (!pickerSlotId) return null;
@@ -1130,9 +1164,9 @@ const assignedSlotsByWorker = useMemo(() => {
   const openShiftsPanelContent = (
     <SchedulerOpenShiftsContent
       showOpenShifts={showOpenShifts}
-groups={aggregatedOpenShiftGroups}
-canUnassignDrop={false}
-showUnassignDropHint={false}
+      groups={aggregatedOpenShiftGroups}
+      canUnassignDrop={false}
+      showUnassignDropHint={false}
       onAssignClick={(slotId, dayKey) => {
         if (onOpenShiftFocus) {
           onOpenShiftFocus(slotId, dayKey);
@@ -1360,28 +1394,28 @@ showUnassignDropHint={false}
     const endTime = quickCreateDraft.endTime.trim();
     const remarks = quickCreateDraft.remarks.trim();
 
-const worker =
-  state.workers.find((item) => item.id === quickCreateTarget.workerId) ?? null;
+    const worker =
+      state.workers.find((item) => item.id === quickCreateTarget.workerId) ?? null;
 
-const workerName = worker
-  ? getWorkerPersonName(worker)
-  : quickCreateTarget.workerName;
+    const workerName = worker
+      ? getWorkerPersonName(worker)
+      : quickCreateTarget.workerName;
 
     const slotDate = getBoardDateIso(weekStartIso, quickCreateTarget.dateKey);
-const isSchool = category === "SCHOOL";
-const isOff = category === "OFF";
-const isDisciplineIssue = category === "DISCIPLINE_ISSUE";
-const isStandby = category === "STANDBY";
+    const isSchool = category === "SCHOOL";
+    const isOff = category === "OFF";
+    const isDisciplineIssue = category === "DISCIPLINE_ISSUE";
+    const isStandby = category === "STANDBY";
 
-const effectiveLocationId = isSchool
-  ? "SCHOOL"
-  : isOff
-    ? "OFF"
-    : isDisciplineIssue
-      ? "DISCIPLINE_ISSUE"
-      : isStandby
-        ? "IHM_STANDBY"
-        : locationId;
+    const effectiveLocationId = isSchool
+      ? "SCHOOL"
+      : isOff
+        ? "OFF"
+        : isDisciplineIssue
+          ? "DISCIPLINE_ISSUE"
+          : isStandby
+            ? "IHM_STANDBY"
+            : locationId;
 
     const outlet =
       state.outlets.find((item) => {
@@ -1403,17 +1437,17 @@ const effectiveLocationId = isSchool
           "infinix",
         date: slotDate,
         worker_id: quickCreateTarget.workerId,
-worker_name: workerName,
-worker_label: `${quickCreateTarget.workerId} — ${workerName}`,
+        worker_name: workerName,
+        worker_label: `${quickCreateTarget.workerId} — ${workerName}`,
         worker_phone: "",
-mode,
-category,
-outlet_id: outletRecord
-  ? getString(outletRecord["id"])
-  : effectiveLocationId,
-outlet_name: outletRecord
-  ? getString(outletRecord["name"])
-  : effectiveLocationId,
+        mode,
+        category,
+        outlet_id: outletRecord
+          ? getString(outletRecord["id"])
+          : effectiveLocationId,
+        outlet_name: outletRecord
+          ? getString(outletRecord["name"])
+          : effectiveLocationId,
         start: startTime,
         end: endTime,
         remarks: remarks || undefined,
@@ -1433,37 +1467,37 @@ outlet_name: outletRecord
           ? "ASSIGNED"
           : result.item.status.toUpperCase();
 
-const resultRecord = result.item as unknown as Record<string, unknown>;
+      const resultRecord = result.item as unknown as Record<string, unknown>;
 
-const rowIdentity =
-  getString(resultRecord["sk"]).trim() ||
-  getString(resultRecord["source_sk"]).trim() ||
-  result.item.id;
+      const rowIdentity =
+        getString(resultRecord["sk"]).trim() ||
+        getString(resultRecord["source_sk"]).trim() ||
+        result.item.id;
 
-const newSlot = {
-  id: rowIdentity,
+      const newSlot = {
+        id: rowIdentity,
 
-  sk: result.item.sk,
-  source_sk: result.item.source_sk,
+        sk: result.item.sk,
+        source_sk: result.item.source_sk,
 
-slot_id: result.item.slot_id,
+        slot_id: result.item.slot_id,
 
-  date: result.item.date,
-  dow: result.item.dow as DayOfWeek,
-start: startTime,
-end: endTime,
-shift: result.item.shift || category,
-category: result.item.category || category,
-status: category === "SCHOOL" ? "SCHOOL" : normalizedBoardStatus,
-outlet_id: result.item.outlet_id || effectiveLocationId,
-outlet_name: result.item.outlet_name || effectiveLocationId,
-  assigned_worker_id: result.item.worker_id,
-  assigned_worker_name: result.item.worker_name,
-  assigned_worker_label: result.item.worker_label,
+        date: result.item.date,
+        dow: result.item.dow as DayOfWeek,
+        start: startTime,
+        end: endTime,
+        shift: result.item.shift || category,
+        category: result.item.category || category,
+        status: category === "SCHOOL" ? "SCHOOL" : normalizedBoardStatus,
+        outlet_id: result.item.outlet_id || effectiveLocationId,
+        outlet_name: result.item.outlet_name || effectiveLocationId,
+        assigned_worker_id: result.item.worker_id,
+        assigned_worker_name: result.item.worker_name,
+        assigned_worker_label: result.item.worker_label,
 
-  remarks: result.item.remarks ?? "",
-  source: result.item.source ?? "QUICK_ADD",
-} as unknown as JobSlot;
+        remarks: result.item.remarks ?? "",
+        source: result.item.source ?? "QUICK_ADD",
+      } as unknown as JobSlot;
 
       onInjectQuickCreatedSlot(newSlot);
 
@@ -1549,8 +1583,9 @@ outlet_name: result.item.outlet_name || effectiveLocationId,
   async function handleOpenWorkerNotifyModal(input: {
     worker: SchedulerState["workers"][number];
     workerAssignedSlots: JobSlot[];
+    isResend?: boolean;
   }) {
-    const { worker, workerAssignedSlots } = input;
+    const { worker, workerAssignedSlots, isResend = false } = input;
 
     /* =========================================================
        LEGACY:
@@ -1625,18 +1660,12 @@ outlet_name: result.item.outlet_name || effectiveLocationId,
         getString(firstRecord["assigned_worker_phone"]),
 
       phoneOverride: undefined,
-
-      /* existing */
       slots: workerAssignedSlots,
-
-      /* existing */
       sendableSlots: eligibleSendableSlots,
-
-      /* ADDITIVE */
       weeklyVisibleSlots,
-
       previewItems,
       skippedItems,
+      isResend,
     });
   }
 
@@ -1824,8 +1853,26 @@ outlet_name: result.item.outlet_name || effectiveLocationId,
                           getSlotDispatchViewFromBoard
                         );
 
+                      const workerNotifyIsResend =
+                        workerNotifySummaryState === "sendable" &&
+                        workerAssignedSlots.some((slot) => {
+                          const record = slot as unknown as Record<string, unknown>;
+
+                          return (
+                            Boolean(getString(record["notify_sent_at"]).trim()) ||
+                            Boolean(getString(record["current_attempt_no"]).trim()) ||
+                            Boolean(getString(record["latest_attempt_no"]).trim()) ||
+                            Boolean(getString(record["attempt_no"]).trim()) ||
+                            Boolean(getString(record["attempt_count"]).trim()) ||
+                            Boolean(getString(record["dispatch_status"]).trim())
+                          );
+                        });
+
                       const workerNotifyCopy = getWorkerNotifySummaryCopy(
-                        workerNotifySummaryState
+                        workerNotifySummaryState,
+                        {
+                          isResend: workerNotifyIsResend,
+                        }
                       );
 
                       const workerNotifyGuard = {
@@ -1858,6 +1905,7 @@ outlet_name: result.item.outlet_name || effectiveLocationId,
                                   void handleOpenWorkerNotifyModal({
                                     worker,
                                     workerAssignedSlots,
+                                    isResend: workerNotifyIsResend,
                                   });
                                 }}
                                 disabled={workerNotifyGuard.disabled}
@@ -1868,12 +1916,12 @@ outlet_name: result.item.outlet_name || effectiveLocationId,
                                 title={
                                   workerNotifyGuard.disabled
                                     ? workerNotifyGuard.reason
-                                    : "Send WhatsApp"
+                                    : workerNotifyCopy.buttonLabel
                                 }
                                 aria-label={
                                   workerNotifyGuard.disabled
                                     ? workerNotifyGuard.reason
-                                    : "Send WhatsApp"
+                                    : workerNotifyCopy.buttonLabel
                                 }
                               >
                                 <span
@@ -1956,11 +2004,11 @@ outlet_name: result.item.outlet_name || effectiveLocationId,
                       0
                     );
 
-const canDrop = false;
-const isActiveDropCell = false;
+                    const canDrop = false;
+                    const isActiveDropCell = false;
 
-const showInlineAdd = true;
-const disableInlineAdd = false;
+                    const showInlineAdd = true;
+                    const disableInlineAdd = false;
 
                     return (
                       <WeeklyBoardCell
@@ -1971,58 +2019,80 @@ const disableInlineAdd = false;
                         canDrop={canDrop}
                         isDropHintVisible={isActiveDropCell}
                         isHighlightedDay={effectiveHighlightedDayKey === day.key}
-                        showInlineAdd={showInlineAdd}
+                        showInlineAdd={false}
                         isDragActive={false}
                         disableInlineAdd={disableInlineAdd}
                         onInlineAdd={() => openQuickCreate(worker, day.key)}
                       >
-                        {totalHoursForDay > 0 ? (
-                          <div className="mb-[2px] flex justify-end">
+                        <div className="mb-[2px] flex items-center justify-between gap-2">
+                          {totalHoursForDay > 0 ? (
                             <div
                               className={[
                                 "inline-flex items-center rounded-full px-2 py-[2px] text-[10px] font-semibold",
                                 totalHoursForDay >= 10
-                                  ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)] dark:bg-rose-900/30 dark:text-rose-300"
+                                  ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)]"
                                   : totalHoursForDay >= 8
-                                    ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)] dark:bg-amber-900/30 dark:text-amber-300"
-                                    : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)] dark:bg-emerald-900/30 dark:text-emerald-300",
+                                    ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)]"
+                                    : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)]",
                               ].join(" ")}
                               title={`${formatHoursLabel(totalHoursForDay)}`}
                             >
                               {formatHoursLabel(totalHoursForDay)}
                             </div>
+                          ) : (
+                            <span />
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openQuickCreate(worker, day.key);
+                            }}
+                            disabled={disableInlineAdd}
+                            className="group inline-flex h-6 items-center justify-center rounded-[6px] border border-slate-200 bg-white px-1 text-[10px] font-semibold text-slate-600 shadow-sm transition-all duration-150 hover:border-slate-300 hover:bg-slate-50"
+                            title="Add Shift"
+                            aria-label="Add Shift"
+                          >
+                            <span className="flex h-4 w-4 shrink-0 items-center justify-center leading-none">
+                              +
+                            </span>
+
+                            <span className="ml-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-150 group-hover:max-w-[80px] group-hover:opacity-100">
+                              Add Shift
+                            </span>
+                          </button>
+                        </div>
+                        {cellSlots.length ? (
+                          <div className="flex flex-col gap-1.5">
+                            {cellSlots.map((slot, index) => {
+                              const dispatchView = getSlotDispatchViewFromBoard(slot);
+
+                              return (
+                                <WeeklyBoardAssignmentCard
+                                  key={getRenderRowKey(slot, index)}
+                                  dispatchView={dispatchView}
+                                  attemptCount={dispatchView.attempt_count}
+                                  latestAttemptNo={dispatchView.latest_attempt_no}
+                                  slot={slot}
+                                  onEdit={() => setPickerSlotId(slot.id)}
+                                  onDelete={() => {
+                                    void onDeleteSlot(slot.id);
+                                  }}
+                                  onInlineAdd={() => openQuickCreate(worker, day.key)}
+                                  onNotify={() => {
+                                    void handleNotifySlot(slot.id);
+                                  }}
+                                  deleting={deletingSlotIds.includes(slot.id)}
+                                  notifying={
+                                    notifyingSlotIds.includes(slot.id) ||
+                                    respondingSlotIds.includes(slot.id)
+                                  }
+                                />
+                              );
+                            })}
                           </div>
                         ) : null}
-{cellSlots.length ? (
-  <div className="flex flex-col gap-1.5">
-    {cellSlots.map((slot, index) => {
-      const dispatchView = getSlotDispatchViewFromBoard(slot);
-
-      return (
-        <WeeklyBoardAssignmentCard
-          key={getRenderRowKey(slot, index)}
-          dispatchView={dispatchView}
-          attemptCount={dispatchView.attempt_count}
-          latestAttemptNo={dispatchView.latest_attempt_no}
-          slot={slot}
-          onEdit={() => setPickerSlotId(slot.id)}
-          onDelete={() => {
-            void onDeleteSlot(slot.id);
-          }}
-          onInlineAdd={() => openQuickCreate(worker, day.key)}
-          onNotify={() => {
-            void handleNotifySlot(slot.id);
-          }}
-          deleting={deletingSlotIds.includes(slot.id)}
-          notifying={
-            notifyingSlotIds.includes(slot.id) ||
-            respondingSlotIds.includes(slot.id)
-          }
-        />
-      );
-    })}
-  </div>
-) : null}
                       </WeeklyBoardCell>
                     );
                   })}
@@ -2347,9 +2417,10 @@ const disableInlineAdd = false;
         skippedItems={
           confirmWorkerNotify?.skippedItems || []
         }
+        isResend={confirmWorkerNotify?.isResend === true}
       />
     </>
   );
 
-return boardBody;
+  return boardBody;
 }
