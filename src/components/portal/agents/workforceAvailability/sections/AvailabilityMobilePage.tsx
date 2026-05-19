@@ -214,7 +214,12 @@ useEffect(() => {
   async function handleSubmit() {
     console.log("[availability-submit] clicked");
 
-const cleanEntries: AvailabilityEntry[] = days.map(
+const submitDays =
+  days.length === 7
+    ? days
+    : getWeekDatesFromStart(days[0] ?? "");
+
+const cleanEntries: AvailabilityEntry[] = submitDays.map(
   (date) => {
     const existing = entries[date];
 
