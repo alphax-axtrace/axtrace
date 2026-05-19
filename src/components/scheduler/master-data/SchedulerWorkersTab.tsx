@@ -290,6 +290,58 @@ function formatLabel(value?: string): string {
   if (!value) return "—";
   return value;
 }
+
+function formatAvailabilityDate(date: string): { weekday: string; dayMonth: string } {
+  const localDate = new Date(`${date}T00:00:00`);
+
+  return {
+    weekday: localDate.toLocaleDateString("en-SG", { weekday: "short" }),
+    dayMonth: localDate.toLocaleDateString("en-SG", {
+      day: "numeric",
+      month: "short",
+    }),
+  };
+}
+
+function formatTime12h(value?: string): string {
+  if (!value) {
+    return "--";
+  }
+
+  const [hourText = "0", minute = "00"] =
+    value.split(":");
+
+  const hour = Number(hourText);
+
+  if (Number.isNaN(hour)) {
+    return value;
+  }
+
+  const suffix = hour >= 12 ? "PM" : "AM";
+
+  const normalizedHour = hour % 12 || 12;
+
+  return `${normalizedHour}:${minute} ${suffix}`;
+}
+
+function formatAvailabilitySummary(entry: WorkerAvailabilityEntry): string {
+  if (entry.availability_mode === "ALL_DAY") return "Full Day";
+  if (entry.availability_mode === "OFF") return "Unavailable";
+if (entry.availability_mode === "AFTER") {
+  return `After ${formatTime12h(entry.start_time)}`;
+}
+
+if (entry.availability_mode === "BEFORE") {
+  return `Before ${formatTime12h(entry.end_time)}`;
+}
+
+if (entry.availability_mode === "BETWEEN") {
+  return `${formatTime12h(entry.start_time)} – ${formatTime12h(entry.end_time)}`;
+}
+
+  return entry.availability_mode.replaceAll("_", " ");
+}
+
 function getNextWeekStart(): string {
   const now = new Date();
   const day = now.getDay();
@@ -882,36 +934,53 @@ function WorkerDetailDrawer({
           {t("scheduler.masterData.workers.drawer.loadingAvailability")}
         </div>
       ) : availability?.entries?.length ? (
-        availability.entries.map((entry, index) => (
-          <div
-            key={`${entry.date}-${index}`}
-            className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {entry.date}
-              </div>
+availability.entries.map((entry, index) => {
+  const dateParts = formatAvailabilityDate(entry.date);
+  const isAvailable =
+    entry.availability_mode === "ALL_DAY" ||
+    entry.availability_mode === "AFTER" ||
+    entry.availability_mode === "BEFORE" ||
+    entry.availability_mode === "BETWEEN";
 
-              <div className="text-xs font-medium text-emerald-600 dark:text-emerald-300">
-                {entry.availability_mode}
-              </div>
-            </div>
+  return (
+    <div
+      key={`${entry.date}-${index}`}
+      className="flex items-center gap-2 rounded-xl border border-[#d7dde8] bg-white px-2.5 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+    >
+      <div className="flex w-[58px] shrink-0 flex-col items-center justify-center rounded-lg border border-[#e5e7eb] bg-[#f8fafc] px-1.5 py-1.5 text-center">
+        <span className="text-[14px] font-bold leading-none text-[#101827]">
+          {dateParts.weekday}
+        </span>
+        <span className="mt-1 text-[11px] font-semibold leading-none text-[#667085]">
+          {dateParts.dayMonth}
+        </span>
+      </div>
 
-            {(entry.start_time || entry.end_time) && (
-              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {entry.start_time || "--:--"}
-                {" → "}
-                {entry.end_time || "--:--"}
-              </div>
-            )}
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[15px] font-bold leading-tight text-[#101827] dark:text-slate-100">
+          {formatAvailabilitySummary(entry)}
+        </div>
 
-            {entry.note ? (
-              <div className="mt-2 rounded-xl bg-white px-2 py-1 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-300">
-                {entry.note}
-              </div>
-            ) : null}
+        {entry.note?.trim() ? (
+          <div className="mt-1 line-clamp-1 text-[12px] font-medium text-[#667085] dark:text-slate-400">
+            {entry.note}
           </div>
-        ))
+        ) : null}
+      </div>
+
+      <span
+        className={[
+          "shrink-0 rounded-lg px-2.5 py-2 text-[13px] font-bold",
+          isAvailable
+            ? "bg-[#dcfce7] text-[#166534]"
+            : "bg-[#fee2e2] text-[#991b1b]",
+        ].join(" ")}
+      >
+        {isAvailable ? "Available" : "Off"}
+      </span>
+    </div>
+  );
+})
       ) : (
         <div className="text-sm text-slate-500 dark:text-slate-400">
           {t("scheduler.masterData.workers.drawer.noAvailabilitySubmitted")}
