@@ -56,7 +56,16 @@ const workforceAvailability = {
   done: "Done",
   close: "Close",
 partTimeTitle: "Part Time Availability",
-fullTimeTitle: "Full Time OFF Request",  
+fullTimeTitle: "Full Time OFF Request", 
+
+leave: "Leave",
+halfDayAm: "Half Day AM",
+halfDayPm: "Half Day PM",
+noPayLeave: "No Pay Leave",
+halfDayNoPayAm: "No Pay AM",
+halfDayNoPayPm: "No Pay PM",
+offInLieu: "Off In Lieu",
+publicHolidayOff: "PH Off",
 };
 
 export default workforceAvailability;

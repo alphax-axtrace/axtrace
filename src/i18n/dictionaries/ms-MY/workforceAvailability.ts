@@ -57,6 +57,15 @@ const workforceAvailability = {
   close: "Tutup",
 partTimeTitle: "Ketersediaan Sambilan",
 fullTimeTitle: "Permohonan Cuti Pekerja Tetap",
+
+leave: "Cuti",
+halfDayAm: "Separuh Hari AM",
+halfDayPm: "Separuh Hari PM",
+noPayLeave: "Cuti Tanpa Gaji",
+halfDayNoPayAm: "Tanpa Gaji AM",
+halfDayNoPayPm: "Tanpa Gaji PM",
+offInLieu: "Cuti Ganti",
+publicHolidayOff: "PH Off",
 };
 
 export default workforceAvailability;

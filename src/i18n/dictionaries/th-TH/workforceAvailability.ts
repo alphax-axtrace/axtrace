@@ -57,6 +57,15 @@ const workforceAvailability = {
   close: "ปิด",
 partTimeTitle: "เวลาว่างพาร์ทไทม์",
 fullTimeTitle: "คำขอวันหยุดพนักงานประจำ",  
+
+leave: "ลา",
+halfDayAm: "ครึ่งวัน AM",
+halfDayPm: "ครึ่งวัน PM",
+noPayLeave: "ลาไม่รับค่าจ้าง",
+halfDayNoPayAm: "ไม่รับค่าจ้าง AM",
+halfDayNoPayPm: "ไม่รับค่าจ้าง PM",
+offInLieu: "วันชดเชย",
+publicHolidayOff: "PH Off",
 };
 
 export default workforceAvailability;

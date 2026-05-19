@@ -56,6 +56,15 @@ const workforceAvailability = {
   close: "关闭",
 partTimeTitle: "兼职可上班时间",
 fullTimeTitle: "全职休息申请",
+
+leave: "请假",
+halfDayAm: "上午半天",
+halfDayPm: "下午半天",
+noPayLeave: "无薪假",
+halfDayNoPayAm: "上午无薪",
+halfDayNoPayPm: "下午无薪",
+offInLieu: "补休",
+publicHolidayOff: "PH休",
 };
 
 export default workforceAvailability;
