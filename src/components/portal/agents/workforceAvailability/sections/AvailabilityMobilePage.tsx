@@ -130,7 +130,7 @@ const [
   availabilityMode,
   setAvailabilityMode,
 ] = useState<
-  "part_time" | "full_time_off"
+  "part_time" | "full_time"
 >("part_time");
 
   const [saveStatus, setSaveStatus] = useState<
@@ -186,7 +186,7 @@ const employmentType = String(
 
 setAvailabilityMode(
   employmentType.includes("full")
-    ? "full_time_off"
+    ? "full_time"
     : "part_time",
 );
 
@@ -227,7 +227,7 @@ const cleanEntries: AvailabilityEntry[] = submitDays.map(
       return existing;
     }
 
-    if (availabilityMode === "full_time_off") {
+    if (availabilityMode === "full_time") {
       return {
         date,
         availability_mode: "ALL_DAY",
@@ -237,16 +237,17 @@ const cleanEntries: AvailabilityEntry[] = submitDays.map(
 
     return {
       date,
-      availability_mode: "OFF",
+      availability_mode: "UNAVAILABLE",
       note: "",
     };
   },
 );
 
-    const payload = {
-      token,
-      entries: cleanEntries,
-    };
+const payload = {
+  token,
+  availability_mode: availabilityMode,
+  entries: cleanEntries,
+};
 
     console.log("[availability-submit] payload", {
       hasToken: Boolean(token),
@@ -359,7 +360,7 @@ setSaveStatus("saved");
           </div>
 
 <h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em]">
-  {availabilityMode === "full_time_off"
+  {availabilityMode === "full_time"
     ? t("workforceAvailability.fullTimeTitle")
     : t("workforceAvailability.partTimeTitle")}
 </h1>
