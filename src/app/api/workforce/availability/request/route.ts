@@ -1,5 +1,21 @@
+/* ======================================================================
+   src/app/api/workforce/availability/request/route.ts
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-05-21
+    - ADD: availability token generation with signed payload
+    - ADD: availability link construction (/a/{token}?lang=)
+    - ADD: multi-language availability message builder
+    - ADD: CRU send_availability trigger via runAxCruAction
+    - ADD: backend_send and cru_response in response for traceability
+    - KEEP: phone/url/message response fields for backward compatibility
+    - RESULT: API now supports backend WhatsApp send while preserving frontend fallback data
+   ====================================================================== */
+
 import { createHmac, randomBytes } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { runAxCruAction } from "@/lib/axCru/runAxCruAction";
 
 export const runtime = "nodejs";
 
@@ -187,16 +203,16 @@ export async function POST(request: NextRequest) {
 
     const weekStart = getNextMonday();
 
-const payload: TokenPayload = {
-  tenant,
-  worker_id: body.worker_id.trim(),
-  worker_name: body.worker_name?.trim() || undefined,
-  employment_type: body.employment_type?.trim() || undefined,
-  week_start: weekStart,
-  exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
-  nonce: randomBytes(12).toString("hex"),
-  lang: language,
-};
+    const payload: TokenPayload = {
+      tenant,
+      worker_id: body.worker_id.trim(),
+      worker_name: body.worker_name?.trim() || undefined,
+      employment_type: body.employment_type?.trim() || undefined,
+      week_start: weekStart,
+      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
+      nonce: randomBytes(12).toString("hex"),
+      lang: language,
+    };
 
     const token = signToken(payload);
 
@@ -211,16 +227,47 @@ const payload: TokenPayload = {
       url: availabilityUrl,
     });
 
-    return NextResponse.json({
-      ok: true,
-      phone: body.phone,
-      worker_id: body.worker_id.trim(),
+    const sendResult = await runAxCruAction({
       tenant,
-      week_start: weekStart,
-      lang: language,
-      url: availabilityUrl,
-      message,
+      actor: "scheduler-workforce-availability-request",
+      body: {
+        agent: "scheduler",
+        entity: "workforce_availability",
+        action: "send_availability",
+        payload: {
+          input: {
+            workers: [
+              {
+                worker_id: body.worker_id.trim(),
+                worker_name: body.worker_name?.trim() || "Worker",
+                phone: body.phone.trim(),
+                availability_link: availabilityUrl,
+              },
+            ],
+          },
+        },
+      },
     });
+
+    return NextResponse.json(
+      {
+        ok: Boolean(sendResult.ok),
+        phone: body.phone,
+        worker_id: body.worker_id.trim(),
+        tenant,
+        week_start: weekStart,
+        lang: language,
+        url: availabilityUrl,
+        message,
+
+        // ADDITIVE: backend WhatsApp send result
+        backend_send: true,
+        cru_response: sendResult,
+      },
+      {
+        status: sendResult.ok ? 200 : 502,
+      },
+    );
   } catch (error) {
     console.error(
       "[workforce availability request]",

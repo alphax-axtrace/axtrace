@@ -1,5 +1,18 @@
 "use client";
 
+/* ======================================================================
+   src/components/scheduler/master-data/WorkerMdmDesktopTable.tsx
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+ 2026-05-21
+    - ADD: Send Availability action in worker master table
+    - ADD: call /api/workforce/availability/request
+    - ADD: backend_send success handling for future backend auto-send compatibility
+    - KEEP: wa.me fallback for current manual WhatsApp flow
+    - RESULT: supervisor can send availability request through WhatsApp with generated link
+   ====================================================================== */
+
 import { useState } from "react";
 import { Ban, Pencil, RotateCcw, CalendarCheck2 } from "lucide-react";
 import type { SchedulerWorkerRow } from "./WorkerFormModal";
@@ -18,23 +31,23 @@ type Props = {
   onEditWorker: (worker: SchedulerWorkerRow) => void;
   onDisableWorker: (worker: SchedulerWorkerRow) => void;
   onEnableWorker: (worker: SchedulerWorkerRow) => Promise<void>;
-onUpdateWorkerFields: (
-  worker: SchedulerWorkerRow,
-  patch: Partial<Pick<
-    SchedulerWorkerRow,
-    | "employmentType"
-    | "status"
-    | "phone"
-    | "skills"
-    | "preferredLocation"
-    | "preferredLocations"
-    | "joinDate"
-    | "endDate"
-    | "preferredLanguage"
-    | "gender"
-  >>
-) => Promise<void>;
-outletOptions: OutletOption[];
+  onUpdateWorkerFields: (
+    worker: SchedulerWorkerRow,
+    patch: Partial<Pick<
+      SchedulerWorkerRow,
+      | "employmentType"
+      | "status"
+      | "phone"
+      | "skills"
+      | "preferredLocation"
+      | "preferredLocations"
+      | "joinDate"
+      | "endDate"
+      | "preferredLanguage"
+      | "gender"
+    >>
+  ) => Promise<void>;
+  outletOptions: OutletOption[];
 };
 
 function format(value?: string) {
@@ -107,101 +120,115 @@ export function WorkerMdmDesktopTable({
 }: Props) {
 
 
-const [savingWorkerId, setSavingWorkerId] = useState<string | null>(null);
-const [editingPhoneValue, setEditingPhoneValue] = useState<string>("");
-const [editingSkillsValue, setEditingSkillsValue] = useState<string[]>([]);
-const [editingLocationsValue, setEditingLocationsValue] =
-  useState<string[]>([]);
-const [locationSearchValue, setLocationSearchValue] = useState<string>("");
+  const [savingWorkerId, setSavingWorkerId] = useState<string | null>(null);
+  const [editingPhoneValue, setEditingPhoneValue] = useState<string>("");
+  const [editingSkillsValue, setEditingSkillsValue] = useState<string[]>([]);
+  const [editingLocationsValue, setEditingLocationsValue] =
+    useState<string[]>([]);
+  const [locationSearchValue, setLocationSearchValue] = useState<string>("");
 
-type InlineEditField =
-  | "phone"
-  | "employmentType"
-  | "skills"
-  | "fixedLocation"
-  | "joinDate"
-  | "endDate"
-  | "preferredLanguage"
-  | "gender";
+  type InlineEditField =
+    | "phone"
+    | "employmentType"
+    | "skills"
+    | "fixedLocation"
+    | "joinDate"
+    | "endDate"
+    | "preferredLanguage"
+    | "gender";
 
-const [editingCell, setEditingCell] = useState<{
-  workerId: string;
-  field: InlineEditField;
-} | null>(null);
+  const [editingCell, setEditingCell] = useState<{
+    workerId: string;
+    field: InlineEditField;
+  } | null>(null);
 
-function isEditing(workerId: string, field: InlineEditField): boolean {
-  return editingCell?.workerId === workerId && editingCell.field === field;
-}
-
-function startEditing(workerId: string, field: InlineEditField): void {
-  setEditingCell({ workerId, field });
-}
-
-function stopEditing(): void {
-  setEditingCell(null);
-}
-const effectiveOutletOptions = outletOptions ?? [];
-
-const filteredLocations = effectiveOutletOptions.filter((location) => {
-  const search = locationSearchValue.trim().toLowerCase();
-
-  return (
-    !editingLocationsValue.includes(location.id) &&
-    (!search ||
-      location.label.toLowerCase().includes(search) ||
-      location.id.toLowerCase().includes(search))
-  );
-});
-
-function getOutletLabel(locationId: string): string {
-  return (
-    effectiveOutletOptions.find((item) => item.id === locationId)?.label ??
-    locationId
-  );
-}
-function getLanguageLabel(value: string): string {
-  const normalized = value.trim().toLowerCase();
-  const option = LANGUAGE_OPTIONS.find((item) => item.value === normalized);
-
-  return option ? t(option.labelKey) : format(value);
-}
-async function handleAvailabilityRequest(worker: SchedulerWorkerRow) {
-  if (!worker.phone?.trim()) {
-    alert("Worker phone number is missing");
-    return;
+  function isEditing(workerId: string, field: InlineEditField): boolean {
+    return editingCell?.workerId === workerId && editingCell.field === field;
   }
-  const response = await fetch("/api/workforce/availability/request", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-body: JSON.stringify({
-  worker_id: worker.workerId,
-  worker_name: worker.workerName,
-  phone: worker.phone,
-  preferred_language: worker.preferredLanguage,
-  employment_type: worker.employmentType,
-}),
+
+  function startEditing(workerId: string, field: InlineEditField): void {
+    setEditingCell({ workerId, field });
+  }
+
+  function stopEditing(): void {
+    setEditingCell(null);
+  }
+  const effectiveOutletOptions = outletOptions ?? [];
+
+  const filteredLocations = effectiveOutletOptions.filter((location) => {
+    const search = locationSearchValue.trim().toLowerCase();
+
+    return (
+      !editingLocationsValue.includes(location.id) &&
+      (!search ||
+        location.label.toLowerCase().includes(search) ||
+        location.id.toLowerCase().includes(search))
+    );
   });
 
-  if (!response.ok) {
-    alert("Failed to create availability request");
-    return;
+  function getOutletLabel(locationId: string): string {
+    return (
+      effectiveOutletOptions.find((item) => item.id === locationId)?.label ??
+      locationId
+    );
   }
+  function getLanguageLabel(value: string): string {
+    const normalized = value.trim().toLowerCase();
+    const option = LANGUAGE_OPTIONS.find((item) => item.value === normalized);
 
-  const result = (await response.json()) as {
-    phone: string;
-    message: string;
-  };
+    return option ? t(option.labelKey) : format(value);
+  }
+  async function handleAvailabilityRequest(worker: SchedulerWorkerRow) {
+    if (!worker.phone?.trim()) {
+      alert("Worker phone number is missing");
+      return;
+    }
+    const response = await fetch("/api/workforce/availability/request", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        worker_id: worker.workerId,
+        worker_name: worker.workerName,
+        phone: worker.phone,
+        preferred_language: worker.preferredLanguage,
+        employment_type: worker.employmentType,
+      }),
+    });
 
-  const phone = result.phone.replace(/\D/g, "");
+    if (!response.ok) {
+      alert("Failed to create availability request");
+      return;
+    }
 
-  const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(
-    result.message,
-  )}`;
+    const result = (await response.json()) as {
+      ok?: boolean;
+      backend_send?: boolean;
+      phone: string;
+      message: string;
+      cru_response?: unknown;
+    };
 
-  window.open(whatsappUrl, "_blank", "noopener,noreferrer");
-}
+    if (result.ok && result.backend_send) {
+      alert(`Availability request sent to ${worker.workerName}`);
+      return;
+    }
+
+    // KEEP: backward-compatible fallback for old/manual WhatsApp flow
+    if (result.phone && result.message) {
+      const phone = result.phone.replace(/\D/g, "");
+
+      const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(
+        result.message,
+      )}`;
+
+      window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    alert("Failed to send availability request");
+  }
   return (
     <div className="hidden w-full md:block">
       <table className="w-full table-fixed divide-y divide-slate-200 dark:divide-slate-800">
@@ -233,28 +260,27 @@ body: JSON.stringify({
             const cleanSkills = normalizeWorkerSkills(w.skills);
 
             return (
-<tr
-  key={w.workerId}
-  onClick={(e) => {
-    const target = e.target as HTMLElement;
+              <tr
+                key={w.workerId}
+                onClick={(e) => {
+                  const target = e.target as HTMLElement;
 
-    if (
-      target.closest("button") ||
-      target.closest("select") ||
-      target.closest("input") ||
-      target.closest("textarea") ||
-      target.closest("[data-inline-edit='true']")
-    ) {
-      return;
-    }
+                  if (
+                    target.closest("button") ||
+                    target.closest("select") ||
+                    target.closest("input") ||
+                    target.closest("textarea") ||
+                    target.closest("[data-inline-edit='true']")
+                  ) {
+                    return;
+                  }
 
-    onSelectWorker(w);
-  }}
-                className={`group transition-all ${
-                  isSelected
-                    ? "bg-blue-50 dark:bg-blue-950/20"
-                    : "hover:bg-slate-50 hover:shadow-sm dark:hover:bg-slate-900/40"
-                }`}
+                  onSelectWorker(w);
+                }}
+                className={`group transition-all ${isSelected
+                  ? "bg-blue-50 dark:bg-blue-950/20"
+                  : "hover:bg-slate-50 hover:shadow-sm dark:hover:bg-slate-900/40"
+                  }`}
               >
                 {/* NAME + ID */}
                 <td className={cellCls("align-top cursor-pointer")}>
@@ -268,95 +294,94 @@ body: JSON.stringify({
                   </div>
                 </td>
 
-<td className={cellCls()} data-inline-edit="true">
-  {isEditing(w.workerId, "phone") ? (
-    <input
-      autoFocus
-      value={editingPhoneValue}
-      disabled={savingWorkerId === w.workerId}
-      onClick={(e) => e.stopPropagation()}
-      onChange={(e) => setEditingPhoneValue(e.target.value)}
-      onBlur={async () => {
-        const nextPhone = editingPhoneValue.trim();
-        const currentPhone = (w.phone || "").trim();
+                <td className={cellCls()} data-inline-edit="true">
+                  {isEditing(w.workerId, "phone") ? (
+                    <input
+                      autoFocus
+                      value={editingPhoneValue}
+                      disabled={savingWorkerId === w.workerId}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => setEditingPhoneValue(e.target.value)}
+                      onBlur={async () => {
+                        const nextPhone = editingPhoneValue.trim();
+                        const currentPhone = (w.phone || "").trim();
 
-        if (nextPhone !== currentPhone) {
-          setSavingWorkerId(w.workerId);
-          try {
-            await onUpdateWorkerFields(w, { phone: nextPhone });
-          } finally {
-            setSavingWorkerId(null);
-          }
-        }
+                        if (nextPhone !== currentPhone) {
+                          setSavingWorkerId(w.workerId);
+                          try {
+                            await onUpdateWorkerFields(w, { phone: nextPhone });
+                          } finally {
+                            setSavingWorkerId(null);
+                          }
+                        }
 
-        stopEditing();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.currentTarget.blur();
-        }
+                        stopEditing();
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.currentTarget.blur();
+                        }
 
-        if (e.key === "Escape") {
-          stopEditing();
-          setEditingPhoneValue("");
-        }
-      }}
-      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-    />
-) : (
-  <button
-    type="button"
-    disabled={savingWorkerId === w.workerId}
-    onClick={(e) => {
-      e.stopPropagation();
-      startEditing(w.workerId, "phone");;
-      setEditingPhoneValue(w.phone || "");
-    }}
-    className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:border-blue-900/40 dark:hover:bg-blue-950/30"
-  >
-    <span>
-      {savingWorkerId === w.workerId
-        ? t("scheduler.common.saving")
-        : format(w.phone)}
-    </span>
+                        if (e.key === "Escape") {
+                          stopEditing();
+                          setEditingPhoneValue("");
+                        }
+                      }}
+                      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={savingWorkerId === w.workerId}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startEditing(w.workerId, "phone");;
+                        setEditingPhoneValue(w.phone || "");
+                      }}
+                      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:border-blue-900/40 dark:hover:bg-blue-950/30"
+                    >
+                      <span>
+                        {savingWorkerId === w.workerId
+                          ? t("scheduler.common.saving")
+                          : format(w.phone)}
+                      </span>
 
-    {/* ✎ EDIT ICON */}
-    <span className="opacity-0 text-xs text-slate-400 transition group-hover/cell:opacity-60">
-      ✎
-    </span>
-  </button>
-)}
-</td>
+                      {/* ✎ EDIT ICON */}
+                      <span className="opacity-0 text-xs text-slate-400 transition group-hover/cell:opacity-60">
+                        ✎
+                      </span>
+                    </button>
+                  )}
+                </td>
 
                 {/* STATUS */}
-<td className={cellCls()} data-inline-edit="true">
-  <button
-    type="button"
-    disabled={savingWorkerId === w.workerId || isDisablingWorker}
-    onClick={async (e) => {
-      e.stopPropagation();
-      const nextStatus = isActive ? "inactive" : "active";
+                <td className={cellCls()} data-inline-edit="true">
+                  <button
+                    type="button"
+                    disabled={savingWorkerId === w.workerId || isDisablingWorker}
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      const nextStatus = isActive ? "inactive" : "active";
 
-      setSavingWorkerId(w.workerId);
-      try {
-        await onUpdateWorkerFields(w, { status: nextStatus });
-      } finally {
-        setSavingWorkerId(null);
-      }
-    }}
-    className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${
-      isActive
-        ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300"
-        : "bg-slate-200 text-slate-600 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-400"
-    }`}
-    title={t("scheduler.common.edit")}
-  >
-    <span className="h-1.5 w-1.5 rounded-full bg-current" />
-    {savingWorkerId === w.workerId
-      ? t("scheduler.common.saving")
-      : w.status}
-  </button>
-</td>
+                      setSavingWorkerId(w.workerId);
+                      try {
+                        await onUpdateWorkerFields(w, { status: nextStatus });
+                      } finally {
+                        setSavingWorkerId(null);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${isActive
+                      ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300"
+                      : "bg-slate-200 text-slate-600 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-400"
+                      }`}
+                    title={t("scheduler.common.edit")}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                    {savingWorkerId === w.workerId
+                      ? t("scheduler.common.saving")
+                      : w.status}
+                  </button>
+                </td>
 
                 {/* RELIABILITY */}
                 <td className={cellCls()}>
@@ -365,513 +390,510 @@ body: JSON.stringify({
                   </span>
                 </td>
 
-<td className={cellCls()} data-inline-edit="true">
-  {isEditing(w.workerId, "employmentType") ? (
-    <select
-      autoFocus
-      defaultValue={
-        w.employmentType.toLowerCase().includes("full")
-          ? "full-time"
-          : "part-time"
-      }
-      disabled={savingWorkerId === w.workerId}
-      onClick={(e) => e.stopPropagation()}
-      onBlur={() => stopEditing()}
-      onChange={async (e) => {
-        const nextValue = e.target.value as "full-time" | "part-time";
+                <td className={cellCls()} data-inline-edit="true">
+                  {isEditing(w.workerId, "employmentType") ? (
+                    <select
+                      autoFocus
+                      defaultValue={
+                        w.employmentType.toLowerCase().includes("full")
+                          ? "full-time"
+                          : "part-time"
+                      }
+                      disabled={savingWorkerId === w.workerId}
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={() => stopEditing()}
+                      onChange={async (e) => {
+                        const nextValue = e.target.value as "full-time" | "part-time";
 
-        setSavingWorkerId(w.workerId);
-        try {
-          await onUpdateWorkerFields(w, { employmentType: nextValue });
-        } finally {
-          setSavingWorkerId(null);
-          stopEditing();
-        }
-      }}
-      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-    >
-      <option value="full-time">
-        {t("scheduler.masterData.workers.filters.fullTime")}
-      </option>
-      <option value="part-time">
-        {t("scheduler.masterData.workers.filters.partTime")}
-      </option>
-    </select>
-) : (
-  <button
-    type="button"
-    disabled={savingWorkerId === w.workerId}
-    onClick={(e) => {
-      e.stopPropagation();
-      startEditing(w.workerId, "employmentType");;
-    }}
-    className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-200 dark:hover:border-blue-900/40 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
-    title={t("scheduler.common.edit")}
-  >
-    <span>
-      {savingWorkerId === w.workerId
-        ? t("scheduler.common.saving")
-        : format(w.employmentType)}
-    </span>
+                        setSavingWorkerId(w.workerId);
+                        try {
+                          await onUpdateWorkerFields(w, { employmentType: nextValue });
+                        } finally {
+                          setSavingWorkerId(null);
+                          stopEditing();
+                        }
+                      }}
+                      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      <option value="full-time">
+                        {t("scheduler.masterData.workers.filters.fullTime")}
+                      </option>
+                      <option value="part-time">
+                        {t("scheduler.masterData.workers.filters.partTime")}
+                      </option>
+                    </select>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={savingWorkerId === w.workerId}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startEditing(w.workerId, "employmentType");;
+                      }}
+                      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-200 dark:hover:border-blue-900/40 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
+                      title={t("scheduler.common.edit")}
+                    >
+                      <span>
+                        {savingWorkerId === w.workerId
+                          ? t("scheduler.common.saving")
+                          : format(w.employmentType)}
+                      </span>
 
-    {/* ✎ ICON */}
-    <Pencil className="h-3 w-3 opacity-0 transition group-hover/cell:opacity-60 text-slate-400" />
-  </button>
-)}
-</td>
+                      {/* ✎ ICON */}
+                      <Pencil className="h-3 w-3 opacity-0 transition group-hover/cell:opacity-60 text-slate-400" />
+                    </button>
+                  )}
+                </td>
 
                 {/* SKILLS */}
-<td className={cellCls()} data-inline-edit="true">
-  {isEditing(w.workerId, "skills") ? (
-    <div
-      className="rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-700 dark:bg-slate-900"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="flex flex-wrap gap-1.5">
-        {SKILL_OPTIONS.map((skill) => {
-          const active = editingSkillsValue.includes(skill);
+                <td className={cellCls()} data-inline-edit="true">
+                  {isEditing(w.workerId, "skills") ? (
+                    <div
+                      className="rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-700 dark:bg-slate-900"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex flex-wrap gap-1.5">
+                        {SKILL_OPTIONS.map((skill) => {
+                          const active = editingSkillsValue.includes(skill);
 
-          return (
-            <button
-              key={skill}
-              type="button"
-              onClick={() => {
-                setEditingSkillsValue((prev) => toggleSkill(prev, skill));
-              }}
-              className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                active
-                  ? "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300"
-                  : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"
-              }`}
-            >
-              {skill}
-            </button>
-          );
-        })}
-      </div>
+                          return (
+                            <button
+                              key={skill}
+                              type="button"
+                              onClick={() => {
+                                setEditingSkillsValue((prev) => toggleSkill(prev, skill));
+                              }}
+                              className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${active
+                                ? "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300"
+                                : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"
+                                }`}
+                            >
+                              {skill}
+                            </button>
+                          );
+                        })}
+                      </div>
 
-      <div className="mt-2 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            stopEditing();
-            setEditingSkillsValue([]);
-          }}
-          className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-        >
-          {t("scheduler.common.cancel")}
-        </button>
+                      <div className="mt-2 flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopEditing();
+                            setEditingSkillsValue([]);
+                          }}
+                          className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          {t("scheduler.common.cancel")}
+                        </button>
 
-        <button
-          type="button"
-          disabled={savingWorkerId === w.workerId}
-          onClick={async () => {
-            setSavingWorkerId(w.workerId);
-            try {
-              await onUpdateWorkerFields(w, { skills: editingSkillsValue });
-            } finally {
-              setSavingWorkerId(null);
-              stopEditing();
-              setEditingSkillsValue([]);
-            }
-          }}
-          className="rounded-lg bg-blue-600 px-2 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-        >
-          {savingWorkerId === w.workerId
-            ? t("scheduler.common.saving")
-            : t("scheduler.masterData.workers.form.actions.saveChanges")}
-        </button>
-      </div>
-    </div>
-  ) : (
-    <button
-      type="button"
-      disabled={savingWorkerId === w.workerId}
-      onClick={(e) => {
-        e.stopPropagation();
-        startEditing(w.workerId, "skills");;
-        setEditingSkillsValue(cleanSkills);
-      }}
-      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:border-blue-900/40 dark:hover:bg-blue-950/30"
-    >
-<span>
-  {cleanSkills.length
-    ? `${cleanSkills.slice(0, 2).join(", ")}${
-        cleanSkills.length > 2 ? ` +${cleanSkills.length - 2}` : ""
-      }`
-    : ""}
-</span>
+                        <button
+                          type="button"
+                          disabled={savingWorkerId === w.workerId}
+                          onClick={async () => {
+                            setSavingWorkerId(w.workerId);
+                            try {
+                              await onUpdateWorkerFields(w, { skills: editingSkillsValue });
+                            } finally {
+                              setSavingWorkerId(null);
+                              stopEditing();
+                              setEditingSkillsValue([]);
+                            }
+                          }}
+                          className="rounded-lg bg-blue-600 px-2 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                        >
+                          {savingWorkerId === w.workerId
+                            ? t("scheduler.common.saving")
+                            : t("scheduler.masterData.workers.form.actions.saveChanges")}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={savingWorkerId === w.workerId}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startEditing(w.workerId, "skills");;
+                        setEditingSkillsValue(cleanSkills);
+                      }}
+                      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:border-blue-900/40 dark:hover:bg-blue-950/30"
+                    >
+                      <span>
+                        {cleanSkills.length
+                          ? `${cleanSkills.slice(0, 2).join(", ")}${cleanSkills.length > 2 ? ` +${cleanSkills.length - 2}` : ""
+                          }`
+                          : ""}
+                      </span>
 
-      {/* ✎ ICON */}
-      <Pencil className="h-3 w-3 opacity-0 transition group-hover/cell:opacity-60 text-slate-400" />
-    </button>
-  )}
-</td>
+                      {/* ✎ ICON */}
+                      <Pencil className="h-3 w-3 opacity-0 transition group-hover/cell:opacity-60 text-slate-400" />
+                    </button>
+                  )}
+                </td>
 
-<td className={cellCls("text-center")} data-inline-edit="true">
-  {isEditing(w.workerId, "fixedLocation") ? (
-    <div
-      className="relative w-[280px] rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-xl dark:border-slate-700 dark:bg-slate-900"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <input
-        autoFocus
-        value={locationSearchValue}
-        disabled={savingWorkerId === w.workerId}
-        placeholder="Search outlet..."
-        onChange={(e) => setLocationSearchValue(e.target.value)}
-        className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-      />
+                <td className={cellCls("text-center")} data-inline-edit="true">
+                  {isEditing(w.workerId, "fixedLocation") ? (
+                    <div
+                      className="relative w-[280px] rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        autoFocus
+                        value={locationSearchValue}
+                        disabled={savingWorkerId === w.workerId}
+                        placeholder="Search outlet..."
+                        onChange={(e) => setLocationSearchValue(e.target.value)}
+                        className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                      />
 
-      <div className="mt-2 max-h-36 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-950/60">
-        {filteredLocations.length > 0 ? (
-          filteredLocations.map((location) => (
-            <button
-              key={location.id}
-              type="button"
-              disabled={savingWorkerId === w.workerId}
-              onClick={() => {
-                setEditingLocationsValue((prev) =>
-                  prev.includes(location.id) ? prev : [...prev, location.id]
-                );
-                setLocationSearchValue("");
-              }}
-              className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:bg-blue-950/30"
-            >
-              <span className="font-medium">{location.label}</span>
-              <span className="ml-2 max-w-[90px] truncate text-[10px] text-slate-400">
-                {location.id}
-              </span>
-            </button>
-          ))
-        ) : (
-          <div className="px-2 py-3 text-xs text-slate-400">
-            No outlet found
-          </div>
-        )}
-      </div>
+                      <div className="mt-2 max-h-36 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-950/60">
+                        {filteredLocations.length > 0 ? (
+                          filteredLocations.map((location) => (
+                            <button
+                              key={location.id}
+                              type="button"
+                              disabled={savingWorkerId === w.workerId}
+                              onClick={() => {
+                                setEditingLocationsValue((prev) =>
+                                  prev.includes(location.id) ? prev : [...prev, location.id]
+                                );
+                                setLocationSearchValue("");
+                              }}
+                              className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:bg-blue-950/30"
+                            >
+                              <span className="font-medium">{location.label}</span>
+                              <span className="ml-2 max-w-[90px] truncate text-[10px] text-slate-400">
+                                {location.id}
+                              </span>
+                            </button>
+                          ))
+                        ) : (
+                          <div className="px-2 py-3 text-xs text-slate-400">
+                            No outlet found
+                          </div>
+                        )}
+                      </div>
 
-      <div className="mt-3 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
-        {editingLocationsValue.length > 0 ? (
-          editingLocationsValue.map((locationId, index) => (
-            <span
-              key={locationId}
-              className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300"
-            >
-              <span className="max-w-[150px] truncate">
-                {getOutletLabel(locationId)}
-              </span>
+                      <div className="mt-3 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+                        {editingLocationsValue.length > 0 ? (
+                          editingLocationsValue.map((locationId, index) => (
+                            <span
+                              key={locationId}
+                              className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300"
+                            >
+                              <span className="max-w-[150px] truncate">
+                                {getOutletLabel(locationId)}
+                              </span>
 
-              {index === 0 ? (
-                <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] uppercase text-white">
-                  Primary
-                </span>
-              ) : null}
+                              {index === 0 ? (
+                                <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] uppercase text-white">
+                                  Primary
+                                </span>
+                              ) : null}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingLocationsValue((prev) =>
-                    prev.filter((item) => item !== locationId)
-                  );
-                }}
-                className="ml-1 text-blue-500 hover:text-blue-800"
-              >
-                ×
-              </button>
-            </span>
-          ))
-        ) : (
-          <span className="text-xs text-slate-400">No fixed outlet</span>
-        )}
-      </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingLocationsValue((prev) =>
+                                    prev.filter((item) => item !== locationId)
+                                  );
+                                }}
+                                className="ml-1 text-blue-500 hover:text-blue-800"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-xs text-slate-400">No fixed outlet</span>
+                        )}
+                      </div>
 
-      <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
-        <button
-          type="button"
-          onClick={() => {
-            stopEditing();
-            setEditingLocationsValue([]);
-            setLocationSearchValue("");
-          }}
-          className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-        >
-          {t("scheduler.common.cancel")}
-        </button>
+                      <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopEditing();
+                            setEditingLocationsValue([]);
+                            setLocationSearchValue("");
+                          }}
+                          className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          {t("scheduler.common.cancel")}
+                        </button>
 
-        <button
-          type="button"
-          disabled={savingWorkerId === w.workerId}
-          onClick={async () => {
-            const primaryLocation = editingLocationsValue[0] || "";
+                        <button
+                          type="button"
+                          disabled={savingWorkerId === w.workerId}
+                          onClick={async () => {
+                            const primaryLocation = editingLocationsValue[0] || "";
 
-            setSavingWorkerId(w.workerId);
-            try {
-              await onUpdateWorkerFields(w, {
-                preferredLocation: primaryLocation,
-                preferredLocations: editingLocationsValue,
-              });
-            } finally {
-              setSavingWorkerId(null);
-              stopEditing();
-              setEditingLocationsValue([]);
-              setLocationSearchValue("");
-            }
-          }}
-          className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-        >
-          {savingWorkerId === w.workerId
-            ? t("scheduler.common.saving")
-            : t("scheduler.masterData.workers.form.actions.saveChanges")}
-        </button>
-      </div>
-    </div>
-  ) : (
-    <button
-      type="button"
-      disabled={savingWorkerId === w.workerId}
-      onClick={(e) => {
-        e.stopPropagation();
-        startEditing(w.workerId, "fixedLocation");
-        setLocationSearchValue("");
-        setEditingLocationsValue(
-          w.preferredLocations && w.preferredLocations.length > 0
-            ? w.preferredLocations
-            : w.preferredLocation
-              ? [w.preferredLocation]
-              : []
-        );
-      }}
-      className="group/cell flex w-full items-center justify-center gap-2 rounded-md border border-transparent px-1 py-0.5 text-sm text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:border-blue-900/40 dark:hover:bg-blue-950/30"
-    >
-<span>
-  {w.preferredLocations?.length
-    ? `${getOutletLabel(w.preferredLocations[0])}${
-        w.preferredLocations.length > 1
-          ? ` ${t("scheduler.masterData.workers.outlets.moreCount").replace(
-              "{{count}}",
-              String(w.preferredLocations.length - 1)
-            )}`
-          : ""
-      }`
-    : getFixed(w)}
-</span>
-      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
-    </button>
-  )}
-</td>
+                            setSavingWorkerId(w.workerId);
+                            try {
+                              await onUpdateWorkerFields(w, {
+                                preferredLocation: primaryLocation,
+                                preferredLocations: editingLocationsValue,
+                              });
+                            } finally {
+                              setSavingWorkerId(null);
+                              stopEditing();
+                              setEditingLocationsValue([]);
+                              setLocationSearchValue("");
+                            }
+                          }}
+                          className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                        >
+                          {savingWorkerId === w.workerId
+                            ? t("scheduler.common.saving")
+                            : t("scheduler.masterData.workers.form.actions.saveChanges")}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={savingWorkerId === w.workerId}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startEditing(w.workerId, "fixedLocation");
+                        setLocationSearchValue("");
+                        setEditingLocationsValue(
+                          w.preferredLocations && w.preferredLocations.length > 0
+                            ? w.preferredLocations
+                            : w.preferredLocation
+                              ? [w.preferredLocation]
+                              : []
+                        );
+                      }}
+                      className="group/cell flex w-full items-center justify-center gap-2 rounded-md border border-transparent px-1 py-0.5 text-sm text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:border-blue-900/40 dark:hover:bg-blue-950/30"
+                    >
+                      <span>
+                        {w.preferredLocations?.length
+                          ? `${getOutletLabel(w.preferredLocations[0])}${w.preferredLocations.length > 1
+                            ? ` ${t("scheduler.masterData.workers.outlets.moreCount").replace(
+                              "{{count}}",
+                              String(w.preferredLocations.length - 1)
+                            )}`
+                            : ""
+                          }`
+                          : getFixed(w)}
+                      </span>
+                      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
+                    </button>
+                  )}
+                </td>
 
-<td className={cellCls("text-slate-400")} data-inline-edit="true">
-  {isEditing(w.workerId, "joinDate") ? (
-    <input
-      autoFocus
-      type="date"
-      defaultValue={w.joinDate || ""}
-      disabled={savingWorkerId === w.workerId}
-      onClick={(e) => e.stopPropagation()}
-onBlur={async (e) => {
-  const nextValue = e.currentTarget.value;
+                <td className={cellCls("text-slate-400")} data-inline-edit="true">
+                  {isEditing(w.workerId, "joinDate") ? (
+                    <input
+                      autoFocus
+                      type="date"
+                      defaultValue={w.joinDate || ""}
+                      disabled={savingWorkerId === w.workerId}
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={async (e) => {
+                        const nextValue = e.currentTarget.value;
 
-  if (nextValue !== (w.joinDate || "")) {
-    setSavingWorkerId(w.workerId);
-    try {
-      await onUpdateWorkerFields(w, { joinDate: nextValue });
-    } finally {
-      setSavingWorkerId(null);
-    }
-  }
+                        if (nextValue !== (w.joinDate || "")) {
+                          setSavingWorkerId(w.workerId);
+                          try {
+                            await onUpdateWorkerFields(w, { joinDate: nextValue });
+                          } finally {
+                            setSavingWorkerId(null);
+                          }
+                        }
 
-  stopEditing();
-}}
-onChange={() => {
-  // Do not save on date picker month/year changes.
-}}
-      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-    />
-  ) : (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        startEditing(w.workerId, "joinDate");
-      }}
-      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-    >
-      <span>{format(w.joinDate)}</span>
-      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
-    </button>
-  )}
-</td>
-<td className={cellCls("text-slate-400")} data-inline-edit="true">
-  {isEditing(w.workerId, "endDate") ? (
-    <input
-      autoFocus
-      type="date"
-      defaultValue={w.endDate || ""}
-      disabled={savingWorkerId === w.workerId}
-      onClick={(e) => e.stopPropagation()}
-onBlur={async (e) => {
-  const nextValue = e.currentTarget.value;
+                        stopEditing();
+                      }}
+                      onChange={() => {
+                        // Do not save on date picker month/year changes.
+                      }}
+                      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startEditing(w.workerId, "joinDate");
+                      }}
+                      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      <span>{format(w.joinDate)}</span>
+                      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
+                    </button>
+                  )}
+                </td>
+                <td className={cellCls("text-slate-400")} data-inline-edit="true">
+                  {isEditing(w.workerId, "endDate") ? (
+                    <input
+                      autoFocus
+                      type="date"
+                      defaultValue={w.endDate || ""}
+                      disabled={savingWorkerId === w.workerId}
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={async (e) => {
+                        const nextValue = e.currentTarget.value;
 
-  if (nextValue !== (w.endDate || "")) {
-    setSavingWorkerId(w.workerId);
-    try {
-      await onUpdateWorkerFields(w, { endDate: nextValue });
-    } finally {
-      setSavingWorkerId(null);
-    }
-  }
+                        if (nextValue !== (w.endDate || "")) {
+                          setSavingWorkerId(w.workerId);
+                          try {
+                            await onUpdateWorkerFields(w, { endDate: nextValue });
+                          } finally {
+                            setSavingWorkerId(null);
+                          }
+                        }
 
-  stopEditing();
-}}
-onChange={() => {
-  // Do not save on date picker month/year changes.
-}}
-      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-    />
-  ) : (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        startEditing(w.workerId, "endDate");;
-      }}
-      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-    >
-      <span>{format(w.endDate)}</span>
-      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
-    </button>
-  )}
-</td>
-<td className={cellCls("text-slate-400")} data-inline-edit="true">
-  {isEditing(w.workerId, "preferredLanguage") ? (
-    <select
-      autoFocus
-      defaultValue={w.preferredLanguage || ""}
-      disabled={savingWorkerId === w.workerId}
-      onClick={(e) => e.stopPropagation()}
-      onBlur={() => stopEditing()}
-      onChange={async (e) => {
-        setSavingWorkerId(w.workerId);
-        try {
-          await onUpdateWorkerFields(w, { preferredLanguage: e.target.value });
-        } finally {
-          setSavingWorkerId(null);
-          stopEditing();
-        }
-      }}
-      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-    >
-      {LANGUAGE_OPTIONS.map((item) => (
-        <option key={item.value} value={item.value}>
-          {t(item.labelKey)}
-        </option>
-      ))}
-    </select>
-  ) : (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        startEditing(w.workerId, "preferredLanguage");;
-      }}
-      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-    >
-      <span>{getLanguageLabel(w.preferredLanguage || "")}</span>
-      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
-    </button>
-  )}
-</td>
-<td className={cellCls("text-slate-400")} data-inline-edit="true">
-  {isEditing(w.workerId, "gender") ? (
-    <select
-      autoFocus
-      defaultValue={w.gender || ""}
-      disabled={savingWorkerId === w.workerId}
-      onClick={(e) => e.stopPropagation()}
-      onBlur={() => stopEditing()}
-      onChange={async (e) => {
-        setSavingWorkerId(w.workerId);
-        try {
-          await onUpdateWorkerFields(w, { gender: e.target.value });
-        } finally {
-          setSavingWorkerId(null);
-          stopEditing();
-        }
-      }}
-      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-    >
-      {GENDER_OPTIONS.map((item) => (
-        <option key={item.value} value={item.value}>
-          {item.label}
-        </option>
-      ))}
-    </select>
-  ) : (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        startEditing(w.workerId, "gender");;
-      }}
-      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-    >
-      <span>{format(w.gender)}</span>
-      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
-    </button>
-  )}
-</td>
+                        stopEditing();
+                      }}
+                      onChange={() => {
+                        // Do not save on date picker month/year changes.
+                      }}
+                      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startEditing(w.workerId, "endDate");;
+                      }}
+                      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      <span>{format(w.endDate)}</span>
+                      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
+                    </button>
+                  )}
+                </td>
+                <td className={cellCls("text-slate-400")} data-inline-edit="true">
+                  {isEditing(w.workerId, "preferredLanguage") ? (
+                    <select
+                      autoFocus
+                      defaultValue={w.preferredLanguage || ""}
+                      disabled={savingWorkerId === w.workerId}
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={() => stopEditing()}
+                      onChange={async (e) => {
+                        setSavingWorkerId(w.workerId);
+                        try {
+                          await onUpdateWorkerFields(w, { preferredLanguage: e.target.value });
+                        } finally {
+                          setSavingWorkerId(null);
+                          stopEditing();
+                        }
+                      }}
+                      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      {LANGUAGE_OPTIONS.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {t(item.labelKey)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startEditing(w.workerId, "preferredLanguage");;
+                      }}
+                      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      <span>{getLanguageLabel(w.preferredLanguage || "")}</span>
+                      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
+                    </button>
+                  )}
+                </td>
+                <td className={cellCls("text-slate-400")} data-inline-edit="true">
+                  {isEditing(w.workerId, "gender") ? (
+                    <select
+                      autoFocus
+                      defaultValue={w.gender || ""}
+                      disabled={savingWorkerId === w.workerId}
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={() => stopEditing()}
+                      onChange={async (e) => {
+                        setSavingWorkerId(w.workerId);
+                        try {
+                          await onUpdateWorkerFields(w, { gender: e.target.value });
+                        } finally {
+                          setSavingWorkerId(null);
+                          stopEditing();
+                        }
+                      }}
+                      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      {GENDER_OPTIONS.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startEditing(w.workerId, "gender");;
+                      }}
+                      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      <span>{format(w.gender)}</span>
+                      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
+                    </button>
+                  )}
+                </td>
 
                 {/* ACTIONS */}
                 <td className={cellCls("text-right")}>
-<div className="flex justify-end gap-2">
+                  <div className="flex justify-end gap-2">
 
-  <button
-onClick={(e) => {
-  e.stopPropagation();
-  void handleAvailabilityRequest(w);
-}}
-    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-600 shadow-sm hover:bg-blue-100"
-    title="Request availability"
-  >
-    <CalendarCheck2 className="h-3.5 w-3.5" />
-  </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleAvailabilityRequest(w);
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-600 shadow-sm hover:bg-blue-100"
+                      title="Request availability"
+                    >
+                      <CalendarCheck2 className="h-3.5 w-3.5" />
+                    </button>
 
-  <button
-    onClick={(e) => {
-      e.stopPropagation();
-      onEditWorker(w);
-    }}
-    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-  >
-    <Pencil className="h-3.5 w-3.5" />
-  </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditWorker(w);
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
 
-  {isActive ? (
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onDisableWorker(w);
-      }}
-      disabled={isDisablingWorker}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
-    >
-      <Ban className="h-3.5 w-3.5" />
-    </button>
-  ) : (
-    <button
-      onClick={async (e) => {
-        e.stopPropagation();
-        await onEnableWorker(w);
-      }}
-      disabled={isDisablingWorker}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
-    >
-      <RotateCcw className="h-3.5 w-3.5" />
-    </button>
-  )}
+                    {isActive ? (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDisableWorker(w);
+                        }}
+                        disabled={isDisablingWorker}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          await onEnableWorker(w);
+                        }}
+                        disabled={isDisablingWorker}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </button>
+                    )}
 
-</div>
+                  </div>
                 </td>
               </tr>
             );
