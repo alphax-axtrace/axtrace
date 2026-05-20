@@ -1,4 +1,5 @@
 // src/components/scheduler/quickload/types.ts
+import type { QuickLoadAvailabilityOverlay } from "./availabilityTypes";
 
 export type QuickLoadPeriodMode = "week" | "month" | "year";
 export type QuickLoadGroupBy = "worker" | "outlet";
@@ -42,6 +43,7 @@ export type QuickLoadShift = {
 export type QuickLoadWorkerDay = {
   date: string;
   shifts: QuickLoadShift[];
+  availability?: QuickLoadAvailabilityOverlay[];
 };
 
 export type QuickLoadWorkerMonthRow = {

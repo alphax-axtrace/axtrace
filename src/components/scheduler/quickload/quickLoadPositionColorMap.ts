@@ -15,10 +15,18 @@ export const QUICK_LOAD_POSITION_COLOR_MAP: Record<
   // 🟩 OFF
   "FT - OFF DAY": { bg: "#8fa9a0", text: "text-slate-800" },
   "OFF": { bg: "#8fa9a0", text: "text-slate-800" },
+  "OFF DAY": { bg: "#8fa9a0", text: "text-slate-800" },
 
-  // 🔵 blue
+  // 🔵 availability / standby
   "SCHOOL": { bg: "#4b5fb3", text: "text-white" },
   "STANDBY": { bg: "#5b5bd6", text: "text-white" },
+  "IHM - STANDBY": { bg: "#5b5bd6", text: "text-white" },
+
+  // 🟠 needs action
+  "NEED HELP": { bg: "#f28c48", text: "text-white" },
+
+  // 🔴 unavailable
+  "UNAVAILABLE": { bg: "#ef5a5a", text: "text-white" },
 
   // 🟫 outlet / ops
   "SUSHI EXPRESS": { bg: "#a68b6b", text: "text-white" },
