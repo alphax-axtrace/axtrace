@@ -642,7 +642,7 @@ function SchedulerWorkspaceViewContent(props: {
     process.env.NEXT_PUBLIC_ENABLE_PRE_PUBLISH_BLOCK === "true";
 
   const [tab, setTab] = useState<Tab>("gaps");
-  const [viewMode, setViewMode] = useState<"board" | "quickload">("board");
+  const [viewMode, setViewMode] = useState<"board" | "quickload">("quickload");
   const [quickLoadLoading, setQuickLoadLoading] = useState(false);
   const [state, setState] = useState<SchedulerState>(() =>
     buildInitialWorkspaceState(outputJson)
@@ -2999,31 +2999,31 @@ function getResultRowSlotId(row: Record<string, unknown>): string {
     ? createPortal(
       <>
         <div className="inline-flex h-9 items-center rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
-          <button
-            type="button"
-            onClick={() => setViewMode("board")}
-            className={[
-              "h-7 rounded-lg px-3 text-xs font-semibold transition",
-              viewMode === "board"
-                ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
-                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
-            ].join(" ")}
-          >
-            {t("scheduler.quickload.boardView")}
-          </button>
+<button
+  type="button"
+  onClick={() => setViewMode("quickload")}
+  className={[
+    "h-7 rounded-lg px-3 text-xs font-semibold transition",
+    viewMode === "quickload"
+      ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
+      : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
+  ].join(" ")}
+>
+  {t("scheduler.quickload.quickLoadView")}
+</button>
 
-          <button
-            type="button"
-            onClick={() => setViewMode("quickload")}
-            className={[
-              "h-7 rounded-lg px-3 text-xs font-semibold transition",
-              viewMode === "quickload"
-                ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
-                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
-            ].join(" ")}
-          >
-            {t("scheduler.quickload.quickLoadView")}
-          </button>
+<button
+  type="button"
+  onClick={() => setViewMode("board")}
+  className={[
+    "h-7 rounded-lg px-3 text-xs font-semibold transition",
+    viewMode === "board"
+      ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
+      : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
+  ].join(" ")}
+>
+  {t("scheduler.quickload.boardView")}
+</button>
         </div>
         <button
           type="button"
@@ -3197,7 +3197,7 @@ function getResultRowSlotId(row: Record<string, unknown>): string {
               <SchedulerDemoStorySwitcher value={activeDemoStory} />
             </div>
           ) : null}
-
+{tenantId !== "infinix" && (
           <div
             className={[
               "rounded-xl border border-slate-200/70 dark:border-slate-800/70 px-3 py-2 transition-all duration-300",
@@ -3266,9 +3266,10 @@ function getResultRowSlotId(row: Record<string, unknown>): string {
               </div>
             </div>
           </div>
-        </div>
+          )}   
+        </div>     
       </div>
-
+{tenantId !== "infinix" && (
       <div className="hidden lg:hidden px-4 pt-3 pb-2 space-y-2">
         {workspaceUiVariant.showStorySwitcher ? (
           <div className="overflow-x-auto no-scrollbar">
@@ -3420,7 +3421,7 @@ function getResultRowSlotId(row: Record<string, unknown>): string {
           </div>
         </div>
       </div>
-
+)}
       <div className="flex-1 min-h-0">
 <div className="lg:hidden h-full min-h-0 overflow-auto">
 <SchedulerMobileRuntimeView
@@ -3494,12 +3495,7 @@ function getResultRowSlotId(row: Record<string, unknown>): string {
 
             <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40">
               <div className="flex h-full min-h-0 flex-1 flex-col p-3">
-                <div className="mb-2 shrink-0 flex items-center justify-between gap-3">
-                  <div className="text-sm font-semibold">
-                    {t("scheduler.weeklySchedule")}
-                  </div>
-                </div>
-
+                
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <SchedulerWeeklyBoard
                     state={state}

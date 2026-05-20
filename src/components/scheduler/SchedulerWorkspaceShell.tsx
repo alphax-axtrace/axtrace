@@ -500,6 +500,8 @@ export default function SchedulerWorkspaceShell() {
             normalizedDateRange.end
         );
     }
+const visibleWorkerCount =
+    workspaceOutput?.state?.workers?.length ?? 0;
 
     const workspaceIconButtonClass =
         "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
@@ -508,16 +510,16 @@ export default function SchedulerWorkspaceShell() {
         <div className="h-full min-h-0 flex flex-col overflow-hidden">
             <div className="px-4 py-3 border-b flex items-center justify-between">
                 <div>
-                    <div className="text-sm font-semibold">
-                        {isMasterDataUi
-                            ? t("scheduler.masterDataLabel")
-                            : t("scheduler.calendar")}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                        {isMasterDataUi
-                            ? `${t("scheduler.masterDataDescription")} ${getTenantLabel(tenantId)}`
-                            : `${t("scheduler.workspaceDescription")} ${getTenantLabel(tenantId)}`}
-                    </div>
+<div className="text-sm font-semibold">
+    {isMasterDataUi
+        ? t("scheduler.masterDataLabel")
+        : "Scheduler Runtime"}
+</div>
+<div className="text-xs text-slate-500">
+    {isMasterDataUi
+        ? `${t("scheduler.masterDataDescription")} ${getTenantLabel(tenantId)}`
+        : `${visibleWorkerCount} workers • ${getTenantLabel(tenantId)}`}
+</div>
                 </div>
 
                 <div className="flex items-center gap-2">

@@ -89,17 +89,7 @@ export function QuickLoadRoot({
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
       <div className="shrink-0 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-950 dark:text-slate-50">
-              {t("scheduler.quickload.title")}
-            </h2>
 
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {visibleCount} {t("scheduler.quickload.worker")}
-            </p>
-          </div>
-        </div>
 
         <div className="mt-2">
           <QuickLoadToolbar
