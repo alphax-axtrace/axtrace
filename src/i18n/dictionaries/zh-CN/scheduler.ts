@@ -954,6 +954,10 @@ outlets: {
         editWorker: "编辑员工",
         disabling: "停用中...",
         disable: "停用",
+availability: "可工作时间",
+availabilitySubtitle: "员工最新提交的可工作时间。",
+loadingAvailability: "正在加载可工作时间...",
+noAvailabilitySubmitted: "尚未提交可工作时间。",
       },
 
 form: {

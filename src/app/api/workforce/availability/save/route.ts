@@ -8,7 +8,16 @@ type AvailabilityMode =
   | "BEFORE"
   | "BETWEEN"
   | "OFF"
-  | "NEED_HELP";
+  | "UNAVAILABLE"
+  | "NEED_HELP"
+  | "LEAVE"
+  | "HALF_DAY_AM"
+  | "HALF_DAY_PM"
+  | "NO_PAY_LEAVE"
+  | "HALF_DAY_NO_PAY_AM"
+  | "HALF_DAY_NO_PAY_PM"
+  | "OFF_IN_LIEU"
+  | "PUBLIC_HOLIDAY_OFF";
 
 type AvailabilityEntry = {
   date: string;
@@ -20,6 +29,7 @@ type AvailabilityEntry = {
 
 type SaveBody = {
   token?: string;
+  availability_mode?: "part_time" | "full_time";
   entries?: AvailabilityEntry[];
 };
 
@@ -37,24 +47,109 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as SaveBody;
 
-    const token = body.token?.trim();
-    const entries = Array.isArray(body.entries)
-      ? body.entries
-      : [];
+const token = body.token?.trim();
 
-    console.log("[availability/save] incoming", {
-      hasToken: Boolean(token),
-      entriesCount: entries.length,
-      modes: entries.map((entry) => entry.availability_mode),
-    });
+const entries = Array.isArray(body.entries)
+  ? body.entries
+  : [];
 
-    console.log("[availability/save] gateway env", {
-      AXTRACE_API_BASE: process.env.AXTRACE_API_BASE,
-      NEXT_PUBLIC_AXTRACE_API_BASE:
-        process.env.NEXT_PUBLIC_AXTRACE_API_BASE,
-      AUTH_GATEWAY_BASE_URL:
-        process.env.AUTH_GATEWAY_BASE_URL,
-    });
+function getWeekDatesFromEntries(
+  inputEntries: AvailabilityEntry[],
+) {
+  const firstDate = inputEntries[0]?.date;
+
+  if (!firstDate) {
+    return [];
+  }
+
+  const start = new Date(`${firstDate}T00:00:00`);
+
+  if (Number.isNaN(start.getTime())) {
+    return inputEntries.map(
+      (entry) => entry.date,
+    );
+  }
+
+  const day = start.getDay();
+
+  const diffToMonday =
+    day === 0 ? -6 : 1 - day;
+
+  const monday = new Date(start);
+
+  monday.setDate(
+    start.getDate() + diffToMonday,
+  );
+
+  return Array.from({ length: 7 }).map(
+    (_, index) => {
+      const current = new Date(monday);
+
+      current.setDate(
+        monday.getDate() + index,
+      );
+
+      const year = current.getFullYear();
+
+      const month = String(
+        current.getMonth() + 1,
+      ).padStart(2, "0");
+
+      const date = String(
+        current.getDate(),
+      ).padStart(2, "0");
+
+      return `${year}-${month}-${date}`;
+    },
+  );
+}
+
+const existingByDate = new Map(
+  entries.map((entry) => [
+    entry.date,
+    entry,
+  ]),
+);
+
+const isFullTime =
+  body.availability_mode === "full_time" ||
+  entries.some((entry) =>
+  [
+    "LEAVE",
+    "HALF_DAY_AM",
+    "HALF_DAY_PM",
+    "NO_PAY_LEAVE",
+    "HALF_DAY_NO_PAY_AM",
+    "HALF_DAY_NO_PAY_PM",
+    "OFF_IN_LIEU",
+    "PUBLIC_HOLIDAY_OFF",
+  ].includes(entry.availability_mode),
+);
+
+if (entries.length === 0) {
+  return NextResponse.json(
+    {
+      ok: false,
+      saved: false,
+      error: "entries must not be empty",
+    },
+    { status: 400 },
+  );
+}
+
+const normalizedEntries = getWeekDatesFromEntries(entries).map((date) => {
+  const existing = existingByDate.get(date);
+
+  if (existing) {
+    return existing;
+  }
+
+  return {
+    date,
+    availability_mode: isFullTime ? "ALL_DAY" : "UNAVAILABLE",
+    note: "",
+  };
+});
 
     if (!token) {
       return NextResponse.json(
@@ -74,17 +169,10 @@ export async function POST(request: NextRequest) {
       payload: {
         input: {
           token,
-          entries,
+          entries: normalizedEntries,
         },
       },
     };
-
-    console.log(
-      "[availability/save] outgoing cru body",
-      JSON.stringify(cruBody, null, 2),
-    );
-
-    console.log("[availability/save] before cru");
 
     const result = (await runAxCruAction({
       tenant: "infinix",

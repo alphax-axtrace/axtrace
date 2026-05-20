@@ -130,7 +130,7 @@ const [
   availabilityMode,
   setAvailabilityMode,
 ] = useState<
-  "part_time" | "full_time_off"
+  "part_time" | "full_time"
 >("part_time");
 
   const [saveStatus, setSaveStatus] = useState<
@@ -186,7 +186,7 @@ const employmentType = String(
 
 setAvailabilityMode(
   employmentType.includes("full")
-    ? "full_time_off"
+    ? "full_time"
     : "part_time",
 );
 
@@ -214,24 +214,40 @@ useEffect(() => {
   async function handleSubmit() {
     console.log("[availability-submit] clicked");
 
-const cleanEntries = Object.values(entries).filter(
-  (entry): entry is AvailabilityEntry => {
-    if (!entry) {
-      return false;
+const submitDays =
+  days.length === 7
+    ? days
+    : getWeekDatesFromStart(days[0] ?? "");
+
+const cleanEntries: AvailabilityEntry[] = submitDays.map(
+  (date) => {
+    const existing = entries[date];
+
+    if (existing) {
+      return existing;
     }
 
-    if (availabilityMode === "full_time_off") {
-      return entry.availability_mode === "OFF";
+    if (availabilityMode === "full_time") {
+      return {
+        date,
+        availability_mode: "ALL_DAY",
+        note: "",
+      };
     }
 
-    return true;
+    return {
+      date,
+      availability_mode: "UNAVAILABLE",
+      note: "",
+    };
   },
 );
 
-    const payload = {
-      token,
-      entries: cleanEntries,
-    };
+const payload = {
+  token,
+  availability_mode: availabilityMode,
+  entries: cleanEntries,
+};
 
     console.log("[availability-submit] payload", {
       hasToken: Boolean(token),
@@ -344,7 +360,7 @@ setSaveStatus("saved");
           </div>
 
 <h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em]">
-  {availabilityMode === "full_time_off"
+  {availabilityMode === "full_time"
     ? t("workforceAvailability.fullTimeTitle")
     : t("workforceAvailability.partTimeTitle")}
 </h1>

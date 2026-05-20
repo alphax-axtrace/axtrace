@@ -13,7 +13,7 @@ type Props = {
   value: AvailabilityEntry | null;
   onChange: (entry: AvailabilityEntry | null) => void;
   forceExpanded?: boolean;
-  mode?: "part_time" | "full_time_off";
+  mode?: "part_time" | "full_time";
 };
 
 type ExceptionMode = Extract<
@@ -143,10 +143,10 @@ function buildFullTimeLeaveEntry(
 function getSummary(
   entry: AvailabilityEntry | null,
   t: (key: string) => string,
-  mode: "part_time" | "full_time_off",
+  mode: "part_time" | "full_time",
 ) {
   if (!entry) {
-    return mode === "full_time_off"
+    return mode === "full_time"
       ? t("workforceAvailability.available")
       : t("workforceAvailability.unavailable");
   }
@@ -337,7 +337,7 @@ export default function AvailabilityDayCard({
           </button>
         </div>
 
-        {mode === "full_time_off" ? (
+        {mode === "full_time" ? (
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
@@ -379,7 +379,7 @@ export default function AvailabilityDayCard({
       </div>
 
       {expanded ? (
-        mode === "full_time_off" ? (
+        mode === "full_time" ? (
           <div className="border-t border-[#edf1f7] px-2.5 pb-2.5 pt-2">
             <div className="mb-3 grid grid-cols-2 gap-2">
               {FULL_TIME_LEAVE_MODES.map((leaveMode) => (
@@ -480,7 +480,7 @@ export default function AvailabilityDayCard({
                 ) : null}
 
                 {draft.availability_mode === "BETWEEN" ? (
-                  <div className="grid w-full grid-cols-2 gap-2 overflow-hidden">
+                  <div className="grid w-full grid-cols-2 gap-3 overflow-hidden">
                     <label className="block min-w-0">
                       <span className="mb-1 block text-[14px] font-semibold text-[#667085]">
                         {t("workforceAvailability.startTime")}
@@ -494,7 +494,7 @@ export default function AvailabilityDayCard({
       event.target.value,
     )
   }
-  className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-2 text-[16px] font-medium text-[#101827] outline-none"
+  className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-1 text-center text-[15px] font-medium text-[#101827] outline-none"
 />
                     </label>
 
@@ -511,7 +511,7 @@ export default function AvailabilityDayCard({
                             event.target.value,
                           )
                         }
-                        className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-2 text-[16px] font-medium text-[#101827] outline-none"
+                        className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-1 text-center text-[15px] font-medium text-[#101827] outline-none"
                       />
                     </label>
                   </div>

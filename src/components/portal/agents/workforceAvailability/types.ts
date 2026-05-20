@@ -4,6 +4,8 @@ export type AvailabilityMode =
   | "BEFORE"
   | "BETWEEN"
   | "OFF"
+  | "UNAVAILABLE"
+  | "NEED_HELP"
   | "LEAVE"
   | "HALF_DAY_AM"
   | "HALF_DAY_PM"

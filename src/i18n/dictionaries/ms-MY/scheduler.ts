@@ -966,6 +966,10 @@ outlets: {
         editWorker: "Edit Pekerja",
         disabling: "Sedang menyahaktifkan...",
         disable: "Nyahaktifkan",
+availability: "Ketersediaan",
+availabilitySubtitle: "Ketersediaan kerja terkini yang dihantar pekerja.",
+loadingAvailability: "Memuatkan ketersediaan...",
+noAvailabilitySubmitted: "Tiada ketersediaan dihantar.",
       },
 
 form: {
