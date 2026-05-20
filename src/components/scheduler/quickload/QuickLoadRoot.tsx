@@ -14,6 +14,10 @@ import {
   normalizeToSchedulerWeekStart,
 } from "./quickLoadDateUtils";
 import type { QuickLoadFilters } from "./types";
+import {
+  buildAvailabilityOverlay,
+  type RawAvailabilityEntry,
+} from "./quickLoadAvailabilityTransform";
 
 type QuickLoadRootProps = {
   schedulerState: unknown;
@@ -22,6 +26,14 @@ type QuickLoadRootProps = {
   isLoading?: boolean;
   onDateRangeChange?: (start: string, end: string) => void;
 };
+function normalizeWorkerIdForAvailability(value: string): string {
+  return value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/_+/g, "_");
+}
 
 export function QuickLoadRoot({
   schedulerState,
@@ -31,19 +43,47 @@ export function QuickLoadRoot({
 }: QuickLoadRootProps) {
   const { t } = useI18n();
 
-  const quickLoadState = useMemo(() => {
-    if (
-      typeof schedulerState !== "object" ||
-      schedulerState === null ||
-      !("slots" in schedulerState)
-    ) {
-      return buildQuickLoadState({});
-    }
+const quickLoadState = useMemo(() => {
+  if (typeof schedulerState !== "object" || schedulerState === null) {
+    return buildQuickLoadState({});
+  }
 
-    return buildQuickLoadState(
-      schedulerState as Parameters<typeof buildQuickLoadState>[0]
-    );
-  }, [schedulerState]);
+  const record = schedulerState as Record<string, unknown>;
+
+  const normalizedSchedulerState = {
+    ...record,
+    slots: Array.isArray(record.slots)
+      ? record.slots
+      : Array.isArray(record.schedule_rows)
+        ? record.schedule_rows
+        : Array.isArray(record.rows)
+          ? record.rows
+          : [],
+  };
+
+  return buildQuickLoadState(
+    normalizedSchedulerState as Parameters<typeof buildQuickLoadState>[0]
+  );
+}, [schedulerState]);
+
+const availabilityOverlays = useMemo(() => {
+  const record =
+    typeof schedulerState === "object" && schedulerState !== null
+      ? (schedulerState as Record<string, unknown>)
+      : {};
+
+  const rawAvailability = Array.isArray(record.availability)
+    ? record.availability
+    : Array.isArray(record.availability_rows)
+      ? record.availability_rows
+      : Array.isArray(record.availability_entries)
+        ? record.availability_entries
+        : [];
+
+  return rawAvailability
+    .map((entry) => buildAvailabilityOverlay(entry as RawAvailabilityEntry))
+    .filter((overlay): overlay is NonNullable<typeof overlay> => overlay !== null);
+}, [schedulerState]);
 
   const schedulerLoadedWeekStartDate = useMemo(() => {
     const firstShiftDate = quickLoadState.shifts
@@ -68,25 +108,63 @@ export function QuickLoadRoot({
     weekStartDate: schedulerLoadedWeekStartDate,
   }));
 
-  const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
-    startDate || filters.weekStartDate || schedulerLoadedWeekStartDate
-  );
-
-  const workerWeekRows = useMemo(() => {
-    return buildWorkerWeekRows({
-      quickLoadState,
-      startDate: effectiveWeekStartDate,
-      workerIds: filters.workerIds,
-      outletIds: filters.outletIds,
-    });
-  }, [
+const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
+  startDate || filters.weekStartDate || schedulerLoadedWeekStartDate
+);
+console.log("QUICKLOAD ROOT ACTIVE");
+const workerWeekRows = useMemo(() => {
+  const rows = buildWorkerWeekRows({
     quickLoadState,
-    effectiveWeekStartDate,
-    filters.workerIds,
-    filters.outletIds,
-  ]);
+    startDate: effectiveWeekStartDate,
+    workerIds: filters.workerIds,
+    outletIds: filters.outletIds,
+  });
+console.log("worker rows debug", {
+  rowsCount: rows.length,
+  firstRow: rows[0],
+  availabilityOverlaysCount: availabilityOverlays.length,
+});
+return rows.map((row) => {
+  const matchedCount = availabilityOverlays.filter(
+    (overlay) =>
+      normalizeWorkerIdForAvailability(overlay.workerId) ===
+      normalizeWorkerIdForAvailability(row.worker.id)
+  ).length;
 
-  const hasRawQuickLoadData = quickLoadState.shifts.length > 0;
+  if (availabilityOverlays.length > 0) {
+    console.log("availability match debug", {
+      rowWorkerId: row.worker.id,
+      normalizedRowWorkerId: normalizeWorkerIdForAvailability(row.worker.id),
+      matchedCount,
+      firstOverlay: availabilityOverlays[0],
+      firstOverlayNormalized: normalizeWorkerIdForAvailability(
+        availabilityOverlays[0]?.workerId ?? ""
+      ),
+    });
+  }
+
+  return {
+    ...row,
+    days: row.days.map((day) => ({
+      ...day,
+      availability: availabilityOverlays.filter(
+        (overlay) =>
+          normalizeWorkerIdForAvailability(overlay.workerId) ===
+            normalizeWorkerIdForAvailability(row.worker.id) &&
+          overlay.date === day.date
+      ),
+    })),
+  };
+});
+}, [
+  quickLoadState,
+  effectiveWeekStartDate,
+  filters.workerIds,
+  filters.outletIds,
+  availabilityOverlays,
+]);
+
+  const hasWorkers = quickLoadState.workers.length > 0;
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
@@ -138,7 +216,7 @@ export function QuickLoadRoot({
               }
             `}</style>
           </div>
-        ) : !hasRawQuickLoadData ? (
+        ) : !hasWorkers ? (
           <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
             {t("scheduler.quickload.loading")}
           </div>

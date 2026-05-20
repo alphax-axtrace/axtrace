@@ -5,14 +5,19 @@
 import { useMemo } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { buildWeekIsoDates } from "./quickLoadDateUtils";
-import type { QuickLoadWorkerWeekRow, QuickLoadShift } from "./types";
+import type {
+  QuickLoadWorkerWeekRow,
+  QuickLoadShift,
+} from "./types";
 
+import type { QuickLoadAvailabilityOverlay } from "./availabilityTypes";
+import { QUICK_LOAD_POSITION_COLOR_MAP } from "./quickLoadPositionColorMap";
 type WorkerWeekViewProps = {
   startDate: string;
   rows: QuickLoadWorkerWeekRow[];
 };
 
-const gridColumns = "140px repeat(7, minmax(120px, 1fr))";
+const gridColumns = "150px repeat(7, minmax(120px, 1fr))";
 
 function getDateFromIsoDate(isoDate: string): Date {
   const [year, month, day] = isoDate.split("-").map(Number);
@@ -76,6 +81,17 @@ function getShiftTextColor(_shift: QuickLoadShift): string {
   return "#ffffff";
 }
 
+function getAvailabilityBgColor(
+  overlay: QuickLoadAvailabilityOverlay
+): string {
+  const key = normalize(overlay.label);
+
+  return (
+    QUICK_LOAD_POSITION_COLOR_MAP[key]?.bg ||
+    "#64748b"
+  );
+}
+
 function ShiftCard({ shift }: { shift: QuickLoadShift }) {
   const { t } = useI18n();
 
@@ -104,9 +120,46 @@ function ShiftCard({ shift }: { shift: QuickLoadShift }) {
 >
       <div className="truncate font-semibold">{timeLabel}</div>
 
-      <div className="truncate text-[10px] font-semibold uppercase opacity-95">
+      <div className="truncate text-[9px] font-semibold opacity-90">
         {bodyLabel}
       </div>
+    </div>
+  );
+}
+
+function AvailabilityCard({
+  overlay,
+}: {
+  overlay: QuickLoadAvailabilityOverlay;
+}) {
+  const durationLabel = formatDuration(overlay.durationHours);
+
+  const timeLabel =
+    overlay.start && overlay.end
+      ? `${overlay.start} - ${overlay.end}${
+          durationLabel !== "-"
+            ? ` • ${durationLabel}`
+            : ""
+        }`
+      : overlay.label;
+
+const color = getAvailabilityBgColor(overlay);
+
+  return (
+    <div
+      className="rounded-sm border-2 border-dashed bg-white px-1.5 py-0.5 text-[10px] leading-tight shadow-none"
+style={{
+  borderColor: color,
+  color,
+}}
+    >
+      <div className="truncate font-semibold">
+        {timeLabel}
+      </div>
+
+<div className="truncate text-[9px] font-semibold opacity-90">
+  {overlay.label}
+</div>
     </div>
   );
 }
@@ -136,17 +189,17 @@ export function WorkerWeekView({ startDate, rows }: WorkerWeekViewProps) {
     <div className="h-full overflow-auto bg-slate-50 px-2 pb-2 dark:bg-slate-950">
       <div className="min-w-[1080px]">
         <div
-          className="sticky top-[-1px] z-50 grid border-l border-t border-slate-200 bg-slate-100 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+          className="sticky top-[-1px] z-50 grid border-l border-t border-slate-100 bg-slate-100 shadow-sm dark:border-slate-800 dark:bg-slate-900"
           style={{ gridTemplateColumns: gridColumns }}
         >
-          <div className="sticky left-0 z-[60] border-b border-r border-slate-200 bg-slate-100 px-1 py-1 text-xs font-bold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+          <div className="sticky left-0 z-[60] border-b border-slate-100 bg-slate-100 px-1 py-1 text-xs font-bold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
             {t("scheduler.quickload.worker")}
           </div>
 
           {weekDays.map((day) => (
             <div
               key={day.date.slice(5)}
-              className="border-b border-r border-slate-200 bg-slate-100 px-1 py-1 text-center dark:border-slate-800 dark:bg-slate-900"
+              className="border-b border-slate-100 bg-slate-100 px-1 py-1 text-center dark:border-slate-800 dark:bg-slate-900"
             >
 <div className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
   {day.shortLabel} {day.date.slice(8)}
@@ -156,15 +209,30 @@ export function WorkerWeekView({ startDate, rows }: WorkerWeekViewProps) {
         </div>
 
         <div
-          className="grid border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950"
+          className="grid border-l border-slate-100 dark:border-slate-800/60 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-950"
           style={{ gridTemplateColumns: gridColumns }}
         >
           {rows.map((row) => (
             <div key={row.worker.id} className="contents">
-              <div className="sticky left-0 z-30 border-b border-r border-slate-200 bg-white px-1.5 py-0.5 dark:border-slate-800 dark:bg-slate-950">
-                <div className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  {row.worker.name}
-                </div>
+              <div className="sticky left-0 z-30 border-b border-slate-100 bg-slate-50/40 px-1.5 py-0.5 dark:border-slate-800 dark:bg-slate-950">
+<div className="flex items-center gap-1">
+  <span
+    className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${
+      row.worker.workerType === "full_time"
+        ? "bg-emerald-100 text-emerald-700"
+        : "bg-blue-100 text-blue-700"
+    }`}
+  >
+    {row.worker.workerType === "full_time"
+      ? "FT"
+      : "PT"}
+  </span>
+  <span className="truncate">
+    {row.worker.name}
+  </span>
+
+
+</div>
                 <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
 {row.totalHours}h · {row.totalShifts}
                 </div>
@@ -173,17 +241,24 @@ export function WorkerWeekView({ startDate, rows }: WorkerWeekViewProps) {
               {weekDays.map((day) => {
                 const dayData = row.days.find((d) => d.date === day.date);
                 const shifts = dayData?.shifts ?? [];
-
+const availability = dayData?.availability ?? [];
                 return (
                   <div
                     key={`${row.worker.id}-${day.date.slice(5)}`}
-                    className="min-h-[44px] overflow-hidden border-b border-r border-slate-200 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-950"
+                    className="min-h-[44px] overflow-hidden border-b border-slate-100 bg-slate-50/40 p-0.5 dark:border-slate-800 dark:bg-slate-950"
                   >
-                    <div className="space-y-[2px]">
-                      {shifts.map((shift) => (
-                        <ShiftCard key={shift.id} shift={shift} />
-                      ))}
-                    </div>
+<div className="space-y-[2px]">
+  {availability.map((overlay, index) => (
+    <AvailabilityCard
+      key={`${overlay.workerId}-${overlay.date}-${index}`}
+      overlay={overlay}
+    />
+  ))}
+
+  {shifts.map((shift) => (
+    <ShiftCard key={shift.id} shift={shift} />
+  ))}
+</div>
                   </div>
                 );
               })}

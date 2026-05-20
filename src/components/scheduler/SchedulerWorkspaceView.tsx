@@ -381,6 +381,7 @@ import SchedulerDemoStorySwitcher from "./demo/SchedulerDemoStorySwitcher";
 import ScheduleBoardMobile from "./ui/SchedulerBoardMobile";
 import SchedulerWeeklyBoard from "./ui/SchedulerWeeklyBoard";
 import { QuickLoadRoot } from "./quickload/QuickLoadRoot";
+import type { RawAvailabilityEntry } from "./quickload/quickLoadAvailabilityTransform";
 import SchedulerInspectorPanel, {
   type SchedulerAuditItem,
 } from "./ui/SchedulerInspectorPanel";
@@ -644,9 +645,14 @@ function SchedulerWorkspaceViewContent(props: {
   const [tab, setTab] = useState<Tab>("gaps");
   const [viewMode, setViewMode] = useState<"board" | "quickload">("quickload");
   const [quickLoadLoading, setQuickLoadLoading] = useState(false);
-  const [state, setState] = useState<SchedulerState>(() =>
-    buildInitialWorkspaceState(outputJson)
-  );
+const [state, setState] = useState<SchedulerState>(() =>
+  buildInitialWorkspaceState(outputJson)
+);
+
+const [availabilityEntries, setAvailabilityEntries] = useState<
+  RawAvailabilityEntry[]
+>([]);
+
   const [scheduleStartDate, setScheduleStartDate] = useState<string>(() => {
     return resolveInitialDateRange({
       outputJson,
@@ -772,11 +778,42 @@ function SchedulerWorkspaceViewContent(props: {
     };
   }, []);
 
-  const tenantId = useMemo(() => {
-    return (
-      tenantIdProp?.trim().toLowerCase() || resolveTenantIdFromUrl() || ""
-    ).trim();
-  }, [tenantIdProp]);
+const tenantId = useMemo(() => {
+  return (
+    tenantIdProp?.trim().toLowerCase() || resolveTenantIdFromUrl() || ""
+  ).trim();
+}, [tenantIdProp]);
+
+useEffect(() => {
+  async function loadAvailability() {
+    if (!tenantId || !scheduleStartDate) return;
+
+    const url = `/api/workforce/availability/list?tenant_id=${tenantId}&week_start=${scheduleStartDate}`;
+
+    try {
+      const response = await fetch(url, {
+        method: "GET",
+        cache: "no-store",
+      });
+
+      const json = await response.json();
+
+const entries =
+  Array.isArray(json.entries)
+    ? json.entries
+    : Array.isArray(json.data?.entries)
+      ? json.data.entries
+      : [];
+
+setAvailabilityEntries(entries);
+    } catch (error) {
+      console.error("[availability] load failed", error);
+      setAvailabilityEntries([]);
+    }
+  }
+
+  void loadAvailability();
+}, [tenantId, scheduleStartDate]);
 
   const demoStoryResolution = useMemo(() => {
     return resolveSchedulerDemoStory(searchParams);
@@ -2991,9 +3028,15 @@ function getResultRowSlotId(row: Record<string, unknown>): string {
     }
   }, [quickLoadStateSynced]);
 
-  const quickLoadSchedulerState = useMemo(() => {
-    return buildQuickLoadSchedulerStateWithOffFallback(state);
-  }, [state]);
+const quickLoadSchedulerState = useMemo(() => {
+  const nextState =
+    buildQuickLoadSchedulerStateWithOffFallback(state);
+
+  return {
+    ...nextState,
+    availability: availabilityEntries,
+  };
+}, [state, availabilityEntries]);
 
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(

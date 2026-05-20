@@ -327,15 +327,6 @@ className="
                         {daySlots.slice(0,2).map((slot,index)=>{
                           const slotRecord =
   slot as unknown as Record<string, unknown>;
-  console.log("[runtime-mobile-status]", {
-    slotId: slot.id,
-    display_state: slotRecord["display_state"],
-    dispatch_display_state: slotRecord["dispatch_display_state"],
-    runtime_state: slotRecord["runtime_state"],
-    runtime_status: slotRecord["runtime_status"],
-    response_status: slotRecord["response_status"],
-    status: slotRecord["status"],
-  });
 
 const responseState = getSlotResponseState(slot);
 
