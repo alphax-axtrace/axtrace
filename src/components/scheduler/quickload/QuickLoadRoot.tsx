@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Filter, X } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
   buildQuickLoadState,
@@ -55,6 +56,8 @@ export function QuickLoadRoot({
       : getSchedulerWeekStartDate();
   }, [quickLoadState.shifts]);
 
+  const [showFilters, setShowFilters] = useState(false);
+
   const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
     periodMode: "week",
     groupBy: "worker",
@@ -83,39 +86,38 @@ export function QuickLoadRoot({
     filters.outletIds,
   ]);
 
-  const visibleCount = workerWeekRows.length;
   const hasRawQuickLoadData = quickLoadState.shifts.length > 0;
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
-      <div className="shrink-0 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-950 dark:text-slate-50">
-              {t("scheduler.quickload.title")}
-            </h2>
+      <div className="shrink-0 border-b border-slate-200 bg-white px-3 py-1 dark:border-slate-800 dark:bg-slate-950">
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setShowFilters((value) => !value)}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+          >
+            {showFilters ? <X size={14} /> : <Filter size={14} />}
+          </button>
+        </div>
 
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {visibleCount} {t("scheduler.quickload.worker")}
-            </p>
+        {showFilters ? (
+          <div className="mt-2">
+            <QuickLoadToolbar
+              filters={{
+                ...filters,
+                periodMode: "week",
+                groupBy: "worker",
+                weekStartDate: effectiveWeekStartDate,
+              }}
+              workers={quickLoadState.workers}
+              outlets={quickLoadState.outlets}
+              outletGroups={quickLoadState.outletGroups}
+              onChange={setFilters}
+              onDateRangeChange={onDateRangeChange}
+            />
           </div>
-        </div>
-
-        <div className="mt-2">
-          <QuickLoadToolbar
-            filters={{
-              ...filters,
-              periodMode: "week",
-              groupBy: "worker",
-              weekStartDate: effectiveWeekStartDate,
-            }}
-            workers={quickLoadState.workers}
-            outlets={quickLoadState.outlets}
-            outletGroups={quickLoadState.outletGroups}
-            onChange={setFilters}
-            onDateRangeChange={onDateRangeChange}
-          />
-        </div>
+        ) : null}
       </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">

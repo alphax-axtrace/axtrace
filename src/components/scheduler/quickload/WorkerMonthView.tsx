@@ -64,8 +64,7 @@ export function WorkerMonthView({ year, month, rows }: WorkerMonthViewProps) {
               {row.worker.name}
             </div>
             <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              {row.totalHours}h · {row.totalShifts}{" "}
-              {t("scheduler.quickload.totalShifts")}
+{row.totalHours}h · {row.totalShifts}
             </div>
           </div>
 
