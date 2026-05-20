@@ -214,29 +214,32 @@ export function WorkerWeekView({ startDate, rows }: WorkerWeekViewProps) {
         >
           {rows.map((row) => (
             <div key={row.worker.id} className="contents">
-              <div className="sticky left-0 z-30 border-b border-slate-100 bg-slate-50/40 px-1.5 py-0.5 dark:border-slate-800 dark:bg-slate-950">
-<div className="flex items-center gap-1">
-  <span
-    className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${
-      row.worker.workerType === "full_time"
-        ? "bg-emerald-100 text-emerald-700"
-        : "bg-blue-100 text-blue-700"
-    }`}
-  >
-    {row.worker.workerType === "full_time"
-      ? "FT"
-      : "PT"}
-  </span>
-  <span className="truncate">
-    {row.worker.name}
-  </span>
+<div className="sticky left-0 z-30 border-b border-slate-100 bg-slate-50/40 px-1.5 py-0.5 dark:border-slate-800 dark:bg-slate-950">
+  <div className="flex items-center gap-1">
+    <span
+      className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${
+        row.worker.workerType === "full_time"
+          ? "bg-emerald-100 text-emerald-700"
+          : "bg-blue-100 text-blue-700"
+      }`}
+    >
+      {row.worker.workerType === "full_time"
+        ? "FT"
+        : "PT"}
+    </span>
 
+<span
+  title={row.worker.id}
+  className="truncate text-[11px] font-semibold leading-none text-slate-900 dark:text-slate-100"
+>
+  {row.worker.name}
+</span>
+  </div>
 
+  <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+    {row.totalHours}h · {row.totalShifts}
+  </div>
 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-{row.totalHours}h · {row.totalShifts}
-                </div>
-              </div>
 
               {weekDays.map((day) => {
                 const dayData = row.days.find((d) => d.date === day.date);
