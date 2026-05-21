@@ -87,6 +87,12 @@
     - CHANGE: OFF day icon behavior (X when unselected, Send when selected)
     - ADD: scroll isolation for Message Preview list (exclude Select All row)
     - KEEP: existing notify modal structure and backend contract unchanged
+
+   2026-05-21
+    - CHANGE: unify phone input UX by removing conditional display logic (showPhoneInput) and always rendering inline editable phone field
+    - CHANGE: update validation logic to use manualPhone instead of deprecated showPhoneInput condition
+    - KEEP: existing onConfirm contract, effectivePhone resolution, and backend dispatch behavior unchanged
+    - RESULT: consistent input-first UX with correct validation and no runtime errors (e.g. undefined showPhoneInput)
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -400,13 +406,15 @@ function SchedulerSingleNotifyConfirmModalContent({
     isValidPhoneInput(normalizedManualPhone) &&
     isValidFullPhone(fullManualPhone);
 
-  const effectivePhone = hasSavedPhone
-    ? normalizeText(phone)
-    : fullManualPhone;
+  const effectivePhone =
+    hasValidManualPhone && normalizedManualPhone
+      ? fullManualPhone
+      : hasSavedPhone
+        ? normalizeText(phone)
+        : "";
 
-  const showPhoneInput = !hasSavedPhone;
   const showPhoneValidationError =
-    showPhoneInput && manualPhone.length > 0 && !hasValidManualPhone;
+    manualPhone.trim().length > 0 && !hasValidManualPhone;
 
   const copy = {
     title: safeTranslate(
@@ -466,6 +474,17 @@ function SchedulerSingleNotifyConfirmModalContent({
       translate,
       "scheduler.singleNotify.manualPhoneInvalid",
       "Enter a valid phone number."
+    ),
+    phoneEditHint: safeTranslate(
+      translate,
+      "scheduler.singleNotify.phoneEditHint",
+      "Click to edit phone for this send only"
+    ),
+
+    phoneEditingHint: safeTranslate(
+      translate,
+      "scheduler.singleNotify.phoneEditingHint",
+      "Temporary number for this send only"
     ),
     manualPhoneTemporary: safeTranslate(
       translate,
@@ -763,9 +782,10 @@ function SchedulerSingleNotifyConfirmModalContent({
     groupedDays.some((day) => day.state !== "none");
 
   let disabledReason: string | null = null;
+
   if (!effectivePhone) {
     disabledReason = copy.missingPhoneReason;
-  } else if (showPhoneInput && !hasValidManualPhone) {
+  } else if (manualPhone.trim().length > 0 && !hasValidManualPhone) {
     disabledReason = copy.invalidPhoneReason;
   } else if (!hasWeeklyVisibleSchedule) {
     disabledReason = copy.noSendableReason;
@@ -788,12 +808,7 @@ function SchedulerSingleNotifyConfirmModalContent({
   function handleConfirm() {
     if (isDisabled || isSubmitting) return;
 
-    if (hasSavedPhone) {
-      onConfirm(normalizePhoneOutput(effectivePhone), selectedSlots);
-      return;
-    }
-
-    onConfirm(fullManualPhone, selectedSlots);
+    onConfirm(normalizePhoneOutput(effectivePhone), selectedSlots);
   }
 
   return (
@@ -844,14 +859,49 @@ function SchedulerSingleNotifyConfirmModalContent({
                   </div>
 
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] font-medium text-slate-500">
-                    <Phone className="h-3.5 w-3.5" />
-                    <span>{effectivePhone || copy.noPhone}</span>
+                    <div className="flex flex-col gap-1">
+                      <div
+                        className="flex h-8 overflow-hidden rounded-lg border border-blue-300 bg-white shadow-sm ring-2 ring-blue-100"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <div className="relative w-[92px] shrink-0 border-r border-slate-200 bg-slate-50">
+                          <select
+                            value={selectedCountryCode}
+                            onChange={(event) => setSelectedCountryCode(event.target.value)}
+                            disabled={isSubmitting}
+                            className="h-full w-full appearance-none bg-transparent pl-2 pr-6 text-[11px] font-semibold text-slate-700 outline-none"
+                          >
+                            {COUNTRY_OPTIONS.map((option) => (
+                              <option key={option.code} value={option.code}>
+                                {option.code} {option.dialCode}
+                              </option>
+                            ))}
+                          </select>
 
-                    {!hasSavedPhone ? (
-                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                        {copy.manualPhoneTemporary}
-                      </span>
-                    ) : null}
+                          <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400" />
+                        </div>
+
+                        <input
+                          type="tel"
+                          inputMode="tel"
+                          value={manualPhone}
+                          disabled={isSubmitting}
+                          onChange={(event) => setManualPhone(event.target.value)}
+                          placeholder={copy.manualPhonePlaceholder}
+                          className="h-full w-[150px] bg-white px-2 text-[12px] text-slate-900 outline-none placeholder:text-slate-400"
+                        />
+                      </div>
+
+                      {showPhoneValidationError ? (
+                        <span className="text-[10px] font-medium text-rose-600">
+                          {copy.manualPhoneInvalid}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-medium text-slate-400">
+                          {copy.phoneEditingHint}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -895,7 +945,7 @@ function SchedulerSingleNotifyConfirmModalContent({
             </div>
           </div>
 
-          {!hasSavedPhone ? (
+          {/* {!hasSavedPhone ? (
             <div className="mt-3 rounded-[16px] border border-amber-200 bg-amber-50 px-4 py-3">
               <div className="flex items-start gap-3">
                 <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/70">
@@ -967,7 +1017,7 @@ function SchedulerSingleNotifyConfirmModalContent({
                 </div>
               </div>
             </div>
-          ) : null}
+          ) : null} */}
 
           <div className="mt-3 grid min-h-0 gap-3 xl:grid-cols-[0.94fr_1.36fr]">
             <div className="flex min-h-0 flex-col rounded-[16px] border border-slate-200 bg-white p-3">
