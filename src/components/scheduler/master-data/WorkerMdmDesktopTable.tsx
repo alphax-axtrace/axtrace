@@ -68,7 +68,7 @@ function getReliabilityClass(value?: string): string {
   if (v === "risk") return "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300";
   return "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400";
 }
-const SKILL_OPTIONS = ["DW", "KH", "CS", "SV", "CL", "RN", "BR", "PR", "PK", "SR"];
+const SKILL_OPTIONS = ["DW", "KH", "SC", "CC"];
 function normalizeWorkerSkills(skills: string[] | undefined): string[] {
   const allowed = new Set(SKILL_OPTIONS);
 

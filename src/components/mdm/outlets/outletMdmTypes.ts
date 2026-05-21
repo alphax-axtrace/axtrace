@@ -48,14 +48,7 @@ export type OutletSkillCode =
   | "DW"
   | "GW"
   | "KH"
-  | "CS"
-  | "SV"
-  | "CL"
-  | "RN"
-  | "BR"
-  | "PR"
-  | "PK"
-  | "SR"
+  | "CC"
   | string;
 
 export type OutletCoverageRequirement = {

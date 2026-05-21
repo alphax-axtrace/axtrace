@@ -62,7 +62,7 @@ export const TIMEZONE_OPTIONS: I18nOption<TimeZoneCode>[] = [
 
 export const GENDER_REQUIREMENT_OPTIONS: I18nOption<GenderRequirementCode>[] = [
   {
-    code: "ANY",
+    code: "MALE_N_FEMALE",
     label: "Any",
     labelKey: "scheduler.mdm.gender.any",
   },
@@ -75,11 +75,6 @@ export const GENDER_REQUIREMENT_OPTIONS: I18nOption<GenderRequirementCode>[] = [
     code: "FEMALE",
     label: "Female",
     labelKey: "scheduler.mdm.gender.female",
-  },
-  {
-    code: "male & female",
-    label: "Male & Female",
-    labelKey: "scheduler.mdm.gender.anyMixed",
   },
 ];
 export const OUTLET_SKILL_OPTIONS: I18nOption<OutletSkillCode>[] = [
@@ -94,44 +89,14 @@ export const OUTLET_SKILL_OPTIONS: I18nOption<OutletSkillCode>[] = [
     labelKey: "scheduler.mdm.skills.kh",
   },
   {
-    code: "CS",
-    label: "Cashier",
-    labelKey: "scheduler.mdm.skills.cs",
-  },
-  {
-    code: "SV",
+    code: "SC",
     label: "Service",
-    labelKey: "scheduler.mdm.skills.sv",
+    labelKey: "scheduler.mdm.skills.sc",
   },
   {
-    code: "CL",
+    code: "CC",
     label: "Cleaning",
-    labelKey: "scheduler.mdm.skills.cl",
-  },
-  {
-    code: "RN",
-    label: "Runner",
-    labelKey: "scheduler.mdm.skills.rn",
-  },
-  {
-    code: "BR",
-    label: "Barista",
-    labelKey: "scheduler.mdm.skills.br",
-  },
-  {
-    code: "PR",
-    label: "Prep",
-    labelKey: "scheduler.mdm.skills.pr",
-  },
-  {
-    code: "PK",
-    label: "Packing",
-    labelKey: "scheduler.mdm.skills.pk",
-  },
-  {
-    code: "SR",
-    label: "Stock Replenishment",
-    labelKey: "scheduler.mdm.skills.sr",
+    labelKey: "scheduler.mdm.skills.cc",
   },
   {
     code: "GW",

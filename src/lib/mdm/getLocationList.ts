@@ -30,6 +30,11 @@ type GatewayLocation = Partial<OutletLocationRecord> & {
   genderRequirement?: string;
   rawRequirementNotes?: string[];
 
+coverageRequirements?: OutletLocationRecord["coverage_requirements"];
+coverageNotes?: string;
+coverageUpdatedAt?: string;
+coverageUpdatedBy?: string;
+
   aliases?: string[];
   postalDistrictCode?: string;
   postalDistrictLabel?: string;
@@ -237,6 +242,22 @@ postal_district_source:
       toStringArray(item.raw_requirement_notes).length > 0
         ? toStringArray(item.raw_requirement_notes)
         : toStringArray(item.rawRequirementNotes),
+
+coverage_requirements:
+  Array.isArray(item.coverage_requirements)
+    ? item.coverage_requirements
+    : Array.isArray(item.coverageRequirements)
+      ? item.coverageRequirements
+      : [],
+
+    coverage_notes:
+      asString(item.coverage_notes),
+
+    coverage_updated_at:
+      asString(item.coverage_updated_at),
+
+    coverage_updated_by:
+      asString(item.coverage_updated_by),
 
     search_aliases:
       toStringArray(item.search_aliases).length > 0

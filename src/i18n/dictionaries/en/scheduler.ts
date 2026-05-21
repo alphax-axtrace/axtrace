@@ -1337,8 +1337,16 @@ coverageSubtitle:
   "Operating manpower coverage configuration.",
     },
     coverage: {
-      notConfigured:
-        "Coverage requirements not configured.",
+          "add": "Add Coverage",
+          "remove": "Remove",
+          "startTime": "Start Time",
+          "endTime": "End Time",
+          "skill": "Skill",
+          "gender": "Gender Requirement",
+          "requiredWorkers": "Required Workers",
+          "days": "Operating Days",
+          "notConfigured": "Coverage requirements not configured.",
+          "selectSkill": "Select skill",
     },
     fields: {
       outletName: "Outlet Name",
@@ -1431,14 +1439,9 @@ coverageSubtitle:
   skills: {
     dw: "Dishwashing",
     kh: "Kitchen Helper",
-    cs: "Cashier",
-    sv: "Service",
-    cl: "Cleaning",
-    rn: "Runner",
-    br: "Barista",
-    pr: "Prep",
-    pk: "Packing",
-    sr: "Stock Replenishment",
+    cc: "Coffeeshop Cleaning",
+    sc: "Service Crew",
+    gw: "Glass Washing",
   },
 
 },
