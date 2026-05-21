@@ -28,10 +28,25 @@ export type CodeLabelOption<TCode extends string = string> = {
    SUPPORTING TYPES
    ========================= */
 
-export type GenderRequirementCode = "ANY" | "MALE" | "FEMALE";
+export type OperatingDayCode =
+  | "MON"
+  | "TUE"
+  | "WED"
+  | "THU"
+  | "FRI"
+  | "SAT"
+  | "SUN";
+
+export type GenderRequirementCode =
+  | "ANY"
+  | "MALE"
+  | "FEMALE"
+  | "male & female"
+  | string;
 
 export type OutletSkillCode =
   | "DW"
+  | "GW"
   | "KH"
   | "CS"
   | "SV"
@@ -40,7 +55,19 @@ export type OutletSkillCode =
   | "BR"
   | "PR"
   | "PK"
-  | "SR";
+  | "SR"
+  | string;
+
+export type OutletCoverageRequirement = {
+  coverage_id: string;
+  operating_start_time: string;
+  operating_end_time: string;
+  operating_days: OperatingDayCode[];
+  required_skill: OutletSkillCode;
+  required_workers: string;
+  gender_requirement: GenderRequirementCode;
+  record_status: LocationRecordStatus;
+};
 
 /* =========================
    MAIN LOCATION RECORD
@@ -62,7 +89,7 @@ export type OutletLocationRecord = {
   time_zone: TimeZoneCode;
 
   /* =========================================================
-     MVP FIELDS
+     EXISTING MVP FIELDS - KEEP FOR BACKWARD COMPATIBILITY
      ========================================================= */
 
   address?: string;
@@ -72,7 +99,7 @@ export type OutletLocationRecord = {
   operating_start_time?: string;
   operating_end_time?: string;
 
-  required_workers?: number;
+  required_workers?: number | string;
 
   required_skills?: string[];
   required_skill?: string;
@@ -83,12 +110,23 @@ export type OutletLocationRecord = {
 
   /**
    * MVP: free-text operating slots.
-   * Keep as string[] because OutletFormModal uses splitTextInput().
-   * Upgrade to structured rows later only when the form supports it.
+   * Keep as string[] because existing OutletFormModal may use splitTextInput().
    */
   operating_slots?: string[];
 
   source_notes?: string;
+
+  /* =========================================================
+     NEW ADDITIVE COVERAGE MODEL
+     One location can have many coverage requirements.
+     Do not remove old flat fields yet.
+     ========================================================= */
+
+  coverage_requirements?: OutletCoverageRequirement[];
+
+  coverage_notes?: string;
+  coverage_updated_at?: string;
+  coverage_updated_by?: string;
 
   /* =========================================================
      GEO / SEARCH

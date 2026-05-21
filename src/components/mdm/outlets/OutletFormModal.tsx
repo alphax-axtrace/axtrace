@@ -18,6 +18,7 @@ import type {
   TimeZoneCode,
 } from "./outletMdmTypes";
 import { MdmSkillsTagInput } from "../shared/MdmSkillsTagInput";
+import { OutletCoverageRequirementsSection } from "./OutletCoverageRequirementsSection";
 
 const inputClassName =
   "h-12 w-full rounded-2xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-blue-950/40";
@@ -289,23 +290,102 @@ export function OutletFormModal({
   };
 
   const handleSave = () => {
-    const requiredSkills = splitTextInput(requiredSkillsText);
+const requiredSkills = splitTextInput(requiredSkillsText);
 
-    const nextPayload: OutletLocationRecord = {
-      ...form,
-      entity_type: "LOCATION",
-      location_name_raw: form.location_name_raw || form.location_label,
-      search_aliases: splitTextInput(aliasText),
-      required_skills: requiredSkills,
-      required_skill: requiredSkills[0] ?? form.required_skill ?? "",
-      operating_slots: splitTextInput(operatingSlotsText),
-      raw_requirement_notes: splitTextInput(rawRequirementText),
-      updated_at: new Date().toISOString(),
-    };
+const normalizedOperatingDays = (
+  form.operating_days ?? []
+).map((day) => day.trim().toUpperCase());
+
+const nextPayload: OutletLocationRecord = {
+  ...form,
+
+  entity_type: "LOCATION",
+
+  location_name_raw:
+    form.location_name_raw || form.location_label,
+
+  search_aliases: splitTextInput(aliasText),
+
+  required_skills: requiredSkills,
+
+  required_skill:
+    requiredSkills[0] ?? form.required_skill ?? "",
+
+  operating_slots:
+    splitTextInput(operatingSlotsText),
+
+  raw_requirement_notes:
+    splitTextInput(rawRequirementText),
+
+  /* =====================================================
+     NEW ADDITIVE COVERAGE MODEL
+     ===================================================== */
+
+  coverage_requirements:
+    form.coverage_requirements &&
+    form.coverage_requirements.length > 0
+      ? form.coverage_requirements
+      : form.operating_start_time &&
+          form.operating_end_time
+        ? [
+            {
+              coverage_id: [
+                requiredSkills[0] ?? "GEN",
+                normalizedOperatingDays.join("_") || "ALL",
+                form.operating_start_time.replace(":", ""),
+                form.operating_end_time.replace(":", ""),
+              ].join("_"),
+
+              operating_start_time:
+                form.operating_start_time,
+
+              operating_end_time:
+                form.operating_end_time,
+
+              operating_days:
+                normalizedOperatingDays as (
+                  | "MON"
+                  | "TUE"
+                  | "WED"
+                  | "THU"
+                  | "FRI"
+                  | "SAT"
+                  | "SUN"
+                )[],
+
+              required_skill:
+                (requiredSkills[0] ??
+                  form.required_skill ??
+                  "GEN") as string,
+
+              required_workers:
+                String(form.required_workers ?? ""),
+
+              gender_requirement:
+                form.gender_requirement ?? "ANY",
+
+              record_status:
+                form.record_status,
+            },
+          ]
+        : undefined,
+
+  coverage_updated_at:
+    new Date().toISOString(),
+
+  coverage_updated_by: "mdm_ui",
+
+  updated_at:
+    new Date().toISOString(),
+};
 if (!form.location_id.trim() || !form.location_label.trim()) {
   console.error("[OutletFormModal/save] Missing outlet id/name", form);
   return;
 }
+console.log(
+  "[OutletFormModal/save]",
+  JSON.stringify(nextPayload, null, 2)
+);
     onSave(nextPayload);
   };
 
@@ -351,6 +431,11 @@ if (!form.location_id.trim() || !form.location_label.trim()) {
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
           <div className="grid gap-4 sm:gap-6 xl:grid-cols-[1.2fr_0.8fr]">
             <div className="space-y-4 sm:space-y-6">
+  <OutletCoverageRequirementsSection
+    rows={form.coverage_requirements}
+    t={t}
+    sectionCardClassName={sectionCardClassName}
+  />
               <section className={sectionCardClassName}>
                 <SectionHeader title={t("scheduler.mdm.outlets.sections.basic")} />
 

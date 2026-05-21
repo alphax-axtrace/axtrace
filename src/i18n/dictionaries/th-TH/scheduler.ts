@@ -1331,8 +1331,12 @@ mdm: {
       alias: "ชื่อค้นหาแทน",
     requirementSubtitleMatching:
     "ความชอบ outlet ทักษะ และคุณลักษณะการจับคู่พนักงาน",   
+coverage: "ข้อกำหนดความครอบคลุม",
+coverageSubtitle: "การตั้งค่าความครอบคลุมกำลังคนสำหรับการปฏิบัติงาน",
     },
-
+coverage: {
+  notConfigured: "ยังไม่ได้ตั้งค่าข้อกำหนดความครอบคลุม",
+},
     fields: {
       outletName: "ชื่อ Outlet",
       outletId: "รหัส Outlet",

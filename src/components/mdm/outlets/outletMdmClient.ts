@@ -10,6 +10,7 @@ type LocationUpsertResponse = {
   ok: boolean;
   data?: OutletLocationRecord;
   error?: string;
+  reason?: string;
 };
 
 export async function fetchOutlets(
@@ -50,9 +51,7 @@ export async function upsertOutlet(
     }),
   });
 
-  const json = (await res.json()) as LocationUpsertResponse & {
-    reason?: string;
-  };
+  const json = (await res.json()) as LocationUpsertResponse;
 
   if (!res.ok || !json.ok) {
     throw new Error(json.error ?? json.reason ?? "Failed to save outlet");

@@ -1332,8 +1332,14 @@ mdm: {
       alias: "Search Aliases",
     requirementSubtitleMatching:
     "Outlet preference, skills, and worker matching attributes.",   
+coverage: "Coverage Requirements",
+coverageSubtitle:
+  "Operating manpower coverage configuration.",
     },
-
+    coverage: {
+      notConfigured:
+        "Coverage requirements not configured.",
+    },
     fields: {
       outletName: "Outlet Name",
       outletId: "Outlet ID",

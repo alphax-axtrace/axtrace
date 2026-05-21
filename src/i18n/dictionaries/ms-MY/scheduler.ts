@@ -1309,8 +1309,12 @@ mdm: {
       alias: "Alias Carian",
       requirementSubtitleMatching:
   "Keutamaan outlet, kemahiran dan atribut padanan pekerja",
+coverage: "Keperluan Liputan",
+coverageSubtitle: "Konfigurasi liputan tenaga kerja operasi.",
     },
-
+coverage: {
+  notConfigured: "Keperluan liputan belum dikonfigurasi.",
+},
     fields: {
       outletName: "Nama Outlet",
       outletId: "ID Outlet",

@@ -1288,8 +1288,12 @@ mdm: {
       requirementSubtitle: "技能、人数及来源文件的需求备注。",
       alias: "搜索别名",
       requirementSubtitleMatching: "门店偏好、技能及员工匹配属性",
+coverage: "覆盖需求",
+coverageSubtitle: "营业人力覆盖配置。",
     },
-
+coverage: {
+  notConfigured: "尚未配置覆盖需求。",
+},
     fields: {
       outletName: "门店名称",
       outletId: "门店编号",

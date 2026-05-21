@@ -76,8 +76,12 @@ export const GENDER_REQUIREMENT_OPTIONS: I18nOption<GenderRequirementCode>[] = [
     label: "Female",
     labelKey: "scheduler.mdm.gender.female",
   },
+  {
+    code: "male & female",
+    label: "Male & Female",
+    labelKey: "scheduler.mdm.gender.anyMixed",
+  },
 ];
-
 export const OUTLET_SKILL_OPTIONS: I18nOption<OutletSkillCode>[] = [
   {
     code: "DW",
@@ -128,5 +132,10 @@ export const OUTLET_SKILL_OPTIONS: I18nOption<OutletSkillCode>[] = [
     code: "SR",
     label: "Stock Replenishment",
     labelKey: "scheduler.mdm.skills.sr",
+  },
+  {
+    code: "GW",
+    label: "Glass Washing",
+    labelKey: "scheduler.mdm.skills.gw",
   },
 ];

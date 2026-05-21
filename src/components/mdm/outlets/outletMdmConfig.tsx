@@ -1,7 +1,7 @@
 import { OutletFormModal } from "./OutletFormModal";
 import { fetchOutlets, upsertOutlet } from "./outletMdmClient";
 import type { OutletLocationRecord } from "./outletMdmTypes";
-import type { MdmEntityConfig, MdmRecordStatus } from "../core/types";
+import type { MdmEntityConfig } from "../core/types";
 
 type Props = {
   tenantId: string;
@@ -12,7 +12,35 @@ function safe(value?: string): string {
   return value && value.trim() ? value : "—";
 }
 
+function buildOperating(item: OutletLocationRecord): string[] {
+  if (item.coverage_requirements?.length) {
+    return item.coverage_requirements
+      .filter((row) => row.record_status === "ACTIVE")
+      .map(
+        (row) =>
+          `${row.operating_start_time} → ${row.operating_end_time} / ${row.operating_days.join(", ")}`
+      );
+  }
+
+  if (item.operating_start_time && item.operating_end_time) {
+    return [`${item.operating_start_time} → ${item.operating_end_time}`];
+  }
+
+  return [];
+}
+
 function buildRequirement(item: OutletLocationRecord): string[] {
+  if (item.coverage_requirements?.length) {
+    return item.coverage_requirements
+      .filter((row) => row.record_status === "ACTIVE")
+      .map((row) =>
+        [row.required_skill, row.required_workers, row.gender_requirement]
+          .filter(Boolean)
+          .join(" / ")
+      )
+      .filter(Boolean);
+  }
+
   return [
     ...(item.required_skills ?? []),
     ...(item.raw_requirement_notes ?? []),
@@ -26,8 +54,7 @@ export function createOutletMdmConfig({
   return {
     title: t("scheduler.masterData.outlets.title"),
 
-    recordsLoadedLabel: (count) =>
-      `${count} outlets loaded`,
+    recordsLoadedLabel: (count) => `${count} outlets loaded`,
 
     createButtonLabel: t("scheduler.masterData.outlets.addOutlet"),
     searchPlaceholder: t("scheduler.masterData.outlets.searchPlaceholder"),
@@ -46,10 +73,8 @@ export function createOutletMdmConfig({
         key: "name",
         label: "Outlet",
         sortable: true,
-        render: (item) =>
-          safe(item.location_label || item.location_id),
-        getSortValue: (item) =>
-          item.location_label || item.location_id,
+        render: (item) => safe(item.location_label || item.location_id),
+        getSortValue: (item) => item.location_label || item.location_id,
       },
       {
         key: "id",
@@ -66,39 +91,24 @@ export function createOutletMdmConfig({
         getSortValue: (item) => item.address || "",
       },
       {
-        key: "start",
-        label: "Start",
+        key: "operating",
+        label: "Operating",
         sortable: true,
-        render: (item) => safe(item.operating_start_time),
-        getSortValue: (item) => item.operating_start_time || "",
+        render: (item) => {
+          const rows = buildOperating(item);
+          return rows.length ? rows.slice(0, 3).join("\n") : "—";
+        },
+        getSortValue: (item) => buildOperating(item).join(" "),
       },
-      {
-        key: "end",
-        label: "End",
-        sortable: true,
-        render: (item) => safe(item.operating_end_time),
-        getSortValue: (item) => item.operating_end_time || "",
-      },
-
-      // ✅ FIXED (1 → MANY)
       {
         key: "requirement",
         label: "Requirement",
         sortable: true,
         render: (item) => {
-          const list = buildRequirement(item);
-          return list.length ? list.slice(0, 2).join(", ") : "—";
+          const rows = buildRequirement(item);
+          return rows.length ? rows.slice(0, 3).join("\n") : "—";
         },
-        getSortValue: (item) =>
-          buildRequirement(item).join(" "),
-      },
-
-      {
-        key: "gender",
-        label: "Gender",
-        sortable: true,
-        render: (item) => safe(item.gender_requirement || undefined),
-        getSortValue: (item) => item.gender_requirement || "",
+        getSortValue: (item) => buildRequirement(item).join(" "),
       },
       {
         key: "status",
@@ -124,7 +134,6 @@ export function createOutletMdmConfig({
 
     getItemId: (item) => item.location_id,
 
-    // ✅ FIXED SEARCH
     getSearchText: (item) =>
       [
         item.location_label,
@@ -133,37 +142,31 @@ export function createOutletMdmConfig({
         item.gender_requirement,
         ...(item.required_skills ?? []),
         ...(item.raw_requirement_notes ?? []),
+        ...(item.coverage_requirements ?? []).flatMap((row) => [
+          row.coverage_id,
+          row.operating_start_time,
+          row.operating_end_time,
+          ...row.operating_days,
+          row.required_skill,
+          row.required_workers,
+          row.gender_requirement,
+        ]),
       ]
         .filter(Boolean)
         .join(" "),
 
     toListItem: (item) => ({
       id: item.location_id,
-
       title: item.location_label || item.location_id,
-
-      subtitle: [
-        item.location_id,
-        item.country_code,
-        item.time_zone,
-      ]
+      subtitle: [item.location_id, item.country_code, item.time_zone]
         .filter(Boolean)
         .join(" · "),
-
       address: item.address,
-
-      operating:
-        item.operating_start_time && item.operating_end_time
-          ? `${item.operating_start_time}-${item.operating_end_time}`
-          : "",
-
-      // ✅ ARRAY (IMPORTANT)
+      operating: buildOperating(item).join("\n"),
       requirement: buildRequirement(item),
-
       status: item.record_status,
     }),
 
-    // ✅ FIX: missing comma before this
     renderModal: ({ open, mode, item, onClose, onSave }) => (
       <OutletFormModal
         key={`${mode}-${item?.location_id ?? "new"}`}
