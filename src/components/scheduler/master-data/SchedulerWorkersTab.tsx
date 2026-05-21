@@ -118,6 +118,8 @@ type LegacyWorkerUpsertRequest = {
     worker_display_label?: string;
     active?: boolean;
     skills?: string[];
+assignment_mode?: string;
+working_package?: string;
   };
 };
 
@@ -157,6 +159,10 @@ join_date?: string;
 joinDate?: string;
 end_date?: string;
 endDate?: string;
+assignment_mode?: string;
+working_package?: string;
+assignmentMode?: string;
+workingPackage?: string;
 };
 
 type WorkerListApiResponse = {
@@ -200,6 +206,10 @@ joinDate?: string;
 end_date?: string;
 endDate?: string;
 gender?: string;
+assignment_mode?: string;
+working_package?: string;
+assignmentMode?: string;
+workingPackage?: string;
   };
   reason?: string;
 };
@@ -425,6 +435,19 @@ function normalizeWorkerFromApiItem(
     employmentType: normalizeEmploymentTypeForUi(
       item.employmentType || item.worker_type || fallback.employmentType
     ),
+assignmentMode: (
+  item.assignmentMode ||
+  item.assignment_mode ||
+  fallback.assignmentMode ||
+  "FIXED"
+) as "FIXED" | "FLOATER",
+
+workingPackage: (
+  item.workingPackage ||
+  item.working_package ||
+  fallback.workingPackage ||
+  "5_DAY"
+) as "4_DAY" | "5_DAY" | "6_DAY",
     status,
     reliability: buildReliabilityFromStatus(status),
     preferredLocation: (
@@ -521,6 +544,8 @@ function buildLegacyWorkerUpsertRequest(
       school: form.school.trim() || undefined,
       active: normalizedStatus === "active",
       skills,
+assignment_mode: form.assignmentMode || undefined,
+working_package: form.workingPackage || undefined,
     },
   };
 }
@@ -2238,8 +2263,10 @@ const handleWorkersScroll = useCallback((): void => {
           workerId: "",
           workerCode: "",
           workerName: "",
-          employmentType: "Part-time",
-          status: "inactive",
+employmentType: "Part-time",
+assignmentMode: "FIXED",
+workingPackage: "5_DAY",
+status: "inactive",
           reliability: "risk",
           preferredLocation: "",
           preferredLocations: [],
@@ -2395,6 +2422,8 @@ function clearAllFilters(): void {
       workerCode: workerForm.workerCode.trim() || workerId,
       workerName,
       employmentType: normalizeEmploymentTypeForUi(workerForm.employmentType),
+assignmentMode: workerForm.assignmentMode,
+workingPackage: workerForm.workingPackage,
       status: workerForm.status.trim().toLowerCase() || "active",
       reliability: buildReliabilityFromStatus(
         workerForm.status.trim().toLowerCase() || "active"
@@ -2499,6 +2528,8 @@ async function handleQuickUpdateWorkerFields(
   patch: Partial<Pick<
     SchedulerWorkerRow,
     | "employmentType"
+    | "assignmentMode"
+    | "workingPackage"
     | "status"
     | "phone"
     | "skills"
@@ -2527,6 +2558,8 @@ async function handleQuickUpdateWorkerFields(
     workerCode: nextWorker.workerCode || nextWorker.workerId,
     workerName: nextWorker.workerName,
     employmentType: nextWorker.employmentType,
+assignmentMode: (nextWorker.assignmentMode || "FIXED") as "FIXED" | "FLOATER",
+workingPackage: (nextWorker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY",
     status: nextWorker.status || "active",
     phone: nextWorker.phone || "",
     employer: nextWorker.employer || "",
@@ -2561,14 +2594,27 @@ async function handleQuickUpdateWorkerFields(
 const savedWorker = normalizeWorkerFromApiItem(data.item, nextWorker);
 
 setLocalWorkers((prev) =>
-  prev.map((item) =>
-    item.workerId === worker.workerId ? savedWorker : item
-  )
+  prev.map((item) => {
+    if (item.workerId !== worker.workerId) {
+      return item;
+    }
+
+    return {
+      ...item,
+      ...savedWorker,
+    };
+  })
 );
 
 setSelectedWorker((prev) =>
-  prev?.workerId === worker.workerId ? savedWorker : prev
+  prev?.workerId === worker.workerId
+    ? {
+        ...prev,
+        ...savedWorker,
+      }
+    : prev
 );
+
   } catch (error) {
     const message =
       error instanceof Error
@@ -2605,6 +2651,8 @@ setSelectedWorker((prev) =>
         worker.employmentType?.toLowerCase().includes("full")
           ? "full-time"
           : "part-time",
+assignmentMode: (worker.assignmentMode || "FIXED") as "FIXED" | "FLOATER",
+workingPackage: (worker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY",
       status: nextStatus,
       phone: worker.phone || "",
       employer: worker.employer || "",

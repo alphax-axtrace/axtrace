@@ -35,16 +35,18 @@ type Props = {
     worker: SchedulerWorkerRow,
     patch: Partial<Pick<
       SchedulerWorkerRow,
-      | "employmentType"
-      | "status"
-      | "phone"
-      | "skills"
-      | "preferredLocation"
-      | "preferredLocations"
-      | "joinDate"
-      | "endDate"
-      | "preferredLanguage"
-      | "gender"
+| "employmentType"
+| "assignmentMode"
+| "workingPackage"
+| "status"
+| "phone"
+| "skills"
+| "preferredLocation"
+| "preferredLocations"
+| "joinDate"
+| "endDate"
+| "preferredLanguage"
+| "gender"
     >>
   ) => Promise<void>;
   outletOptions: OutletOption[];
@@ -127,15 +129,17 @@ export function WorkerMdmDesktopTable({
     useState<string[]>([]);
   const [locationSearchValue, setLocationSearchValue] = useState<string>("");
 
-  type InlineEditField =
-    | "phone"
-    | "employmentType"
-    | "skills"
-    | "fixedLocation"
-    | "joinDate"
-    | "endDate"
-    | "preferredLanguage"
-    | "gender";
+type InlineEditField =
+  | "phone"
+  | "employmentType"
+  | "assignmentMode"
+  | "workingPackage"
+  | "skills"
+  | "fixedLocation"
+  | "joinDate"
+  | "endDate"
+  | "preferredLanguage"
+  | "gender";
 
   const [editingCell, setEditingCell] = useState<{
     workerId: string;
@@ -239,8 +243,9 @@ export function WorkerMdmDesktopTable({
             <th className={headerCls("w-[220px]", "left")}>{t("scheduler.masterData.workers.columns.name")}</th>
             <th className={headerCls("w-[120px]", "left")}>{t("scheduler.masterData.workers.columns.phoneNumber")}</th>
             <th className={headerCls("w-[100px]", "left")}>{t("scheduler.masterData.workers.columns.status")}</th>
-            <th className={headerCls("w-[100px]", "left")}>{t("scheduler.masterData.workers.columns.reliability")}</th>
             <th className={headerCls("w-[80px]", "left")}>{t("scheduler.masterData.workers.columns.employmentType")}</th>
+<th className={headerCls("w-[110px]", "left")}>{t("scheduler.masterData.workers.columns.assignmentMode")}</th>
+<th className={headerCls("w-[90px]", "left")}>{t("scheduler.masterData.workers.columns.workingPackage")}</th>
             <th className={headerCls("w-[100px]", "left")}>{t("scheduler.masterData.workers.columns.skills")}</th>
             <th className={headerCls("w-[180px]")}>{t("scheduler.masterData.workers.columns.fixedLocation")}</th>
             <th className={headerCls("w-[90px]")}>{t("scheduler.masterData.workers.columns.joinDate")}</th>
@@ -383,13 +388,6 @@ export function WorkerMdmDesktopTable({
                   </button>
                 </td>
 
-                {/* RELIABILITY */}
-                <td className={cellCls()}>
-                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${getReliabilityClass(w.reliability)}`}>
-                    {w.reliability || "—"}
-                  </span>
-                </td>
-
                 <td className={cellCls()} data-inline-edit="true">
                   {isEditing(w.workerId, "employmentType") ? (
                     <select
@@ -443,9 +441,74 @@ export function WorkerMdmDesktopTable({
                       <Pencil className="h-3 w-3 opacity-0 transition group-hover/cell:opacity-60 text-slate-400" />
                     </button>
                   )}
-                </td>
+</td>
 
-                {/* SKILLS */}
+{/* ASSIGNMENT MODE */}
+<td className={cellCls()} data-inline-edit="true">
+  <select
+    value={w.assignmentMode || "FIXED"}
+    disabled={savingWorkerId === w.workerId}
+    onClick={(e) => e.stopPropagation()}
+    onChange={async (e) => {
+      const nextValue =
+        e.target.value as "FIXED" | "FLOATER";
+
+      setSavingWorkerId(w.workerId);
+
+      try {
+        await onUpdateWorkerFields(w, {
+          assignmentMode: nextValue,
+        });
+      } finally {
+        setSavingWorkerId(null);
+      }
+    }}
+    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+  >
+    <option value="FIXED">
+      {t("scheduler.masterData.workers.fixedOutlet")}
+    </option>
+
+    <option value="FLOATER">
+      {t("scheduler.masterData.workers.floater")}
+    </option>
+  </select>
+</td>
+{/* WORKING PACKAGE */}
+<td className={cellCls()} data-inline-edit="true">
+  <select
+    value={w.workingPackage || "5_DAY"}
+    disabled={savingWorkerId === w.workerId}
+    onClick={(e) => e.stopPropagation()}
+    onChange={async (e) => {
+      const nextValue =
+        e.target.value as "4_DAY" | "5_DAY" | "6_DAY";
+
+      setSavingWorkerId(w.workerId);
+
+      try {
+        await onUpdateWorkerFields(w, {
+          workingPackage: nextValue,
+        });
+      } finally {
+        setSavingWorkerId(null);
+      }
+    }}
+    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+  >
+<option value="4_DAY">
+  {t("scheduler.masterData.workers.fourDay")}
+</option>
+    <option value="5_DAY">
+      {t("scheduler.masterData.workers.fiveDay")}
+    </option>
+
+    <option value="6_DAY">
+      {t("scheduler.masterData.workers.sixDay")}
+    </option>
+  </select>
+</td>
+{/* SKILLS */}
                 <td className={cellCls()} data-inline-edit="true">
                   {isEditing(w.workerId, "skills") ? (
                     <div
