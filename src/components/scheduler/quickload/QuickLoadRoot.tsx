@@ -111,7 +111,7 @@ const availabilityOverlays = useMemo(() => {
 const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
   startDate || filters.weekStartDate || schedulerLoadedWeekStartDate
 );
-console.log("QUICKLOAD ROOT ACTIVE");
+
 const workerWeekRows = useMemo(() => {
   const rows = buildWorkerWeekRows({
     quickLoadState,
@@ -119,11 +119,7 @@ const workerWeekRows = useMemo(() => {
     workerIds: filters.workerIds,
     outletIds: filters.outletIds,
   });
-console.log("worker rows debug", {
-  rowsCount: rows.length,
-  firstRow: rows[0],
-  availabilityOverlaysCount: availabilityOverlays.length,
-});
+
 return rows.map((row) => {
   const matchedCount = availabilityOverlays.filter(
     (overlay) =>

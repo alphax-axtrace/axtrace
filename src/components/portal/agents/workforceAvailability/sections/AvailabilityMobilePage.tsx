@@ -159,8 +159,6 @@ const loadAvailability = useCallback(async () => {
 
     const result = await res.json();
 
-    console.log("[availability-load]", result);
-
     if (!res.ok || result?.ok === false) {
       return;
     }

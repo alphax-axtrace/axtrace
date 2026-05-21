@@ -294,9 +294,6 @@ export async function getSchedulerResults(req: Request): Promise<{
   }
 
   if (shouldUseLocalMockResults(req)) {
-    console.log("[scheduler/results proxy] using local mock results");
-    console.log("[scheduler/results proxy] effective host =", effectiveHost);
-    console.log("[scheduler/results proxy] tenantId =", tenantId);
 
     const demoRows = buildSchedulerDemoResults({
       tenantId,
