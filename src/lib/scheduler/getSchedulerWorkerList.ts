@@ -67,6 +67,12 @@ type GatewayWorker = {
   employmentType?: string;
   employment_type?: string;
 
+assignment_mode?: string;
+working_package?: string;
+
+assignmentMode?: string;
+workingPackage?: string;
+
   preferred_location?: string;
   preferredLocation?: string;
 
@@ -148,6 +154,11 @@ remark: string;
   workerCode: string;
   workerName: string;
   employmentType: string;
+assignment_mode: string;
+working_package: string;
+
+assignmentMode: string;
+workingPackage: string;
   preferredLocation: string;
   preferredLocations: string[];
   workerDisplayLabel: string;
@@ -472,6 +483,26 @@ const remark = asString(item.remark);
     worker_code: workerCode,
     name: workerName,
     worker_type: workerType,
+
+assignment_mode:
+  asString(item.assignment_mode) ||
+  asString(item.assignmentMode) ||
+  "FIXED",
+
+working_package:
+  asString(item.working_package) ||
+  asString(item.workingPackage) ||
+  "5_DAY",
+
+assignmentMode:
+  asString(item.assignmentMode) ||
+  asString(item.assignment_mode) ||
+  "FIXED",
+
+workingPackage:
+  asString(item.workingPackage) ||
+  asString(item.working_package) ||
+  "5_DAY",
     preferred_location: preferredLocation,
     preferred_locations: preferredLocations,
     skills,
@@ -523,6 +554,10 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       worker_code: "W001",
       name: "John Demo",
       worker_type: "full_time",
+assignment_mode: "FIXED",
+working_package: "5_DAY",
+assignmentMode: "FIXED",
+workingPackage: "5_DAY",
       preferred_location: "TAMPINES",
       preferred_locations: ["TAMPINES"],
       skills: ["Cashier", "Service"],
@@ -555,6 +590,10 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       worker_code: "W002",
       name: "Mary Demo",
       worker_type: "part_time",
+assignment_mode: "FIXED",
+working_package: "5_DAY",
+assignmentMode: "FIXED",
+workingPackage: "5_DAY",
       preferred_location: "PASIR RIS",
       preferred_locations: ["PASIR RIS"],
       skills: ["Kitchen", "Service"],
@@ -587,6 +626,10 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       worker_code: "W003",
       name: "Ali Demo",
       worker_type: "part_time",
+assignment_mode: "FIXED",
+working_package: "5_DAY",
+assignmentMode: "FIXED",
+workingPackage: "5_DAY",
       preferred_location: "TAMPINES",
       preferred_locations: ["TAMPINES"],
       skills: ["Kitchen"],
@@ -619,6 +662,10 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       worker_code: "W004",
       name: "Siti Demo",
       worker_type: "full_time",
+assignment_mode: "FLOATER",
+working_package: "5_DAY",
+assignmentMode: "FLOATER",
+workingPackage: "5_DAY",
       preferred_location: "TAMPINES",
       preferred_locations: ["TAMPINES", "PASIR RIS"],
       skills: ["Service", "Supervisor"],
