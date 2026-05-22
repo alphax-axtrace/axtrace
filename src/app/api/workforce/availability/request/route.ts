@@ -19,7 +19,27 @@ import { runAxCruAction } from "@/lib/axCru/runAxCruAction";
 
 export const runtime = "nodejs";
 
+const DEFAULT_AVAILABILITY_LINK_TTL_DAYS = 7;
+
+function resolveAvailabilityLinkTtlSeconds(): number {
+  const raw =
+    process.env
+      .AX_WORKFORCE_AVAILABILITY_LINK_TTL_DAYS;
+
+  const days = Number(raw);
+
+  const safeDays =
+    Number.isFinite(days) &&
+    days > 0 &&
+    days <= 30
+      ? days
+      : DEFAULT_AVAILABILITY_LINK_TTL_DAYS;
+
+  return safeDays * 24 * 60 * 60;
+}
+
 type AvailabilityRequestBody = {
+  mode?: "copy_link" | "send_whatsapp";
   worker_id: string;
   worker_name?: string;
   phone?: string;
@@ -209,7 +229,9 @@ export async function POST(request: NextRequest) {
       worker_name: body.worker_name?.trim() || undefined,
       employment_type: body.employment_type?.trim() || undefined,
       week_start: weekStart,
-      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
+      exp:
+        Math.floor(Date.now() / 1000) +
+        resolveAvailabilityLinkTtlSeconds(),
       nonce: randomBytes(12).toString("hex"),
       lang: language,
     };
@@ -226,6 +248,28 @@ export async function POST(request: NextRequest) {
       language,
       url: availabilityUrl,
     });
+
+    const mode =
+      body.mode || "send_whatsapp";
+
+    if (mode === "copy_link") {
+      return NextResponse.json(
+        {
+          ok: true,
+          backend_send: false,
+          phone: body.phone,
+          worker_id: body.worker_id.trim(),
+          tenant,
+          week_start: weekStart,
+          lang: language,
+          url: availabilityUrl,
+          message,
+        },
+        {
+          status: 200,
+        },
+      );
+    }
 
     const sendResult = await runAxCruAction({
       tenant,

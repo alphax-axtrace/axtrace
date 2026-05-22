@@ -14,7 +14,14 @@
    ====================================================================== */
 
 import { useState } from "react";
-import { Ban, Pencil, RotateCcw, CalendarCheck2 } from "lucide-react";
+import {
+  Ban,
+  Pencil,
+  RotateCcw,
+  CalendarCheck2,
+  Link2,
+  Check,
+} from "lucide-react";
 import type { SchedulerWorkerRow } from "./WorkerFormModal";
 
 type TranslateFn = (key: string) => string;
@@ -123,6 +130,12 @@ export function WorkerMdmDesktopTable({
 
 
   const [savingWorkerId, setSavingWorkerId] = useState<string | null>(null);
+const [copiedWorkerId, setCopiedWorkerId] =
+  useState<string | null>(null);
+const [sentWorkerId, setSentWorkerId] =
+  useState<string | null>(null);
+const [actionError, setActionError] =
+  useState<string | null>(null);
   const [editingPhoneValue, setEditingPhoneValue] = useState<string>("");
   const [editingSkillsValue, setEditingSkillsValue] = useState<string[]>([]);
   const [editingLocationsValue, setEditingLocationsValue] =
@@ -157,6 +170,13 @@ type InlineEditField =
   function stopEditing(): void {
     setEditingCell(null);
   }
+function showActionError(message: string) {
+  setActionError(message);
+
+  setTimeout(() => {
+    setActionError(null);
+  }, 2500);
+}
   const effectiveOutletOptions = outletOptions ?? [];
 
   const filteredLocations = effectiveOutletOptions.filter((location) => {
@@ -184,7 +204,7 @@ type InlineEditField =
   }
   async function handleAvailabilityRequest(worker: SchedulerWorkerRow) {
     if (!worker.phone?.trim()) {
-      alert("Worker phone number is missing");
+      showActionError("Worker phone number is missing");
       return;
     }
     const response = await fetch("/api/workforce/availability/request", {
@@ -202,7 +222,7 @@ type InlineEditField =
     });
 
     if (!response.ok) {
-      alert("Failed to create availability request");
+      showActionError("Failed to create availability request");
       return;
     }
 
@@ -214,10 +234,17 @@ type InlineEditField =
       cru_response?: unknown;
     };
 
-    if (result.ok && result.backend_send) {
-      alert(`Availability request sent to ${worker.workerName}`);
-      return;
-    }
+if (result.ok) {
+  setSentWorkerId(worker.workerId);
+
+  setTimeout(() => {
+    setSentWorkerId(null);
+  }, 1500);
+}
+
+if (result.ok && result.backend_send) {
+  return;
+}
 
     // KEEP: backward-compatible fallback for old/manual WhatsApp flow
     if (result.phone && result.message) {
@@ -231,14 +258,64 @@ type InlineEditField =
       return;
     }
 
-    alert("Failed to send availability request");
+    showActionError("Failed to send availability request");
   }
-  return (
-    <div className="hidden w-full md:block">
-      <table className="w-full table-fixed divide-y divide-slate-200 dark:divide-slate-800">
 
-        {/* Header */}
-        <thead>
+  async function handleCopyAvailabilityLink(worker: SchedulerWorkerRow) {
+  if (!worker.phone?.trim()) {
+    showActionError("Worker phone number is missing");
+    return;
+  }
+
+  const response = await fetch("/api/workforce/availability/request", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      mode: "copy_link",
+      worker_id: worker.workerId,
+      worker_name: worker.workerName,
+      phone: worker.phone,
+      preferred_language: worker.preferredLanguage,
+      employment_type: worker.employmentType,
+    }),
+  });
+
+  if (!response.ok) {
+    showActionError("Failed to create availability link");
+    return;
+  }
+
+  const result = (await response.json()) as {
+    url?: string;
+  };
+
+  if (!result.url) {
+    showActionError("Availability link missing");
+    return;
+  }
+
+  await navigator.clipboard.writeText(result.url);
+
+  setCopiedWorkerId(worker.workerId);
+
+setTimeout(() => {
+  setCopiedWorkerId(null);
+}, 1500);
+}
+return (
+  <div className="hidden w-full md:block">
+    {actionError ? (
+      <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 shadow-sm">
+        {actionError}
+      </div>
+    ) : null}
+
+    <table className="w-full table-fixed divide-y divide-slate-200 dark:divide-slate-800">
+
+      {/* Header */}
+      <thead>
           <tr>
             <th className={headerCls("w-[220px]", "left")}>{t("scheduler.masterData.workers.columns.name")}</th>
             <th className={headerCls("w-[120px]", "left")}>{t("scheduler.masterData.workers.columns.phoneNumber")}</th>
@@ -910,16 +987,37 @@ type InlineEditField =
                 {/* ACTIONS */}
                 <td className={cellCls("text-right")}>
                   <div className="flex justify-end gap-2">
-
+<button
+  onClick={(e) => {
+    e.stopPropagation();
+    void handleCopyAvailabilityLink(w);
+  }}
+  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600 shadow-sm hover:bg-indigo-100"
+  title="Copy availability link"
+>
+{copiedWorkerId === w.workerId ? (
+  <Check className="h-3.5 w-3.5" />
+) : (
+  <Link2 className="h-3.5 w-3.5" />
+)}
+</button>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         void handleAvailabilityRequest(w);
                       }}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-600 shadow-sm hover:bg-blue-100"
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg shadow-sm transition ${
+  sentWorkerId === w.workerId
+    ? "border-emerald-200 bg-emerald-50 text-emerald-600"
+    : "border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100"
+}`}
                       title="Request availability"
                     >
-                      <CalendarCheck2 className="h-3.5 w-3.5" />
+{sentWorkerId === w.workerId ? (
+  <Check className="h-3.5 w-3.5" />
+) : (
+  <CalendarCheck2 className="h-3.5 w-3.5" />
+)}
                     </button>
 
                     <button

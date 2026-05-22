@@ -137,14 +137,16 @@ export async function POST(request: NextRequest) {
       body.availability_mode === "full_time" ||
       entries.some((entry) =>
         [
-          "LEAVE",
-          "HALF_DAY_AM",
-          "HALF_DAY_PM",
-          "NO_PAY_LEAVE",
-          "HALF_DAY_NO_PAY_AM",
-          "HALF_DAY_NO_PAY_PM",
-          "OFF_IN_LIEU",
-          "PUBLIC_HOLIDAY_OFF",
+  "OFF",
+  "LEAVE",
+  "HALF_DAY_AM",
+  "HALF_DAY_PM",
+  "NO_PAY_LEAVE",
+  "HALF_DAY_NO_PAY_AM",
+  "HALF_DAY_NO_PAY_PM",
+  "OFF_IN_LIEU",
+  "PUBLIC_HOLIDAY_OFF",
+  "ALL_DAY",
         ].includes(entry.availability_mode),
       );
 

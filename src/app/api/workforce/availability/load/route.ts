@@ -45,8 +45,6 @@ export async function GET(request: NextRequest) {
       },
     })) as CruResult;
 
-    console.log("[availability/load] result", result);
-
     return NextResponse.json(result, {
       status: result.ok === false ? result.status ?? 500 : 200,
     });
