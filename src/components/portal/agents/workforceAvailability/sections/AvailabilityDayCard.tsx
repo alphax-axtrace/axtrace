@@ -23,11 +23,7 @@ type ExceptionMode = Extract<
 
 type FullTimeLeaveMode = Extract<
   AvailabilityMode,
-  | "LEAVE"
-  | "HALF_DAY_AM"
-  | "HALF_DAY_PM"
-  | "NO_PAY_LEAVE"
-  | "HALF_DAY_NO_PAY_AM"
+  "OFF" | "LEAVE" | "HALF_DAY_AM" | "HALF_DAY_PM" | "NO_PAY_LEAVE" | "HALF_DAY_NO_PAY_AM"
   | "HALF_DAY_NO_PAY_PM"
   | "OFF_IN_LIEU"
   | "PUBLIC_HOLIDAY_OFF"
@@ -40,6 +36,7 @@ const EXCEPTION_MODES: ExceptionMode[] = [
 ];
 
 const FULL_TIME_LEAVE_MODES: FullTimeLeaveMode[] = [
+  "OFF",
   "LEAVE",
   "HALF_DAY_AM",
   "HALF_DAY_PM",
@@ -284,6 +281,7 @@ export default function AvailabilityDayCard({
   };
 
   const fullTimeLeaveLabel: Record<FullTimeLeaveMode, string> = {
+    OFF: t("workforceAvailability.off"),
     LEAVE: t("workforceAvailability.leave"),
     HALF_DAY_AM: t("workforceAvailability.halfDayAm"),
     HALF_DAY_PM: t("workforceAvailability.halfDayPm"),
