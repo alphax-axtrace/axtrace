@@ -49,14 +49,8 @@ export type SchedulerWorkerReliability = "good" | "warning" | "risk";
 type SkillCode =
   | "DW"
   | "KH"
-  | "CS"
-  | "SV"
-  | "CL"
-  | "RN"
-  | "BR"
-  | "PR"
-  | "PK"
-  | "SR";
+  | "CC"
+  | "GW";
 
 type SkillSuggestion = {
   code: SkillCode;
@@ -68,6 +62,8 @@ export type SchedulerWorkerRow = {
   workerCode?: string;
   workerName: string;
   employmentType: string;
+assignmentMode?: "FIXED" | "FLOATER";
+workingPackage?: "4_DAY" | "5_DAY" | "6_DAY";
   status: string;
   reliability?: SchedulerWorkerReliability;
   preferredLocation?: string;
@@ -94,6 +90,8 @@ export type WorkerFormState = {
   workerCode: string;
   workerName: string;
   employmentType: string;
+assignmentMode: "FIXED" | "FLOATER";
+workingPackage: "4_DAY" | "5_DAY" | "6_DAY";
   preferredLocation: string;
   preferredLanguage: string;
   preferredLocationsInput: string;
@@ -115,6 +113,8 @@ export const EMPTY_WORKER_FORM: WorkerFormState = {
   workerCode: "",
   workerName: "",
   employmentType: "Part-time",
+assignmentMode: "FIXED",
+workingPackage: "5_DAY",
   preferredLocation: "",
   preferredLanguage: "",
   preferredLocationsInput: "",
@@ -244,27 +244,15 @@ const SCHOOL_SUGGESTIONS = ["AAC", "LSBF", "SSTC", "Kaplan", "MDIS", "NA"];
 const SKILL_MAP: Record<SkillCode, string> = {
   DW: "Dishwashing",
   KH: "Kitchen Helper",
-  CS: "Cashier",
-  SV: "Service",
-  CL: "Cleaning",
-  RN: "Runner",
-  BR: "Barista",
-  PR: "Prep",
-  PK: "Packing",
-  SR: "Stock Replenishment",
+  CC: "Coffeeshop Cleaning",
+  GW: "Glass Washing",
 };
 
 const SKILL_SUGGESTIONS: SkillSuggestion[] = [
   { code: "DW", label: "Dishwashing" },
   { code: "KH", label: "Kitchen Helper" },
-  { code: "CS", label: "Cashier" },
-  { code: "SV", label: "Service" },
-  { code: "CL", label: "Cleaning" },
-  { code: "RN", label: "Runner" },
-  { code: "BR", label: "Barista" },
-  { code: "PR", label: "Prep" },
-  { code: "PK", label: "Packing" },
-  { code: "SR", label: "Stock Replenishment" },
+  { code: "CC", label: "Coffeeshop Cleaning" },
+  { code: "GW", label: "Glass Washing" },
 ];
 
 export function toFormState(worker: SchedulerWorkerRow): WorkerFormState {
@@ -281,6 +269,8 @@ export function toFormState(worker: SchedulerWorkerRow): WorkerFormState {
     workerCode: worker.workerCode ?? "",
     workerName: worker.workerName ?? "",
     employmentType: worker.employmentType ?? "Part-time",
+assignmentMode: worker.assignmentMode || "FIXED",
+workingPackage: worker.workingPackage || "5_DAY",
     preferredLocation: derivedPreferredLocation,
     preferredLanguage: worker.preferredLanguage ?? "",
     preferredLocationsInput: preferredLocations.join(", "),

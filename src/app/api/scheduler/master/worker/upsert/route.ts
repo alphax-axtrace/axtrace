@@ -104,6 +104,8 @@ join_date?: string;
 end_date?: string;
   active?: boolean;
   skills?: string[];
+assignment_mode?: "FIXED" | "FLOATER";
+working_package?: "4_DAY" | "5_DAY" | "6_DAY";
 };
 
 type LegacyUpsertWorkerRequest = {
@@ -117,6 +119,8 @@ type GatewayUpsertWorkerRequest = {
   workerCode?: string;
   name: string;
   employmentType?: string;
+assignmentMode?: "FIXED" | "FLOATER";
+workingPackage?: "4_DAY" | "5_DAY" | "6_DAY";
   phone?: string;
   employer?: string;
   permitType?: string;
@@ -242,6 +246,8 @@ function mapLegacyToGatewayBody(
     workerCode: asOptionalString(worker.worker_code),
     name: asString(worker.name),
     employmentType: asOptionalString(worker.worker_type),
+assignmentMode: worker.assignment_mode,
+workingPackage: worker.working_package,
     phone: asOptionalString(worker.phone),
     employer: asOptionalString(worker.employer),
     permitType: asOptionalString(worker.permit_type),

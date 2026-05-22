@@ -43,16 +43,6 @@ type CruResult = {
 
 export const runtime = "nodejs";
 
-export async function POST(request: NextRequest) {
-  try {
-    const body = (await request.json()) as SaveBody;
-
-const token = body.token?.trim();
-
-const entries = Array.isArray(body.entries)
-  ? body.entries
-  : [];
-
 function getWeekDatesFromEntries(
   inputEntries: AvailabilityEntry[],
 ) {
@@ -104,52 +94,26 @@ function getWeekDatesFromEntries(
   );
 }
 
-const existingByDate = new Map(
-  entries.map((entry) => [
-    entry.date,
-    entry,
-  ]),
-);
+export async function POST(request: NextRequest) {
+  try {
+    const body = (await request.json()) as SaveBody;
 
-const isFullTime =
-  body.availability_mode === "full_time" ||
-  entries.some((entry) =>
-  [
-    "LEAVE",
-    "HALF_DAY_AM",
-    "HALF_DAY_PM",
-    "NO_PAY_LEAVE",
-    "HALF_DAY_NO_PAY_AM",
-    "HALF_DAY_NO_PAY_PM",
-    "OFF_IN_LIEU",
-    "PUBLIC_HOLIDAY_OFF",
-  ].includes(entry.availability_mode),
-);
+    const token = body.token?.trim();
 
-if (entries.length === 0) {
-  return NextResponse.json(
-    {
-      ok: false,
-      saved: false,
-      error: "entries must not be empty",
-    },
-    { status: 400 },
-  );
-}
+    const entries = Array.isArray(body.entries)
+      ? body.entries
+      : [];
 
-const normalizedEntries = getWeekDatesFromEntries(entries).map((date) => {
-  const existing = existingByDate.get(date);
-
-  if (existing) {
-    return existing;
-  }
-
-  return {
-    date,
-    availability_mode: isFullTime ? "ALL_DAY" : "UNAVAILABLE",
-    note: "",
-  };
-});
+    if (entries.length === 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          saved: false,
+          error: "entries must not be empty",
+        },
+        { status: 400 },
+      );
+    }
 
     if (!token) {
       return NextResponse.json(
@@ -162,31 +126,145 @@ const normalizedEntries = getWeekDatesFromEntries(entries).map((date) => {
       );
     }
 
-    const cruBody = {
-      agent: "scheduler",
-      entity: "workforce_availability",
-      action: "upsert",
-      payload: {
-        input: {
-          token,
-          entries: normalizedEntries,
+    const existingByDate = new Map(
+      entries.map((entry) => [
+        entry.date,
+        entry,
+      ]),
+    );
+
+    const isFullTime =
+      body.availability_mode === "full_time" ||
+      entries.some((entry) =>
+        [
+          "LEAVE",
+          "HALF_DAY_AM",
+          "HALF_DAY_PM",
+          "NO_PAY_LEAVE",
+          "HALF_DAY_NO_PAY_AM",
+          "HALF_DAY_NO_PAY_PM",
+          "OFF_IN_LIEU",
+          "PUBLIC_HOLIDAY_OFF",
+        ].includes(entry.availability_mode),
+      );
+
+    const normalizedEntries =
+      getWeekDatesFromEntries(entries).map(
+        (date) => {
+          const existing =
+            existingByDate.get(date);
+
+          if (existing) {
+            return existing;
+          }
+
+          return {
+            date,
+            availability_mode: isFullTime
+              ? "ALL_DAY"
+              : "UNAVAILABLE",
+            note: "",
+          } satisfies AvailabilityEntry;
         },
-      },
+      );
+
+    const availabilityResult =
+      (await runAxCruAction({
+        tenant: "infinix",
+        actor: "worker_magic_link",
+        body: {
+          agent: "scheduler",
+          entity: "workforce_availability",
+          action: "upsert",
+          payload: {
+            input: {
+              token,
+              entries: normalizedEntries,
+            },
+          },
+        },
+      })) as CruResult;
+
+    console.log(
+      "[availability/save] after availability cru",
+      availabilityResult,
+    );
+
+    if (!availabilityResult.ok) {
+      return NextResponse.json(
+        availabilityResult,
+        {
+          status:
+            availabilityResult.status ??
+            500,
+        },
+      );
+    }
+
+    let autoScheduleResult: CruResult = {
+      ok: false,
+      error:
+        "FT auto schedule not triggered",
     };
 
-    const result = (await runAxCruAction({
-      tenant: "infinix",
-      actor: "worker_magic_link",
-      body: cruBody,
-    })) as CruResult;
+    try {
+      autoScheduleResult =
+        (await runAxCruAction({
+          tenant: "infinix",
+          actor: "worker_magic_link",
+          body: {
+            agent: "scheduler",
+            entity:
+              "ft_fixed_outlet_schedule",
+            action:
+              "generate_from_availability",
+            payload: {
+              input: {
+                token,
+                entries: normalizedEntries,
+              },
+            },
+          },
+        })) as CruResult;
+    } catch (autoError) {
+      console.error(
+        "[availability/save] ft auto schedule failed",
+        autoError,
+      );
 
-    console.log("[availability/save] after cru", result);
+      autoScheduleResult = {
+        ok: false,
+        error:
+          autoError instanceof Error
+            ? autoError.message
+            : "FT auto schedule generation failed",
+      };
+    }
 
-    return NextResponse.json(result, {
-      status: result.ok ? 200 : result.status ?? 500,
-    });
+    console.log(
+      "[availability/save] after ft auto schedule cru",
+      autoScheduleResult,
+    );
+
+    return NextResponse.json(
+      {
+        ...availabilityResult,
+        ok: true,
+        saved: true,
+        ft_auto_schedule:
+          autoScheduleResult,
+        ft_auto_schedule_warning:
+          autoScheduleResult.ok
+            ? undefined
+            : "Availability saved, but FT auto schedule generation failed.",
+      },
+      { status: 200 },
+    );
   } catch (error) {
-    console.error("[availability/save] error", error);
+    console.error(
+      "[availability/save] error",
+      error,
+    );
 
     return NextResponse.json(
       {
