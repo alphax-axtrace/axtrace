@@ -4,20 +4,16 @@ import type { ReactNode } from "react";
 import { normalizeOutletRecord } from "./outletMdmAdapter";
 import {
   COUNTRY_OPTIONS,
-  GENDER_REQUIREMENT_OPTIONS,
   LOCATION_STATUS_OPTIONS,
-  OUTLET_SKILL_OPTIONS,
   TIMEZONE_OPTIONS,
 } from "./outletMdmOptions";
 import type {
   CountryCode,
-  GenderRequirementCode,
   LocationRecordStatus,
   OutletFormModalProps,
   OutletLocationRecord,
   TimeZoneCode,
 } from "./outletMdmTypes";
-import { MdmSkillsTagInput } from "../shared/MdmSkillsTagInput";
 import { OutletCoverageRequirementsSection } from "./OutletCoverageRequirementsSection";
 
 const inputClassName =
@@ -83,12 +79,6 @@ function splitTextInput(value: string): string[] {
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean);
-}
-
-function parseOptionalNumber(value: string): number | undefined {
-  if (!value.trim()) return undefined;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function normalizeTag(value: string): string {
@@ -425,14 +415,15 @@ console.log(
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
-          <div className="grid gap-4 sm:gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-            <div className="space-y-4 sm:space-y-6">
-<OutletCoverageRequirementsSection
-  rows={form.coverage_requirements ?? []}
-  t={t}
-  sectionCardClassName={sectionCardClassName}
-  onChange={(rows) => updateField("coverage_requirements", rows)}
-/>
+<div className="space-y-4">
+  <OutletCoverageRequirementsSection
+    rows={form.coverage_requirements ?? []}
+    t={t}
+    sectionCardClassName={sectionCardClassName}
+    onChange={(rows) => updateField("coverage_requirements", rows)}
+  />
+            
+            <div className="space-y-4">
               <section className={sectionCardClassName}>
                 <SectionHeader title={t("scheduler.mdm.outlets.sections.basic")} />
 
@@ -555,141 +546,7 @@ console.log(
                   </FieldShell>
                 </div>
               </section>
-
-              <section className={sectionCardClassName}>
-                <SectionHeader title={t("scheduler.mdm.outlets.sections.operating")} />
-
-                <div className="grid gap-4 md:grid-cols-2">
-<FieldShell label={t("scheduler.mdm.outlets.fields.operatingDays")}>
-  <input
-    className={inputClassName}
-    value={(form.operating_days ?? []).join(", ")}
-    onChange={(event) =>
-      updateField("operating_days", splitTextInput(event.target.value))
-    }
-    placeholder={t("scheduler.mdm.outlets.placeholders.operatingDays")}
-  />
-</FieldShell>
-
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.startTime")}>
-                    <input
-                      className={inputClassName}
-                      value={form.operating_start_time ?? ""}
-                      onChange={(event) =>
-                        updateField("operating_start_time", event.target.value)
-                      }
-                      placeholder={t("scheduler.mdm.outlets.placeholders.startTime")}
-                    />
-                  </FieldShell>
-
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.endTime")}>
-                    <input
-                      className={inputClassName}
-                      value={form.operating_end_time ?? ""}
-                      onChange={(event) =>
-                        updateField("operating_end_time", event.target.value)
-                      }
-                      placeholder={t("scheduler.mdm.outlets.placeholders.endTime")}
-                    />
-                  </FieldShell>
-                </div>
-
-                <div className="mt-4">
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.operatingSlots")}>
-                    <TagInput
-                      value={operatingSlotsText}
-                      onChange={setOperatingSlotsText}
-                      placeholder={t("scheduler.mdm.outlets.placeholders.operatingSlots")}
-                      suggestions={["Lunch", "Dinner", "Late shift", "Breakfast"]}
-                      tone="slate"
-                    />
-                  </FieldShell>
-                </div>
-              </section>
-            </div>
-
-            <div className="space-y-4 sm:space-y-6">
-              <section className={sectionCardClassName}>
-<SectionHeader
-  title={t("scheduler.mdm.outlets.sections.requirement")}
-  subtitle={t("scheduler.mdm.outlets.sections.requirementSubtitleMatching")}
-/>
-
-                <div className="grid gap-4">
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.requiredWorkers")}>
-                    <input
-                      type="number"
-                      min={0}
-                      inputMode="numeric"
-                      className={inputClassName}
-                      value={form.required_workers ?? ""}
-                      onChange={(event) =>
-                        updateField(
-                          "required_workers",
-                          parseOptionalNumber(event.target.value)
-                        )
-                      }
-                    />
-                  </FieldShell>
-
-<FieldShell
-  label={t("scheduler.mdm.outlets.fields.requiredSkills")}
-  hint={t("scheduler.mdm.outlets.hints.skillsImproveMatching")}
->
-  <MdmSkillsTagInput
-    value={requiredSkillsText}
-    onChange={setRequiredSkillsText}
-    suggestions={OUTLET_SKILL_OPTIONS.map((option) => ({
-      code: option.code,
-      label: t(option.labelKey),
-    }))}
-    placeholder={t("scheduler.mdm.outlets.placeholders.typeSkill")}
-    addAnotherPlaceholder={t(
-      "scheduler.mdm.outlets.placeholders.addAnotherSkill"
-    )}
-    addLabel={t("scheduler.mdm.outlets.add")}
-    helpText={t("scheduler.mdm.outlets.help.skills")}
-    removeItemAria={(item) =>
-      t("scheduler.mdm.outlets.removeItemAria", { item })
-    }
-  />
-</FieldShell>
-
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.genderRequirement")}>
-                    <select
-                      className={inputClassName}
-                      value={form.gender_requirement ?? "ANY"}
-                      onChange={(event) =>
-                        updateField(
-                          "gender_requirement",
-                          event.target.value as GenderRequirementCode
-                        )
-                      }
-                    >
-                      {GENDER_REQUIREMENT_OPTIONS.map((option) => (
-                        <option key={option.code} value={option.code}>
-                          {t(option.labelKey)}
-                        </option>
-                      ))}
-                    </select>
-                  </FieldShell>
-
-                  <FieldShell
-                    label={t("scheduler.mdm.outlets.fields.rawRequirementNotes")}
-                  >
-                    <textarea
-                      className={`${textareaClassName} min-h-24`}
-                      value={rawRequirementText}
-                      onChange={(event) => setRawRequirementText(event.target.value)}
-                      placeholder={t(
-                        "scheduler.mdm.outlets.placeholders.rawRequirementNotes"
-                      )}
-                    />
-                  </FieldShell>
-                </div>
-              </section>
-
-              <section className={sectionCardClassName}>
+            <section className={sectionCardClassName}>
                 <SectionHeader title={t("scheduler.mdm.outlets.sections.alias")} />
 
                 <FieldShell label={t("scheduler.mdm.outlets.fields.searchAliases")}>

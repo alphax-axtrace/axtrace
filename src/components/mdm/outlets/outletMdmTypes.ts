@@ -35,7 +35,9 @@ export type OperatingDayCode =
   | "THU"
   | "FRI"
   | "SAT"
-  | "SUN";
+  | "SUN"
+  | "PH"
+  | "EPH";
 
 export type GenderRequirementCode =
   | "ANY"

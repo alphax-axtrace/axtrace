@@ -262,10 +262,6 @@ if (result.ok && result.backend_send) {
   }
 
   async function handleCopyAvailabilityLink(worker: SchedulerWorkerRow) {
-  if (!worker.phone?.trim()) {
-    showActionError("Worker phone number is missing");
-    return;
-  }
 
   const response = await fetch("/api/workforce/availability/request", {
     method: "POST",

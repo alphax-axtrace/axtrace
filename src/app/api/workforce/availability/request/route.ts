@@ -190,27 +190,33 @@ export async function POST(request: NextRequest) {
     const body =
       (await request.json()) as AvailabilityRequestBody;
 
-    if (!body.worker_id?.trim()) {
-      return NextResponse.json(
-        {
-          error: "worker_id is required",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
+const mode =
+  body.mode || "send_whatsapp";
 
-    if (!body.phone?.trim()) {
-      return NextResponse.json(
-        {
-          error: "worker phone is required",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
+if (!body.worker_id?.trim()) {
+  return NextResponse.json(
+    {
+      error: "worker_id is required",
+    },
+    {
+      status: 400,
+    },
+  );
+}
+
+if (
+  mode !== "copy_link" &&
+  !body.phone?.trim()
+) {
+  return NextResponse.json(
+    {
+      error: "worker phone is required",
+    },
+    {
+      status: 400,
+    },
+  );
+}
 
     const tenant =
       body.tenant?.trim() ||
@@ -249,9 +255,6 @@ export async function POST(request: NextRequest) {
       url: availabilityUrl,
     });
 
-    const mode =
-      body.mode || "send_whatsapp";
-
     if (mode === "copy_link") {
       return NextResponse.json(
         {
@@ -284,7 +287,7 @@ export async function POST(request: NextRequest) {
               {
                 worker_id: body.worker_id.trim(),
                 worker_name: body.worker_name?.trim() || "Worker",
-                phone: body.phone.trim(),
+                phone: body.phone!.trim(),
                 availability_link: availabilityUrl,
               },
             ],
