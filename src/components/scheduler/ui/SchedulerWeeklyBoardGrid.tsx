@@ -2356,6 +2356,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
       <SchedulerSingleNotifyConfirmModal
         open={!!confirmWorkerNotify}
+        submitting={confirmWorkerNotifySubmitting}
         onClose={() => {
           if (confirmWorkerNotifySubmitting) return;
           setConfirmWorkerNotify(null);
