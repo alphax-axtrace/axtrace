@@ -42,11 +42,11 @@ function buildCoverageId(row: OutletCoverageRequirement): string {
 function createEmptyRow(): OutletCoverageRequirement {
   return {
     coverage_id: `NEW_${Date.now()}`,
-    operating_start_time: "",
-    operating_end_time: "",
-    operating_days: [],
-    required_skill: "",
-    required_workers: "",
+    operating_start_time: "11:00",
+    operating_end_time: "23:00",
+    operating_days: ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
+    required_skill: "DW",
+    required_workers: "dish washing & cleaning",
     gender_requirement: "ANY",
     record_status: "ACTIVE",
   };
@@ -137,7 +137,7 @@ export function OutletCoverageRequirementsSection({
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-3">
-                  <div className="grid gap-3 xl:grid-cols-[180px_1fr_1.3fr]">
+                  <div className="grid gap-3 xl:grid-cols-[280px_1fr_1.3fr]">
                     <div>
                       <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         Time
@@ -152,10 +152,12 @@ export function OutletCoverageRequirementsSection({
                               operating_start_time: event.target.value,
                             })
                           }
-                          className="h-8 w-[76px] rounded-xl border border-slate-200 bg-white px-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                          className="h-8 w-[122px] rounded-xl border border-slate-200 bg-white px-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                         />
 
-                        <span className="text-xs text-slate-400">→</span>
+                        <span className="shrink-0 text-xs text-slate-400">
+                          →
+                        </span>
 
                         <input
                           type="time"
@@ -165,7 +167,7 @@ export function OutletCoverageRequirementsSection({
                               operating_end_time: event.target.value,
                             })
                           }
-                          className="h-8 w-[76px] rounded-xl border border-slate-200 bg-white px-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                          className="h-8 w-[122px] rounded-xl border border-slate-200 bg-white px-2 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                         />
                       </div>
                     </div>
@@ -237,7 +239,7 @@ export function OutletCoverageRequirementsSection({
                     </div>
                   </div>
 
-                  <div className="grid gap-3 md:grid-cols-2">
+                  <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_140px]">
                     <label>
                       <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         {t("scheduler.mdm.outlets.coverage.requiredWorkers")}
@@ -267,7 +269,7 @@ export function OutletCoverageRequirementsSection({
                             gender_requirement: event.target.value,
                           })
                         }
-                        className="h-8 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="h-8 w-[140px] rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       >
                         {GENDER_REQUIREMENT_OPTIONS.map((option) => (
                           <option key={option.code} value={option.code}>
