@@ -113,6 +113,9 @@
     - KEEP: backend dispatch flow, gateway integration, and runtime behavior unchanged
     - KEEP: multi-tenant safety, traceability, and backward compatibility fully preserved
     - RESULT: modal now provides accurate send preview, clearer hierarchy, consistent UX, and production-ready interaction behavior
+
+    2026-05-22
+    - FIX: wire submitting state from parent
    ====================================================================== */
 
 import { useMemo, useState } from "react";
