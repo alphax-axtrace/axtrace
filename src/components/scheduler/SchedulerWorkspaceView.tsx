@@ -275,6 +275,14 @@
     - FIX: align temporary phone override key with backend resolver by using worker_id:<workerId>
     - KEEP: generic batch notify, single-slot notify, respond flow, and /results refresh behavior unchanged
     - RESULT: single-worker Send WhatsApp now dispatches through backend weekly runtime truth and supports temporary phone override correctly
+
+    2026-05-22
+    - CHANGE: introduce feature flags DISABLE_NOTIFY and DISABLE_AUTO_ASSIGN to temporarily block critical scheduler actions
+    - CHANGE: update Confirm & Notify button to respect DISABLE_NOTIFY flag and render disabled (grey) state
+    - CHANGE: update Auto Assign button to respect DISABLE_AUTO_ASSIGN flag and render disabled (grey) state
+    - KEEP: existing loading guards (notifyPreviewLoading, sendLoading, autoAssignLoading) unchanged
+    - KEEP: existing workflow logic, API contracts, and backend dispatch behavior unchanged
+    - RESULT: prevent usage of high-impact actions during soft launch while maintaining full system integrity and reversibility
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -408,6 +416,9 @@ type SchedulerCopilotIntent =
 type SchedulerCopilotIntentDetail = {
   intent: SchedulerCopilotIntent;
 };
+
+const DISABLE_AUTO_ASSIGN = true;
+const DISABLE_NOTIFY = true;
 
 const SCHEDULER_PENDING_INTENT_KEY = "ax:scheduler-copilot-pending-intent";
 
@@ -645,13 +656,13 @@ function SchedulerWorkspaceViewContent(props: {
   const [tab, setTab] = useState<Tab>("gaps");
   const [viewMode, setViewMode] = useState<"board" | "quickload">("quickload");
   const [quickLoadLoading, setQuickLoadLoading] = useState(false);
-const [state, setState] = useState<SchedulerState>(() =>
-  buildInitialWorkspaceState(outputJson)
-);
+  const [state, setState] = useState<SchedulerState>(() =>
+    buildInitialWorkspaceState(outputJson)
+  );
 
-const [availabilityEntries, setAvailabilityEntries] = useState<
-  RawAvailabilityEntry[]
->([]);
+  const [availabilityEntries, setAvailabilityEntries] = useState<
+    RawAvailabilityEntry[]
+  >([]);
 
   const [scheduleStartDate, setScheduleStartDate] = useState<string>(() => {
     return resolveInitialDateRange({
@@ -778,42 +789,42 @@ const [availabilityEntries, setAvailabilityEntries] = useState<
     };
   }, []);
 
-const tenantId = useMemo(() => {
-  return (
-    tenantIdProp?.trim().toLowerCase() || resolveTenantIdFromUrl() || ""
-  ).trim();
-}, [tenantIdProp]);
+  const tenantId = useMemo(() => {
+    return (
+      tenantIdProp?.trim().toLowerCase() || resolveTenantIdFromUrl() || ""
+    ).trim();
+  }, [tenantIdProp]);
 
-useEffect(() => {
-  async function loadAvailability() {
-    if (!tenantId || !scheduleStartDate) return;
+  useEffect(() => {
+    async function loadAvailability() {
+      if (!tenantId || !scheduleStartDate) return;
 
-    const url = `/api/workforce/availability/list?tenant_id=${tenantId}&week_start=${scheduleStartDate}`;
+      const url = `/api/workforce/availability/list?tenant_id=${tenantId}&week_start=${scheduleStartDate}`;
 
-    try {
-      const response = await fetch(url, {
-        method: "GET",
-        cache: "no-store",
-      });
+      try {
+        const response = await fetch(url, {
+          method: "GET",
+          cache: "no-store",
+        });
 
-      const json = await response.json();
+        const json = await response.json();
 
-const entries =
-  Array.isArray(json.entries)
-    ? json.entries
-    : Array.isArray(json.data?.entries)
-      ? json.data.entries
-      : [];
+        const entries =
+          Array.isArray(json.entries)
+            ? json.entries
+            : Array.isArray(json.data?.entries)
+              ? json.data.entries
+              : [];
 
-setAvailabilityEntries(entries);
-    } catch (error) {
-      console.error("[availability] load failed", error);
-      setAvailabilityEntries([]);
+        setAvailabilityEntries(entries);
+      } catch (error) {
+        console.error("[availability] load failed", error);
+        setAvailabilityEntries([]);
+      }
     }
-  }
 
-  void loadAvailability();
-}, [tenantId, scheduleStartDate]);
+    void loadAvailability();
+  }, [tenantId, scheduleStartDate]);
 
   const demoStoryResolution = useMemo(() => {
     return resolveSchedulerDemoStory(searchParams);
@@ -1143,194 +1154,194 @@ setAvailabilityEntries(entries);
           return;
         }
 
-setState((prev) => {
-  const existingBySourceIdentity = new Map<string, JobSlot>();
+        setState((prev) => {
+          const existingBySourceIdentity = new Map<string, JobSlot>();
 
-  for (const slotItem of prev.slots) {
-    const record = slotItem as unknown as Record<string, unknown>;
-    const identity =
-      getString(record["source_sk"]) ||
-      getString(record["sk"]) ||
-      getString(record["id"]) ||
-      "";
+          for (const slotItem of prev.slots) {
+            const record = slotItem as unknown as Record<string, unknown>;
+            const identity =
+              getString(record["source_sk"]) ||
+              getString(record["sk"]) ||
+              getString(record["id"]) ||
+              "";
 
-    if (identity) {
-      existingBySourceIdentity.set(identity, slotItem);
-    }
-  }
+            if (identity) {
+              existingBySourceIdentity.set(identity, slotItem);
+            }
+          }
 
-  const resultSlots = rows
-    .filter((row) => {
-      const id = getResultRowSlotId(row);
-      const entityType = (getString(row["entity_type"]) || "").trim().toUpperCase();
+          const resultSlots = rows
+            .filter((row) => {
+              const id = getResultRowSlotId(row);
+              const entityType = (getString(row["entity_type"]) || "").trim().toUpperCase();
 
-      if (!id) return false;
-      if (entityType === "DISPATCH_ATTEMPT") return false;
-      if (id.startsWith("ATTEMPT#")) return false;
+              if (!id) return false;
+              if (entityType === "DISPATCH_ATTEMPT") return false;
+              if (id.startsWith("ATTEMPT#")) return false;
 
-      return true;
-    })
-    .map((row) => {
-      const id = getResultRowSlotId(row);
-      const existing = existingBySourceIdentity.get(id);
-      const existingRecord = existing as unknown as Record<string, unknown> | undefined;
+              return true;
+            })
+            .map((row) => {
+              const id = getResultRowSlotId(row);
+              const existing = existingBySourceIdentity.get(id);
+              const existingRecord = existing as unknown as Record<string, unknown> | undefined;
 
-      const status = (getString(row["status"]) || "").toLowerCase();
-      const isUnassigned = status === "unassigned" || status === "open";
+              const status = (getString(row["status"]) || "").toLowerCase();
+              const isUnassigned = status === "unassigned" || status === "open";
 
-      return {
-        ...(existing ?? {}),
+              return {
+                ...(existing ?? {}),
 
-        id,
-        sk: getString(row["sk"]) || getString(existingRecord?.["sk"]) || undefined,
-        source_pk:
-          getString(row["source_pk"]) ||
-          getString(row["pk"]) ||
-          getString(existingRecord?.["source_pk"]) ||
-          undefined,
-        source_sk:
-          getString(row["source_sk"]) ||
-          getString(row["sk"]) ||
-          getString(existingRecord?.["source_sk"]) ||
-          undefined,
+                id,
+                sk: getString(row["sk"]) || getString(existingRecord?.["sk"]) || undefined,
+                source_pk:
+                  getString(row["source_pk"]) ||
+                  getString(row["pk"]) ||
+                  getString(existingRecord?.["source_pk"]) ||
+                  undefined,
+                source_sk:
+                  getString(row["source_sk"]) ||
+                  getString(row["sk"]) ||
+                  getString(existingRecord?.["source_sk"]) ||
+                  undefined,
 
-        slot_id:
-          getString(row["slot_id"]) ||
-          getString(row["slotId"]) ||
-          getString(existingRecord?.["slot_id"]) ||
-          undefined,
+                slot_id:
+                  getString(row["slot_id"]) ||
+                  getString(row["slotId"]) ||
+                  getString(existingRecord?.["slot_id"]) ||
+                  undefined,
 
-        date: getString(row["date"]) || getString(existingRecord?.["date"]) || "",
-        dow: Number(row["dow"] ?? existingRecord?.["dow"] ?? 0),
-        start:
-          getString(row["start"]) ||
-          getString(row["start_time"]) ||
-          getString(existingRecord?.["start"]) ||
-          "",
-        end:
-          getString(row["end"]) ||
-          getString(row["end_time"]) ||
-          getString(existingRecord?.["end"]) ||
-          "",
-        shift: getString(row["shift"]) || getString(existingRecord?.["shift"]) || "",
+                date: getString(row["date"]) || getString(existingRecord?.["date"]) || "",
+                dow: Number(row["dow"] ?? existingRecord?.["dow"] ?? 0),
+                start:
+                  getString(row["start"]) ||
+                  getString(row["start_time"]) ||
+                  getString(existingRecord?.["start"]) ||
+                  "",
+                end:
+                  getString(row["end"]) ||
+                  getString(row["end_time"]) ||
+                  getString(existingRecord?.["end"]) ||
+                  "",
+                shift: getString(row["shift"]) || getString(existingRecord?.["shift"]) || "",
 
-        status: isUnassigned ? "OPEN" : "ASSIGNED",
+                status: isUnassigned ? "OPEN" : "ASSIGNED",
 
-        assigned_worker_id: isUnassigned
-          ? undefined
-          : getString(row["worker_id"]) ||
-            getString(row["assigned_worker_id"]) ||
-            getString(existingRecord?.["assigned_worker_id"]) ||
-            undefined,
+                assigned_worker_id: isUnassigned
+                  ? undefined
+                  : getString(row["worker_id"]) ||
+                  getString(row["assigned_worker_id"]) ||
+                  getString(existingRecord?.["assigned_worker_id"]) ||
+                  undefined,
 
-        assigned_worker_name: isUnassigned
-          ? undefined
-          : getString(row["worker_name"]) ||
-            getString(existingRecord?.["assigned_worker_name"]) ||
-            undefined,
+                assigned_worker_name: isUnassigned
+                  ? undefined
+                  : getString(row["worker_name"]) ||
+                  getString(existingRecord?.["assigned_worker_name"]) ||
+                  undefined,
 
-        assigned_worker_label: isUnassigned
-          ? undefined
-          : getString(row["worker_label"]) ||
-            getString(row["assigned_worker_label"]) ||
-            getString(row["worker_name"]) ||
-            getString(existingRecord?.["assigned_worker_label"]) ||
-            undefined,
+                assigned_worker_label: isUnassigned
+                  ? undefined
+                  : getString(row["worker_label"]) ||
+                  getString(row["assigned_worker_label"]) ||
+                  getString(row["worker_name"]) ||
+                  getString(existingRecord?.["assigned_worker_label"]) ||
+                  undefined,
 
-        worker_phone:
-          getString(row["worker_phone"]) ||
-          getString(existingRecord?.["worker_phone"]) ||
-          undefined,
+                worker_phone:
+                  getString(row["worker_phone"]) ||
+                  getString(existingRecord?.["worker_phone"]) ||
+                  undefined,
 
-        outlet_id:
-          getString(row["outlet_id"]) ||
-          getString(row["restaurant_id"]) ||
-          getString(existingRecord?.["outlet_id"]) ||
-          undefined,
+                outlet_id:
+                  getString(row["outlet_id"]) ||
+                  getString(row["restaurant_id"]) ||
+                  getString(existingRecord?.["outlet_id"]) ||
+                  undefined,
 
-        outlet_name:
-          getString(row["outlet_name"]) ||
-          getString(row["restaurant_name"]) ||
-          getString(existingRecord?.["outlet_name"]) ||
-          undefined,
+                outlet_name:
+                  getString(row["outlet_name"]) ||
+                  getString(row["restaurant_name"]) ||
+                  getString(existingRecord?.["outlet_name"]) ||
+                  undefined,
 
-        dispatch_status: isUnassigned
-          ? "not_sent"
-          : getString(row["dispatch_status"]) ||
-            getString(existingRecord?.["dispatch_status"]) ||
-            "not_sent",
+                dispatch_status: isUnassigned
+                  ? "not_sent"
+                  : getString(row["dispatch_status"]) ||
+                  getString(existingRecord?.["dispatch_status"]) ||
+                  "not_sent",
 
-        worker_response: isUnassigned
-          ? undefined
-          : getString(row["worker_response"]) ||
-            getString(row["response_status"]) ||
-            getString(existingRecord?.["worker_response"]) ||
-            undefined,
+                worker_response: isUnassigned
+                  ? undefined
+                  : getString(row["worker_response"]) ||
+                  getString(row["response_status"]) ||
+                  getString(existingRecord?.["worker_response"]) ||
+                  undefined,
 
-        response_status: isUnassigned
-          ? undefined
-          : getString(row["response_status"]) ||
-            getString(existingRecord?.["response_status"]) ||
-            undefined,
+                response_status: isUnassigned
+                  ? undefined
+                  : getString(row["response_status"]) ||
+                  getString(existingRecord?.["response_status"]) ||
+                  undefined,
 
-        whatsapp_status: isUnassigned
-          ? undefined
-          : getString(row["whatsapp_status"]) ||
-            getString(existingRecord?.["whatsapp_status"]) ||
-            undefined,
+                whatsapp_status: isUnassigned
+                  ? undefined
+                  : getString(row["whatsapp_status"]) ||
+                  getString(existingRecord?.["whatsapp_status"]) ||
+                  undefined,
 
-        dispatch_responded_at:
-          getString(row["dispatch_responded_at"]) ||
-          getString(existingRecord?.["dispatch_responded_at"]) ||
-          undefined,
+                dispatch_responded_at:
+                  getString(row["dispatch_responded_at"]) ||
+                  getString(existingRecord?.["dispatch_responded_at"]) ||
+                  undefined,
 
-        notify_sent_at:
-          getString(row["notify_sent_at"]) ||
-          getString(existingRecord?.["notify_sent_at"]) ||
-          undefined,
+                notify_sent_at:
+                  getString(row["notify_sent_at"]) ||
+                  getString(existingRecord?.["notify_sent_at"]) ||
+                  undefined,
 
-        updated_at:
-          getString(row["updated_at"]) ||
-          getString(existingRecord?.["updated_at"]) ||
-          undefined,
+                updated_at:
+                  getString(row["updated_at"]) ||
+                  getString(existingRecord?.["updated_at"]) ||
+                  undefined,
 
-        remarks: getString(row["remarks"]) || getString(existingRecord?.["remarks"]) || "",
-        flags: Array.isArray(row["flags"]) ? row["flags"] : existing?.flags ?? [],
-      } as unknown as JobSlot;
-    });
+                remarks: getString(row["remarks"]) || getString(existingRecord?.["remarks"]) || "",
+                flags: Array.isArray(row["flags"]) ? row["flags"] : existing?.flags ?? [],
+              } as unknown as JobSlot;
+            });
 
-  const resultIdentities = new Set(
-    resultSlots
-      .map((slotItem) => {
-        const record = slotItem as unknown as Record<string, unknown>;
-        return (
-          getString(record["source_sk"]) ||
-          getString(record["sk"]) ||
-          getString(record["id"]) ||
-          ""
-        );
-      })
-      .filter(Boolean)
-  );
+          const resultIdentities = new Set(
+            resultSlots
+              .map((slotItem) => {
+                const record = slotItem as unknown as Record<string, unknown>;
+                return (
+                  getString(record["source_sk"]) ||
+                  getString(record["sk"]) ||
+                  getString(record["id"]) ||
+                  ""
+                );
+              })
+              .filter(Boolean)
+          );
 
-  const preservedOffSlots = prev.slots.filter((slotItem) => {
-    if (!isWorkspaceOffSlot(slotItem)) return false;
+          const preservedOffSlots = prev.slots.filter((slotItem) => {
+            if (!isWorkspaceOffSlot(slotItem)) return false;
 
-    const record = slotItem as unknown as Record<string, unknown>;
-    const identity =
-      getString(record["source_sk"]) ||
-      getString(record["sk"]) ||
-      getString(record["id"]) ||
-      "";
+            const record = slotItem as unknown as Record<string, unknown>;
+            const identity =
+              getString(record["source_sk"]) ||
+              getString(record["sk"]) ||
+              getString(record["id"]) ||
+              "";
 
-    return identity && !resultIdentities.has(identity);
-  });
+            return identity && !resultIdentities.has(identity);
+          });
 
-  return {
-    ...prev,
-    slots: [...resultSlots, ...preservedOffSlots],
-  };
-});
+          return {
+            ...prev,
+            slots: [...resultSlots, ...preservedOffSlots],
+          };
+        });
 
         if (reason !== "init") {
           appendAuditItem({
@@ -2993,18 +3004,18 @@ setState((prev) => {
     return [];
   }
 
-function getResultRowSlotId(row: Record<string, unknown>): string {
-  return (
-    getString(row["source_sk"]) ||
-    getString(row["sk"]) ||
-    getString(row["id"]) ||
-    getString(row["slot_id"]) ||
-    getString(row["slotId"]) ||
-    getString(row["assignment_slot_id"]) ||
-    getString(row["job_slot_id"]) ||
-    ""
-  ).trim();
-}
+  function getResultRowSlotId(row: Record<string, unknown>): string {
+    return (
+      getString(row["source_sk"]) ||
+      getString(row["sk"]) ||
+      getString(row["id"]) ||
+      getString(row["slot_id"]) ||
+      getString(row["slotId"]) ||
+      getString(row["assignment_slot_id"]) ||
+      getString(row["job_slot_id"]) ||
+      ""
+    ).trim();
+  }
 
 
   const quickLoadStateWeekStart = useMemo(() => {
@@ -3028,45 +3039,45 @@ function getResultRowSlotId(row: Record<string, unknown>): string {
     }
   }, [quickLoadStateSynced]);
 
-const quickLoadSchedulerState = useMemo(() => {
-  const nextState =
-    buildQuickLoadSchedulerStateWithOffFallback(state);
+  const quickLoadSchedulerState = useMemo(() => {
+    const nextState =
+      buildQuickLoadSchedulerStateWithOffFallback(state);
 
-  return {
-    ...nextState,
-    availability: availabilityEntries,
-  };
-}, [state, availabilityEntries]);
+    return {
+      ...nextState,
+      availability: availabilityEntries,
+    };
+  }, [state, availabilityEntries]);
 
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(
       <>
         <div className="inline-flex h-9 items-center rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
-<button
-  type="button"
-  onClick={() => setViewMode("quickload")}
-  className={[
-    "h-7 rounded-lg px-3 text-xs font-semibold transition",
-    viewMode === "quickload"
-      ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
-      : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
-  ].join(" ")}
->
-  {t("scheduler.quickload.quickLoadView")}
-</button>
+          <button
+            type="button"
+            onClick={() => setViewMode("quickload")}
+            className={[
+              "h-7 rounded-lg px-3 text-xs font-semibold transition",
+              viewMode === "quickload"
+                ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
+                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
+            ].join(" ")}
+          >
+            {t("scheduler.quickload.quickLoadView")}
+          </button>
 
-<button
-  type="button"
-  onClick={() => setViewMode("board")}
-  className={[
-    "h-7 rounded-lg px-3 text-xs font-semibold transition",
-    viewMode === "board"
-      ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
-      : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
-  ].join(" ")}
->
-  {t("scheduler.quickload.boardView")}
-</button>
+          <button
+            type="button"
+            onClick={() => setViewMode("board")}
+            className={[
+              "h-7 rounded-lg px-3 text-xs font-semibold transition",
+              viewMode === "board"
+                ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
+                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
+            ].join(" ")}
+          >
+            {t("scheduler.quickload.boardView")}
+          </button>
         </div>
         <button
           type="button"
@@ -3163,12 +3174,12 @@ const quickLoadSchedulerState = useMemo(() => {
         <button
           type="button"
           className={
-            autoAssignLoading
+            DISABLE_AUTO_ASSIGN || autoAssignLoading
               ? workspaceDisabledButtonClass
               : workspacePrimaryButtonClass
           }
           onClick={onAutoAssign}
-          disabled={autoAssignLoading}
+          disabled={DISABLE_AUTO_ASSIGN || autoAssignLoading}
           title={t("scheduler.autoAssign")}
         >
           {autoAssignLoading ? (
@@ -3187,20 +3198,19 @@ const quickLoadSchedulerState = useMemo(() => {
         <button
           type="button"
           className={
-            notifyPreviewLoading || sendLoading
+            DISABLE_NOTIFY || notifyPreviewLoading || sendLoading
               ? workspaceDisabledButtonClass
               : workspaceSuccessButtonClass
           }
+
           onClick={async () => {
-            try {
-              // await onPublish();
-              await refreshDispatchStatuses("publish");
-              await handleOpenNotifyPreview();
-            } catch (err) {
-              console.error("Confirm flow failed:", err);
-            }
+            await refreshDispatchStatuses("publish");
+            await handleOpenNotifyPreview();
           }}
-          disabled={notifyPreviewLoading || sendLoading}
+
+          disabled={
+            DISABLE_NOTIFY || notifyPreviewLoading || sendLoading
+          }
           title={
             !canOpenPreview
               ? t(
@@ -3240,238 +3250,238 @@ const quickLoadSchedulerState = useMemo(() => {
               <SchedulerDemoStorySwitcher value={activeDemoStory} />
             </div>
           ) : null}
-{tenantId !== "infinix" && (
+          {tenantId !== "infinix" && (
+            <div
+              className={[
+                "rounded-xl border border-slate-200/70 dark:border-slate-800/70 px-3 py-2 transition-all duration-300",
+                "bg-white/70 dark:bg-slate-950/50 backdrop-blur-sm overflow-hidden",
+                demoAccent.heroShell,
+              ].join(" ")}
+            >
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div
+                    className={[
+                      "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                      demoAccent.heroBadge,
+                    ].join(" ")}
+                  >
+                    {primaryHeroBadgeLabel}
+                  </div>
+
+                  <div
+                    className={[
+                      "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                      workflowMeta.className,
+                    ].join(" ")}
+                  >
+                    {workflowMeta.label}
+                  </div>
+
+                  <span className="text-xs text-slate-500">
+                    {filledSlots}/{totalSlots}
+                  </span>
+
+                  <div className="h-1.5 w-24 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full ${getToneProgressFillClass(coverageTone)}`}
+                      style={{ width: `${coveragePct}%` }}
+                    />
+                  </div>
+
+                  <span className={`text-xs font-semibold ${riskValueClass(coverageTone)}`}>
+                    {coveragePct}%
+                  </span>
+                </div>
+
+                <div className="shrink-0">
+                  <div className="flex items-center gap-3 rounded-2xl border border-slate-200/70 dark:border-slate-800/70 bg-white/90 dark:bg-slate-950/80 px-3 py-1.5 shadow-[0_2px_8px_rgba(0,0,0,0.06)] backdrop-blur-md">
+                    <div className="flex flex-col items-start leading-tight px-1 transition-all duration-300 hover:shadow-md">
+                      <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
+                        {demoPresentation.openShiftLabel}
+                      </span>
+                      <span className={`text-sm font-semibold ${riskValueClass(openShiftTone)}`}>
+                        {demoKpiValues.openShiftValue}
+                      </span>
+                    </div>
+
+                    <div className="h-5 w-px bg-slate-200 dark:bg-slate-800" />
+
+                    <div className="flex flex-col items-start leading-tight px-1 transition-all duration-300 hover:shadow-md">
+                      <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
+                        {demoPresentation.confidenceLabel}
+                      </span>
+                      <span className={`text-sm font-semibold ${riskValueClass(confidenceTone)}`}>
+                        {demoKpiValues.confidenceValue}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      {tenantId !== "infinix" && (
+        <div className="hidden lg:hidden px-4 pt-3 pb-2 space-y-2">
+          {workspaceUiVariant.showStorySwitcher ? (
+            <div className="overflow-x-auto no-scrollbar">
+              <div className="inline-flex min-w-full rounded-full bg-slate-100 p-1 dark:bg-slate-900/70">
+                <SchedulerDemoStorySwitcher value={activeDemoStory} />
+              </div>
+            </div>
+          ) : null}
+
           <div
             className={[
-              "rounded-xl border border-slate-200/70 dark:border-slate-800/70 px-3 py-2 transition-all duration-300",
-              "bg-white/70 dark:bg-slate-950/50 backdrop-blur-sm overflow-hidden",
+              "rounded-2xl border px-3 py-3 shadow-sm",
+              "overflow-hidden",
               demoAccent.heroShell,
             ].join(" ")}
           >
-            <div className="flex items-center justify-between gap-3 text-sm">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <div
-                  className={[
-                    "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
-                    demoAccent.heroBadge,
-                  ].join(" ")}
-                >
-                  {primaryHeroBadgeLabel}
-                </div>
-
-                <div
-                  className={[
-                    "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
-                    workflowMeta.className,
-                  ].join(" ")}
-                >
-                  {workflowMeta.label}
-                </div>
-
-                <span className="text-xs text-slate-500">
-                  {filledSlots}/{totalSlots}
-                </span>
-
-                <div className="h-1.5 w-24 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <div
-                    className={`h-full ${getToneProgressFillClass(coverageTone)}`}
-                    style={{ width: `${coveragePct}%` }}
-                  />
-                </div>
-
-                <span className={`text-xs font-semibold ${riskValueClass(coverageTone)}`}>
-                  {coveragePct}%
-                </span>
-              </div>
-
-              <div className="shrink-0">
-                <div className="flex items-center gap-3 rounded-2xl border border-slate-200/70 dark:border-slate-800/70 bg-white/90 dark:bg-slate-950/80 px-3 py-1.5 shadow-[0_2px_8px_rgba(0,0,0,0.06)] backdrop-blur-md">
-                  <div className="flex flex-col items-start leading-tight px-1 transition-all duration-300 hover:shadow-md">
-                    <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
-                      {demoPresentation.openShiftLabel}
-                    </span>
-                    <span className={`text-sm font-semibold ${riskValueClass(openShiftTone)}`}>
-                      {demoKpiValues.openShiftValue}
-                    </span>
-                  </div>
-
-                  <div className="h-5 w-px bg-slate-200 dark:bg-slate-800" />
-
-                  <div className="flex flex-col items-start leading-tight px-1 transition-all duration-300 hover:shadow-md">
-                    <span className="text-[10px] uppercase tracking-[0.12em] text-slate-400">
-                      {demoPresentation.confidenceLabel}
-                    </span>
-                    <span className={`text-sm font-semibold ${riskValueClass(confidenceTone)}`}>
-                      {demoKpiValues.confidenceValue}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          )}   
-        </div>     
-      </div>
-{tenantId !== "infinix" && (
-      <div className="hidden lg:hidden px-4 pt-3 pb-2 space-y-2">
-        {workspaceUiVariant.showStorySwitcher ? (
-          <div className="overflow-x-auto no-scrollbar">
-            <div className="inline-flex min-w-full rounded-full bg-slate-100 p-1 dark:bg-slate-900/70">
-              <SchedulerDemoStorySwitcher value={activeDemoStory} />
-            </div>
-          </div>
-        ) : null}
-
-        <div
-          className={[
-            "rounded-2xl border px-3 py-3 shadow-sm",
-            "overflow-hidden",
-            demoAccent.heroShell,
-          ].join(" ")}
-        >
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <div
-                  className={[
-                    "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
-                    demoAccent.heroBadge,
-                  ].join(" ")}
-                >
-                  {primaryHeroBadgeLabel}
-                </div>
-
-                <div
-                  className={[
-                    "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
-                    getToneBadgeClass(actionStrip.tone),
-                  ].join(" ")}
-                >
-                  {actionStrip.message}
-                </div>
-              </div>
-
-              <div className="mt-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {demoPresentation.heroTitle}
-              </div>
-
-              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {filledSlots}/{totalSlots} {t("scheduler.boardUI.assigned")}
-                <div className="mt-2 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMiniWeekPickerOpen(true)}
-                    className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+                    className={[
+                      "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                      demoAccent.heroBadge,
+                    ].join(" ")}
                   >
-                    <span>{scheduleStartDate}</span>
-                    <span className="text-slate-400">→</span>
-                    <span>{scheduleEndDate}</span>
-                  </button>
-
-                  <div className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:bg-slate-800 dark:text-slate-300">
-                    {weekLabel}
+                    {primaryHeroBadgeLabel}
                   </div>
+
+                  <div
+                    className={[
+                      "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]",
+                      getToneBadgeClass(actionStrip.tone),
+                    ].join(" ")}
+                  >
+                    {actionStrip.message}
+                  </div>
+                </div>
+
+                <div className="mt-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {demoPresentation.heroTitle}
+                </div>
+
+                <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {filledSlots}/{totalSlots} {t("scheduler.boardUI.assigned")}
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMiniWeekPickerOpen(true)}
+                      className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+                    >
+                      <span>{scheduleStartDate}</span>
+                      <span className="text-slate-400">→</span>
+                      <span>{scheduleEndDate}</span>
+                    </button>
+
+                    <div className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+                      {weekLabel}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="shrink-0 text-right">
+                <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                  {demoPresentation.coverageLabel}
+                </div>
+                <div
+                  className={`mt-1 text-xl font-semibold ${riskValueClass(
+                    coverageTone
+                  )}`}
+                >
+                  {coveragePct}%
                 </div>
               </div>
             </div>
 
-            <div className="shrink-0 text-right">
-              <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                {demoPresentation.coverageLabel}
-              </div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
               <div
-                className={`mt-1 text-xl font-semibold ${riskValueClass(
-                  coverageTone
-                )}`}
-              >
-                {coveragePct}%
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
-            <div
-              className={[
-                "h-full rounded-full transition-all duration-500",
-                getToneProgressFillClass(coverageTone),
-              ].join(" ")}
-              style={{
-                width: `${Math.max(0, Math.min(coveragePct, 100))}%`,
-              }}
-            />
-          </div>
-
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            <div
-              className={[
-                "rounded-xl border px-3 py-2",
-                getToneSoftPanelClass(openShiftTone),
-              ].join(" ")}
-            >
-              <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                {demoPresentation.openShiftLabel}
-              </div>
-              <div
-                className={`mt-1 text-sm font-semibold ${riskValueClass(
-                  openShiftTone
-                )}`}
-              >
-                {demoKpiValues.openShiftValue}
-              </div>
+                className={[
+                  "h-full rounded-full transition-all duration-500",
+                  getToneProgressFillClass(coverageTone),
+                ].join(" ")}
+                style={{
+                  width: `${Math.max(0, Math.min(coveragePct, 100))}%`,
+                }}
+              />
             </div>
 
-            <button
-              type="button"
-              className={[
-                "rounded-xl border px-3 py-2 text-left",
-                getToneSoftPanelClass(criticalTone),
-                criticalShiftCount > 0
-                  ? "active:scale-[0.99]"
-                  : "cursor-default",
-              ].join(" ")}
-              onClick={handleCriticalIssuesClick}
-              disabled={criticalShiftCount === 0}
-            >
-              <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                {demoPresentation.attentionLabel}
-              </div>
+            <div className="mt-3 grid grid-cols-3 gap-2">
               <div
-                className={`mt-1 text-sm font-semibold ${riskValueClass(
-                  criticalTone
-                )}`}
+                className={[
+                  "rounded-xl border px-3 py-2",
+                  getToneSoftPanelClass(openShiftTone),
+                ].join(" ")}
               >
-                {demoKpiValues.attentionValue}
+                <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                  {demoPresentation.openShiftLabel}
+                </div>
+                <div
+                  className={`mt-1 text-sm font-semibold ${riskValueClass(
+                    openShiftTone
+                  )}`}
+                >
+                  {demoKpiValues.openShiftValue}
+                </div>
               </div>
-            </button>
 
-            <div
-              className={[
-                "rounded-xl border px-3 py-2",
-                getToneSoftPanelClass(confidenceTone),
-              ].join(" ")}
-            >
-              <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                {demoPresentation.confidenceLabel}
-              </div>
-              <div
-                className={`mt-1 text-sm font-semibold ${riskValueClass(
-                  confidenceTone
-                )}`}
+              <button
+                type="button"
+                className={[
+                  "rounded-xl border px-3 py-2 text-left",
+                  getToneSoftPanelClass(criticalTone),
+                  criticalShiftCount > 0
+                    ? "active:scale-[0.99]"
+                    : "cursor-default",
+                ].join(" ")}
+                onClick={handleCriticalIssuesClick}
+                disabled={criticalShiftCount === 0}
               >
-                {demoKpiValues.confidenceValue}
+                <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                  {demoPresentation.attentionLabel}
+                </div>
+                <div
+                  className={`mt-1 text-sm font-semibold ${riskValueClass(
+                    criticalTone
+                  )}`}
+                >
+                  {demoKpiValues.attentionValue}
+                </div>
+              </button>
+
+              <div
+                className={[
+                  "rounded-xl border px-3 py-2",
+                  getToneSoftPanelClass(confidenceTone),
+                ].join(" ")}
+              >
+                <div className="text-[10px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                  {demoPresentation.confidenceLabel}
+                </div>
+                <div
+                  className={`mt-1 text-sm font-semibold ${riskValueClass(
+                    confidenceTone
+                  )}`}
+                >
+                  {demoKpiValues.confidenceValue}
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
-)}
+      )}
       <div className="flex-1 min-h-0">
-<div className="lg:hidden h-full min-h-0 overflow-auto">
-<SchedulerMobileRuntimeView
-  state={quickLoadSchedulerState}
-  slots={quickLoadSchedulerState.slots}
-/>
-</div>
+        <div className="lg:hidden h-full min-h-0 overflow-auto">
+          <SchedulerMobileRuntimeView
+            state={quickLoadSchedulerState}
+            slots={quickLoadSchedulerState.slots}
+          />
+        </div>
 
         {viewMode === "quickload" ? (
           <div className="hidden lg:flex h-full min-h-0 flex-col overflow-hidden px-2 pb-2">
@@ -3538,7 +3548,7 @@ const quickLoadSchedulerState = useMemo(() => {
 
             <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/40">
               <div className="flex h-full min-h-0 flex-1 flex-col p-3">
-                
+
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <SchedulerWeeklyBoard
                     state={state}
