@@ -284,12 +284,11 @@ export function QuickLoadToolbar({
         options={workers}
         onChange={(workerIds) => updateFilter({ workerIds })}
       />
-<GroupedOutletDropdown
+<MultiSelectDropdown
   label="Outlets"
   allLabel={t("scheduler.quickload.allOutlets")}
   selectedIds={filters.outletIds}
-  outlets={outlets}
-  outletGroups={outletGroups}
+  options={outlets}
   onChange={(outletIds) => updateFilter({ outletIds })}
 />
 
