@@ -1643,6 +1643,13 @@ const scheduler = {
     alreadyNotifiedBadge: "Already notified",
     blocked: "Blocked",
     notCompleted: "Not completed",
+    offDisplayOnly: "OFF day",
+    offDisplayOnlyHelp: "This is an OFF shift. Display only.",
+    offDisplayOnlyBadge: "OFF",
+    displayOnly: "Display only",
+    displayOnlyBadge: "Display only",
+    displayOnlyShift: "Display only shift",
+    displayOnlyShiftHelp: "This shift does not require worker response.",
   },
 };
 

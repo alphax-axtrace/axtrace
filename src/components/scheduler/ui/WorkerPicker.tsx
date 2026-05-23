@@ -65,7 +65,24 @@
    - FIX: prevent unknown/manual-review/rejected/blocked states from falling back to Waiting
    - KEEP: existing props contract, onAssign contract, notify/respond guards unchanged
    - KEEP: Replace Worker UI structure and selection flow unchanged
+   - FIX: treat OFF/STANDBY shifts as display-only (no accept/reject/resend/replace actions)
+   - FIX: render display-only shifts with Planned → Assigned timeline only
+   - FIX: add currentWorker guard for supervisor accept/reject override
+   - CLEANUP: remove unused imports, variables, and dead helper code
+   - FIX: keep display-only OFF/STANDBY assignments worker-aware by resolving worker from currentWorker, assigned_worker_id, or slot worker metadata
    - RESULT: Drawer state, actions, and timeline fully aligned with backend dispatch truth
+
+   2026-05-23 — Scheduler domain migration marker
+   - ADD: import getShiftActionViewModel from scheduler/domain/shiftAction
+   - ADD: shiftActionVm as the single permission/display aggregation object
+   - CHANGE: canSend/canAccept/canReject/canAssign now read from shiftActionVm
+   - KEEP: existing status resolver, timeline resolver, worker fallback, assign/replace/search logic unchanged
+   - RESULT: visible WorkerPicker behavior unchanged, but new logic has a domain entry point
+   - CHANGE: replace hardcoded disableSelectAsReplacement flag with domain-level shiftActionFeatureFlags
+   - ADD: import shiftActionFeatureFlags from shiftAction domain
+   - KEEP: existing handleAssign logic, validation flow, and onAssign contract unchanged
+   - KEEP: UI structure and worker selection flow unchanged
+   - RESULT: Select as Replacement and Alternative Select buttons are disabled via config while preserving full logic for future re-enable
    ====================================================================== */
 
 "use client";
@@ -75,9 +92,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardList,
   Clock3,
-  Expand,
   Hourglass,
   Info,
   MapPin,
@@ -85,14 +100,10 @@ import {
   Send,
   Trash2,
   UserRound,
-  X,
   XCircle,
 } from "lucide-react";
 import type { JobSlot, Worker } from "../types";
-import type {
-  FrontendDispatchDisplayState,
-  FrontendDispatchItem,
-} from "../workspace/dispatch/dispatchTypes";
+import type { FrontendDispatchItem } from "../workspace/dispatch/dispatchTypes";
 import type {
   ManualOverrideLevel,
   ManualVsAutoValidationResult,
@@ -103,6 +114,9 @@ import { durationHours } from "../engine/utils";
 import SchedulerSearchBar from "./SchedulerSearchBar";
 import ConfirmModal from "./ConfirmModal";
 
+// NEW: ControlTower-style domain entry point for Shift Action decisions.
+import { getShiftActionViewModel } from "../domain/shiftAction";
+
 import {
   evaluateManualSlotCandidates,
   type ManualCandidateEvaluationResult,
@@ -111,6 +125,7 @@ import { explainAssignmentDecision } from "../application/explainAssignmentDecis
 import { buildCandidateDecisionSnapshot } from "../application/buildCandidateDecisionSnapshot";
 import { buildSchedulerDecisionView } from "../application/buildSchedulerDecisionView";
 import { validateManualVsAutoAssignment } from "../application/validateManualVsAutoAssignment";
+import { shiftActionFeatureFlags } from "../domain/shiftAction";
 
 function getString(v: unknown): string | null {
   return typeof v === "string" ? v : null;
@@ -132,40 +147,6 @@ function buildSlotContextMeta(slot: JobSlot): string {
     getString(r["dow"]) ?? getString(r["day"]) ?? getString(r["weekday"]) ?? "";
 
   return [dayLabel, dateLabel].filter(Boolean).join(" • ");
-}
-
-function buildSlotDuplicatePositionMeta(args: {
-  slot: JobSlot;
-  slots: JobSlot[];
-}): string {
-  const { slot, slots } = args;
-
-  const sameGroup = slots.filter((item) => {
-    const itemStart = item.start;
-    const itemEnd = item.end;
-    const itemDow = item.dow;
-    const itemOutletId = item.outlet_id;
-
-    return (
-      itemDow === slot.dow &&
-      itemOutletId === slot.outlet_id &&
-      itemStart === slot.start &&
-      itemEnd === slot.end
-    );
-  });
-
-  if (sameGroup.length <= 1) {
-    return "";
-  }
-
-  const ordered = [...sameGroup].sort((a, b) => a.id.localeCompare(b.id));
-  const currentIndex = ordered.findIndex((item) => item.id === slot.id);
-
-  if (currentIndex === -1) {
-    return "";
-  }
-
-  return `${currentIndex + 1} of ${ordered.length}`;
 }
 
 function getWorkerMeta(worker: Worker): {
@@ -248,7 +229,8 @@ type ShiftActionUiState =
   | "blocked"
   | "already_notified"
   | "unknown"
-  | "rejected";
+  | "rejected"
+  | "display_only";
 
 type WorkerPickerDispatch = Pick<
   FrontendDispatchItem,
@@ -264,7 +246,9 @@ function normalizeStatusText(value: unknown): string {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
-function normalizeAdapterDisplayState(value: unknown): Exclude<ShiftActionUiState, "rejected"> {
+function normalizeAdapterDisplayState(
+  value: unknown,
+): Exclude<ShiftActionUiState, "rejected" | "display_only"> {
   switch (normalizeStatusText(value)) {
     case "sendable":
       return "sendable";
@@ -303,6 +287,38 @@ function getSlotWorkerOutcomeState(slot: JobSlot): "rejected" | null {
   return possibleOutcomeValues.includes("rejected") ? "rejected" : null;
 }
 
+function isDisplayOnlyShift(args: {
+  slot: JobSlot;
+  outlet?: { id: string; name: string } | null;
+}): boolean {
+  const { slot, outlet } = args;
+  const slotRecord = slot as unknown as Record<string, unknown>;
+
+  const valuesToCheck = [
+    outlet?.id,
+    outlet?.name,
+    slot.outlet_id,
+    slotRecord["outlet"],
+    slotRecord["outlet_name"],
+    slotRecord["role"],
+    slotRecord["shift_type"],
+    slotRecord["runtime_state"],
+    slotRecord["status"],
+  ].map(normalizeStatusText);
+
+  return valuesToCheck.some(
+    (value) =>
+      value === "off" ||
+      value === "off day" ||
+      value === "off_day" ||
+      value.includes("#off#") ||
+      value.endsWith("#off") ||
+      value.includes("__off__") ||
+      value === "standby" ||
+      value.includes("standby"),
+  );
+}
+
 type TimelineStepState = "done" | "current" | "idle" | "error";
 
 type ShiftActionTimelineState = {
@@ -317,8 +333,13 @@ type ShiftActionTimelineState = {
 function deriveShiftActionUiState(args: {
   slot: JobSlot;
   dispatch: WorkerPickerDispatch | null;
+  outlet?: { id: string; name: string } | null;
 }): ShiftActionUiState {
-  const { slot, dispatch } = args;
+  const { slot, dispatch, outlet } = args;
+
+  if (isDisplayOnlyShift({ slot, outlet })) {
+    return "display_only";
+  }
 
   const adapterDisplayState = normalizeAdapterDisplayState(
     dispatch?.display_state ?? "unknown",
@@ -349,17 +370,29 @@ function resolveTimelineState(args: {
   isShiftExpired: boolean;
   hasCurrentWorker: boolean;
   latestAttemptNo: number;
+  isDisplayOnly: boolean;
 }): ShiftActionTimelineState {
   const {
     currentDispatchState,
     isShiftExpired,
     hasCurrentWorker,
     latestAttemptNo,
+    isDisplayOnly,
   } = args;
 
+  if (isDisplayOnly) {
+    return {
+      planned: "done",
+      assigned: "done",
+      whatsappSent: "idle",
+      waiting: "idle",
+      accepted: "idle",
+      completed: "idle",
+    };
+  }
+
   const isWaitingForResponse =
-    currentDispatchState === "pending" ||
-    currentDispatchState === "retrying";
+    currentDispatchState === "pending" || currentDispatchState === "retrying";
 
   const hasWorkerResponse =
     currentDispatchState === "accepted" ||
@@ -375,11 +408,7 @@ function resolveTimelineState(args: {
   return {
     planned: "done",
     assigned: hasCurrentWorker ? "done" : isShiftExpired ? "error" : "idle",
-    whatsappSent: hasWhatsAppSent
-      ? "done"
-      : isShiftExpired
-        ? "error"
-        : "idle",
+    whatsappSent: hasWhatsAppSent ? "done" : isShiftExpired ? "error" : "idle",
     waiting: isWaitingForResponse
       ? isShiftExpired
         ? "error"
@@ -413,6 +442,18 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
   helperText: string;
 } {
   switch (state) {
+    case "display_only":
+      return {
+        containerClassName:
+          "border-slate-200 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-900/30",
+        accentClassName: "bg-slate-400 dark:bg-slate-500",
+        eyebrowClassName: "text-slate-700 dark:text-slate-300",
+        badgeClassName:
+          "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300",
+        badgeLabel: "Display only",
+        helperText: "Display-only shift. No worker response required.",
+      };
+
     case "pending":
       return {
         containerClassName:
@@ -524,7 +565,6 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
   }
 }
 
-
 function getShiftActionBannerUi(state: ShiftActionUiState): {
   containerClassName: string;
   iconClassName: string;
@@ -532,6 +572,16 @@ function getShiftActionBannerUi(state: ShiftActionUiState): {
   icon: React.ReactNode;
 } {
   switch (state) {
+    case "display_only":
+      return {
+        containerClassName:
+          "border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/30",
+        iconClassName:
+          "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300",
+        titleClassName: "text-slate-800 dark:text-slate-200",
+        icon: <Clock3 className="h-6 w-6" />,
+      };
+
     case "sendable":
       return {
         containerClassName:
@@ -621,76 +671,57 @@ function buildWorkerAvatarLabel(worker: Worker): string {
   return raw.charAt(0).toUpperCase();
 }
 
-function getDispatchStatusLine(state: ShiftActionUiState): {
-  icon: React.ReactNode;
-  text: string;
-  textClassName: string;
-} {
-  switch (state) {
-    case "pending":
-      return {
-        icon: <Hourglass className="h-3.5 w-3.5" />,
-        text: "WhatsApp notification sent. Waiting for worker response.",
-        textClassName: "text-amber-700 dark:text-amber-300",
-      };
+function resolveWorkerDisplayName(args: {
+  currentWorker: Worker | null;
+  workers: Worker[];
+  slot: JobSlot;
+}): string {
+  const { currentWorker, workers, slot } = args;
 
-    case "accepted":
-      return {
-        icon: <CheckCircle2 className="h-3.5 w-3.5" />,
-        text: "Worker confirmed this assignment via WhatsApp.",
-        textClassName: "text-emerald-700 dark:text-emerald-300",
-      };
-
-    case "sendable":
-      return {
-        icon: <Send className="h-3.5 w-3.5" />,
-        text: "Assignment is set and ready for worker notification.",
-        textClassName: "text-emerald-700 dark:text-emerald-300",
-      };
-
-    case "retrying":
-      return {
-        icon: <Hourglass className="h-3.5 w-3.5" />,
-        text: "Retrying WhatsApp notification after a previous failed attempt.",
-        textClassName: "text-orange-700 dark:text-orange-300",
-      };
-
-    case "manual_review":
-      return {
-        icon: <Info className="h-3.5 w-3.5" />,
-        text: "This shift requires supervisor follow-up.",
-        textClassName: "text-orange-700 dark:text-orange-300",
-      };
-
-    case "rejected":
-      return {
-        icon: <XCircle className="h-3.5 w-3.5" />,
-        text: "Worker rejected this assignment.",
-        textClassName: "text-red-700 dark:text-red-300",
-      };
-
-    case "already_notified":
-      return {
-        icon: <Info className="h-3.5 w-3.5" />,
-        text: "This assignment was already notified to the worker.",
-        textClassName: "text-orange-700 dark:text-orange-300",
-      };
-
-    case "blocked":
-      return {
-        icon: <Info className="h-3.5 w-3.5" />,
-        text: "This action is currently blocked by dispatch rules.",
-        textClassName: "text-orange-700 dark:text-orange-300",
-      };
-
-    case "unknown":
-    default:
-      return {
-        icon: <MessageCircle className="h-3.5 w-3.5" />,
-        text: "Dispatch state is unavailable for this assignment.",
-        textClassName: "text-slate-700 dark:text-slate-300",
-      };
+  if (currentWorker?.name?.trim()) {
+    return currentWorker.name.trim();
   }
+
+  const slotRecord = slot as unknown as Record<string, unknown>;
+
+  const assignedWorkerId =
+    getString(slotRecord["assigned_worker_id"]) ||
+    getString(slotRecord["worker_id"]) ||
+    getString(slotRecord["workerId"]) ||
+    getString(slotRecord["worker"]);
+
+  if (assignedWorkerId) {
+    const matchedWorker = workers.find(
+      (worker) => worker.id === assignedWorkerId,
+    );
+
+    if (matchedWorker?.name?.trim()) {
+      return matchedWorker.name.trim();
+    }
+  }
+
+  const fallbackName =
+    getString(slotRecord["worker_name"]) ||
+    getString(slotRecord["assigned_worker_name"]) ||
+    getString(slotRecord["current_worker_name"]) ||
+    getString(slotRecord["employee_name"]) ||
+    assignedWorkerId;
+
+  return fallbackName?.trim() || "—";
+}
+
+function buildResolvedWorkerAvatarLabel(args: {
+  currentWorker: Worker | null;
+  workerName: string;
+}): string {
+  const { currentWorker, workerName } = args;
+
+  if (currentWorker) {
+    return buildWorkerAvatarLabel(currentWorker);
+  }
+
+  const raw = workerName.trim();
+  return raw && raw !== "—" ? raw.charAt(0).toUpperCase() : "W";
 }
 
 function getOverrideBadgeLabel(level: ManualOverrideLevel): string {
@@ -717,25 +748,6 @@ function getOverrideBadgeClassName(level: ManualOverrideLevel): string {
     case "high_risk_override":
       return "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300";
   }
-}
-
-function buildPillClassName(
-  tone: "loading" | "ready" | "review" | "unavailable" | "danger",
-): string {
-  const base = "rounded-full px-2.5 py-1 text-[11px] font-semibold";
-
-  const toneClass =
-    tone === "loading"
-      ? "bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"
-      : tone === "ready"
-        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-        : tone === "review"
-          ? "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300"
-          : tone === "danger"
-            ? "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300"
-            : "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300";
-
-  return `${base} ${toneClass}`;
 }
 
 type TranslateFn = (
@@ -805,8 +817,6 @@ export default function WorkerPicker(props: {
     policy,
     slots,
     onAssign,
-    onUnassign,
-    showBulkTip = false,
     currentWorker = null,
     mode = "assign",
     dispatch = null,
@@ -836,23 +846,8 @@ export default function WorkerPicker(props: {
     [policy],
   );
 
-  const slotDuplicateMeta = useMemo(() => {
-    return buildSlotDuplicatePositionMeta({
-      slot,
-      slots,
-    });
-  }, [slot, slots]);
-
   const [searchText, setSearchText] = useState<string>("");
   const [replaceExpanded, setReplaceExpanded] = useState<boolean>(false);
-
-  const [eligibleUiState, setEligibleUiState] = useState<{
-    key: string;
-    count: number;
-  }>({
-    key: "",
-    count: 20,
-  });
 
   const [blockedUiState, setBlockedUiState] = useState<{
     key: string;
@@ -911,44 +906,9 @@ export default function WorkerPicker(props: {
     });
   }, [ready, slot, workers, outlets, effectivePolicy, slots, searchText]);
 
-  const eligiblePaginationKey = useMemo(() => {
-    return [
-      slot.id,
-      searchText,
-      workers.length,
-      policy.enforce_banned_outlet,
-      policy.enforce_trained_outlet,
-      policy.enforce_halal_rule,
-      policy.enforce_student_cap,
-      policy.fairness_weight,
-      policy.distance_weight,
-      policy.discipline_weight,
-      policy.min_rest_hours_between_shifts,
-      policy.max_consecutive_days,
-      policy.max_daily_hours ?? "",
-    ].join("::");
-  }, [
-    slot.id,
-    searchText,
-    workers.length,
-    policy.enforce_banned_outlet,
-    policy.enforce_trained_outlet,
-    policy.enforce_halal_rule,
-    policy.enforce_student_cap,
-    policy.fairness_weight,
-    policy.distance_weight,
-    policy.discipline_weight,
-    policy.min_rest_hours_between_shifts,
-    policy.max_consecutive_days,
-    policy.max_daily_hours,
-  ]);
-
   const blockedPanelKey = useMemo(() => {
     return `${slot.id}::${searchText}`;
   }, [slot.id, searchText]);
-
-  const visibleEligibleCount =
-    eligibleUiState.key === eligiblePaginationKey ? eligibleUiState.count : 20;
 
   const blockedExpanded =
     blockedUiState.key === blockedPanelKey ? blockedUiState.expanded : false;
@@ -957,8 +917,6 @@ export default function WorkerPicker(props: {
     alternativeUiState.key === blockedPanelKey
       ? alternativeUiState.expanded
       : false;
-
-  const isComputing = false;
 
   const {
     outlet,
@@ -1024,15 +982,6 @@ export default function WorkerPicker(props: {
     setConfirmState({ open: false });
   }
 
-  function handleShowMore() {
-    const total = bestMatch ? otherEligible.length : eligible.length;
-
-    setEligibleUiState({
-      key: eligiblePaginationKey,
-      count: Math.min(visibleEligibleCount + 20, total),
-    });
-  }
-
   function handleToggleBlocked() {
     setBlockedUiState({
       key: blockedPanelKey,
@@ -1044,14 +993,6 @@ export default function WorkerPicker(props: {
     setAlternativeUiState({
       key: blockedPanelKey,
       expanded: !alternativeExpanded,
-    });
-  }
-
-  function handleOpenOverrideConfirm() {
-    setOverrideUiState({
-      key: slot.id,
-      isOverrideMode,
-      confirmOpen: true,
     });
   }
 
@@ -1244,11 +1185,11 @@ export default function WorkerPicker(props: {
     );
   }
 
-  const alternativeCount = bestMatch ? otherEligible.length : eligible.length;
-  const isNoEligibleState = !isComputing && !bestMatch && eligible.length === 0;
+  const displayOnlyShift = isDisplayOnlyShift({ slot, outlet });
   const currentDispatchState: ShiftActionUiState = deriveShiftActionUiState({
     slot,
     dispatch,
+    outlet,
   });
 
   const allowedActions = dispatch?.allowed_actions ?? [];
@@ -1273,47 +1214,44 @@ export default function WorkerPicker(props: {
 
   const bannerUi = getShiftActionBannerUi(currentDispatchState);
 
-  const currentAssignmentAvatar = currentWorker
-    ? buildWorkerAvatarLabel(currentWorker)
-    : "W";
+  const currentWorkerName = resolveWorkerDisplayName({
+    currentWorker,
+    workers,
+    slot,
+  });
 
-  const currentAssignmentStatusLine =
-    getDispatchStatusLine(currentDispatchState);
+  // NEW: Shift Action domain view model.
+  // KEEP: existing local resolvers above still provide the source values, so current behavior is preserved.
+  // CHANGE: permission/display aggregation now has a ControlTower-style domain entry point.
+  const shiftActionVm = getShiftActionViewModel({
+    displayOnlyShift,
+    currentDispatchState,
+    allowedActions,
+    currentWorker,
+    currentWorkerName,
+    isOverrideMode,
+  });
+  const disableSelectAsReplacement =
+    shiftActionFeatureFlags.disableSelectAsReplacement;
 
-  const canSendCurrentAssignment = allowedActions.includes("notify");
-  const canSupervisorResolve =
-    currentDispatchState !== "accepted";
+  const hasResolvedWorker = shiftActionVm.hasResolvedWorker;
 
-  const canAcceptCurrentAssignment =
-    allowedActions.includes("accept") || canSupervisorResolve;
+  const currentAssignmentAvatar = buildResolvedWorkerAvatarLabel({
+    currentWorker,
+    workerName: currentWorkerName,
+  });
 
-  const canRejectCurrentAssignment =
-    allowedActions.includes("reject") || canSupervisorResolve;
+  const canSendCurrentAssignment = shiftActionVm.canSendCurrentAssignment;
 
-  const canRespondCurrentAssignment =
-    canSupervisorResolve &&
-    (canAcceptCurrentAssignment || canRejectCurrentAssignment);
+  const canSupervisorResolve = shiftActionVm.canSupervisorResolve;
 
-  const canOverrideAcceptedAssignment = currentDispatchState === "accepted";
+  const canAcceptCurrentAssignment = shiftActionVm.canAcceptCurrentAssignment;
 
-  const isAssignmentLocked = useMemo(() => {
-    if (isOverrideMode) return false;
+  const canRejectCurrentAssignment = shiftActionVm.canRejectCurrentAssignment;
 
-    if (!allowedActions || allowedActions.length === 0) {
-      return true;
-    }
+  const isAssignmentLocked = shiftActionVm.isAssignmentLocked;
 
-    if (currentDispatchState === "accepted") {
-      return true;
-    }
-
-    return false;
-  }, [allowedActions, currentDispatchState, isOverrideMode]);
-
-  const canAssign = !isAssignmentLocked;
-  const canUnassign = !isAssignmentLocked;
-
-  const hasBottomRespondBar = false;
+  const canAssign = shiftActionVm.canAssign;
 
   const latestAttemptNo =
     dispatch?.latest_attempt_no ?? dispatch?.attempt_count ?? 0;
@@ -1330,25 +1268,26 @@ export default function WorkerPicker(props: {
 
   const selectedShiftDate = buildSlotContextMeta(slot) || "—";
   const selectedShiftTime = buildSlotMeta(slot) || "—";
-  const currentWorkerName = currentWorker?.name || "—";
   const statusLabel =
-    currentDispatchState === "accepted"
-      ? t("scheduler.shiftAction.confirmed")
-      : currentDispatchState === "sendable"
-        ? t("scheduler.shiftAction.ready")
-        : currentDispatchState === "retrying"
-          ? t("scheduler.shiftAction.retrying")
-          : currentDispatchState === "pending"
-            ? t("scheduler.shiftAction.pending")
-            : currentDispatchState === "manual_review"
-              ? t("scheduler.shiftAction.needsReview")
-              : currentDispatchState === "rejected"
-                ? t("scheduler.shiftAction.rejected")
-                : currentDispatchState === "already_notified"
-                  ? t("scheduler.shiftAction.alreadyNotifiedBadge")
-                  : currentDispatchState === "blocked"
-                    ? t("scheduler.shiftAction.blocked")
-                    : t("scheduler.shiftAction.unknown");
+    currentDispatchState === "display_only"
+      ? t("scheduler.shiftAction.displayOnlyBadge")
+      : currentDispatchState === "accepted"
+        ? t("scheduler.shiftAction.confirmed")
+        : currentDispatchState === "sendable"
+          ? t("scheduler.shiftAction.ready")
+          : currentDispatchState === "retrying"
+            ? t("scheduler.shiftAction.retrying")
+            : currentDispatchState === "pending"
+              ? t("scheduler.shiftAction.pending")
+              : currentDispatchState === "manual_review"
+                ? t("scheduler.shiftAction.needsReview")
+                : currentDispatchState === "rejected"
+                  ? t("scheduler.shiftAction.rejected")
+                  : currentDispatchState === "already_notified"
+                    ? t("scheduler.shiftAction.alreadyNotifiedBadge")
+                    : currentDispatchState === "blocked"
+                      ? t("scheduler.shiftAction.blocked")
+                      : t("scheduler.shiftAction.unknown");
   const currentAttemptValue =
     latestAttemptNo > 0 && maxAttemptCount > 0
       ? `${latestAttemptNo} of ${maxAttemptCount}`
@@ -1362,13 +1301,13 @@ export default function WorkerPicker(props: {
   const timelineState = resolveTimelineState({
     currentDispatchState,
     isShiftExpired,
-    hasCurrentWorker: !!currentWorker,
+    hasCurrentWorker: hasResolvedWorker,
     latestAttemptNo,
+    isDisplayOnly: displayOnlyShift,
   });
 
   const isWaiting =
-    currentDispatchState === "pending" ||
-    currentDispatchState === "retrying";
+    currentDispatchState === "pending" || currentDispatchState === "retrying";
 
   function renderTimelineStep(args: {
     label: React.ReactNode;
@@ -1427,48 +1366,76 @@ export default function WorkerPicker(props: {
                 </div>
 
                 <div className="min-w-0">
-                  <div className={["text-base font-bold", bannerUi.titleClassName].join(" ")}>
-                    {currentDispatchState === "accepted"
-                      ? t("scheduler.shiftAction.workerConfirmed")
-                      : currentDispatchState === "sendable"
-                        ? t("scheduler.shiftAction.readyToNotify")
-                        : currentDispatchState === "retrying"
-                          ? t("scheduler.shiftAction.retryingWorkerResponse")
-                          : currentDispatchState === "pending"
-                            ? t("scheduler.shiftAction.waitingForWorkerResponse")
-                            : currentDispatchState === "manual_review"
-                              ? t("scheduler.shiftAction.needsSupervisorFollowUp")
-                              : currentDispatchState === "rejected"
-                                ? t("scheduler.shiftAction.workerRejected")
-                                : currentDispatchState === "already_notified"
-                                  ? t("scheduler.shiftAction.alreadyNotified")
-                                  : currentDispatchState === "blocked"
-                                    ? t("scheduler.shiftAction.actionUnavailable")
-                                    : t("scheduler.shiftAction.dispatchUnavailable")}
+                  <div
+                    className={[
+                      "text-base font-bold",
+                      bannerUi.titleClassName,
+                    ].join(" ")}
+                  >
+                    {currentDispatchState === "display_only"
+                      ? t("scheduler.shiftAction.displayOnlyShift")
+                      : currentDispatchState === "accepted"
+                        ? t("scheduler.shiftAction.workerConfirmed")
+                        : currentDispatchState === "sendable"
+                          ? t("scheduler.shiftAction.readyToNotify")
+                          : currentDispatchState === "retrying"
+                            ? t("scheduler.shiftAction.retryingWorkerResponse")
+                            : currentDispatchState === "pending"
+                              ? t(
+                                "scheduler.shiftAction.waitingForWorkerResponse",
+                              )
+                              : currentDispatchState === "manual_review"
+                                ? t(
+                                  "scheduler.shiftAction.needsSupervisorFollowUp",
+                                )
+                                : currentDispatchState === "rejected"
+                                  ? t("scheduler.shiftAction.workerRejected")
+                                  : currentDispatchState === "already_notified"
+                                    ? t("scheduler.shiftAction.alreadyNotified")
+                                    : currentDispatchState === "blocked"
+                                      ? t(
+                                        "scheduler.shiftAction.actionUnavailable",
+                                      )
+                                      : t(
+                                        "scheduler.shiftAction.dispatchUnavailable",
+                                      )}
                   </div>
 
                   <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">
-                    {currentDispatchState === "accepted"
-                      ? t("scheduler.shiftAction.workerConfirmedHelp")
-                      : currentDispatchState === "sendable"
-                        ? t("scheduler.shiftAction.readyToNotifyHelp")
-                        : currentDispatchState === "retrying"
-                          ? t(
-                            "scheduler.shiftAction.retryingWorkerResponseHelp",
-                          )
-                          : currentDispatchState === "pending"
+                    {currentDispatchState === "display_only"
+                      ? t("scheduler.shiftAction.displayOnlyShiftHelp")
+                      : currentDispatchState === "accepted"
+                        ? t("scheduler.shiftAction.workerConfirmedHelp")
+                        : currentDispatchState === "sendable"
+                          ? t("scheduler.shiftAction.readyToNotifyHelp")
+                          : currentDispatchState === "retrying"
                             ? t(
-                              "scheduler.shiftAction.waitingForWorkerResponseHelp",
+                              "scheduler.shiftAction.retryingWorkerResponseHelp",
                             )
-                            : currentDispatchState === "manual_review"
-                              ? t("scheduler.shiftAction.needsSupervisorFollowUpHelp")
-                              : currentDispatchState === "rejected"
-                                ? t("scheduler.shiftAction.workerRejectedHelp")
-                                : currentDispatchState === "already_notified"
-                                  ? t("scheduler.shiftAction.alreadyNotifiedHelp")
-                                  : currentDispatchState === "blocked"
-                                    ? blockedReason || t("scheduler.shiftAction.actionUnavailableHelp")
-                                    : t("scheduler.shiftAction.dispatchUnavailableHelp")}
+                            : currentDispatchState === "pending"
+                              ? t(
+                                "scheduler.shiftAction.waitingForWorkerResponseHelp",
+                              )
+                              : currentDispatchState === "manual_review"
+                                ? t(
+                                  "scheduler.shiftAction.needsSupervisorFollowUpHelp",
+                                )
+                                : currentDispatchState === "rejected"
+                                  ? t(
+                                    "scheduler.shiftAction.workerRejectedHelp",
+                                  )
+                                  : currentDispatchState === "already_notified"
+                                    ? t(
+                                      "scheduler.shiftAction.alreadyNotifiedHelp",
+                                    )
+                                    : currentDispatchState === "blocked"
+                                      ? blockedReason ||
+                                      t(
+                                        "scheduler.shiftAction.actionUnavailableHelp",
+                                      )
+                                      : t(
+                                        "scheduler.shiftAction.dispatchUnavailableHelp",
+                                      )}
                   </div>
                 </div>
               </div>
@@ -1493,532 +1460,556 @@ export default function WorkerPicker(props: {
             </div>
           </section>
 
-          <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-            <button
-              type="button"
-              disabled={!canAcceptCurrentAssignment || !onRespondWorkerSlots}
-              onClick={async () => {
-                if (!onRespondWorkerSlots || !canAcceptCurrentAssignment)
-                  return;
-                await onRespondWorkerSlots([slot.id], "accepted");
-              }}
-              className={[
-                "group flex min-h-[76px] items-center gap-4 rounded-2xl border p-4 text-left transition-all duration-150",
-                canAcceptCurrentAssignment && onRespondWorkerSlots
-                  ? "border-emerald-300 bg-emerald-600 text-white shadow-sm hover:-translate-y-0.5 hover:bg-emerald-700"
-                  : "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500",
-              ].join(" ")}
-            >
-              <span
+          {!displayOnlyShift ? (
+            <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+              <button
+                type="button"
+                disabled={!canAcceptCurrentAssignment || !onRespondWorkerSlots}
+                onClick={async () => {
+                  if (!onRespondWorkerSlots || !canAcceptCurrentAssignment)
+                    return;
+                  await onRespondWorkerSlots([slot.id], "accepted");
+                }}
                 className={[
-                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
+                  "group flex min-h-[76px] items-center gap-4 rounded-2xl border p-4 text-left transition-all duration-150",
                   canAcceptCurrentAssignment && onRespondWorkerSlots
-                    ? "bg-white text-emerald-600"
-                    : "bg-slate-200 text-slate-400 dark:bg-slate-800",
+                    ? "border-emerald-300 bg-emerald-600 text-white shadow-sm hover:-translate-y-0.5 hover:bg-emerald-700"
+                    : "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500",
                 ].join(" ")}
               >
-                <CheckCircle2 className="h-6 w-6" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-bold">
-                  {t("scheduler.shiftAction.acceptShift")}
+                <span
+                  className={[
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
+                    canAcceptCurrentAssignment && onRespondWorkerSlots
+                      ? "bg-white text-emerald-600"
+                      : "bg-slate-200 text-slate-400 dark:bg-slate-800",
+                  ].join(" ")}
+                >
+                  <CheckCircle2 className="h-6 w-6" />
                 </span>
-                <span className="mt-1 block text-xs opacity-90">
-                  {t("scheduler.shiftAction.acceptShiftHelp")}
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold">
+                    {t("scheduler.shiftAction.acceptShift")}
+                  </span>
+                  <span className="mt-1 block text-xs opacity-90">
+                    {t("scheduler.shiftAction.acceptShiftHelp")}
+                  </span>
                 </span>
-              </span>
-            </button>
+              </button>
 
-            <button
-              type="button"
-              disabled={!canRejectCurrentAssignment || !onRespondWorkerSlots}
-              onClick={async () => {
-                if (!onRespondWorkerSlots || !canRejectCurrentAssignment)
-                  return;
-                await onRespondWorkerSlots([slot.id], "rejected");
-              }}
-              className={[
-                "group flex min-h-[76px] items-center gap-4 rounded-2xl border p-4 text-left transition-all duration-150",
-                canRejectCurrentAssignment && onRespondWorkerSlots
-                  ? "border-red-300 bg-white text-red-600 hover:-translate-y-0.5 hover:bg-red-50 dark:border-red-900/40 dark:bg-slate-950 dark:text-red-300 dark:hover:bg-red-950/20"
-                  : "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500",
-              ].join(" ")}
-            >
-              <span
+              <button
+                type="button"
+                disabled={!canRejectCurrentAssignment || !onRespondWorkerSlots}
+                onClick={async () => {
+                  if (!onRespondWorkerSlots || !canRejectCurrentAssignment)
+                    return;
+                  await onRespondWorkerSlots([slot.id], "rejected");
+                }}
                 className={[
-                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2",
+                  "group flex min-h-[76px] items-center gap-4 rounded-2xl border p-4 text-left transition-all duration-150",
                   canRejectCurrentAssignment && onRespondWorkerSlots
-                    ? "border-red-500 text-red-600 dark:border-red-400 dark:text-red-300"
-                    : "border-slate-300 text-slate-400 dark:border-slate-700",
+                    ? "border-red-300 bg-white text-red-600 hover:-translate-y-0.5 hover:bg-red-50 dark:border-red-900/40 dark:bg-slate-950 dark:text-red-300 dark:hover:bg-red-950/20"
+                    : "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500",
                 ].join(" ")}
               >
-                <XCircle className="h-6 w-6" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold">
-                  {t("scheduler.shiftAction.rejectShift")}
+                <span
+                  className={[
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2",
+                    canRejectCurrentAssignment && onRespondWorkerSlots
+                      ? "border-red-500 text-red-600 dark:border-red-400 dark:text-red-300"
+                      : "border-slate-300 text-slate-400 dark:border-slate-700",
+                  ].join(" ")}
+                >
+                  <XCircle className="h-6 w-6" />
                 </span>
-                <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
-                  {t("scheduler.shiftAction.rejectShiftHelp")}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold">
+                    {t("scheduler.shiftAction.rejectShift")}
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
+                    {t("scheduler.shiftAction.rejectShiftHelp")}
+                  </span>
                 </span>
-              </span>
-              <Info className="h-4 w-4 shrink-0 opacity-70" />
-            </button>
+                <Info className="h-4 w-4 shrink-0 opacity-70" />
+              </button>
 
-            <button
-              type="button"
-              disabled={
-                notifyLoading ||
-                !canSendCurrentAssignment ||
-                !onNotifyCurrentAssignment
-              }
-              onClick={() => {
-                if (
+              <button
+                type="button"
+                disabled={
                   notifyLoading ||
                   !canSendCurrentAssignment ||
                   !onNotifyCurrentAssignment
-                )
-                  return;
-                onNotifyCurrentAssignment();
-              }}
-              className={[
-                "group flex min-h-[76px] items-center gap-4 rounded-2xl border p-4 text-left transition-all duration-150",
-                notifyLoading ||
-                  !canSendCurrentAssignment ||
-                  !onNotifyCurrentAssignment
-                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500"
-                  : "border-blue-300 bg-white text-blue-700 hover:-translate-y-0.5 hover:bg-blue-50 dark:border-blue-900/40 dark:bg-slate-950 dark:text-blue-300 dark:hover:bg-blue-950/20",
-              ].join(" ")}
-            >
-              <span
+                }
+                onClick={() => {
+                  if (
+                    notifyLoading ||
+                    !canSendCurrentAssignment ||
+                    !onNotifyCurrentAssignment
+                  )
+                    return;
+                  onNotifyCurrentAssignment();
+                }}
                 className={[
-                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
+                  "group flex min-h-[76px] items-center gap-4 rounded-2xl border p-4 text-left transition-all duration-150",
                   notifyLoading ||
                     !canSendCurrentAssignment ||
                     !onNotifyCurrentAssignment
-                    ? "bg-slate-200 text-slate-400 dark:bg-slate-800"
-                    : "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300",
+                    ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500"
+                    : "border-blue-300 bg-white text-blue-700 hover:-translate-y-0.5 hover:bg-blue-50 dark:border-blue-900/40 dark:bg-slate-950 dark:text-blue-300 dark:hover:bg-blue-950/20",
                 ].join(" ")}
               >
-                {notifyLoading ? (
-                  <Hourglass className="h-6 w-6" />
-                ) : (
-                  <Send className="h-5 w-5" />
-                )}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-bold">
-                  {notifyLoading
-                    ? t("scheduler.shiftAction.sendingMessage")
-                    : t("scheduler.shiftAction.resendMessage")}
+                <span
+                  className={[
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
+                    notifyLoading ||
+                      !canSendCurrentAssignment ||
+                      !onNotifyCurrentAssignment
+                      ? "bg-slate-200 text-slate-400 dark:bg-slate-800"
+                      : "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300",
+                  ].join(" ")}
+                >
+                  {notifyLoading ? (
+                    <Hourglass className="h-6 w-6" />
+                  ) : (
+                    <Send className="h-5 w-5" />
+                  )}
                 </span>
-                <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
-                  {attemptLabel}
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold">
+                    {notifyLoading
+                      ? t("scheduler.shiftAction.sendingMessage")
+                      : t("scheduler.shiftAction.resendMessage")}
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
+                    {attemptLabel}
+                  </span>
                 </span>
-              </span>
-            </button>
-          </section>
-
-          <section className="overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-sm dark:border-blue-900/40 dark:bg-slate-950">
-            <div className="flex w-full items-center justify-between gap-4 p-4 text-left">
-              <button
-                type="button"
-                onClick={() => setReplaceExpanded((value) => !value)}
-                className="flex min-w-0 flex-1 items-center gap-4 text-left"
-                aria-expanded={replaceExpanded}
-              >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
-                  <UserRound className="h-5 w-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-blue-700 dark:text-blue-300">
-                    {t("scheduler.shiftAction.replaceWorker")}
-                    {replaceExpanded ? (
-                      <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
-                        {t("scheduler.shiftAction.expanded")}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                    {replaceExpanded
-                      ? t("scheduler.shiftAction.replaceWorkerExpandedHelp")
-                      : t("scheduler.shiftAction.replaceWorkerHelp")}
-                  </div>
-                </div>
               </button>
+            </section>
+          ) : null}
 
-              {replaceExpanded ? (
+          {!displayOnlyShift ? (
+            <section className="overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-sm dark:border-blue-900/40 dark:bg-slate-950">
+              <div className="flex w-full items-center justify-between gap-4 p-4 text-left">
                 <button
                   type="button"
-                  onClick={() => setReplaceExpanded(false)}
-                  className="shrink-0 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900"
+                  onClick={() => setReplaceExpanded((value) => !value)}
+                  className="flex min-w-0 flex-1 items-center gap-4 text-left"
+                  aria-expanded={replaceExpanded}
                 >
-                  {t("scheduler.shiftAction.cancelReplace")}
-                </button>
-              ) : null}
-
-              <div className="shrink-0">
-                {replaceExpanded ? (
-                  <ChevronUp className="h-5 w-5 text-blue-700 dark:text-blue-300" />
-                ) : (
-                  <ChevronDown className="h-5 w-5 text-blue-700 dark:text-blue-300" />
-                )}
-              </div>
-            </div>
-
-            {replaceExpanded ? (
-              <div className="border-t border-blue-100 bg-blue-50/10 p-4 dark:border-blue-900/30 dark:bg-blue-950/5">
-                {currentWorker ? (
-                  <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                    <div className="mb-3 text-xs font-semibold text-slate-600 dark:text-slate-400">
-                      {t("scheduler.shiftAction.replacingCurrentWorker")}
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
+                    <UserRound className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-blue-700 dark:text-blue-300">
+                      {t("scheduler.shiftAction.replaceWorker")}
+                      {replaceExpanded ? (
+                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
+                          {t("scheduler.shiftAction.expanded")}
+                        </span>
+                      ) : null}
                     </div>
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-500 text-lg font-bold text-white">
-                          {currentAssignmentAvatar}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <div className="font-bold text-slate-900 dark:text-slate-100">
-                              {currentWorker.name}
-                            </div>
-                            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
-                              {t("scheduler.shiftAction.currentWorker")}
-                            </span>
-                          </div>
-                          <div className="mt-1 truncate text-xs text-slate-600 dark:text-slate-400">
-                            {buildWorkerSubMeta(currentWorker)}
-                          </div>
-                          <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                            {buildWorkerHoursMeta({
-                              worker: currentWorker,
-                              slot,
-                              slotIndex,
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div
-                          className={[
-                            "rounded-full px-3 py-1 text-xs font-semibold",
-                            currentAssignmentUi.badgeClassName,
-                          ].join(" ")}
-                        >
-                          {currentAssignmentUi.badgeLabel}
-                        </div>
-                        <div className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-                          {attemptLabel}
-                        </div>
-                      </div>
+                    <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                      {replaceExpanded
+                        ? t("scheduler.shiftAction.replaceWorkerExpandedHelp")
+                        : t("scheduler.shiftAction.replaceWorkerHelp")}
                     </div>
                   </div>
+                </button>
+
+                {replaceExpanded ? (
+                  <button
+                    type="button"
+                    onClick={() => setReplaceExpanded(false)}
+                    className="shrink-0 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900"
+                  >
+                    {t("scheduler.shiftAction.cancelReplace")}
+                  </button>
                 ) : null}
 
-                <div className="mb-4">
-                  <SchedulerSearchBar
-                    value={searchText}
-                    onChange={setSearchText}
-                    onReset={() => setSearchText("")}
-                    placeholder={t(
-                      "scheduler.shiftAction.searchWorkerPlaceholder",
-                    )}
-                  />
+                <div className="shrink-0">
+                  {replaceExpanded ? (
+                    <ChevronUp className="h-5 w-5 text-blue-700 dark:text-blue-300" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-blue-700 dark:text-blue-300" />
+                  )}
                 </div>
+              </div>
 
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-                  <section className="rounded-2xl border border-emerald-200 bg-emerald-50/25 p-4 dark:border-emerald-900/40 dark:bg-emerald-950/5">
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                      <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                        ⭐ {t("scheduler.shiftAction.bestMatch")} (
-                        {t("scheduler.shiftAction.recommended")})
+              {replaceExpanded ? (
+                <div className="border-t border-blue-100 bg-blue-50/10 p-4 dark:border-blue-900/30 dark:bg-blue-950/5">
+                  {currentWorker ? (
+                    <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+                      <div className="mb-3 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                        {t("scheduler.shiftAction.replacingCurrentWorker")}
                       </div>
-                    </div>
-
-                    {bestMatch ? (
-                      <div className="rounded-2xl border border-emerald-200 bg-white p-4 dark:border-emerald-900/40 dark:bg-slate-950">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex min-w-0 gap-3">
-                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                              {buildWorkerAvatarLabel(bestMatch.w)}
-                            </div>
-                            <div className="min-w-0">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-500 text-lg font-bold text-white">
+                            {currentAssignmentAvatar}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
                               <div className="font-bold text-slate-900 dark:text-slate-100">
-                                {bestMatch.w.name}
+                                {currentWorker.name}
                               </div>
-                              <div className="mt-1 truncate text-xs text-slate-600 dark:text-slate-400">
-                                {buildWorkerSubMeta(bestMatch.w)}
-                              </div>
-                              <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                                {buildWorkerHoursMeta({
-                                  worker: bestMatch.w,
-                                  slot,
-                                  slotIndex,
-                                })}
-                              </div>
+                              <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
+                                {t("scheduler.shiftAction.currentWorker")}
+                              </span>
+                            </div>
+                            <div className="mt-1 truncate text-xs text-slate-600 dark:text-slate-400">
+                              {buildWorkerSubMeta(currentWorker)}
+                            </div>
+                            <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                              {buildWorkerHoursMeta({
+                                worker: currentWorker,
+                                slot,
+                                slotIndex,
+                              })}
                             </div>
                           </div>
-                          <div className="shrink-0 rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                            {t("scheduler.shiftAction.available")}
-                          </div>
                         </div>
-
-                        <div className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-300">
-                          {(decisionView.explanation.reasons.length
-                            ? decisionView.explanation.reasons.slice(0, 2)
-                            : [
-                              t(
-                                "scheduler.shiftAction.closestMatchToRoleSkills",
-                              ),
-                              t(
-                                "scheduler.shiftAction.availableForEntireShift",
-                              ),
-                            ]
-                          ).map((reason) => (
-                            <div
-                              key={reason}
-                              className="flex items-center gap-2"
-                            >
-                              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                              <span>{reason}</span>
-                            </div>
-                          ))}
-                        </div>
-
-                        {renderGovernancePreview(
-                          validateManualVsAutoAssignment({
-                            slot,
-                            slots,
-                            workers,
-                            outlets,
-                            policy: effectivePolicy,
-                            selectedWorkerId: bestMatch.w.id,
-                          }),
-                        )}
-
-                        <button
-                          type="button"
-                          disabled={!canAssign}
-                          onClick={() => {
-                            if (!canAssign) return;
-                            handleAssign(bestMatch.w.id);
-                          }}
-                          className={[
-                            "mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white transition-all duration-150",
-                            canAssign
-                              ? "bg-emerald-600 hover:bg-emerald-700"
-                              : "cursor-not-allowed bg-slate-300",
-                          ].join(" ")}
-                        >
-                          <UserRound className="h-4 w-4" />
-                          {t("scheduler.shiftAction.selectAsReplacement")}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="rounded-xl border border-dashed border-emerald-200 bg-white/70 px-3 py-6 text-sm text-slate-500 dark:border-emerald-900/40 dark:bg-slate-950/40 dark:text-slate-400">
-                        {decisionSummary.description}
-                      </div>
-                    )}
-                  </section>
-
-                  <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                    <div className="mb-3 text-sm font-bold text-slate-900 dark:text-slate-100">
-                      {t("scheduler.shiftAction.alternativeWorkers", {
-                        count: bestMatch
-                          ? otherEligible.length
-                          : eligible.length,
-                      })}
-                    </div>
-
-                    <div className="space-y-2">
-                      {visibleAlternativeRows.map(
-                        ({ w, recommendedReasons }) => (
-                          <button
-                            key={w.id}
-                            type="button"
-                            disabled={!canAssign}
-                            onClick={() => {
-                              if (!canAssign) return;
-                              handleAssign(w.id);
-                            }}
+                        <div className="shrink-0 text-right">
+                          <div
                             className={[
-                              "flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
-                              canAssign
-                                ? "hover:bg-slate-50 active:scale-[0.995] dark:hover:bg-slate-900/40"
-                                : "cursor-not-allowed opacity-50",
+                              "rounded-full px-3 py-1 text-xs font-semibold",
+                              currentAssignmentUi.badgeClassName,
                             ].join(" ")}
                           >
-                            <div className="flex min-w-0 items-center gap-3">
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
-                                {buildWorkerAvatarLabel(w)}
+                            {currentAssignmentUi.badgeLabel}
+                          </div>
+                          <div className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                            {attemptLabel}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="mb-4">
+                    <SchedulerSearchBar
+                      value={searchText}
+                      onChange={setSearchText}
+                      onReset={() => setSearchText("")}
+                      placeholder={t(
+                        "scheduler.shiftAction.searchWorkerPlaceholder",
+                      )}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+                    <section className="rounded-2xl border border-emerald-200 bg-emerald-50/25 p-4 dark:border-emerald-900/40 dark:bg-emerald-950/5">
+                      <div className="mb-3 flex items-center justify-between gap-3">
+                        <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                          ⭐ {t("scheduler.shiftAction.bestMatch")} (
+                          {t("scheduler.shiftAction.recommended")})
+                        </div>
+                      </div>
+
+                      {bestMatch ? (
+                        <div className="rounded-2xl border border-emerald-200 bg-white p-4 dark:border-emerald-900/40 dark:bg-slate-950">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex min-w-0 gap-3">
+                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                {buildWorkerAvatarLabel(bestMatch.w)}
                               </div>
                               <div className="min-w-0">
-                                <div className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-                                  {w.name}
+                                <div className="font-bold text-slate-900 dark:text-slate-100">
+                                  {bestMatch.w.name}
                                 </div>
-                                <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                                <div className="mt-1 truncate text-xs text-slate-600 dark:text-slate-400">
+                                  {buildWorkerSubMeta(bestMatch.w)}
+                                </div>
+                                <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                                   {buildWorkerHoursMeta({
-                                    worker: w,
+                                    worker: bestMatch.w,
                                     slot,
                                     slotIndex,
                                   })}
                                 </div>
-                                {recommendedReasons.length > 0 ? (
-                                  <div className="mt-1 truncate text-[10px] text-emerald-700 dark:text-emerald-300">
-                                    {recommendedReasons.slice(0, 1).join(" • ")}
-                                  </div>
-                                ) : null}
                               </div>
                             </div>
-                            <span className="shrink-0 rounded-lg border border-blue-200 px-2 py-1 text-[11px] font-semibold text-blue-700 dark:border-blue-900/40 dark:text-blue-300">
-                              {t("scheduler.shiftAction.select")}
-                            </span>
+                            <div className="shrink-0 rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                              {t("scheduler.shiftAction.available")}
+                            </div>
+                          </div>
+
+                          <div className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-300">
+                            {(decisionView.explanation.reasons.length
+                              ? decisionView.explanation.reasons.slice(0, 2)
+                              : [
+                                t(
+                                  "scheduler.shiftAction.closestMatchToRoleSkills",
+                                ),
+                                t(
+                                  "scheduler.shiftAction.availableForEntireShift",
+                                ),
+                              ]
+                            ).map((reason) => (
+                              <div
+                                key={reason}
+                                className="flex items-center gap-2"
+                              >
+                                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                                <span>{reason}</span>
+                              </div>
+                            ))}
+                          </div>
+
+                          {renderGovernancePreview(
+                            validateManualVsAutoAssignment({
+                              slot,
+                              slots,
+                              workers,
+                              outlets,
+                              policy: effectivePolicy,
+                              selectedWorkerId: bestMatch.w.id,
+                            }),
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={disableSelectAsReplacement || !canAssign}
+                            onClick={() => {
+                              if (disableSelectAsReplacement) return;
+                              if (!canAssign) return;
+                              handleAssign(bestMatch.w.id);
+                            }}
+                            className={[
+                              "mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white transition-all duration-150",
+                              disableSelectAsReplacement || !canAssign
+                                ? "cursor-not-allowed bg-slate-300"
+                                : "bg-emerald-600 hover:bg-emerald-700",
+                            ].join(" ")}
+                          >
+                            <UserRound className="h-4 w-4" />
+                            {t("scheduler.shiftAction.selectAsReplacement")}
                           </button>
-                        ),
-                      )}
-
-                      {!visibleAlternativeRows.length ? (
-                        <div className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                          {decisionSummary.sub}
                         </div>
-                      ) : null}
-                    </div>
+                      ) : (
+                        <div className="rounded-xl border border-dashed border-emerald-200 bg-white/70 px-3 py-6 text-sm text-slate-500 dark:border-emerald-900/40 dark:bg-slate-950/40 dark:text-slate-400">
+                          {decisionSummary.description}
+                        </div>
+                      )}
+                    </section>
 
-                    {(bestMatch ? otherEligible.length : eligible.length) >
-                      visibleAlternativeRows.length ? (
-                      <button
-                        type="button"
-                        className="mt-3 w-full text-center text-xs font-bold text-blue-700 dark:text-blue-300"
-                        onClick={handleToggleAlternative}
-                      >
-                        {t("scheduler.shiftAction.viewAllAlternatives", {
+                    <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+                      <div className="mb-3 text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {t("scheduler.shiftAction.alternativeWorkers", {
                           count: bestMatch
                             ? otherEligible.length
                             : eligible.length,
                         })}
-                      </button>
-                    ) : null}
-                  </section>
+                      </div>
 
-                  <section className="rounded-2xl border border-red-100 bg-red-50/30 p-4 dark:border-red-900/40 dark:bg-red-950/10">
-                    <div className="mb-3 text-sm font-bold text-slate-900 dark:text-slate-100">
-                      {t("scheduler.shiftAction.blockedWorkers", {
-                        count: blocked.length,
-                      })}
-                    </div>
-
-                    <div className="space-y-2">
-                      {blocked.slice(0, 4).map(({ w, reasons }) => (
-                        <div
-                          key={w.id}
-                          className="rounded-xl border border-red-200 bg-white px-3 py-2.5 dark:border-red-900/40 dark:bg-slate-950"
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex min-w-0 items-center gap-3">
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-100 text-xs font-bold text-red-700 dark:bg-red-950/40 dark:text-red-300">
-                                {buildWorkerAvatarLabel(w)}
-                              </div>
-
-                              <div className="min-w-0">
-                                <div className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-                                  {w.name}
+                      <div className="space-y-2">
+                        {visibleAlternativeRows.map(
+                          ({ w, recommendedReasons }) => (
+                            <button
+                              key={w.id}
+                              type="button"
+                              disabled={disableSelectAsReplacement || !canAssign}
+                              onClick={() => {
+                                if (disableSelectAsReplacement) return;
+                                if (!canAssign) return;
+                                handleAssign(w.id);
+                              }}
+                              className={[
+                                "flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left transition dark:border-slate-800 dark:bg-slate-950",
+                                disableSelectAsReplacement || !canAssign
+                                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                                  : undefined
+                              ].join(" ")}
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
+                                  {buildWorkerAvatarLabel(w)}
                                 </div>
-                                <div className="mt-0.5 truncate text-[11px] font-medium text-red-600 dark:text-red-300">
-                                  {reasons.slice(0, 1).join(" • ")}
+                                <div className="min-w-0">
+                                  <div className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                                    {w.name}
+                                  </div>
+                                  <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                                    {buildWorkerHoursMeta({
+                                      worker: w,
+                                      slot,
+                                      slotIndex,
+                                    })}
+                                  </div>
+                                  {recommendedReasons.length > 0 ? (
+                                    <div className="mt-1 truncate text-[10px] text-emerald-700 dark:text-emerald-300">
+                                      {recommendedReasons
+                                        .slice(0, 1)
+                                        .join(" • ")}
+                                    </div>
+                                  ) : null}
                                 </div>
                               </div>
-                            </div>
+                              <span className="shrink-0 rounded-lg border border-blue-200 px-2 py-1 text-[11px] font-semibold text-blue-700 dark:border-blue-900/40 dark:text-blue-300">
+                                {t("scheduler.shiftAction.select")}
+                              </span>
+                            </button>
+                          ),
+                        )}
 
-                            <span className="text-red-500">🔒</span>
+                        {!visibleAlternativeRows.length ? (
+                          <div className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                            {decisionSummary.sub}
                           </div>
-                        </div>
-                      ))}
+                        ) : null}
+                      </div>
 
-                      {!blocked.length ? (
-                        <div className="rounded-xl border border-dashed border-red-200 px-3 py-6 text-sm text-slate-500 dark:border-red-900/40 dark:text-slate-400">
-                          {t("scheduler.shiftAction.noBlockedWorkers")}
-                        </div>
+                      {(bestMatch ? otherEligible.length : eligible.length) >
+                        visibleAlternativeRows.length ? (
+                        <button
+                          type="button"
+                          className="mt-3 w-full text-center text-xs font-bold text-blue-700 dark:text-blue-300"
+                          onClick={handleToggleAlternative}
+                        >
+                          {t("scheduler.shiftAction.viewAllAlternatives", {
+                            count: bestMatch
+                              ? otherEligible.length
+                              : eligible.length,
+                          })}
+                        </button>
                       ) : null}
-                    </div>
+                    </section>
 
-                    {blocked.length > 4 ? (
-                      <button
-                        type="button"
-                        className="mt-3 w-full text-center text-xs font-bold text-blue-700 dark:text-blue-300"
-                        onClick={handleToggleBlocked}
-                      >
-                        {t("scheduler.shiftAction.viewAllBlocked", {
+                    <section className="rounded-2xl border border-red-100 bg-red-50/30 p-4 dark:border-red-900/40 dark:bg-red-950/10">
+                      <div className="mb-3 text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {t("scheduler.shiftAction.blockedWorkers", {
                           count: blocked.length,
                         })}
-                      </button>
-                    ) : null}
-                  </section>
+                      </div>
+
+                      <div className="space-y-2">
+                        {blocked.slice(0, 4).map(({ w, reasons }) => (
+                          <div
+                            key={w.id}
+                            className="rounded-xl border border-red-200 bg-white px-3 py-2.5 dark:border-red-900/40 dark:bg-slate-950"
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="flex min-w-0 items-center gap-3">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-100 text-xs font-bold text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                                  {buildWorkerAvatarLabel(w)}
+                                </div>
+
+                                <div className="min-w-0">
+                                  <div className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                                    {w.name}
+                                  </div>
+                                  <div className="mt-0.5 truncate text-[11px] font-medium text-red-600 dark:text-red-300">
+                                    {reasons.slice(0, 1).join(" • ")}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <span className="text-red-500">🔒</span>
+                            </div>
+                          </div>
+                        ))}
+
+                        {!blocked.length ? (
+                          <div className="rounded-xl border border-dashed border-red-200 px-3 py-6 text-sm text-slate-500 dark:border-red-900/40 dark:text-slate-400">
+                            {t("scheduler.shiftAction.noBlockedWorkers")}
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {blocked.length > 4 ? (
+                        <button
+                          type="button"
+                          className="mt-3 w-full text-center text-xs font-bold text-blue-700 dark:text-blue-300"
+                          onClick={handleToggleBlocked}
+                        >
+                          {t("scheduler.shiftAction.viewAllBlocked", {
+                            count: blocked.length,
+                          })}
+                        </button>
+                      ) : null}
+                    </section>
+                  </div>
                 </div>
-              </div>
-            ) : null}
-          </section>
+              ) : null}
+            </section>
+          ) : null}
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
             <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
               {t("scheduler.shiftAction.shiftTimeline")}
             </div>
-            <div className="relative mt-5 grid grid-cols-6 gap-2">
-              <div className="absolute left-[8%] right-[8%] top-[14px] h-px bg-slate-200 dark:bg-slate-800" />
-              {renderTimelineStep({
-                label: t("scheduler.shiftAction.planned"),
-                sub: selectedShiftDate,
-                state: timelineState.planned,
-              })}
-              {renderTimelineStep({
-                label: t("scheduler.shiftAction.assigned"),
-                sub: currentWorker ? currentWorkerName : "—",
-                state: timelineState.assigned,
-              })}
-              {renderTimelineStep({
-                label: t("scheduler.shiftAction.whatsappSent"),
-                sub: latestAttemptNo > 0 ? attemptLabel : "—",
-                state: timelineState.whatsappSent,
-              })}
-              {renderTimelineStep({
-                label: t("scheduler.shiftAction.waitingForResponse"),
-                sub:
-                  isWaiting && !isShiftExpired
+            {displayOnlyShift ? (
+              <div className="relative mt-5 grid grid-cols-2 gap-2">
+                <div className="absolute left-[25%] right-[25%] top-[14px] h-px bg-slate-200 dark:bg-slate-800" />
+                {renderTimelineStep({
+                  label: t("scheduler.shiftAction.planned"),
+                  sub: selectedShiftDate,
+                  state: "done",
+                })}
+                {renderTimelineStep({
+                  label: t("scheduler.shiftAction.assigned"),
+                  sub: currentWorkerName,
+                  state: "done",
+                })}
+              </div>
+            ) : (
+              <div className="relative mt-5 grid grid-cols-6 gap-2">
+                <div className="absolute left-[8%] right-[8%] top-[14px] h-px bg-slate-200 dark:bg-slate-800" />
+                {renderTimelineStep({
+                  label: t("scheduler.shiftAction.planned"),
+                  sub: selectedShiftDate,
+                  state: timelineState.planned,
+                })}
+                {renderTimelineStep({
+                  label: t("scheduler.shiftAction.assigned"),
+                  sub: hasResolvedWorker ? currentWorkerName : "—",
+                  state: timelineState.assigned,
+                })}
+                {renderTimelineStep({
+                  label: t("scheduler.shiftAction.whatsappSent"),
+                  sub: latestAttemptNo > 0 ? attemptLabel : "—",
+                  state: timelineState.whatsappSent,
+                })}
+                {renderTimelineStep({
+                  label: t("scheduler.shiftAction.waitingForResponse"),
+                  sub:
+                    isWaiting && !isShiftExpired
+                      ? t("scheduler.shiftAction.now")
+                      : timelineState.waiting === "error"
+                        ? t("scheduler.shiftAction.notCompleted")
+                        : "—",
+                  state: timelineState.waiting,
+                })}
+                {renderTimelineStep({
+                  label: t("scheduler.shiftAction.accepted"),
+                  sub:
+                    currentDispatchState === "accepted"
+                      ? isShiftCompleted
+                        ? "—"
+                        : t("scheduler.shiftAction.now")
+                      : timelineState.accepted === "error"
+                        ? t("scheduler.shiftAction.notCompleted")
+                        : "—",
+                  state: timelineState.accepted,
+                })}
+                {renderTimelineStep({
+                  label: (
+                    <span className="inline-flex items-center gap-1">
+                      {t("scheduler.shiftAction.completed")}
+                      <InfoTooltip>
+                        {t("scheduler.shiftAction.completedAutoRemark")}
+                      </InfoTooltip>
+                    </span>
+                  ),
+                  sub: isShiftCompleted
                     ? t("scheduler.shiftAction.now")
-                    : timelineState.waiting === "error"
+                    : isShiftExpiredWithoutConfirmation
                       ? t("scheduler.shiftAction.notCompleted")
                       : "—",
-                state: timelineState.waiting,
-              })}
-              {renderTimelineStep({
-                label: t("scheduler.shiftAction.accepted"),
-                sub:
-                  currentDispatchState === "accepted"
-                    ? isShiftCompleted
-                      ? "—"
-                      : t("scheduler.shiftAction.now")
-                    : timelineState.accepted === "error"
-                      ? t("scheduler.shiftAction.notCompleted")
-                      : "—",
-                state: timelineState.accepted,
-              })}
-              {renderTimelineStep({
-                label: (
-                  <span className="inline-flex items-center gap-1">
-                    {t("scheduler.shiftAction.completed")}
-                    <InfoTooltip>
-                      {t("scheduler.shiftAction.completedAutoRemark")}
-                    </InfoTooltip>
-                  </span>
-                ),
-                sub: isShiftCompleted
-                  ? t("scheduler.shiftAction.now")
-                  : isShiftExpiredWithoutConfirmation
-                    ? t("scheduler.shiftAction.notCompleted")
-                    : "—",
-                state: timelineState.completed,
-              })}
-            </div>
+                  state: timelineState.completed,
+                })}
+              </div>
+            )}
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
@@ -2142,6 +2133,12 @@ export default function WorkerPicker(props: {
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2 pt-1">
+                  {displayOnlyShift ? (
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <Info className="h-3.5 w-3.5" />
+                      {t("scheduler.shiftAction.displayOnly")}
+                    </span>
+                  ) : null}
                   {canAcceptCurrentAssignment ? (
                     <span className="inline-flex items-center gap-1 text-emerald-700">
                       <CheckCircle2 className="h-3.5 w-3.5" />
