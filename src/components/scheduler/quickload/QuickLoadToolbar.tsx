@@ -85,7 +85,27 @@ function MultiSelectDropdown({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-
+function ToggleChip({
+  checked,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  label: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex h-8 cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="h-3.5 w-3.5 rounded border-slate-300"
+      />
+      <span>{label}</span>
+    </label>
+  );
+}
 const filteredOptions = useMemo(() => {
   const q = query.trim().toLowerCase();
 
@@ -221,7 +241,6 @@ export function QuickLoadToolbar({
   filters,
   workers,
   outlets,
-  outletGroups,
   onChange,
   onDateRangeChange,
 }: QuickLoadToolbarProps) {
@@ -291,8 +310,60 @@ export function QuickLoadToolbar({
   options={outlets}
   onChange={(outletIds) => updateFilter({ outletIds })}
 />
+<ToggleChip
+  label={t("scheduler.quickload.misc")}
+  checked={filters.workerIds.includes("MISC_CREW")}
+  onChange={(checked) => {
+    updateFilter({
+      workerIds: checked ? ["MISC_CREW"] : ["all"],
+    });
+  }}
+/>
 
+<ToggleChip
+  label={t("scheduler.quickload.availability")}
+  checked={filters.showAvailability ?? false}
+  onChange={(showAvailability) => updateFilter({ showAvailability })}
+/>
+
+<select
+  value={filters.responseFilter ?? "all"}
+  onChange={(event) =>
+    updateFilter({
+      responseFilter: event.target.value as
+        | "all"
+        | "responded"
+        | "no_response",
+    })
+  }
+  className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+>
+  <option value="all">{t("scheduler.quickload.responseAll")}</option>
+  <option value="responded">{t("scheduler.quickload.responseResponded")}</option>
+  <option value="no_response">{t("scheduler.quickload.responseNoResponse")}</option>
+</select>
     </div>
+  );
+}
+function ToggleChip({
+  checked,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  label: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex h-8 cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="h-3.5 w-3.5 rounded border-slate-300"
+      />
+      <span>{label}</span>
+    </label>
   );
 }
 function GroupedOutletDropdown({

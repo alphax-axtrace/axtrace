@@ -1295,6 +1295,13 @@ fixedAssignmentShifts: {
 clear: "ล้าง",
 selected: "เลือกแล้ว",
 searchPlaceholder: "ค้นหา...",
+misc: "ช่องว่าง",
+availability: "แสดงสถานะพร้อมทำงาน",
+
+responseFilter: "สถานะการตอบ",
+responseAll: "ทั้งหมด",
+responseResponded: "ตอบแล้ว",
+responseNoResponse: "ยังไม่ตอบ",
   },
   copiedBadge: "คัดลอกแล้ว",
   recentUsage: "ใช้แล้ว {count}×",

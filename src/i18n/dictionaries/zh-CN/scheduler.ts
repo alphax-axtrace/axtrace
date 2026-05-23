@@ -1256,6 +1256,13 @@ fixedAssignmentShifts: {
 clear: "清除",
 selected: "已选择",
 searchPlaceholder: "搜索...",
+misc: "空缺",
+availability: "显示可上班状态",
+
+responseFilter: "回复状态",
+responseAll: "全部",
+responseResponded: "已回复",
+responseNoResponse: "未回复",
   },
   copiedBadge: "已复制",
   recentUsage: "已使用 {count}×",

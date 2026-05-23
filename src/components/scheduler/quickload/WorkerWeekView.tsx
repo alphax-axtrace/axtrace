@@ -8,6 +8,7 @@ import { buildWeekIsoDates } from "./quickLoadDateUtils";
 import type {
   QuickLoadWorkerWeekRow,
   QuickLoadShift,
+  QuickLoadFilters,
 } from "./types";
 
 import type { QuickLoadAvailabilityOverlay } from "./availabilityTypes";
@@ -15,6 +16,7 @@ import { QUICK_LOAD_POSITION_COLOR_MAP } from "./quickLoadPositionColorMap";
 type WorkerWeekViewProps = {
   startDate: string;
   rows: QuickLoadWorkerWeekRow[];
+  filters: QuickLoadFilters;
 };
 
 const gridColumns = "150px repeat(7, minmax(120px, 1fr))";
@@ -164,7 +166,11 @@ style={{
   );
 }
 
-export function WorkerWeekView({ startDate, rows }: WorkerWeekViewProps) {
+export function WorkerWeekView({
+  startDate,
+  rows,
+  filters,
+}: WorkerWeekViewProps) {
   const { t } = useI18n();
 
   const weekDays = useMemo(() => {
@@ -251,7 +257,8 @@ const availability = dayData?.availability ?? [];
                     className="min-h-[44px] overflow-hidden border-b border-slate-100 bg-slate-50/40 p-0.5 dark:border-slate-800 dark:bg-slate-950"
                   >
 <div className="space-y-[2px]">
-  {availability.map((overlay, index) => (
+{filters.showAvailability &&
+  availability.map((overlay, index) => (
     <AvailabilityCard
       key={`${overlay.workerId}-${overlay.date}-${index}`}
       overlay={overlay}

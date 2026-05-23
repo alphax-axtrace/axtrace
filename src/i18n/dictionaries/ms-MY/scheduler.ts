@@ -1272,6 +1272,13 @@ fixedAssignmentShifts: {
 clear: "Kosongkan",
 selected: "dipilih",
 searchPlaceholder: "Cari...",
+misc: "kekosongan",
+availability: "Paparan Ketersediaan",
+
+responseFilter: "Status Respons",
+responseAll: "Semua",
+responseResponded: "Telah Balas",
+responseNoResponse: "Tiada Respons",
   },
   copiedBadge: "Disalin",
   recentUsage: "Digunakan {count}×",

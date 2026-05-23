@@ -98,15 +98,19 @@ const availabilityOverlays = useMemo(() => {
 
   const [showFilters, setShowFilters] = useState(false);
 
-  const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
-    periodMode: "week",
-    groupBy: "worker",
-    workerIds: ["all"],
-    outletIds: ["all"],
-    year: new Date().getFullYear(),
-    month: new Date().getMonth() + 1,
-    weekStartDate: schedulerLoadedWeekStartDate,
-  }));
+const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
+  periodMode: "week",
+  groupBy: "worker",
+  workerIds: ["all"],
+  outletIds: ["all"],
+  year: new Date().getFullYear(),
+  month: new Date().getMonth() + 1,
+  weekStartDate: schedulerLoadedWeekStartDate,
+
+  showMisc: false,
+  showAvailability: false,
+  responseFilter: "all",
+}));
 
 const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
   startDate || filters.weekStartDate || schedulerLoadedWeekStartDate
@@ -120,43 +124,42 @@ const workerWeekRows = useMemo(() => {
     outletIds: filters.outletIds,
   });
 
-return rows.map((row) => {
-  const matchedCount = availabilityOverlays.filter(
-    (overlay) =>
-      normalizeWorkerIdForAvailability(overlay.workerId) ===
-      normalizeWorkerIdForAvailability(row.worker.id)
-  ).length;
+  const rowsWithAvailability = rows.map((row) => {
+    return {
+      ...row,
+      days: row.days.map((day) => ({
+        ...day,
+        availability: availabilityOverlays.filter(
+          (overlay) =>
+            normalizeWorkerIdForAvailability(overlay.workerId) ===
+              normalizeWorkerIdForAvailability(row.worker.id) &&
+            overlay.date === day.date
+        ),
+      })),
+    };
+  });
 
-  if (availabilityOverlays.length > 0) {
-    console.log("availability match debug", {
-      rowWorkerId: row.worker.id,
-      normalizedRowWorkerId: normalizeWorkerIdForAvailability(row.worker.id),
-      matchedCount,
-      firstOverlay: availabilityOverlays[0],
-      firstOverlayNormalized: normalizeWorkerIdForAvailability(
-        availabilityOverlays[0]?.workerId ?? ""
-      ),
-    });
+return rowsWithAvailability.filter((row) => {
+  const hasAvailabilityResponse = row.days.some(
+    (day) => (day.availability ?? []).length > 0
+  );
+
+  if (filters.responseFilter === "responded") {
+    return hasAvailabilityResponse;
   }
 
-  return {
-    ...row,
-    days: row.days.map((day) => ({
-      ...day,
-      availability: availabilityOverlays.filter(
-        (overlay) =>
-          normalizeWorkerIdForAvailability(overlay.workerId) ===
-            normalizeWorkerIdForAvailability(row.worker.id) &&
-          overlay.date === day.date
-      ),
-    })),
-  };
+  if (filters.responseFilter === "no_response") {
+    return !hasAvailabilityResponse;
+  }
+
+  return true;
 });
 }, [
   quickLoadState,
   effectiveWeekStartDate,
   filters.workerIds,
   filters.outletIds,
+  filters.responseFilter,
   availabilityOverlays,
 ]);
 
@@ -224,6 +227,7 @@ return rows.map((row) => {
           <WorkerWeekView
             startDate={effectiveWeekStartDate}
             rows={workerWeekRows}
+            filters={filters}
           />
         )}
       </div>

@@ -84,4 +84,7 @@ export type QuickLoadFilters = {
   year: number;
   month: number;
   weekStartDate: string;
+showMisc?: boolean;
+showAvailability?: boolean;
+responseFilter?: "all" | "responded" | "no_response";
 };
