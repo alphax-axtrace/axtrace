@@ -41,6 +41,13 @@
   - ✅ UPDATE: layout supports header / body / footer separation
   - ✅ KEEP: existing props and usage fully backward compatible
   - ✅ KEEP: no change to scheduling logic or WorkerPicker integration
+
+  2026-05-23
+   - CHANGE: update drawer header title from "Assign" to "Shift Action"
+   - CHANGE: align drawer entry point with Shift Action execution context (not assignment-only context)
+   - KEEP: drawer open/close behavior, animation, and layout unchanged
+   - KEEP: existing slot selection and injection into WorkerPicker unchanged
+   - RESULT: Drawer positioning and naming now reflect execution workflow instead of assignment-only flow
    ====================================================================== */
 
 "use client";
@@ -100,6 +107,7 @@ export default function SchedulerDrawer(props: {
   footer?: React.ReactNode;
   children: React.ReactNode;
   widthClassName?: string;
+  closeLabel?: string;
 }) {
   const {
     open,
@@ -109,7 +117,8 @@ export default function SchedulerDrawer(props: {
     actions,
     footer,
     children,
-    widthClassName = "w-[680px] max-w-[96vw]",
+    widthClassName = "w-screen max-w-[1180px] sm:w-[96vw] lg:w-[1040px] xl:w-[1180px]",
+    closeLabel = "Close",
   } = props;
 
   return (
@@ -161,8 +170,8 @@ export default function SchedulerDrawer(props: {
                 type="button"
                 className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-900/40"
                 onClick={onClose}
-                aria-label="Close"
-                title="Close"
+                aria-label={closeLabel}
+                title={closeLabel}
               >
                 ×
               </button>

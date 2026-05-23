@@ -83,6 +83,14 @@
     - CHANGE: slotIds derived from runtimeNotifySlots (aligned with UI selection)
     - FIX: worker-level resend detection refined (exclude non-sent statuses)
     - KEEP: existing notify flow, API contract, and fallback full-week behavior unchanged
+
+    2026-05-23
+   - FIX: ensure slot dispatch view passed into WorkerPicker uses getSlotDispatchViewFromBoard
+   - FIX: align board → drawer data contract using dispatch.display_state as source of truth
+   - FIX: preserve runtime_state → display_state mapping consistency
+   - KEEP: slot rendering, grouping, and board UI behavior unchanged
+   - KEEP: interaction model (click → open drawer) unchanged
+   - RESULT: Board and Drawer now share the same dispatch state semantics without divergence
    ====================================================================== */
 
 import React, {
@@ -92,7 +100,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { Send } from "lucide-react";
+import { Maximize2, Send } from "lucide-react";
 
 import type {
   DayOfWeek,
@@ -1119,6 +1127,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
       display_state: slotDispatchView.display_state,
       blocked_reason: slotDispatchView.blocked_reason ?? undefined,
       allowed_actions: slotDispatchView.allowed_actions,
+      attempt_count: slotDispatchView.attempt_count,
+      latest_attempt_no: slotDispatchView.latest_attempt_no,
     };
   }, [pickerSlot]);
 
@@ -2145,7 +2155,18 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
       <SchedulerDrawer
         open={!!pickerSlot}
-        title={t("scheduler.boardUI.assign")}
+        title={t("scheduler.shiftAction.title")}
+        closeLabel={t("scheduler.shiftAction.close")}
+        actions={
+          <button
+            type="button"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+            aria-label={t("scheduler.shiftAction.expand")}
+            title={t("scheduler.shiftAction.expand")}
+          >
+            <Maximize2 className="h-4 w-4" />
+          </button>
+        }
         subtitle={
           pickerSlot
             ? (() => {
@@ -2153,12 +2174,12 @@ export default function SchedulerWeeklyBoardGrid(props: {
               const base = getDispatchDrawerSubtitle(view.display_state);
 
               if (view.attempt_count && view.latest_attempt_no) {
-                return `Attempt ${view.latest_attempt_no} of ${view.attempt_count} • ${base}`;
+                return `${base} • Attempt ${view.latest_attempt_no} of ${view.attempt_count}`;
               }
 
               return base;
             })()
-            : t("scheduler.boardUI.drawerSubtitle")
+            : t("scheduler.shiftAction.subtitle")
         }
         onClose={() => {
           if (pickerSlot && respondingSlotIds.includes(pickerSlot.id)) {
@@ -2169,6 +2190,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
       >
         {pickerSlot ? (
           <WorkerPicker
+            t={t}
             showBulkTip={false}
             currentWorker={pickerCurrentWorker}
             mode="replace"
