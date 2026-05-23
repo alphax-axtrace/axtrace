@@ -778,7 +778,17 @@ const EMPTY_EVALUATION: ManualCandidateEvaluationResult = {
   blockedSummary: [],
   computedRows: [],
 };
-
+  function InfoTooltip({ children }: { children: React.ReactNode }) {
+    return (
+      <span className="group relative inline-flex items-center">
+        <span className="ml-1 cursor-help text-slate-400">ⓘ</span>
+        <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden max-w-[220px] -translate-x-1/2 rounded-md bg-slate-900 px-3 py-1.5 text-xs text-white shadow-lg group-hover:block">
+          {children}
+          <span className="absolute left-1/2 top-full h-2 w-2 -translate-x-1/2 rotate-45 bg-slate-900" />
+        </span>
+      </span>
+    );
+  }
 export default function WorkerPicker(props: {
   t?: TranslateFn;
   slot: JobSlot;
@@ -1019,18 +1029,6 @@ export default function WorkerPicker(props: {
       isOverrideMode,
       confirmOpen: false,
     });
-  }
-
-  function InfoTooltip({ children }: { children: React.ReactNode }) {
-    return (
-      <span className="group relative inline-flex items-center">
-        <span className="ml-1 cursor-help text-slate-400">ⓘ</span>
-        <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden max-w-[220px] -translate-x-1/2 rounded-md bg-slate-900 px-3 py-1.5 text-xs text-white shadow-lg group-hover:block">
-          {children}
-          <span className="absolute left-1/2 top-full h-2 w-2 -translate-x-1/2 rotate-45 bg-slate-900" />
-        </span>
-      </span>
-    );
   }
 
   function renderGovernancePreview(

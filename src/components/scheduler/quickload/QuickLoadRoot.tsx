@@ -113,7 +113,7 @@ const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
 }));
 
 const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
-  startDate || filters.weekStartDate || schedulerLoadedWeekStartDate
+  filters.weekStartDate || startDate || schedulerLoadedWeekStartDate
 );
 
 const workerWeekRows = useMemo(() => {

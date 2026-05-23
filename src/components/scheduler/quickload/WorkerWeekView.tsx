@@ -218,8 +218,14 @@ export function WorkerWeekView({
           className="grid border-l border-slate-100 dark:border-slate-800/60 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-950"
           style={{ gridTemplateColumns: gridColumns }}
         >
-          {rows.map((row) => (
+{rows.map((row) => {
+  const hasAvailabilityResponse = row.days.some(
+    (day) => (day.availability ?? []).length > 0
+  );
+
+  return (
             <div key={row.worker.id} className="contents">
+
 <div className="sticky left-0 z-30 border-b border-slate-100 bg-slate-50/40 px-1.5 py-0.5 dark:border-slate-800 dark:bg-slate-950">
   <div className="flex items-center gap-1">
     <span
@@ -234,12 +240,22 @@ export function WorkerWeekView({
         : "PT"}
     </span>
 
-<span
-  title={row.worker.id}
-  className="truncate text-[11px] font-semibold leading-none text-slate-900 dark:text-slate-100"
->
-  {row.worker.name}
-</span>
+<div className="flex items-center gap-1 min-w-0">
+  <span
+    className={`h-2 w-2 flex-shrink-0 rounded-full ${
+      hasAvailabilityResponse
+        ? "bg-emerald-500"
+        : "bg-slate-300 dark:bg-slate-600"
+    }`}
+  />
+
+  <span
+    title={row.worker.id}
+    className="truncate text-[11px] font-semibold leading-none text-slate-900 dark:text-slate-100"
+  >
+    {row.worker.name}
+  </span>
+</div>
   </div>
 
   <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -273,7 +289,8 @@ const availability = dayData?.availability ?? [];
                 );
               })}
             </div>
-          ))}
+  );
+})}
         </div>
       </div>
     </div>

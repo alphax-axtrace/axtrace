@@ -13,189 +13,6 @@
    CHANGELOG
    ----------------------------------------------------------------------
 
-   2026-03-30 — Phase 1 (Workspace Refactor: Utils Extraction)
-   - MOVE: helper functions → workspace/utils (formatters, selectors, builders, tones)
-   - KEEP: no change to scheduler logic, workflow, API, or UI behavior
-   - IMPROVE: smaller file, better maintainability, reduced merge conflicts
-
-   2026-03-30 — Phase 5 (Workspace Refactor: Workflow Extraction)
-   - MOVE: async workflow actions → workspace/hooks/useSchedulerWorkflow
-   - REMOVE: inline auto assign / publish / notify workflow functions from main file
-   - KEEP: no change to scheduler behavior, payloads, or UI flow
-   - IMPROVE: cleaner workspace container and lower merge conflict risk
-
-   2026-03-31 — Workspace UI Unification
-   - ADD: shared workspace hero shell for demo, alphaxtec, and app multi-tenant
-   - ADD: tenant-aware workspace UI variant resolver
-   - KEEP: demo story switcher restricted to demo mode only
-   - IMPROVE: consistent new UI across tenants without duplicating workspace logic
-
-   2026-03-31 — Badge Cleanup
-   - FIX: prevent demo-only hero badge leakage into non-demo tenants
-   - FIX: use tenant-aware primary hero badge for shared shell
-   - REMOVE: duplicate tenant badge pill from shared hero shell
-   - KEEP: existing scheduler workflow and presentation logic unchanged
-
-   2026-04-07 — Mobile Week Bar UX Refinement (WOW polish)
-
-  - REMOVE: duplicate week/date display inside mobile hero card
-  - REMOVE: floating week row outside layout (causing visual inconsistency)
-  - REMOVE: large date button inside Config tab (duplicate UX entry point)
-
-  - ADD: single compact mobile week bar inside sticky header (above tabs)
-    - 1-line layout: "start → end" + optional week label
-    - always visible during scroll (sticky behavior)
-    - acts as primary entry point for week picker
-
-  - UPDATE: align week selection UX with navigation layer (tabs)
-  - IMPROVE: reduce visual noise and duplication across mobile views
-  - IMPROVE: create cleaner, more product-grade mobile experience
-
-  - KEEP: existing logic, state, and picker behavior unchanged
-  
-   2026-04-07
-   - ADD: centralize single-slot WhatsApp notify handling in workspace container
-   - ADD: workspace-owned per-slot notify loading state for board and drawer
-   - ALIGN: board and drawer single notify actions now use the same /api/scheduler/notify contract
-   - IMPROVE: unify single-slot notify toast, audit, and DB-state update behavior
-   - FIX: keep JobSlot.status as assignment state while using dispatch_status for WhatsApp pending state
-   - FIX: avoid invalid pending assignment status in single-slot notify UI update
-   - FIX: stop using /api/scheduler/run for dispatch status refresh
-   - CHANGE: switch dispatch refresh to GET /api/scheduler/results
-   - REMOVE: interval, focus, and visibility-based dispatch polling
-   - ADD: event-driven dispatch refresh after init, notify, publish, and rerun
-   - IMPROVE: patch slot-level dispatch fields without rebuilding workspace state
-   - ADD: workspace-owned weekly worker notify handler using existing /api/scheduler/notify batch candidate payload
-   - KEEP: single-slot notify flow unchanged for board card and drawer actions
-   - IMPROVE: batch-mark selected worker assignments as pending before dispatch refresh
-  
-   2026-04-08
-    - REPLACE: handleRespondWorkerSlots placeholder with real backend integration
-    - ADD: call /api/scheduler/dispatch/respond using source_pk / source_sk contract
-    - ADD: support accepted / rejected worker response actions
-    - ADD: trigger refreshDispatchStatuses after response update
-    - KEEP: no local state mutation; UI fully driven by backend (/results)
-    - ALIGN: response flow with existing notify → pending → respond lifecycle
-    - IMPROVE: enable end-to-end response loop (notify → respond → UI update)
-
-    2026-04-09
-    - FIX: align SchedulerWorkspaceView weekly notify handler signature with SchedulerWeeklyBoard options contract
-    - CHANGE: accept phoneOverride via options object instead of raw string
-    - FIX: normalize and inject manual phone override into notification candidates
-    - KEEP: existing batch notify behavior unchanged when no override is provided
-    
-    2026-04-09 — Phase 1 (Dispatch Layer Extraction)
-    - ADD: introduce workspace/dispatch layer (dispatchClient, dispatchTypes, dispatchMappers)
-    - CHANGE: move notify logic out of SchedulerWorkspaceView into dispatchClient
-    - CHANGE: move respond logic out of SchedulerWorkspaceView into dispatchClient (legacy contract preserved)
-    - ADD: SlotLite adapter for mapping JobSlot → dispatch payload
-    - CHANGE: replace inline fetch calls with notifyAndNormalize / respondLegacyAndNormalize
-    - FIX: ensure notify API payload uses existing contract (notificationCandidates + week_label)
-    - FIX: ensure respond flow uses existing legacy contract (source_pk / source_sk / dispatch_status)
-    - KEEP: no changes to backend API, payload structure, or routing
-    - KEEP: no UI/UX changes (board, drawer, modal behavior unchanged)
-    - IMPROVE: reduce workspace complexity and centralize dispatch logic
-
-    2026-04-09 — Phase 2 (Workspace Dispatch Boundary Hardening)
-   - REMOVE: local JobSlot -> SlotLite mapping from SchedulerWorkspaceView
-   - REMOVE: legacy respond payload construction (source_pk/source_sk/dispatch_status) from UI layer
-   - REMOVE: unused buildSingleNotificationCandidate legacy helper
-   - ADD: frontend-only DispatchIntent creation for single-slot and worker-batch notify orchestration
-   - CHANGE: delegate slot normalization to dispatchMappers (buildDispatchSlotLiteList)
-   - CHANGE: delegate notify candidate construction to intent-based mapper entry
-   - CHANGE: delegate legacy respond request construction to dispatchMappers (buildLegacyRespondRequests)
-   - KEEP: existing notify/respond API contracts unchanged
-   - KEEP: existing modal interactions, audit behavior, toast behavior, and board UX unchanged
-   - IMPROVE: make SchedulerWorkspaceView orchestration-only for dispatch flows
-
-   2026-04-09 — Phase 3 (Production Hardening)
-   - REMOVE: legacy notificationCandidates local state and reset flow
-   - ADD: handler-level dispatch guards for invalid / duplicate / already-finalized states
-   - ADD: request de-duplication for batch notify and respond flows
-   - CHANGE: remove optimistic dispatch_status mutation after notify; rely on /results refresh
-   - CHANGE: harden notify/respond user feedback for partial failures and skipped items
-   - ADD: structured workspace-side audit/logging context for dispatch operations
-   - KEEP: existing backend contracts and UI layout unchanged
-   - FIX: add synchronous in-flight ref guard for single-slot notify flow
-   - FIX: prevent duplicate WhatsApp notify requests during rapid repeated clicks
-   - KEEP: existing dispatchClient contract, notify payload, toast flow, and refresh behavior unchanged
-   
-   2026-04-10 — Phase 4 (Contract-Driven Dispatch Primary)
-  - REMOVE: workspace-owned dispatch business guard inference
-  - CHANGE: consume backend-driven slot dispatch actionability via dispatch client helpers
-  - KEEP: workspace as orchestration-only dispatch entry
-
-     2026-04-10 — Phase 4 cleanup (Workspace dispatch contract alignment)
-   - FIX: align getSlotDispatchView() with current buildSlotDispatchView frontend contract input
-   - FIX: remove obsolete week_label from notifyAndNormalize request payload
-
-    2026-04-11
-   - root cause: manual phone input from confirm modal was not propagated to dispatch candidates
-   - impact: backend received empty phone → MISSING_PHONE → notify skipped
-   - fix: inject normalized phoneOverride into candidates in handleNotifyMultipleSlots
-   - scope: workspace layer only (no backend or contract changes)
-   - result: manual phone input now correctly used for WhatsApp notify
-   - REFACTOR: remove dependency on dispatchMappers.buildSlotDispatchView
-      - eliminate duplicate dispatch state derivation in workspace layer
-      - prevent inconsistent display_state across UI surfaces
-    - ALIGN: use dispatchClient as single source of truth for dispatch state
-      - derive display_state via normalizeItemDisplayState
-      - derive allowed actions via buildAllowedActions
-      - derive blocked_reason via buildBlockedReason
-    - RESULT:
-      - unify behavior across board / drawer / worker batch notify
-      - fix inconsistent button states (e.g. disabled send, flickering states)
-      - ensure UI strictly reflects backend dispatch_status and worker_response
-    - ALIGN: stop returning legacy `can_notify` / `can_accept` / `can_reject` flags from workspace dispatch view helper
-    - ALIGN: return contract-native dispatch view shape using `slot_id`, `display_state`, `blocked_reason`, and `allowed_actions`
-    - FIX: update single notify guard to use `allowed_actions.includes("notify")`
-    - FIX: update batch notify guard to use `allowed_actions.includes("notify")`
-    - FIX: update respond guard to use `allowed_actions.includes("accept")` / `allowed_actions.includes("reject")`
-    - ALIGN: derive drawer action booleans from `allowed_actions` instead of legacy flags
-    - KEEP: workspace remains orchestration-only; backend contract unchanged
-    - FIX: sync assignment state from /results into local slot state
-    - ADD: update status → UNASSIGNED when results.status=unassigned/open
-    - ADD: clear assigned_worker_id and assigned_worker_label when unassigned
-    - KEEP: dispatch fields patching logic
-    - REMOVE: local buildAssignedSlots(null) on reject
-    - CHANGE: rely on /results as single source of truth for assignment state
-    - ADD: audit log for rejected slots instead of mutating state locally
-    - REMOVE: legacy can_notify / can_accept / can_reject flags
-    - MIGRATE: UI action control to allowed_actions
-    - ALIGN: WorkerPicker / Board / Workspace to contract-driven state
-    - FIX: pickerDispatch payload typing (slot_id, blocked_reason normalization)
-    - FIX: defer rejected-slot reassignment drawer reopen to next tick after dispatch refresh
-    - FIX: stabilize reject flow timing to reduce drawer stacking / overlapping behavior
-    - KEEP: existing reject → reopen reassignment UX and backend-driven refresh flow unchanged
-
-    2026-04-13
-    - HARDEN: derive dispatch view strictly from assignment.status + dispatch_status
-    - FIX: remove worker_response dependency from workspace-side dispatch state mapping
-    - FIX: align buildBlockedReason call with hardened dispatch client contract
-    - FIX: defer rejected-slot reassignment reopen to next tick to reduce drawer overlap risk
-
-    2026-04-12
-    - ADD: short-window dispatch auto-refresh after notify / respond success
-    - ADD: stop auto-refresh automatically after timeout or when no pending slots remain
-    - ADD: one-time refresh on window focus to recover long-delayed worker replies
-    - ADD: initial pending-window bootstrap for existing pending slots already present in workspace
-    - KEEP: backend as source of truth via /api/scheduler/results
-    - KEEP: no contract, API, or architecture changes
-
-
-    2026-04-13
-    - HARDEN: derive workspace dispatch state from assignment.status + dispatch_status only
-    - FIX: remove worker_response dependency from workspace dispatch view helper
-    - FIX: align blocked_reason builder with hardened dispatch client contract
-    - FIX: defer rejected-slot reopen to next tick to reduce drawer overlap risk
-
-    2026-04-13 — Phase 1 lifecycle reset lock
-    - ADD: reset_dispatch_slot_ids support on manual publish after assignment ownership changes
-    - ADD: local lifecycle reset helper to clear stale dispatch residue before authoritative refresh
-    - FIX: normalize refreshed open slots to OPEN + not_sent instead of UNASSIGNED
-    - FIX: pending-window detection now depends on current assignment state + dispatch_status only
-    - ADD: immediate local pending / accepted / rejected outcome patching to reduce UI flicker before /results refresh
-
     2026-04-15 — Phase 2 Copilot UI binding
     - ADD: workspace-level scheduler copilot intent bridge via window event
     - ADD: bind INTENT:SHOW_UNASSIGNED to open-shift focus and right-rail opening
@@ -305,7 +122,7 @@ import {
 import { useSchedulerWorkflow } from "./workspace/hooks/useSchedulerWorkflow";
 import { useSchedulerDemoPresentation } from "./workspace/hooks/useSchedulerDemoPresentation";
 import { resolveWorkspaceUiVariant } from "./workspace/utils/resolveWorkspaceUiVariants";
-
+import type { SchedulerAuditItem } from "./ui/SchedulerInspectorPanel";
 import SchedulerAssignDrawer from "./workspace/sections/SchedulerAssignDrawer";
 import SchedulerNotifyConfirmModal from "./workspace/sections/SchedulerNotifyConfirmModal";
 
@@ -386,13 +203,9 @@ import type { SchedulerDemoOutputJson } from "./demo/runSchedulerDemo";
 import type { ManualVsAutoValidationResult } from "./application/validateManualVsAutoAssignment";
 import { resolveSchedulerDemoStory } from "./demo/resolveSchedulerDemoStory";
 import SchedulerDemoStorySwitcher from "./demo/SchedulerDemoStorySwitcher";
-import ScheduleBoardMobile from "./ui/SchedulerBoardMobile";
+
 import SchedulerWeeklyBoard from "./ui/SchedulerWeeklyBoard";
-import { QuickLoadRoot } from "./quickload/QuickLoadRoot";
-import type { RawAvailabilityEntry } from "./quickload/quickLoadAvailabilityTransform";
-import SchedulerInspectorPanel, {
-  type SchedulerAuditItem,
-} from "./ui/SchedulerInspectorPanel";
+
 import SchedulerConfigPanel from "./ui/SchedulerConfigPanel";
 import {
   SchedulerToastProvider,
@@ -405,6 +218,8 @@ import SchedulerOpenShiftsContent, {
 import { getOpenShiftPriority } from "./ui/openShiftPriority";
 import { SchedulerMiniWeekPickerSheet } from "./ui/SchedulerMiniWeekPickerSheet";
 import SchedulerMobileRuntimeView from "@/components/scheduler/runtime-mobile/SchedulerMobileRuntimeView";
+import { SchedulerQuickLoadRuntimeSection } from "./quickload/SchedulerQuickLoadRuntimeSection";
+
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
 type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
@@ -438,17 +253,23 @@ const workspaceRailShellClass =
 
 const workspaceRailBodyClass =
   "h-full min-h-0 overflow-y-auto overflow-x-hidden";
-
 function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
   const record = slotItem as unknown as Record<string, unknown>;
 
-  const status = (getString(record["status"]) || "").trim().toUpperCase();
-  const shift = (getString(record["shift"]) || "").trim().toUpperCase();
-  const outletId = (getString(record["outlet_id"]) || "").trim().toUpperCase();
-  const outletName = (getString(record["outlet_name"]) || "")
-    .trim()
-    .toUpperCase();
-  const remarks = (getString(record["remarks"]) || "").trim().toUpperCase();
+  const status =
+    (getString(record["status"]) || "").trim().toUpperCase();
+
+  const shift =
+    (getString(record["shift"]) || "").trim().toUpperCase();
+
+  const outletId =
+    (getString(record["outlet_id"]) || "").trim().toUpperCase();
+
+  const outletName =
+    (getString(record["outlet_name"]) || "").trim().toUpperCase();
+
+  const remarks =
+    (getString(record["remarks"]) || "").trim().toUpperCase();
 
   return (
     status === "OFF" ||
@@ -457,45 +278,6 @@ function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
     outletName === "OFF" ||
     remarks.includes("OFF")
   );
-}
-const lastWorkspaceOffSlotMap = new Map<string, JobSlot>();
-
-function getWorkspaceQuickLoadSlotKey(slotItem: JobSlot): string {
-  const record = slotItem as Record<string, unknown>;
-
-  return (
-    getString(record["source_sk"]) ||
-    getString(record["sk"]) ||
-    getString(record["id"]) ||
-    getString(record["slot_id"]) ||
-    crypto.randomUUID()
-  );
-}
-
-function buildQuickLoadSchedulerStateWithOffFallback(
-  state: SchedulerState
-): SchedulerState {
-  const slotMap = new Map<string, JobSlot>();
-
-  for (const slotItem of state.slots) {
-    const key = getWorkspaceQuickLoadSlotKey(slotItem);
-    slotMap.set(key, slotItem);
-
-    if (isWorkspaceOffSlot(slotItem)) {
-      lastWorkspaceOffSlotMap.set(key, slotItem);
-    }
-  }
-
-  for (const [key, offSlot] of lastWorkspaceOffSlotMap.entries()) {
-    if (!slotMap.has(key)) {
-      slotMap.set(key, offSlot);
-    }
-  }
-
-  return {
-    ...state,
-    slots: Array.from(slotMap.values()),
-  };
 }
 function normalizeAssignmentStatusForDispatch(status: unknown): "ASSIGNED" | "OPEN" | "UNKNOWN" {
   const normalized = getString(status)?.trim().toUpperCase() || "";
@@ -654,15 +436,10 @@ function SchedulerWorkspaceViewContent(props: {
     process.env.NEXT_PUBLIC_ENABLE_PRE_PUBLISH_BLOCK === "true";
 
   const [tab, setTab] = useState<Tab>("gaps");
-  const [viewMode, setViewMode] = useState<"board" | "quickload">("quickload");
-  const [quickLoadLoading, setQuickLoadLoading] = useState(false);
+  const [viewMode, setViewMode] = useState<"board" | "quickload">("quickload"); 
   const [state, setState] = useState<SchedulerState>(() =>
     buildInitialWorkspaceState(outputJson)
   );
-
-  const [availabilityEntries, setAvailabilityEntries] = useState<
-    RawAvailabilityEntry[]
-  >([]);
 
   const [scheduleStartDate, setScheduleStartDate] = useState<string>(() => {
     return resolveInitialDateRange({
@@ -794,37 +571,6 @@ function SchedulerWorkspaceViewContent(props: {
       tenantIdProp?.trim().toLowerCase() || resolveTenantIdFromUrl() || ""
     ).trim();
   }, [tenantIdProp]);
-
-  useEffect(() => {
-    async function loadAvailability() {
-      if (!tenantId || !scheduleStartDate) return;
-
-      const url = `/api/workforce/availability/list?tenant_id=${tenantId}&week_start=${scheduleStartDate}`;
-
-      try {
-        const response = await fetch(url, {
-          method: "GET",
-          cache: "no-store",
-        });
-
-        const json = await response.json();
-
-        const entries =
-          Array.isArray(json.entries)
-            ? json.entries
-            : Array.isArray(json.data?.entries)
-              ? json.data.entries
-              : [];
-
-        setAvailabilityEntries(entries);
-      } catch (error) {
-        console.error("[availability] load failed", error);
-        setAvailabilityEntries([]);
-      }
-    }
-
-    void loadAvailability();
-  }, [tenantId, scheduleStartDate]);
 
   const demoStoryResolution = useMemo(() => {
     return resolveSchedulerDemoStory(searchParams);
@@ -1186,8 +932,17 @@ function SchedulerWorkspaceViewContent(props: {
               const existing = existingBySourceIdentity.get(id);
               const existingRecord = existing as unknown as Record<string, unknown> | undefined;
 
-              const status = (getString(row["status"]) || "").toLowerCase();
-              const isUnassigned = status === "unassigned" || status === "open";
+              
+const rawStatus =
+  getString(row["status"]) ||
+  getString(existingRecord?.["status"]) ||
+  "OPEN";
+
+const normalizedStatus = rawStatus.trim().toUpperCase();
+
+const isUnassigned =
+  normalizedStatus === "UNASSIGNED" ||
+  normalizedStatus === "OPEN";
 
               return {
                 ...(existing ?? {}),
@@ -1225,7 +980,7 @@ function SchedulerWorkspaceViewContent(props: {
                   "",
                 shift: getString(row["shift"]) || getString(existingRecord?.["shift"]) || "",
 
-                status: isUnassigned ? "OPEN" : "ASSIGNED",
+                status: normalizedStatus,
 
                 assigned_worker_id: isUnassigned
                   ? undefined
@@ -1337,10 +1092,28 @@ function SchedulerWorkspaceViewContent(props: {
             return identity && !resultIdentities.has(identity);
           });
 
-          return {
-            ...prev,
-            slots: [...resultSlots, ...preservedOffSlots],
-          };
+const hasRenderableRuntimeRows = resultSlots.some((slotItem) => {
+  const record = slotItem as unknown as Record<string, unknown>;
+
+  return Boolean(
+    getString(record["date"]) &&
+      (getString(record["worker_id"]) ||
+        getString(record["assigned_worker_id"])) &&
+      (getString(record["outlet_name"]) ||
+        getString(record["restaurant_name"]) ||
+        getString(record["outlet_id"]) ||
+        getString(record["restaurant_id"]))
+  );
+});
+
+if (!hasRenderableRuntimeRows) {
+  return prev;
+}
+
+return {
+  ...prev,
+  slots: [...resultSlots, ...preservedOffSlots],
+};
         });
 
         if (reason !== "init") {
@@ -1363,7 +1136,6 @@ function SchedulerWorkspaceViewContent(props: {
     },
     [tenantId, scheduleStartDate, scheduleEndDate, appendAuditItem]
   );
-
 
   const persistWorkspaceState = useCallback(
     async (
@@ -1673,6 +1445,7 @@ function SchedulerWorkspaceViewContent(props: {
     ]
   );
 
+/* disappear board, dk 20260523 
   useEffect(() => {
     if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
       return;
@@ -1680,6 +1453,7 @@ function SchedulerWorkspaceViewContent(props: {
 
     void refreshDispatchStatuses("manual");
   }, [tenantId, scheduleStartDate, scheduleEndDate, refreshDispatchStatuses]);
+
 
   useEffect(() => {
     if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
@@ -1723,7 +1497,7 @@ function SchedulerWorkspaceViewContent(props: {
       stopDispatchAutoRefresh();
     };
   }, [stopDispatchAutoRefresh]);
-
+*/
   function buildDispatchIntent(input: {
     slotIds: string[];
     scope: "single_slot" | "worker_batch";
@@ -3017,38 +2791,6 @@ function SchedulerWorkspaceViewContent(props: {
     ).trim();
   }
 
-
-  const quickLoadStateWeekStart = useMemo(() => {
-    return getString(
-      (state.week as unknown as Record<string, unknown>)["week_start"]
-    );
-  }, [state.week]);
-
-  const quickLoadStateSynced =
-    !scheduleStartDate || quickLoadStateWeekStart === scheduleStartDate;
-
-  // ✅ ADD HERE (right below quickLoadStateSynced)
-  function handleQuickLoadDateRangeChange(start: string, end: string): void {
-    setQuickLoadLoading(true);
-    handleDateRangeChange(start, end);
-  }
-
-  useEffect(() => {
-    if (quickLoadStateSynced) {
-      setQuickLoadLoading(false);
-    }
-  }, [quickLoadStateSynced]);
-
-  const quickLoadSchedulerState = useMemo(() => {
-    const nextState =
-      buildQuickLoadSchedulerStateWithOffFallback(state);
-
-    return {
-      ...nextState,
-      availability: availabilityEntries,
-    };
-  }, [state, availabilityEntries]);
-
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(
       <>
@@ -3478,20 +3220,21 @@ function SchedulerWorkspaceViewContent(props: {
       <div className="flex-1 min-h-0">
         <div className="lg:hidden h-full min-h-0 overflow-auto">
           <SchedulerMobileRuntimeView
-            state={quickLoadSchedulerState}
-            slots={quickLoadSchedulerState.slots}
+state={state}
+slots={state.slots}
           />
         </div>
 
         {viewMode === "quickload" ? (
           <div className="hidden lg:flex h-full min-h-0 flex-col overflow-hidden px-2 pb-2">
-            <QuickLoadRoot
-              schedulerState={quickLoadSchedulerState}
-              startDate={scheduleStartDate}
-              endDate={scheduleEndDate}
-              isLoading={quickLoadLoading || !quickLoadStateSynced}
-              onDateRangeChange={handleQuickLoadDateRangeChange}
-            />
+<SchedulerQuickLoadRuntimeSection
+  schedulerState={state}
+  tenantId={tenantId}
+  startDate={scheduleStartDate}
+  endDate={scheduleEndDate}
+  onDateRangeChange={handleDateRangeChange}
+  onRefreshResults={refreshDispatchStatuses}
+/>
           </div>
         ) : (
           <div className="hidden lg:flex h-full min-h-0 items-stretch p-2 gap-3 overflow-hidden">

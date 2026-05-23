@@ -31,7 +31,7 @@
    - REMOVE: duplicate tenant badge near page title
    - KEEP: workers tab strip as the primary summary layer
    ====================================================================== */
-
+import { RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { SchedulerWorkersTab } from "./SchedulerWorkersTab";
@@ -165,7 +165,7 @@ export function SchedulerMasterDataShell({
 
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<MasterDataTabKey>("workers");
-
+const [reloadLoading, setReloadLoading] = useState(false);
 const pageTitle =
   activeTab === "workers"
     ? t("scheduler.masterData.tabs.workers")
@@ -222,6 +222,116 @@ const outletConfig = useMemo(
     }),
   [tenantId, t]
 );
+async function handleReload(): Promise<void> {
+  try {
+    setReloadLoading(true);
+
+    cachedRestaurants = [];
+
+    const response = await fetch("/api/mdm/run", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        tenant_id: tenantId,
+        action: "location.list",
+      }),
+    });
+
+    const raw =
+      (await response.json()) as
+        | LocationListApiResponse
+        | WrappedLocationListApiResponse;
+
+    const data: LocationListApiResponse =
+      "body" in raw && typeof raw.body === "string"
+        ? (JSON.parse(raw.body) as LocationListApiResponse)
+        : (raw as LocationListApiResponse);
+
+    const items: LocationListItem[] = Array.isArray(data.data)
+      ? data.data
+      : Array.isArray(data.items)
+        ? data.items
+        : [];
+
+    const nextRestaurants: RestaurantOptionItem[] = items
+      .filter((item) => item.record_status === "ACTIVE")
+      .map((item) => {
+        const id = item.location_id?.trim() ?? "";
+
+        const name =
+          item.location_label?.trim() ||
+          item.location_name_raw?.trim() ||
+          id;
+
+        const coverageRequirements =
+          item.coverage_requirements ?? item.operating_slots ?? [];
+
+        const shifts = coverageRequirements
+          .filter(
+            (requirement) =>
+              requirement.record_status !== "INACTIVE"
+          )
+          .map((requirement) => {
+            const startTime =
+              requirement.operating_start_time ??
+              requirement.start_time ??
+              "11:00";
+
+            const endTime =
+              requirement.operating_end_time ??
+              requirement.end_time ??
+              "23:00";
+
+            const skill =
+              requirement.required_skill ??
+              requirement.skill ??
+              "";
+
+            return {
+              startTime,
+              endTime,
+              skill,
+              label:
+                requirement.label ??
+                [
+                  `${startTime} - ${endTime}`,
+                  skill,
+                  requirement.required_workers,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+            };
+          });
+
+        return {
+          restaurant_id: id,
+          name,
+          location: item.country_code?.trim(),
+          priority: item.record_status,
+          active: item.record_status === "ACTIVE",
+          coverage_requirements: coverageRequirements,
+          shifts,
+        };
+      })
+      .filter(
+        (item) =>
+          item.restaurant_id.length > 0 &&
+          item.name.length > 0
+      );
+
+    cachedRestaurants = nextRestaurants;
+    setRestaurants(nextRestaurants);
+  } catch (error) {
+    console.error(
+      "[SchedulerMasterDataShell] Failed to reload outlets",
+      error
+    );
+  } finally {
+    setReloadLoading(false);
+  }
+}
 useEffect(() => {
   let isMounted = true;
 
@@ -336,7 +446,7 @@ if (isMounted && nextRestaurants.length > 0) {
                 </h2>
               </div>
 
-              <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
+              <div className="flex items-center gap-2">
                 <div className="flex min-w-max items-center gap-1">
                   <button
                     type="button"
@@ -361,6 +471,30 @@ if (isMounted && nextRestaurants.length > 0) {
                   >
                     {t("scheduler.masterData.tabs.requirements")}
                   </button>
+<button
+  type="button"
+  onClick={() => {
+    void handleReload();
+  }}
+  disabled={reloadLoading}
+  className={[
+    "inline-flex h-9 w-9 items-center justify-center rounded-lg",
+    "border border-slate-200 bg-white",
+    "text-slate-600 shadow-sm transition-all",
+    "hover:bg-slate-50 hover:text-slate-900",
+    "disabled:cursor-not-allowed disabled:opacity-50",
+    "dark:border-slate-700 dark:bg-slate-900",
+    "dark:text-slate-300 dark:hover:bg-slate-800",
+  ].join(" ")}
+  aria-label={t("common.reload")}
+>
+  <RefreshCw
+className={[
+  "h-4 w-4",
+  reloadLoading ? "animate-spin" : "",
+].join(" ")}
+  />
+</button>
                 </div>
               </div>
             </div>
