@@ -2526,6 +2526,7 @@ workingPackage: workerForm.workingPackage,
       endDate: workerForm.endDate,
       gender: workerForm.gender.trim(),
       remarks: workerForm.remarks.trim(),
+      fixedAssignmentSlots: workerForm.fixedAssignmentSlots,
     };
 
     try {
@@ -2671,7 +2672,20 @@ workingPackage: (nextWorker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6
       throw new Error(data.reason || t("scheduler.masterData.workers.errors.save"));
     }
 
-const savedWorker = normalizeWorkerFromApiItem(data.item, nextWorker);
+const normalizedSavedWorker = normalizeWorkerFromApiItem(
+  data.item,
+  nextWorker
+);
+
+const savedWorker: SchedulerWorkerRow = {
+  ...normalizedSavedWorker,
+
+  // preserve local fixed shifts if backend omits them
+  fixedAssignmentSlots:
+    nextWorker.fixedAssignmentSlots ??
+    worker.fixedAssignmentSlots ??
+    [],
+};
 
 setLocalWorkers((prev) =>
   prev.map((item) => {

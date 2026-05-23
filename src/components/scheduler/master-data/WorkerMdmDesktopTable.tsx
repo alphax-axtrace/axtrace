@@ -13,7 +13,7 @@
     - RESULT: supervisor can send availability request through WhatsApp with generated link
    ====================================================================== */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Ban,
   Pencil,
@@ -172,7 +172,12 @@ export function WorkerMdmDesktopTable({
   outletOptions,
 }: Props) {
 
+const [localWorkers, setLocalWorkers] =
+  useState<SchedulerWorkerRow[]>(workers);
 
+useEffect(() => {
+  setLocalWorkers(workers);
+}, [workers]);
   const [savingWorkerId, setSavingWorkerId] = useState<string | null>(null);
 const [copiedWorkerId, setCopiedWorkerId] =
   useState<string | null>(null);
@@ -376,7 +381,7 @@ return (
 
         {/* Body */}
         <tbody className="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-950/20">
-          {workers.map((w) => {
+          {localWorkers.map((w) => {
             const isSelected = selectedWorkerId === w.workerId;
             const isActive = w.status.toLowerCase() === "active";
 
@@ -567,20 +572,31 @@ return (
     value={w.assignmentMode || "FIXED"}
     disabled={savingWorkerId === w.workerId}
     onClick={(e) => e.stopPropagation()}
-    onChange={async (e) => {
-      const nextValue =
-        e.target.value as "FIXED" | "FLOATER";
+onChange={async (e) => {
+  const nextValue =
+    e.target.value as "FIXED" | "FLOATER";
 
-      setSavingWorkerId(w.workerId);
+  setLocalWorkers((prev) =>
+    prev.map((item) =>
+      item.workerId === w.workerId
+        ? {
+            ...item,
+            assignmentMode: nextValue,
+          }
+        : item
+    )
+  );
 
-      try {
-        await onUpdateWorkerFields(w, {
-          assignmentMode: nextValue,
-        });
-      } finally {
-        setSavingWorkerId(null);
-      }
-    }}
+  setSavingWorkerId(w.workerId);
+
+  try {
+    await onUpdateWorkerFields(w, {
+      assignmentMode: nextValue,
+    });
+  } finally {
+    setSavingWorkerId(null);
+  }
+}}
     className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
   >
     <option value="FIXED">
@@ -598,20 +614,31 @@ return (
     value={w.workingPackage || "5_DAY"}
     disabled={savingWorkerId === w.workerId}
     onClick={(e) => e.stopPropagation()}
-    onChange={async (e) => {
-      const nextValue =
-        e.target.value as "4_DAY" | "5_DAY" | "6_DAY";
+onChange={async (e) => {
+  const nextValue =
+    e.target.value as "4_DAY" | "5_DAY" | "6_DAY";
 
-      setSavingWorkerId(w.workerId);
+  setLocalWorkers((prev) =>
+    prev.map((item) =>
+      item.workerId === w.workerId
+        ? {
+            ...item,
+            workingPackage: nextValue,
+          }
+        : item
+    )
+  );
 
-      try {
-        await onUpdateWorkerFields(w, {
-          workingPackage: nextValue,
-        });
-      } finally {
-        setSavingWorkerId(null);
-      }
-    }}
+  setSavingWorkerId(w.workerId);
+
+  try {
+    await onUpdateWorkerFields(w, {
+      workingPackage: nextValue,
+    });
+  } finally {
+    setSavingWorkerId(null);
+  }
+}}
     className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
   >
 <option value="4_DAY">
