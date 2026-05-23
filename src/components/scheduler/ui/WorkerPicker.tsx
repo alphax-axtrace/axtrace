@@ -72,7 +72,7 @@
    - FIX: keep display-only OFF/STANDBY assignments worker-aware by resolving worker from currentWorker, assigned_worker_id, or slot worker metadata
    - RESULT: Drawer state, actions, and timeline fully aligned with backend dispatch truth
 
-   2026-05-23 — Scheduler domain migration marker
+   2026-05-23 — Sceduler domain migration marker
    - ADD: import getShiftActionViewModel from scheduler/domain/shiftAction
    - ADD: shiftActionVm as the single permission/display aggregation object
    - CHANGE: canSend/canAccept/canReject/canAssign now read from shiftActionVm
@@ -83,6 +83,15 @@
    - KEEP: existing handleAssign logic, validation flow, and onAssign contract unchanged
    - KEEP: UI structure and worker selection flow unchanged
    - RESULT: Select as Replacement and Alternative Select buttons are disabled via config while preserving full logic for future re-enable
+   - FIX: route display-only drawer rendering through shiftActionVm.displayOnly
+   - FIX: ensure Discipline Issue follows the same display-only drawer behavior as OFF/STANDBY
+   - KEEP: legacy currentDispatchState helpers for non-display dispatch UI to avoid type churn
+   - RESULT: Discipline Issue no longer shows Ready to notify / Accept / Reject / Replace UI
+    - CHANGE: hide banner section when shiftActionVm.displayOnly is true
+    - CHANGE: gate banner rendering with effectiveDisplayOnly to prevent display-only shifts from showing any banner UI
+    - KEEP: existing bannerUi generation logic unchanged for non-display-only shifts
+    - KEEP: existing dispatch state handling and UI helpers (getShiftActionBannerUi, getCurrentAssignmentDispatchUi) unchanged
+    - RESULT: OFF, STANDBY, and Discipline Issue shifts no longer render banner and now fully match display-only drawer behavior
    ====================================================================== */
 
 "use client";
@@ -1195,8 +1204,33 @@ export default function WorkerPicker(props: {
   const allowedActions = dispatch?.allowed_actions ?? [];
   const blockedReason = dispatch?.blocked_reason ?? null;
 
-  const currentAssignmentUi =
-    getCurrentAssignmentDispatchUi(currentDispatchState);
+  const currentWorkerName = resolveWorkerDisplayName({
+    currentWorker,
+    workers,
+    slot,
+  });
+
+  // NEW: Shift Action domain view model.
+  // KEEP: existing local resolvers above still provide the source values, so current behavior is preserved.
+  // CHANGE: permission/display aggregation now has a ControlTower-style domain entry point.
+  const shiftActionVm = getShiftActionViewModel({
+    slot,
+    outlet,
+    displayOnlyShift,
+    currentDispatchState,
+    allowedActions,
+    currentWorker,
+    currentWorkerName,
+    isOverrideMode,
+  });
+
+  // CHANGED: display-only UI must follow domain result.
+  // Reason: OFF / STANDBY / Discipline Issue should share the same display-only drawer behavior.
+  const effectiveDisplayOnly = shiftActionVm.displayOnly;
+
+  const currentAssignmentUi = effectiveDisplayOnly
+    ? getCurrentAssignmentDispatchUi("display_only")
+    : getCurrentAssignmentDispatchUi(currentDispatchState);
 
   const shiftEndDateTime = new Date(
     `${slot.date}T${slot.end?.slice(0, 5) ?? "00:00"}:00`,
@@ -1212,25 +1246,9 @@ export default function WorkerPicker(props: {
   const isShiftExpiredWithoutConfirmation =
     currentDispatchState !== "accepted" && isShiftExpired;
 
-  const bannerUi = getShiftActionBannerUi(currentDispatchState);
-
-  const currentWorkerName = resolveWorkerDisplayName({
-    currentWorker,
-    workers,
-    slot,
-  });
-
-  // NEW: Shift Action domain view model.
-  // KEEP: existing local resolvers above still provide the source values, so current behavior is preserved.
-  // CHANGE: permission/display aggregation now has a ControlTower-style domain entry point.
-  const shiftActionVm = getShiftActionViewModel({
-    displayOnlyShift,
-    currentDispatchState,
-    allowedActions,
-    currentWorker,
-    currentWorkerName,
-    isOverrideMode,
-  });
+  const bannerUi = effectiveDisplayOnly
+    ? getShiftActionBannerUi("display_only")
+    : getShiftActionBannerUi(currentDispatchState);
   const disableSelectAsReplacement =
     shiftActionFeatureFlags.disableSelectAsReplacement;
 
@@ -1269,7 +1287,7 @@ export default function WorkerPicker(props: {
   const selectedShiftDate = buildSlotContextMeta(slot) || "—";
   const selectedShiftTime = buildSlotMeta(slot) || "—";
   const statusLabel =
-    currentDispatchState === "display_only"
+    effectiveDisplayOnly
       ? t("scheduler.shiftAction.displayOnlyBadge")
       : currentDispatchState === "accepted"
         ? t("scheduler.shiftAction.confirmed")
@@ -1303,7 +1321,7 @@ export default function WorkerPicker(props: {
     isShiftExpired,
     hasCurrentWorker: hasResolvedWorker,
     latestAttemptNo,
-    isDisplayOnly: displayOnlyShift,
+    isDisplayOnly: effectiveDisplayOnly,
   });
 
   const isWaiting =
@@ -1348,119 +1366,120 @@ export default function WorkerPicker(props: {
     <div className="relative flex h-[calc(100vh-140px)] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
       <div className="flex-1 min-h-0 overflow-y-auto pr-1">
         <div className="space-y-4 pb-4">
-          <section
-            className={[
-              "rounded-2xl border p-4",
-              bannerUi.containerClassName,
-            ].join(" ")}
-          >
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex min-w-0 items-center gap-4">
-                <div
-                  className={[
-                    "flex h-12 w-12 shrink-0 items-center justify-center rounded-full",
-                    bannerUi.iconClassName,
-                  ].join(" ")}
-                >
-                  {bannerUi.icon}
-                </div>
-
-                <div className="min-w-0">
+          {!effectiveDisplayOnly ? (
+            <section
+              className={[
+                "rounded-2xl border p-4",
+                bannerUi.containerClassName,
+              ].join(" ")}
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-4">
                   <div
                     className={[
-                      "text-base font-bold",
-                      bannerUi.titleClassName,
+                      "flex h-12 w-12 shrink-0 items-center justify-center rounded-full",
+                      bannerUi.iconClassName,
                     ].join(" ")}
                   >
-                    {currentDispatchState === "display_only"
-                      ? t("scheduler.shiftAction.displayOnlyShift")
-                      : currentDispatchState === "accepted"
-                        ? t("scheduler.shiftAction.workerConfirmed")
-                        : currentDispatchState === "sendable"
-                          ? t("scheduler.shiftAction.readyToNotify")
-                          : currentDispatchState === "retrying"
-                            ? t("scheduler.shiftAction.retryingWorkerResponse")
-                            : currentDispatchState === "pending"
-                              ? t(
-                                "scheduler.shiftAction.waitingForWorkerResponse",
-                              )
-                              : currentDispatchState === "manual_review"
-                                ? t(
-                                  "scheduler.shiftAction.needsSupervisorFollowUp",
-                                )
-                                : currentDispatchState === "rejected"
-                                  ? t("scheduler.shiftAction.workerRejected")
-                                  : currentDispatchState === "already_notified"
-                                    ? t("scheduler.shiftAction.alreadyNotified")
-                                    : currentDispatchState === "blocked"
-                                      ? t(
-                                        "scheduler.shiftAction.actionUnavailable",
-                                      )
-                                      : t(
-                                        "scheduler.shiftAction.dispatchUnavailable",
-                                      )}
+                    {bannerUi.icon}
                   </div>
 
-                  <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">
-                    {currentDispatchState === "display_only"
-                      ? t("scheduler.shiftAction.displayOnlyShiftHelp")
-                      : currentDispatchState === "accepted"
-                        ? t("scheduler.shiftAction.workerConfirmedHelp")
-                        : currentDispatchState === "sendable"
-                          ? t("scheduler.shiftAction.readyToNotifyHelp")
-                          : currentDispatchState === "retrying"
-                            ? t(
-                              "scheduler.shiftAction.retryingWorkerResponseHelp",
-                            )
-                            : currentDispatchState === "pending"
-                              ? t(
-                                "scheduler.shiftAction.waitingForWorkerResponseHelp",
-                              )
-                              : currentDispatchState === "manual_review"
+                  <div className="min-w-0">
+                    <div
+                      className={[
+                        "text-base font-bold",
+                        bannerUi.titleClassName,
+                      ].join(" ")}
+                    >
+                      {effectiveDisplayOnly
+                        ? t("scheduler.shiftAction.displayOnlyShift")
+                        : currentDispatchState === "accepted"
+                          ? t("scheduler.shiftAction.workerConfirmed")
+                          : currentDispatchState === "sendable"
+                            ? t("scheduler.shiftAction.readyToNotify")
+                            : currentDispatchState === "retrying"
+                              ? t("scheduler.shiftAction.retryingWorkerResponse")
+                              : currentDispatchState === "pending"
                                 ? t(
-                                  "scheduler.shiftAction.needsSupervisorFollowUpHelp",
+                                  "scheduler.shiftAction.waitingForWorkerResponse",
                                 )
-                                : currentDispatchState === "rejected"
+                                : currentDispatchState === "manual_review"
                                   ? t(
-                                    "scheduler.shiftAction.workerRejectedHelp",
+                                    "scheduler.shiftAction.needsSupervisorFollowUp",
                                   )
-                                  : currentDispatchState === "already_notified"
+                                  : currentDispatchState === "rejected"
+                                    ? t("scheduler.shiftAction.workerRejected")
+                                    : currentDispatchState === "already_notified"
+                                      ? t("scheduler.shiftAction.alreadyNotified")
+                                      : currentDispatchState === "blocked"
+                                        ? t(
+                                          "scheduler.shiftAction.actionUnavailable",
+                                        )
+                                        : t(
+                                          "scheduler.shiftAction.dispatchUnavailable",
+                                        )}
+                    </div>
+
+                    <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">
+                      {effectiveDisplayOnly
+                        ? t("scheduler.shiftAction.displayOnlyShiftHelp")
+                        : currentDispatchState === "accepted"
+                          ? t("scheduler.shiftAction.workerConfirmedHelp")
+                          : currentDispatchState === "sendable"
+                            ? t("scheduler.shiftAction.readyToNotifyHelp")
+                            : currentDispatchState === "retrying"
+                              ? t(
+                                "scheduler.shiftAction.retryingWorkerResponseHelp",
+                              )
+                              : currentDispatchState === "pending"
+                                ? t(
+                                  "scheduler.shiftAction.waitingForWorkerResponseHelp",
+                                )
+                                : currentDispatchState === "manual_review"
+                                  ? t(
+                                    "scheduler.shiftAction.needsSupervisorFollowUpHelp",
+                                  )
+                                  : currentDispatchState === "rejected"
                                     ? t(
-                                      "scheduler.shiftAction.alreadyNotifiedHelp",
+                                      "scheduler.shiftAction.workerRejectedHelp",
                                     )
-                                    : currentDispatchState === "blocked"
-                                      ? blockedReason ||
-                                      t(
-                                        "scheduler.shiftAction.actionUnavailableHelp",
+                                    : currentDispatchState === "already_notified"
+                                      ? t(
+                                        "scheduler.shiftAction.alreadyNotifiedHelp",
                                       )
-                                      : t(
-                                        "scheduler.shiftAction.dispatchUnavailableHelp",
-                                      )}
+                                      : currentDispatchState === "blocked"
+                                        ? blockedReason ||
+                                        t(
+                                          "scheduler.shiftAction.actionUnavailableHelp",
+                                        )
+                                        : t(
+                                          "scheduler.shiftAction.dispatchUnavailableHelp",
+                                        )}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="shrink-0 text-right">
-                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {t("scheduler.shiftAction.attempt")}
+                <div className="shrink-0 text-right">
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    {t("scheduler.shiftAction.attempt")}
+                  </div>
+                  <div className="mt-1 text-sm font-bold text-slate-900 dark:text-slate-100">
+                    {currentAttemptValue}
+                  </div>
                 </div>
-                <div className="mt-1 text-sm font-bold text-slate-900 dark:text-slate-100">
-                  {currentAttemptValue}
+
+                <div
+                  className={[
+                    "shrink-0 rounded-full px-4 py-2 text-sm font-bold",
+                    currentAssignmentUi.badgeClassName,
+                  ].join(" ")}
+                >
+                  {statusLabel}
                 </div>
               </div>
-
-              <div
-                className={[
-                  "shrink-0 rounded-full px-4 py-2 text-sm font-bold",
-                  currentAssignmentUi.badgeClassName,
-                ].join(" ")}
-              >
-                {statusLabel}
-              </div>
-            </div>
-          </section>
-
-          {!displayOnlyShift ? (
+            </section>
+          ) : null}
+          {!effectiveDisplayOnly ? (
             <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
               <button
                 type="button"
@@ -1588,7 +1607,7 @@ export default function WorkerPicker(props: {
             </section>
           ) : null}
 
-          {!displayOnlyShift ? (
+          {!effectiveDisplayOnly ? (
             <section className="overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-sm dark:border-blue-900/40 dark:bg-slate-950">
               <div className="flex w-full items-center justify-between gap-4 p-4 text-left">
                 <button
@@ -1938,7 +1957,7 @@ export default function WorkerPicker(props: {
             <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
               {t("scheduler.shiftAction.shiftTimeline")}
             </div>
-            {displayOnlyShift ? (
+            {effectiveDisplayOnly ? (
               <div className="relative mt-5 grid grid-cols-2 gap-2">
                 <div className="absolute left-[25%] right-[25%] top-[14px] h-px bg-slate-200 dark:bg-slate-800" />
                 {renderTimelineStep({
@@ -2133,7 +2152,7 @@ export default function WorkerPicker(props: {
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2 pt-1">
-                  {displayOnlyShift ? (
+                  {effectiveDisplayOnly ? (
                     <span className="inline-flex items-center gap-1 text-slate-500">
                       <Info className="h-3.5 w-3.5" />
                       {t("scheduler.shiftAction.displayOnly")}
