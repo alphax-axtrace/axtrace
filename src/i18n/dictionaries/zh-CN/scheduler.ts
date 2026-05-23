@@ -222,6 +222,7 @@ common: {
 
   /* ===== BOARD ===== */
   boardUI: {
+    addShift: "添加班次",
     showingWorkersTotal: "已显示 {{shown}} / {{total}} 名员工",
     shift: "班次",
     outlet: "门店",

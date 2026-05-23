@@ -17,6 +17,11 @@ type WorkerWeekViewProps = {
   startDate: string;
   rows: QuickLoadWorkerWeekRow[];
   filters: QuickLoadFilters;
+  onQuickAdd?: (input: {
+    workerId: string;
+    workerName: string;
+    date: string;
+  }) => void;
 };
 
 const gridColumns = "150px repeat(7, minmax(120px, 1fr))";
@@ -170,6 +175,7 @@ export function WorkerWeekView({
   startDate,
   rows,
   filters,
+  onQuickAdd,
 }: WorkerWeekViewProps) {
   const { t } = useI18n();
 
@@ -268,10 +274,10 @@ export function WorkerWeekView({
                 const shifts = dayData?.shifts ?? [];
 const availability = dayData?.availability ?? [];
                 return (
-                  <div
-                    key={`${row.worker.id}-${day.date.slice(5)}`}
-                    className="min-h-[44px] overflow-hidden border-b border-slate-100 bg-slate-50/40 p-0.5 dark:border-slate-800 dark:bg-slate-950"
-                  >
+<div
+  key={`${row.worker.id}-${day.date.slice(5)}`}
+  className="group relative min-h-[44px] overflow-hidden border-b border-slate-100 bg-slate-50/40 p-0.5 transition-colors hover:bg-white dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900"
+>
 <div className="space-y-[2px]">
 {filters.showAvailability &&
   availability.map((overlay, index) => (
@@ -281,9 +287,52 @@ const availability = dayData?.availability ?? [];
     />
   ))}
 
-  {shifts.map((shift) => (
-    <ShiftCard key={shift.id} shift={shift} />
-  ))}
+{shifts.map((shift) => (
+  <div key={shift.id} className="group/shift relative">
+    <ShiftCard shift={shift} />
+
+    <button
+      type="button"
+      onClick={() => {
+        onQuickAdd?.({
+          workerId: row.worker.id,
+          workerName: row.worker.name,
+          date: day.date,
+        });
+      }}
+      className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center opacity-0 transition-opacity duration-150 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100"
+      title={t("scheduler.boardUI.addShift")}
+      aria-label={t("scheduler.boardUI.addShift")}
+    >
+<span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700">
+  <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
+    +
+  </span>
+</span>
+    </button>
+  </div>
+))}
+{shifts.length === 0 ? (
+  <button
+    type="button"
+    onClick={() => {
+      onQuickAdd?.({
+        workerId: row.worker.id,
+        workerName: row.worker.name,
+        date: day.date,
+      });
+    }}
+    className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100"
+    title={t("scheduler.boardUI.addShift")}
+    aria-label={t("scheduler.boardUI.addShift")}
+  >
+<span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700">
+  <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
+    +
+  </span>
+</span>
+  </button>
+) : null}
 </div>
                   </div>
                 );

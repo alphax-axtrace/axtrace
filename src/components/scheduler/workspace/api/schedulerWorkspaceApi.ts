@@ -391,3 +391,37 @@ export async function deleteSlotSchedulerApi(body: {
 
   return parseJsonResponse<DeleteSlotApiResponse>(resp);
 }
+
+/* =========================================================
+   Runtime Shift Amend
+   ========================================================= */
+
+export type AmendRuntimeShiftResult = {
+  ok: boolean;
+  item?: SchedulerQuickAddResponseItem;
+  reason?: string;
+};
+
+export async function amendRuntimeShift(args: {
+  oldShiftId: string;
+  quickAddBody: Parameters<typeof quickAddSchedulerApi>[0];
+}): Promise<AmendRuntimeShiftResult> {
+  const deleteResult = await deleteSlotSchedulerApi({
+  tenant_id: args.quickAddBody.tenant_id,
+  slot_id: args.oldShiftId,
+  actor: "runtime_workspace",
+  start_date: args.quickAddBody.date,
+  end_date: args.quickAddBody.date,
+  delete_reason: "runtime_shift_amend",
+});
+
+  if (!deleteResult.ok) {
+    return {
+      ok: false,
+      reason:
+        deleteResult.reason || "Failed to remove old runtime shift",
+    };
+  }
+
+  return quickAddSchedulerApi(args.quickAddBody);
+}

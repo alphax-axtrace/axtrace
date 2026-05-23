@@ -9,6 +9,15 @@ import {
 } from "./quickLoadTransform";
 import { QuickLoadToolbar } from "./QuickLoadToolbar";
 import { WorkerWeekView } from "./WorkerWeekView";
+import SchedulerQuickAddModal, {
+  type QuickAddDraft,
+} from "../ui/SchedulerQuickAddModal";
+import {
+  QUICK_ADD_TIME_OPTIONS,
+  addHoursToTimeOption,
+  getEndTimeOptionsAfter,
+} from "../workspace/utils/quickAddTime";
+import { quickAddSchedulerApi } from "../workspace/api/schedulerWorkspaceApi";
 import {
   getSchedulerWeekStartDate,
   normalizeToSchedulerWeekStart,
@@ -111,7 +120,42 @@ const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
   showAvailability: false,
   responseFilter: "all",
 }));
+const [quickCreateOpen, setQuickCreateOpen] = useState(false);
 
+const [quickCreateTarget, setQuickCreateTarget] = useState<{
+  workerId: string;
+  workerName: string;
+  date: string;
+} | null>(null);
+
+const [quickCreateDraft, setQuickCreateDraft] = useState<QuickAddDraft>({
+  mode: "shift",
+  category: "SHIFT",
+  locationId: "",
+  startTime: "",
+  endTime: "",
+  remarks: "",
+});
+
+const [quickCreateSaving, setQuickCreateSaving] = useState(false);
+const openQuickCreate = (input: {
+  workerId: string;
+  workerName: string;
+  date: string;
+}) => {
+  setQuickCreateTarget(input);
+
+  setQuickCreateDraft({
+    mode: "shift",
+    category: "SHIFT",
+    locationId: "",
+    startTime: "09:00",
+    endTime: "18:00",
+    remarks: "",
+  });
+
+  setQuickCreateOpen(true);
+};
 const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
   filters.weekStartDate || startDate || schedulerLoadedWeekStartDate
 );
@@ -224,13 +268,81 @@ return rowsWithAvailability.filter((row) => {
             {t("scheduler.quickload.noData")}
           </div>
         ) : (
-          <WorkerWeekView
-            startDate={effectiveWeekStartDate}
-            rows={workerWeekRows}
-            filters={filters}
-          />
+<WorkerWeekView
+  startDate={effectiveWeekStartDate}
+  rows={workerWeekRows}
+  filters={filters}
+onQuickAdd={openQuickCreate}
+/>
         )}
       </div>
+
+      {quickCreateTarget ? (
+        <SchedulerQuickAddModal
+          open={quickCreateOpen}
+          onClose={() => {
+            setQuickCreateOpen(false);
+            setQuickCreateTarget(null);
+          }}
+          onSave={async () => {
+            setQuickCreateSaving(true);
+            try {
+              await quickAddSchedulerApi({
+                tenant_id: "infinix",
+                date: quickCreateTarget.date,
+                worker_id: quickCreateTarget.workerId,
+                worker_name: quickCreateTarget.workerName,
+                worker_label: `${quickCreateTarget.workerId} — ${quickCreateTarget.workerName}`,
+                mode: quickCreateDraft.mode,
+                category: quickCreateDraft.category,
+                outlet_id: quickCreateDraft.locationId,
+                outlet_name: quickCreateDraft.locationId,
+                start: quickCreateDraft.startTime,
+                end: quickCreateDraft.endTime,
+                remarks: quickCreateDraft.remarks || undefined,
+              });
+
+              setQuickCreateOpen(false);
+              setQuickCreateTarget(null);
+            } finally {
+              setQuickCreateSaving(false);
+            }
+          }}
+          saving={quickCreateSaving}
+          draft={quickCreateDraft}
+          setDraft={setQuickCreateDraft}
+          outletQuery=""
+          setOutletQuery={() => {}}
+          filteredOutletOptions={quickLoadState.outlets.map((outlet) => ({
+            id: outlet.id,
+            name: outlet.name,
+          }))}
+          allOutletOptions={quickLoadState.outlets.map((outlet) => ({
+            id: outlet.id,
+            name: outlet.name,
+          }))}
+          startOptions={QUICK_ADD_TIME_OPTIONS}
+          endOptions={getEndTimeOptionsAfter(quickCreateDraft.startTime)}
+          applyDuration={(durationHours) => {
+            const nextEnd = addHoursToTimeOption(
+              quickCreateDraft.startTime,
+              durationHours
+            );
+
+            if (!nextEnd) return;
+
+            setQuickCreateDraft((current) => ({
+              ...current,
+              endTime: nextEnd,
+            }));
+          }}
+          error=""
+          fieldErrors={{}}
+          workerLabel={quickCreateTarget.workerName}
+          workerId={quickCreateTarget.workerId}
+          dateLabel={quickCreateTarget.date}
+        />
+      ) : null}
     </section>
   );
 }
