@@ -86,14 +86,33 @@ function MultiSelectDropdown({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const filteredOptions = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return options;
+const filteredOptions = useMemo(() => {
+  const q = query.trim().toLowerCase();
 
-    return options.filter((o) =>
-      o.name.toLowerCase().includes(q)
-    );
-  }, [options, query]);
+  return [...options]
+    .filter((option) => {
+      const selected =
+        !selectedIds.includes("all") && selectedIds.includes(option.id);
+
+      // Always show selected workers, even during search
+      if (selected) return true;
+
+      if (!q) return true;
+
+      return option.name.toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      const aSelected =
+        !selectedIds.includes("all") && selectedIds.includes(a.id);
+      const bSelected =
+        !selectedIds.includes("all") && selectedIds.includes(b.id);
+
+      if (aSelected && !bSelected) return -1;
+      if (!aSelected && bSelected) return 1;
+
+      return a.name.localeCompare(b.name);
+    });
+}, [options, query, selectedIds]);
 
   function toggleId(id: string): void {
     if (id === "all") {

@@ -57,14 +57,29 @@ import {
 } from "./WorkerFormModal";
 import { DisableWorkerDialog } from "./DisableWorkerDialog";
 import { WorkerMdmDesktopTable } from "./WorkerMdmDesktopTable";
+import type { FixedAssignmentSlot } from "./workerFixedAssignmentTypes";
+type RestaurantShiftOption = {
+  startTime?: string;
+  endTime?: string;
+  start_time?: string;
+  end_time?: string;
+  operating_start_time?: string;
+  operating_end_time?: string;
+  required_skill?: string;
+  skill?: string;
+  label?: string;
+  required_workers?: string;
+};
+
 type RestaurantOptionItem = {
   restaurant_id: string;
   name: string;
-  location?: string;
-  priority?: string;
   active?: boolean;
-};
 
+  shifts?: RestaurantShiftOption[];
+  coverage_requirements?: RestaurantShiftOption[];
+  operating_slots?: RestaurantShiftOption[];
+};
 type SchedulerWorkersTabProps = {
   tenantId: string;
   initialWorkers?: SchedulerWorkerRow[];
@@ -120,6 +135,7 @@ type LegacyWorkerUpsertRequest = {
     skills?: string[];
 assignment_mode?: string;
 working_package?: string;
+fixed_assignment_slots?: FixedAssignmentSlot[];
   };
 };
 
@@ -163,6 +179,8 @@ assignment_mode?: string;
 working_package?: string;
 assignmentMode?: string;
 workingPackage?: string;
+fixed_assignment_slots?: FixedAssignmentSlot[];
+fixedAssignmentSlots?: FixedAssignmentSlot[];
 };
 
 type WorkerListApiResponse = {
@@ -199,17 +217,20 @@ type UpsertApiResponse = {
     preferredLocation?: string;
     preferredLocations?: string[];
     workerDisplayLabel?: string;
-preferred_language?: string;
-preferredLanguage?: string;
-join_date?: string;
-joinDate?: string;
-end_date?: string;
-endDate?: string;
-gender?: string;
-assignment_mode?: string;
-working_package?: string;
-assignmentMode?: string;
-workingPackage?: string;
+    preferred_language?: string;
+    preferredLanguage?: string;
+    join_date?: string;
+    joinDate?: string;
+    end_date?: string;
+    endDate?: string;
+    gender?: string;
+    assignment_mode?: string;
+    working_package?: string;
+    assignmentMode?: string;
+    workingPackage?: string;
+
+    fixed_assignment_slots?: FixedAssignmentSlot[];
+    fixedAssignmentSlots?: FixedAssignmentSlot[];
   };
   reason?: string;
 };
@@ -499,7 +520,14 @@ gender: (
   fallback.gender ||
   ""
 ).trim(),
-    remarks: (item.remark || fallback.remarks || "").trim(),
+
+fixedAssignmentSlots:
+  item.fixedAssignmentSlots ??
+  item.fixed_assignment_slots ??
+  fallback.fixedAssignmentSlots ??
+  [],
+
+remarks: (item.remark || fallback.remarks || "").trim(),
   };
 }
 
@@ -546,6 +574,7 @@ function buildLegacyWorkerUpsertRequest(
       skills,
 assignment_mode: form.assignmentMode || undefined,
 working_package: form.workingPackage || undefined,
+fixed_assignment_slots: form.fixedAssignmentSlots,
     },
   };
 }
@@ -2071,25 +2100,74 @@ useEffect(() => {
   }, [localWorkers]);
 
 const outletOptions = useMemo(() => {
-  const optionMap = new Map<string, string>();
+  return loadedRestaurants
+    .filter((restaurant) => restaurant.active !== false)
+    .map((restaurant) => {
+      const id = restaurant.restaurant_id?.trim() ?? "";
+      const label = restaurant.name?.trim() || id;
 
-  for (const restaurant of loadedRestaurants) {
-    const id = restaurant.restaurant_id?.trim();
-    const label = restaurant.name?.trim() || id;
+      const rawShifts: RestaurantShiftOption[] =
+        restaurant.shifts ??
+        restaurant.coverage_requirements ??
+        restaurant.operating_slots ??
+        [];
 
-    if (!id || !label) continue;
-    if (restaurant.active === false) continue;
+      return {
+        id,
+        label,
 
-    optionMap.set(id, label);
-  }
+        shifts: rawShifts.map(
+          (shift: RestaurantShiftOption) => ({
+            startTime:
+              shift.startTime ??
+              shift.start_time ??
+              shift.operating_start_time ??
+              "11:00",
 
+            endTime:
+              shift.endTime ??
+              shift.end_time ??
+              shift.operating_end_time ??
+              "23:00",
 
-  return Array.from(optionMap.entries())
-    .map(([id, label]) => ({
-      id,
-      label,
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+            skill:
+              shift.skill ??
+              shift.required_skill ??
+              "",
+
+            label:
+              shift.label ??
+              [
+                `${
+                  shift.startTime ??
+                  shift.start_time ??
+                  shift.operating_start_time ??
+                  "11:00"
+                } - ${
+                  shift.endTime ??
+                  shift.end_time ??
+                  shift.operating_end_time ??
+                  "23:00"
+                }`,
+                shift.skill ??
+                  shift.required_skill ??
+                  "",
+                shift.required_workers ?? "",
+              ]
+                .filter(Boolean)
+                .join(" · "),
+          })
+        ),
+      };
+    })
+    .filter(
+      (option) =>
+        option.id.length > 0 &&
+        option.label.length > 0
+    )
+    .sort((a, b) =>
+      a.label.localeCompare(b.label)
+    );
 }, [loadedRestaurants]);
 
 const totalWorkers = localWorkers.length;
@@ -2574,6 +2652,8 @@ workingPackage: (nextWorker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6
     endDate: nextWorker.endDate || "",
     gender: nextWorker.gender || "",
     remarks: nextWorker.remarks || "",
+    fixedAssignmentSlots:
+  nextWorker.fixedAssignmentSlots ?? [],
   };
 
   try {
@@ -2667,6 +2747,8 @@ workingPackage: (worker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY
       endDate: worker.endDate || "",
       gender: worker.gender || "",
       remarks: worker.remarks || "",
+      fixedAssignmentSlots:
+  worker.fixedAssignmentSlots ?? [],
     };
 
     try {

@@ -279,6 +279,7 @@ common: {
       noMatch: "ไม่มีกะที่ตรงกัน",
       noWorkersFilter: "ไม่มีพนักงานที่ตรงกับตัวกรองปัจจุบัน",
       tryAdjust: "ลองปรับการค้นหาหรือตัวกรอง",
+      noFixedShifts: "ยังไม่มีกะประจำ",
     },
 
     status: {
@@ -868,6 +869,8 @@ workingPackage: "แพ็กเกจงาน",
         endDate: "วันที่สิ้นสุด",
         preferredLanguage: "ภาษาที่ต้องการ",
         gender: "เพศ",
+type: "ประเภท",
+fixedShifts: "กะประจำ",
       },
       status: {
         active: "ใช้งาน",
@@ -1003,6 +1006,27 @@ loadingAvailability: "กำลังโหลดเวลาว่าง...",
 noAvailabilitySubmitted: "ยังไม่มีการส่งเวลาว่าง",
       },
 form: {
+fixedAssignments: {
+  title: "การมอบหมายประจำ",
+  subtitle:
+    "กำหนดสาขา กะ และวันทำงานประจำสำหรับพนักงานนี้",
+
+  empty: "ยังไม่มีการมอบหมายประจำ",
+
+  add: "เพิ่มการมอบหมาย",
+  remove: "ลบการมอบหมาย",
+
+  fields: {
+    outlet: "สาขา",
+    shift: "กะ",
+    day: "วัน",
+    manualTime: "เวลาแบบกำหนดเอง",
+  },
+
+  placeholders: {
+    outlet: "เลือกสาขา",
+  },
+},
   header: {
     newWorker: "พนักงานใหม่",
     workerProfile: "โปรไฟล์พนักงาน",
@@ -1013,6 +1037,10 @@ form: {
   },
 
   sections: {
+fixedAssignmentShifts: {
+  title: "กะงานประจำ",
+  subtitle: "กำหนดกะประจำของสาขาสำหรับพนักงานประจำ",
+},
     basic: {
       title: "ข้อมูลพื้นฐาน",
       subtitle: "ตัวตนหลักของพนักงานและการควบคุมแอดมิน",
@@ -1373,6 +1401,11 @@ coverage: {
       genderRequirement: "ข้อกำหนดเพศ",
       rawRequirementNotes: "หมายเหตุข้อกำหนดดิบ",
       searchAliases: "ชื่อค้นหาแทน",
+outlet: "สาขา",
+start: "เริ่ม",
+end: "สิ้นสุด",
+days: "วัน",
+skill: "ทักษะ",
     },
 
     placeholders: {

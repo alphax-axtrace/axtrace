@@ -279,6 +279,7 @@ common: {
       noMatch: "No matching shifts",
       noWorkersFilter: "No workers match current filters",
       tryAdjust: "Try adjusting search or filters",
+      noFixedShifts: "No fixed shifts yet",
     },
 
     status: {
@@ -868,6 +869,8 @@ sixDay: "6 Days",
         endDate: "end date",
         preferredLanguage: "Preferred Language",
         gender: "gender",
+  type: "Type",
+  fixedShifts: "Fixed Shifts",
       },
       status: {
         active: "Active",
@@ -1003,6 +1006,27 @@ loadingAvailability: "Loading availability...",
 noAvailabilitySubmitted: "No availability submitted.",
       },
 form: {
+fixedAssignments: {
+  title: "Fixed Assignment",
+  subtitle:
+    "Assign fixed outlet, shift, and working day for this worker.",
+
+  empty: "No fixed assignment added yet.",
+
+  add: "Add assignment",
+  remove: "Remove assignment",
+
+  fields: {
+    outlet: "Outlet",
+    shift: "Shift",
+    day: "Day",
+    manualTime: "Manual time",
+  },
+
+  placeholders: {
+    outlet: "Select outlet",
+  },
+},
   header: {
     newWorker: "New Worker",
     workerProfile: "Worker Profile",
@@ -1013,6 +1037,10 @@ form: {
   },
 
   sections: {
+fixedAssignmentShifts: {
+  title: "Fixed Assignment Shifts",
+  subtitle: "Configure recurring fixed outlet shifts for full-time workers.",
+},
     basic: {
       title: "Basic Info",
       subtitle: "Core worker identity and admin control.",
@@ -1085,6 +1113,8 @@ form: {
   actions: {
     createWorker: "Create Worker",
     saveChanges: "Save Changes",
+addShift: "Add Shift",
+removeShift: "Remove shift",
   },
 
   footer: {
@@ -1375,6 +1405,11 @@ coverageSubtitle:
       genderRequirement: "Gender Requirement",
       rawRequirementNotes: "Raw Requirement Notes",
       searchAliases: "Search Aliases",
+outlet: "Outlet",
+start: "Start",
+end: "End",
+days: "Days",
+skill: "Skill",
     },
 
     placeholders: {

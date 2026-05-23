@@ -43,7 +43,10 @@
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
-
+import type {
+  FixedAssignmentSlot,
+} from "./workerFixedAssignmentTypes";
+import { WorkerFixedAssignmentSection } from "./WorkerFixedAssignmentSection";
 export type SchedulerWorkerReliability = "good" | "warning" | "risk";
 
 type SkillCode =
@@ -81,6 +84,7 @@ workingPackage?: "4_DAY" | "5_DAY" | "6_DAY";
   endDate?: string;
   gender?: string;
   remarks?: string;
+fixedAssignmentSlots?: FixedAssignmentSlot[];
 };
 
 export type WorkerFormMode = "add" | "edit";
@@ -106,6 +110,7 @@ workingPackage: "4_DAY" | "5_DAY" | "6_DAY";
   gender: string;
   remarks: string;
   status: string;
+fixedAssignmentSlots: FixedAssignmentSlot[];
 };
 
 export const EMPTY_WORKER_FORM: WorkerFormState = {
@@ -129,6 +134,7 @@ workingPackage: "5_DAY",
   gender: "",
   remarks: "",
   status: "active",
+fixedAssignmentSlots: [],
 };
 
 function parseCommaSeparatedList(input: string): string[] {
@@ -285,6 +291,7 @@ workingPackage: worker.workingPackage || "5_DAY",
     gender: worker.gender ?? "",
     remarks: worker.remarks ?? "",
     status: worker.status ?? "active",
+fixedAssignmentSlots: worker.fixedAssignmentSlots ?? [],
   };
 }
 
@@ -293,9 +300,17 @@ export function buildReliabilityFromStatus(
 ): SchedulerWorkerReliability {
   return status === "active" ? "good" : "risk";
 }
+type WorkerOutletShiftOption = {
+  startTime: string;
+  endTime: string;
+  skill?: string;
+  label?: string;
+};
+
 type WorkerOutletOption = {
   id: string;
   label: string;
+  shifts?: WorkerOutletShiftOption[];
 };
 type WorkerFormModalProps = {
   isOpen: boolean;
@@ -341,8 +356,8 @@ function getStatusPillClass(status: string): string {
 
 function inputClassName(disabled = false): string {
   return [
-    "h-12 w-full rounded-2xl border px-3.5 text-sm outline-none transition-all duration-150",
-    "focus:border-blue-500 focus:ring-4 focus:ring-blue-100",
+    "h-9 w-full rounded-xl border px-3 text-sm outline-none transition-all duration-150",
+    "focus:border-blue-500 focus:ring-2 focus:ring-blue-100",
     "hover:border-slate-300",
     "dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-blue-950/40",
     disabled
@@ -365,9 +380,9 @@ function textareaClassName(disabled = false): string {
 
 function sectionCardClassName(): string {
   return [
-    "rounded-[24px] p-4 sm:rounded-3xl sm:p-5",
+    "rounded-2xl p-3",
     "border border-slate-200/70 bg-white",
-    "shadow-[0_8px_24px_rgba(15,23,42,0.05)]",
+    "shadow-[0_6px_18px_rgba(15,23,42,0.04)]",
     "dark:border-slate-800 dark:bg-slate-950",
   ].join(" ");
 }
@@ -899,7 +914,7 @@ export function WorkerFormModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 px-0 py-0 backdrop-blur-[2px] sm:items-center sm:px-4 sm:py-6">
-      <div className="flex h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-white shadow-none dark:bg-slate-950 sm:h-[min(90vh,860px)] sm:max-w-5xl sm:rounded-[28px] sm:border sm:border-slate-200 sm:shadow-[0_24px_80px_rgba(15,23,42,0.28)] dark:sm:border-slate-800">
+      <div className="flex h-[100dvh] w-full flex-col overflow-hidden rounded-none bg-white shadow-none dark:bg-slate-950 sm:h-[min(94vh,900px)] sm:max-w-5xl sm:rounded-[28px] sm:border sm:border-slate-200 sm:shadow-[0_24px_80px_rgba(15,23,42,0.28)] dark:sm:border-slate-800">
         <div className="relative border-b border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-950 sm:px-6 sm:py-5">
           <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-cyan-400 to-indigo-500" />
 
@@ -948,8 +963,15 @@ export function WorkerFormModal({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
-          <div className="grid gap-4 sm:gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+<div className="flex-1 overflow-y-auto px-3 py-3 sm:px-4 sm:py-4">
+  <WorkerFixedAssignmentSection
+    form={form}
+    isSaving={isSaving}
+    outletOptions={outletOptions}
+    onChange={onChange}
+  />
+
+  <div className="mt-3 grid gap-3 xl:grid-cols-[1.35fr_0.65fr]">
             <div className="space-y-4 sm:space-y-6">
               <section className={sectionCardClassName()}>
                 <SectionHeader

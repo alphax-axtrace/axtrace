@@ -79,12 +79,36 @@ type SchedulerMasterDataShellProps = {
   workers: SchedulerMasterWorker[];
   requirements?: SchedulerMasterRequirement[];
 };
+type RestaurantCoverageRequirement = {
+  coverage_id?: string;
+  operating_start_time?: string;
+  operating_end_time?: string;
+  start_time?: string;
+  end_time?: string;
+  required_skill?: string;
+  skill?: string;
+  required_workers?: string;
+  label?: string;
+  record_status?: string;
+};
+
+type RestaurantShiftOption = {
+  startTime: string;
+  endTime: string;
+  skill?: string;
+  label?: string;
+};
+
 type RestaurantOptionItem = {
   restaurant_id: string;
   name: string;
   location?: string;
   priority?: string;
   active?: boolean;
+
+  coverage_requirements?: RestaurantCoverageRequirement[];
+
+  shifts?: RestaurantShiftOption[];
 };
 type LocationListItem = {
   location_id?: string;
@@ -92,6 +116,8 @@ type LocationListItem = {
   location_name_raw?: string;
   country_code?: string;
   record_status?: string;
+  coverage_requirements?: RestaurantCoverageRequirement[];
+  operating_slots?: RestaurantCoverageRequirement[];
 };
 
 type LocationListApiResponse = {
@@ -234,13 +260,52 @@ const items: LocationListItem[] = Array.isArray(data.data)
             item.location_name_raw?.trim() ||
             id;
 
-          return {
-            restaurant_id: id,
-            name,
-            location: item.country_code?.trim(),
-            priority: item.record_status,
-            active: item.record_status === "ACTIVE",
-          };
+const coverageRequirements =
+  item.coverage_requirements ?? item.operating_slots ?? [];
+
+const shifts = coverageRequirements
+  .filter((requirement) => requirement.record_status !== "INACTIVE")
+  .map((requirement, index) => {
+    const startTime =
+      requirement.operating_start_time ??
+      requirement.start_time ??
+      "11:00";
+
+    const endTime =
+      requirement.operating_end_time ??
+      requirement.end_time ??
+      "23:00";
+
+    const skill =
+      requirement.required_skill ??
+      requirement.skill ??
+      "";
+
+    return {
+      startTime,
+      endTime,
+      skill,
+      label:
+        requirement.label ??
+        [
+          `${startTime} - ${endTime}`,
+          skill,
+          requirement.required_workers,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+    };
+  });
+
+return {
+  restaurant_id: id,
+  name,
+  location: item.country_code?.trim(),
+  priority: item.record_status,
+  active: item.record_status === "ACTIVE",
+  coverage_requirements: coverageRequirements,
+  shifts,
+};
         })
         .filter((item) => item.restaurant_id.length > 0 && item.name.length > 0);
 

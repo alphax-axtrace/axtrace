@@ -255,6 +255,7 @@ common: {
       noMatch: "无匹配班次",
       noWorkersFilter: "当前筛选下无匹配员工",
       tryAdjust: "请尝试调整搜索或筛选条件",
+      noFixedShifts: "暂无固定班次",
     },
 
     status: {
@@ -840,6 +841,8 @@ workingPackage: "工作制",
         endDate: "离职日期",
         preferredLanguage: "首选语言",
         gender: "性别",
+type: "类型",
+fixedShifts: "固定班次",
       },
       status: {
         active: "启用",
@@ -968,6 +971,27 @@ noAvailabilitySubmitted: "尚未提交可工作时间。",
       },
 
 form: {
+fixedAssignments: {
+  title: "固定分配",
+  subtitle:
+    "为员工设置固定门店、班次和工作日。",
+
+  empty: "尚未添加固定分配。",
+
+  add: "添加分配",
+  remove: "删除分配",
+
+  fields: {
+    outlet: "门店",
+    shift: "班次",
+    day: "日期",
+    manualTime: "手动时间",
+  },
+
+  placeholders: {
+    outlet: "选择门店",
+  },
+},
   header: {
     newWorker: "新员工",
     workerProfile: "员工档案",
@@ -978,6 +1002,10 @@ form: {
   },
 
   sections: {
+fixedAssignmentShifts: {
+  title: "固定工作班次",
+  subtitle: "为全职员工配置固定门店班次。",
+},
     basic: {
       title: "基本信息",
       subtitle: "员工核心身份信息与管理控制。",
@@ -1330,6 +1358,11 @@ coverage: {
       genderRequirement: "性别要求",
       rawRequirementNotes: "原始需求备注",
       searchAliases: "搜索别名",
+outlet: "门店",
+start: "开始",
+end: "结束",
+days: "日期",
+skill: "技能",
     },
 
     placeholders: {
