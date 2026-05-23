@@ -83,7 +83,10 @@
    ====================================================================== */
 
 import { NextResponse } from "next/server";
-
+import type {
+  AssignmentDay,
+  FixedAssignmentSlot,
+} from "@/components/scheduler/master-data/workerFixedAssignmentTypes";
 type LegacyWorker = {
   worker_id: string;
   worker_code?: string;
@@ -106,6 +109,8 @@ end_date?: string;
   skills?: string[];
 assignment_mode?: "FIXED" | "FLOATER";
 working_package?: "4_DAY" | "5_DAY" | "6_DAY";
+fixed_assignment_slots?: FixedAssignmentSlot[];
+fixedAssignmentSlots?: FixedAssignmentSlot[];
 };
 
 type LegacyUpsertWorkerRequest = {
@@ -136,6 +141,8 @@ joinDate?: string;
 endDate?: string;
   active?: boolean;
   skills?: string[];
+  fixedAssignmentSlots?: FixedAssignmentSlot[];
+  fixed_assignment_slots?: FixedAssignmentSlot[];
 };
 
 type UnknownRecord = Record<string, unknown>;
@@ -165,6 +172,67 @@ function asOptionalString(value: unknown): string | undefined {
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.map((item) => asString(item)).filter(Boolean);
+}
+
+function normalizeFixedAssignmentSlots(
+  value: unknown
+): FixedAssignmentSlot[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item) => {
+      if (!item || typeof item !== "object") {
+        return null;
+      }
+
+      const slot = item as Record<string, unknown>;
+
+      const locationId =
+        asOptionalString(slot.location_id) ??
+        asOptionalString(slot.locationId);
+
+      const startTime =
+        asOptionalString(slot.start_time) ??
+        asOptionalString(slot.startTime);
+
+      const endTime =
+        asOptionalString(slot.end_time) ??
+        asOptionalString(slot.endTime);
+
+      if (!locationId || !startTime || !endTime) {
+        return null;
+      }
+
+      return {
+        locationId,
+        locationLabel:
+          asOptionalString(slot.location_label) ??
+          asOptionalString(slot.locationLabel),
+
+assignmentSource:
+  asOptionalString(slot.assignment_source) ??
+  asOptionalString(slot.assignmentSource),
+
+requirementId:
+  asOptionalString(slot.requirement_id) ??
+  asOptionalString(slot.requirementId),
+
+        startTime,
+        endTime,
+
+        days: Array.isArray(slot.days)
+          ? slot.days.filter(
+              (day): day is AssignmentDay =>
+                typeof day === "string"
+            ) as AssignmentDay[]
+          : [],
+
+        skill: asOptionalString(slot.skill),
+      };
+    })
+    .filter(Boolean) as FixedAssignmentSlot[];
 }
 
 function normalizePreferredLocations(
@@ -239,6 +307,9 @@ function mapLegacyToGatewayBody(
     worker.preferred_location,
     worker.preferred_locations
   );
+const fixedAssignmentSlots = normalizeFixedAssignmentSlots(
+  worker.fixed_assignment_slots ?? worker.fixedAssignmentSlots
+);
 
   return {
     tenant,
@@ -263,6 +334,10 @@ joinDate: asOptionalString(worker.join_date),
 endDate: asOptionalString(worker.end_date),
     active: typeof worker.active === "boolean" ? worker.active : undefined,
     skills: asStringArray(worker.skills),
+fixedAssignmentSlots:
+  fixedAssignmentSlots.length > 0 ? fixedAssignmentSlots : undefined,
+fixed_assignment_slots:
+  fixedAssignmentSlots.length > 0 ? fixedAssignmentSlots : undefined,
   };
 }
 

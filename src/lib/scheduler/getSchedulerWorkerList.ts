@@ -51,6 +51,25 @@
    - FIX: remove unsupported tenant header forwarding
    - KEEP: tenant propagated via query param only, matching backend contract
    ====================================================================== */
+type AssignmentDay =
+  | "MON"
+  | "TUE"
+  | "WED"
+  | "THU"
+  | "FRI"
+  | "SAT"
+  | "SUN"
+  | "PH"
+  | "EPH";
+
+type FixedAssignmentSlot = {
+  locationId: string;
+  locationLabel?: string;
+  startTime: string;
+  endTime: string;
+  days: AssignmentDay[];
+  skill?: string;
+};
 
 type GatewayWorker = {
   worker_id?: string;
@@ -105,6 +124,9 @@ remark?: string;
   planning_label?: string;
   worker_display_label?: string;
   workerDisplayLabel?: string;
+
+fixed_assignment_slots?: FixedAssignmentSlot[];
+fixedAssignmentSlots?: FixedAssignmentSlot[];
 };
 
 type GatewayWorkerListResponse = {
@@ -162,6 +184,9 @@ workingPackage: string;
   preferredLocation: string;
   preferredLocations: string[];
   workerDisplayLabel: string;
+
+fixed_assignment_slots: FixedAssignmentSlot[];
+fixedAssignmentSlots: FixedAssignmentSlot[];
 };
 
 export type WorkerListApiResponse = {
@@ -420,6 +445,54 @@ function normalizeBoolean(value: unknown, fallback: boolean): boolean {
   return fallback;
 }
 
+function normalizeFixedAssignmentSlots(
+  value: unknown
+): FixedAssignmentSlot[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item) => {
+      if (!item || typeof item !== "object") {
+        return null;
+      }
+
+      const slot = item as Record<string, unknown>;
+
+      const locationId =
+        asString(slot.location_id) ||
+        asString(slot.locationId);
+
+      const startTime =
+        asString(slot.start_time) ||
+        asString(slot.startTime);
+
+      const endTime =
+        asString(slot.end_time) ||
+        asString(slot.endTime);
+
+      if (!locationId || !startTime || !endTime) {
+        return null;
+      }
+
+      return {
+        locationId,
+        locationLabel:
+          asString(slot.location_label) ||
+          asString(slot.locationLabel),
+
+        startTime,
+        endTime,
+
+        days: toStringArray(slot.days) as AssignmentDay[],
+
+        skill: asString(slot.skill),
+      };
+    })
+    .filter(Boolean) as FixedAssignmentSlot[];
+}
+
 function normalizeWorkerItem(
   item: GatewayWorker
 ): WorkerListResponseItem | null {
@@ -451,7 +524,11 @@ function normalizeWorkerItem(
       ...(preferredLocation ? [preferredLocation] : []),
     ])
   );
-
+const fixedAssignmentSlots =
+  normalizeFixedAssignmentSlots(
+    item.fixed_assignment_slots ??
+    item.fixedAssignmentSlots
+  );
   const skills = toStringArray(item.skills);
   const active = normalizeBoolean(item.active, true);
 
@@ -532,6 +609,8 @@ remark,
     preferredLocation: preferredLocation,
     preferredLocations: preferredLocations,
     workerDisplayLabel: workerDisplayLabel,
+fixed_assignment_slots: fixedAssignmentSlots,
+fixedAssignmentSlots,
   };
 }
 
@@ -584,6 +663,8 @@ workingPackage: "5_DAY",
       preferredLocation: "TAMPINES",
       preferredLocations: ["TAMPINES"],
       workerDisplayLabel: "John Demo",
+  fixed_assignment_slots: [],
+  fixedAssignmentSlots: [],
     },
     {
       worker_id: "w002",
@@ -620,6 +701,8 @@ workingPackage: "5_DAY",
       preferredLocation: "PASIR RIS",
       preferredLocations: ["PASIR RIS"],
       workerDisplayLabel: "Mary Demo",
+  fixed_assignment_slots: [],
+  fixedAssignmentSlots: [],
     },
     {
       worker_id: "w003",
@@ -656,6 +739,8 @@ workingPackage: "5_DAY",
       preferredLocation: "TAMPINES",
       preferredLocations: ["TAMPINES"],
       workerDisplayLabel: "Ali Demo",
+  fixed_assignment_slots: [],
+  fixedAssignmentSlots: [],
     },
     {
       worker_id: "w004",
@@ -692,6 +777,8 @@ workingPackage: "5_DAY",
       preferredLocation: "TAMPINES",
       preferredLocations: ["TAMPINES", "PASIR RIS"],
       workerDisplayLabel: "Siti Demo",
+  fixed_assignment_slots: [],
+  fixedAssignmentSlots: [],
     },
   ].sort((a, b) => a.name.localeCompare(b.name));
 }

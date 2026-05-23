@@ -691,6 +691,7 @@ export default function SchedulerAdminPage() {
     preferred_locations: string;
     remark: string;
     active: boolean;
+    fixedAssignmentSlots: [];
   }>({
     worker_id: "",
     worker_code: "",
@@ -707,6 +708,7 @@ export default function SchedulerAdminPage() {
     preferred_locations: "",
     remark: "",
     active: true,
+    fixedAssignmentSlots: [],
   });
 
   const isWorkerInlineEditing =
@@ -731,6 +733,7 @@ export default function SchedulerAdminPage() {
       preferred_locations: "",
       remark: "",
       active: true,
+      fixedAssignmentSlots: [],
     });
   }
 
@@ -1787,6 +1790,7 @@ setWorkerFormState({
   preferred_locations: "",
   remark: "",
   active: true,
+  fixedAssignmentSlots: [],
 });
   }
 
@@ -1815,6 +1819,7 @@ setWorkerFormState({
       preferred_locations: (worker.preferred_locations || []).join(", "),
       remark: worker.remark || "",
       active: worker.active ?? true,
+      fixedAssignmentSlots: [],
     });
   }
 

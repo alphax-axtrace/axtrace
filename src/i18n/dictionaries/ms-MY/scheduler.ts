@@ -259,6 +259,7 @@ common: {
       noMatch: "Tiada syif sepadan",
       noWorkersFilter: "Tiada pekerja sepadan dengan penapis semasa",
       tryAdjust: "Cuba laraskan carian atau penapis",
+      noFixedShifts: "Tiada syif tetap",
     },
 
     status: {
@@ -844,6 +845,8 @@ workingPackage: "Pakej Kerja",
         endDate: "Tarikh tamat",
         preferredLanguage: "Bahasa pilihan",
         gender: "Jantina",
+type: "Jenis",
+fixedShifts: "Syif Tetap",
       },
       status: {
         active: "Aktif",
@@ -980,6 +983,27 @@ noAvailabilitySubmitted: "Tiada ketersediaan dihantar.",
       },
 
 form: {
+fixedAssignments: {
+  title: "Penugasan Tetap",
+  subtitle:
+    "Tetapkan outlet, syif dan hari bekerja tetap untuk pekerja ini.",
+
+  empty: "Belum ada penugasan tetap ditambah.",
+
+  add: "Tambah penugasan",
+  remove: "Buang penugasan",
+
+  fields: {
+    outlet: "Outlet",
+    shift: "Syif",
+    day: "Hari",
+    manualTime: "Masa manual",
+  },
+
+  placeholders: {
+    outlet: "Pilih outlet",
+  },
+},
   header: {
     newWorker: "Pekerja Baharu",
     workerProfile: "Profil Pekerja",
@@ -990,6 +1014,10 @@ form: {
   },
 
   sections: {
+fixedAssignmentShifts: {
+  title: "Syif Tugasan Tetap",
+  subtitle: "Tetapkan syif outlet tetap untuk pekerja sepenuh masa.",
+},
     basic: {
       title: "Maklumat Asas",
       subtitle: "Identiti teras pekerja dan kawalan pentadbiran.",
@@ -1351,6 +1379,11 @@ coverage: {
       genderRequirement: "Keperluan Jantina",
       rawRequirementNotes: "Nota Keperluan Asal",
       searchAliases: "Alias Carian",
+outlet: "Outlet",
+start: "Mula",
+end: "Tamat",
+days: "Hari",
+skill: "Kemahiran",
     },
 
     placeholders: {

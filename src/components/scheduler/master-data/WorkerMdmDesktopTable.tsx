@@ -69,14 +69,58 @@ function getFixed(worker: SchedulerWorkerRow): "Y" | "N" {
   const hasAny = (worker.preferredLocations ?? []).some((l) => l.trim());
   return hasPrimary || hasAny ? "Y" : "N";
 }
+function formatFixedShifts(
+  worker: SchedulerWorkerRow
+): React.ReactNode {
+  const shifts = worker.fixedAssignmentSlots ?? [];
 
-function getReliabilityClass(value?: string): string {
-  const v = value?.toLowerCase();
-  if (v === "good") return "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300";
-  if (v === "warning") return "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300";
-  if (v === "risk") return "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300";
-  return "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400";
+  if (shifts.length === 0) {
+    return "—";
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      {shifts.slice(0, 2).map(
+        (
+          shift: NonNullable<
+            SchedulerWorkerRow["fixedAssignmentSlots"]
+          >[number],
+          index: number
+        ) => {
+          const key = [
+            shift.locationId,
+            shift.startTime,
+            shift.endTime,
+            index,
+          ]
+            .filter(Boolean)
+            .join("-");
+
+          return (
+            <div
+              key={key}
+              className="leading-tight"
+            >
+<div className="text-sm leading-tight text-slate-700">
+  {shift.startTime} - {shift.endTime}
+  <span className="ml-1 text-slate-500">
+    {shift.locationLabel}
+  </span>
+</div>
+            </div>
+          );
+        }
+      )}
+
+      {shifts.length > 2 && (
+        <div className="text-xs text-slate-400">
+          +{shifts.length - 2} more
+        </div>
+      )}
+    </div>
+  );
 }
+
 const SKILL_OPTIONS = ["DW", "KH", "SC", "CC"];
 function normalizeWorkerSkills(skills: string[] | undefined): string[] {
   const allowed = new Set(SKILL_OPTIONS);
@@ -317,15 +361,16 @@ return (
             <th className={headerCls("w-[120px]", "left")}>{t("scheduler.masterData.workers.columns.phoneNumber")}</th>
             <th className={headerCls("w-[100px]", "left")}>{t("scheduler.masterData.workers.columns.status")}</th>
             <th className={headerCls("w-[80px]", "left")}>{t("scheduler.masterData.workers.columns.employmentType")}</th>
-<th className={headerCls("w-[110px]", "left")}>{t("scheduler.masterData.workers.columns.assignmentMode")}</th>
-<th className={headerCls("w-[90px]", "left")}>{t("scheduler.masterData.workers.columns.workingPackage")}</th>
-            <th className={headerCls("w-[100px]", "left")}>{t("scheduler.masterData.workers.columns.skills")}</th>
+<th className={headerCls("w-[90px]", "left")}>{t("scheduler.masterData.workers.columns.assignmentMode")}</th>
+<th className={headerCls("w-[80px]", "left")}>{t("scheduler.masterData.workers.columns.workingPackage")}</th>
+            <th className={headerCls("w-[80px]", "left")}>{t("scheduler.masterData.workers.columns.skills")}</th>
             <th className={headerCls("w-[180px]")}>{t("scheduler.masterData.workers.columns.fixedLocation")}</th>
-            <th className={headerCls("w-[90px]")}>{t("scheduler.masterData.workers.columns.joinDate")}</th>
-            <th className={headerCls("w-[90px]")}>{t("scheduler.masterData.workers.columns.endDate")}</th>
+<th className={headerCls("w-[260px]", "left")}>
+  {t("scheduler.masterData.workers.columns.fixedShifts")}
+</th>
             <th className={headerCls("w-[80px]")}>{t("scheduler.masterData.workers.columns.preferredLanguage")}</th>
             <th className={headerCls("w-[80px]")}>{t("scheduler.masterData.workers.columns.gender")}</th>
-            <th className={headerCls("w-[100px] text-right")}>{t("scheduler.masterData.workers.columns.actions")}</th>
+            <th className={headerCls("w-[100px] text-left")}>{t("scheduler.masterData.workers.columns.actions")}</th>
           </tr>
         </thead>
 
@@ -818,89 +863,23 @@ return (
                     </button>
                   )}
                 </td>
-
-                <td className={cellCls("text-slate-400")} data-inline-edit="true">
-                  {isEditing(w.workerId, "joinDate") ? (
-                    <input
-                      autoFocus
-                      type="date"
-                      defaultValue={w.joinDate || ""}
-                      disabled={savingWorkerId === w.workerId}
-                      onClick={(e) => e.stopPropagation()}
-                      onBlur={async (e) => {
-                        const nextValue = e.currentTarget.value;
-
-                        if (nextValue !== (w.joinDate || "")) {
-                          setSavingWorkerId(w.workerId);
-                          try {
-                            await onUpdateWorkerFields(w, { joinDate: nextValue });
-                          } finally {
-                            setSavingWorkerId(null);
-                          }
-                        }
-
-                        stopEditing();
-                      }}
-                      onChange={() => {
-                        // Do not save on date picker month/year changes.
-                      }}
-                      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        startEditing(w.workerId, "joinDate");
-                      }}
-                      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-                    >
-                      <span>{format(w.joinDate)}</span>
-                      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
-                    </button>
-                  )}
-                </td>
-                <td className={cellCls("text-slate-400")} data-inline-edit="true">
-                  {isEditing(w.workerId, "endDate") ? (
-                    <input
-                      autoFocus
-                      type="date"
-                      defaultValue={w.endDate || ""}
-                      disabled={savingWorkerId === w.workerId}
-                      onClick={(e) => e.stopPropagation()}
-                      onBlur={async (e) => {
-                        const nextValue = e.currentTarget.value;
-
-                        if (nextValue !== (w.endDate || "")) {
-                          setSavingWorkerId(w.workerId);
-                          try {
-                            await onUpdateWorkerFields(w, { endDate: nextValue });
-                          } finally {
-                            setSavingWorkerId(null);
-                          }
-                        }
-
-                        stopEditing();
-                      }}
-                      onChange={() => {
-                        // Do not save on date picker month/year changes.
-                      }}
-                      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        startEditing(w.workerId, "endDate");;
-                      }}
-                      className="group/cell flex w-full items-center justify-between rounded-md border border-transparent px-1 py-0.5 text-left text-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-                    >
-                      <span>{format(w.endDate)}</span>
-                      <Pencil className="h-3 w-3 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
-                    </button>
-                  )}
-                </td>
+<td className={cellCls("min-w-[220px] text-left")} data-inline-edit="true">
+  <button
+    type="button"
+    disabled={savingWorkerId === w.workerId}
+    onClick={(e) => {
+      e.stopPropagation();
+      onEditWorker(w);
+    }}
+    className="group/cell flex w-full items-center justify-between gap-2 rounded-md border border-transparent px-1 py-0.5 text-left text-sm text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-200 dark:hover:border-blue-900/40 dark:hover:bg-blue-950/30"
+    title={t("scheduler.common.edit")}
+  >
+    <span className="whitespace-normal break-words">
+      {formatFixedShifts(w)}
+    </span>
+    <Pencil className="h-3 w-3 shrink-0 opacity-0 text-slate-400 transition group-hover/cell:opacity-60" />
+  </button>
+</td>
                 <td className={cellCls("text-slate-400")} data-inline-edit="true">
                   {isEditing(w.workerId, "preferredLanguage") ? (
                     <select
@@ -981,7 +960,7 @@ return (
                 </td>
 
                 {/* ACTIONS */}
-                <td className={cellCls("text-right")}>
+                <td className={cellCls("text-left")}>
                   <div className="flex justify-end gap-2">
 <button
   onClick={(e) => {
