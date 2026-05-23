@@ -26,6 +26,12 @@
    - FIX: merge duplicate common block
    - FIX: add workers master-data mobile / drawer / filter i18n keys
    - RESULT: resolves raw key rendering like scheduler.common.edit
+
+   2026-05-23
+   - ADD: notCompleted = "Not completed"
+   - ADD: support timeline error state labeling for expired unfinished shifts
+   - KEEP: existing translation keys and structure unchanged
+   - RESULT: Timeline can display explicit error state messaging without breaking i18n contract
    ====================================================================== */
 
 const scheduler = {
@@ -55,23 +61,23 @@ const scheduler = {
   reloadData: "Reload Data",
 
   /* ===== COMMON ===== */
-common: {
-  hours: "hours",
-  hourShort: "h",
-  tenant: "Tenant",
-  edit: "Edit",
-  disable: "Disable",
-  previous: "Previous",
-  next: "Next",
-  moreActions: "More actions",
+  common: {
+    hours: "hours",
+    hourShort: "h",
+    tenant: "Tenant",
+    edit: "Edit",
+    disable: "Disable",
+    previous: "Previous",
+    next: "Next",
+    moreActions: "More actions",
     enable: "Enable",
     enabling: "Enabling...",
 
-  // 🔥 ADD THESE
-  close: "Close",
-  cancel: "Cancel",
-  saving: "Saving...",
-},
+    // 🔥 ADD THESE
+    close: "Close",
+    cancel: "Cancel",
+    saving: "Saving...",
+  },
 
   /* ===== DEMO ===== */
   demo: {
@@ -783,9 +789,9 @@ common: {
       outlets: "Outlets",
       requirements: "Requirements",
       availability: "Availability",
-  locationSubtitle: "...",
-  operatingSubtitle: "...",
-  requirementSubtitle: "...",
+      locationSubtitle: "...",
+      operatingSubtitle: "...",
+      requirementSubtitle: "...",
     },
     workers: {
       id: "ID",
@@ -825,31 +831,31 @@ common: {
 
   /* ===== MASTER DATA ===== */
   masterData: {
-  tabs: {
-    workers: "Workers",
-    outlets: "Outlets",
-    requirements: "Requirements",
-  },
-  outlets: {
-    title: "Outlet Master",
-    recordsLoaded: "{{count}} LOCATION records loaded",
-    addOutlet: "+ Add Outlet",
-    searchPlaceholder: "Search outlet name or ID...",
-  },
-  badges: {
-    masterData: "Master Data",
-    requiresReview: "Requires Review",
-  },    
+    tabs: {
+      workers: "Workers",
+      outlets: "Outlets",
+      requirements: "Requirements",
+    },
+    outlets: {
+      title: "Outlet Master",
+      recordsLoaded: "{{count}} LOCATION records loaded",
+      addOutlet: "+ Add Outlet",
+      searchPlaceholder: "Search outlet name or ID...",
+    },
+    badges: {
+      masterData: "Master Data",
+      requiresReview: "Requires Review",
+    },
     workers: {
       title: "Workers",
       subtitle: "Read-only worker master data for MVP shell validation.",
       addWorker: "+ Add Worker",
       empty: "No workers found.",
-fixedOutlet: "Fixed",
-floater: "Floater",
-fourDay: "4 Days",
-fiveDay: "5 Days",
-sixDay: "6 Days",
+      fixedOutlet: "Fixed",
+      floater: "Floater",
+      fourDay: "4 Days",
+      fiveDay: "5 Days",
+      sixDay: "6 Days",
       columns: {
         workerName: "Worker Name",
         workerId: "Worker ID",
@@ -869,8 +875,8 @@ sixDay: "6 Days",
         endDate: "end date",
         preferredLanguage: "Preferred Language",
         gender: "gender",
-  type: "Type",
-  fixedShifts: "Fixed Shifts",
+        type: "Type",
+        fixedShifts: "Fixed Shifts",
       },
       status: {
         active: "Active",
@@ -888,48 +894,48 @@ sixDay: "6 Days",
         watch: "Watch",
         risk: "Risk",
       },
-languages: {
-  en: "English",
-  zh: "Chinese",
-  ms: "Malay",
-},
-outlets: {
-  moreCount: "+{{count}}",
-  searchPlaceholder: "Search outlet...",
-  noOutletFound: "No outlet found",
-  primary: "Primary",
-  noFixedOutlet: "No fixed outlet",
-},      
+      languages: {
+        en: "English",
+        zh: "Chinese",
+        ms: "Malay",
+      },
+      outlets: {
+        moreCount: "+{{count}}",
+        searchPlaceholder: "Search outlet...",
+        noOutletFound: "No outlet found",
+        primary: "Primary",
+        noFixedOutlet: "No fixed outlet",
+      },
       searchPlaceholder:
         "Search by worker name, ID, phone, location, or skills...",
       indexed: "workers indexed",
-    filters: {
-      title: "Filters",
-      subtitle: "Refine worker records for faster review.", // ✅ ADD HERE
-      apply: "Apply", // ✅ ADD HERE
+      filters: {
+        title: "Filters",
+        subtitle: "Refine worker records for faster review.", // ✅ ADD HERE
+        apply: "Apply", // ✅ ADD HERE
 
-      collapse: "Collapse filters",
-      expand: "Expand filters",
-      employment: "Employment",
-      status: "Status",
-      reliability: "Reliability",
-      preferredLocation: "Preferred Location",
+        collapse: "Collapse filters",
+        expand: "Expand filters",
+        employment: "Employment",
+        status: "Status",
+        reliability: "Reliability",
+        preferredLocation: "Preferred Location",
 
-      allTypes: "All Types",
-      fullTime: "Full-time",
-      partTime: "Part-time",
+        allTypes: "All Types",
+        fullTime: "Full-time",
+        partTime: "Part-time",
 
-      allStatuses: "All Statuses",
-      allSignals: "All Signals",
-      allLocations: "All Locations",
-    },
+        allStatuses: "All Statuses",
+        allSignals: "All Signals",
+        allLocations: "All Locations",
+      },
 
-    quickFilters: {
-      title: "Quick Filters",
-      activeOnly: "Active Only",
-      inactiveOnly: "Inactive Only",
-      riskOnly: "Risk Only",
-    },
+      quickFilters: {
+        title: "Quick Filters",
+        activeOnly: "Active Only",
+        inactiveOnly: "Inactive Only",
+        riskOnly: "Risk Only",
+      },
       reliability: {
         good: "Reliable",
         warning: "Watch",
@@ -1000,149 +1006,149 @@ outlets: {
         editWorker: "Edit Worker",
         disabling: "Disabling...",
         disable: "Disable",
-availability: "Availability",
-availabilitySubtitle: "Latest submitted workforce availability.",
-loadingAvailability: "Loading availability...",
-noAvailabilitySubmitted: "No availability submitted.",
+        availability: "Availability",
+        availabilitySubtitle: "Latest submitted workforce availability.",
+        loadingAvailability: "Loading availability...",
+        noAvailabilitySubmitted: "No availability submitted.",
       },
-form: {
-fixedAssignments: {
-  title: "Fixed Assignment",
-  subtitle:
-    "Assign fixed outlet, shift, and working day for this worker.",
+      form: {
+        fixedAssignments: {
+          title: "Fixed Assignment",
+          subtitle:
+            "Assign fixed outlet, shift, and working day for this worker.",
 
-  empty: "No fixed assignment added yet.",
+          empty: "No fixed assignment added yet.",
 
-  add: "Add assignment",
-  remove: "Remove assignment",
+          add: "Add assignment",
+          remove: "Remove assignment",
 
-  fields: {
-    outlet: "Outlet",
-    shift: "Shift",
-    day: "Day",
-    manualTime: "Manual time",
-  },
+          fields: {
+            outlet: "Outlet",
+            shift: "Shift",
+            day: "Day",
+            manualTime: "Manual time",
+          },
 
-  placeholders: {
-    outlet: "Select outlet",
-  },
-},
-  header: {
-    newWorker: "New Worker",
-    workerProfile: "Worker Profile",
-    createTitle: "Create Worker Profile",
-    editTitle: "Edit Worker Profile",
-    subtitle:
-      "Structured worker master data editor for employment, matching, and communication readiness.",
-  },
+          placeholders: {
+            outlet: "Select outlet",
+          },
+        },
+        header: {
+          newWorker: "New Worker",
+          workerProfile: "Worker Profile",
+          createTitle: "Create Worker Profile",
+          editTitle: "Edit Worker Profile",
+          subtitle:
+            "Structured worker master data editor for employment, matching, and communication readiness.",
+        },
 
-  sections: {
-fixedAssignmentShifts: {
-  title: "Fixed Assignment Shifts",
-  subtitle: "Configure recurring fixed outlet shifts for full-time workers.",
-},
-    basic: {
-      title: "Basic Info",
-      subtitle: "Core worker identity and admin control.",
-   
-    },
-    employment: {
-      title: "Employment Info",
-      subtitle:
-        "Employment identity, permit, employer, and communication fields.",
-    },
-    matching: {
-      title: "Matching Info",
-      subtitle:
-        "Outlet preference, skills, and worker matching attributes.",
-    },
-    preferences: {
-      title: "Additional Preferences",
-      subtitle: "Optional worker attributes for better planning context.",
-    },
-    notes: {
-      title: "Notes",
-      subtitle:
-        "Manager-only context, operational notes, or special remarks.",
-    },
-  },
+        sections: {
+          fixedAssignmentShifts: {
+            title: "Fixed Assignment Shifts",
+            subtitle: "Configure recurring fixed outlet shifts for full-time workers.",
+          },
+          basic: {
+            title: "Basic Info",
+            subtitle: "Core worker identity and admin control.",
 
-  fields: {
-    workerName: "Worker Name",
-    workerId: "Worker ID",
-    status: "Status",
-    employmentType: "Employment Type",
-    permitType: "Permit Type",
-    employer: "Employer",
-    paymentType: "Payment Type",
-    school: "School",
-    phone: "Phone",
-    joinDate: "Join Date",
-    endDate: "End Date",
-    remarks: "Remarks",
-    skills: "Skills",
-    preferredLocations: "Preferred Locations",
-    preferredLanguage: "Preferred Language",
-    gender: "Gender",
-  },
+          },
+          employment: {
+            title: "Employment Info",
+            subtitle:
+              "Employment identity, permit, employer, and communication fields.",
+          },
+          matching: {
+            title: "Matching Info",
+            subtitle:
+              "Outlet preference, skills, and worker matching attributes.",
+          },
+          preferences: {
+            title: "Additional Preferences",
+            subtitle: "Optional worker attributes for better planning context.",
+          },
+          notes: {
+            title: "Notes",
+            subtitle:
+              "Manager-only context, operational notes, or special remarks.",
+          },
+        },
 
-  hints: {
-    lockedInEditMode: "Locked in edit mode",
-    adminOnly: "Visible in admin workflow only",
-    skillsImproveMatching: "Used for scheduling match quality",
-    firstTagPrimary: "First tag becomes primary",
-  },
+        fields: {
+          workerName: "Worker Name",
+          workerId: "Worker ID",
+          status: "Status",
+          employmentType: "Employment Type",
+          permitType: "Permit Type",
+          employer: "Employer",
+          paymentType: "Payment Type",
+          school: "School",
+          phone: "Phone",
+          joinDate: "Join Date",
+          endDate: "End Date",
+          remarks: "Remarks",
+          skills: "Skills",
+          preferredLocations: "Preferred Locations",
+          preferredLanguage: "Preferred Language",
+          gender: "Gender",
+        },
 
-  placeholders: {
-    workerName: "Enter worker name",
-    workerId: "Enter worker ID",
-    permitType: "Select or add permit type",
-    employer: "Select or add employer",
-    paymentType: "Select or add payment type",
-    school: "Select or add school",
-    phone: "+65 91234567",
-    remarks: "Add manager notes or worker remarks",
-    typeLocation: "Type a location and press Enter",
-    addAnotherLocation: "Add another location",
-    typeSkill: "Type a skill and press Enter",
-    addAnotherSkill: "Add another skill",
-    selectLanguage: "Select language",
-    selectGender: "Select gender",
-  },
+        hints: {
+          lockedInEditMode: "Locked in edit mode",
+          adminOnly: "Visible in admin workflow only",
+          skillsImproveMatching: "Used for scheduling match quality",
+          firstTagPrimary: "First tag becomes primary",
+        },
 
-  actions: {
-    createWorker: "Create Worker",
-    saveChanges: "Save Changes",
-addShift: "Add Shift",
-removeShift: "Remove shift",
-  },
+        placeholders: {
+          workerName: "Enter worker name",
+          workerId: "Enter worker ID",
+          permitType: "Select or add permit type",
+          employer: "Select or add employer",
+          paymentType: "Select or add payment type",
+          school: "Select or add school",
+          phone: "+65 91234567",
+          remarks: "Add manager notes or worker remarks",
+          typeLocation: "Type a location and press Enter",
+          addAnotherLocation: "Add another location",
+          typeSkill: "Type a skill and press Enter",
+          addAnotherSkill: "Add another skill",
+          selectLanguage: "Select language",
+          selectGender: "Select gender",
+        },
 
-  footer: {
-    createHint: "Create a clean worker profile before assigning shifts.",
-    editHint: "Changes will update the worker master profile.",
-  },
+        actions: {
+          createWorker: "Create Worker",
+          saveChanges: "Save Changes",
+          addShift: "Add Shift",
+          removeShift: "Remove shift",
+        },
 
-  language: {
-    english: "English",
-    chinese: "Chinese",
-    malay: "Malay",
-    tamil: "Tamil",
-  },
+        footer: {
+          createHint: "Create a clean worker profile before assigning shifts.",
+          editHint: "Changes will update the worker master profile.",
+        },
 
-  gender: {
-    male: "Male",
-    female: "Female",
-  },
+        language: {
+          english: "English",
+          chinese: "Chinese",
+          malay: "Malay",
+          tamil: "Tamil",
+        },
 
-  primary: "Primary",
-  add: "Add",
-  addMore: "Add more...",
-  preferredLocationsHelp:
-    "The first tag will be used as the primary preferred location for backend compatibility.",
-  skillsHelp:
-    "Skills improve worker-to-shift matching quality and future recommendation accuracy.",
-  removeItemAria: "Remove {{item}}",
-},      
+        gender: {
+          male: "Male",
+          female: "Female",
+        },
+
+        primary: "Primary",
+        add: "Add",
+        addMore: "Add more...",
+        preferredLocationsHelp:
+          "The first tag will be used as the primary preferred location for backend compatibility.",
+        skillsHelp:
+          "Skills improve worker-to-shift matching quality and future recommendation accuracy.",
+        removeItemAria: "Remove {{item}}",
+      },
     },
   },
 
@@ -1271,11 +1277,11 @@ removeShift: "Remove shift",
     bestMatches: "Best matches",
     enterBadge: "Enter",
     aiBadge: "AI",
-categoryShift: "Shift",
-categoryStandby: "Standby",
-categorySchool: "School",
-categoryOff: "OFF",
-categoryDiscipline: "Discipline",
+    categoryShift: "Shift",
+    categoryStandby: "Standby",
+    categorySchool: "School",
+    categoryOff: "OFF",
+    categoryDiscipline: "Discipline",
   },
   quickload: {
     title: "Quick Load",
@@ -1298,6 +1304,7 @@ categoryDiscipline: "Discipline",
     selected: "selected",
     searchPlaceholder: "Search...",
     availabilityPrefix: "AVAIL",
+<<<<<<< HEAD
 misc: "Misc Crew",
 availability: "Availability Display",
 
@@ -1305,6 +1312,8 @@ responseFilter: "Response",
 responseAll: "All",
 responseResponded: "Response",
 responseNoResponse: "No Response",
+=======
+>>>>>>> feature/Scheduling
   },
   copiedBadge: "Copied",
   recentUsage: "Used {count}×",
@@ -1351,203 +1360,307 @@ responseNoResponse: "No Response",
   undoCopyLoading: "Undoing...",
 
   sendWhatsapp: "Send Whatsapp",
-mdm: {
-  outlets: {
-    modal: {
-      createTitle: "Create Outlet",
-      editTitle: "Edit Outlet",
-      eyebrow: "Outlet Master",
-      subtitle:
-        "Maintains LOCATION master data for Scheduler, WhatsApp, Payroll and Control Tower reuse.",
-      close: "Close",
-      cancel: "Cancel",
-      save: "Save Outlet",
+  mdm: {
+    outlets: {
+      modal: {
+        createTitle: "Create Outlet",
+        editTitle: "Edit Outlet",
+        eyebrow: "Outlet Master",
+        subtitle:
+          "Maintains LOCATION master data for Scheduler, WhatsApp, Payroll and Control Tower reuse.",
+        close: "Close",
+        cancel: "Cancel",
+        save: "Save Outlet",
+      },
+
+      sections: {
+        basic: "Basic Info",
+        location: "Address / Geo Info",
+        locationSubtitle: "Address, country, timezone and postal reference.",
+        operating: "Operating Info",
+        operatingSubtitle: "Opening days, hours and Excel row-level operating slots.",
+        requirement: "Requirement Info",
+        requirementSubtitle:
+          "Skills, headcount and requirement notes from the source file.",
+        alias: "Search Aliases",
+        requirementSubtitleMatching:
+          "Outlet preference, skills, and worker matching attributes.",
+        coverage: "Coverage Requirements",
+        coverageSubtitle:
+          "Operating manpower coverage configuration.",
+      },
+      coverage: {
+        "add": "Add Coverage",
+        "remove": "Remove",
+        "startTime": "Start Time",
+        "endTime": "End Time",
+        "skill": "Skill",
+        "gender": "Gender Requirement",
+        "requiredWorkers": "Required Workers",
+        "days": "Operating Days",
+        "notConfigured": "Coverage requirements not configured.",
+        "selectSkill": "Select skill",
+      },
+      fields: {
+        outletName: "Outlet Name",
+        outletId: "Outlet ID",
+        status: "Status",
+        rawName: "Raw Name",
+        country: "Country",
+        timeZone: "Time Zone",
+        postalCode: "Postal Code",
+        postalLabel: "Postal Label",
+        address: "Address",
+        operatingDays: "Operating Days",
+        startTime: "Start Time",
+        endTime: "End Time",
+        operatingSlots: "Operating Slots",
+        requiredWorkers: "Required Workers",
+        requiredSkill: "Required Skill",
+        requiredSkills: "Required Skills",
+        genderRequirement: "Gender Requirement",
+        rawRequirementNotes: "Raw Requirement Notes",
+        searchAliases: "Search Aliases",
+        outlet: "Outlet",
+        start: "Start",
+        end: "End",
+        days: "Days",
+        skill: "Skill",
+      },
+
+      placeholders: {
+        address: "Example: 19 Purvis St, Singapore 188598",
+        requiredSkill: "Example: DW",
+        requiredSkills: "DW, KH, CS",
+        operatingDays: "MON-SUN",
+        genderRequirement: "male & female",
+        startTime: "10:00",
+        endTime: "22:00",
+        searchAliases: "IFM, Chin Chin, Restaurant name",
+        operatingSlots: "Monday to Sunday | 10:00-22:00 | DW | male & female",
+        rawRequirementNotes:
+          "Dish washing, cashier, male/female requirement",
+        typeSkill: "Type a skill and press Enter",
+        addAnotherSkill: "Add another skill",
+      },
+
+      hints: {
+        lockedInEditMode: "Locked in edit mode",
+        preserveExcelRows: "Preserve row-level Excel meaning",
+        numberOnly: "Only use this if the value is numeric",
+        freeTextFromExcel: "Free text to support Excel values",
+        skillsImproveMatching: "Used for scheduling match quality",
+      },
+
+      footer: {
+        createHint: "Create a clean outlet profile before scheduling reuse.",
+        editHint: "Changes will update the outlet master profile.",
+      },
+      table: {
+        outlet: "Outlet",
+        address: "Address",
+        operating: "Operating",
+        requirement: "Requirement",
+        status: "Status",
+        actions: "Actions",
+      },
+      help: {
+        skills:
+          "Skills improve worker-to-outlet matching quality and future recommendation accuracy.",
+      },
+
     },
 
-    sections: {
-      basic: "Basic Info",
-      location: "Address / Geo Info",
-      locationSubtitle: "Address, country, timezone and postal reference.",
-      operating: "Operating Info",
-      operatingSubtitle: "Opening days, hours and Excel row-level operating slots.",
-      requirement: "Requirement Info",
-      requirementSubtitle:
-        "Skills, headcount and requirement notes from the source file.",
-      alias: "Search Aliases",
-    requirementSubtitleMatching:
-    "Outlet preference, skills, and worker matching attributes.",   
-coverage: "Coverage Requirements",
-coverageSubtitle:
-  "Operating manpower coverage configuration.",
-    },
-    coverage: {
-          "add": "Add Coverage",
-          "remove": "Remove",
-          "startTime": "Start Time",
-          "endTime": "End Time",
-          "skill": "Skill",
-          "gender": "Gender Requirement",
-          "requiredWorkers": "Required Workers",
-          "days": "Operating Days",
-          "notConfigured": "Coverage requirements not configured.",
-          "selectSkill": "Select skill",
-    },
-    fields: {
-      outletName: "Outlet Name",
-      outletId: "Outlet ID",
-      status: "Status",
-      rawName: "Raw Name",
-      country: "Country",
-      timeZone: "Time Zone",
-      postalCode: "Postal Code",
-      postalLabel: "Postal Label",
-      address: "Address",
-      operatingDays: "Operating Days",
-      startTime: "Start Time",
-      endTime: "End Time",
-      operatingSlots: "Operating Slots",
-      requiredWorkers: "Required Workers",
-      requiredSkill: "Required Skill",
-      requiredSkills: "Required Skills",
-      genderRequirement: "Gender Requirement",
-      rawRequirementNotes: "Raw Requirement Notes",
-      searchAliases: "Search Aliases",
-outlet: "Outlet",
-start: "Start",
-end: "End",
-days: "Days",
-skill: "Skill",
+    status: {
+      active: "Active",
+      inactive: "Inactive",
     },
 
-    placeholders: {
-      address: "Example: 19 Purvis St, Singapore 188598",
-      requiredSkill: "Example: DW",
-      requiredSkills: "DW, KH, CS",
-      operatingDays: "MON-SUN",
-      genderRequirement: "male & female",
-      startTime: "10:00",
-      endTime: "22:00",
-      searchAliases: "IFM, Chin Chin, Restaurant name",
-      operatingSlots: "Monday to Sunday | 10:00-22:00 | DW | male & female",
-      rawRequirementNotes:
-        "Dish washing, cashier, male/female requirement",
-      typeSkill: "Type a skill and press Enter",
-      addAnotherSkill: "Add another skill",
+    country: {
+      sg: "Singapore",
+      my: "Malaysia",
+      cn: "China",
     },
 
-    hints: {
-      lockedInEditMode: "Locked in edit mode",
-      preserveExcelRows: "Preserve row-level Excel meaning",
-      numberOnly: "Only use this if the value is numeric",
-      freeTextFromExcel: "Free text to support Excel values",
-      skillsImproveMatching: "Used for scheduling match quality",
+    timezone: {
+      sg: "Asia/Singapore",
+      my: "Asia/Kuala_Lumpur",
+      cn: "Asia/Shanghai",
     },
 
-    footer: {
-      createHint: "Create a clean outlet profile before scheduling reuse.",
-      editHint: "Changes will update the outlet master profile.",
+    gender: {
+      any: "Any",
+      male: "Male",
+      female: "Female",
     },
-    table: {
-      outlet: "Outlet",
-      address: "Address",
-      operating: "Operating",
-      requirement: "Requirement",
-      status: "Status",
-      actions: "Actions",
+
+    skills: {
+      dw: "Dishwashing",
+      kh: "Kitchen Helper",
+      cc: "Coffeeshop Cleaning",
+      sc: "Service Crew",
+      gw: "Glass Washing",
     },
-    help: {
-  skills:
-    "Skills improve worker-to-outlet matching quality and future recommendation accuracy.",
-},
 
   },
+  runtime: {
+    liveRuntime: "LIVE RUNTIME",
+    title: "Runtime Coordination",
+    updatedJustNow: "Updated just now",
 
-  status: {
-    active: "Active",
-    inactive: "Inactive",
-  },
-
-  country: {
-    sg: "Singapore",
-    my: "Malaysia",
-    cn: "China",
-  },
-
-  timezone: {
-    sg: "Asia/Singapore",
-    my: "Asia/Kuala_Lumpur",
-    cn: "Asia/Shanghai",
-  },
-
-  gender: {
-    any: "Any",
-    male: "Male",
-    female: "Female",
-  },
-
-  skills: {
-    dw: "Dishwashing",
-    kh: "Kitchen Helper",
-    cc: "Coffeeshop Cleaning",
-    sc: "Service Crew",
-    gw: "Glass Washing",
-  },
-
-},
-runtime: {
-  liveRuntime: "LIVE RUNTIME",
-  title: "Runtime Coordination",
-  updatedJustNow: "Updated just now",
-
-  awaiting: "Awaiting",
-  accepted: "Accepted",
-  rejected: "Rejected",
-  sent: "Sent",
-  offline: "Offline",
-  noResponse: "No Response",
-  noWorkersFound: "No workers found",
-  off: "OFF",
-  workedThisWeek: "worked this week",
-  searchWorker: "Search worker...",
-  unknownOutlet: "Unknown Outlet",
-
-  today: "Today",
-  clear: "Clear",
-  selected: "selected",
-  filterLabels: {
-    outlet: "Outlet",
-    type: "Type",
-    workers: "Workers",
-  },
-  filters: {
-    pt: "PT",
-    ft: "FT",
-    floater: "Floater",
     awaiting: "Awaiting",
+    accepted: "Accepted",
     rejected: "Rejected",
-    all: "All",
-    accepted: "Accepted",
-  },
+    sent: "Sent",
+    offline: "Offline",
+    noResponse: "No Response",
+    noWorkersFound: "No workers found",
+    off: "OFF",
+    workedThisWeek: "worked this week",
+    searchWorker: "Search worker...",
+    unknownOutlet: "Unknown Outlet",
 
-  notifyState: {
-    sendable: "Sendable",
-    pending: "Awaiting",
-    accepted: "Accepted",
-    unavailable: "Unavailable",
-  },
-  tabs: {
-    runtime: "Runtime",
-    staffing: "Staffing",
-  },
+    today: "Today",
+    clear: "Clear",
+    selected: "selected",
+    filterLabels: {
+      outlet: "Outlet",
+      type: "Type",
+      workers: "Workers",
+    },
+    filters: {
+      pt: "PT",
+      ft: "FT",
+      floater: "Floater",
+      awaiting: "Awaiting",
+      rejected: "Rejected",
+      all: "All",
+      accepted: "Accepted",
+    },
 
-  workerType:{
-    fullTime:"FT",
-    partTime:"PT",
-    floater:"FL",
-    workPermit:"WP",
-    relief:"RF",
+    notifyState: {
+      sendable: "Sendable",
+      pending: "Awaiting",
+      accepted: "Accepted",
+      unavailable: "Unavailable",
+    },
+    tabs: {
+      runtime: "Runtime",
+      staffing: "Staffing",
+    },
+
+    workerType: {
+      fullTime: "FT",
+      partTime: "PT",
+      floater: "FL",
+      workPermit: "WP",
+      relief: "RF",
+    },
   },
-},
+  shiftAction: {
+    title: "Shift Action",
+    subtitle: "Review and manage worker response",
+    waitingForWorkerResponse: "Waiting for worker response",
+    waitingForWorkerResponseHelp: "WhatsApp notification sent. Waiting for worker response.",
+    workerConfirmed: "Worker confirmed",
+    workerConfirmedHelp: "Worker confirmed this assignment via WhatsApp.",
+    readyToNotify: "Ready to notify",
+    readyToNotifyHelp: "Assignment is set and ready for worker notification.",
+    retryingWorkerResponse: "Retrying worker response",
+    retryingWorkerResponseHelp: "Retrying WhatsApp notification after a previous failed attempt.",
+    attempt: "Attempt",
+    attemptOf: "Attempt {current} of {total}",
+    noAttempt: "No attempt",
+    pending: "Pending",
+    confirmed: "Confirmed",
+    ready: "Ready",
+    retrying: "Retrying",
+    unknown: "Unknown",
+    acceptShift: "Accept Shift",
+    acceptShiftHelp: "Confirm this worker for the shift",
+    rejectShift: "Reject Shift",
+    rejectShiftHelp: "Worker not available",
+    resendMessage: "Resend Message",
+    replaceWorker: "Replace Worker",
+    replaceWorkerHelp: "Choose another eligible worker to replace the current assignment",
+    replaceWorkerExpandedHelp: "Choosing a new worker will replace the current assignment.",
+    expand: "Expand",
+    close: "Close",
+    expanded: "Expanded",
+    collapsed: "Collapsed",
+    cancelReplace: "Cancel Replace",
+    replacingCurrentWorker: "Replacing (Current Worker)",
+    bestMatch: "Best Match",
+    recommended: "Recommended",
+    available: "Available",
+    score: "Score",
+    closestMatchToRoleSkills: "Closest match to role & skills",
+    availableForEntireShift: "Available for entire shift",
+    selectAsReplacement: "Select as Replacement",
+    alternativeWorkers: "Alternative Workers",
+    blockedWorkers: "Blocked Workers",
+    select: "Select",
+    viewAllAlternatives: "View all {count} alternatives",
+    viewAllBlocked: "View all {count} blocked",
+    shiftTimeline: "Shift Timeline",
+    planned: "Planned",
+    assigned: "Assigned",
+    whatsappSent: "WhatsApp Sent",
+    waitingForResponse: "Waiting for Response",
+    now: "Now",
+    accepted: "Accepted",
+    completed: "Completed",
+    currentAssignment: "Current Assignment",
+    currentWorker: "Current Worker",
+    shiftContext: "Shift Context",
+    outlet: "Outlet",
+    role: "Role",
+    date: "Date",
+    time: "Time",
+    slotId: "Slot ID",
+    zone: "Zone",
+    actionsInfo: "Actions Info",
+    maxAttempts: "Max attempts",
+    currentAttempt: "Current attempt",
+    dispatchState: "Dispatch state",
+    allowedActions: "Allowed actions",
+    assignedBy: "Assigned by",
+    lastUpdated: "Last updated",
+    auditTrail: "Audit Trail",
+    viewAll: "View all",
+    whatsappSentAttempt: "WhatsApp sent (Attempt {attempt})",
+    assignedToWorker: "Assigned to {worker}",
+    manualSlotCreated: "Manual slot created",
+    bySystem: "by System",
+    bySupervisor: "by Supervisor",
+    removeShift: "Remove Shift",
+    removeShiftHelp: "Remove this shift from schedule",
+    tip: "Accept / Reject will update the shift automatically based on your action.",
+    searchWorkerPlaceholder: "Search worker ID, name, employer, permit type...",
+    completedAutoRemark: "Automatically marked as completed after shift end time",
+    needsSupervisorFollowUp: "Needs supervisor follow-up",
+    needsSupervisorFollowUpHelp: "This shift requires supervisor review before the next action.",
+    workerRejected: "Worker rejected",
+    workerRejectedHelp: "Worker rejected this assignment. Supervisor follow-up is required.",
+    alreadyNotified: "Already notified",
+    alreadyNotifiedHelp: "This assignment was already notified to the worker.",
+    actionUnavailable: "Action unavailable",
+    actionUnavailableHelp: "This action is currently blocked by dispatch rules.",
+    dispatchUnavailable: "Dispatch unavailable",
+    dispatchUnavailableHelp: "Dispatch state is unavailable for this assignment.",
+    needsReview: "Needs Review",
+    rejected: "Rejected",
+    alreadyNotifiedBadge: "Already notified",
+    blocked: "Blocked",
+    notCompleted: "Not completed",
+    offDisplayOnly: "OFF day",
+    offDisplayOnlyHelp: "This is an OFF shift. Display only.",
+    offDisplayOnlyBadge: "OFF",
+    displayOnly: "Display only",
+    displayOnlyBadge: "Display only",
+    displayOnlyShift: "Display only shift",
+    displayOnlyShiftHelp: "This shift does not require worker response.",
+  },
 };
 
 export default scheduler;
