@@ -1304,16 +1304,13 @@ const scheduler = {
     selected: "selected",
     searchPlaceholder: "Search...",
     availabilityPrefix: "AVAIL",
-<<<<<<< HEAD
-misc: "Misc Crew",
-availability: "Availability Display",
+    misc: "Misc Crew",
+    availability: "Availability Display",
 
-responseFilter: "Response",
-responseAll: "All",
-responseResponded: "Response",
-responseNoResponse: "No Response",
-=======
->>>>>>> feature/Scheduling
+    responseFilter: "Response",
+    responseAll: "All",
+    responseResponded: "Response",
+    responseNoResponse: "No Response",
   },
   copiedBadge: "Copied",
   recentUsage: "Used {count}×",
