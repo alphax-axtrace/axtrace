@@ -425,3 +425,72 @@ export async function amendRuntimeShift(args: {
 
   return quickAddSchedulerApi(args.quickAddBody);
 }
+
+export async function fetchRuntimeRowsForWorkerDate(input: {
+  tenant_id: string;
+  worker_id: string;
+  date: string;
+}): Promise<{
+  ok: boolean;
+  items: unknown[];
+  count?: number;
+  refreshed_at?: string;
+}> {
+const isLocalhost =
+  typeof window !== "undefined" &&
+  (
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1"
+  );
+
+const requestUrl =
+  isLocalhost && input.tenant_id
+    ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
+        `${input.tenant_id}.axtrace.ai`
+      )}`
+    : "/api/ax-cru/run";
+    
+  const response = await fetch(requestUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      agent: "scheduler",
+      entity: "runtime_assignment",
+      action: "list_by_worker_date",
+      payload: {
+        worker_id: input.worker_id,
+        start_date: input.date,
+        end_date: input.date,
+      },
+    }),
+  });
+
+  const json = (await response.json()) as {
+    ok?: boolean;
+    data?: {
+      ok?: boolean;
+      items?: unknown[];
+      count?: number;
+      refreshed_at?: string;
+    };
+    error?: {
+      message?: string;
+    };
+  };
+
+  if (!response.ok || !json.ok || !json.data?.ok) {
+    return {
+      ok: false,
+      items: [],
+    };
+  }
+
+  return {
+    ok: true,
+    items: json.data.items ?? [],
+    count: json.data.count,
+    refreshed_at: json.data.refreshed_at,
+  };
+}

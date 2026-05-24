@@ -1,5 +1,3 @@
-// src/components/scheduler/quickload/WorkerWeekView.tsx
-
 "use client";
 
 import { useMemo } from "react";
@@ -10,14 +8,20 @@ import type {
   QuickLoadShift,
   QuickLoadFilters,
 } from "./types";
-
 import type { QuickLoadAvailabilityOverlay } from "./availabilityTypes";
 import { QUICK_LOAD_POSITION_COLOR_MAP } from "./quickLoadPositionColorMap";
+
 type WorkerWeekViewProps = {
   startDate: string;
   rows: QuickLoadWorkerWeekRow[];
   filters: QuickLoadFilters;
   onQuickAdd?: (input: {
+    workerId: string;
+    workerName: string;
+    date: string;
+  }) => void;
+  onQuickDelete?: (input: {
+    shiftId: string;
     workerId: string;
     workerName: string;
     date: string;
@@ -42,6 +46,7 @@ function formatDuration(hours: number | null | undefined): string {
 
   return `${wholeHours}h ${minutes}min`;
 }
+
 function normalize(value?: string): string {
   return (value || "").trim().toUpperCase();
 }
@@ -71,15 +76,12 @@ function getShiftBgColor(shift: QuickLoadShift): string {
     "PH OIL": "#5aa7c7",
   };
 
-// priority: semantic > off
+  if (combinedKey.includes("STANDBY")) return map.STANDBY;
+  if (combinedKey.includes("SCHOOL")) return map.SCHOOL;
+  if (combinedKey.includes("DISCIPLINE")) return "#f28c48";
+  if (combinedKey.includes("TRAINING")) return map.TRAINING;
 
-if (combinedKey.includes("STANDBY")) return map.STANDBY;
-if (combinedKey.includes("SCHOOL")) return map.SCHOOL;
-if (combinedKey.includes("DISCIPLINE")) return "#f28c48";
-if (combinedKey.includes("TRAINING")) return map.TRAINING;
-
-// ONLY fallback to OFF after semantic checks
-if (shift.isOff) return map.OFF;
+  if (shift.isOff) return map.OFF;
 
   return map[shiftKey] || map[outletKey] || "#3f9442";
 }
@@ -88,15 +90,9 @@ function getShiftTextColor(_shift: QuickLoadShift): string {
   return "#ffffff";
 }
 
-function getAvailabilityBgColor(
-  overlay: QuickLoadAvailabilityOverlay
-): string {
+function getAvailabilityBgColor(overlay: QuickLoadAvailabilityOverlay): string {
   const key = normalize(overlay.label);
-
-  return (
-    QUICK_LOAD_POSITION_COLOR_MAP[key]?.bg ||
-    "#64748b"
-  );
+  return QUICK_LOAD_POSITION_COLOR_MAP[key]?.bg || "#64748b";
 }
 
 function ShiftCard({ shift }: { shift: QuickLoadShift }) {
@@ -116,15 +112,15 @@ function ShiftCard({ shift }: { shift: QuickLoadShift }) {
       : shift.outletName || shift.shift || "-";
 
   return (
-<div
-  title={`${timeLabel} • ${bodyLabel}`}
-  className="rounded-sm border px-1.5 py-0.5 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]"
-  style={{
-    backgroundColor: getShiftBgColor(shift),
-    borderColor: getShiftBgColor(shift),
-    color: getShiftTextColor(shift),
-  }}
->
+    <div
+      title={`${timeLabel} • ${bodyLabel}`}
+      className="rounded-sm border px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]"
+      style={{
+        backgroundColor: getShiftBgColor(shift),
+        borderColor: getShiftBgColor(shift),
+        color: getShiftTextColor(shift),
+      }}
+    >
       <div className="truncate font-semibold">{timeLabel}</div>
 
       <div className="truncate text-[9px] font-semibold opacity-90">
@@ -144,29 +140,25 @@ function AvailabilityCard({
   const timeLabel =
     overlay.start && overlay.end
       ? `${overlay.start} - ${overlay.end}${
-          durationLabel !== "-"
-            ? ` • ${durationLabel}`
-            : ""
+          durationLabel !== "-" ? ` • ${durationLabel}` : ""
         }`
       : overlay.label;
 
-const color = getAvailabilityBgColor(overlay);
+  const color = getAvailabilityBgColor(overlay);
 
   return (
     <div
       className="rounded-sm border-2 border-dashed bg-white px-1.5 py-0.5 text-[10px] leading-tight shadow-none"
-style={{
-  borderColor: color,
-  color,
-}}
+      style={{
+        borderColor: color,
+        color,
+      }}
     >
-      <div className="truncate font-semibold">
-        {timeLabel}
-      </div>
+      <div className="truncate font-semibold">{timeLabel}</div>
 
-<div className="truncate text-[9px] font-semibold opacity-90">
-  {overlay.label}
-</div>
+      <div className="truncate text-[9px] font-semibold opacity-90">
+        {overlay.label}
+      </div>
     </div>
   );
 }
@@ -176,6 +168,7 @@ export function WorkerWeekView({
   rows,
   filters,
   onQuickAdd,
+  onQuickDelete,
 }: WorkerWeekViewProps) {
   const { t } = useI18n();
 
@@ -213,133 +206,151 @@ export function WorkerWeekView({
               key={day.date.slice(5)}
               className="border-b border-slate-100 bg-slate-100 px-1 py-1 text-center dark:border-slate-800 dark:bg-slate-900"
             >
-<div className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
-  {day.shortLabel} {day.date.slice(8)}
-</div>
+              <div className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                {day.shortLabel} {day.date.slice(8)}
+              </div>
             </div>
           ))}
         </div>
 
         <div
-          className="grid border-l border-slate-100 dark:border-slate-800/60 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-950"
+          className="grid border-l border-slate-100 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-950"
           style={{ gridTemplateColumns: gridColumns }}
         >
-{rows.map((row) => {
-  const hasAvailabilityResponse = row.days.some(
-    (day) => (day.availability ?? []).length > 0
-  );
+          {rows.map((row) => {
+            const hasAvailabilityResponse = row.days.some(
+              (day) => (day.availability ?? []).length > 0
+            );
 
-  return (
-            <div key={row.worker.id} className="contents">
+            return (
+              <div key={row.worker.id} className="contents">
+                <div className="sticky left-0 z-30 border-b border-slate-100 bg-slate-50/40 px-1.5 py-0.5 dark:border-slate-800 dark:bg-slate-950">
+                  <div className="flex items-center gap-1">
+                    <span
+                      className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${
+                        row.worker.workerType === "full_time"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : "bg-blue-100 text-blue-700"
+                      }`}
+                    >
+                      {row.worker.workerType === "full_time" ? "FT" : "PT"}
+                    </span>
 
-<div className="sticky left-0 z-30 border-b border-slate-100 bg-slate-50/40 px-1.5 py-0.5 dark:border-slate-800 dark:bg-slate-950">
-  <div className="flex items-center gap-1">
-    <span
-      className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${
-        row.worker.workerType === "full_time"
-          ? "bg-emerald-100 text-emerald-700"
-          : "bg-blue-100 text-blue-700"
-      }`}
-    >
-      {row.worker.workerType === "full_time"
-        ? "FT"
-        : "PT"}
-    </span>
+                    <div className="flex min-w-0 items-center gap-1">
+                      <span
+                        className={`h-2 w-2 flex-shrink-0 rounded-full ${
+                          hasAvailabilityResponse
+                            ? "bg-emerald-500"
+                            : "bg-slate-300 dark:bg-slate-600"
+                        }`}
+                      />
 
-<div className="flex items-center gap-1 min-w-0">
-  <span
-    className={`h-2 w-2 flex-shrink-0 rounded-full ${
-      hasAvailabilityResponse
-        ? "bg-emerald-500"
-        : "bg-slate-300 dark:bg-slate-600"
-    }`}
-  />
-
-  <span
-    title={row.worker.id}
-    className="truncate text-[11px] font-semibold leading-none text-slate-900 dark:text-slate-100"
-  >
-    {row.worker.name}
-  </span>
-</div>
-  </div>
-
-  <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-    {row.totalHours}h · {row.totalShifts}
-  </div>
-</div>
-
-              {weekDays.map((day) => {
-                const dayData = row.days.find((d) => d.date === day.date);
-                const shifts = dayData?.shifts ?? [];
-const availability = dayData?.availability ?? [];
-                return (
-<div
-  key={`${row.worker.id}-${day.date.slice(5)}`}
-  className="group relative min-h-[44px] overflow-hidden border-b border-slate-100 bg-slate-50/40 p-0.5 transition-colors hover:bg-white dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900"
->
-<div className="space-y-[2px]">
-{filters.showAvailability &&
-  availability.map((overlay, index) => (
-    <AvailabilityCard
-      key={`${overlay.workerId}-${overlay.date}-${index}`}
-      overlay={overlay}
-    />
-  ))}
-
-{shifts.map((shift) => (
-  <div key={shift.id} className="group/shift relative">
-    <ShiftCard shift={shift} />
-
-    <button
-      type="button"
-      onClick={() => {
-        onQuickAdd?.({
-          workerId: row.worker.id,
-          workerName: row.worker.name,
-          date: day.date,
-        });
-      }}
-      className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center opacity-0 transition-opacity duration-150 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100"
-      title={t("scheduler.boardUI.addShift")}
-      aria-label={t("scheduler.boardUI.addShift")}
-    >
-<span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700">
-  <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
-    +
-  </span>
-</span>
-    </button>
-  </div>
-))}
-{shifts.length === 0 ? (
-  <button
-    type="button"
-    onClick={() => {
-      onQuickAdd?.({
-        workerId: row.worker.id,
-        workerName: row.worker.name,
-        date: day.date,
-      });
-    }}
-    className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100"
-    title={t("scheduler.boardUI.addShift")}
-    aria-label={t("scheduler.boardUI.addShift")}
-  >
-<span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700">
-  <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
-    +
-  </span>
-</span>
-  </button>
-) : null}
-</div>
+                      <span
+                        title={row.worker.id}
+                        className="truncate text-[11px] font-semibold leading-none text-slate-900 dark:text-slate-100"
+                      >
+                        {row.worker.name}
+                      </span>
+                    </div>
                   </div>
-                );
-              })}
-            </div>
-  );
-})}
+
+                  <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    {row.totalHours}h · {row.totalShifts}
+                  </div>
+                </div>
+
+                {weekDays.map((day) => {
+                  const dayData = row.days.find((d) => d.date === day.date);
+                  const shifts = dayData?.shifts ?? [];
+                  const availability = dayData?.availability ?? [];
+
+                  return (
+                    <div
+                      key={`${row.worker.id}-${day.date.slice(5)}`}
+                      className="group relative min-h-[44px] overflow-hidden border-b border-slate-100 bg-slate-50/40 p-0.5 transition-colors hover:bg-white dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900"
+                    >
+                      <div className="space-y-[2px]">
+                        {filters.showAvailability &&
+                          availability.map((overlay, index) => (
+                            <AvailabilityCard
+                              key={`${overlay.workerId}-${overlay.date}-${index}`}
+                              overlay={overlay}
+                            />
+                          ))}
+
+                        {shifts.map((shift) => (
+                          <div key={shift.id} className="group/shift relative">
+                            <ShiftCard shift={shift} />
+
+                            <div className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onQuickDelete?.({
+                                    shiftId: shift.id,
+                                    workerId: row.worker.id,
+                                    workerName: row.worker.name,
+                                    date: day.date,
+                                  });
+                                }}
+                                className="flex h-5 w-5 items-center justify-center rounded-full border border-rose-200/70 bg-white/70 text-rose-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-rose-300 hover:bg-rose-50/90 hover:text-rose-700"
+                                title={t("common.delete")}
+                                aria-label={t("common.delete")}
+                              >
+                                <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
+                                  ×
+                                </span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onQuickAdd?.({
+                                    workerId: row.worker.id,
+                                    workerName: row.worker.name,
+                                    date: day.date,
+                                  });
+                                }}
+                                className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700"
+                                title={t("scheduler.boardUI.addShift")}
+                                aria-label={t("scheduler.boardUI.addShift")}
+                              >
+                                <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
+                                  +
+                                </span>
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+
+                        {shifts.length === 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onQuickAdd?.({
+                                workerId: row.worker.id,
+                                workerName: row.worker.name,
+                                date: day.date,
+                              });
+                            }}
+                            className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100"
+                            title={t("scheduler.boardUI.addShift")}
+                            aria-label={t("scheduler.boardUI.addShift")}
+                          >
+                            <span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700">
+                              <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
+                                +
+                              </span>
+                            </span>
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

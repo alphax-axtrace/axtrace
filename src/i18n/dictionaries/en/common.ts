@@ -56,6 +56,7 @@ const common = {
   prev: "Previous",
   edit: "Edit",
   update: "Update",
+  delete: "Delete",
 
   /* ===== STATUS ===== */
   ready: "Ready",

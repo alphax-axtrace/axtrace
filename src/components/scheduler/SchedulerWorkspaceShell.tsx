@@ -578,30 +578,38 @@ const visibleWorkerCount =
             ) : null}
 
             <div className="flex-1 min-h-0 overflow-hidden">
-                {isMasterDataUi ? (
-                    <div className="h-full overflow-y-auto overscroll-contain pb-[max(24px,env(safe-area-inset-bottom))]">
-                        {runLoading && !masterPayload ? (
-                            <SchedulerWorkspaceSkeleton />
-                        ) : (
-                            <SchedulerMasterDataShell
-                                tenantId={tenantId}
-                                workers={masterPayload?.workers ?? []}
-                                requirements={masterPayload?.shift_requirements ?? []}
-                            />
-                        )}
-                    </div>
-                ) : workspaceOutput === null ? (
-                    <SchedulerWorkspaceSkeleton />
-                ) : (
-                    <SchedulerWorkspaceView
-                        outputJson={workspaceOutput}
-                        tenantId={tenantId}
-                        startDate={scheduleStartDate}
-                        endDate={scheduleEndDate}
-                        onDateRangeChange={handleDateRangeChange}
-                        onRerun={onReload}
-                    />
-                )}
+<div className={isMasterDataUi ? "hidden" : "h-full min-h-0"}>
+  {workspaceOutput === null ? (
+    <SchedulerWorkspaceSkeleton />
+  ) : (
+    <SchedulerWorkspaceView
+      outputJson={workspaceOutput}
+      tenantId={tenantId}
+      startDate={scheduleStartDate}
+      endDate={scheduleEndDate}
+      onDateRangeChange={handleDateRangeChange}
+      onRerun={onReload}
+    />
+  )}
+</div>
+
+<div
+  className={
+    isMasterDataUi
+      ? "h-full overflow-y-auto overscroll-contain pb-[max(24px,env(safe-area-inset-bottom))]"
+      : "hidden"
+  }
+>
+  {runLoading && !masterPayload ? (
+    <SchedulerWorkspaceSkeleton />
+  ) : (
+    <SchedulerMasterDataShell
+      tenantId={tenantId}
+      workers={masterPayload?.workers ?? []}
+      requirements={masterPayload?.shift_requirements ?? []}
+    />
+  )}
+</div>
             </div>
         </div>
     );

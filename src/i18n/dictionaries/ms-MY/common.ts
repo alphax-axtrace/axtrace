@@ -30,6 +30,7 @@ const common = {
   prev: "Sebelumnya",
   edit: "Edit",
   update: "Kemas Kini",
+  delete: "Padam",
 
   /* ===== STATUS ===== */
   ready: "Sedia",

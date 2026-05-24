@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Filter, X } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
@@ -17,7 +17,11 @@ import {
   addHoursToTimeOption,
   getEndTimeOptionsAfter,
 } from "../workspace/utils/quickAddTime";
-import { quickAddSchedulerApi } from "../workspace/api/schedulerWorkspaceApi";
+import {
+  quickAddSchedulerApi,
+  deleteSlotSchedulerApi,
+  fetchRuntimeRowsForWorkerDate,
+} from "../workspace/api/schedulerWorkspaceApi";
 import {
   getSchedulerWeekStartDate,
   normalizeToSchedulerWeekStart,
@@ -27,13 +31,26 @@ import {
   buildAvailabilityOverlay,
   type RawAvailabilityEntry,
 } from "./quickLoadAvailabilityTransform";
+import {
+  projectBoardRows,
+  toBoardRows,
+  replaceBoardRowsForWorkerDate,
+  type SchedulerBoardRow,
+} from "@/components/scheduler/shared/boardProjection";
 
 type QuickLoadRootProps = {
   schedulerState: unknown;
+  tenantId: string;
   startDate?: string;
   endDate?: string;
   isLoading?: boolean;
   onDateRangeChange?: (start: string, end: string) => void;
+  onRefreshResults?: () => Promise<void>;
+onRuntimeRowsPatched?: (input: {
+  workerId: string;
+  date: string;
+  rows: SchedulerBoardRow[];
+}) => void;
 };
 function normalizeWorkerIdForAvailability(value: string): string {
   return value
@@ -46,11 +63,24 @@ function normalizeWorkerIdForAvailability(value: string): string {
 
 export function QuickLoadRoot({
   schedulerState,
+  tenantId,
   startDate,
   isLoading,
   onDateRangeChange,
+onRefreshResults,
+onRuntimeRowsPatched,
 }: QuickLoadRootProps) {
   const { t } = useI18n();
+
+type RuntimeReplacementSlice = {
+  workerId: string;
+  date: string;
+  rows: SchedulerBoardRow[];
+};
+
+const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
+  RuntimeReplacementSlice[]
+>([]);
 
 const quickLoadState = useMemo(() => {
   if (typeof schedulerState !== "object" || schedulerState === null) {
@@ -59,21 +89,40 @@ const quickLoadState = useMemo(() => {
 
   const record = schedulerState as Record<string, unknown>;
 
-  const normalizedSchedulerState = {
-    ...record,
-    slots: Array.isArray(record.slots)
+  const baseRows = toBoardRows(
+    Array.isArray(record.slots)
       ? record.slots
       : Array.isArray(record.schedule_rows)
         ? record.schedule_rows
         : Array.isArray(record.rows)
           ? record.rows
-          : [],
-  };
+          : []
+  );
+
+const projectedRows = runtimeReplacementSlices.reduce(
+  (rows, slice) =>
+    replaceBoardRowsForWorkerDate({
+      currentRows: rows,
+      replacementRows: slice.rows,
+      workerId: slice.workerId,
+      date: slice.date,
+    }),
+  baseRows
+);
+
+const normalizedSchedulerState = {
+  ...record,
+  slots: projectBoardRows({
+    baseRows: projectedRows,
+    injectedRows: [],
+    optimisticDeletedRowIds: [],
+  }),
+};
 
   return buildQuickLoadState(
     normalizedSchedulerState as Parameters<typeof buildQuickLoadState>[0]
   );
-}, [schedulerState]);
+}, [schedulerState, runtimeReplacementSlices]);
 
 const availabilityOverlays = useMemo(() => {
   const record =
@@ -156,6 +205,88 @@ const openQuickCreate = (input: {
 
   setQuickCreateOpen(true);
 };
+
+const refreshWorkerDateProjection = useCallback(
+  async (input: {
+    workerId: string;
+    date: string;
+  }) => {
+    const result =
+      await fetchRuntimeRowsForWorkerDate({
+        tenant_id: tenantId,
+        worker_id: input.workerId,
+        date: input.date,
+      });
+
+    if (!result.ok) {
+      return;
+    }
+
+const replacementRows = toBoardRows(
+  result.items as SchedulerBoardRow[]
+);
+
+setRuntimeReplacementSlices((current) => {
+  const otherSlices = current.filter(
+    (slice) =>
+      !(
+        slice.workerId === input.workerId &&
+        slice.date === input.date
+      )
+  );
+
+  return [
+    ...otherSlices,
+    {
+      workerId: input.workerId,
+      date: input.date,
+      rows: replacementRows,
+    },
+  ];
+});
+
+onRuntimeRowsPatched?.({
+  workerId: input.workerId,
+  date: input.date,
+  rows: replacementRows,
+});
+  },
+  [tenantId, onRuntimeRowsPatched]
+);
+
+const handleQuickDelete = async (input: {
+  shiftId: string;
+  workerId: string;
+  workerName: string;
+  date: string;
+}) => {
+  if (!tenantId) {
+    return;
+  }
+
+  try {
+    const result = await deleteSlotSchedulerApi({
+      tenant_id: tenantId,
+      slot_id: input.shiftId,
+      actor: "runtime_workspace",
+      delete_reason: "runtime_quick_delete",
+      start_date: input.date,
+      end_date: input.date,
+    });
+
+    if (!result.ok) {
+      console.error("[QuickLoadRoot] runtime quick delete failed", result);
+      return;
+    }
+await refreshWorkerDateProjection({
+  workerId: input.workerId,
+  date: input.date,
+});
+  } catch (error) {
+    console.error("[QuickLoadRoot] runtime quick delete crashed", error);
+  }
+};
+
 const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
   filters.weekStartDate || startDate || schedulerLoadedWeekStartDate
 );
@@ -272,7 +403,8 @@ return rowsWithAvailability.filter((row) => {
   startDate={effectiveWeekStartDate}
   rows={workerWeekRows}
   filters={filters}
-onQuickAdd={openQuickCreate}
+  onQuickAdd={openQuickCreate}
+  onQuickDelete={handleQuickDelete}
 />
         )}
       </div>
@@ -285,10 +417,14 @@ onQuickAdd={openQuickCreate}
             setQuickCreateTarget(null);
           }}
           onSave={async () => {
+            console.log("[QuickLoadRoot] before refreshWorkerDateProjection");
+  if (!tenantId) {
+    return;
+  }
             setQuickCreateSaving(true);
             try {
-              await quickAddSchedulerApi({
-                tenant_id: "infinix",
+              const result = await quickAddSchedulerApi({
+                tenant_id: tenantId,
                 date: quickCreateTarget.date,
                 worker_id: quickCreateTarget.workerId,
                 worker_name: quickCreateTarget.workerName,
@@ -302,8 +438,15 @@ onQuickAdd={openQuickCreate}
                 remarks: quickCreateDraft.remarks || undefined,
               });
 
-              setQuickCreateOpen(false);
-              setQuickCreateTarget(null);
+if (result.ok) {
+  await refreshWorkerDateProjection({
+    workerId: quickCreateTarget.workerId,
+    date: quickCreateTarget.date,
+  });
+}
+
+setQuickCreateOpen(false);
+setQuickCreateTarget(null);
             } finally {
               setQuickCreateSaving(false);
             }

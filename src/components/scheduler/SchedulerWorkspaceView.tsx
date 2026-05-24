@@ -219,7 +219,10 @@ import { getOpenShiftPriority } from "./ui/openShiftPriority";
 import { SchedulerMiniWeekPickerSheet } from "./ui/SchedulerMiniWeekPickerSheet";
 import SchedulerMobileRuntimeView from "@/components/scheduler/runtime-mobile/SchedulerMobileRuntimeView";
 import { SchedulerQuickLoadRuntimeSection } from "./quickload/SchedulerQuickLoadRuntimeSection";
-
+import {
+  replaceBoardRowsForWorkerDate,
+  type SchedulerBoardRow,
+} from "@/components/scheduler/shared/boardProjection";
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
 type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
@@ -437,6 +440,7 @@ function SchedulerWorkspaceViewContent(props: {
 
   const [tab, setTab] = useState<Tab>("gaps");
   const [viewMode, setViewMode] = useState<"board" | "quickload">("quickload"); 
+  
   const [state, setState] = useState<SchedulerState>(() =>
     buildInitialWorkspaceState(outputJson)
   );
@@ -2655,7 +2659,39 @@ return {
       setRerunLoading(false);
     }
   }
+async function reloadWorkspaceResults(reason: "manual" | "tab_return" = "manual") {
+  if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
+    return;
+  }
 
+  const params = new URLSearchParams({
+    tenant_id: tenantId,
+    start_date: scheduleStartDate,
+    end_date: scheduleEndDate,
+  });
+
+  const response = await fetch(`/api/scheduler/results?${params.toString()}`, {
+    method: "GET",
+    cache: "no-store",
+  });
+
+  const json = await response.json();
+
+  if (!response.ok || !json?.ok) {
+    return;
+  }
+
+  const rows = extractResultsRows(json);
+
+  if (!rows.length) {
+    return;
+  }
+
+  setState((prev) => ({
+    ...prev,
+    slots: rows as unknown as JobSlot[],
+  }));
+}
   const assignDrawerActions = (
     <button
       type="button"
@@ -2797,7 +2833,10 @@ return {
         <div className="inline-flex h-9 items-center rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
           <button
             type="button"
-            onClick={() => setViewMode("quickload")}
+onClick={() => {
+  setViewMode("quickload");
+  void reloadWorkspaceResults("tab_return");
+}}
             className={[
               "h-7 rounded-lg px-3 text-xs font-semibold transition",
               viewMode === "quickload"
@@ -3234,6 +3273,19 @@ slots={state.slots}
   endDate={scheduleEndDate}
   onDateRangeChange={handleDateRangeChange}
   onRefreshResults={refreshDispatchStatuses}
+onRuntimeRowsPatched={({ workerId, date, rows }) => {
+
+  console.log("[runtime patch rows]", rows.length, rows);
+  setState((prev) => ({
+    ...prev,
+    slots: replaceBoardRowsForWorkerDate({
+      currentRows: prev.slots as unknown as SchedulerBoardRow[],
+      replacementRows: rows,
+      workerId,
+      date,
+    }) as unknown as JobSlot[],
+  }));
+}}
 />
           </div>
         ) : (
