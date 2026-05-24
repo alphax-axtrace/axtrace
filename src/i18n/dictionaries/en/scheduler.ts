@@ -1287,6 +1287,11 @@ const scheduler = {
     categoryDiscipline: "Discipline",
   },
   quickload: {
+employmentAll: "All Crew",
+employmentFullTime: "FT Only",
+employmentPartTime: "PT Only",
+workers: "Workers",
+outlets: "Outlets",
     title: "Quick Load",
     month: "Month",
     week: "Week",

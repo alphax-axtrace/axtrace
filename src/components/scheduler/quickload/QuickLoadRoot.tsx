@@ -379,6 +379,15 @@ return rowsWithAvailability.filter((row) => {
     (day) => (day.availability ?? []).length > 0
   );
 
+  const matchesEmployment =
+    filters.employmentFilter === undefined ||
+    filters.employmentFilter === "all" ||
+    row.worker.workerType === filters.employmentFilter;
+
+  if (!matchesEmployment) {
+    return false;
+  }
+
   if (filters.responseFilter === "responded") {
     return hasAvailabilityResponse;
   }
@@ -395,6 +404,7 @@ return rowsWithAvailability.filter((row) => {
   filters.workerIds,
   filters.outletIds,
   filters.responseFilter,
+  filters.employmentFilter,
   availabilityOverlays,
 ]);
 

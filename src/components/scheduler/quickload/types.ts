@@ -73,6 +73,11 @@ export type QuickLoadOutletGroup = {
     outletIds: string[];
   }[];
 };
+export type QuickLoadEmploymentFilter =
+  | "all"
+  | "full_time"
+  | "part_time";
+  
 export type QuickLoadFilters = {
   periodMode: QuickLoadPeriodMode;
   groupBy: QuickLoadGroupBy;
@@ -87,4 +92,5 @@ export type QuickLoadFilters = {
 showMisc?: boolean;
 showAvailability?: boolean;
 responseFilter?: "all" | "responded" | "no_response";
+employmentFilter?: QuickLoadEmploymentFilter;
 };

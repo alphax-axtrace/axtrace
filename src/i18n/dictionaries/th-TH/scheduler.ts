@@ -1279,6 +1279,11 @@ fixedAssignmentShifts: {
   categoryDiscipline: "ปัญหาด้านวินัย",
   },
   quickload: {
+employmentAll: "พนักงานทั้งหมด",
+employmentFullTime: "พนักงานประจำ",
+employmentPartTime: "พนักงานพาร์ทไทม์",
+workers: "พนักงาน",
+outlets: "สาขา",
     title: "Quick Load",
     month: "เดือน",
     week: "สัปดาห์",

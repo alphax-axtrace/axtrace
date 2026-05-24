@@ -1240,6 +1240,11 @@ fixedAssignmentShifts: {
   categoryDiscipline: "纪律问题",
   },
   quickload: {
+employmentAll: "全部员工",
+employmentFullTime: "全职",
+employmentPartTime: "兼职",
+workers: "员工",
+outlets: "门店",
     title: "快速排班视图",
     month: "月",
     week: "周",

@@ -1256,6 +1256,11 @@ fixedAssignmentShifts: {
   categoryDiscipline: "Disiplin",
   },
   quickload: {
+employmentAll: "Semua Kru",
+employmentFullTime: "Sepenuh Masa",
+employmentPartTime: "Separuh Masa",
+workers: "Pekerja",
+outlets: "Outlet",
     title: "Paparan Cepat",
     month: "Bulan",
     week: "Minggu",
