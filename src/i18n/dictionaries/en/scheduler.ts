@@ -1229,6 +1229,8 @@ const scheduler = {
   quickAdd: {
     title: "Quick Add",
     subtitle: "Create shift, off, or discipline issue quickly",
+    editTitle: "Edit Shift",
+    editSubtitle: "Update  shift, off, or discipline issue quickly",
     workerSummaryMode: "Fast add mode",
 
     modeLabel: "Type",

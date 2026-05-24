@@ -26,6 +26,12 @@ type WorkerWeekViewProps = {
     workerName: string;
     date: string;
   }) => void;
+  onQuickEdit?: (input: {
+  shift: QuickLoadShift;
+  workerId: string;
+  workerName: string;
+  date: string;
+}) => void;
 };
 
 const gridColumns = "150px repeat(7, minmax(120px, 1fr))";
@@ -95,7 +101,13 @@ function getAvailabilityBgColor(overlay: QuickLoadAvailabilityOverlay): string {
   return QUICK_LOAD_POSITION_COLOR_MAP[key]?.bg || "#64748b";
 }
 
-function ShiftCard({ shift }: { shift: QuickLoadShift }) {
+function ShiftCard({
+  shift,
+  onClick,
+}: {
+  shift: QuickLoadShift;
+  onClick?: () => void;
+}) {
   const { t } = useI18n();
 
   const isOff = shift.isOff;
@@ -112,9 +124,18 @@ function ShiftCard({ shift }: { shift: QuickLoadShift }) {
       : shift.outletName || shift.shift || "-";
 
   return (
-    <div
-      title={`${timeLabel} • ${bodyLabel}`}
-      className="rounded-sm border px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]"
+<div
+  role="button"
+  tabIndex={0}
+  onClick={onClick}
+  onKeyDown={(event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onClick?.();
+    }
+  }}
+  title={`${timeLabel} • ${bodyLabel}${shift.remarks ? ` • ${shift.remarks}` : ""}`}
+      className="min-h-[38px] rounded-sm border px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]"
       style={{
         backgroundColor: getShiftBgColor(shift),
         borderColor: getShiftBgColor(shift),
@@ -123,9 +144,13 @@ function ShiftCard({ shift }: { shift: QuickLoadShift }) {
     >
       <div className="truncate font-semibold">{timeLabel}</div>
 
-      <div className="truncate text-[9px] font-semibold opacity-90">
-        {bodyLabel}
-      </div>
+<div className="truncate text-[9px] font-semibold opacity-90">
+  {bodyLabel}
+</div>
+
+<div className="truncate text-[9px] font-medium opacity-90">
+  {shift.remarks ? `📝 ${shift.remarks}` : "\u00A0"}
+</div>
     </div>
   );
 }
@@ -169,6 +194,7 @@ export function WorkerWeekView({
   filters,
   onQuickAdd,
   onQuickDelete,
+  onQuickEdit,
 }: WorkerWeekViewProps) {
   const { t } = useI18n();
 
@@ -280,7 +306,17 @@ export function WorkerWeekView({
 
                         {shifts.map((shift) => (
                           <div key={shift.id} className="group/shift relative">
-                            <ShiftCard shift={shift} />
+<ShiftCard
+  shift={shift}
+  onClick={() => {
+    onQuickEdit?.({
+      shift,
+      workerId: row.worker.id,
+      workerName: row.worker.name,
+      date: day.date,
+    });
+  }}
+/>
 
                             <div className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100">
                               <button

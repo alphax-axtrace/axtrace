@@ -1182,6 +1182,8 @@ fixedAssignmentShifts: {
   quickAdd: {
     title: "快速新增",
     subtitle: "快速创建班次、休息或纪律问题",
+    editTitle: "编辑班次",
+    editSubtitle: "快速更新班次、休息或纪律问题",
     workerSummaryMode: "快速新增模式",
 
     modeLabel: "类型",

@@ -187,12 +187,20 @@ const [quickCreateDraft, setQuickCreateDraft] = useState<QuickAddDraft>({
 });
 
 const [quickCreateSaving, setQuickCreateSaving] = useState(false);
+const [editingShift, setEditingShift] =
+  useState<Record<string, unknown> | null>(null);
 const openQuickCreate = (input: {
   workerId: string;
   workerName: string;
   date: string;
 }) => {
-  setQuickCreateTarget(input);
+  setEditingShift(null);
+
+  setQuickCreateTarget({
+    workerId: input.workerId,
+    workerName: input.workerName,
+    date: input.date,
+  });
 
   setQuickCreateDraft({
     mode: "shift",
@@ -205,7 +213,59 @@ const openQuickCreate = (input: {
 
   setQuickCreateOpen(true);
 };
+function normalizeQuickAddCategory(
+  value: unknown
+): QuickAddDraft["category"] {
+  const normalized =
+    typeof value === "string" ? value.trim().toUpperCase() : "";
 
+  if (
+    normalized === "SHIFT" ||
+    normalized === "STANDBY" ||
+    normalized === "SCHOOL" ||
+    normalized === "OFF" ||
+    normalized === "DISCIPLINE_ISSUE"
+  ) {
+    return normalized;
+  }
+
+  return "SHIFT";
+}
+const openQuickEdit = (input: {
+  shift: Record<string, unknown>;
+  workerId: string;
+  workerName: string;
+  date: string;
+}) => {
+  const shift = input.shift;
+
+  setEditingShift(shift);
+
+  setQuickCreateTarget({
+    workerId: input.workerId,
+    workerName: input.workerName,
+    date: input.date,
+  });
+
+  setQuickCreateDraft({
+    mode: "shift",
+category: normalizeQuickAddCategory(shift.category),
+    locationId:
+      typeof shift.outletId === "string"
+        ? shift.outletId
+        : typeof shift.outlet_id === "string"
+          ? shift.outlet_id
+          : "",
+    startTime:
+      typeof shift.start === "string" ? shift.start : "",
+    endTime:
+      typeof shift.end === "string" ? shift.end : "",
+    remarks:
+      typeof shift.remarks === "string" ? shift.remarks : "",
+  });
+
+  setQuickCreateOpen(true);
+};
 const refreshWorkerDateProjection = useCallback(
   async (input: {
     workerId: string;
@@ -405,6 +465,7 @@ return rowsWithAvailability.filter((row) => {
   filters={filters}
   onQuickAdd={openQuickCreate}
   onQuickDelete={handleQuickDelete}
+  onQuickEdit={openQuickEdit}
 />
         )}
       </div>
@@ -416,6 +477,7 @@ return rowsWithAvailability.filter((row) => {
             setQuickCreateOpen(false);
             setQuickCreateTarget(null);
           }}
+          mode={editingShift ? "edit" : "create"}
           onSave={async () => {
             console.log("[QuickLoadRoot] before refreshWorkerDateProjection");
   if (!tenantId) {

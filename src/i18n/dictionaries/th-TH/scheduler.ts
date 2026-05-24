@@ -1221,6 +1221,8 @@ fixedAssignmentShifts: {
   quickAdd: {
     title: "เพิ่มด่วน",
     subtitle: "สร้างกะ OFF หรือปัญหาวินัยอย่างรวดเร็ว",
+    editTitle: "แก้ไขกะ",
+    editSubtitle: "อัปเดตกะ หยุด หรือปัญหาวินัยอย่างรวดเร็ว",
     workerSummaryMode: "โหมดเพิ่มด่วน",
 
     modeLabel: "ประเภท",

@@ -1196,6 +1196,8 @@ fixedAssignmentShifts: {
   quickAdd: {
     title: "Tambah Pantas",
     subtitle: "Cipta syif, off, atau isu disiplin dengan cepat",
+    editTitle: "Edit Syif",
+    editSubtitle: "Kemas kini syif, off, atau isu disiplin dengan cepat",
     workerSummaryMode: "Mod tambah pantas",
 
     modeLabel: "Jenis",
