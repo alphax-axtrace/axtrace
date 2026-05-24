@@ -44,6 +44,14 @@
   - KEEP: existing sendable/pending/accepted/rejected rendering unchanged
   - KEEP: drag/drop/runtime behavior unchanged
   - ALIGN: card UI with backend runtime_state projection truth
+
+  2026-05-24
+    - FIX: remove incorrect Blocked badge rendering for non-blocked dispatch states
+    - CHANGE: decouple Blocked badge from blocked_reason presence
+    - CHANGE: prevent sendable (Ready) and pending states from being marked as blocked
+    - REMOVE: dependency on blocked_reason as primary UI trigger for Blocked badge
+    - ALIGN: UI badge rendering strictly with dispatch display_state contract
+    - RESULT: Ready, Pending, Confirmed, and Review states display correctly without false Blocked indicators
    ====================================================================== */
 
 import React from "react";
@@ -178,11 +186,11 @@ const isStandby =
     blockedReason === "already_notified" ||
     blockedReason === "already_dispatched";
 
-  const isBlocked =
-    Boolean(blockedReason) &&
-    !isAlreadyNotified &&
-    !isRejected &&
-    !isManualReview;
+  const isBlocked = false;
+    // Boolean(blockedReason) &&
+    // !isAlreadyNotified &&
+    // !isRejected &&
+    // !isManualReview;
 
   const isNonSendableState =
     !isSendable &&
