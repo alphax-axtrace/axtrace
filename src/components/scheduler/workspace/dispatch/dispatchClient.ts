@@ -20,6 +20,13 @@
   - FIX: preserve backend skipped_items in previewDispatchAssignments response mapping
   - KEEP: existing normalized items[] mapping for backward compatibility
   - ALIGN: stop dropping backend preview truth fields before workspace/modal consumption
+
+  2026-05-24
+    - FIX: map NOT_SENT and ASSIGNED dispatch states to sendable instead of unknown/blocked
+    - FIX: prevent fallback to incorrect display state (e.g. blocked for not_sent)
+    - KEEP: accepted, pending, manual_review, rejected mappings unchanged
+    - ALIGN: normalizeItemDisplayState with runtime overlay contract
+    - RESULT: correct UI color mapping (Ready / Pending / Confirmed / Review)
    ====================================================================== */
 
 import type {
@@ -77,52 +84,47 @@ export function normalizeItemDisplayState(
   const dispatchStatus = normalizeText(rawDispatchStatus).toUpperCase();
   const assignmentStatus = normalizeText(rawAssignmentStatus).toUpperCase();
 
-  /**
-   * 🔒 SINGLE SOURCE OF TRUTH
-   *
-   * display_state MUST be derived ONLY from:
-   * - assignment.status
-   * - dispatch_status
-   *
-   * worker_response MUST NOT influence UI
-   */
-
-  // === OPEN SLOT ===
-  if (assignmentStatus === "OPEN" || assignmentStatus === "UNASSIGNED") {
-    return "sendable"; // open shift
+  // === ACCEPTED ===
+  if (assignmentStatus === "ACCEPTED" || dispatchStatus === "ACCEPTED") {
+    return "accepted";
   }
 
   // === MANUAL REVIEW ===
-  //
-  // ADDITIVE:
-  // Runtime supervisor follow-up state.
-  // Backend remains source of truth.
   if (
     assignmentStatus === "MANUAL_REVIEW" ||
-    dispatchStatus === "MANUAL_REVIEW"
+    assignmentStatus === "NEED_REVIEW" ||
+    assignmentStatus === "REQUEST_CHANGES" ||
+    assignmentStatus === "CHANGES_REQUESTED" ||
+    dispatchStatus === "MANUAL_REVIEW" ||
+    dispatchStatus === "NEED_REVIEW" ||
+    dispatchStatus === "REQUEST_CHANGES" ||
+    dispatchStatus === "CHANGES_REQUESTED"
   ) {
     return "manual_review";
   }
 
-  // === ASSIGNED SLOT ===
-  if (assignmentStatus === "ASSIGNED") {
-    switch (dispatchStatus) {
-      case "":
-      case "NOT_SENT":
-        return "sendable";
-
-      case "PENDING":
-        return "pending";
-
-      case "ACCEPTED":
-        return "accepted";
-
-      default:
-        return "sendable";
-    }
+  // === OPEN SLOT ===
+  if (assignmentStatus === "OPEN" || assignmentStatus === "UNASSIGNED") {
+    return "sendable";
   }
 
-  return "unknown";
+  // === PENDING ===
+  if (dispatchStatus === "PENDING") {
+    return "pending";
+  }
+
+  // === NOT SENT / READY ===
+  if (
+    dispatchStatus === "" ||
+    dispatchStatus === "NOT_SENT" ||
+    assignmentStatus === "" ||
+    assignmentStatus === "ASSIGNED" ||
+    assignmentStatus === "NOT_SENT"
+  ) {
+    return "sendable";
+  }
+
+  return "sendable";
 }
 
 /* =========================

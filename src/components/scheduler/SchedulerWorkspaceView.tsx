@@ -108,6 +108,14 @@
     - CHANGE: restore initial refreshDispatchStatuses("init") trigger
     - HARDEN: improve slot matching (id / slot_id / source_sk)
     - KEEP: no breaking changes, backend remains source of truth
+    - FIX: prevent Plan Board from disappearing after dispatch refresh
+    - CHANGE: stop overwriting baseline state.slots with /results data
+    - ADD: introduce dispatchOverlayByKey for runtime dispatch/status overlay
+    - ADD: introduce runtimeSlots/runtimeState projection layer
+    - CHANGE: route Preview / Notify / Respond actions through runtime slot lookup
+    - FIX: ensure runtime status (pending/accepted/manual_review) reflects without rerun
+    - ADD: support extended overlay fields (attempt_count, latest_attempt_no, runtime_state)
+    - KEEP: baseline schedule (state.slots) as source of truth for structure
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -230,6 +238,8 @@ import { SchedulerQuickLoadRuntimeSection } from "./quickload/SchedulerQuickLoad
 
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
+type DispatchOverlayPatch = Partial<JobSlot> & Record<string, unknown>;
+type DispatchOverlayByKey = Record<string, DispatchOverlayPatch>;
 type WorkflowStep = "generate" | "fix" | "publish" | "confirm";
 type SchedulerCopilotIntent =
   | "INTENT:SHOW_UNASSIGNED"
@@ -469,6 +479,8 @@ function SchedulerWorkspaceViewContent(props: {
   const [state, setState] = useState<SchedulerState>(() =>
     buildInitialWorkspaceState(outputJson)
   );
+  const [dispatchOverlayByKey, setDispatchOverlayByKey] =
+    useState<DispatchOverlayByKey>({});
 
   const [scheduleStartDate, setScheduleStartDate] = useState<string>(() => {
     return resolveInitialDateRange({
@@ -542,6 +554,7 @@ function SchedulerWorkspaceViewContent(props: {
 
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
+    setDispatchOverlayByKey({});
     setPolicy(buildSafePolicy(outputJson.policy));
     setLastAutoSummary("");
     setPublishMessage("");
@@ -637,14 +650,37 @@ function SchedulerWorkspaceViewContent(props: {
       ? document.getElementById("scheduler-workspace-header-actions")
       : null;
 
+  const runtimeSlots = useMemo(() => {
+    return state.slots.map((slotItem) =>
+      applyDispatchOverlayToSlot(slotItem, dispatchOverlayByKey)
+    );
+  }, [state.slots, dispatchOverlayByKey]);
+
+  const runtimeState = useMemo<SchedulerState>(() => {
+    return {
+      ...state,
+      slots: runtimeSlots,
+    };
+  }, [state, runtimeSlots]);
+
+  const findRuntimeSlotById = useCallback(
+    (slotId: string): JobSlot | null => {
+      const normalizedSlotId = slotId.trim();
+      if (!normalizedSlotId) return null;
+
+      return runtimeSlots.find((slotItem) => slotItem.id === normalizedSlotId) ?? null;
+    },
+    [runtimeSlots]
+  );
+
   const slot = useMemo(() => {
     if (!pickerSlotId) return null;
-    return state.slots.find((s) => s.id === pickerSlotId) ?? null;
-  }, [pickerSlotId, state.slots]);
+    return findRuntimeSlotById(pickerSlotId);
+  }, [pickerSlotId, findRuntimeSlotById]);
 
   const openSlots = useMemo(() => {
-    return state.slots.filter((s) => isSlotUnassigned(s));
-  }, [state.slots]);
+    return runtimeSlots.filter((s) => isSlotUnassigned(s));
+  }, [runtimeSlots]);
 
   const urgentOpenShiftCount = useMemo(() => {
     return openSlots.filter((slotItem) => {
@@ -920,49 +956,15 @@ function SchedulerWorkspaceViewContent(props: {
         }
 
         const resultMap = indexResultRowsByRefreshIdentity(rows);
-        // console.log(
-        //   "[RESULT_ROWS_MANUAL_REVIEW]",
-        //   rows.filter((row) => getString(row["dispatch_status"]) === "manual_review")
-        // );
-
-        // console.log("[RESULT_MAP_HAS_TARGET]", {
-        //   hasSlotId: resultMap.has(
-        //     "slot_id:IHM_YY_KAFEIDIAN__2026-05-12__0800_1900__1"
-        //   ),
-        //   targetRow: resultMap.get(
-        //     "slot_id:IHM_YY_KAFEIDIAN__2026-05-12__0800_1900__1"
-        //   ),
-        // });
 
         if (!resultMap.size) {
           return;
         }
 
-        setState((prev) => {
-          let patchedCount = 0;
-
-          const nextSlots = prev.slots.map((slotItem) => {
-            const matchedRow = findMatchingResultRowForSlot(slotItem, resultMap);
-
-            if (!matchedRow) {
-              return slotItem;
-            }
-
-            patchedCount += 1;
-            return patchSlotWithResultRow(slotItem, matchedRow);
-          });
-
-          // Backward compatible safety:
-          // If results cannot match existing /run slots, do not replace board.
-          if (patchedCount === 0) {
-            return prev;
-          }
-
-          return {
-            ...prev,
-            slots: nextSlots,
-          };
-        });
+        setDispatchOverlayByKey((prev) => ({
+          ...prev,
+          ...buildDispatchOverlayFromRows(rows),
+        }));
 
         if (reason !== "init") {
           appendAuditItem({
@@ -1478,8 +1480,7 @@ function SchedulerWorkspaceViewContent(props: {
       throw new Error("No slot id provided");
     }
 
-    const readySlot =
-      state.slots.find((s) => s.id === normalizedSlotId) ?? null;
+    const readySlot = findRuntimeSlotById(normalizedSlotId);
 
     if (!readySlot) {
       throw new Error("slot_not_found");
@@ -1572,8 +1573,7 @@ function SchedulerWorkspaceViewContent(props: {
       };
     }
 
-    const readySlot =
-      state.slots.find((s) => s.id === normalizedSlotId) ?? null;
+    const readySlot = findRuntimeSlotById(normalizedSlotId);
 
     if (!readySlot) {
       toast.error({
@@ -1852,7 +1852,7 @@ function SchedulerWorkspaceViewContent(props: {
     const blockedReasons: string[] = [];
 
     for (const slotId of normalizedSlotIds) {
-      const slotItem = state.slots.find((s) => s.id === slotId) ?? null;
+      const slotItem = findRuntimeSlotById(slotId);
       const dispatchView = getSlotDispatchView(slotItem);
 
       if (dispatchView.allowed_actions.includes("notify")) {
@@ -1884,7 +1884,7 @@ function SchedulerWorkspaceViewContent(props: {
 
     try {
       const allSlotsLite = buildDispatchSlotLiteList(
-        state.slots as Array<Record<string, unknown> & { id: string }>
+        runtimeSlots as Array<Record<string, unknown> & { id: string }>
       );
 
       const intent = buildDispatchIntent({
@@ -1984,7 +1984,7 @@ function SchedulerWorkspaceViewContent(props: {
   }
 
   function openRejectedSlotForReassign(slotId: string) {
-    const rejectedSlot = state.slots.find((s) => s.id === slotId) ?? null;
+    const rejectedSlot = findRuntimeSlotById(slotId);
     const rejectedDayKey = rejectedSlot ? getSlotDayKey(rejectedSlot) : null;
 
     suppressNextOpenShiftFocusRef.current = true;
@@ -2054,7 +2054,7 @@ function SchedulerWorkspaceViewContent(props: {
     const blockedReasons: string[] = [];
 
     for (const slotId of normalizedSlotIds) {
-      const slotItem = state.slots.find((s) => s.id === slotId) ?? null;
+      const slotItem = findRuntimeSlotById(slotId);
       const dispatchView = getSlotDispatchView(slotItem);
 
       const canProceed =
@@ -2089,7 +2089,7 @@ function SchedulerWorkspaceViewContent(props: {
 
     const legacyRequests = buildLegacyRespondRequests({
       slotIds: allowedSlotIds,
-      allSlots: state.slots as Array<Record<string, unknown> & { id: string }>,
+      allSlots: runtimeSlots as Array<Record<string, unknown> & { id: string }>,
       action,
       tenantId,
     });
@@ -2379,14 +2379,14 @@ function SchedulerWorkspaceViewContent(props: {
 
 
   const canOpenPreview = true;
-  const unassigned = countUnassignedSlots(state);
+  const unassigned = countUnassignedSlots(runtimeState);
   const noSendableItems = (notifyPreviewResult?.ready_to_send ?? 0) === 0;
   const notifyReadyCount = notifyPreviewResult?.ready_to_send ?? 0;
 
-  const confidence = getConfidencePctSafe(outputJson, state);
+  const confidence = getConfidencePctSafe(outputJson, runtimeState);
 
-  const totalSlots = state.slots.length;
-  const assignedCount = countAssignedSlots(state);
+  const totalSlots = runtimeSlots.length;
+  const assignedCount = countAssignedSlots(runtimeState);
   const coveragePct = getCoveragePct(assignedCount, totalSlots);
   const criticalShiftCount = urgentOpenShiftCount;
   const filledSlots = Math.max(0, totalSlots - unassigned);
@@ -2514,7 +2514,7 @@ function SchedulerWorkspaceViewContent(props: {
       return;
     }
 
-    const nextSlot = state.slots.find((s) => s.id === targetSlotId) ?? null;
+    const nextSlot = findRuntimeSlotById(targetSlotId);
 
     setPickerSlotId(targetSlotId);
     setFocusedSlotId(targetSlotId);
@@ -2769,6 +2769,125 @@ function SchedulerWorkspaceViewContent(props: {
     }
 
     return resultMap;
+  }
+
+  function buildDispatchOverlayFromRows(
+    rows: Array<Record<string, unknown>>
+  ): DispatchOverlayByKey {
+    const overlayByKey: DispatchOverlayByKey = {};
+
+    for (const row of rows) {
+      const entityType = (getString(row["entity_type"]) || "")
+        .trim()
+        .toUpperCase();
+
+      if (entityType === "DISPATCH_ATTEMPT") continue;
+
+      const rowId = getResultRowSlotId(row);
+      if (rowId.startsWith("ATTEMPT#")) continue;
+
+      const runtimeState =
+        getString(row["runtime_state"]) ||
+        getString(row["dispatch_status"]) ||
+        getString(row["status"]) ||
+        getString(row["assignment_status"]) ||
+        undefined;
+
+      const normalizedRuntimeState = runtimeState
+        ? runtimeState.trim().toUpperCase()
+        : undefined;
+
+      const isOpen =
+        normalizedRuntimeState === "OPEN" ||
+        normalizedRuntimeState === "UNASSIGNED" ||
+        normalizedRuntimeState === "REJECTED";
+
+      const rowWorkerId =
+        getString(row["worker_id"]) ||
+        getString(row["assigned_worker_id"]) ||
+        undefined;
+
+      const rowWorkerName =
+        getString(row["worker_name"]) ||
+        getString(row["assigned_worker_name"]) ||
+        undefined;
+
+      const rowWorkerLabel =
+        getString(row["worker_label"]) ||
+        getString(row["assigned_worker_label"]) ||
+        getString(row["worker_name"]) ||
+        undefined;
+
+      const overlay: DispatchOverlayPatch = {
+        runtime_state: runtimeState,
+        status: isOpen ? "OPEN" : normalizedRuntimeState,
+        dispatch_status: getString(row["dispatch_status"]) || undefined,
+        worker_response: isOpen
+          ? undefined
+          : getString(row["worker_response"]) ||
+          getString(row["response_status"]) ||
+          undefined,
+        response_status: isOpen
+          ? undefined
+          : getString(row["response_status"]) || undefined,
+        whatsapp_status: isOpen
+          ? undefined
+          : getString(row["whatsapp_status"]) || undefined,
+        dispatch_responded_at:
+          getString(row["dispatch_responded_at"]) || undefined,
+        notify_sent_at:
+          getString(row["notify_sent_at"]) || undefined,
+        updated_at:
+          getString(row["updated_at"]) || undefined,
+        attempt_count:
+          typeof row["attempt_count"] === "number"
+            ? (row["attempt_count"] as number)
+            : undefined,
+        latest_attempt_no:
+          typeof row["latest_attempt_no"] === "number"
+            ? (row["latest_attempt_no"] as number)
+            : undefined,
+        ...(isOpen
+          ? {
+            assigned_worker_id: undefined,
+            assigned_worker_name: undefined,
+            assigned_worker_label: undefined,
+            worker_response: undefined,
+            response_status: undefined,
+            whatsapp_status: undefined,
+          }
+          : {
+            ...(rowWorkerId ? { assigned_worker_id: rowWorkerId } : {}),
+            ...(rowWorkerName ? { assigned_worker_name: rowWorkerName } : {}),
+            ...(rowWorkerLabel ? { assigned_worker_label: rowWorkerLabel } : {}),
+          }),
+      } as DispatchOverlayPatch;
+
+      for (const key of buildRefreshIdentityKeys(row)) {
+        overlayByKey[key] = overlay;
+      }
+    }
+
+    return overlayByKey;
+  }
+
+  function applyDispatchOverlayToSlot(
+    slotItem: JobSlot,
+    overlayByKey: DispatchOverlayByKey
+  ): JobSlot {
+    const record = slotItem as unknown as Record<string, unknown>;
+
+    for (const key of buildRefreshIdentityKeys(record)) {
+      const overlay = overlayByKey[key];
+      if (overlay) {
+        return {
+          ...slotItem,
+          ...overlay,
+        } as JobSlot;
+      }
+    }
+
+    return slotItem;
   }
 
   function findMatchingResultRowForSlot(
@@ -3412,6 +3531,7 @@ function SchedulerWorkspaceViewContent(props: {
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <SchedulerWeeklyBoard
                     state={state}
+                    dispatchOverlayByKey={dispatchOverlayByKey}
                     policy={policy}
                     onManualAssign={onManualAssign}
                     onRefreshResults={() => refreshDispatchStatuses("manual")}

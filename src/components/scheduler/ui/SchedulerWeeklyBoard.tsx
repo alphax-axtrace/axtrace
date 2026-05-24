@@ -26,6 +26,12 @@
     - KEEP: SchedulerWeeklyBoard as shell/relay layer only
     - KEEP: existing notify, copy, delete, DnD, search, and board loading flows unchanged
     - RESULT: backend preview handler can flow from Workspace to SchedulerWeeklyBoardGrid without adding business logic here
+
+    2026-05-24
+    - ALIGN: ensure board dispatch mapping consumes runtime_state from overlay
+    - KEEP: normalizeItemDisplayState as single source of display state truth
+    - KEEP: allowed_actions and blocked_reason contract unchanged
+    - RESULT: board-level display_state aligned with runtime overlay and dispatchClient
    ====================================================================== */
 
 import React, {
@@ -64,6 +70,7 @@ import SchedulerWeeklyBoardGrid from "./SchedulerWeeklyBoardGrid";
 import type { FrontendDispatchPreview } from "../workspace/dispatch/dispatchTypes";
 
 type FilterStatus = "all" | "assigned" | "open";
+type DispatchOverlayByKey = Record<string, Partial<JobSlot>>;
 
 function normalizeCopiedApiItemToBoardSlot(item: {
   id: string;
@@ -86,10 +93,10 @@ function normalizeCopiedApiItemToBoardSlot(item: {
     item.status === "discipline_issue" ? "ASSIGNED" : item.status.toUpperCase();
 
   return {
-id:
-  getString((item as unknown as Record<string, unknown>)["source_sk"]) ||
-  getString((item as unknown as Record<string, unknown>)["sk"]) ||
-  item.id,
+    id:
+      getString((item as unknown as Record<string, unknown>)["source_sk"]) ||
+      getString((item as unknown as Record<string, unknown>)["sk"]) ||
+      item.id,
     slot_id: item.slot_id,
     date: item.date,
     dow: item.dow as DayOfWeek,
@@ -114,8 +121,92 @@ function getTenantId(state: SchedulerState): string {
   );
 }
 
+function buildBoardDispatchOverlayKeys(slot: JobSlot): string[] {
+  const record = slot as unknown as Record<string, unknown>;
+  const keys = new Set<string>();
+
+  const date = (getString(record["date"]) || "").trim();
+  const sourceSk = (getString(record["source_sk"]) || "").trim();
+  const sk = (getString(record["sk"]) || "").trim();
+  const id = (getString(record["id"]) || slot.id || "").trim();
+
+  const slotId =
+    (
+      getString(record["slot_id"]) ||
+      getString(record["slotId"]) ||
+      getString(record["assignment_slot_id"]) ||
+      getString(record["job_slot_id"]) ||
+      ""
+    ).trim();
+
+  const workerId =
+    (
+      getString(record["worker_id"]) ||
+      getString(record["assigned_worker_id"]) ||
+      ""
+    ).trim();
+
+  const outletId =
+    (
+      getString(record["outlet_id"]) ||
+      getString(record["restaurant_id"]) ||
+      ""
+    ).trim();
+
+  const start =
+    (
+      getString(record["start"]) ||
+      getString(record["start_time"]) ||
+      ""
+    ).trim();
+
+  const end =
+    (
+      getString(record["end"]) ||
+      getString(record["end_time"]) ||
+      ""
+    ).trim();
+
+  if (sourceSk) keys.add(`source_sk:${sourceSk}`);
+  if (sk) keys.add(`sk:${sk}`);
+  if (id) keys.add(`id:${id}`);
+  if (slotId) keys.add(`slot_id:${slotId}`);
+
+  if (date && sourceSk) keys.add(`date_source_sk:${date}|${sourceSk}`);
+  if (date && sk) keys.add(`date_sk:${date}|${sk}`);
+  if (date && slotId) keys.add(`date_slot_id:${date}|${slotId}`);
+  if (date && slotId && workerId) {
+    keys.add(`date_slot_worker:${date}|${slotId}|${workerId}`);
+  }
+
+  if (workerId && date && outletId && start && end) {
+    keys.add(`assignment:${workerId}|${date}|${outletId}|${start}|${end}`);
+  }
+
+  return Array.from(keys);
+}
+
+function applyDispatchOverlayToBoardSlot(
+  slot: JobSlot,
+  dispatchOverlayByKey: DispatchOverlayByKey
+): JobSlot {
+  for (const key of buildBoardDispatchOverlayKeys(slot)) {
+    const overlay = dispatchOverlayByKey[key];
+
+    if (overlay) {
+      return {
+        ...slot,
+        ...overlay,
+      } as JobSlot;
+    }
+  }
+
+  return slot;
+}
+
 export default function SchedulerWeeklyBoard(props: {
   state: SchedulerState;
+  dispatchOverlayByKey?: DispatchOverlayByKey;
   policy: SchedulerPolicy;
   onManualAssign: (slotId: string, workerId: string | null) => void;
   onBoardMoveOrSwap: (
@@ -158,6 +249,7 @@ export default function SchedulerWeeklyBoard(props: {
 }) {
   const {
     state,
+    dispatchOverlayByKey = {},
     policy,
     onManualAssign,
     onBoardMoveOrSwap,
@@ -182,50 +274,59 @@ export default function SchedulerWeeklyBoard(props: {
     onRefreshResults,
   } = props;
 
+  const displayState = useMemo<SchedulerState>(() => {
+    return {
+      ...state,
+      slots: state.slots.map((slot) =>
+        applyDispatchOverlayToBoardSlot(slot, dispatchOverlayByKey)
+      ),
+    };
+  }, [state, dispatchOverlayByKey]);
+
   const { t } = useI18n();
 
   const deferredBoardWorkerSearch = useDeferredValue(boardWorkerSearch || "");
 
-const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
-const [hiddenDeletedSlotIds, setHiddenDeletedSlotIds] = useState<string[]>([]);
-const [deletingSlotIds, setDeletingSlotIds] = useState<string[]>([]);
+  const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
+  const [hiddenDeletedSlotIds, setHiddenDeletedSlotIds] = useState<string[]>([]);
+  const [deletingSlotIds, setDeletingSlotIds] = useState<string[]>([]);
 
-useEffect(() => {
-  if (!quickCreatedSlots.length || !state.slots.length) return;
+  useEffect(() => {
+    if (!quickCreatedSlots.length || !state.slots.length) return;
 
-  const liveKeys = new Set<string>();
+    const liveKeys = new Set<string>();
 
-  for (const slot of state.slots) {
-    const record = slot as unknown as Record<string, unknown>;
-
-    [
-      getString(record["slot_id"]),
-      getString(record["sk"]),
-      getString(record["source_sk"]),
-      getString(record["id"]),
-    ]
-      .map((value) => value.trim())
-      .filter(Boolean)
-      .forEach((value) => liveKeys.add(value));
-  }
-
-  setQuickCreatedSlots((current) =>
-    current.filter((slot) => {
+    for (const slot of state.slots) {
       const record = slot as unknown as Record<string, unknown>;
 
-      const injectedKeys = [
+      [
         getString(record["slot_id"]),
         getString(record["sk"]),
         getString(record["source_sk"]),
         getString(record["id"]),
       ]
         .map((value) => value.trim())
-        .filter(Boolean);
+        .filter(Boolean)
+        .forEach((value) => liveKeys.add(value));
+    }
 
-      return !injectedKeys.some((key) => liveKeys.has(key));
-    })
-  );
-}, [state.slots, quickCreatedSlots.length]);
+    setQuickCreatedSlots((current) =>
+      current.filter((slot) => {
+        const record = slot as unknown as Record<string, unknown>;
+
+        const injectedKeys = [
+          getString(record["slot_id"]),
+          getString(record["sk"]),
+          getString(record["source_sk"]),
+          getString(record["id"]),
+        ]
+          .map((value) => value.trim())
+          .filter(Boolean);
+
+        return !injectedKeys.some((key) => liveKeys.has(key));
+      })
+    );
+  }, [state.slots, quickCreatedSlots.length]);
 
   const [copyingWorkerId, setCopyingWorkerId] = useState<string | null>(null);
   const [workerCopyProgress, setWorkerCopyProgress] = useState<{
@@ -382,24 +483,24 @@ useEffect(() => {
     setCopyWeekMessageKind(kind);
   }
 
-function mergeInjectedSlots(slots: JobSlot[]) {
-  if (!slots.length) return;
+  function mergeInjectedSlots(slots: JobSlot[]) {
+    if (!slots.length) return;
 
-  const restoredIds = new Set<string>();
+    const restoredIds = new Set<string>();
 
-  for (const slot of slots) {
-    const record = slot as unknown as Record<string, unknown>;
-    const id = getString(record["id"]);
+    for (const slot of slots) {
+      const record = slot as unknown as Record<string, unknown>;
+      const id = getString(record["id"]);
 
-    if (id) restoredIds.add(id);
+      if (id) restoredIds.add(id);
+    }
+
+    setHiddenDeletedSlotIds((current) =>
+      current.filter((id) => !restoredIds.has(id))
+    );
+
+    setQuickCreatedSlots((current) => [...current, ...slots]);
   }
-
-  setHiddenDeletedSlotIds((current) =>
-    current.filter((id) => !restoredIds.has(id))
-  );
-
-  setQuickCreatedSlots((current) => [...current, ...slots]);
-}
 
   async function runCopyPreviousWeek(workerId: string) {
     const result = await copyPreviousWeekSchedulerApi({
@@ -651,9 +752,9 @@ function mergeInjectedSlots(slots: JobSlot[]) {
         setQuickCreatedSlots((current) =>
           current.filter((slot) => {
             const record = slot as unknown as Record<string, unknown>;
-const id = getString(record["id"]);
+            const id = getString(record["id"]);
 
-return !nextHiddenIds.has(id);
+            return !nextHiddenIds.has(id);
           })
         );
       }
@@ -728,9 +829,9 @@ return !nextHiddenIds.has(id);
       setQuickCreatedSlots((current) =>
         current.filter((slot) => {
           const record = slot as unknown as Record<string, unknown>;
-const id = getString(record["id"]);
+          const id = getString(record["id"]);
 
-return id !== slotId;
+          return id !== slotId;
         })
       );
 
@@ -1053,7 +1154,7 @@ return id !== slotId;
         </>
       ) : (
         <SchedulerWeeklyBoardGrid
-          state={state}
+          state={displayState}
           policy={policy}
           onManualAssign={onManualAssign}
           onBoardMoveOrSwap={onBoardMoveOrSwap}
@@ -1084,22 +1185,22 @@ return id !== slotId;
           boardScrollRef={boardScrollRef}
           days={days}
           weekStartIso={weekStartIso}
-onInjectQuickCreatedSlot={(slot) => {
-  const record = slot as unknown as Record<string, unknown>;
+          onInjectQuickCreatedSlot={(slot) => {
+            const record = slot as unknown as Record<string, unknown>;
 
-  const idsToRestore = [
-    getString(record["id"]),
-    getString(record["slot_id"]),
-    getString(record["sk"]),
-    getString(record["source_sk"]),
-  ].filter(Boolean);
+            const idsToRestore = [
+              getString(record["id"]),
+              getString(record["slot_id"]),
+              getString(record["sk"]),
+              getString(record["source_sk"]),
+            ].filter(Boolean);
 
-  setHiddenDeletedSlotIds((current) =>
-    current.filter((id) => !idsToRestore.includes(id))
-  );
+            setHiddenDeletedSlotIds((current) =>
+              current.filter((id) => !idsToRestore.includes(id))
+            );
 
-  setQuickCreatedSlots((current) => [...current, slot]);
-}}
+            setQuickCreatedSlots((current) => [...current, slot]);
+          }}
         />
       )}
     </div>
