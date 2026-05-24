@@ -162,8 +162,7 @@ function isRawOffSlot(slot: RawSlot): boolean {
     text(slot.outlet_id).toUpperCase() === "OFF" ||
     text(slot.outlet_name).toUpperCase() === "OFF" ||
     text(slot.location_id).toUpperCase() === "OFF" ||
-    text(slot.location_name).toUpperCase() === "OFF" ||
-    text(slot.remarks).toUpperCase().includes("OFF")
+    text(slot.location_name).toUpperCase() === "OFF"
   );
 }
 
