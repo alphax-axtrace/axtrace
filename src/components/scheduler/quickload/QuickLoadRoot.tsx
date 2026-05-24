@@ -60,6 +60,12 @@ function normalizeWorkerIdForAvailability(value: string): string {
     .replace(/^_+|_+$/g, "")
     .replace(/_+/g, "_");
 }
+function isMiscWorker(row: { worker: { id: string; name: string } }): boolean {
+  return (
+    row.worker.id === "MISC_CREW" ||
+    row.worker.name.trim().toUpperCase() === "MISC CREW"
+  );
+}
 
 export function QuickLoadRoot({
   schedulerState,
@@ -374,7 +380,8 @@ const workerWeekRows = useMemo(() => {
     };
   });
 
-return rowsWithAvailability.filter((row) => {
+return rowsWithAvailability
+  .filter((row) => {
   const hasAvailabilityResponse = row.days.some(
     (day) => (day.availability ?? []).length > 0
   );
@@ -396,8 +403,17 @@ return rowsWithAvailability.filter((row) => {
     return !hasAvailabilityResponse;
   }
 
-  return true;
-});
+    return true;
+  })
+  .sort((a, b) => {
+    const aIsMisc = isMiscWorker(a);
+    const bIsMisc = isMiscWorker(b);
+
+    if (aIsMisc && !bIsMisc) return -1;
+    if (!aIsMisc && bIsMisc) return 1;
+
+    return 0;
+  });
 }, [
   quickLoadState,
   effectiveWeekStartDate,

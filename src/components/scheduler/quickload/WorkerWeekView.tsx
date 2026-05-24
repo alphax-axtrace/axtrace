@@ -173,11 +173,29 @@ function AvailabilityCard({
 
   return (
     <div
-      className="rounded-sm border-2 border-dashed bg-white px-1.5 py-0.5 text-[10px] leading-tight shadow-none"
-      style={{
-        borderColor: color,
-        color,
-      }}
+      className="min-h-[38px] rounded-sm border-2 border-dashed px-1.5 py-0.5 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.02)]"
+style={{
+  borderColor:
+    overlay.displayType === "constraint"
+      ? "#a5b4fc"
+      : overlay.displayType === "unavailable"
+        ? "#9ca3af"
+        : "#cbd5e1",
+
+  color:
+    overlay.displayType === "constraint"
+      ? "#4338ca"
+      : overlay.displayType === "unavailable"
+        ? "#4b5563"
+        : "#334155",
+
+  backgroundColor:
+    overlay.displayType === "constraint"
+      ? "#e0e7ff"
+      : overlay.displayType === "unavailable"
+        ? "#e5e7eb"
+        : "#ffffff",
+}}
     >
       <div className="truncate font-semibold">{timeLabel}</div>
 

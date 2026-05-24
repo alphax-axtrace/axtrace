@@ -120,18 +120,20 @@ export function buildAvailabilityOverlay(
     };
   }
 
-  if (mode === "BETWEEN") {
-    return {
-      workerId,
-      date,
-      mode,
-      start,
-      end,
-      durationHours: calculateDurationHours(start, end),
-      label: "IHM - STANDBY",
-      displayType: "standby",
-    };
-  }
+if (mode === "BETWEEN") {
+  const isSchool = looksLikeSchool(note);
+
+  return {
+    workerId,
+    date,
+    mode,
+    start,
+    end,
+    durationHours: calculateDurationHours(start, end),
+    label: isSchool ? "SCHOOL" : "IHM - STANDBY",
+    displayType: isSchool ? "constraint" : "standby",
+  };
+}
 
   if (mode === "UNAVAILABLE") {
     if (start || end || looksLikeSchool(note)) {

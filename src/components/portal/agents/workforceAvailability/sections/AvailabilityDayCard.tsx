@@ -526,7 +526,15 @@ export default function AvailabilityDayCard({
                   rows={2}
                   className="min-h-[52px] w-full box-border resize-none rounded-lg border border-[#d7dde8] bg-white px-3 py-2 text-[16px] font-medium leading-snug text-[#101827] outline-none"
                 />
-
+<div className="flex flex-wrap gap-2">
+  <button
+    type="button"
+    onClick={() => updateNote("SCHOOL")}
+    className="rounded-full border border-[#93c5fd] bg-[#eff6ff] px-3 py-1 text-[12px] font-bold text-[#0758e8]"
+  >
+    SCHOOL
+  </button>
+</div>
                 <div className="flex gap-2">
                   <button
                     type="button"
