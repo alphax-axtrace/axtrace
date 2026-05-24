@@ -193,14 +193,18 @@ const [quickCreateDraft, setQuickCreateDraft] = useState<QuickAddDraft>({
 });
 
 const [quickCreateSaving, setQuickCreateSaving] = useState(false);
+const [quickCreateOutletQuery, setQuickCreateOutletQuery] = useState("");
+const [outletQuery, setOutletQuery] = useState("");
 const [editingShift, setEditingShift] =
   useState<Record<string, unknown> | null>(null);
+
 const openQuickCreate = (input: {
   workerId: string;
   workerName: string;
   date: string;
 }) => {
   setEditingShift(null);
+  setQuickCreateOutletQuery("");
 
   setQuickCreateTarget({
     workerId: input.workerId,
@@ -425,6 +429,27 @@ return rowsWithAvailability
 ]);
 
   const hasWorkers = quickLoadState.workers.length > 0;
+const quickCreateOutletOptions = useMemo(() => {
+  return quickLoadState.outlets.map((outlet) => ({
+    id: outlet.id,
+    name: outlet.name,
+  }));
+}, [quickLoadState.outlets]);
+
+const filteredQuickCreateOutletOptions = useMemo(() => {
+  const keyword = quickCreateOutletQuery.trim().toLowerCase();
+
+  if (!keyword) {
+    return quickCreateOutletOptions;
+  }
+
+  return quickCreateOutletOptions.filter((outlet) => {
+    return (
+      outlet.name.toLowerCase().includes(keyword) ||
+      outlet.id.toLowerCase().includes(keyword)
+    );
+  });
+}, [quickCreateOutletOptions, quickCreateOutletQuery]);
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
@@ -542,16 +567,10 @@ setQuickCreateTarget(null);
           saving={quickCreateSaving}
           draft={quickCreateDraft}
           setDraft={setQuickCreateDraft}
-          outletQuery=""
-          setOutletQuery={() => {}}
-          filteredOutletOptions={quickLoadState.outlets.map((outlet) => ({
-            id: outlet.id,
-            name: outlet.name,
-          }))}
-          allOutletOptions={quickLoadState.outlets.map((outlet) => ({
-            id: outlet.id,
-            name: outlet.name,
-          }))}
+outletQuery={quickCreateOutletQuery}
+setOutletQuery={setQuickCreateOutletQuery}
+filteredOutletOptions={filteredQuickCreateOutletOptions}
+allOutletOptions={quickCreateOutletOptions}
           startOptions={QUICK_ADD_TIME_OPTIONS}
           endOptions={getEndTimeOptionsAfter(quickCreateDraft.startTime)}
           applyDuration={(durationHours) => {
