@@ -100,12 +100,31 @@ export async function POST(req: NextRequest) {
 
     const context = await resolveRequestContext({ req });
 
-    const tenant = resolveTenant(req);
+const contextTenant =
+  normalize(context.resolvedTenantId);
+
+const tenant =
+  contextTenant && contextTenant !== "demo"
+    ? contextTenant
+    : resolveTenant(req);
 
     const contextActor = resolveContextActor(context);
     const cookieActor = resolveCookieActor(req);
     const devActor = resolveDevActor(req);
-    const actor = contextActor || cookieActor || devActor;
+const isSchedulerRuntimeRead =
+  body.agent === "scheduler" &&
+  body.entity === "runtime_assignment" &&
+  body.action === "list_by_worker_date";
+
+const runtimeReadActor =
+  process.env.AX_RUNTIME_READ_ACTOR?.trim() ||
+  "runtime_workspace";
+
+const actor =
+  contextActor ||
+  cookieActor ||
+  devActor ||
+  (isSchedulerRuntimeRead ? runtimeReadActor : "");
 
     console.log("[ax-cru/run] actor resolution", {
       tenant,

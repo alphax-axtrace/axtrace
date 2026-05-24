@@ -136,20 +136,51 @@ export function isSchoolSlot(slot: JobSlot): boolean {
 }
 
 export function isAssignedLikeRuntimeSlot(slot: JobSlot): boolean {
-  if (isAssignedSlot(slot)) return true;
+  if (isAssignedSlot(slot)) {
+    return true;
+  }
+
+  if (
+    isOffSlot(slot) ||
+    isSchoolSlot(slot)
+  ) {
+    return true;
+  }
 
   const record = slot as unknown as Record<string, unknown>;
-  const status = getNormalizedField(record, "status").toLowerCase();
-  const assignmentStatus = getNormalizedField(record, "assignment_status").toLowerCase();
-  const workerId = getResolvedAssignedWorkerId(slot).trim();
 
-  if (!workerId) return false;
+  const status =
+    getNormalizedField(record, "status").toLowerCase();
+
+  const assignmentStatus =
+    getNormalizedField(
+      record,
+      "assignment_status"
+    ).toLowerCase();
+
+  const category =
+    getNormalizedField(
+      record,
+      "category"
+    ).toUpperCase();
+
+  const workerId =
+    getResolvedAssignedWorkerId(slot).trim();
+
+  if (
+    category === "STANDBY" ||
+    category === "DISCIPLINE_ISSUE"
+  ) {
+    return true;
+  }
+
+  if (!workerId) {
+    return false;
+  }
 
   return (
     status === "assigned" ||
     assignmentStatus === "assigned" ||
-    isOffSlot(slot) ||
-    isSchoolSlot(slot) ||
     status === "discipline_issue"
   );
 }

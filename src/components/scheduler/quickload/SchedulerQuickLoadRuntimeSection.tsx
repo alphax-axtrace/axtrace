@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { QuickLoadRoot } from "./QuickLoadRoot";
 import type { RawAvailabilityEntry } from "./quickLoadAvailabilityTransform";
 import type { SchedulerState, JobSlot } from "../types";
+import type { SchedulerBoardRow } from "@/components/scheduler/shared/boardProjection";
 import { getString } from "../workspace/utils/workspaceFormatters";
 
 type Props = {
@@ -14,6 +15,11 @@ type Props = {
   endDate: string;
   onDateRangeChange: (start: string, end: string) => void;
   onRefreshResults: (reason: "manual") => Promise<void>;
+onRuntimeRowsPatched?: (input: {
+  workerId: string;
+  date: string;
+  rows: SchedulerBoardRow[];
+}) => void;
 };
 
 function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
@@ -113,7 +119,8 @@ export function SchedulerQuickLoadRuntimeSection({
   startDate,
   endDate,
   onDateRangeChange,
-  onRefreshResults,
+onRefreshResults,
+onRuntimeRowsPatched,
 }: Props) {
   const [quickLoadLoading, setQuickLoadLoading] = useState(false);
   const [availabilityEntries, setAvailabilityEntries] = useState<
@@ -177,13 +184,15 @@ export function SchedulerQuickLoadRuntimeSection({
     };
   }, [schedulerState, availabilityEntries, startDate, endDate]);
 
-  return (
-    <QuickLoadRoot
-      schedulerState={quickLoadSchedulerState}
-      startDate={startDate}
-      endDate={endDate}
-      isLoading={quickLoadLoading}
-      onDateRangeChange={handleQuickLoadDateRangeChange}
-    />
-  );
+return (
+<QuickLoadRoot
+  schedulerState={quickLoadSchedulerState}
+  tenantId={tenantId}
+  startDate={startDate}
+  endDate={endDate}
+  isLoading={quickLoadLoading}
+  onDateRangeChange={handleQuickLoadDateRangeChange}
+  onRuntimeRowsPatched={onRuntimeRowsPatched}
+/>
+);
 }

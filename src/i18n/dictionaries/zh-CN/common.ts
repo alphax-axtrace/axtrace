@@ -42,7 +42,8 @@ const common = {
   prev: "上一页",
   edit: "编辑",
   update: "更新",
-
+  delete: "删除",
+  
   /* ===== STATUS ===== */
   ready: "就绪",
   thinking: "思考中...",

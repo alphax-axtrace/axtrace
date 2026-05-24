@@ -1,0 +1,283 @@
+export type SchedulerBoardPrimitive =
+  | string
+  | number
+  | boolean
+  | null;
+
+export type SchedulerBoardObject = {
+  [key: string]: SchedulerBoardValue;
+};
+
+export type SchedulerBoardValue =
+  | SchedulerBoardPrimitive
+  | SchedulerBoardPrimitive[]
+  | SchedulerBoardObject;
+
+export type SchedulerBoardRow = SchedulerBoardObject;
+
+export type SchedulerBoardInput =
+  | SchedulerBoardValue
+  | null
+  | undefined;
+
+const BOARD_ROW_ID_FIELDS = [
+  "id",
+  "sk",
+  "slot_id",
+  "slotId",
+  "assignment_sk",
+  "assignment_sk_v2",
+] as const;
+
+function isBoardRow(
+  value: SchedulerBoardInput
+): value is SchedulerBoardRow {
+  return Boolean(value) &&
+    typeof value === "object" &&
+    !Array.isArray(value);
+}
+
+export function normalizeBoardRow(
+  value: SchedulerBoardInput
+): SchedulerBoardRow | null {
+  if (!isBoardRow(value)) {
+    return null;
+  }
+
+  return value;
+}
+
+export function appendBoardRow(
+  currentRows: SchedulerBoardRow[],
+  nextRow: SchedulerBoardInput
+): SchedulerBoardRow[] {
+  const normalizedRow = normalizeBoardRow(nextRow);
+
+  if (!normalizedRow) {
+    return currentRows;
+  }
+
+  return [...currentRows, normalizedRow];
+}
+
+export function prependBoardRow(
+  currentRows: SchedulerBoardRow[],
+  nextRow: SchedulerBoardInput
+): SchedulerBoardRow[] {
+  const normalizedRow = normalizeBoardRow(nextRow);
+
+  if (!normalizedRow) {
+    return currentRows;
+  }
+
+  return [normalizedRow, ...currentRows];
+}
+
+function getBoardRowStringField(
+  row: SchedulerBoardRow,
+  field: string
+): string | null {
+  const value = row[field];
+
+  return typeof value === "string" && value.trim()
+    ? value
+    : null;
+}
+
+function boardRowMatchesId(
+  row: SchedulerBoardRow,
+  targetId: string
+): boolean {
+  return BOARD_ROW_ID_FIELDS.some(
+    (field) => getBoardRowStringField(row, field) === targetId
+  );
+}
+
+export function getBoardRowIdentityKeys(
+  row: SchedulerBoardRow
+): string[] {
+  return BOARD_ROW_ID_FIELDS
+    .map((field) => getBoardRowStringField(row, field))
+    .filter((id): id is string => Boolean(id));
+}
+
+function hasIdentityOverlap(
+  row: SchedulerBoardRow,
+  ids: Set<string>
+): boolean {
+  return getBoardRowIdentityKeys(row).some((id) => ids.has(id));
+}
+
+export function mergeBoardRows(
+  baseRows: SchedulerBoardRow[],
+  injectedRows: SchedulerBoardRow[]
+): SchedulerBoardRow[] {
+  const injectedIds = new Set(
+    injectedRows.flatMap((row) => getBoardRowIdentityKeys(row))
+  );
+
+  const visibleBaseRows = baseRows.filter(
+    (row) => !hasIdentityOverlap(row, injectedIds)
+  );
+
+  const seen = new Set<string>();
+  const mergedRows: SchedulerBoardRow[] = [];
+
+  [...visibleBaseRows, ...injectedRows].forEach((row) => {
+    const rowIds = getBoardRowIdentityKeys(row);
+
+    if (rowIds.length > 0 && rowIds.some((id) => seen.has(id))) {
+      return;
+    }
+
+    rowIds.forEach((id) => seen.add(id));
+    mergedRows.push(row);
+  });
+
+  return mergedRows;
+}
+
+export function toBoardRows(
+  values: SchedulerBoardRow[]
+): SchedulerBoardRow[];
+
+export function toBoardRows(
+  values: SchedulerBoardInput | SchedulerBoardValue[]
+): SchedulerBoardRow[];
+
+export function toBoardRows(
+  values: SchedulerBoardInput | SchedulerBoardValue[] | SchedulerBoardRow[]
+): SchedulerBoardRow[] {
+  if (!Array.isArray(values)) {
+    return [];
+  }
+
+  const rows: SchedulerBoardRow[] = [];
+
+  values.forEach((value) => {
+    const normalizedRow = normalizeBoardRow(value);
+
+    if (normalizedRow) {
+      rows.push(normalizedRow);
+    }
+  });
+
+  return rows;
+}
+
+export function removeBoardRowsById(
+  currentRows: SchedulerBoardRow[],
+  targetId: string
+): SchedulerBoardRow[] {
+  if (!targetId.trim()) {
+    return currentRows;
+  }
+
+  return currentRows.filter(
+    (row) => !boardRowMatchesId(row, targetId)
+  );
+}
+
+export function removeBoardRowsByIds(
+  currentRows: SchedulerBoardRow[],
+  targetIds: string[]
+): SchedulerBoardRow[] {
+  const ids = targetIds.filter((id) => id.trim());
+
+  if (ids.length === 0) {
+    return currentRows;
+  }
+
+  return currentRows.filter(
+    (row) =>
+      !ids.some((id) => boardRowMatchesId(row, id))
+  );
+}
+
+function isDeletedBoardRow(row: SchedulerBoardRow): boolean {
+  return row.is_deleted === true || row.isDeleted === true;
+}
+
+export function removeDeletedBoardRows(
+  currentRows: SchedulerBoardRow[]
+): SchedulerBoardRow[] {
+  return currentRows.filter((row) => !isDeletedBoardRow(row));
+}
+
+export function projectBoardRows(input: {
+  baseRows: SchedulerBoardRow[];
+  injectedRows: SchedulerBoardRow[];
+  optimisticDeletedRowIds: string[];
+}): SchedulerBoardRow[] {
+  return removeBoardRowsByIds(
+    removeDeletedBoardRows(
+      mergeBoardRows(input.baseRows, input.injectedRows)
+    ),
+    input.optimisticDeletedRowIds
+  );
+}
+
+function getBoardRowWorkerId(row: SchedulerBoardRow): string {
+  const workerFields = [
+    "worker_id",
+    "workerId",
+    "assigned_worker_id",
+    "assignedWorkerId",
+    "source_worker_id",
+  ];
+
+  for (const field of workerFields) {
+    const value = row[field];
+
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+  }
+
+  return "";
+}
+
+function getBoardRowDate(row: SchedulerBoardRow): string {
+  const dateFields = [
+    "date",
+    "schedule_date",
+    "shift_date",
+    "slot_date",
+    "work_date",
+  ];
+
+  for (const field of dateFields) {
+    const value = row[field];
+
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+  }
+
+  return "";
+}
+
+export function replaceBoardRowsForWorkerDate(input: {
+  currentRows: SchedulerBoardRow[];
+  replacementRows: SchedulerBoardRow[];
+  workerId: string;
+  date: string;
+}): SchedulerBoardRow[] {
+  const targetWorkerId = input.workerId.trim();
+  const targetDate = input.date.trim();
+
+  const remainingRows = input.currentRows.filter((row) => {
+    const rowWorkerId = getBoardRowWorkerId(row);
+    const rowDate = getBoardRowDate(row);
+
+    return !(
+      rowWorkerId === targetWorkerId &&
+      rowDate === targetDate
+    );
+  });
+
+  return [
+    ...remainingRows,
+    ...input.replacementRows,
+  ];
+}
