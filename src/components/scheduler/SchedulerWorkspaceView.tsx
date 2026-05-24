@@ -100,6 +100,14 @@
     - KEEP: existing loading guards (notifyPreviewLoading, sendLoading, autoAssignLoading) unchanged
     - KEEP: existing workflow logic, API contracts, and backend dispatch behavior unchanged
     - RESULT: prevent usage of high-impact actions during soft launch while maintaining full system integrity and reversibility
+
+    2026-05-24
+    - FIX: prevent scheduler board disappearing after refresh (/results overwrite issue)
+    - CHANGE: switch refresh to patch-only (no full slot replacement)
+    - FIX: ensure manual_review (needs review) shows correctly
+    - CHANGE: restore initial refreshDispatchStatuses("init") trigger
+    - HARDEN: improve slot matching (id / slot_id / source_sk)
+    - KEEP: no breaking changes, backend remains source of truth
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -279,15 +287,36 @@ function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
     remarks.includes("OFF")
   );
 }
-function normalizeAssignmentStatusForDispatch(status: unknown): "ASSIGNED" | "OPEN" | "UNKNOWN" {
+function normalizeAssignmentStatusForDispatch(
+  status: unknown
+): "ASSIGNED" | "OPEN" | "REVIEW" | "UNKNOWN" {
   const normalized = getString(status)?.trim().toUpperCase() || "";
 
-  if (normalized === "ASSIGNED") {
+  if (
+    normalized === "ASSIGNED" ||
+    normalized === "PENDING" ||
+    normalized === "ACCEPTED"
+  ) {
     return "ASSIGNED";
   }
 
-  if (normalized === "OPEN" || normalized === "UNASSIGNED") {
+  if (
+    normalized === "OPEN" ||
+    normalized === "UNASSIGNED" ||
+    normalized === "REJECTED" ||
+    normalized === "TIMEOUT"
+  ) {
     return "OPEN";
+  }
+
+  if (
+    normalized === "MANUAL_REVIEW" ||
+    normalized === "NEED_REVIEW" ||
+    normalized === "REVIEW" ||
+    normalized === "REQUEST_CHANGES" ||
+    normalized === "CHANGES_REQUESTED"
+  ) {
+    return "REVIEW";
   }
 
   return "UNKNOWN";
@@ -436,7 +465,7 @@ function SchedulerWorkspaceViewContent(props: {
     process.env.NEXT_PUBLIC_ENABLE_PRE_PUBLISH_BLOCK === "true";
 
   const [tab, setTab] = useState<Tab>("gaps");
-  const [viewMode, setViewMode] = useState<"board" | "quickload">("quickload"); 
+  const [viewMode, setViewMode] = useState<"board" | "quickload">("quickload");
   const [state, setState] = useState<SchedulerState>(() =>
     buildInitialWorkspaceState(outputJson)
   );
@@ -508,6 +537,8 @@ function SchedulerWorkspaceViewContent(props: {
   const dispatchAutoRefreshStateRef = useRef<SchedulerState | null>(null);
   const manualPublishInFlightRef = useRef(false);
   const manualPublishQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const initialDispatchRefreshKeyRef = useRef<string>("");
+  const initialDispatchRefreshTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
@@ -888,232 +919,49 @@ function SchedulerWorkspaceViewContent(props: {
           return;
         }
 
-        const resultRowMap = new Map<string, Record<string, unknown>>();
+        const resultMap = indexResultRowsByRefreshIdentity(rows);
+        // console.log(
+        //   "[RESULT_ROWS_MANUAL_REVIEW]",
+        //   rows.filter((row) => getString(row["dispatch_status"]) === "manual_review")
+        // );
 
-        for (const row of rows) {
-          const slotId = getResultRowSlotId(row);
-          if (!slotId) continue;
-          resultRowMap.set(slotId, row);
-        }
+        // console.log("[RESULT_MAP_HAS_TARGET]", {
+        //   hasSlotId: resultMap.has(
+        //     "slot_id:IHM_YY_KAFEIDIAN__2026-05-12__0800_1900__1"
+        //   ),
+        //   targetRow: resultMap.get(
+        //     "slot_id:IHM_YY_KAFEIDIAN__2026-05-12__0800_1900__1"
+        //   ),
+        // });
 
-        if (!resultRowMap.size) {
+        if (!resultMap.size) {
           return;
         }
 
         setState((prev) => {
-          const existingBySourceIdentity = new Map<string, JobSlot>();
+          let patchedCount = 0;
 
-          for (const slotItem of prev.slots) {
-            const record = slotItem as unknown as Record<string, unknown>;
-            const identity =
-              getString(record["source_sk"]) ||
-              getString(record["sk"]) ||
-              getString(record["id"]) ||
-              "";
+          const nextSlots = prev.slots.map((slotItem) => {
+            const matchedRow = findMatchingResultRowForSlot(slotItem, resultMap);
 
-            if (identity) {
-              existingBySourceIdentity.set(identity, slotItem);
+            if (!matchedRow) {
+              return slotItem;
             }
-          }
 
-          const resultSlots = rows
-            .filter((row) => {
-              const id = getResultRowSlotId(row);
-              const entityType = (getString(row["entity_type"]) || "").trim().toUpperCase();
-
-              if (!id) return false;
-              if (entityType === "DISPATCH_ATTEMPT") return false;
-              if (id.startsWith("ATTEMPT#")) return false;
-
-              return true;
-            })
-            .map((row) => {
-              const id = getResultRowSlotId(row);
-              const existing = existingBySourceIdentity.get(id);
-              const existingRecord = existing as unknown as Record<string, unknown> | undefined;
-
-              
-const rawStatus =
-  getString(row["status"]) ||
-  getString(existingRecord?.["status"]) ||
-  "OPEN";
-
-const normalizedStatus = rawStatus.trim().toUpperCase();
-
-const isUnassigned =
-  normalizedStatus === "UNASSIGNED" ||
-  normalizedStatus === "OPEN";
-
-              return {
-                ...(existing ?? {}),
-
-                id,
-                sk: getString(row["sk"]) || getString(existingRecord?.["sk"]) || undefined,
-                source_pk:
-                  getString(row["source_pk"]) ||
-                  getString(row["pk"]) ||
-                  getString(existingRecord?.["source_pk"]) ||
-                  undefined,
-                source_sk:
-                  getString(row["source_sk"]) ||
-                  getString(row["sk"]) ||
-                  getString(existingRecord?.["source_sk"]) ||
-                  undefined,
-
-                slot_id:
-                  getString(row["slot_id"]) ||
-                  getString(row["slotId"]) ||
-                  getString(existingRecord?.["slot_id"]) ||
-                  undefined,
-
-                date: getString(row["date"]) || getString(existingRecord?.["date"]) || "",
-                dow: Number(row["dow"] ?? existingRecord?.["dow"] ?? 0),
-                start:
-                  getString(row["start"]) ||
-                  getString(row["start_time"]) ||
-                  getString(existingRecord?.["start"]) ||
-                  "",
-                end:
-                  getString(row["end"]) ||
-                  getString(row["end_time"]) ||
-                  getString(existingRecord?.["end"]) ||
-                  "",
-                shift: getString(row["shift"]) || getString(existingRecord?.["shift"]) || "",
-
-                status: normalizedStatus,
-
-                assigned_worker_id: isUnassigned
-                  ? undefined
-                  : getString(row["worker_id"]) ||
-                  getString(row["assigned_worker_id"]) ||
-                  getString(existingRecord?.["assigned_worker_id"]) ||
-                  undefined,
-
-                assigned_worker_name: isUnassigned
-                  ? undefined
-                  : getString(row["worker_name"]) ||
-                  getString(existingRecord?.["assigned_worker_name"]) ||
-                  undefined,
-
-                assigned_worker_label: isUnassigned
-                  ? undefined
-                  : getString(row["worker_label"]) ||
-                  getString(row["assigned_worker_label"]) ||
-                  getString(row["worker_name"]) ||
-                  getString(existingRecord?.["assigned_worker_label"]) ||
-                  undefined,
-
-                worker_phone:
-                  getString(row["worker_phone"]) ||
-                  getString(existingRecord?.["worker_phone"]) ||
-                  undefined,
-
-                outlet_id:
-                  getString(row["outlet_id"]) ||
-                  getString(row["restaurant_id"]) ||
-                  getString(existingRecord?.["outlet_id"]) ||
-                  undefined,
-
-                outlet_name:
-                  getString(row["outlet_name"]) ||
-                  getString(row["restaurant_name"]) ||
-                  getString(existingRecord?.["outlet_name"]) ||
-                  undefined,
-
-                dispatch_status: isUnassigned
-                  ? "not_sent"
-                  : getString(row["dispatch_status"]) ||
-                  getString(existingRecord?.["dispatch_status"]) ||
-                  "not_sent",
-
-                worker_response: isUnassigned
-                  ? undefined
-                  : getString(row["worker_response"]) ||
-                  getString(row["response_status"]) ||
-                  getString(existingRecord?.["worker_response"]) ||
-                  undefined,
-
-                response_status: isUnassigned
-                  ? undefined
-                  : getString(row["response_status"]) ||
-                  getString(existingRecord?.["response_status"]) ||
-                  undefined,
-
-                whatsapp_status: isUnassigned
-                  ? undefined
-                  : getString(row["whatsapp_status"]) ||
-                  getString(existingRecord?.["whatsapp_status"]) ||
-                  undefined,
-
-                dispatch_responded_at:
-                  getString(row["dispatch_responded_at"]) ||
-                  getString(existingRecord?.["dispatch_responded_at"]) ||
-                  undefined,
-
-                notify_sent_at:
-                  getString(row["notify_sent_at"]) ||
-                  getString(existingRecord?.["notify_sent_at"]) ||
-                  undefined,
-
-                updated_at:
-                  getString(row["updated_at"]) ||
-                  getString(existingRecord?.["updated_at"]) ||
-                  undefined,
-
-                remarks: getString(row["remarks"]) || getString(existingRecord?.["remarks"]) || "",
-                flags: Array.isArray(row["flags"]) ? row["flags"] : existing?.flags ?? [],
-              } as unknown as JobSlot;
-            });
-
-          const resultIdentities = new Set(
-            resultSlots
-              .map((slotItem) => {
-                const record = slotItem as unknown as Record<string, unknown>;
-                return (
-                  getString(record["source_sk"]) ||
-                  getString(record["sk"]) ||
-                  getString(record["id"]) ||
-                  ""
-                );
-              })
-              .filter(Boolean)
-          );
-
-          const preservedOffSlots = prev.slots.filter((slotItem) => {
-            if (!isWorkspaceOffSlot(slotItem)) return false;
-
-            const record = slotItem as unknown as Record<string, unknown>;
-            const identity =
-              getString(record["source_sk"]) ||
-              getString(record["sk"]) ||
-              getString(record["id"]) ||
-              "";
-
-            return identity && !resultIdentities.has(identity);
+            patchedCount += 1;
+            return patchSlotWithResultRow(slotItem, matchedRow);
           });
 
-const hasRenderableRuntimeRows = resultSlots.some((slotItem) => {
-  const record = slotItem as unknown as Record<string, unknown>;
+          // Backward compatible safety:
+          // If results cannot match existing /run slots, do not replace board.
+          if (patchedCount === 0) {
+            return prev;
+          }
 
-  return Boolean(
-    getString(record["date"]) &&
-      (getString(record["worker_id"]) ||
-        getString(record["assigned_worker_id"])) &&
-      (getString(record["outlet_name"]) ||
-        getString(record["restaurant_name"]) ||
-        getString(record["outlet_id"]) ||
-        getString(record["restaurant_id"]))
-  );
-});
-
-if (!hasRenderableRuntimeRows) {
-  return prev;
-}
-
-return {
-  ...prev,
-  slots: [...resultSlots, ...preservedOffSlots],
-};
+          return {
+            ...prev,
+            slots: nextSlots,
+          };
         });
 
         if (reason !== "init") {
@@ -1445,59 +1293,59 @@ return {
     ]
   );
 
-/* disappear board, dk 20260523 
-  useEffect(() => {
-    if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
-      return;
-    }
-
-    void refreshDispatchStatuses("manual");
-  }, [tenantId, scheduleStartDate, scheduleEndDate, refreshDispatchStatuses]);
-
-
-  useEffect(() => {
-    if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
-      return;
-    }
-
-    if (!hasPendingDispatchSlots(state.slots)) {
-      stopDispatchAutoRefresh();
-      return;
-    }
-
-    if (
-      dispatchAutoRefreshTimerRef.current === null &&
-      dispatchAutoRefreshDeadlineRef.current === 0
-    ) {
-      startDispatchAutoRefreshWindow();
-    }
-  }, [
-    state.slots,
-    tenantId,
-    scheduleStartDate,
-    scheduleEndDate,
-    stopDispatchAutoRefresh,
-    startDispatchAutoRefreshWindow,
-  ]);
-
-  useEffect(() => {
-    function handleWindowFocus() {
+  /* disappear board, dk 20260523 
+    useEffect(() => {
+      if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
+        return;
+      }
+  
       void refreshDispatchStatuses("manual");
-    }
-
-    window.addEventListener("focus", handleWindowFocus);
-
-    return () => {
-      window.removeEventListener("focus", handleWindowFocus);
-    };
-  }, [refreshDispatchStatuses]);
-
-  useEffect(() => {
-    return () => {
-      stopDispatchAutoRefresh();
-    };
-  }, [stopDispatchAutoRefresh]);
-*/
+    }, [tenantId, scheduleStartDate, scheduleEndDate, refreshDispatchStatuses]);
+  
+  
+    useEffect(() => {
+      if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
+        return;
+      }
+  
+      if (!hasPendingDispatchSlots(state.slots)) {
+        stopDispatchAutoRefresh();
+        return;
+      }
+  
+      if (
+        dispatchAutoRefreshTimerRef.current === null &&
+        dispatchAutoRefreshDeadlineRef.current === 0
+      ) {
+        startDispatchAutoRefreshWindow();
+      }
+    }, [
+      state.slots,
+      tenantId,
+      scheduleStartDate,
+      scheduleEndDate,
+      stopDispatchAutoRefresh,
+      startDispatchAutoRefreshWindow,
+    ]);
+  
+    useEffect(() => {
+      function handleWindowFocus() {
+        void refreshDispatchStatuses("manual");
+      }
+  
+      window.addEventListener("focus", handleWindowFocus);
+  
+      return () => {
+        window.removeEventListener("focus", handleWindowFocus);
+      };
+    }, [refreshDispatchStatuses]);
+  
+    useEffect(() => {
+      return () => {
+        stopDispatchAutoRefresh();
+      };
+    }, [stopDispatchAutoRefresh]);
+  */
   function buildDispatchIntent(input: {
     slotIds: string[];
     scope: "single_slot" | "worker_batch";
@@ -1518,6 +1366,51 @@ return {
         : undefined,
     };
   }
+
+  useEffect(() => {
+    if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
+      return;
+    }
+
+    if (state.slots.length === 0) {
+      return;
+    }
+
+    const refreshKey = [
+      tenantId,
+      scheduleStartDate,
+      scheduleEndDate,
+      state.slots.length,
+    ].join("|");
+
+    if (initialDispatchRefreshKeyRef.current === refreshKey) {
+      return;
+    }
+
+    initialDispatchRefreshKeyRef.current = refreshKey;
+
+    if (initialDispatchRefreshTimerRef.current !== null) {
+      window.clearTimeout(initialDispatchRefreshTimerRef.current);
+    }
+
+    initialDispatchRefreshTimerRef.current = window.setTimeout(() => {
+      initialDispatchRefreshTimerRef.current = null;
+      void refreshDispatchStatuses("init");
+    }, 600);
+
+    return () => {
+      if (initialDispatchRefreshTimerRef.current !== null) {
+        window.clearTimeout(initialDispatchRefreshTimerRef.current);
+        initialDispatchRefreshTimerRef.current = null;
+      }
+    };
+  }, [
+    tenantId,
+    scheduleStartDate,
+    scheduleEndDate,
+    state.slots.length,
+    refreshDispatchStatuses,
+  ]);
 
   function buildBatchActionKey(prefix: string, slotIds: string[]): string {
     const normalized = Array.from(new Set(slotIds.map((id) => id.trim()).filter(Boolean))).sort();
@@ -2791,6 +2684,230 @@ return {
     ).trim();
   }
 
+  function buildRefreshIdentityKeys(record: Record<string, unknown>): string[] {
+    const keys = new Set<string>();
+
+    const date = (getString(record["date"]) || "").trim();
+    const sourceSk = (getString(record["source_sk"]) || "").trim();
+    const sk = (getString(record["sk"]) || "").trim();
+    const id = (getString(record["id"]) || "").trim();
+    const rawId = (getString(record["id"]) || "").trim();
+
+    const slotId =
+      (getString(record["slot_id"]) ||
+        getString(record["slotId"]) ||
+        getString(record["assignment_slot_id"]) ||
+        getString(record["job_slot_id"]) ||
+        (
+          rawId &&
+            !rawId.startsWith("RESTAURANT#") &&
+            !rawId.startsWith("ATTEMPT#")
+            ? rawId
+            : ""
+        ) ||
+        "").trim();
+
+    const workerId =
+      (getString(record["worker_id"]) ||
+        getString(record["assigned_worker_id"]) ||
+        "").trim();
+
+    const outletId =
+      (getString(record["outlet_id"]) ||
+        getString(record["restaurant_id"]) ||
+        "").trim();
+
+    const start =
+      (getString(record["start"]) ||
+        getString(record["start_time"]) ||
+        "").trim();
+
+    const end =
+      (getString(record["end"]) ||
+        getString(record["end_time"]) ||
+        "").trim();
+
+    if (sourceSk) keys.add(`source_sk:${sourceSk}`);
+    if (sk) keys.add(`sk:${sk}`);
+    if (id) keys.add(`id:${id}`);
+    if (slotId) keys.add(`slot_id:${slotId}`);
+
+    if (date && sourceSk) keys.add(`date_source_sk:${date}|${sourceSk}`);
+    if (date && sk) keys.add(`date_sk:${date}|${sk}`);
+    if (date && slotId) keys.add(`date_slot_id:${date}|${slotId}`);
+    if (date && slotId && workerId) {
+      keys.add(`date_slot_worker:${date}|${slotId}|${workerId}`);
+    }
+
+    if (workerId && date && outletId && start && end) {
+      keys.add(`assignment:${workerId}|${date}|${outletId}|${start}|${end}`);
+    }
+
+    return Array.from(keys);
+  }
+
+  function indexResultRowsByRefreshIdentity(
+    rows: Array<Record<string, unknown>>
+  ): Map<string, Record<string, unknown>> {
+    const resultMap = new Map<string, Record<string, unknown>>();
+
+    for (const row of rows) {
+      const entityType = (getString(row["entity_type"]) || "")
+        .trim()
+        .toUpperCase();
+
+      if (entityType === "DISPATCH_ATTEMPT") continue;
+
+      const rowId = getResultRowSlotId(row);
+      if (rowId.startsWith("ATTEMPT#")) continue;
+
+      for (const key of buildRefreshIdentityKeys(row)) {
+        if (!resultMap.has(key)) {
+          resultMap.set(key, row);
+        }
+      }
+    }
+
+    return resultMap;
+  }
+
+  function findMatchingResultRowForSlot(
+    slotItem: JobSlot,
+    resultMap: Map<string, Record<string, unknown>>
+  ): Record<string, unknown> | null {
+    const record = slotItem as unknown as Record<string, unknown>;
+
+    for (const key of buildRefreshIdentityKeys(record)) {
+      const matched = resultMap.get(key);
+      if (matched) return matched;
+    }
+
+    return null;
+  }
+
+  function patchSlotWithResultRow(
+    slotItem: JobSlot,
+    row: Record<string, unknown>
+  ): JobSlot {
+    const slotRecord = slotItem as unknown as Record<string, unknown>;
+
+    const rawStatus =
+      getString(row["runtime_state"]) ||
+      getString(row["status"]) ||
+      getString(row["assignment_status"]) ||
+      getString(slotRecord["status"]) ||
+      "";
+
+    const normalizedStatus = rawStatus.trim().toUpperCase();
+
+    const isOpen =
+      normalizedStatus === "UNASSIGNED" ||
+      normalizedStatus === "OPEN";
+
+    const nextDispatchStatus = isOpen
+      ? "not_sent"
+      : getString(row["dispatch_status"]) ||
+      getString(slotRecord["dispatch_status"]) ||
+      "not_sent";
+
+    return {
+      ...slotItem,
+
+      // Keep structural slot fields from /run.
+      // Patch only runtime / dispatch overlay fields.
+      status: normalizedStatus || slotItem.status,
+
+      source_pk:
+        getString(row["source_pk"]) ||
+        getString(row["pk"]) ||
+        getString(slotRecord["source_pk"]) ||
+        undefined,
+
+      source_sk:
+        getString(row["source_sk"]) ||
+        getString(row["sk"]) ||
+        getString(slotRecord["source_sk"]) ||
+        undefined,
+
+      slot_id:
+        getString(row["slot_id"]) ||
+        getString(row["slotId"]) ||
+        getString(slotRecord["slot_id"]) ||
+        undefined,
+
+      assigned_worker_id: isOpen
+        ? undefined
+        : getString(row["worker_id"]) ||
+        getString(row["assigned_worker_id"]) ||
+        getString(slotRecord["assigned_worker_id"]) ||
+        undefined,
+
+      assigned_worker_name: isOpen
+        ? undefined
+        : getString(row["worker_name"]) ||
+        getString(slotRecord["assigned_worker_name"]) ||
+        undefined,
+
+      assigned_worker_label: isOpen
+        ? undefined
+        : getString(row["worker_label"]) ||
+        getString(row["assigned_worker_label"]) ||
+        getString(row["worker_name"]) ||
+        getString(slotRecord["assigned_worker_label"]) ||
+        undefined,
+
+      worker_phone:
+        getString(row["worker_phone"]) ||
+        getString(slotRecord["worker_phone"]) ||
+        undefined,
+
+      dispatch_status: nextDispatchStatus,
+
+      worker_response: isOpen
+        ? undefined
+        : getString(row["worker_response"]) ||
+        getString(row["response_status"]) ||
+        getString(slotRecord["worker_response"]) ||
+        undefined,
+
+      response_status: isOpen
+        ? undefined
+        : getString(row["response_status"]) ||
+        getString(slotRecord["response_status"]) ||
+        undefined,
+
+      whatsapp_status: isOpen
+        ? undefined
+        : getString(row["whatsapp_status"]) ||
+        getString(slotRecord["whatsapp_status"]) ||
+        undefined,
+
+      dispatch_responded_at:
+        getString(row["dispatch_responded_at"]) ||
+        getString(slotRecord["dispatch_responded_at"]) ||
+        undefined,
+
+      notify_sent_at:
+        getString(row["notify_sent_at"]) ||
+        getString(slotRecord["notify_sent_at"]) ||
+        undefined,
+
+      updated_at:
+        getString(row["updated_at"]) ||
+        getString(slotRecord["updated_at"]) ||
+        undefined,
+
+      remarks:
+        getString(row["remarks"]) ||
+        getString(slotRecord["remarks"]) ||
+        "",
+
+      flags: Array.isArray(row["flags"])
+        ? row["flags"]
+        : slotItem.flags ?? [],
+    } as JobSlot;
+  }
+
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(
       <>
@@ -3220,21 +3337,21 @@ return {
       <div className="flex-1 min-h-0">
         <div className="lg:hidden h-full min-h-0 overflow-auto">
           <SchedulerMobileRuntimeView
-state={state}
-slots={state.slots}
+            state={state}
+            slots={state.slots}
           />
         </div>
 
         {viewMode === "quickload" ? (
           <div className="hidden lg:flex h-full min-h-0 flex-col overflow-hidden px-2 pb-2">
-<SchedulerQuickLoadRuntimeSection
-  schedulerState={state}
-  tenantId={tenantId}
-  startDate={scheduleStartDate}
-  endDate={scheduleEndDate}
-  onDateRangeChange={handleDateRangeChange}
-  onRefreshResults={refreshDispatchStatuses}
-/>
+            <SchedulerQuickLoadRuntimeSection
+              schedulerState={state}
+              tenantId={tenantId}
+              startDate={scheduleStartDate}
+              endDate={scheduleEndDate}
+              onDateRangeChange={handleDateRangeChange}
+              onRefreshResults={refreshDispatchStatuses}
+            />
           </div>
         ) : (
           <div className="hidden lg:flex h-full min-h-0 items-stretch p-2 gap-3 overflow-hidden">
