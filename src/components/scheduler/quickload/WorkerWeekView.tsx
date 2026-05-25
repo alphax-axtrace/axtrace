@@ -15,7 +15,19 @@ type WorkerWeekViewProps = {
   startDate: string;
   rows: QuickLoadWorkerWeekRow[];
   filters: QuickLoadFilters;
-  
+  cutShiftId?: string | null;
+  cutShiftDate?: string | null;
+  onCutShift?: (input: {
+    shift: QuickLoadShift;
+    workerId: string;
+    workerName: string;
+    date: string;
+  }) => void;
+  onPasteShift?: (input: {
+    workerId: string;
+    workerName: string;
+    date: string;
+  }) => void;  
   onQuickAdd?: (input: {
     workerId: string;
     workerName: string;
@@ -110,9 +122,11 @@ function getAvailabilityBgColor(overlay: QuickLoadAvailabilityOverlay): string {
 
 function ShiftCard({
   shift,
+  isCut,
   onClick,
 }: {
   shift: QuickLoadShift;
+  isCut?: boolean;
   onClick?: () => void;
 }) {
   const { t } = useI18n();
@@ -142,7 +156,12 @@ function ShiftCard({
     }
   }}
   title={`${timeLabel} • ${bodyLabel}${shift.remarks ? ` • ${shift.remarks}` : ""}`}
-      className="min-h-[38px] rounded-sm border px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]"
+className={[
+  "min-h-[38px] rounded-sm border px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]",
+  isCut
+    ? "opacity-50 ring-2 ring-blue-400 border-dashed"
+    : "",
+].join(" ")}
       style={{
         backgroundColor: getShiftBgColor(shift),
         borderColor: getShiftBgColor(shift),
@@ -217,6 +236,10 @@ export function WorkerWeekView({
   startDate,
   rows,
   filters,
+  cutShiftId,
+  cutShiftDate,
+  onCutShift,
+  onPasteShift,
   onQuickAdd,
   onQuickDelete,
   onQuickEdit,
@@ -339,7 +362,7 @@ export function WorkerWeekView({
                   const dayData = row.days.find((d) => d.date === day.date);
                   const shifts = dayData?.shifts ?? [];
                   const availability = dayData?.availability ?? [];
-
+const isMoveTargetDate = !cutShiftId || cutShiftDate === day.date;
                   return (
                     <div
                       key={`${row.worker.id}-${day.date.slice(5)}`}
@@ -358,8 +381,9 @@ export function WorkerWeekView({
                           <div key={shift.id} className="group/shift relative">
 <ShiftCard
   shift={shift}
+  isCut={cutShiftId === shift.id}
   onClick={() => {
-    onQuickEdit?.({
+    onCutShift?.({
       shift,
       workerId: row.worker.id,
       workerName: row.worker.name,
@@ -368,7 +392,32 @@ export function WorkerWeekView({
   }}
 />
 
-                            <div className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100">
+<div
+  className={[
+    "absolute inset-y-0 right-1 z-20 flex items-center gap-1 transition-opacity duration-150",
+    cutShiftId && isMoveTargetDate
+      ? "pointer-events-auto opacity-100"
+      : "pointer-events-none opacity-0 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100",
+  ].join(" ")}
+>
+<button
+  type="button"
+  onClick={() => {
+    onQuickEdit?.({
+      shift,
+      workerId: row.worker.id,
+      workerName: row.worker.name,
+      date: day.date,
+    });
+  }}
+  className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-blue-300 hover:bg-blue-50/90 hover:text-blue-700"
+  title={t("common.edit")}
+  aria-label={t("common.edit")}
+>
+  <span className="text-[11px] leading-none">
+    ✎
+  </span>
+</button>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -390,13 +439,23 @@ export function WorkerWeekView({
 
                               <button
                                 type="button"
-                                onClick={() => {
-                                  onQuickAdd?.({
-                                    workerId: row.worker.id,
-                                    workerName: row.worker.name,
-                                    date: day.date,
-                                  });
-                                }}
+onClick={() => {
+if (cutShiftId && onPasteShift) {
+  onPasteShift({
+    workerId: row.worker.id,
+    workerName: row.worker.name,
+    date: day.date,
+  });
+
+  return;
+}
+
+onQuickAdd?.({
+  workerId: row.worker.id,
+  workerName: row.worker.name,
+  date: day.date,
+});
+}}
                                 className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700"
                                 title={t("scheduler.boardUI.addShift")}
                                 aria-label={t("scheduler.boardUI.addShift")}
@@ -412,18 +471,40 @@ export function WorkerWeekView({
                         {shifts.length === 0 ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              onQuickAdd?.({
-                                workerId: row.worker.id,
-                                workerName: row.worker.name,
-                                date: day.date,
-                              });
-                            }}
-                            className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100"
+onClick={() => {
+if (cutShiftId && onPasteShift) {
+  onPasteShift({
+    workerId: row.worker.id,
+    workerName: row.worker.name,
+    date: day.date,
+  });
+
+  return;
+}
+
+onQuickAdd?.({
+  workerId: row.worker.id,
+  workerName: row.worker.name,
+  date: day.date,
+});
+}}
+className={[
+  "absolute inset-y-0 right-1 z-20 flex items-center transition-opacity duration-150",
+  cutShiftId && isMoveTargetDate
+    ? "pointer-events-auto opacity-100"
+    : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100",
+].join(" ")}
                             title={t("scheduler.boardUI.addShift")}
                             aria-label={t("scheduler.boardUI.addShift")}
                           >
-                            <span className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700">
+                            <span 
+                            className={[
+  "flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700",
+  cutShiftId
+    ? "ring-2 ring-emerald-300 border-emerald-400"
+    : "",
+].join(" ")}
+>
                               <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
                                 +
                               </span>
