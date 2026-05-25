@@ -26,7 +26,7 @@ import {
   getSchedulerWeekStartDate,
   normalizeToSchedulerWeekStart,
 } from "./quickLoadDateUtils";
-import type { QuickLoadFilters } from "./types";
+import type { QuickLoadFilters, QuickLoadShift } from "./types";
 import {
   buildAvailabilityOverlay,
   type RawAvailabilityEntry,
@@ -196,8 +196,14 @@ const [quickCreateSaving, setQuickCreateSaving] = useState(false);
 const [quickCreateOutletQuery, setQuickCreateOutletQuery] = useState("");
 const [outletQuery, setOutletQuery] = useState("");
 const [editingShift, setEditingShift] =
-  useState<Record<string, unknown> | null>(null);
+  useState<QuickLoadShift | null>(null);
 
+const [cutShift, setCutShift] = useState<{
+  shift: QuickLoadShift;
+  workerId: string;
+  workerName: string;
+  date: string;
+} | null>(null);
 const openQuickCreate = (input: {
   workerId: string;
   workerName: string;
@@ -242,7 +248,7 @@ function normalizeQuickAddCategory(
   return "SHIFT";
 }
 const openQuickEdit = (input: {
-  shift: Record<string, unknown>;
+  shift: QuickLoadShift;
   workerId: string;
   workerName: string;
   date: string;
@@ -259,13 +265,8 @@ const openQuickEdit = (input: {
 
   setQuickCreateDraft({
     mode: "shift",
-category: normalizeQuickAddCategory(shift.category),
-    locationId:
-      typeof shift.outletId === "string"
-        ? shift.outletId
-        : typeof shift.outlet_id === "string"
-          ? shift.outlet_id
-          : "",
+category: normalizeQuickAddCategory(shift.shift),
+locationId: shift.outletId || "",
     startTime:
       typeof shift.start === "string" ? shift.start : "",
     endTime:
@@ -356,7 +357,55 @@ await refreshWorkerDateProjection({
     console.error("[QuickLoadRoot] runtime quick delete crashed", error);
   }
 };
+const handlePasteShift = async (input: {
+  workerId: string;
+  workerName: string;
+  date: string;
+}) => {
+  if (!tenantId || !cutShift) return;
 
+  const shift = cutShift.shift;
+
+  const result = await quickAddSchedulerApi({
+    tenant_id: tenantId,
+    date: input.date,
+    worker_id: input.workerId,
+    worker_name: input.workerName,
+    worker_label: `${input.workerId} — ${input.workerName}`,
+    mode: "shift",
+category: normalizeQuickAddCategory(shift.shift),
+outlet_id: shift.outletId || "",
+outlet_name: shift.outletName || "",
+    start: typeof shift.start === "string" ? shift.start : "",
+    end: typeof shift.end === "string" ? shift.end : "",
+    remarks:
+      typeof shift.remarks === "string" ? shift.remarks : undefined,
+  });
+
+  if (!result.ok) return;
+
+  await deleteSlotSchedulerApi({
+    tenant_id: tenantId,
+    slot_id: typeof shift.id === "string" ? shift.id : "",
+    actor: "runtime_cut_paste",
+    delete_reason: "runtime_cut_paste",
+    start_date: cutShift.date,
+    end_date: cutShift.date,
+  });
+
+  await Promise.all([
+    refreshWorkerDateProjection({
+      workerId: cutShift.workerId,
+      date: cutShift.date,
+    }),
+    refreshWorkerDateProjection({
+      workerId: input.workerId,
+      date: input.date,
+    }),
+  ]);
+
+  setCutShift(null);
+};
 const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
   filters.weekStartDate || startDate || schedulerLoadedWeekStartDate
 );
@@ -541,17 +590,46 @@ async function handleCopyAvailabilityLink(input: {
           <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
             {t("scheduler.quickload.noData")}
           </div>
-        ) : (
-<WorkerWeekView
-  startDate={effectiveWeekStartDate}
-  rows={workerWeekRows}
-  filters={filters}
-  onQuickAdd={openQuickCreate}
-  onQuickDelete={handleQuickDelete}
-  onQuickEdit={openQuickEdit}
-  onCopyAvailabilityLink={handleCopyAvailabilityLink}
-/>
-        )}
+) : (
+  <>
+    {cutShift ? (
+      <div className="border-b border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700">
+        {t("scheduler.quickload.movingShift")}: {cutShift.date} ·{" "}
+        {cutShift.shift.start || "-"}-{cutShift.shift.end || "-"}
+
+        <button
+          type="button"
+          onClick={() => setCutShift(null)}
+          className="ml-3 underline"
+        >
+          {t("common.cancel")}
+        </button>
+      </div>
+    ) : null}
+
+    <WorkerWeekView
+      startDate={effectiveWeekStartDate}
+      rows={workerWeekRows}
+      filters={filters}
+      cutShiftId={cutShift?.shift.id ?? null}
+      cutShiftDate={cutShift?.date ?? null}
+onCutShift={(input) => {
+  setCutShift((current) => {
+    if (current?.shift.id === input.shift.id) {
+      return null;
+    }
+
+    return input;
+  });
+}}
+      onPasteShift={handlePasteShift}
+      onQuickAdd={openQuickCreate}
+      onQuickDelete={handleQuickDelete}
+      onQuickEdit={openQuickEdit}
+      onCopyAvailabilityLink={handleCopyAvailabilityLink}
+    />
+  </>
+)}
       </div>
 
       {quickCreateTarget ? (
