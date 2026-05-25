@@ -56,7 +56,7 @@ const workforceAvailability = {
   done: "Selesai",
   close: "Tutup",
 partTimeTitle: "Ketersediaan Sambilan",
-fullTimeTitle: "Permohonan Cuti Pekerja Tetap",
+fullTimeTitle: "Jadual Kehadiran Mingguan",
 
 leave: "Cuti",
 halfDayAm: "Separuh Hari AM",

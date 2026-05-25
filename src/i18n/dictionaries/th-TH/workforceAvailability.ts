@@ -56,7 +56,7 @@ const workforceAvailability = {
   done: "เสร็จสิ้น",
   close: "ปิด",
 partTimeTitle: "เวลาว่างพาร์ทไทม์",
-fullTimeTitle: "คำขอวันหยุดพนักงานประจำ",  
+fullTimeTitle: "แจ้งเวลาทำงานประจำสัปดาห์",  
 
 leave: "ลา",
 halfDayAm: "ครึ่งวัน AM",
