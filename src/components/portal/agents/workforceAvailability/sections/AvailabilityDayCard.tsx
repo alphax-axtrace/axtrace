@@ -2,6 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
+import type { AppLanguage } from "@/i18n/config";
+
+import {
+  formatDayMonthShort,
+  formatWeekdayShort,
+  normalizeAppLanguage,
+} from "@/i18n/dateFormat";
 
 import type {
   AvailabilityEntry,
@@ -10,6 +17,7 @@ import type {
 
 type Props = {
   date: string;
+  lang?: AppLanguage;
   value: AvailabilityEntry | null;
   onChange: (entry: AvailabilityEntry | null) => void;
   forceExpanded?: boolean;
@@ -46,24 +54,6 @@ const FULL_TIME_LEAVE_MODES: FullTimeLeaveMode[] = [
   "OFF_IN_LIEU",
   "PUBLIC_HOLIDAY_OFF",
 ];
-
-function parseLocalDate(date: string) {
-  return new Date(`${date}T00:00:00`);
-}
-
-function formatDateParts(date: string) {
-  const localDate = parseLocalDate(date);
-
-  return {
-    weekday: localDate.toLocaleDateString("en-SG", {
-      weekday: "short",
-    }),
-    dayMonth: localDate.toLocaleDateString("en-SG", {
-      day: "numeric",
-      month: "short",
-    }),
-  };
-}
 
 function formatTimeLabel(value?: string) {
   if (!value) return "";
@@ -194,13 +184,14 @@ function getSummary(
 
 export default function AvailabilityDayCard({
   date,
+  lang,
   value,
   onChange,
   forceExpanded,
   mode = "part_time",
 }: Props) {
   const { t } = useI18n();
-
+  const displayLang = normalizeAppLanguage(lang);
   const [draft, setDraft] =
     useState<AvailabilityEntry | null>(value);
 
@@ -216,10 +207,19 @@ export default function AvailabilityDayCard({
     }
   }, [forceExpanded]);
 
-  const dateParts = useMemo(
-    () => formatDateParts(date),
-    [date],
-  );
+const dateParts = useMemo(
+  () => ({
+    weekday: formatWeekdayShort(
+      date,
+      displayLang,
+    ),
+    dayMonth: formatDayMonthShort(
+      date,
+      displayLang,
+    ),
+  }),
+  [date, displayLang],
+);
 
   const summary = useMemo(
     () => getSummary(draft, t, mode),

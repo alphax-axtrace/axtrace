@@ -6,19 +6,15 @@ import AvailabilityDayCard from "./AvailabilityDayCard";
 import type { AvailabilityEntry } from "../types";
 import Image from "next/image";
 import type { AppLanguage } from "@/i18n/config";
-
+import {
+  formatWeekRange,
+  normalizeAppLanguage,
+} from "@/i18n/dateFormat";
 type Props = {
   token: string;
   lang?: string;
 };
-function isAppLanguage(value: string): value is AppLanguage {
-  return (
-    value === "en" ||
-    value === "zh-CN" ||
-    value === "ms-MY" ||
-    value === "th-TH"
-  );
-}
+
 function formatLocalDate(date: Date) {
   const year = date.getFullYear();
 
@@ -71,52 +67,30 @@ function getWeekDatesFromStart(weekStart: string) {
   return dates;
 }
 
-function formatWeekRange(days: string[]) {
-  if (days.length !== 7) {
-    return "";
-  }
-
-  const first = new Date(`${days[0]}T00:00:00`);
-  const last = new Date(`${days[6]}T00:00:00`);
-
-  if (
-    Number.isNaN(first.getTime()) ||
-    Number.isNaN(last.getTime())
-  ) {
-    return "";
-  }
-
-  const firstDay = first.getDate();
-  const lastDay = last.getDate();
-
-  const month = last.toLocaleDateString("en-SG", {
-    month: "long",
-  });
-
-  const year = last.getFullYear();
-
-  return `${firstDay} – ${lastDay} ${month} ${year}`;
-}
-
 export default function AvailabilityMobilePage({
   token,
   lang,
 }: Props) {
   const { t, setLang } = useI18n();
   const mountedRef = useRef(false);
+
+  const displayLang: AppLanguage =
+  normalizeAppLanguage(lang);
+
   const [days, setDays] = useState<string[]>(() =>
   getNextWeekDatesFromToday(),
 );
 
-const weekRange = useMemo(() => formatWeekRange(days), [days]);
+const weekRange = useMemo(
+  () => formatWeekRange(days, displayLang),
+  [days, displayLang],
+);
 
 useEffect(() => {
-  if (!lang || !isAppLanguage(lang)) {
-    return;
-  }
+  if (!lang) return;
 
-  setLang(lang);
-}, [lang, setLang]);
+  setLang(displayLang);
+}, [lang, displayLang, setLang]);
 
 const [entries, setEntries] = useState<
   Record<string, AvailabilityEntry | null>
@@ -397,6 +371,7 @@ setSaveStatus("saved");
 <AvailabilityDayCard
   key={date}
   date={date}
+  lang={displayLang}
   value={entries[date] ?? null}
   forceExpanded={expandAll}
   mode={availabilityMode}
