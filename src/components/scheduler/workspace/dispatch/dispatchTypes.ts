@@ -287,11 +287,9 @@ export type FrontendDispatchDisplayState =
   | "sendable"
   | "pending"
   | "accepted"
+  | "rejected"
   | "retrying"
-
-  // ADDITIVE: Pilot v1 runtime supervisor follow-up state
   | "manual_review"
-
   | "unknown";
 
 export type FrontendDispatchAction =

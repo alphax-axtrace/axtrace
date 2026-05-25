@@ -116,6 +116,10 @@
     - FIX: ensure runtime status (pending/accepted/manual_review) reflects without rerun
     - ADD: support extended overlay fields (attempt_count, latest_attempt_no, runtime_state)
     - KEEP: baseline schedule (state.slots) as source of truth for structure
+    - FIX: prevent dispatch refresh overlay from matching slots by unsafe slot_id / date_slot_id
+    - CHANGE: keep overlay matching on safer assignment identity keys such as source_sk, sk, id, date_source_sk, date_sk, date_slot_worker, and assignment
+    - RESULT: reduce duplicate / wrong shift projection after refresh and improve Drawer status accuracy
+    - KEEP: refresh remains patch-only; no backend logic or board UI layout changed
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -818,7 +822,7 @@ function SchedulerWorkspaceViewContent(props: {
       }
     }
 
-    for (const slotItem of state.slots) {
+    for (const slotItem of runtimeSlots) {
       const zone = getOutletZoneBySlot(slotItem, state.outlets);
       if (zone.trim()) zoneSet.add(zone);
     }
@@ -829,7 +833,7 @@ function SchedulerWorkspaceViewContent(props: {
   const outletOptions = useMemo(() => {
     const values = Array.from(
       new Set(
-        state.slots
+        runtimeSlots
           .map((slotItem) => getOutletLabel(slotItem))
           .filter((value) => value.trim().length > 0)
       )
@@ -914,6 +918,7 @@ function SchedulerWorkspaceViewContent(props: {
   const weekLabel = getWeekLabelSafe(outputJson, state);
 
   const refreshDispatchStatuses = useCallback(
+
     async (
       reason: "init" | "notify" | "publish" | "rerun" | "manual" = "manual"
     ) => {
@@ -949,12 +954,12 @@ function SchedulerWorkspaceViewContent(props: {
           }
           | null;
 
+
         if (!response.ok || !json?.ok) {
           return;
         }
 
         const rows = extractResultsRows(json);
-
         if (!rows.length) {
           return;
         }
@@ -965,9 +970,11 @@ function SchedulerWorkspaceViewContent(props: {
           return;
         }
 
+        const overlay = buildDispatchOverlayFromRows(rows);
+
         setDispatchOverlayByKey((prev) => ({
           ...prev,
-          ...buildDispatchOverlayFromRows(rows),
+          ...overlay,
         }));
 
         if (reason !== "init") {
@@ -1270,18 +1277,21 @@ function SchedulerWorkspaceViewContent(props: {
 
       dispatchAutoRefreshDeadlineRef.current = Date.now() + durationMs;
 
+      // ✅ 用 runtimeState，不是 state
+      dispatchAutoRefreshStateRef.current = runtimeState;
+
       if (dispatchAutoRefreshTimerRef.current !== null) {
         return;
       }
 
       dispatchAutoRefreshTimerRef.current = window.setInterval(async () => {
-        const latestState = dispatchAutoRefreshStateRef.current;
+        const latestRuntimeState = dispatchAutoRefreshStateRef.current;
         const expired = Date.now() >= dispatchAutoRefreshDeadlineRef.current;
 
         if (
-          !latestState ||
+          !latestRuntimeState ||
           expired ||
-          !hasPendingDispatchSlots(latestState.slots)
+          !hasPendingDispatchSlots(latestRuntimeState.slots)
         ) {
           stopDispatchAutoRefresh();
           return;
@@ -1294,64 +1304,12 @@ function SchedulerWorkspaceViewContent(props: {
       tenantId,
       scheduleStartDate,
       scheduleEndDate,
+      runtimeState, // ✅ 必须加
       refreshDispatchStatuses,
       stopDispatchAutoRefresh,
     ]
   );
 
-  /* disappear board, dk 20260523 
-    useEffect(() => {
-      if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
-        return;
-      }
-  
-      void refreshDispatchStatuses("manual");
-    }, [tenantId, scheduleStartDate, scheduleEndDate, refreshDispatchStatuses]);
-  
-  
-    useEffect(() => {
-      if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
-        return;
-      }
-  
-      if (!hasPendingDispatchSlots(state.slots)) {
-        stopDispatchAutoRefresh();
-        return;
-      }
-  
-      if (
-        dispatchAutoRefreshTimerRef.current === null &&
-        dispatchAutoRefreshDeadlineRef.current === 0
-      ) {
-        startDispatchAutoRefreshWindow();
-      }
-    }, [
-      state.slots,
-      tenantId,
-      scheduleStartDate,
-      scheduleEndDate,
-      stopDispatchAutoRefresh,
-      startDispatchAutoRefreshWindow,
-    ]);
-  
-    useEffect(() => {
-      function handleWindowFocus() {
-        void refreshDispatchStatuses("manual");
-      }
-  
-      window.addEventListener("focus", handleWindowFocus);
-  
-      return () => {
-        window.removeEventListener("focus", handleWindowFocus);
-      };
-    }, [refreshDispatchStatuses]);
-  
-    useEffect(() => {
-      return () => {
-        stopDispatchAutoRefresh();
-      };
-    }, [stopDispatchAutoRefresh]);
-  */
   function buildDispatchIntent(input: {
     slotIds: string[];
     scope: "single_slot" | "worker_batch";
@@ -1378,7 +1336,7 @@ function SchedulerWorkspaceViewContent(props: {
       return;
     }
 
-    if (state.slots.length === 0) {
+    if (runtimeSlots.length === 0) {
       return;
     }
 
@@ -1386,7 +1344,7 @@ function SchedulerWorkspaceViewContent(props: {
       tenantId,
       scheduleStartDate,
       scheduleEndDate,
-      state.slots.length,
+      runtimeSlots.length,
     ].join("|");
 
     if (initialDispatchRefreshKeyRef.current === refreshKey) {
@@ -1414,7 +1372,7 @@ function SchedulerWorkspaceViewContent(props: {
     tenantId,
     scheduleStartDate,
     scheduleEndDate,
-    state.slots.length,
+    runtimeSlots.length,
     refreshDispatchStatuses,
   ]);
 
@@ -1537,110 +1495,41 @@ function SchedulerWorkspaceViewContent(props: {
   }
 
   async function handleNotifySingleSlot(
+
     slotId: string,
     options?: { phoneOverride?: string }
   ) {
     if (!tenantId) {
-      console.error("[dispatch][single] tenantId missing");
-
-      toast.error({
-        title: "Tenant missing",
-        description: "Unable to resolve tenant_id",
-      });
-
-      return {
-        ok: false as const,
-        reason: "tenant_missing",
-      };
+      return { ok: false as const, reason: "tenant_missing" };
     }
 
     const normalizedSlotId = slotId.trim();
-
     if (!normalizedSlotId) {
-      return {
-        ok: false as const,
-        reason: "No slot id provided",
-      };
+      return { ok: false as const, reason: "No slot id provided" };
     }
-
-    if (singleNotifyInFlightRef.current.has(normalizedSlotId)) {
-      const reason = "Notification is already in progress for this assignment.";
-
-      toast.info({
-        title: t("scheduler.toast.notifyFailed"),
-        description: reason,
-      });
-
-      return {
-        ok: false as const,
-        reason,
-      };
-    }
-
     const readySlot = findRuntimeSlotById(normalizedSlotId);
-
     if (!readySlot) {
-      toast.error({
-        title: "Assignment not found",
-        description: "Unable to locate selected assignment.",
-      });
-
-      return {
-        ok: false as const,
-        reason: "slot_not_found",
-      };
+      return { ok: false as const, reason: "slot_not_found" };
     }
-
-    const dispatchView = getSlotDispatchView(readySlot);
-
-    if (!dispatchView.allowed_actions.includes("notify")) {
-      const reason =
-        dispatchView.blocked_reason || "This assignment is not dispatchable.";
-
-      toast.info({
-        title: t("scheduler.toast.notifyFailed"),
-        description: reason,
-      });
-
-      return {
-        ok: false as const,
-        reason,
-      };
-    }
-
-    const normalizedPhoneOverride = options?.phoneOverride?.trim() || "";
 
     const workerIdForDispatch =
-      getString((readySlot as unknown as Record<string, unknown>)["worker_id"]) ||
-      getString(
-        (readySlot as unknown as Record<string, unknown>)["assigned_worker_id"]
-      ) ||
+      getString((readySlot as any)["worker_id"]) ||
+      getString((readySlot as any)["assigned_worker_id"]) ||
       "";
 
     if (!workerIdForDispatch) {
-      const reason = "Unable to resolve worker_id for single worker dispatch.";
-
-      toast.error({
-        title: t("scheduler.toast.notifyFailed"),
-        description: reason,
-      });
-
-      return { ok: false as const, reason };
+      return { ok: false as const, reason: "worker_id_missing" };
     }
 
-    const overrides = normalizedPhoneOverride
-      ? {
-        [`slot:${normalizedSlotId}`]: normalizedPhoneOverride,
-      }
+    const overrides = options?.phoneOverride?.trim()
+      ? { [`slot:${normalizedSlotId}`]: options.phoneOverride.trim() }
       : undefined;
 
-    singleNotifyInFlightRef.current.add(normalizedSlotId);
-
     try {
-      setNotifyingSlotIds((current) =>
-        current.includes(normalizedSlotId)
-          ? current
-          : [...current, normalizedSlotId]
+      setNotifyingSlotIds((prev) =>
+        prev.includes(normalizedSlotId)
+          ? prev
+          : [...prev, normalizedSlotId]
       );
 
       const result = await sendDispatchAssignments({
@@ -1651,51 +1540,21 @@ function SchedulerWorkspaceViewContent(props: {
         worker_ids: [workerIdForDispatch],
         overrides,
       });
-
       if (result.ok && result.sent > 0) {
-        setState((prev) => ({
+        setDispatchOverlayByKey((prev) => ({
           ...prev,
-          slots: applyDispatchItemsToSlots(prev.slots, result.items),
+          ...buildDispatchOverlayFromRows(result.items || []),
         }));
       }
 
       await refreshDispatchStatuses("notify");
 
-      if (!result.ok) {
-        toast.error({
-          title: t("scheduler.toast.notifyFailed"),
-          description: result.reason,
-        });
-
-        appendAuditItem({
-          title: "Single notify failed",
-          detail: `${normalizedSlotId} • ${result.reason}`,
-        });
-
-        return {
-          ok: false as const,
-          reason: result.reason ?? "Notify failed",
-        };
-      }
-
-      toast.success({
-        title: t("scheduler.toast.notificationSent"),
-        description: `sent: ${result.sent} • failed: ${result.failed} • skipped: ${result.skipped}`,
-      });
-
-      appendAuditItem({
-        title: "Single notify completed",
-        detail: `${normalizedSlotId} • worker: ${workerIdForDispatch} • sent: ${result.sent} • failed: ${result.failed} • skipped: ${result.skipped}`,
-      });
-
       startDispatchAutoRefreshWindow();
 
-      return { ok: true as const };
+      return { ok: result.ok };
     } finally {
-      singleNotifyInFlightRef.current.delete(normalizedSlotId);
-
-      setNotifyingSlotIds((current) =>
-        current.filter((id) => id !== normalizedSlotId)
+      setNotifyingSlotIds((prev) =>
+        prev.filter((id) => id !== normalizedSlotId)
       );
     }
   }
@@ -1757,9 +1616,9 @@ function SchedulerWorkspaceViewContent(props: {
       });
 
       if (result.ok && result.sent > 0) {
-        setState((prev) => ({
+        setDispatchOverlayByKey((prev) => ({
           ...prev,
-          slots: applyDispatchItemsToSlots(prev.slots, result.items),
+          ...buildDispatchOverlayFromRows(result.items || []),
         }));
       }
 
@@ -1934,9 +1793,9 @@ function SchedulerWorkspaceViewContent(props: {
       });
 
       if (result.ok && result.sent > 0) {
-        setState((prev) => ({
+        setDispatchOverlayByKey((prev) => ({
           ...prev,
-          slots: applyDispatchItemsToSlots(prev.slots, result.items),
+          ...buildDispatchOverlayFromRows(result.items || []),
         }));
       }
 
@@ -2235,14 +2094,14 @@ function SchedulerWorkspaceViewContent(props: {
   );
 
   const criticalSlots = useMemo(() => {
-    return state.slots.filter((slotItem) => isSlotUnassigned(slotItem));
-  }, [state.slots]);
+    return runtimeSlots.filter((slotItem) => isSlotUnassigned(slotItem));
+  }, [runtimeSlots]);
 
   const firstCriticalSlot = criticalSlots[0] ?? null;
 
   const runCopilotWorkspaceIntent = useCallback(
     (intent: SchedulerCopilotIntent) => {
-      const criticalSlotsLocal = state.slots.filter((s) =>
+      const criticalSlotsLocal = runtimeSlots.filter((s) =>
         isSlotUnassigned(s)
       );
 
@@ -2262,9 +2121,9 @@ function SchedulerWorkspaceViewContent(props: {
         return;
       }
 
-      const nextOpenSlotId = firstUnassignedSlotId(state);
+      const nextOpenSlotId = firstUnassignedSlotId(runtimeState);
       const firstOpenSlot = nextOpenSlotId
-        ? state.slots.find((slotItem) => slotItem.id === nextOpenSlotId) ?? null
+        ? runtimeSlots.find((slotItem) => slotItem.id === nextOpenSlotId) ?? null
         : null;
 
       const targetSlot =
@@ -2409,7 +2268,7 @@ function SchedulerWorkspaceViewContent(props: {
     unassigned,
     ENABLE_PRE_PUBLISH_BLOCK,
     outputJson,
-    state,
+    state: runtimeState,
     policy,
     t,
     toast,
@@ -2499,9 +2358,9 @@ function SchedulerWorkspaceViewContent(props: {
   const openShiftsPanelTargetId = "scheduler-open-shifts-panel";
 
   const nextShiftSlotId = useMemo(() => {
-    if (!pickerSlotId) return firstUnassignedSlotId(state);
-    return nextUnassignedSlotId(state, pickerSlotId);
-  }, [pickerSlotId, state]);
+    if (!pickerSlotId) return firstUnassignedSlotId(runtimeState);
+    return nextUnassignedSlotId(runtimeState, pickerSlotId);
+  }, [pickerSlotId, runtimeState]);
 
   const drawerOpen = !!slot && !focusMode;
   const drawerTitle = t("scheduler.boardUI.drawerTitle");
@@ -2511,8 +2370,8 @@ function SchedulerWorkspaceViewContent(props: {
 
   function openNextUnassigned() {
     const targetSlotId = !pickerSlotId
-      ? firstUnassignedSlotId(state)
-      : nextUnassignedSlotId(state, pickerSlotId);
+      ? firstUnassignedSlotId(runtimeState)
+      : nextUnassignedSlotId(runtimeState, pickerSlotId);
 
     if (!targetSlotId) {
       return;
@@ -2552,6 +2411,8 @@ function SchedulerWorkspaceViewContent(props: {
       setRerunLoading(false);
     }
   }
+
+
   async function reloadWorkspaceResults(reason: "manual" | "tab_return" = "manual") {
     if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
       return;
@@ -2580,11 +2441,13 @@ function SchedulerWorkspaceViewContent(props: {
       return;
     }
 
-    setState((prev) => ({
+    // ✅ ONLY update overlay
+    setDispatchOverlayByKey((prev) => ({
       ...prev,
-      slots: rows as unknown as JobSlot[],
+      ...buildDispatchOverlayFromRows(rows),
     }));
   }
+
   const assignDrawerActions = (
     <button
       type="button"
@@ -2766,11 +2629,11 @@ function SchedulerWorkspaceViewContent(props: {
     if (sourceSk) keys.add(`source_sk:${sourceSk}`);
     if (sk) keys.add(`sk:${sk}`);
     if (id) keys.add(`id:${id}`);
-    if (slotId) keys.add(`slot_id:${slotId}`);
+    // if (slotId) keys.add(`slot_id:${slotId}`);
 
     if (date && sourceSk) keys.add(`date_source_sk:${date}|${sourceSk}`);
     if (date && sk) keys.add(`date_sk:${date}|${sk}`);
-    if (date && slotId) keys.add(`date_slot_id:${date}|${slotId}`);
+    // if (date && slotId) keys.add(`date_slot_id:${date}|${slotId}`);
     if (date && slotId && workerId) {
       keys.add(`date_slot_worker:${date}|${slotId}|${workerId}`);
     }
@@ -2824,9 +2687,9 @@ function SchedulerWorkspaceViewContent(props: {
 
       const runtimeState =
         getString(row["runtime_state"]) ||
-        getString(row["dispatch_status"]) ||
         getString(row["status"]) ||
         getString(row["assignment_status"]) ||
+        getString(row["dispatch_status"]) ||
         undefined;
 
       const normalizedRuntimeState = runtimeState
@@ -3495,8 +3358,8 @@ function SchedulerWorkspaceViewContent(props: {
       <div className="flex-1 min-h-0">
         <div className="lg:hidden h-full min-h-0 overflow-auto">
           <SchedulerMobileRuntimeView
-            state={state}
-            slots={state.slots}
+            state={runtimeState}
+            slots={runtimeSlots}
           />
         </div>
 
@@ -3509,17 +3372,10 @@ function SchedulerWorkspaceViewContent(props: {
               endDate={scheduleEndDate}
               onDateRangeChange={handleDateRangeChange}
               onRefreshResults={refreshDispatchStatuses}
-              onRuntimeRowsPatched={({ workerId, date, rows }) => {
-
-                console.log("[runtime patch rows]", rows.length, rows);
-                setState((prev) => ({
+              onRuntimeRowsPatched={({ rows }) => {
+                setDispatchOverlayByKey((prev) => ({
                   ...prev,
-                  slots: replaceBoardRowsForWorkerDate({
-                    currentRows: prev.slots as unknown as SchedulerBoardRow[],
-                    replacementRows: rows,
-                    workerId,
-                    date,
-                  }) as unknown as JobSlot[],
+                  ...buildDispatchOverlayFromRows(rows),
                 }));
               }}
             />
@@ -3582,8 +3438,8 @@ function SchedulerWorkspaceViewContent(props: {
 
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <SchedulerWeeklyBoard
-                    state={state}
-                    dispatchOverlayByKey={dispatchOverlayByKey}
+                    state={runtimeState}
+                    dispatchOverlayByKey={{}}
                     policy={policy}
                     onManualAssign={onManualAssign}
                     onRefreshResults={() => refreshDispatchStatuses("manual")}
@@ -3683,7 +3539,7 @@ function SchedulerWorkspaceViewContent(props: {
           workers={state.workers}
           outlets={state.outlets}
           policy={policy}
-          slots={state.slots}
+          slots={runtimeSlots}
           dispatchDisplayState={drawerDispatchView?.display_state ?? "unknown"}
           blockedReason={drawerDispatchView?.blocked_reason}
           allowedActions={drawerDispatchView?.allowed_actions ?? []}

@@ -262,14 +262,17 @@ function isDispatchAttemptRow(slot: JobSlot): boolean {
 
   const entityType = getString(record["entity_type"]).trim().toUpperCase();
   const sk = getString(record["sk"]).trim();
+  const sourceSk = getString(record["source_sk"]).trim();
   const id = getString(record["id"]).trim();
 
   return (
     entityType === "DISPATCH_ATTEMPT" ||
     sk.startsWith("ATTEMPT#") ||
+    sourceSk.startsWith("ATTEMPT#") ||
     id.startsWith("ATTEMPT#")
   );
 }
+
 function getWorkerKey(workerId: string): string {
   return normalizeId(workerId);
 }
@@ -641,6 +644,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
       const record = slot as unknown as Record<string, unknown>;
 
       const sk = getString(record["sk"]).trim();
+      const sourceSk = getString(record["source_sk"]).trim();
       const id = getString(record["id"]).trim();
 
       const entityType = getString(record["entity_type"]).trim().toUpperCase();
@@ -648,10 +652,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
       if (record["is_deleted"] === true) return true;
       if (entityType === "DISPATCH_ATTEMPT") return true;
       if (sk.startsWith("ATTEMPT#")) return true;
+      if (sourceSk.startsWith("ATTEMPT#")) return true;
       if (id.startsWith("ATTEMPT#")) return true;
-
-      if (sk && hiddenSet.has(sk)) return true;
-      if (id && hiddenSet.has(id)) return true;
 
       return false;
     }
@@ -1699,7 +1701,13 @@ export default function SchedulerWeeklyBoardGrid(props: {
     }
 
     const dispatchView = getSlotDispatchViewFromBoard(slot);
-
+    console.log("[FULL SLOT TRACE]", {
+      slotId: slot.id,
+      full: slot,
+      dispatch_status: (slot as any).dispatch_status,
+      runtime_state: (slot as any).runtime_state,
+      status: (slot as any).status,
+    });
     if (!dispatchView.allowed_actions.includes("notify")) {
       return {
         ok: false,
@@ -2048,7 +2056,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
                           <div className="flex flex-col gap-1.5">
                             {cellSlots.map((slot, index) => {
                               const dispatchView = getSlotDispatchViewFromBoard(slot);
-
                               return (
                                 <WeeklyBoardAssignmentCard
                                   key={getRenderRowKey(slot, index)}

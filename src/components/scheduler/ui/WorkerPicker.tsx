@@ -1165,22 +1165,22 @@ export default function WorkerPicker(props: {
     decisionView.snapshot.riskLabel,
   ]);
 
-  useEffect(() => {
-    console.log("[WorkerPicker] Candidate evaluation", {
-      slotId: slot.id,
-      mode,
-      searchText,
-      eligibleCount: eligible.length,
-      blockedCount: blocked.length,
-      bestMatch: bestMatch?.w.id ?? null,
-      blockedSummary,
-      sampleBlocked: blocked.slice(0, 5).map((item) => ({
-        workerId: item.w.id,
-        workerName: item.w.name,
-        reasons: item.reasons,
-      })),
-    });
-  }, [slot.id, mode, searchText, eligible, blocked, bestMatch, blockedSummary]);
+  // useEffect(() => {
+  //   // console.log("[WorkerPicker] Candidate evaluation", {
+  //   //   slotId: slot.id,
+  //   //   mode,
+  //   //   searchText,
+  //   //   eligibleCount: eligible.length,
+  //   //   blockedCount: blocked.length,
+  //   //   bestMatch: bestMatch?.w.id ?? null,
+  //   //   blockedSummary,
+  //   //   sampleBlocked: blocked.slice(0, 5).map((item) => ({
+  //   //     workerId: item.w.id,
+  //   //     workerName: item.w.name,
+  //   //     reasons: item.reasons,
+  //   //   })),
+  //   // });
+  // }, [slot.id, mode, searchText, eligible, blocked, bestMatch, blockedSummary]);
 
   if (!outlet) {
     return (
