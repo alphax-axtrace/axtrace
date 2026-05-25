@@ -455,7 +455,9 @@ async function handleCopyAvailabilityLink(input: {
   workerId: string;
   workerName: string;
   employmentType?: string;
+  preferredLanguage?: string;
 }): Promise<void> {
+
   const response = await fetch("/api/workforce/availability/request", {
     method: "POST",
     headers: {
@@ -467,6 +469,7 @@ async function handleCopyAvailabilityLink(input: {
       worker_id: input.workerId,
       worker_name: input.workerName,
       employment_type: input.employmentType,
+      preferred_language: input.preferredLanguage,
       week_start: startDate,
     }),
   });
@@ -560,7 +563,7 @@ async function handleCopyAvailabilityLink(input: {
           }}
           mode={editingShift ? "edit" : "create"}
           onSave={async () => {
-            console.log("[QuickLoadRoot] before refreshWorkerDateProjection");
+
   if (!tenantId) {
     return;
   }

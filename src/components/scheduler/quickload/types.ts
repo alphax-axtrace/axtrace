@@ -10,6 +10,8 @@ export type QuickLoadWorker = {
   label: string;
   workerType: string;
   active: boolean;
+  preferredLanguage?: string;
+  preferred_language?: string;
 };
 
 export type QuickLoadOutlet = {

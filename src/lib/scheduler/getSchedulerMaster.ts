@@ -78,6 +78,8 @@ type MasterWorker = {
   worker_type: string;
   skills: string[];
   preferred_locations: string[];
+preferred_language?: string;
+preferredLanguage?: string;
   phone: string;
   active: boolean;
   worker_code?: string;
@@ -142,6 +144,9 @@ type GatewayWorker = {
   preferred_location?: string;
   preferredLocations?: string[];
   preferred_locations?: string[];
+
+preferred_language?: string;
+preferredLanguage?: string;
   phone?: string;
   workerCode?: string;
   worker_code?: string;
@@ -154,6 +159,7 @@ type GatewayWorker = {
   workerDisplayLabel?: string;
   worker_display_label?: string;
   planning_label?: string;
+
 };
 
 type GatewayWorkerLocation = {
@@ -603,6 +609,9 @@ function buildWorkers(
         asString(item.planning_label) ||
         resolvedName ||
         workerId;
+      const resolvedPreferredLanguage =
+        asString(item.preferredLanguage) ||
+        asString(item.preferred_language);
 
       const isActive =
         typeof item.active !== "undefined"
@@ -621,6 +630,9 @@ function buildWorkers(
         preferred_locations: preferredLocations,
         phone: asString(item.phone),
         active: true,
+
+preferred_language: resolvedPreferredLanguage,
+preferredLanguage: resolvedPreferredLanguage,
         worker_display_label: resolvedWorkerDisplayLabel,
       };
 

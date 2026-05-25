@@ -21,6 +21,9 @@ type RawWorker = {
   worker_display_label?: string;
   planning_label?: string;
   display_label?: string;
+
+  preferred_language?: string;
+  preferredLanguage?: string;
 };
 
 type RawOutlet = {
@@ -337,7 +340,15 @@ function normalizeWorkers(rawWorkers: RawWorker[]): QuickLoadWorker[] {
           text(worker.worker_display_label) ||
           text(worker.display_label) ||
           name,
-        workerType: text(worker.worker_type) || text(worker.type),
+
+        workerType:
+          text(worker.worker_type) ||
+          text(worker.type),
+
+        preferredLanguage:
+          text(worker.preferredLanguage) ||
+          text(worker.preferred_language),
+
         active: worker.active !== false,
       };
     })

@@ -192,7 +192,25 @@ export function buildInitialWorkspaceState(
 
   return {
     ...safeState,
-    workers: Array.isArray(safeState.workers) ? safeState.workers : [],
+    workers: Array.isArray(safeState.workers)
+  ? safeState.workers.map((worker) => {
+      const record = worker as unknown as Record<string, unknown>;
+
+      return {
+        ...worker,
+
+        preferred_language:
+          getString(record["preferred_language"]) ??
+          getString(record["preferredLanguage"]) ??
+          undefined,
+
+        preferredLanguage:
+          getString(record["preferredLanguage"]) ??
+          getString(record["preferred_language"]) ??
+          undefined,
+      };
+    })
+  : [],
     outlets: Array.isArray(safeState.outlets) ? safeState.outlets : [],
     assignedHoursByWorker: safeState.assignedHoursByWorker ?? {},
     insights: safeState.insights ?? null,
