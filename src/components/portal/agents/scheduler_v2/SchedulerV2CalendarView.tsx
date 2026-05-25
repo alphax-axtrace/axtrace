@@ -34,7 +34,7 @@
    - NO: backend integration
    ====================================================================== */
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import dayjs from "dayjs";
 
 import SchedulerDateRangePicker from "@/components/scheduler/ui/SchedulerDateRangePicker";
@@ -117,18 +117,18 @@ export default function SchedulerV2CalendarView() {
     });
   }, [selectedLocationId, selectedPositionId, startDate, visibleShifts]);
 
-  useEffect(() => {
+  const effectiveSelectedSlotId = useMemo(() => {
     if (selectedSlotId) {
       const stillExists = visibleShifts.some(
         (shift) => shift.slot_id === selectedSlotId
       );
 
       if (stillExists) {
-        return;
+        return selectedSlotId;
       }
     }
 
-    setSelectedSlotId(visibleShifts[0]?.slot_id ?? null);
+    return visibleShifts[0]?.slot_id ?? null;
   }, [selectedSlotId, visibleShifts]);
 
   const handlePrevWeek = () => {
@@ -178,7 +178,7 @@ export default function SchedulerV2CalendarView() {
   ]);
 
   const selectedShift =
-    visibleShifts.find((shift) => shift.slot_id === selectedSlotId) ?? null;
+    visibleShifts.find((shift) => shift.slot_id === effectiveSelectedSlotId) ?? null;
 
   const summary = getSchedulerV2Summary({
     openShifts,
@@ -225,7 +225,7 @@ export default function SchedulerV2CalendarView() {
             <CalendarBoard
               days={weekDays}
               workerRows={filteredWorkerRows}
-              selectedShiftId={selectedSlotId}
+              selectedShiftId={effectiveSelectedSlotId}
               onSelectShift={setSelectedSlotId}
             />
 

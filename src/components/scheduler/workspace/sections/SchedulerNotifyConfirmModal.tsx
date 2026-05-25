@@ -106,6 +106,17 @@
     - FIX: exclude pending and accepted from Ready to Notify
     - FIX: align preview with backend filtering
     - ADD: proper grouping into Ready and Not Sending
+
+    2026-05-25
+    - CHANGE: remove all explicit `any` usage in SchedulerNotifyConfirmModal.tsx
+    - CHANGE: replace `(previewResult as any)` with typed runtime extension (`previewRuntimeResult`)
+    - CHANGE: introduce `NotifyPreviewRuntimeItem` for safe narrowing of preview_items and skipped_items
+    - CHANGE: refactor rawPreviewItems mapping to fully comply with FrontendDispatchItem contract
+    - CHANGE: refactor rawSkippedItems mapping to remove spread of unknown fields and enforce strict typing
+    - CHANGE: explicitly add required fields (is_off, raw_dispatch_status, etc.) to prevent union type mismatch
+    - FIX: eliminate type conflict caused by mixed object shapes in preview/skipped arrays
+    - KEEP: existing modal UI, grouping logic, override flow, and confirm payload unchanged
+    - RESULT: type-safe preview + skipped pipeline aligned with backend contract without breaking runtime behavior
    ====================================================================== */
 
 
@@ -209,6 +220,23 @@ type PhoneValidationResult = {
 
 type BatchNotifyConfirmPayload = {
   overrides: Record<string, string>;
+};
+
+type NotifyPreviewRuntimeItem = {
+  worker_id?: unknown;
+  worker_name?: unknown;
+  worker_phone?: unknown;
+  dispatch_status?: unknown;
+  display_state?: unknown;
+  dates?: unknown;
+  allowed_actions?: unknown;
+  skip_reason?: unknown;
+  message_body?: unknown;
+  slot_ids?: unknown;
+  assignment_count?: unknown;
+  date?: unknown;
+  shift?: unknown;
+  restaurant_name?: unknown;
 };
 
 const WORKER_AVATAR_TONES = [
@@ -562,8 +590,12 @@ function getHeaderRange(
 }
 
 function isSendableItem(item: FrontendDispatchItem): boolean {
-  const allowed = Array.isArray((item as any).allowed_actions)
-    ? (item as any).allowed_actions
+  const itemRecord = item as FrontendDispatchItem & {
+    allowed_actions?: unknown;
+  };
+
+  const allowed = Array.isArray(itemRecord.allowed_actions)
+    ? itemRecord.allowed_actions
     : item.display_state === "sendable"
       ? ["notify"] // fallback for old preview
       : [];
@@ -2046,10 +2078,11 @@ function SchedulerNotifyConfirmModalContent(props: {
   } = props;
 
   const [searchText, setSearchText] = useState("");
-  console.log("[modal][previewResult]", previewResult);
-  console.log("[modal][previewResult][preview_items]", (previewResult as any)?.preview_items);
-  console.log("[modal][previewResult][skipped_items]", (previewResult as any)?.skipped_items);
-  console.log("[modal][previewResult][items]", previewResult?.items);
+  const previewRuntimeResult = previewResult as FrontendDispatchPreview & {
+    preview_items?: unknown;
+    skipped_items?: unknown;
+  };
+
   const [expandedReadyWorkers, setExpandedReadyWorkers] = useState<
     Record<string, boolean>
   >({});
@@ -2064,9 +2097,11 @@ function SchedulerNotifyConfirmModalContent(props: {
   >({});
 
   const rawPreviewItems: PreviewItem[] = Array.isArray(
-    (previewResult as any)?.preview_items
+    previewRuntimeResult.preview_items
   )
-    ? (previewResult as any).preview_items.map((i: any) => {
+    ? previewRuntimeResult.preview_items.map((item) => {
+      const i = item as NotifyPreviewRuntimeItem;
+
       const normalizedDispatchStatus = normalizeText(
         i.dispatch_status
       ).toLowerCase();
@@ -2098,10 +2133,14 @@ function SchedulerNotifyConfirmModalContent(props: {
         date: Array.isArray(i.dates) ? normalizeText(i.dates[0]) : "",
         shift: "",
         status: "ASSIGNED",
+        is_off: false,
         display_state: displayState,
         dispatch_status: normalizedDispatchStatus || "",
+        raw_dispatch_status: normalizedDispatchStatus || "",
         allowed_actions: Array.isArray(i.allowed_actions)
-          ? i.allowed_actions.filter((a: unknown) => a === "notify")
+          ? i.allowed_actions.filter(
+            (action): action is FrontendDispatchAction => action === "notify"
+          )
           : displayState === "sendable"
             ? ["notify"]
             : [],
@@ -2111,10 +2150,10 @@ function SchedulerNotifyConfirmModalContent(props: {
         raw_skip_reason: normalizeText(i.skip_reason),
         message_body: normalizeText(i.message_body),
         _preview_dates: Array.isArray(i.dates)
-          ? i.dates.map((value: unknown) => normalizeText(value)).filter(Boolean)
+          ? i.dates.map((value) => normalizeText(value)).filter(Boolean)
           : [],
         _preview_slot_ids: Array.isArray(i.slot_ids)
-          ? i.slot_ids.map((value: unknown) => normalizeText(value)).filter(Boolean)
+          ? i.slot_ids.map((value) => normalizeText(value)).filter(Boolean)
           : [],
         _assignment_count: Number(i.assignment_count || 0),
       };
@@ -2124,17 +2163,35 @@ function SchedulerNotifyConfirmModalContent(props: {
       : [];
 
   const rawSkippedItems: SkippedItem[] = Array.isArray(
-    (previewResult as any)?.skipped_items
+    previewRuntimeResult.skipped_items
   )
     ? [
-      ...(previewResult as any).skipped_items.map((i: any) => ({
-        ...i,
-        raw_skip_reason: normalizeText(i.skip_reason),
-        date: normalizeText(i.date),
-        shift: normalizeText(i.shift),
-        restaurant_name: normalizeText(i.restaurant_name),
-        worker_phone: normalizeText(i.worker_phone),
-      })),
+      ...previewRuntimeResult.skipped_items.map((item) => {
+        const i = item as NotifyPreviewRuntimeItem;
+
+        return {
+          slot_id: "",
+          worker_id: normalizeText(i.worker_id),
+          worker_name: normalizeText(i.worker_name) || "Unknown worker",
+          worker_phone: normalizeText(i.worker_phone),
+          restaurant_id: "",
+          restaurant_name: normalizeText(i.restaurant_name),
+          date: normalizeText(i.date),
+          shift: normalizeText(i.shift),
+          source_pk: undefined,
+          source_sk: undefined,
+          is_off: normalizeText(i.shift).toUpperCase() === "OFF",
+          raw_dispatch_status: normalizeText(i.dispatch_status),
+          raw_worker_response: "",
+          raw_response_status: "",
+          raw_skip_reason: normalizeText(i.skip_reason),
+          display_state: "sendable" as FrontendDispatchItem["display_state"],
+          attempt_count: undefined,
+          latest_attempt_no: undefined,
+          blocked_reason: normalizeText(i.skip_reason),
+          allowed_actions: [],
+        };
+      }),
       ...rawPreviewItems
         .filter((item) => item.display_state !== "sendable")
         .map((item) => ({

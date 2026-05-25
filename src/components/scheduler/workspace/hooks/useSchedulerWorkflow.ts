@@ -50,6 +50,12 @@
    - KEEP: workflow intent builder for local orchestration only
    - FIX: preserve phone override payload by forwarding runtime extra fields through typed request wrapper
    - FIX: stop reading unsupported `overrides` from DispatchIntent.options type
+
+   2026-05-25
+    - CHANGE: remove debug console logs containing explicit `any` usage
+    - CHANGE: eliminate unnecessary preview/skipped_items logging
+    - KEEP: existing workflow logic, preview handling, and dispatch orchestration unchanged
+    - RESULT: cleaner hook implementation with no explicit `any`
    ====================================================================== */
 
 import type { Dispatch, SetStateAction } from "react";
@@ -324,39 +330,6 @@ export function useSchedulerWorkflow({
 
       // 🔥 DEBUG LOG START
       const raw = json as Record<string, unknown>;
-
-      console.log("[notify-preview][raw-response]", raw);
-
-      console.log(
-        "[notify-preview][preview_items]",
-        Array.isArray(raw["preview_items"]) ? raw["preview_items"] : []
-      );
-
-      console.log(
-        "[notify-preview][skipped_items]",
-        Array.isArray(raw["skipped_items"]) ? raw["skipped_items"] : []
-      );
-
-      console.log(
-        "[notify-preview][items]",
-        Array.isArray(raw["items"]) ? raw["items"] : []
-      );
-
-      // 👇 只看名字（最关键）
-      console.log(
-        "[notify-preview][names][preview_items]",
-        (Array.isArray(raw["preview_items"]) ? raw["preview_items"] : []).map(
-          (i: any) => i?.worker_name
-        )
-      );
-
-      console.log(
-        "[notify-preview][names][skipped_items]",
-        (Array.isArray(raw["skipped_items"]) ? raw["skipped_items"] : []).map(
-          (i: any) => i?.worker_name
-        )
-      );
-      // 🔥 DEBUG LOG END
 
       setNotifyPreviewResult(json);
 

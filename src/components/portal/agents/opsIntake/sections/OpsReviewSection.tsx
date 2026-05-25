@@ -2,11 +2,21 @@
 // FILE
 // ------------------------------------------------------------------------------
 // src/components/portal/agents/opsIntake/sections/OpsReviewSection.tsx
+
+//  CHANGE LOG
+//  2026-05-25
+//     - CHANGE: remove setState-in-effect pattern in OpsReviewSection.tsx
+//     - CHANGE: introduce derived state `effectiveSelectedDraftId` using useMemo
+//     - CHANGE: replace usage of `selectedDraftId` with `effectiveSelectedDraftId` for rendering and selection
+//     - CHANGE: fix selectedDraft resolution to use derived id instead of raw state
+//     - CHANGE: remove unused useEffect import
+//     - KEEP: existing selection behavior, sidebar/table interaction, and inspector panel logic unchanged
+//     - RESULT: eliminate cascading render risk and ensure stable draft selection without side effects
 // ==============================================================================
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { ExtractionDraft } from "../types";
 
@@ -35,18 +45,20 @@ export function OpsReviewSection({
     visibleDrafts[0]?.id,
   );
 
-  useEffect(() => {
+  const effectiveSelectedDraftId = useMemo(() => {
     const stillVisible = visibleDrafts.some(
-      (draft) => draft.id === selectedDraftId,
+      (draft) => draft.id === selectedDraftId
     );
 
-    if (!selectedDraftId || !stillVisible) {
-      setSelectedDraftId(visibleDrafts[0]?.id);
+    if (selectedDraftId && stillVisible) {
+      return selectedDraftId;
     }
+
+    return visibleDrafts[0]?.id ?? null;
   }, [selectedDraftId, visibleDrafts]);
 
   const selectedDraft = visibleDrafts.find(
-    (draft) => draft.id === selectedDraftId,
+    (draft) => draft.id === effectiveSelectedDraftId,
   );
 
   return (
@@ -62,13 +74,13 @@ export function OpsReviewSection({
     >
       <ReviewQueueSidebar
         drafts={visibleDrafts}
-        selectedDraftId={selectedDraftId}
+        selectedDraftId={effectiveSelectedDraftId}
         onSelectDraft={setSelectedDraftId}
       />
 
       <ReviewQueueTable
         drafts={visibleDrafts}
-        selectedDraftId={selectedDraftId}
+        selectedDraftId={effectiveSelectedDraftId}
         onSelectDraft={setSelectedDraftId}
       />
 

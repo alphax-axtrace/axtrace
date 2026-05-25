@@ -32,6 +32,12 @@
     - FIX: unify status extraction using rawStatus (remove repeated (raw as any).status usage)
     - FIX: ensure blocked_reason uses consistent rawStatus instead of unsafe casting
     - CLEANUP: remove implicit fallback logic and enforce deterministic state mapping
+    - CHANGE: remove all explicit `any` usage in dispatchClient.ts to comply with strict typing
+    - CHANGE: introduce `rawRecord` typed extension for safe access to optional fields (status, attempt_count, latest_attempt_no)
+    - CHANGE: refactor previewDispatchAssignments to eliminate `(data as any)` access pattern
+    - CHANGE: align preview_items and skipped_items handling with backend response typing (WhatsAppPreviewItem[])
+    - KEEP: existing dispatch logic, API contract, and frontend mapping behavior unchanged
+    - RESULT: improved type safety on dispatch path without affecting runtime behavior or backend integration
    ====================================================================== */
 
 import type {
@@ -209,7 +215,14 @@ function normalizeRespondDisplayState(
    ========================= */
 
 function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
-  const rawStatus = (raw as RawDispatchItem & { status?: unknown }).status;
+  const rawRecord = raw as RawDispatchItem & {
+    status?: unknown;
+    attempt_count?: unknown;
+    latest_attempt_no?: unknown;
+  };
+
+  const rawStatus = rawRecord.status;
+
   const displayState = normalizeItemDisplayState(
     raw.dispatch_status,
     raw.worker_response ?? raw.response_status,
@@ -244,13 +257,13 @@ function toFrontendDispatchItem(raw: RawDispatchItem): FrontendDispatchItem {
     display_state: displayState,
 
     attempt_count:
-      typeof (raw as any).attempt_count === "number"
-        ? (raw as any).attempt_count
+      typeof rawRecord.attempt_count === "number"
+        ? rawRecord.attempt_count
         : undefined,
 
     latest_attempt_no:
-      typeof (raw as any).latest_attempt_no === "number"
-        ? (raw as any).latest_attempt_no
+      typeof rawRecord.latest_attempt_no === "number"
+        ? rawRecord.latest_attempt_no
         : undefined,
 
     blocked_reason: buildBlockedReason(
@@ -390,7 +403,12 @@ export async function previewDispatchAssignments(
     body: JSON.stringify(request),
   });
 
-  const data = await parseJsonSafe<WhatsAppDispatchPreviewResponse>(response);
+  const data = await parseJsonSafe<
+    WhatsAppDispatchPreviewResponse & {
+      preview_items?: unknown;
+      skipped_items?: unknown;
+    }
+  >(response);
 
   return {
     ok: Boolean(data?.ok),
@@ -403,12 +421,12 @@ export async function previewDispatchAssignments(
     skipped: Number(data?.skipped ?? 0),
 
     // ✅ preserve backend preview truth
-    preview_items: Array.isArray((data as any)?.preview_items)
-      ? ((data as any).preview_items as Array<Record<string, unknown>>)
+    preview_items: Array.isArray(data?.preview_items)
+      ? data.preview_items
       : [],
 
-    skipped_items: Array.isArray((data as any)?.skipped_items)
-      ? ((data as any).skipped_items as Array<Record<string, unknown>>)
+    skipped_items: Array.isArray(data?.skipped_items)
+      ? data.skipped_items
       : [],
 
     // ✅ keep legacy normalized items

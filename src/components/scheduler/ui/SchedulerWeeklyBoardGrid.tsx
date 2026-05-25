@@ -1701,13 +1701,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
     }
 
     const dispatchView = getSlotDispatchViewFromBoard(slot);
-    console.log("[FULL SLOT TRACE]", {
-      slotId: slot.id,
-      full: slot,
-      dispatch_status: (slot as any).dispatch_status,
-      runtime_state: (slot as any).runtime_state,
-      status: (slot as any).status,
-    });
     if (!dispatchView.allowed_actions.includes("notify")) {
       return {
         ok: false,

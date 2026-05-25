@@ -120,6 +120,14 @@
     - CHANGE: keep overlay matching on safer assignment identity keys such as source_sk, sk, id, date_source_sk, date_sk, date_slot_worker, and assignment
     - RESULT: reduce duplicate / wrong shift projection after refresh and improve Drawer status accuracy
     - KEEP: refresh remains patch-only; no backend logic or board UI layout changed
+    
+    2026-05-25
+    - CHANGE: remove explicit `any` usage in SchedulerWorkspaceView.tsx
+    - CHANGE: replace `(readySlot as any)` with safe record casting (`as unknown as Record<string, unknown>`)
+    - CHANGE: standardize worker_id resolution using typed slotRecord access pattern
+    - KEEP: existing dispatch logic, preview flow, and notify behavior unchanged
+    - KEEP: no changes to runtime state, overlay logic, or /results integration
+    - RESULT: type-safe worker resolution without introducing union type conflicts or breaking dispatch flow
    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -293,12 +301,12 @@ function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
   const outletName =
     (getString(record["outlet_name"]) || "").trim().toUpperCase();
 
-return (
-  status === "OFF" ||
-  shift === "OFF" ||
-  outletId === "OFF" ||
-  outletName === "OFF"
-);
+  return (
+    status === "OFF" ||
+    shift === "OFF" ||
+    outletId === "OFF" ||
+    outletName === "OFF"
+  );
 }
 function normalizeAssignmentStatusForDispatch(
   status: unknown
@@ -1508,9 +1516,11 @@ function SchedulerWorkspaceViewContent(props: {
       return { ok: false as const, reason: "slot_not_found" };
     }
 
+    const slotRecord = readySlot as unknown as Record<string, unknown>;
+
     const workerIdForDispatch =
-      getString((readySlot as any)["worker_id"]) ||
-      getString((readySlot as any)["assigned_worker_id"]) ||
+      getString(slotRecord["worker_id"]) ||
+      getString(slotRecord["assigned_worker_id"]) ||
       "";
 
     if (!workerIdForDispatch) {

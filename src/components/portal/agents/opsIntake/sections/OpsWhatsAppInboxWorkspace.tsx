@@ -90,7 +90,7 @@ export default function OpsWhatsAppInboxWorkspace({
       threads.find((thread) => thread.id === selectedThreadId) ??
       threads[0]
     );
-  }, [selectedThreadId]);
+  }, [threads, selectedThreadId]);
 
   const filteredThreads = useMemo(() => {
     const query = threadSearch.trim().toLowerCase();
@@ -111,7 +111,7 @@ export default function OpsWhatsAppInboxWorkspace({
         .toLowerCase()
         .includes(query),
     );
-  }, [threadSearch]);
+  }, [threads, selectedThreadId]);
 
   if (!selectedThread) {
     return (
