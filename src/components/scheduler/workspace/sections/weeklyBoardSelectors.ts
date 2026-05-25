@@ -6,7 +6,7 @@
 export function getWorkerSlots(
   workerId: string,
   dayKey: string,
-  map: Map<string, any[]>
+  map: Map<string, unknown[]>
 ) {
   return map.get(`${workerId}_${dayKey}`) ?? [];
 }
