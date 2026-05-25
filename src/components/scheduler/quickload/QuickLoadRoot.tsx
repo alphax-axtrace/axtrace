@@ -451,6 +451,35 @@ const filteredQuickCreateOutletOptions = useMemo(() => {
   });
 }, [quickCreateOutletOptions, quickCreateOutletQuery]);
 
+async function handleCopyAvailabilityLink(input: {
+  workerId: string;
+  workerName: string;
+  employmentType?: string;
+}): Promise<void> {
+  const response = await fetch("/api/workforce/availability/request", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      mode: "copy_link",
+      tenant: tenantId,
+      worker_id: input.workerId,
+      worker_name: input.workerName,
+      employment_type: input.employmentType,
+      week_start: startDate,
+    }),
+  });
+
+  const json = await response.json();
+
+  if (!response.ok || !json.url) {
+    throw new Error(json.error || "Failed to create availability link");
+  }
+
+  await navigator.clipboard.writeText(json.url);
+}
+
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
       <div className="shrink-0 border-b border-slate-200 bg-white px-3 py-1 dark:border-slate-800 dark:bg-slate-950">
@@ -517,6 +546,7 @@ const filteredQuickCreateOutletOptions = useMemo(() => {
   onQuickAdd={openQuickCreate}
   onQuickDelete={handleQuickDelete}
   onQuickEdit={openQuickEdit}
+  onCopyAvailabilityLink={handleCopyAvailabilityLink}
 />
         )}
       </div>

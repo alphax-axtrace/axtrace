@@ -1,31 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { runAxCruAction } from "@/lib/axCru/runAxCruAction";
-
-type AvailabilityMode =
-  | "ALL_DAY"
-  | "AFTER"
-  | "BEFORE"
-  | "BETWEEN"
-  | "OFF"
-  | "UNAVAILABLE"
-  | "NEED_HELP"
-  | "LEAVE"
-  | "HALF_DAY_AM"
-  | "HALF_DAY_PM"
-  | "NO_PAY_LEAVE"
-  | "HALF_DAY_NO_PAY_AM"
-  | "HALF_DAY_NO_PAY_PM"
-  | "OFF_IN_LIEU"
-  | "PUBLIC_HOLIDAY_OFF";
-
-type AvailabilityEntry = {
-  date: string;
-  availability_mode: AvailabilityMode;
-  start_time?: string;
-  end_time?: string;
-  note?: string;
-};
+import type {
+  AvailabilityEntry,
+} from "@/components/portal/agents/workforceAvailability/types";
 
 type SaveBody = {
   token?: string;
@@ -133,22 +111,8 @@ export async function POST(request: NextRequest) {
       ]),
     );
 
-    const isFullTime =
-      body.availability_mode === "full_time" ||
-      entries.some((entry) =>
-        [
-  "OFF",
-  "LEAVE",
-  "HALF_DAY_AM",
-  "HALF_DAY_PM",
-  "NO_PAY_LEAVE",
-  "HALF_DAY_NO_PAY_AM",
-  "HALF_DAY_NO_PAY_PM",
-  "OFF_IN_LIEU",
-  "PUBLIC_HOLIDAY_OFF",
-  "ALL_DAY",
-        ].includes(entry.availability_mode),
-      );
+const isFullTime =
+  body.availability_mode === "full_time";
 
     const normalizedEntries =
       getWeekDatesFromEntries(entries).map(

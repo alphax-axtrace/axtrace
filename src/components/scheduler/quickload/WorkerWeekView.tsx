@@ -15,6 +15,7 @@ type WorkerWeekViewProps = {
   startDate: string;
   rows: QuickLoadWorkerWeekRow[];
   filters: QuickLoadFilters;
+  
   onQuickAdd?: (input: {
     workerId: string;
     workerName: string;
@@ -27,11 +28,16 @@ type WorkerWeekViewProps = {
     date: string;
   }) => void;
   onQuickEdit?: (input: {
-  shift: QuickLoadShift;
-  workerId: string;
-  workerName: string;
-  date: string;
-}) => void;
+    shift: QuickLoadShift;
+    workerId: string;
+    workerName: string;
+    date: string;
+  }) => void;
+  onCopyAvailabilityLink?: (input: {
+    workerId: string;
+    workerName: string;
+    employmentType?: string;
+  }) => void;
 };
 
 const gridColumns = "150px repeat(7, minmax(120px, 1fr))";
@@ -213,6 +219,7 @@ export function WorkerWeekView({
   onQuickAdd,
   onQuickDelete,
   onQuickEdit,
+  onCopyAvailabilityLink,
 }: WorkerWeekViewProps) {
   const { t } = useI18n();
 
@@ -295,6 +302,21 @@ export function WorkerWeekView({
                       >
                         {row.worker.name}
                       </span>
+<button
+  type="button"
+  onClick={() => {
+    onCopyAvailabilityLink?.({
+      workerId: row.worker.id,
+      workerName: row.worker.name,
+      employmentType: row.worker.workerType,
+    });
+  }}
+  className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-[10px] text-slate-500 shadow-sm hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+  title={t("scheduler.quickload.copyAvailabilityLink")}
+  aria-label={t("scheduler.quickload.copyAvailabilityLink")}
+>
+  🔗
+</button>
                     </div>
                   </div>
 
