@@ -404,19 +404,6 @@ for (const item of items) {
     resolvedRange.scheduleDate
   );
 
-  console.log(
-    "[scheduler/results proxy] master upstream url =",
-    master.upstreamUrl
-  );
-  console.log(
-    "[scheduler/results proxy] master upstream status =",
-    master.status
-  );
-  console.log(
-    "[scheduler/results proxy] master requirement_count =",
-    master.requirements.length
-  );
-
   const filteredRequirements = master.requirements.filter((req) =>
     isDateWithinInclusiveRange(
       req.date,
@@ -934,8 +921,6 @@ async function fetchGatewayResults(
   for (const attempt of attempts) {
     const upstreamUrl = `${gatewayBase}${attempt.path}?${attempt.params.toString()}`;
 
-    console.log("[scheduler/results proxy] trying upstream =", upstreamUrl);
-
     const res = await fetch(upstreamUrl, {
       method: "GET",
       cache: "no-store",
@@ -946,12 +931,6 @@ async function fetchGatewayResults(
 
     const data =
       (await parseJsonSafe(res)) as GatewaySchedulerListResponse | null;
-
-    console.log("[scheduler/results proxy] upstream status =", res.status);
-    console.log(
-      "[scheduler/results proxy] upstream data keys =",
-      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
-    );
 
     lastStatus = res.status;
     lastData = data;

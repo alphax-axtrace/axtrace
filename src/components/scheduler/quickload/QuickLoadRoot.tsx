@@ -60,6 +60,12 @@ function normalizeWorkerIdForAvailability(value: string): string {
     .replace(/^_+|_+$/g, "")
     .replace(/_+/g, "_");
 }
+function isMiscWorker(row: { worker: { id: string; name: string } }): boolean {
+  return (
+    row.worker.id === "MISC_CREW" ||
+    row.worker.name.trim().toUpperCase() === "MISC CREW"
+  );
+}
 
 export function QuickLoadRoot({
   schedulerState,
@@ -187,12 +193,24 @@ const [quickCreateDraft, setQuickCreateDraft] = useState<QuickAddDraft>({
 });
 
 const [quickCreateSaving, setQuickCreateSaving] = useState(false);
+const [quickCreateOutletQuery, setQuickCreateOutletQuery] = useState("");
+const [outletQuery, setOutletQuery] = useState("");
+const [editingShift, setEditingShift] =
+  useState<Record<string, unknown> | null>(null);
+
 const openQuickCreate = (input: {
   workerId: string;
   workerName: string;
   date: string;
 }) => {
-  setQuickCreateTarget(input);
+  setEditingShift(null);
+  setQuickCreateOutletQuery("");
+
+  setQuickCreateTarget({
+    workerId: input.workerId,
+    workerName: input.workerName,
+    date: input.date,
+  });
 
   setQuickCreateDraft({
     mode: "shift",
@@ -205,7 +223,59 @@ const openQuickCreate = (input: {
 
   setQuickCreateOpen(true);
 };
+function normalizeQuickAddCategory(
+  value: unknown
+): QuickAddDraft["category"] {
+  const normalized =
+    typeof value === "string" ? value.trim().toUpperCase() : "";
 
+  if (
+    normalized === "SHIFT" ||
+    normalized === "STANDBY" ||
+    normalized === "SCHOOL" ||
+    normalized === "OFF" ||
+    normalized === "DISCIPLINE_ISSUE"
+  ) {
+    return normalized;
+  }
+
+  return "SHIFT";
+}
+const openQuickEdit = (input: {
+  shift: Record<string, unknown>;
+  workerId: string;
+  workerName: string;
+  date: string;
+}) => {
+  const shift = input.shift;
+
+  setEditingShift(shift);
+
+  setQuickCreateTarget({
+    workerId: input.workerId,
+    workerName: input.workerName,
+    date: input.date,
+  });
+
+  setQuickCreateDraft({
+    mode: "shift",
+category: normalizeQuickAddCategory(shift.category),
+    locationId:
+      typeof shift.outletId === "string"
+        ? shift.outletId
+        : typeof shift.outlet_id === "string"
+          ? shift.outlet_id
+          : "",
+    startTime:
+      typeof shift.start === "string" ? shift.start : "",
+    endTime:
+      typeof shift.end === "string" ? shift.end : "",
+    remarks:
+      typeof shift.remarks === "string" ? shift.remarks : "",
+  });
+
+  setQuickCreateOpen(true);
+};
 const refreshWorkerDateProjection = useCallback(
   async (input: {
     workerId: string;
@@ -314,10 +384,20 @@ const workerWeekRows = useMemo(() => {
     };
   });
 
-return rowsWithAvailability.filter((row) => {
+return rowsWithAvailability
+  .filter((row) => {
   const hasAvailabilityResponse = row.days.some(
     (day) => (day.availability ?? []).length > 0
   );
+
+  const matchesEmployment =
+    filters.employmentFilter === undefined ||
+    filters.employmentFilter === "all" ||
+    row.worker.workerType === filters.employmentFilter;
+
+  if (!matchesEmployment) {
+    return false;
+  }
 
   if (filters.responseFilter === "responded") {
     return hasAvailabilityResponse;
@@ -327,18 +407,81 @@ return rowsWithAvailability.filter((row) => {
     return !hasAvailabilityResponse;
   }
 
-  return true;
-});
+    return true;
+  })
+  .sort((a, b) => {
+    const aIsMisc = isMiscWorker(a);
+    const bIsMisc = isMiscWorker(b);
+
+    if (aIsMisc && !bIsMisc) return -1;
+    if (!aIsMisc && bIsMisc) return 1;
+
+    return 0;
+  });
 }, [
   quickLoadState,
   effectiveWeekStartDate,
   filters.workerIds,
   filters.outletIds,
   filters.responseFilter,
+  filters.employmentFilter,
   availabilityOverlays,
 ]);
 
   const hasWorkers = quickLoadState.workers.length > 0;
+const quickCreateOutletOptions = useMemo(() => {
+  return quickLoadState.outlets.map((outlet) => ({
+    id: outlet.id,
+    name: outlet.name,
+  }));
+}, [quickLoadState.outlets]);
+
+const filteredQuickCreateOutletOptions = useMemo(() => {
+  const keyword = quickCreateOutletQuery.trim().toLowerCase();
+
+  if (!keyword) {
+    return quickCreateOutletOptions;
+  }
+
+  return quickCreateOutletOptions.filter((outlet) => {
+    return (
+      outlet.name.toLowerCase().includes(keyword) ||
+      outlet.id.toLowerCase().includes(keyword)
+    );
+  });
+}, [quickCreateOutletOptions, quickCreateOutletQuery]);
+
+async function handleCopyAvailabilityLink(input: {
+  workerId: string;
+  workerName: string;
+  employmentType?: string;
+  preferredLanguage?: string;
+}): Promise<void> {
+
+  const response = await fetch("/api/workforce/availability/request", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      mode: "copy_link",
+      tenant: tenantId,
+      worker_id: input.workerId,
+      worker_name: input.workerName,
+      employment_type: input.employmentType,
+      preferred_language: input.preferredLanguage,
+      week_start: startDate,
+    }),
+  });
+
+  const json = await response.json();
+
+  if (!response.ok || !json.url) {
+    throw new Error(json.error || "Failed to create availability link");
+  }
+
+  await navigator.clipboard.writeText(json.url);
+}
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
@@ -405,6 +548,8 @@ return rowsWithAvailability.filter((row) => {
   filters={filters}
   onQuickAdd={openQuickCreate}
   onQuickDelete={handleQuickDelete}
+  onQuickEdit={openQuickEdit}
+  onCopyAvailabilityLink={handleCopyAvailabilityLink}
 />
         )}
       </div>
@@ -416,8 +561,9 @@ return rowsWithAvailability.filter((row) => {
             setQuickCreateOpen(false);
             setQuickCreateTarget(null);
           }}
+          mode={editingShift ? "edit" : "create"}
           onSave={async () => {
-            console.log("[QuickLoadRoot] before refreshWorkerDateProjection");
+
   if (!tenantId) {
     return;
   }
@@ -454,16 +600,10 @@ setQuickCreateTarget(null);
           saving={quickCreateSaving}
           draft={quickCreateDraft}
           setDraft={setQuickCreateDraft}
-          outletQuery=""
-          setOutletQuery={() => {}}
-          filteredOutletOptions={quickLoadState.outlets.map((outlet) => ({
-            id: outlet.id,
-            name: outlet.name,
-          }))}
-          allOutletOptions={quickLoadState.outlets.map((outlet) => ({
-            id: outlet.id,
-            name: outlet.name,
-          }))}
+outletQuery={quickCreateOutletQuery}
+setOutletQuery={setQuickCreateOutletQuery}
+filteredOutletOptions={filteredQuickCreateOutletOptions}
+allOutletOptions={quickCreateOutletOptions}
           startOptions={QUICK_ADD_TIME_OPTIONS}
           endOptions={getEndTimeOptionsAfter(quickCreateDraft.startTime)}
           applyDuration={(durationHours) => {

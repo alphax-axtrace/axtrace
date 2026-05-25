@@ -1229,6 +1229,8 @@ const scheduler = {
   quickAdd: {
     title: "Quick Add",
     subtitle: "Create shift, off, or discipline issue quickly",
+    editTitle: "Edit Shift",
+    editSubtitle: "Update  shift, off, or discipline issue quickly",
     workerSummaryMode: "Fast add mode",
 
     modeLabel: "Type",
@@ -1285,6 +1287,12 @@ const scheduler = {
     categoryDiscipline: "Discipline",
   },
   quickload: {
+employmentAll: "All Crew",
+employmentFullTime: "FT Only",
+employmentPartTime: "PT Only",
+workers: "Workers",
+outlets: "Outlets",
+copyAvailabilityLink: "Copy availability link",
     title: "Quick Load",
     month: "Month",
     week: "Week",

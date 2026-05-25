@@ -124,6 +124,7 @@ export type SchedulerQuickAddOutletOption = {
 };
 
 type SchedulerQuickAddModalProps = {
+  mode?: "create" | "edit";
   open: boolean;
   onClose: () => void;
   onSave: () => void | Promise<void>;
@@ -237,6 +238,7 @@ export default function SchedulerQuickAddModal(
   props: SchedulerQuickAddModalProps
 ) {
   const {
+    mode = "create",
     open,
     onClose,
     onSave,
@@ -504,14 +506,18 @@ async function handleSave() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <div className="text-[22px] font-semibold leading-none text-slate-900 dark:text-slate-100">
-                  {t("scheduler.quickAdd.title")}
+{mode === "edit"
+  ? t("scheduler.quickAdd.editTitle")
+  : t("scheduler.quickAdd.title")}
                 </div>
                 <div className="hidden rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                   {t("scheduler.quickAdd.quickBadge")}
                 </div>
               </div>
               <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {t("scheduler.quickAdd.subtitle")}
+{mode === "edit"
+  ? t("scheduler.quickAdd.editSubtitle")
+  : t("scheduler.quickAdd.subtitle")}
               </div>
             </div>
 
@@ -680,19 +686,11 @@ className={[
                       </div>
 
                       <input
-                        value={selectedOutlet ? selectedOutlet.name : outletQuery}
-                        onFocus={() => {
-                          setIsOutletFocused(true);
-                          setIsOutletOpen(true);
-
-                          if (selectedOutlet) {
-                            setOutletQuery(selectedOutlet.name);
-                            setDraft((prev) => ({
-                              ...prev,
-                              locationId: "",
-                            }));
-                          }
-                        }}
+                        value={outletQuery}
+onFocus={() => {
+  setIsOutletFocused(true);
+  setIsOutletOpen(true);
+}}
 onChange={(e) => {
   const value = e.target.value;
 
@@ -754,9 +752,7 @@ onChange={(e) => {
                       />
                     </div>
 
-                    {isOutletOpen &&
-                    outletQuery.trim().length > 0 &&
-                    filteredOutletOptions.length > 0 ? (
+{isOutletOpen && filteredOutletOptions.length > 0 ? (
                       <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.14)] dark:border-slate-800 dark:bg-slate-950">
                         <div className="border-b border-slate-100 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400 dark:border-slate-900 dark:text-slate-500">
                           {t("scheduler.quickAdd.bestMatches")}

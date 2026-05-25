@@ -135,6 +135,10 @@ type MasterWorker = {
     preferred_locations: string[];
     phone: string;
     active: boolean;
+
+    preferred_language?: string;
+    preferredLanguage?: string;
+
     worker_code?: string;
     employer?: string;
     permit_type?: string;
@@ -417,7 +421,15 @@ export default function SchedulerWorkspaceShell() {
 
                             discipline_score: 0,
                             constraints_nlp: [],
+preferred_language:
+  w.preferred_language ||
+  w.preferredLanguage ||
+  undefined,
 
+preferredLanguage:
+  w.preferredLanguage ||
+  w.preferred_language ||
+  undefined,
                             availability: [],
                         })),
                         outlets: (masterJson.payload?.restaurants || []).map((r) => ({

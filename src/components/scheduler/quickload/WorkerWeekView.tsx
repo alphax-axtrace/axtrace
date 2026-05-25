@@ -15,6 +15,7 @@ type WorkerWeekViewProps = {
   startDate: string;
   rows: QuickLoadWorkerWeekRow[];
   filters: QuickLoadFilters;
+  
   onQuickAdd?: (input: {
     workerId: string;
     workerName: string;
@@ -26,6 +27,18 @@ type WorkerWeekViewProps = {
     workerName: string;
     date: string;
   }) => void;
+  onQuickEdit?: (input: {
+    shift: QuickLoadShift;
+    workerId: string;
+    workerName: string;
+    date: string;
+  }) => void;
+onCopyAvailabilityLink?: (input: {
+  workerId: string;
+  workerName: string;
+  employmentType?: string;
+  preferredLanguage?: string;
+}) => void;
 };
 
 const gridColumns = "150px repeat(7, minmax(120px, 1fr))";
@@ -95,7 +108,13 @@ function getAvailabilityBgColor(overlay: QuickLoadAvailabilityOverlay): string {
   return QUICK_LOAD_POSITION_COLOR_MAP[key]?.bg || "#64748b";
 }
 
-function ShiftCard({ shift }: { shift: QuickLoadShift }) {
+function ShiftCard({
+  shift,
+  onClick,
+}: {
+  shift: QuickLoadShift;
+  onClick?: () => void;
+}) {
   const { t } = useI18n();
 
   const isOff = shift.isOff;
@@ -112,9 +131,18 @@ function ShiftCard({ shift }: { shift: QuickLoadShift }) {
       : shift.outletName || shift.shift || "-";
 
   return (
-    <div
-      title={`${timeLabel} • ${bodyLabel}`}
-      className="rounded-sm border px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]"
+<div
+  role="button"
+  tabIndex={0}
+  onClick={onClick}
+  onKeyDown={(event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onClick?.();
+    }
+  }}
+  title={`${timeLabel} • ${bodyLabel}${shift.remarks ? ` • ${shift.remarks}` : ""}`}
+      className="min-h-[38px] rounded-sm border px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]"
       style={{
         backgroundColor: getShiftBgColor(shift),
         borderColor: getShiftBgColor(shift),
@@ -123,9 +151,13 @@ function ShiftCard({ shift }: { shift: QuickLoadShift }) {
     >
       <div className="truncate font-semibold">{timeLabel}</div>
 
-      <div className="truncate text-[9px] font-semibold opacity-90">
-        {bodyLabel}
-      </div>
+<div className="truncate text-[9px] font-semibold opacity-90">
+  {bodyLabel}
+</div>
+
+<div className="truncate text-[9px] font-medium opacity-90">
+  {shift.remarks ? `📝 ${shift.remarks}` : "\u00A0"}
+</div>
     </div>
   );
 }
@@ -148,11 +180,29 @@ function AvailabilityCard({
 
   return (
     <div
-      className="rounded-sm border-2 border-dashed bg-white px-1.5 py-0.5 text-[10px] leading-tight shadow-none"
-      style={{
-        borderColor: color,
-        color,
-      }}
+      className="min-h-[38px] rounded-sm border-2 border-dashed px-1.5 py-0.5 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.02)]"
+style={{
+  borderColor:
+    overlay.displayType === "constraint"
+      ? "#a5b4fc"
+      : overlay.displayType === "unavailable"
+        ? "#9ca3af"
+        : "#cbd5e1",
+
+  color:
+    overlay.displayType === "constraint"
+      ? "#4338ca"
+      : overlay.displayType === "unavailable"
+        ? "#4b5563"
+        : "#334155",
+
+  backgroundColor:
+    overlay.displayType === "constraint"
+      ? "#e0e7ff"
+      : overlay.displayType === "unavailable"
+        ? "#e5e7eb"
+        : "#ffffff",
+}}
     >
       <div className="truncate font-semibold">{timeLabel}</div>
 
@@ -169,6 +219,8 @@ export function WorkerWeekView({
   filters,
   onQuickAdd,
   onQuickDelete,
+  onQuickEdit,
+  onCopyAvailabilityLink,
 }: WorkerWeekViewProps) {
   const { t } = useI18n();
 
@@ -251,6 +303,30 @@ export function WorkerWeekView({
                       >
                         {row.worker.name}
                       </span>
+<button
+  type="button"
+  onClick={() => {
+    onCopyAvailabilityLink?.({
+      workerId: row.worker.id,
+      workerName: row.worker.name,
+      employmentType: row.worker.workerType,
+      preferredLanguage:
+        (row.worker as {
+          preferredLanguage?: string;
+          preferred_language?: string;
+        }).preferredLanguage ||
+        (row.worker as {
+          preferredLanguage?: string;
+          preferred_language?: string;
+        }).preferred_language,
+    });
+  }}
+  className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-[10px] text-slate-500 shadow-sm hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+  title={t("scheduler.quickload.copyAvailabilityLink")}
+  aria-label={t("scheduler.quickload.copyAvailabilityLink")}
+>
+  🔗
+</button>
                     </div>
                   </div>
 
@@ -280,7 +356,17 @@ export function WorkerWeekView({
 
                         {shifts.map((shift) => (
                           <div key={shift.id} className="group/shift relative">
-                            <ShiftCard shift={shift} />
+<ShiftCard
+  shift={shift}
+  onClick={() => {
+    onQuickEdit?.({
+      shift,
+      workerId: row.worker.id,
+      workerName: row.worker.name,
+      date: day.date,
+    });
+  }}
+/>
 
                             <div className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100">
                               <button

@@ -1182,6 +1182,8 @@ fixedAssignmentShifts: {
   quickAdd: {
     title: "快速新增",
     subtitle: "快速创建班次、休息或纪律问题",
+    editTitle: "编辑班次",
+    editSubtitle: "快速更新班次、休息或纪律问题",
     workerSummaryMode: "快速新增模式",
 
     modeLabel: "类型",
@@ -1238,6 +1240,12 @@ fixedAssignmentShifts: {
   categoryDiscipline: "纪律问题",
   },
   quickload: {
+employmentAll: "全部员工",
+employmentFullTime: "全职",
+employmentPartTime: "兼职",
+workers: "员工",
+outlets: "门店",
+copyAvailabilityLink: "复制可上班状态链接",
     title: "快速排班视图",
     month: "月",
     week: "周",

@@ -293,16 +293,12 @@ function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
   const outletName =
     (getString(record["outlet_name"]) || "").trim().toUpperCase();
 
-  const remarks =
-    (getString(record["remarks"]) || "").trim().toUpperCase();
-
-  return (
-    status === "OFF" ||
-    shift === "OFF" ||
-    outletId === "OFF" ||
-    outletName === "OFF" ||
-    remarks.includes("OFF")
-  );
+return (
+  status === "OFF" ||
+  shift === "OFF" ||
+  outletId === "OFF" ||
+  outletName === "OFF"
+);
 }
 function normalizeAssignmentStatusForDispatch(
   status: unknown

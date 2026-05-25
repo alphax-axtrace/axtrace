@@ -9,7 +9,11 @@ import {
   getWeekEndDate,
   normalizeToSchedulerWeekStart,
 } from "./quickLoadDateUtils";
-import type { QuickLoadFilters, QuickLoadOutletGroup } from "./types";
+import type {
+  QuickLoadEmploymentFilter,
+  QuickLoadFilters,
+  QuickLoadOutletGroup,
+} from "./types";
 
 type QuickLoadOption = {
   id: string;
@@ -297,14 +301,14 @@ export function QuickLoadToolbar({
       </button>
 
       <MultiSelectDropdown
-        label="Workers"
+        label={t("scheduler.quickload.workers")}
         allLabel={t("scheduler.quickload.allWorkers")}
         selectedIds={filters.workerIds}
         options={workers}
         onChange={(workerIds) => updateFilter({ workerIds })}
       />
 <MultiSelectDropdown
-  label="Outlets"
+  label={t("scheduler.quickload.outlets")}
   allLabel={t("scheduler.quickload.allOutlets")}
   selectedIds={filters.outletIds}
   options={outlets}
@@ -325,7 +329,19 @@ export function QuickLoadToolbar({
   checked={filters.showAvailability ?? false}
   onChange={(showAvailability) => updateFilter({ showAvailability })}
 />
-
+<select
+  value={filters.employmentFilter ?? "all"}
+  onChange={(event) =>
+    updateFilter({
+employmentFilter: event.target.value as QuickLoadEmploymentFilter,
+    })
+  }
+  className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+>
+  <option value="all">{t("scheduler.quickload.employmentAll")}</option>
+  <option value="full_time">{t("scheduler.quickload.employmentFullTime")}</option>
+  <option value="part_time">{t("scheduler.quickload.employmentPartTime")}</option>
+</select>
 <select
   value={filters.responseFilter ?? "all"}
   onChange={(event) =>

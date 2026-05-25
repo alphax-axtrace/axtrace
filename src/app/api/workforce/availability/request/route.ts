@@ -46,6 +46,7 @@ type AvailabilityRequestBody = {
   preferred_language?: string;
   employment_type?: string;
   tenant?: string;
+  week_start?: string;
 };
 
 type TokenPayload = {
@@ -227,7 +228,7 @@ if (
       body.preferred_language,
     );
 
-    const weekStart = getNextMonday();
+    const weekStart = body.week_start?.trim() || getNextMonday();
 
     const payload: TokenPayload = {
       tenant,
