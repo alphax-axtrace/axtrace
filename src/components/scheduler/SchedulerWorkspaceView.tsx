@@ -293,12 +293,12 @@ function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
   const outletName =
     (getString(record["outlet_name"]) || "").trim().toUpperCase();
 
-return (
-  status === "OFF" ||
-  shift === "OFF" ||
-  outletId === "OFF" ||
-  outletName === "OFF"
-);
+  return (
+    status === "OFF" ||
+    shift === "OFF" ||
+    outletId === "OFF" ||
+    outletName === "OFF"
+  );
 }
 function normalizeAssignmentStatusForDispatch(
   status: unknown
@@ -3368,10 +3368,17 @@ function SchedulerWorkspaceViewContent(props: {
               endDate={scheduleEndDate}
               onDateRangeChange={handleDateRangeChange}
               onRefreshResults={refreshDispatchStatuses}
-              onRuntimeRowsPatched={({ rows }) => {
-                setDispatchOverlayByKey((prev) => ({
+              onRuntimeRowsPatched={({ workerId, date, rows }) => {
+
+                console.log("[runtime patch rows]", rows.length, rows);
+                setState((prev) => ({
                   ...prev,
-                  ...buildDispatchOverlayFromRows(rows),
+                  slots: replaceBoardRowsForWorkerDate({
+                    currentRows: prev.slots as unknown as SchedulerBoardRow[],
+                    replacementRows: rows,
+                    workerId,
+                    date,
+                  }) as unknown as JobSlot[],
                 }));
               }}
             />
