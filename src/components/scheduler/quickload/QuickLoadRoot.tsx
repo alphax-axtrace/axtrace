@@ -52,23 +52,15 @@ type QuickLoadRootProps = {
   isLoading?: boolean;
   onDateRangeChange?: (start: string, end: string) => void;
   onRefreshResults?: () => Promise<void>;
-<<<<<<< HEAD
-onRuntimeRowsPatched?: (input: {
-  workerId: string;
-  date: string;
-  rows: SchedulerBoardRow[];
-}) => void;
-
-onWorkerWeekRowsChange?: (
-  rows: QuickLoadWorkerWeekRow[]
-) => void;
-=======
   onRuntimeRowsPatched?: (input: {
     workerId: string;
     date: string;
     rows: SchedulerBoardRow[];
   }) => void;
->>>>>>> feature/Scheduling
+
+  onWorkerWeekRowsChange?: (
+    rows: QuickLoadWorkerWeekRow[]
+  ) => void;
 };
 function normalizeWorkerIdForAvailability(value: string): string {
   return value
@@ -85,14 +77,9 @@ export function QuickLoadRoot({
   startDate,
   isLoading,
   onDateRangeChange,
-<<<<<<< HEAD
-onRefreshResults,
-onRuntimeRowsPatched,
-onWorkerWeekRowsChange,
-=======
   onRefreshResults,
   onRuntimeRowsPatched,
->>>>>>> feature/Scheduling
+  onWorkerWeekRowsChange,
 }: QuickLoadRootProps) {
   const { t } = useI18n();
 
@@ -311,11 +298,6 @@ onWorkerWeekRowsChange,
         return;
       }
 
-<<<<<<< HEAD
-const filteredRows = rowsWithAvailability.filter((row) => {
-  const hasAvailabilityResponse = row.days.some(
-    (day) => (day.availability ?? []).length > 0
-=======
       const replacementRows = toBoardRows(
         result.items as SchedulerBoardRow[]
       );
@@ -346,7 +328,6 @@ const filteredRows = rowsWithAvailability.filter((row) => {
       });
     },
     [tenantId, onRuntimeRowsPatched]
->>>>>>> feature/Scheduling
   );
 
   const handleQuickDelete = async (input: {
@@ -359,96 +340,6 @@ const filteredRows = rowsWithAvailability.filter((row) => {
       return;
     }
 
-<<<<<<< HEAD
-  if (!matchesEmployment) return false;
-  if (filters.responseFilter === "responded") return hasAvailabilityResponse;
-  if (filters.responseFilter === "no_response") return !hasAvailabilityResponse;
-
-  return true;
-});
-
-return filteredRows;
-}, [
-  quickLoadState,
-  effectiveWeekStartDate,
-  filters.workerIds,
-  filters.outletIds,
-  filters.responseFilter,
-  filters.employmentFilter,
-  availabilityOverlays,
-]);
-
-useEffect(() => {
-  onWorkerWeekRowsChange?.(workerWeekRows);
-}, [workerWeekRows, onWorkerWeekRowsChange]);
-
-const moveRecommendations = useMemo(() => {
-  if (!cutShift) {
-    return {};
-  }
-
-  return scoreMoveTargets({
-    selectedShift: cutShift.shift,
-    rows: workerWeekRows,
-    targetDate: cutShift.date,
-  });
-}, [cutShift, workerWeekRows]);
-
-const visibleWorkerWeekRows = useMemo(() => {
-  if (!cutShift) {
-    return sortRuntimeWorkerRows(workerWeekRows);
-  }
-
-  return sortRuntimeWorkerRows(
-    workerWeekRows,
-    moveRecommendations
-  );
-}, [
-  cutShift,
-  workerWeekRows,
-  moveRecommendations,
-]);
-
-  const hasWorkers = quickLoadState.workers.length > 0;
-
-const quickCreateOutletOptions = useMemo(() => {
-  return quickLoadState.outlets.map((outlet) => ({
-    id: outlet.id,
-    name: outlet.name,
-  }));
-}, [quickLoadState.outlets]);
-
-const filteredQuickCreateOutletOptions = useMemo(() => {
-  const keyword = quickCreateOutletQuery.trim().toLowerCase();
-
-  if (!keyword) {
-    return quickCreateOutletOptions;
-  }
-
-  return quickCreateOutletOptions.filter((outlet) => {
-    return (
-      outlet.name.toLowerCase().includes(keyword) ||
-      outlet.id.toLowerCase().includes(keyword)
-    );
-  });
-}, [quickCreateOutletOptions, quickCreateOutletQuery]);
-
-async function handleCopyAvailabilityLink(input: {
-  workerId: string;
-  workerName: string;
-  employmentType?: string;
-  preferredLanguage?: string;
-}): Promise<void> {
-
-  const response = await fetch("/api/workforce/availability/request", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      mode: "copy_link",
-      tenant: tenantId,
-=======
     try {
       const result = await deleteSlotSchedulerApi({
         tenant_id: tenantId,
@@ -483,7 +374,6 @@ async function handleCopyAvailabilityLink(input: {
     const result = await quickAddSchedulerApi({
       tenant_id: tenantId,
       date: input.date,
->>>>>>> feature/Scheduling
       worker_id: input.workerId,
       worker_name: input.workerName,
       worker_label: `${input.workerId} — ${input.workerName}`,
@@ -548,40 +438,24 @@ async function handleCopyAvailabilityLink(input: {
       };
     });
 
-    return rowsWithAvailability
-      .filter((row) => {
-        const hasAvailabilityResponse = row.days.some(
-          (day) => (day.availability ?? []).length > 0
-        );
+    const filteredRows = rowsWithAvailability.filter((row) => {
+      const hasAvailabilityResponse = row.days.some(
+        (day) => (day.availability ?? []).length > 0
+      );
 
-        const matchesEmployment =
-          filters.employmentFilter === undefined ||
-          filters.employmentFilter === "all" ||
-          row.worker.workerType === filters.employmentFilter;
+      const matchesEmployment =
+        filters.employmentFilter === undefined ||
+        filters.employmentFilter === "all" ||
+        row.worker.workerType === filters.employmentFilter;
 
-        if (!matchesEmployment) {
-          return false;
-        }
+      if (!matchesEmployment) return false;
+      if (filters.responseFilter === "responded") return hasAvailabilityResponse;
+      if (filters.responseFilter === "no_response") return !hasAvailabilityResponse;
 
-        if (filters.responseFilter === "responded") {
-          return hasAvailabilityResponse;
-        }
+      return true;
+    });
 
-        if (filters.responseFilter === "no_response") {
-          return !hasAvailabilityResponse;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        const aIsMisc = isMiscWorker(a);
-        const bIsMisc = isMiscWorker(b);
-
-        if (aIsMisc && !bIsMisc) return -1;
-        if (!aIsMisc && bIsMisc) return 1;
-
-        return 0;
-      });
+    return filteredRows;
   }, [
     quickLoadState,
     effectiveWeekStartDate,
@@ -592,7 +466,39 @@ async function handleCopyAvailabilityLink(input: {
     availabilityOverlays,
   ]);
 
+  useEffect(() => {
+    onWorkerWeekRowsChange?.(workerWeekRows);
+  }, [workerWeekRows, onWorkerWeekRowsChange]);
+
+  const moveRecommendations = useMemo(() => {
+    if (!cutShift) {
+      return {};
+    }
+
+    return scoreMoveTargets({
+      selectedShift: cutShift.shift,
+      rows: workerWeekRows,
+      targetDate: cutShift.date,
+    });
+  }, [cutShift, workerWeekRows]);
+
+  const visibleWorkerWeekRows = useMemo(() => {
+    if (!cutShift) {
+      return sortRuntimeWorkerRows(workerWeekRows);
+    }
+
+    return sortRuntimeWorkerRows(
+      workerWeekRows,
+      moveRecommendations
+    );
+  }, [
+    cutShift,
+    workerWeekRows,
+    moveRecommendations,
+  ]);
+
   const hasWorkers = quickLoadState.workers.length > 0;
+
   const quickCreateOutletOptions = useMemo(() => {
     return quickLoadState.outlets.map((outlet) => ({
       id: outlet.id,
@@ -650,28 +556,31 @@ async function handleCopyAvailabilityLink(input: {
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
       <div className="shrink-0 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-950">
-        <div className="flex h-10 items-center justify-between gap-2 overflow-hidden">
+        <div className="relative flex h-10 items-center justify-between gap-2 overflow-visible py-1">
           {showFilters ? (
-            <QuickLoadToolbar
-              filters={{
-                ...filters,
-                periodMode: "week",
-                groupBy: "worker",
-                weekStartDate: effectiveWeekStartDate,
-              }}
-              workers={quickLoadState.workers}
-              outlets={quickLoadState.outlets}
-              outletGroups={quickLoadState.outletGroups}
-              onChange={setFilters}
-              onDateRangeChange={onDateRangeChange}
-            />
+            <div className="min-w-0 flex-1 overflow-visible animate-in fade-in slide-in-from-right-2 duration-200">
+              <QuickLoadToolbar
+                filters={{
+                  ...filters,
+                  periodMode: "week",
+                  groupBy: "worker",
+                  weekStartDate: effectiveWeekStartDate,
+                }}
+                workers={quickLoadState.workers}
+                outlets={quickLoadState.outlets}
+                outletGroups={quickLoadState.outletGroups}
+                onChange={setFilters}
+                onDateRangeChange={onDateRangeChange}
+              />
+            </div>
           ) : (
-            <div />
+            <div className="min-w-0 flex-1" />
           )}
+
           <button
             type="button"
             onClick={() => setShowFilters((value) => !value)}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-all duration-200 hover:bg-slate-50 active:scale-95 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
           >
             {showFilters ? <X size={14} /> : <Filter size={14} />}
           </button>
@@ -704,26 +613,17 @@ async function handleCopyAvailabilityLink(input: {
           <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
             {t("scheduler.quickload.noData")}
           </div>
-<<<<<<< HEAD
-) : (
-  <>
-    {cutShift ? (
-      <div className="border-b border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700">
-{t("scheduler.quickload.movingShift")}: {cutShift.date} ·{" "}
-{cutShift.shift.start || "-"}-{cutShift.shift.end || "-"} ·{" "}
-{cutShift.shift.outletName ||
-  cutShift.shift.outletShortCode ||
-  cutShift.shift.outletId ||
-  cutShift.shift.shift ||
-  "-"}
-=======
         ) : (
           <>
             {cutShift ? (
               <div className="border-b border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700">
                 {t("scheduler.quickload.movingShift")}: {cutShift.date} ·{" "}
-                {cutShift.shift.start || "-"}-{cutShift.shift.end || "-"}
->>>>>>> feature/Scheduling
+                {cutShift.shift.start || "-"}-{cutShift.shift.end || "-"} ·{" "}
+                {cutShift.shift.outletName ||
+                  cutShift.shift.outletShortCode ||
+                  cutShift.shift.outletId ||
+                  cutShift.shift.shift ||
+                  "-"}
 
                 <button
                   type="button"
@@ -735,24 +635,11 @@ async function handleCopyAvailabilityLink(input: {
               </div>
             ) : null}
 
-<<<<<<< HEAD
-    <WorkerWeekView
-      startDate={effectiveWeekStartDate}
-      rows={visibleWorkerWeekRows}
-      filters={filters}
-      moveRecommendations={moveRecommendations}
-      cutShiftId={cutShift?.shift.id ?? null}
-      cutShiftDate={cutShift?.date ?? null}
-onCutShift={(input) => {
-  setCutShift((current) => {
-    if (current?.shift.id === input.shift.id) {
-      return null;
-    }
-=======
             <WorkerWeekView
               startDate={effectiveWeekStartDate}
-              rows={workerWeekRows}
+              rows={visibleWorkerWeekRows}
               filters={filters}
+              moveRecommendations={moveRecommendations}
               cutShiftId={cutShift?.shift.id ?? null}
               cutShiftDate={cutShift?.date ?? null}
               onCutShift={(input) => {
@@ -760,7 +647,6 @@ onCutShift={(input) => {
                   if (current?.shift.id === input.shift.id) {
                     return null;
                   }
->>>>>>> feature/Scheduling
 
                   return input;
                 });
