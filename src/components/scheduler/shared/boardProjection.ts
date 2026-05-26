@@ -1,4 +1,7 @@
-import type { QuickLoadWorkerWeekRow } from "@/components/scheduler/quickload/types";
+import type {
+  MoveRecommendationMap,
+  QuickLoadWorkerWeekRow,
+} from "@/components/scheduler/quickload/types";
 export type SchedulerBoardPrimitive =
   | string
   | number
@@ -296,31 +299,49 @@ export function isMiscWorkerRow(
 }
 
 export function sortRuntimeWorkerRows(
-  rows: QuickLoadWorkerWeekRow[]
+  rows: QuickLoadWorkerWeekRow[],
+  moveRecommendations?: MoveRecommendationMap
 ): QuickLoadWorkerWeekRow[] {
-  return [...rows].sort(
-    (a, b) => {
-      const aIsMisc =
-        isMiscWorkerRow(a);
+  const tierPriority = {
+    best: 0,
+    possible: 1,
+    neutral: 2,
+    conflict: 3,
+  } as const;
 
-      const bIsMisc =
-        isMiscWorkerRow(b);
+  return [...rows].sort((a, b) => {
+    const aIsMisc = isMiscWorkerRow(a);
+    const bIsMisc = isMiscWorkerRow(b);
 
-      if (
-        aIsMisc &&
-        !bIsMisc
-      ) {
-        return -1;
-      }
-
-      if (
-        !aIsMisc &&
-        bIsMisc
-      ) {
-        return 1;
-      }
-
-      return 0;
+    if (aIsMisc && !bIsMisc) {
+      return -1;
     }
-  );
+
+    if (!aIsMisc && bIsMisc) {
+      return 1;
+    }
+
+    const aRecommendation =
+      moveRecommendations?.[`${a.worker.id}#${a.days[0]?.date ?? ""}`];
+
+    const bRecommendation =
+      moveRecommendations?.[`${b.worker.id}#${b.days[0]?.date ?? ""}`];
+
+    const aTier = tierPriority[aRecommendation?.tier ?? "neutral"];
+    const bTier = tierPriority[bRecommendation?.tier ?? "neutral"];
+
+    if (aTier !== bTier) {
+      return aTier - bTier;
+    }
+
+    if (aRecommendation?.isFloater && !bRecommendation?.isFloater) {
+      return -1;
+    }
+
+    if (!aRecommendation?.isFloater && bRecommendation?.isFloater) {
+      return 1;
+    }
+
+    return 0;
+  });
 }

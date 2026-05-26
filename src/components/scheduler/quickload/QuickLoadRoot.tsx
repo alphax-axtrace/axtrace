@@ -455,7 +455,7 @@ const filteredRows = rowsWithAvailability.filter((row) => {
   return true;
 });
 
-return sortRuntimeWorkerRows(filteredRows);
+return filteredRows;
 }, [
   quickLoadState,
   effectiveWeekStartDate,
@@ -470,8 +470,6 @@ useEffect(() => {
   onWorkerWeekRowsChange?.(workerWeekRows);
 }, [workerWeekRows, onWorkerWeekRowsChange]);
 
-  const hasWorkers = quickLoadState.workers.length > 0;
-
 const moveRecommendations = useMemo(() => {
   if (!cutShift) {
     return {};
@@ -483,6 +481,23 @@ const moveRecommendations = useMemo(() => {
     targetDate: cutShift.date,
   });
 }, [cutShift, workerWeekRows]);
+
+const visibleWorkerWeekRows = useMemo(() => {
+  if (!cutShift) {
+    return sortRuntimeWorkerRows(workerWeekRows);
+  }
+
+  return sortRuntimeWorkerRows(
+    workerWeekRows,
+    moveRecommendations
+  );
+}, [
+  cutShift,
+  workerWeekRows,
+  moveRecommendations,
+]);
+
+  const hasWorkers = quickLoadState.workers.length > 0;
 
 const quickCreateOutletOptions = useMemo(() => {
   return quickLoadState.outlets.map((outlet) => ({
@@ -620,7 +635,7 @@ async function handleCopyAvailabilityLink(input: {
 
     <WorkerWeekView
       startDate={effectiveWeekStartDate}
-      rows={workerWeekRows}
+      rows={visibleWorkerWeekRows}
       filters={filters}
       moveRecommendations={moveRecommendations}
       cutShiftId={cutShift?.shift.id ?? null}
