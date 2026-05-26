@@ -32,7 +32,15 @@
     - KEEP: normalizeItemDisplayState as single source of display state truth
     - KEEP: allowed_actions and blocked_reason contract unchanged
     - RESULT: board-level display_state aligned with runtime overlay and dispatchClient
-   ====================================================================== */
+  
+    2026-05-27
+      - ADD: showFilters prop to SchedulerWeeklyBoard for Plan filter control
+      - CHANGE: wrap Plan filter bar with animated container (ease-in-out, max-height transition)
+      - FIX: separate filter animation container from copy/progress UI to prevent layout thrashing
+      - UPDATE: increase max-height to stabilize animation and avoid clipping
+      - KEEP: all scheduling logic, drag/drop, copy, undo, and notify flows unchanged
+      - RESULT: Plan filter behavior now aligned with Runtime (QuickLoad) animation experience
+    ====================================================================== */
 
 import React, {
   useDeferredValue,
@@ -246,6 +254,7 @@ export default function SchedulerWeeklyBoard(props: {
   endDate?: string;
   onDateRangeChange?: (start: string, end: string) => void;
   onRefreshResults?: () => Promise<void>;
+  showFilters?: boolean;
 }) {
   const {
     state,
@@ -272,6 +281,7 @@ export default function SchedulerWeeklyBoard(props: {
     endDate,
     onDateRangeChange,
     onRefreshResults,
+    showFilters = false,
   } = props;
 
   const displayState = useMemo<SchedulerState>(() => {
@@ -900,238 +910,248 @@ export default function SchedulerWeeklyBoard(props: {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="shrink-0 mb-3 px-4 py-3 flex flex-col gap-3 rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white/85 dark:bg-slate-950/80 backdrop-blur-2xl shadow-[0_12px_40px_rgba(15,23,42,0.12)] supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-950/70">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!startDate) return;
 
-                    const d = new Date(`${startDate}T12:00:00`);
-                    d.setDate(d.getDate() - 7);
+      <div
+        className={`shrink-0 overflow-hidden transition-all duration-300 ease-in-out ${showFilters
+            ? "mb-3 max-h-[280px] opacity-100"
+            : "mb-0 max-h-0 opacity-0"
+          }`}
+      >
+        <div className="px-4 py-3 flex flex-col gap-3 rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white/85 dark:bg-slate-950/80 backdrop-blur-2xl shadow-[0_12px_40px_rgba(15,23,42,0.12)] supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-950/70">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+            <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!startDate) return;
 
-                    const start = new Date(d);
-                    const end = new Date(d);
-                    end.setDate(end.getDate() + 6);
+                      const d = new Date(`${startDate}T12:00:00`);
+                      d.setDate(d.getDate() - 7);
 
-                    onDateRangeChange?.(toLocalIsoDate(start), toLocalIsoDate(end));
-                  }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-700 active:translate-y-0 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                  aria-label={t("scheduler.navigation.previousWeek")}
-                  title={t("scheduler.navigation.previousWeek")}
-                >
-                  ←
-                </button>
+                      const start = new Date(d);
+                      const end = new Date(d);
+                      end.setDate(end.getDate() + 6);
 
-                <div className="origin-left scale-[0.96]">
-                  <SchedulerDateRangePicker
-                    startDate={startDate || ""}
-                    endDate={endDate || ""}
-                    onChange={(nextStart, nextEnd) => {
-                      onDateRangeChange?.(nextStart, nextEnd);
+                      onDateRangeChange?.(toLocalIsoDate(start), toLocalIsoDate(end));
                     }}
-                    variant="default"
-                    presetMode="weekly"
-                  />
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-700 active:translate-y-0 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    aria-label={t("scheduler.navigation.previousWeek")}
+                    title={t("scheduler.navigation.previousWeek")}
+                  >
+                    ←
+                  </button>
+
+                  <div className="origin-left scale-[0.96]">
+                    <SchedulerDateRangePicker
+                      startDate={startDate || ""}
+                      endDate={endDate || ""}
+                      onChange={(nextStart, nextEnd) => {
+                        onDateRangeChange?.(nextStart, nextEnd);
+                      }}
+                      variant="default"
+                      presetMode="weekly"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!startDate) return;
+
+                      const d = new Date(`${startDate}T12:00:00`);
+                      d.setDate(d.getDate() + 7);
+
+                      const start = new Date(d);
+                      const end = new Date(d);
+                      end.setDate(end.getDate() + 6);
+
+                      onDateRangeChange?.(toLocalIsoDate(start), toLocalIsoDate(end));
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-700 active:translate-y-0 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    aria-label={t("scheduler.navigation.nextWeek")}
+                    title={t("scheduler.navigation.nextWeek")}
+                  >
+                    →
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = new Date();
+                      const jsDay = today.getDay();
+                      const offset = jsDay === 0 ? -6 : 1 - jsDay;
+
+                      const monday = new Date(today);
+                      monday.setHours(12, 0, 0, 0);
+                      monday.setDate(today.getDate() + offset);
+
+                      const sunday = new Date(monday);
+                      sunday.setDate(monday.getDate() + 6);
+
+                      onDateRangeChange?.(
+                        toLocalIsoDate(monday),
+                        toLocalIsoDate(sunday)
+                      );
+                    }}
+                    className="ml-1 inline-flex h-8 items-center rounded-xl bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition-all duration-150 hover:-translate-y-0.5 hover:bg-blue-100 active:translate-y-0 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
+                  >
+                    {t("scheduler.navigation.thisWeek")}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyAllWorkers}
+                    disabled={bulkCopying || copyingWorkerId !== null}
+                    className={[
+                      "inline-flex h-8 items-center rounded-xl px-3 text-xs font-semibold transition-all duration-150",
+                      bulkCopying || copyingWorkerId !== null
+                        ? "cursor-not-allowed bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
+                        : "bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 active:translate-y-0 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50",
+                    ].join(" ")}
+                  >
+                    {bulkCopying
+                      ? `⏳ ${t("scheduler.copyPrevWeekAllLoading")}`
+                      : `📋 ${t("scheduler.copyPrevWeekAll")}`}
+                  </button>
                 </div>
+              </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!startDate) return;
-
-                    const d = new Date(`${startDate}T12:00:00`);
-                    d.setDate(d.getDate() + 7);
-
-                    const start = new Date(d);
-                    const end = new Date(d);
-                    end.setDate(end.getDate() + 6);
-
-                    onDateRangeChange?.(toLocalIsoDate(start), toLocalIsoDate(end));
-                  }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-700 active:translate-y-0 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                  aria-label={t("scheduler.navigation.nextWeek")}
-                  title={t("scheduler.navigation.nextWeek")}
-                >
-                  →
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const today = new Date();
-                    const jsDay = today.getDay();
-                    const offset = jsDay === 0 ? -6 : 1 - jsDay;
-
-                    const monday = new Date(today);
-                    monday.setHours(12, 0, 0, 0);
-                    monday.setDate(today.getDate() + offset);
-
-                    const sunday = new Date(monday);
-                    sunday.setDate(monday.getDate() + 6);
-
-                    onDateRangeChange?.(
-                      toLocalIsoDate(monday),
-                      toLocalIsoDate(sunday)
-                    );
-                  }}
-                  className="ml-1 inline-flex h-8 items-center rounded-xl bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition-all duration-150 hover:-translate-y-0.5 hover:bg-blue-100 active:translate-y-0 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
-                >
-                  {t("scheduler.navigation.thisWeek")}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCopyAllWorkers}
-                  disabled={bulkCopying || copyingWorkerId !== null}
-                  className={[
-                    "inline-flex h-8 items-center rounded-xl px-3 text-xs font-semibold transition-all duration-150",
-                    bulkCopying || copyingWorkerId !== null
-                      ? "cursor-not-allowed bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
-                      : "bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 active:translate-y-0 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50",
-                  ].join(" ")}
-                >
-                  {bulkCopying
-                    ? `⏳ ${t("scheduler.copyPrevWeekAllLoading")}`
-                    : `📋 ${t("scheduler.copyPrevWeekAll")}`}
-                </button>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                <span>
+                  {lightVisibleWorkers.length}{" "}
+                  {t("scheduler.boardUI.workers").toLowerCase()} • {days.length}{" "}
+                  {t("scheduler.shifts").toLowerCase()}
+                </span>
+                {!boardUiReady ? <span>{t("common.loading")}</span> : null}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-              <span>
-                {lightVisibleWorkers.length}{" "}
-                {t("scheduler.boardUI.workers").toLowerCase()} • {days.length}{" "}
-                {t("scheduler.shifts").toLowerCase()}
-              </span>
-              {!boardUiReady ? <span>{t("common.loading")}</span> : null}
-            </div>
+            <SchedulerSearchBar
+              value={boardWorkerSearch || ""}
+              onChange={(value: string) => setBoardWorkerSearch?.(value)}
+              onReset={() => setBoardWorkerSearch?.("")}
+              placeholder={t("scheduler.filters.searchWorker")}
+              wrapperClassName="w-full max-w-md"
+            />
           </div>
-
-          <SchedulerSearchBar
-            value={boardWorkerSearch || ""}
-            onChange={(value: string) => setBoardWorkerSearch?.(value)}
-            onReset={() => setBoardWorkerSearch?.("")}
-            placeholder={t("scheduler.filters.searchWorker")}
-            wrapperClassName="w-full max-w-md"
-          />
         </div>
-
-        {copyWeekMessage ? (
-          <div
-            className={[
-              "rounded-2xl border px-3 py-2.5 text-xs font-medium shadow-sm",
-              copyWeekMessageTone === "success"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
-                : copyWeekMessageTone === "warning"
-                  ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
-                  : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300",
-            ].join(" ")}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>{copyWeekMessage}</span>
-
-              {lastCopiedSlotIds.length > 0 &&
-                copyWeekMessage !== "" &&
-                copyWeekMessageKind === "copy" ? (
-                <button
-                  type="button"
-                  onClick={handleUndoLastCopy}
-                  disabled={
-                    undoCopyLoading || bulkCopying || copyingWorkerId !== null
-                  }
-                  className={[
-                    "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150",
-                    undoCopyLoading || bulkCopying || copyingWorkerId !== null
-                      ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
-                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
-                  ].join(" ")}
-                >
-                  {undoCopyLoading
-                    ? t("scheduler.undoCopyLoading")
-                    : t("scheduler.undoCopy")}
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
-        {bulkCopyProgress ? (
-          <div className="mt-2 space-y-1">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-              <span>⚡ {t("scheduler.copyProgressLabel")}</span>
-              <span>
-                {bulkCopyProgress.current} / {bulkCopyProgress.total}
-              </span>
-            </div>
-
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-              <div
-                className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
-                style={{
-                  width: `${(bulkCopyProgress.current / bulkCopyProgress.total) * 100
-                    }%`,
-                }}
-              >
-                <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {workerCopyProgress ? (
-          <div className="mt-2 space-y-1">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-              <span>
-                📋 {t("scheduler.copyPrevWeekLoading")}
-                {workerCopyProgress.workerLabel
-                  ? ` • ${workerCopyProgress.workerLabel}`
-                  : ""}
-              </span>
-              <span>
-                {workerCopyProgress.current} / {workerCopyProgress.total}
-              </span>
-            </div>
-
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-              <div
-                className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
-                style={{
-                  width: `${(workerCopyProgress.current / workerCopyProgress.total) * 100
-                    }%`,
-                }}
-              >
-                <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {undoProgress ? (
-          <div className="mt-2 space-y-1">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-              <span>↩️ {t("scheduler.undoProgressLabel")}</span>
-              <span>
-                {undoProgress.current} / {undoProgress.total}
-              </span>
-            </div>
-
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-              <div
-                className="relative h-full overflow-hidden rounded-full bg-amber-500 transition-all duration-300"
-                style={{
-                  width: `${(undoProgress.current / undoProgress.total) * 100}%`,
-                }}
-              >
-                <div className="absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
-              </div>
-            </div>
-          </div>
-        ) : null}
       </div>
+
+      {(copyWeekMessage || bulkCopyProgress || workerCopyProgress || undoProgress) ? (
+        <div className="shrink-0 mb-3 px-4 py-3 flex flex-col gap-3 rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white/85 dark:bg-slate-950/80 backdrop-blur-2xl shadow-[0_12px_40px_rgba(15,23,42,0.12)] supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-950/70">
+          {copyWeekMessage ? (
+            <div
+              className={[
+                "rounded-2xl border px-3 py-2.5 text-xs font-medium shadow-sm",
+                copyWeekMessageTone === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+                  : copyWeekMessageTone === "warning"
+                    ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
+                    : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300",
+              ].join(" ")}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{copyWeekMessage}</span>
+
+                {lastCopiedSlotIds.length > 0 &&
+                  copyWeekMessage !== "" &&
+                  copyWeekMessageKind === "copy" ? (
+                  <button
+                    type="button"
+                    onClick={handleUndoLastCopy}
+                    disabled={
+                      undoCopyLoading || bulkCopying || copyingWorkerId !== null
+                    }
+                    className={[
+                      "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150",
+                      undoCopyLoading || bulkCopying || copyingWorkerId !== null
+                        ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
+                    ].join(" ")}
+                  >
+                    {undoCopyLoading
+                      ? t("scheduler.undoCopyLoading")
+                      : t("scheduler.undoCopy")}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {bulkCopyProgress ? (
+            <div className="mt-2 space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>⚡ {t("scheduler.copyProgressLabel")}</span>
+                <span>
+                  {bulkCopyProgress.current} / {bulkCopyProgress.total}
+                </span>
+              </div>
+
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div
+                  className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
+                  style={{
+                    width: `${(bulkCopyProgress.current / bulkCopyProgress.total) * 100}%`,
+                  }}
+                >
+                  <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {workerCopyProgress ? (
+            <div className="mt-2 space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>
+                  📋 {t("scheduler.copyPrevWeekLoading")}
+                  {workerCopyProgress.workerLabel
+                    ? ` • ${workerCopyProgress.workerLabel}`
+                    : ""}
+                </span>
+                <span>
+                  {workerCopyProgress.current} / {workerCopyProgress.total}
+                </span>
+              </div>
+
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div
+                  className="relative h-full overflow-hidden rounded-full bg-emerald-500 transition-all duration-300"
+                  style={{
+                    width: `${(workerCopyProgress.current / workerCopyProgress.total) * 100}%`,
+                  }}
+                >
+                  <div className="absolute inset-y-0 -left-2/3 w-2/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {undoProgress ? (
+            <div className="mt-2 space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>↩️ {t("scheduler.undoProgressLabel")}</span>
+                <span>
+                  {undoProgress.current} / {undoProgress.total}
+                </span>
+              </div>
+
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div
+                  className="relative h-full overflow-hidden rounded-full bg-amber-500 transition-all duration-300"
+                  style={{
+                    width: `${(undoProgress.current / undoProgress.total) * 100}%`,
+                  }}
+                >
+                  <div className="absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-white/70 to-transparent animate-[shimmer_1.2s_linear_infinite]" />
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {!boardUiReady ? (
         <>

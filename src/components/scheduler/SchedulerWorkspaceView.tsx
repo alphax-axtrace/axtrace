@@ -48,6 +48,12 @@
     - ADD: pass through onRefresh and onOpenMasterData from Shell without modifying existing logic
     - CHANGE: remove fallback handlers for onRefresh and onOpenMasterData in OperationalWorkspaceRenderer
     - CHANGE: delegate refresh and master data control to SchedulerWorkspaceView via optional props (no fake handlers)
+
+    2026-05-27
+    - CHANGE: pass showBoardFilters into SchedulerWeeklyBoard for Plan-mode filter visibility control
+    - KEEP: existing Runtime QuickLoad showFilters wiring unchanged
+    - KEEP: workspace header Filter button behavior and action layout unchanged
+    - RESULT: same Filter button now controls Runtime filter bar and Plan filter bar consistently
     ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -3262,6 +3268,7 @@ function SchedulerWorkspaceViewContent(props: {
                     state={runtimeState}
                     dispatchOverlayByKey={{}}
                     policy={policy}
+                    showFilters={showBoardFilters}
                     onManualAssign={onManualAssign}
                     onRefreshResults={() => refreshDispatchStatuses("manual")}
                     onBoardMoveOrSwap={onBoardMoveOrSwap}
