@@ -37,24 +37,22 @@
     - KEEP: existing dispatch logic, preview flow, and notify behavior unchanged
     - KEEP: no changes to runtime state, overlay logic, or /results integration
     - RESULT: type-safe worker resolution without introducing union type conflicts or breaking dispatch flow
-   ====================================================================== */
+   
+   2026-05-26
+    - ADD: Filter button in workspace header (between Confirm & Notify and Master Data)
+    - ADD: showBoardFilters state to control QuickLoad filter visibility
+    - CHANGE: pass showBoardFilters to QuickLoadRuntimeSection as showFilters prop
+    - KEEP: all existing scheduler actions (Rerun, Auto Assign, Confirm & Notify) unchanged
+    - KEEP: header portal structure unchanged (no breaking changes)
+    - CHANGE: delegate header action rendering to SchedulerWorkspaceHeaderActions component
+    - ADD: pass through onRefresh and onOpenMasterData from Shell without modifying existing logic
+    ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { useI18n } from "@/i18n/LanguageProvider";
-import {
-  Maximize2,
-  Minimize2,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-  ArrowDownCircle,
-  RefreshCw,
-  Sparkles,
-  Send,
-} from "lucide-react";
+import { ArrowDownCircle } from "lucide-react";
 
 import { useSchedulerWorkflow } from "./workspace/hooks/useSchedulerWorkflow";
 import { useSchedulerDemoPresentation } from "./workspace/hooks/useSchedulerDemoPresentation";
@@ -62,7 +60,7 @@ import { resolveWorkspaceUiVariant } from "./workspace/utils/resolveWorkspaceUiV
 import type { SchedulerAuditItem } from "./ui/SchedulerInspectorPanel";
 import SchedulerAssignDrawer from "./workspace/sections/SchedulerAssignDrawer";
 import SchedulerNotifyConfirmModal from "./workspace/sections/SchedulerNotifyConfirmModal";
-
+import SchedulerWorkspaceHeaderActions from "./workspace/sections/SchedulerWorkspaceHeaderActions";
 import {
   buildDispatchSlotLiteList,
   buildLegacyRespondRequests,
@@ -201,6 +199,7 @@ const workspaceRailShellClass =
 
 const workspaceRailBodyClass =
   "h-full min-h-0 overflow-y-auto overflow-x-hidden";
+
 function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
   const record = slotItem as unknown as Record<string, unknown>;
 
@@ -384,6 +383,9 @@ function SchedulerWorkspaceViewContent(props: {
   startDate?: string;
   endDate?: string;
   onDateRangeChange?: (start: string, end: string) => void;
+  onOpenMasterData: () => void;
+  onRefresh: () => void;
+  refreshLoading?: boolean;
 }) {
   const {
     outputJson,
@@ -392,6 +394,9 @@ function SchedulerWorkspaceViewContent(props: {
     startDate: startDateProp,
     endDate: endDateProp,
     onDateRangeChange,
+    onOpenMasterData,
+    onRefresh,
+    refreshLoading = false,
   } = props;
 
   const { t } = useI18n();
@@ -454,6 +459,7 @@ function SchedulerWorkspaceViewContent(props: {
   const [selectedZone, setSelectedZone] = useState<string>("all");
   const [selectedOutlet, setSelectedOutlet] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("all");
+  const [showBoardFilters, setShowBoardFilters] = useState<boolean>(false);
   const [workflowStep, setWorkflowStep] =
     useState<WorkflowStep>("generate");
   const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
@@ -572,10 +578,25 @@ function SchedulerWorkspaceViewContent(props: {
 
   const tenantLocked = Boolean(tenantId);
 
-  const headerActionsTarget =
-    typeof document !== "undefined"
-      ? document.getElementById("scheduler-workspace-header-actions")
-      : null;
+  const [headerActionsTarget, setHeaderActionsTarget] =
+    useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    function resolveTarget() {
+      const el = document.getElementById("scheduler-workspace-header-actions");
+      setHeaderActionsTarget(el);
+    }
+
+    resolveTarget();
+
+    const observer = new MutationObserver(resolveTarget);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+
+    return () => observer.disconnect();
+  }, []);
 
   const runtimeSlots = useMemo(() => {
     return state.slots.map((slotItem) =>
@@ -2849,215 +2870,70 @@ function SchedulerWorkspaceViewContent(props: {
 
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(
-      <>
-        <div className="inline-flex h-9 items-center rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
-          <button
-            type="button"
-            onClick={() => {
-              setViewMode("quickload");
-              void reloadWorkspaceResults("tab_return");
-            }}
-            className={[
-              "h-7 rounded-lg px-3 text-xs font-semibold transition",
-              viewMode === "quickload"
-                ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
-                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
-            ].join(" ")}
-          >
-            {t("scheduler.quickload.quickLoadView")}
-          </button>
+      <SchedulerWorkspaceHeaderActions
+        viewMode={viewMode}
+        onViewModeChange={(mode) => {
+          setViewMode(mode);
 
-          <button
-            type="button"
-            onClick={() => setViewMode("board")}
-            className={[
-              "h-7 rounded-lg px-3 text-xs font-semibold transition",
-              viewMode === "board"
-                ? "bg-white text-slate-950 shadow-sm dark:bg-slate-100 dark:text-slate-950"
-                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
-            ].join(" ")}
-          >
-            {t("scheduler.quickload.boardView")}
-          </button>
-        </div>
-        <button
-          type="button"
-          className={workspaceIconButtonClass}
-          onClick={() => {
-            setFocusMode((v) => !v);
-            if (!focusMode) {
-              setPickerSlotId(null);
-              setFocusedSlotId(null);
-              setHighlightedDayKey(null);
-            }
-          }}
-          title={
-            focusMode
-              ? t("scheduler.tooltips.exitFocusMode")
-              : t("scheduler.tooltips.focusMode")
+          if (mode === "quickload") {
+            void reloadWorkspaceResults("tab_return");
           }
-          aria-label={
-            focusMode
-              ? t("scheduler.tooltips.exitFocusMode")
-              : t("scheduler.tooltips.focusMode")
-          }
-        >
-          {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-        </button>
-
-        {!focusMode && (
-          <>
-            <button
-              type="button"
-              className={workspaceIconButtonClass}
-              onClick={() => setLeftCollapsed((v) => !v)}
-              title={
-                leftCollapsed
-                  ? t("scheduler.tooltips.expandConfigPanel")
-                  : t("scheduler.tooltips.collapseConfigPanel")
-              }
-              aria-label={
-                leftCollapsed
-                  ? t("scheduler.tooltips.expandConfigPanel")
-                  : t("scheduler.tooltips.collapseConfigPanel")
-              }
-            >
-              {leftCollapsed ? (
-                <PanelLeftOpen size={16} />
-              ) : (
-                <PanelLeftClose size={16} />
-              )}
-            </button>
-
-            <button
-              type="button"
-              className={workspaceIconButtonClass}
-              onClick={() => setRightCollapsed((v) => !v)}
-              title={
-                rightCollapsed
-                  ? t("scheduler.tooltips.expandOpenShiftsPanel")
-                  : t("scheduler.tooltips.collapseOpenShiftsPanel")
-              }
-              aria-label={
-                rightCollapsed
-                  ? t("scheduler.tooltips.expandOpenShiftsPanel")
-                  : t("scheduler.tooltips.collapseOpenShiftsPanel")
-              }
-            >
-              {rightCollapsed ? (
-                <PanelRightOpen size={16} />
-              ) : (
-                <PanelRightClose size={16} />
-              )}
-            </button>
-          </>
-        )}
-
-        <button
-          type="button"
-          className={
-            rerunLoading
-              ? workspaceDisabledButtonClass
-              : workspaceSecondaryButtonClass
-          }
-          onClick={handleRerun}
-          disabled={rerunLoading}
-          title={t("scheduler.actions.rerun")}
-        >
-          <RefreshCw
-            className={`h-4 w-4 ${rerunLoading ? "animate-spin" : ""}`}
-          />
-          {rerunLoading
-            ? t("scheduler.status.rerunning")
-            : t("scheduler.actions.rerun")}
-        </button>
-
-        <button
-          type="button"
-          className={
-            DISABLE_AUTO_ASSIGN || autoAssignLoading
-              ? workspaceDisabledButtonClass
-              : workspacePrimaryButtonClass
-          }
-          onClick={onAutoAssign}
-          disabled={DISABLE_AUTO_ASSIGN || autoAssignLoading}
-          title={t("scheduler.autoAssign")}
-        >
-          {autoAssignLoading ? (
-            <>
-              <RefreshCw className="h-4 w-4 animate-spin" />
-              {t("scheduler.status.assigning")}
-            </>
-          ) : (
-            <>
-              <Sparkles className="h-4 w-4" />
-              {t("scheduler.autoAssign")}
-            </>
-          )}
-        </button>
-
-        <button
-          type="button"
-          className={
-            DISABLE_NOTIFY || notifyPreviewLoading || sendLoading
-              ? workspaceDisabledButtonClass
-              : workspaceSuccessButtonClass
-          }
-
-          onClick={async () => {
-            await refreshDispatchStatuses("publish");
-            await handleOpenNotifyPreview();
-          }}
-
-          disabled={
-            DISABLE_NOTIFY || notifyPreviewLoading || sendLoading
-          }
-          title={
-            !canOpenPreview
-              ? t(
-                "scheduler.tooltips.publishBeforeNotificationConfirmation"
-              )
-              : noSendableItems
-                ? t("scheduler.tooltips.noWorkersEligibleToNotify")
-                : t("scheduler.tooltips.reviewAndConfirmWorkerNotifications")
-          }
-        >
-          {notifyPreviewLoading ? (
-            <>
-              <RefreshCw className="h-4 w-4 animate-spin" />
-              {t("scheduler.status.loadingPreview")}
-            </>
-          ) : (
-            <>
-              <Send className="h-4 w-4" />
-              {t("scheduler.confirmNotify")}
-              {notifyReadyCount > 0 ? ` (${notifyReadyCount})` : ""}
-            </>
-          )}
-        </button>
-      </>,
+        }}
+        onRefresh={onRefresh}
+        refreshLoading={refreshLoading}
+        onToggleFilter={() => setShowBoardFilters((v) => !v)}
+        onOpenMasterData={() => {
+          onOpenMasterData?.();
+        }}
+        onRerun={handleRerun}
+        onAutoAssign={onAutoAssign}
+        onConfirmNotify={async () => {
+          await refreshDispatchStatuses("publish");
+          await handleOpenNotifyPreview();
+        }}
+        rerunLoading={rerunLoading}
+        autoAssignLoading={autoAssignLoading}
+        confirmNotifyLoading={notifyPreviewLoading}
+        autoAssignDisabled={DISABLE_AUTO_ASSIGN}
+        confirmNotifyDisabled={DISABLE_NOTIFY || notifyPreviewLoading || sendLoading}
+        notifyReadyCount={notifyReadyCount}
+        labels={{
+          runtime: t("scheduler.quickload.quickLoadView"),
+          plan: t("scheduler.quickload.boardView"),
+          refresh: "Refresh",
+          filter: "Filter",
+          masterData: "Master Data",
+          rerun: t("scheduler.actions.rerun"),
+          rerunning: t("scheduler.status.rerunning"),
+          autoAssign: t("scheduler.autoAssign"),
+          assigning: t("scheduler.status.assigning"),
+          confirmNotify: t("scheduler.confirmNotify"),
+          loadingPreview: t("scheduler.status.loadingPreview"),
+        }}
+      />,
       headerActionsTarget
     )
     : null;
-const mobileQuickLoadState = useMemo(() => {
-  return buildQuickLoadState(runtimeState);
-}, [runtimeState]);
 
-const mobileWorkerWeekRows = useMemo(() => {
-  return sortRuntimeWorkerRows(
-    buildWorkerWeekRows({
-      quickLoadState: mobileQuickLoadState,
-      startDate: scheduleStartDate,
-      workerIds: ["all"],
-      outletIds: ["all"],
-    })
-  );
-}, [mobileQuickLoadState, scheduleStartDate]);
+  const mobileQuickLoadState = useMemo(() => {
+    return buildQuickLoadState(runtimeState);
+  }, [runtimeState]);
+
+  const mobileWorkerWeekRows = useMemo(() => {
+    return sortRuntimeWorkerRows(
+      buildWorkerWeekRows({
+        quickLoadState: mobileQuickLoadState,
+        startDate: scheduleStartDate,
+        workerIds: ["all"],
+        outletIds: ["all"],
+      })
+    );
+  }, [mobileQuickLoadState, scheduleStartDate]);
   return (
     <div className="h-full flex flex-col">
       {desktopHeaderActions}
 
-      <div className="hidden lg:block sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 backdrop-blur px-3 py-1 border-b border-slate-200/60 dark:border-slate-800/60">
+      <div className="hidden lg:block sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 backdrop-blur px-3 border-b border-slate-200/60 dark:border-slate-800/60">
         <div className="space-y-2">
           {workspaceUiVariant.showStorySwitcher ? (
             <div className="flex items-center justify-end">
@@ -3291,10 +3167,10 @@ const mobileWorkerWeekRows = useMemo(() => {
       )}
       <div className="flex-1 min-h-0">
         <div className="lg:hidden h-full min-h-0 overflow-auto">
-<SchedulerMobileRuntimeView
-  rows={mobileWorkerWeekRows}
-  startDate={scheduleStartDate}
-/>
+          <SchedulerMobileRuntimeView
+            rows={mobileWorkerWeekRows}
+            startDate={scheduleStartDate}
+          />
         </div>
 
         {viewMode === "quickload" ? (
@@ -3307,7 +3183,6 @@ const mobileWorkerWeekRows = useMemo(() => {
               onDateRangeChange={handleDateRangeChange}
               onRefreshResults={refreshDispatchStatuses}
               onRuntimeRowsPatched={({ workerId, date, rows }) => {
-
                 console.log("[runtime patch rows]", rows.length, rows);
                 setState((prev) => ({
                   ...prev,
@@ -3319,6 +3194,7 @@ const mobileWorkerWeekRows = useMemo(() => {
                   }) as unknown as JobSlot[],
                 }));
               }}
+              showFilters={showBoardFilters}
             />
           </div>
         ) : (
@@ -3618,6 +3494,9 @@ export default function SchedulerWorkspaceView(props: {
   startDate?: string;
   endDate?: string;
   onDateRangeChange?: (start: string, end: string) => void;
+  onOpenMasterData: () => void;
+  onRefresh: () => void;
+  refreshLoading?: boolean;
 }) {
   return (
     <SchedulerToastProvider>

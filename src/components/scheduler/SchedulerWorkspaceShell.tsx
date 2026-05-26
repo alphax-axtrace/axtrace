@@ -104,13 +104,17 @@ PURPOSE
    - ✅ FIX: use runLoading as the source of truth for workspace skeleton rendering
    - ✅ IMPROVE: show SchedulerWorkspaceSkeleton during reload / week switch, not only before first data load
    - ✅ KEEP: existing workspace data flow, master-data mode, and rerun behavior unchanged
+    
+   2026-05-26
+    - CHANGE: remove inline Master Data and Refresh buttons from shell header
+    - ADD: pass original handlers (onReload, handleOpenMasterData) down to workspace view
    ====================================================================== */
 
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { ArrowLeft, Database, RefreshCw } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import SchedulerWorkspaceSkeleton from "./SchedulerWorkspaceSkeleton";
 import SchedulerWorkspaceView from "./SchedulerWorkspaceView";
@@ -421,15 +425,15 @@ export default function SchedulerWorkspaceShell() {
 
                             discipline_score: 0,
                             constraints_nlp: [],
-preferred_language:
-  w.preferred_language ||
-  w.preferredLanguage ||
-  undefined,
+                            preferred_language:
+                                w.preferred_language ||
+                                w.preferredLanguage ||
+                                undefined,
 
-preferredLanguage:
-  w.preferredLanguage ||
-  w.preferred_language ||
-  undefined,
+                            preferredLanguage:
+                                w.preferredLanguage ||
+                                w.preferred_language ||
+                                undefined,
                             availability: [],
                         })),
                         outlets: (masterJson.payload?.restaurants || []).map((r) => ({
@@ -512,26 +516,23 @@ preferredLanguage:
             normalizedDateRange.end
         );
     }
-const visibleWorkerCount =
-    workspaceOutput?.state?.workers?.length ?? 0;
-
-    const workspaceIconButtonClass =
-        "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
+    const visibleWorkerCount =
+        workspaceOutput?.state?.workers?.length ?? 0;
 
     return (
         <div className="h-full min-h-0 flex flex-col overflow-hidden">
             <div className="px-4 py-3 border-b flex items-center justify-between">
                 <div>
-<div className="text-sm font-semibold">
-    {isMasterDataUi
-        ? t("scheduler.masterDataLabel")
-        : "Scheduler Runtime"}
-</div>
-<div className="text-xs text-slate-500">
-    {isMasterDataUi
-        ? `${t("scheduler.masterDataDescription")} ${getTenantLabel(tenantId)}`
-        : `${visibleWorkerCount} workers • ${getTenantLabel(tenantId)}`}
-</div>
+                    <div className="text-sm font-semibold">
+                        {isMasterDataUi
+                            ? t("scheduler.masterDataLabel")
+                            : "Scheduler Runtime"}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                        {isMasterDataUi
+                            ? `${t("scheduler.masterDataDescription")} ${getTenantLabel(tenantId)}`
+                            : `${visibleWorkerCount} workers • ${getTenantLabel(tenantId)}`}
+                    </div>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -551,35 +552,7 @@ const visibleWorkerCount =
                             <ArrowLeft size={16} />
                             <span>{t("scheduler.backToWorkspace")}</span>
                         </button>
-                    ) : (
-                        <>
-                            <button
-                                type="button"
-                                onClick={handleOpenMasterData}
-                                className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-slate-700 dark:hover:bg-slate-800"
-                            >
-                                <Database
-                                    size={16}
-                                    className="text-slate-500 dark:text-slate-400"
-                                />
-                                <span>{t("scheduler.masterDataLabel")}</span>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={onReload}
-                                disabled={runLoading}
-                                className={workspaceIconButtonClass}
-                                title={t("scheduler.reloadData")}
-                                aria-label={t("scheduler.reloadData")}
-                            >
-                                <RefreshCw
-                                    size={16}
-                                    className={runLoading ? "animate-spin text-slate-400" : ""}
-                                />
-                            </button>
-                        </>
-                    )}
+                    ) : null}
                 </div>
             </div>
 
@@ -590,38 +563,41 @@ const visibleWorkerCount =
             ) : null}
 
             <div className="flex-1 min-h-0 overflow-hidden">
-<div className={isMasterDataUi ? "hidden" : "h-full min-h-0"}>
-  {workspaceOutput === null ? (
-    <SchedulerWorkspaceSkeleton />
-  ) : (
-    <SchedulerWorkspaceView
-      outputJson={workspaceOutput}
-      tenantId={tenantId}
-      startDate={scheduleStartDate}
-      endDate={scheduleEndDate}
-      onDateRangeChange={handleDateRangeChange}
-      onRerun={onReload}
-    />
-  )}
-</div>
+                <div className={isMasterDataUi ? "hidden" : "h-full min-h-0"}>
+                    {workspaceOutput === null ? (
+                        <SchedulerWorkspaceSkeleton />
+                    ) : (
+                        <SchedulerWorkspaceView
+                            outputJson={workspaceOutput}
+                            tenantId={tenantId}
+                            startDate={scheduleStartDate}
+                            endDate={scheduleEndDate}
+                            onDateRangeChange={handleDateRangeChange}
+                            onRerun={onReload}
+                            onRefresh={onReload}
+                            onOpenMasterData={handleOpenMasterData}
+                            refreshLoading={runLoading}
+                        />
+                    )}
+                </div>
 
-<div
-  className={
-    isMasterDataUi
-      ? "h-full overflow-y-auto overscroll-contain pb-[max(24px,env(safe-area-inset-bottom))]"
-      : "hidden"
-  }
->
-  {runLoading && !masterPayload ? (
-    <SchedulerWorkspaceSkeleton />
-  ) : (
-    <SchedulerMasterDataShell
-      tenantId={tenantId}
-      workers={masterPayload?.workers ?? []}
-      requirements={masterPayload?.shift_requirements ?? []}
-    />
-  )}
-</div>
+                <div
+                    className={
+                        isMasterDataUi
+                            ? "h-full overflow-y-auto overscroll-contain pb-[max(24px,env(safe-area-inset-bottom))]"
+                            : "hidden"
+                    }
+                >
+                    {runLoading && !masterPayload ? (
+                        <SchedulerWorkspaceSkeleton />
+                    ) : (
+                        <SchedulerMasterDataShell
+                            tenantId={tenantId}
+                            workers={masterPayload?.workers ?? []}
+                            requirements={masterPayload?.shift_requirements ?? []}
+                        />
+                    )}
+                </div>
             </div>
         </div>
     );

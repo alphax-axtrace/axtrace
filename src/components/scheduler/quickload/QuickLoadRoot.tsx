@@ -1,5 +1,31 @@
 "use client";
 
+/* ======================================================================
+   FILE
+   ----------------------------------------------------------------------
+   src/components/scheduler/quickload/QuickLoadRoot.tsx
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Main QuickLoad runtime container.
+   Renders QuickLoad toolbar filters, worker-week runtime grid, and
+   WhatsApp export action for the Scheduler QuickLoad view.
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+
+   2026-05-26
+    - CHANGE: make QuickLoad filter row fully controlled by showFilters prop from parent
+    - REMOVE: local showFilters state to avoid duplicate identifier and state conflict
+    - REMOVE: collapsed placeholder div so hidden filters no longer leave empty vertical space
+    - CHANGE: conditionally render the full filter row with showFilters && (...)
+    - MOVE: Export WhatsApp button into the filter row and align it to the right
+    - CHANGE: replace fixed-height filter wrapper with flexible min-height layout for clean expansion
+    - KEEP: QuickLoadToolbar filter logic, handlers, and dropdown behavior unchanged
+    - KEEP: WhatsApp export logic unchanged
+    - RESULT: filter row collapses completely when hidden and expands cleanly when shown
+   ====================================================================== */
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Copy, Filter, X } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
@@ -53,6 +79,7 @@ type QuickLoadRootProps = {
   startDate?: string;
   endDate?: string;
   isLoading?: boolean;
+  showFilters: boolean;
   onDateRangeChange?: (start: string, end: string) => void;
   onRefreshResults?: () => Promise<void>;
   onRuntimeRowsPatched?: (input: {
@@ -79,6 +106,7 @@ export function QuickLoadRoot({
   tenantId,
   startDate,
   isLoading,
+  showFilters,
   onDateRangeChange,
   onRuntimeRowsPatched,
   onWorkerWeekRowsChange,
@@ -167,21 +195,20 @@ export function QuickLoadRoot({
       : getSchedulerWeekStartDate();
   }, [quickLoadState.shifts]);
 
-  const [showFilters, setShowFilters] = useState(true);
-const [whatsappCopyState, setWhatsappCopyState] = useState<
-  "idle" | "copied"
->("idle");
-const [copiedAvailabilityWorkerId, setCopiedAvailabilityWorkerId] =
-  useState<string | null>(null);
-const [sendingWhatsappWorkerId, setSendingWhatsappWorkerId] =
-  useState<string | null>(null);
-const [whatsappWorkerModal, setWhatsappWorkerModal] =
-  useState<{
-    workerId: string;
-    workerName: string;
-    slots: QuickLoadShift[];
-  } | null>(null);
-  
+  const [whatsappCopyState, setWhatsappCopyState] = useState<
+    "idle" | "copied"
+  >("idle");
+  const [copiedAvailabilityWorkerId, setCopiedAvailabilityWorkerId] =
+    useState<string | null>(null);
+  const [sendingWhatsappWorkerId, setSendingWhatsappWorkerId] =
+    useState<string | null>(null);
+  const [whatsappWorkerModal, setWhatsappWorkerModal] =
+    useState<{
+      workerId: string;
+      workerName: string;
+      slots: QuickLoadShift[];
+    } | null>(null);
+
   const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
     periodMode: "week",
     groupBy: "worker",
@@ -248,6 +275,13 @@ const [whatsappWorkerModal, setWhatsappWorkerModal] =
 
     setQuickCreateOpen(true);
   };
+
+  const controlButtonClass =
+    "inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed " +
+    "h-8 sm:h-9 " +                                // ✅ responsive height
+    "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 " +
+    "dark:bg-slate-900 dark:text-slate-200 dark:border-slate-700";
+
   function normalizeQuickAddCategory(
     value: unknown
   ): QuickAddDraft["category"] {
@@ -454,9 +488,9 @@ const [whatsappWorkerModal, setWhatsappWorkerModal] =
 
     const filteredRows = rowsWithAvailability.filter((row) => {
 
-const isMiscCrew =
-  row.worker.id === "MISC_CREW" ||
-  row.worker.name === "MISC_CREW";
+      const isMiscCrew =
+        row.worker.id === "MISC_CREW" ||
+        row.worker.name === "MISC_CREW";
       const hasAvailabilityResponse = row.days.some(
         (day) => (day.availability ?? []).length > 0
       );
@@ -466,19 +500,19 @@ const isMiscCrew =
         filters.employmentFilter === "all" ||
         row.worker.workerType === filters.employmentFilter;
 
-if (!isMiscCrew && !matchesEmployment) {
-  return false;
-}
+      if (!isMiscCrew && !matchesEmployment) {
+        return false;
+      }
 
-if (!isMiscCrew) {
-  if (filters.responseFilter === "responded") {
-    return hasAvailabilityResponse;
-  }
+      if (!isMiscCrew) {
+        if (filters.responseFilter === "responded") {
+          return hasAvailabilityResponse;
+        }
 
-  if (filters.responseFilter === "no_response") {
-    return !hasAvailabilityResponse;
-  }
-}
+        if (filters.responseFilter === "no_response") {
+          return !hasAvailabilityResponse;
+        }
+      }
 
       return true;
     });
@@ -548,58 +582,58 @@ if (!isMiscCrew) {
       );
     });
   }, [quickCreateOutletOptions, quickCreateOutletQuery]);
-const handleExportWhatsapp = useCallback(async () => {
-  try {
-    const text = buildAvailabilityCommunicationText({
-      rows: visibleWorkerWeekRows,
-      locale: "en-SG",
-      channel: "whatsapp",
+  const handleExportWhatsapp = useCallback(async () => {
+    try {
+      const text = buildAvailabilityCommunicationText({
+        rows: visibleWorkerWeekRows,
+        locale: "en-SG",
+        channel: "whatsapp",
 
-      labels: {
-        fullDay: t(
-          "scheduler.quickload.availabilityExport.fullDay"
-        ),
+        labels: {
+          fullDay: t(
+            "scheduler.quickload.availabilityExport.fullDay"
+          ),
 
-        after: t(
-          "scheduler.quickload.availabilityExport.after"
-        ),
+          after: t(
+            "scheduler.quickload.availabilityExport.after"
+          ),
 
-        before: t(
-          "scheduler.quickload.availabilityExport.before"
-        ),
+          before: t(
+            "scheduler.quickload.availabilityExport.before"
+          ),
 
-        off: t(
-          "scheduler.quickload.availabilityExport.off"
-        ),
+          off: t(
+            "scheduler.quickload.availabilityExport.off"
+          ),
 
-        leave: t(
-          "scheduler.quickload.availabilityExport.leave"
-        ),
+          leave: t(
+            "scheduler.quickload.availabilityExport.leave"
+          ),
 
-        school: t(
-          "scheduler.quickload.availabilityExport.school"
-        ),
+          school: t(
+            "scheduler.quickload.availabilityExport.school"
+          ),
 
-        needHelp: t(
-          "scheduler.quickload.availabilityExport.needHelp"
-        ),
-      },
-    });
+          needHelp: t(
+            "scheduler.quickload.availabilityExport.needHelp"
+          ),
+        },
+      });
 
-    await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(text);
 
-    setWhatsappCopyState("copied");
+      setWhatsappCopyState("copied");
 
-    window.setTimeout(() => {
-      setWhatsappCopyState("idle");
-    }, 2000);
-  } catch (error) {
-    console.error(
-      "[QuickLoadRoot] failed to export WhatsApp availability",
-      error
-    );
-  }
-}, [visibleWorkerWeekRows, t]);
+      window.setTimeout(() => {
+        setWhatsappCopyState("idle");
+      }, 2000);
+    } catch (error) {
+      console.error(
+        "[QuickLoadRoot] failed to export WhatsApp availability",
+        error
+      );
+    }
+  }, [visibleWorkerWeekRows, t]);
   async function handleCopyAvailabilityLink(input: {
     workerId: string;
     workerName: string;
@@ -630,99 +664,103 @@ const handleExportWhatsapp = useCallback(async () => {
     }
 
     await navigator.clipboard.writeText(json.url);
-setCopiedAvailabilityWorkerId(input.workerId);
+    setCopiedAvailabilityWorkerId(input.workerId);
 
-window.setTimeout(() => {
-  setCopiedAvailabilityWorkerId((current) =>
-    current === input.workerId ? null : current
-  );
-}, 2000);
+    window.setTimeout(() => {
+      setCopiedAvailabilityWorkerId((current) =>
+        current === input.workerId ? null : current
+      );
+    }, 2000);
   }
 
-function handleSendWorkerWhatsapp(input: {
-  workerId: string;
-  workerName: string;
-}): void {
-  const row = visibleWorkerWeekRows.find(
-    (item) => item.worker.id === input.workerId
-  );
-
-  const slots =
-    row?.days.flatMap((day) =>
-      day.shifts.map((shift) => ({
-        id: shift.id,
-        date: day.date,
-
-        start: shift.start,
-        end: shift.end,
-        shift: shift.shift,
-        status: shift.isOff ? "OFF" : "ASSIGNED",
-
-        outlet_id: shift.outletId || "",
-        outlet_name:
-          shift.outletName ||
-          shift.outletShortCode ||
-          shift.outletId ||
-          shift.shift ||
-          "-",
-
-        assigned_worker_id: input.workerId,
-        assigned_worker_name: input.workerName,
-        worker_id: input.workerId,
-        worker_name: input.workerName,
-
-        remarks: shift.remarks || "",
-      }))
-    ) ?? [];
-
-  setWhatsappWorkerModal({
-    workerId: input.workerId,
-    workerName: input.workerName,
-    slots: slots as unknown as QuickLoadShift[],
-  });
-}
-async function handleConfirmSendWorkerWhatsapp(): Promise<void> {
-  if (!whatsappWorkerModal) return;
-
-  try {
-    setSendingWhatsappWorkerId(whatsappWorkerModal.workerId);
-
-    const workerRows = visibleWorkerWeekRows.filter(
-      (row) => row.worker.id === whatsappWorkerModal.workerId
+  function handleSendWorkerWhatsapp(input: {
+    workerId: string;
+    workerName: string;
+  }): void {
+    const row = visibleWorkerWeekRows.find(
+      (item) => item.worker.id === input.workerId
     );
 
-    const text = buildAvailabilityCommunicationText({
-      rows: workerRows,
-      locale: "en-SG",
-      channel: "whatsapp",
-      labels: {
-        fullDay: t("scheduler.quickload.availabilityExport.fullDay"),
-        after: t("scheduler.quickload.availabilityExport.after"),
-        before: t("scheduler.quickload.availabilityExport.before"),
-        off: t("scheduler.quickload.availabilityExport.off"),
-        leave: t("scheduler.quickload.availabilityExport.leave"),
-        school: t("scheduler.quickload.availabilityExport.school"),
-        needHelp: t("scheduler.quickload.availabilityExport.needHelp"),
-      },
+    const slots =
+      row?.days.flatMap((day) =>
+        day.shifts.map((shift) => ({
+          id: shift.id,
+          date: day.date,
+
+          start: shift.start,
+          end: shift.end,
+          shift: shift.shift,
+          status: shift.isOff ? "OFF" : "ASSIGNED",
+
+          outlet_id: shift.outletId || "",
+          outlet_name:
+            shift.outletName ||
+            shift.outletShortCode ||
+            shift.outletId ||
+            shift.shift ||
+            "-",
+
+          assigned_worker_id: input.workerId,
+          assigned_worker_name: input.workerName,
+          worker_id: input.workerId,
+          worker_name: input.workerName,
+
+          remarks: shift.remarks || "",
+        }))
+      ) ?? [];
+
+    setWhatsappWorkerModal({
+      workerId: input.workerId,
+      workerName: input.workerName,
+      slots: slots as unknown as QuickLoadShift[],
     });
-
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(text)}`,
-      "_blank"
-    );
-
-    setWhatsappWorkerModal(null);
-  } finally {
-    setSendingWhatsappWorkerId(null);
   }
-}
+  async function handleConfirmSendWorkerWhatsapp(): Promise<void> {
+    if (!whatsappWorkerModal) return;
+
+    try {
+      setSendingWhatsappWorkerId(whatsappWorkerModal.workerId);
+
+      const workerRows = visibleWorkerWeekRows.filter(
+        (row) => row.worker.id === whatsappWorkerModal.workerId
+      );
+
+      const text = buildAvailabilityCommunicationText({
+        rows: workerRows,
+        locale: "en-SG",
+        channel: "whatsapp",
+        labels: {
+          fullDay: t("scheduler.quickload.availabilityExport.fullDay"),
+          after: t("scheduler.quickload.availabilityExport.after"),
+          before: t("scheduler.quickload.availabilityExport.before"),
+          off: t("scheduler.quickload.availabilityExport.off"),
+          leave: t("scheduler.quickload.availabilityExport.leave"),
+          school: t("scheduler.quickload.availabilityExport.school"),
+          needHelp: t("scheduler.quickload.availabilityExport.needHelp"),
+        },
+      });
+
+      window.open(
+        `https://wa.me/?text=${encodeURIComponent(text)}`,
+        "_blank"
+      );
+
+      setWhatsappWorkerModal(null);
+    } finally {
+      setSendingWhatsappWorkerId(null);
+    }
+  }
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
       <div className="shrink-0 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-950">
-        <div className="relative flex h-10 items-center justify-between gap-2 overflow-visible py-1">
-          {showFilters ? (
-            <div className="min-w-0 flex-1 overflow-visible animate-in fade-in slide-in-from-right-2 duration-200">
+        <div
+          className={`overflow-hidden transition-all duration-300 ease-in-out ${showFilters ? "max-h-[120px] opacity-100 py-1" : "max-h-0 opacity-0"
+            }`}
+        >
+          <div className="flex items-center justify-between gap-3">
+
+            <div className="min-w-0 flex-1 overflow-hidden">
               <QuickLoadToolbar
                 filters={{
                   ...filters,
@@ -737,36 +775,20 @@ async function handleConfirmSendWorkerWhatsapp(): Promise<void> {
                 onDateRangeChange={onDateRangeChange}
               />
             </div>
-          ) : (
-            <div className="min-w-0 flex-1" />
-          )}
 
-<button
-  type="button"
-  onClick={handleExportWhatsapp}
-  disabled={visibleWorkerWeekRows.length === 0}
-  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700 transition-all duration-200 hover:bg-emerald-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
->
-<>
-  {whatsappCopyState === "copied" ? (
-    <Check size={13} />
-  ) : (
-    <Copy size={13} />
-  )}
+            <button
+              type="button"
+              onClick={handleExportWhatsapp}
+              disabled={visibleWorkerWeekRows.length === 0}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+            >
+              {whatsappCopyState === "copied" ? <Check size={13} /> : <Copy size={13} />}
+              {whatsappCopyState === "copied"
+                ? t("scheduler.quickload.exportWhatsappCopied")
+                : t("scheduler.quickload.exportWhatsapp")}
+            </button>
 
-  {whatsappCopyState === "copied"
-    ? t("scheduler.quickload.exportWhatsappCopied")
-    : t("scheduler.quickload.exportWhatsapp")}
-</>
-</button>
-
-<button
-  type="button"
-  onClick={() => setShowFilters((value) => !value)}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-all duration-200 hover:bg-slate-50 active:scale-95 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-          >
-            {showFilters ? <X size={14} /> : <Filter size={14} />}
-          </button>
+          </div>
         </div>
       </div>
 
@@ -919,33 +941,33 @@ async function handleConfirmSendWorkerWhatsapp(): Promise<void> {
           dateLabel={quickCreateTarget.date}
         />
       ) : null}
-<SchedulerSingleNotifyConfirmModal
-  open={!!whatsappWorkerModal}
-  submitting={!!sendingWhatsappWorkerId}
-  onClose={() => {
-    if (sendingWhatsappWorkerId) return;
-    setWhatsappWorkerModal(null);
-  }}
-  onConfirm={async () => {
-    if (!whatsappWorkerModal) return;
+      <SchedulerSingleNotifyConfirmModal
+        open={!!whatsappWorkerModal}
+        submitting={!!sendingWhatsappWorkerId}
+        onClose={() => {
+          if (sendingWhatsappWorkerId) return;
+          setWhatsappWorkerModal(null);
+        }}
+        onConfirm={async () => {
+          if (!whatsappWorkerModal) return;
 
-    setSendingWhatsappWorkerId(whatsappWorkerModal.workerId);
+          setSendingWhatsappWorkerId(whatsappWorkerModal.workerId);
 
-    try {
-      await handleConfirmSendWorkerWhatsapp();
-      setWhatsappWorkerModal(null);
-    } finally {
-      setSendingWhatsappWorkerId(null);
-    }
-  }}
-  workerName={whatsappWorkerModal?.workerName || ""}
-  phone=""
-  slots={(whatsappWorkerModal?.slots || []) as unknown as JobSlot[]}
-  sendableSlots={(whatsappWorkerModal?.slots || []) as unknown as JobSlot[]}
-  previewItems={[]}
-  skippedItems={[]}
-  isResend={false}
-/>
+          try {
+            await handleConfirmSendWorkerWhatsapp();
+            setWhatsappWorkerModal(null);
+          } finally {
+            setSendingWhatsappWorkerId(null);
+          }
+        }}
+        workerName={whatsappWorkerModal?.workerName || ""}
+        phone=""
+        slots={(whatsappWorkerModal?.slots || []) as unknown as JobSlot[]}
+        sendableSlots={(whatsappWorkerModal?.slots || []) as unknown as JobSlot[]}
+        previewItems={[]}
+        skippedItems={[]}
+        isResend={false}
+      />
     </section>
 
 

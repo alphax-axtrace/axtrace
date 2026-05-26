@@ -1,5 +1,27 @@
 "use client";
 
+/* ======================================================================
+   FILE
+   ----------------------------------------------------------------------
+   src/components/scheduler/quickload/SchedulerQuickLoadRuntimeSection.tsx
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   QuickLoad runtime section wrapper for Scheduler.
+   Handles QuickLoad state preparation, runtime refresh wiring, and prop
+   forwarding into QuickLoadRoot.
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+
+   2026-05-26
+    - ADD: showFilters prop to control QuickLoad filter visibility from workspace header
+    - CHANGE: forward showFilters to QuickLoadRoot as the single source of truth
+    - KEEP: QuickLoad state mapping, runtime refresh, and row patching logic unchanged
+    - KEEP: no backend, dispatch, or scheduling mutation changes
+    - RESULT: QuickLoad filter visibility is controlled by SchedulerWorkspaceView without duplicating local state
+   ====================================================================== */
+
 import { useEffect, useMemo, useState } from "react";
 
 import { QuickLoadRoot } from "./QuickLoadRoot";
@@ -15,11 +37,12 @@ type Props = {
   endDate: string;
   onDateRangeChange: (start: string, end: string) => void;
   onRefreshResults: (reason: "manual") => Promise<void>;
-onRuntimeRowsPatched?: (input: {
-  workerId: string;
-  date: string;
-  rows: SchedulerBoardRow[];
-}) => void;
+  showFilters: boolean;
+  onRuntimeRowsPatched?: (input: {
+    workerId: string;
+    date: string;
+    rows: SchedulerBoardRow[];
+  }) => void;
 };
 
 function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
@@ -29,12 +52,12 @@ function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
   const shift = (getString(record["shift"]) || "").trim().toUpperCase();
   const outletId = (getString(record["outlet_id"]) || "").trim().toUpperCase();
   const outletName = (getString(record["outlet_name"]) || "").trim().toUpperCase();
-return (
-  status === "OFF" ||
-  shift === "OFF" ||
-  outletId === "OFF" ||
-  outletName === "OFF"
-);
+  return (
+    status === "OFF" ||
+    shift === "OFF" ||
+    outletId === "OFF" ||
+    outletName === "OFF"
+  );
 }
 function isSlotInsideDateRange(
   slotItem: JobSlot,
@@ -63,17 +86,17 @@ function getWorkspaceQuickLoadSlotKey(slotItem: JobSlot): string {
     getString(record["sk"]) ||
     getString(record["id"]) ||
     getString(record["slot_id"]) ||
-[
-  getString(record["date"]),
-  getString(record["shift_date"]),
-  getString(record["worker_id"]),
-  getString(record["outlet_id"]),
-  getString(record["shift"]),
-  getString(record["start_time"]),
-  getString(record["end_time"]),
-]
-  .filter(Boolean)
-  .join("#")
+    [
+      getString(record["date"]),
+      getString(record["shift_date"]),
+      getString(record["worker_id"]),
+      getString(record["outlet_id"]),
+      getString(record["shift"]),
+      getString(record["start_time"]),
+      getString(record["end_time"]),
+    ]
+      .filter(Boolean)
+      .join("#")
   );
 }
 
@@ -93,16 +116,16 @@ function buildQuickLoadSchedulerStateWithOffFallback(
     }
   }
 
-for (const [key, offSlot] of lastWorkspaceOffSlotMap.entries()) {
-  if (!isSlotInsideDateRange(offSlot, startDate, endDate)) {
-    lastWorkspaceOffSlotMap.delete(key);
-    continue;
-  }
+  for (const [key, offSlot] of lastWorkspaceOffSlotMap.entries()) {
+    if (!isSlotInsideDateRange(offSlot, startDate, endDate)) {
+      lastWorkspaceOffSlotMap.delete(key);
+      continue;
+    }
 
-  if (!slotMap.has(key)) {
-    slotMap.set(key, offSlot);
+    if (!slotMap.has(key)) {
+      slotMap.set(key, offSlot);
+    }
   }
-}
 
   return {
     ...state,
@@ -116,8 +139,9 @@ export function SchedulerQuickLoadRuntimeSection({
   startDate,
   endDate,
   onDateRangeChange,
-onRefreshResults,
-onRuntimeRowsPatched,
+  onRefreshResults,
+  showFilters,
+  onRuntimeRowsPatched,
 }: Props) {
   const [quickLoadLoading, setQuickLoadLoading] = useState(false);
   const [availabilityEntries, setAvailabilityEntries] = useState<
@@ -170,10 +194,10 @@ onRuntimeRowsPatched,
 
   const quickLoadSchedulerState = useMemo(() => {
     const nextState = buildQuickLoadSchedulerStateWithOffFallback(
-  schedulerState,
-  startDate,
-  endDate
-);
+      schedulerState,
+      startDate,
+      endDate
+    );
 
     return {
       ...nextState,
@@ -181,15 +205,16 @@ onRuntimeRowsPatched,
     };
   }, [schedulerState, availabilityEntries, startDate, endDate]);
 
-return (
-<QuickLoadRoot
-  schedulerState={quickLoadSchedulerState}
-  tenantId={tenantId}
-  startDate={startDate}
-  endDate={endDate}
-  isLoading={quickLoadLoading}
-  onDateRangeChange={handleQuickLoadDateRangeChange}
-  onRuntimeRowsPatched={onRuntimeRowsPatched}
-/>
-);
+  return (
+    <QuickLoadRoot
+      schedulerState={quickLoadSchedulerState}
+      tenantId={tenantId}
+      startDate={startDate}
+      endDate={endDate}
+      isLoading={quickLoadLoading}
+      showFilters={showFilters}
+      onDateRangeChange={handleQuickLoadDateRangeChange}
+      onRuntimeRowsPatched={onRuntimeRowsPatched}
+    />
+  );
 }
