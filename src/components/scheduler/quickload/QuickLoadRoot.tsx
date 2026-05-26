@@ -650,15 +650,35 @@ function handleSendWorkerWhatsapp(input: {
   const slots =
     row?.days.flatMap((day) =>
       day.shifts.map((shift) => ({
-        ...shift,
+        id: shift.id,
         date: day.date,
+
+        start: shift.start,
+        end: shift.end,
+        shift: shift.shift,
+        status: shift.isOff ? "OFF" : "ASSIGNED",
+
+        outlet_id: shift.outletId || "",
+        outlet_name:
+          shift.outletName ||
+          shift.outletShortCode ||
+          shift.outletId ||
+          shift.shift ||
+          "-",
+
+        assigned_worker_id: input.workerId,
+        assigned_worker_name: input.workerName,
+        worker_id: input.workerId,
+        worker_name: input.workerName,
+
+        remarks: shift.remarks || "",
       }))
     ) ?? [];
 
   setWhatsappWorkerModal({
     workerId: input.workerId,
     workerName: input.workerName,
-    slots,
+    slots: slots as unknown as QuickLoadShift[],
   });
 }
 async function handleConfirmSendWorkerWhatsapp(): Promise<void> {
