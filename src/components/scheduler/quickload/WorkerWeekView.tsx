@@ -30,7 +30,7 @@ type WorkerWeekViewProps = {
     workerId: string;
     workerName: string;
     date: string;
-  }) => void;  
+  }) => void;
   onQuickAdd?: (input: {
     workerId: string;
     workerName: string;
@@ -48,20 +48,21 @@ type WorkerWeekViewProps = {
     workerName: string;
     date: string;
   }) => void;
-onCopyAvailabilityLink?: (input: {
-  workerId: string;
-  workerName: string;
-  employmentType?: string;
-  preferredLanguage?: string;
-}) => void;
-copiedAvailabilityWorkerId?: string | null;
+  onCopyAvailabilityLink?: (input: {
+    workerId: string;
+    workerName: string;
+    employmentType?: string;
+    preferredLanguage?: string;
+  }) => void;
+  copiedAvailabilityWorkerId?: string | null;
 
-onSendWorkerWhatsapp?: (input: {
-  workerId: string;
-  workerName: string;
-}) => void;
+  onSendWorkerWhatsapp?: (input: {
+    workerId: string;
+    workerName: string;
+    workerType?: string;
+  }) => void;
 
-sendingWhatsappWorkerId?: string | null;
+  sendingWhatsappWorkerId?: string | null;
 };
 
 const gridColumns = "150px repeat(7, minmax(120px, 1fr))";
@@ -156,23 +157,23 @@ function ShiftCard({
       : shift.outletName || shift.shift || "-";
 
   return (
-<div
-  role="button"
-  tabIndex={0}
-  onClick={onClick}
-  onKeyDown={(event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      onClick?.();
-    }
-  }}
-  title={`${timeLabel} • ${bodyLabel}${shift.remarks ? ` • ${shift.remarks}` : ""}`}
-className={[
-  "min-h-[38px] rounded-sm border px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]",
-  isCut
-    ? "opacity-50 ring-2 ring-blue-400 border-dashed"
-    : "",
-].join(" ")}
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onClick}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onClick?.();
+        }
+      }}
+      title={`${timeLabel} • ${bodyLabel}${shift.remarks ? ` • ${shift.remarks}` : ""}`}
+      className={[
+        "min-h-[38px] rounded-sm border px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]",
+        isCut
+          ? "opacity-50 ring-2 ring-blue-400 border-dashed"
+          : "",
+      ].join(" ")}
       style={{
         backgroundColor: getShiftBgColor(shift),
         borderColor: getShiftBgColor(shift),
@@ -181,13 +182,13 @@ className={[
     >
       <div className="truncate font-semibold">{timeLabel}</div>
 
-<div className="truncate text-[9px] font-semibold opacity-90">
-  {bodyLabel}
-</div>
+      <div className="truncate text-[9px] font-semibold opacity-90">
+        {bodyLabel}
+      </div>
 
-<div className="truncate text-[9px] font-medium opacity-90">
-  {shift.remarks ? `📝 ${shift.remarks}` : "\u00A0"}
-</div>
+      <div className="truncate text-[9px] font-medium opacity-90">
+        {shift.remarks ? `📝 ${shift.remarks}` : "\u00A0"}
+      </div>
     </div>
   );
 }
@@ -201,9 +202,8 @@ function AvailabilityCard({
 
   const timeLabel =
     overlay.start && overlay.end
-      ? `${overlay.start} - ${overlay.end}${
-          durationLabel !== "-" ? ` • ${durationLabel}` : ""
-        }`
+      ? `${overlay.start} - ${overlay.end}${durationLabel !== "-" ? ` • ${durationLabel}` : ""
+      }`
       : overlay.label;
 
   const color = getAvailabilityBgColor(overlay);
@@ -211,28 +211,28 @@ function AvailabilityCard({
   return (
     <div
       className="min-h-[38px] rounded-sm border-2 border-dashed px-1.5 py-0.5 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.02)]"
-style={{
-  borderColor:
-    overlay.displayType === "constraint"
-      ? "#a5b4fc"
-      : overlay.displayType === "unavailable"
-        ? "#9ca3af"
-        : "#cbd5e1",
+      style={{
+        borderColor:
+          overlay.displayType === "constraint"
+            ? "#a5b4fc"
+            : overlay.displayType === "unavailable"
+              ? "#9ca3af"
+              : "#cbd5e1",
 
-  color:
-    overlay.displayType === "constraint"
-      ? "#4338ca"
-      : overlay.displayType === "unavailable"
-        ? "#4b5563"
-        : "#334155",
+        color:
+          overlay.displayType === "constraint"
+            ? "#4338ca"
+            : overlay.displayType === "unavailable"
+              ? "#4b5563"
+              : "#334155",
 
-  backgroundColor:
-    overlay.displayType === "constraint"
-      ? "#e0e7ff"
-      : overlay.displayType === "unavailable"
-        ? "#e5e7eb"
-        : "#ffffff",
-}}
+        backgroundColor:
+          overlay.displayType === "constraint"
+            ? "#e0e7ff"
+            : overlay.displayType === "unavailable"
+              ? "#e5e7eb"
+              : "#ffffff",
+      }}
     >
       <div className="truncate font-semibold">{timeLabel}</div>
 
@@ -257,8 +257,8 @@ export function WorkerWeekView({
   onQuickEdit,
   onCopyAvailabilityLink,
   copiedAvailabilityWorkerId,
-onSendWorkerWhatsapp,
-sendingWhatsappWorkerId,
+  onSendWorkerWhatsapp,
+  sendingWhatsappWorkerId,
 }: WorkerWeekViewProps) {
   const { t } = useI18n();
 
@@ -317,22 +317,20 @@ sendingWhatsappWorkerId,
                 <div className="sticky left-0 z-30 border-b border-slate-100 bg-white px-2 py-1.5 shadow-[2px_0_6px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-950">
                   <div className="flex items-center gap-1.5">
                     <span
-                      className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${
-                        row.worker.workerType === "full_time"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-blue-100 text-blue-700"
-                      }`}
+                      className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${row.worker.workerType === "full_time"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-blue-100 text-blue-700"
+                        }`}
                     >
                       {row.worker.workerType === "full_time" ? "FT" : "PT"}
                     </span>
 
                     <div className="flex min-w-0 items-center gap-1">
                       <span
-                        className={`h-2 w-2 flex-shrink-0 rounded-full ${
-                          hasAvailabilityResponse
-                            ? "bg-emerald-500"
-                            : "bg-slate-300 dark:bg-slate-600"
-                        }`}
+                        className={`h-2 w-2 flex-shrink-0 rounded-full ${hasAvailabilityResponse
+                          ? "bg-emerald-500"
+                          : "bg-slate-300 dark:bg-slate-600"
+                          }`}
                       />
 
                       <span
@@ -344,108 +342,109 @@ sendingWhatsappWorkerId,
                     </div>
                   </div>
 
-<div className="mt-1 flex items-center justify-between gap-2">
-  <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-    {row.totalHours}h · {row.totalShifts}
-  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                      {row.totalHours}h · {row.totalShifts}
+                    </div>
 
-  <div className="flex items-center gap-1">
-    <button
-      type="button"
-      onClick={() => {
-        onCopyAvailabilityLink?.({
-          workerId: row.worker.id,
-          workerName: row.worker.name,
-          employmentType: row.worker.workerType,
-          preferredLanguage:
-            (row.worker as {
-              preferredLanguage?: string;
-              preferred_language?: string;
-            }).preferredLanguage ||
-            (row.worker as {
-              preferredLanguage?: string;
-              preferred_language?: string;
-            }).preferred_language,
-        });
-      }}
-      className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-      title={t("scheduler.quickload.copyAvailabilityLink")}
-      aria-label={t("scheduler.quickload.copyAvailabilityLink")}
-    >
-      {copiedAvailabilityWorkerId === row.worker.id ? (
-        <Check size={12} />
-      ) : (
-        <Copy size={12} />
-      )}
-    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onCopyAvailabilityLink?.({
+                            workerId: row.worker.id,
+                            workerName: row.worker.name,
+                            employmentType: row.worker.workerType,
+                            preferredLanguage:
+                              (row.worker as {
+                                preferredLanguage?: string;
+                                preferred_language?: string;
+                              }).preferredLanguage ||
+                              (row.worker as {
+                                preferredLanguage?: string;
+                                preferred_language?: string;
+                              }).preferred_language,
+                          });
+                        }}
+                        className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                        title={t("scheduler.quickload.copyAvailabilityLink")}
+                        aria-label={t("scheduler.quickload.copyAvailabilityLink")}
+                      >
+                        {copiedAvailabilityWorkerId === row.worker.id ? (
+                          <Check size={12} />
+                        ) : (
+                          <Copy size={12} />
+                        )}
+                      </button>
 
-    <button
-      type="button"
-      onClick={() => {
-        onSendWorkerWhatsapp?.({
-          workerId: row.worker.id,
-          workerName: row.worker.name,
-        });
-      }}
-      className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-      title={t("scheduler.sendWhatsapp")}
-      aria-label={t("scheduler.sendWhatsapp")}
-    >
-      {sendingWhatsappWorkerId === row.worker.id ? (
-        <Check size={12} />
-      ) : (
-        <Send size={12} />
-      )}
-    </button>
-  </div>
-</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSendWorkerWhatsapp?.({
+                            workerId: row.worker.id,
+                            workerName: row.worker.name,
+                            workerType: row.worker.workerType,
+                          });
+                        }}
+                        className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                        title={t("scheduler.sendWhatsapp")}
+                        aria-label={t("scheduler.sendWhatsapp")}
+                      >
+                        {sendingWhatsappWorkerId === row.worker.id ? (
+                          <Check size={12} />
+                        ) : (
+                          <Send size={12} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 {weekDays.map((day) => {
                   const dayData = row.days.find((d) => d.date === day.date);
                   const shifts = dayData?.shifts ?? [];
                   const availability = dayData?.availability ?? [];
-const isMoveTargetDate = !cutShiftId || cutShiftDate === day.date;
+                  const isMoveTargetDate = !cutShiftId || cutShiftDate === day.date;
 
-const recommendation =
-  moveRecommendations?.[
-    `${row.worker.id}#${day.date}`
-  ];
+                  const recommendation =
+                    moveRecommendations?.[
+                    `${row.worker.id}#${day.date}`
+                    ];
 
-const recommendationTier =
-  recommendation?.tier ?? "neutral";
+                  const recommendationTier =
+                    recommendation?.tier ?? "neutral";
                   return (
-<div
-  key={`${row.worker.id}-${day.date.slice(5)}`}
-  title={
-    recommendation?.reasons?.join(" • ") || undefined
-  }
-className={[
-  "group relative min-h-[44px] overflow-hidden border-b p-0.5 transition-all duration-150",
+                    <div
+                      key={`${row.worker.id}-${day.date.slice(5)}`}
+                      title={
+                        recommendation?.reasons?.join(" • ") || undefined
+                      }
+                      className={[
+                        "group relative min-h-[44px] overflow-hidden border-b p-0.5 transition-all duration-150",
 
-  recommendationTier === "best" &&
-  cutShiftId &&
-  isMoveTargetDate
-    ? "border-l-4 border-l-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-200 dark:bg-emerald-950/20"
-    : "",
+                        recommendationTier === "best" &&
+                          cutShiftId &&
+                          isMoveTargetDate
+                          ? "border-l-4 border-l-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-200 dark:bg-emerald-950/20"
+                          : "",
 
-recommendationTier === "possible" &&
-cutShiftId &&
-isMoveTargetDate
-  ? "border-l-4 border-l-amber-300"
-  : "",
+                        recommendationTier === "possible" &&
+                          cutShiftId &&
+                          isMoveTargetDate
+                          ? "border-l-4 border-l-amber-300"
+                          : "",
 
-  recommendationTier === "conflict" &&
-  cutShiftId &&
-  isMoveTargetDate
-    ? "opacity-45 bg-slate-100 dark:bg-slate-900"
-    : "",
+                        recommendationTier === "conflict" &&
+                          cutShiftId &&
+                          isMoveTargetDate
+                          ? "opacity-45 bg-slate-100 dark:bg-slate-900"
+                          : "",
 
-  recommendationTier === "neutral" ||
-  !cutShiftId
-    ? "border-slate-100 bg-slate-50/40 hover:bg-white dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900"
-    : "",
-].join(" ")}
+                        recommendationTier === "neutral" ||
+                          !cutShiftId
+                          ? "border-slate-100 bg-slate-50/40 hover:bg-white dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900"
+                          : "",
+                      ].join(" ")}
                     >
                       <div className="space-y-[2px]">
                         {filters.showAvailability &&
@@ -458,45 +457,45 @@ isMoveTargetDate
 
                         {shifts.map((shift) => (
                           <div key={shift.id} className="group/shift relative">
-<ShiftCard
-  shift={shift}
-  isCut={cutShiftId === shift.id}
-  onClick={() => {
-    onCutShift?.({
-      shift,
-      workerId: row.worker.id,
-      workerName: row.worker.name,
-      date: day.date,
-    });
-  }}
-/>
+                            <ShiftCard
+                              shift={shift}
+                              isCut={cutShiftId === shift.id}
+                              onClick={() => {
+                                onCutShift?.({
+                                  shift,
+                                  workerId: row.worker.id,
+                                  workerName: row.worker.name,
+                                  date: day.date,
+                                });
+                              }}
+                            />
 
-<div
-  className={[
-    "absolute inset-y-0 right-1 z-20 flex items-center gap-1 transition-opacity duration-150",
-    cutShiftId && isMoveTargetDate
-      ? "pointer-events-auto opacity-100"
-      : "pointer-events-none opacity-0 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100",
-  ].join(" ")}
->
-<button
-  type="button"
-  onClick={() => {
-    onQuickEdit?.({
-      shift,
-      workerId: row.worker.id,
-      workerName: row.worker.name,
-      date: day.date,
-    });
-  }}
-  className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-blue-300 hover:bg-blue-50/90 hover:text-blue-700"
-  title={t("common.edit")}
-  aria-label={t("common.edit")}
->
-  <span className="text-[11px] leading-none">
-    ✎
-  </span>
-</button>
+                            <div
+                              className={[
+                                "absolute inset-y-0 right-1 z-20 flex items-center gap-1 transition-opacity duration-150",
+                                cutShiftId && isMoveTargetDate
+                                  ? "pointer-events-auto opacity-100"
+                                  : "pointer-events-none opacity-0 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100",
+                              ].join(" ")}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onQuickEdit?.({
+                                    shift,
+                                    workerId: row.worker.id,
+                                    workerName: row.worker.name,
+                                    date: day.date,
+                                  });
+                                }}
+                                className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-blue-300 hover:bg-blue-50/90 hover:text-blue-700"
+                                title={t("common.edit")}
+                                aria-label={t("common.edit")}
+                              >
+                                <span className="text-[11px] leading-none">
+                                  ✎
+                                </span>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -518,23 +517,23 @@ isMoveTargetDate
 
                               <button
                                 type="button"
-onClick={() => {
-if (cutShiftId && onPasteShift) {
-  onPasteShift({
-    workerId: row.worker.id,
-    workerName: row.worker.name,
-    date: day.date,
-  });
+                                onClick={() => {
+                                  if (cutShiftId && onPasteShift) {
+                                    onPasteShift({
+                                      workerId: row.worker.id,
+                                      workerName: row.worker.name,
+                                      date: day.date,
+                                    });
 
-  return;
-}
+                                    return;
+                                  }
 
-onQuickAdd?.({
-  workerId: row.worker.id,
-  workerName: row.worker.name,
-  date: day.date,
-});
-}}
+                                  onQuickAdd?.({
+                                    workerId: row.worker.id,
+                                    workerName: row.worker.name,
+                                    date: day.date,
+                                  });
+                                }}
                                 className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700"
                                 title={t("scheduler.boardUI.addShift")}
                                 aria-label={t("scheduler.boardUI.addShift")}
@@ -550,40 +549,40 @@ onQuickAdd?.({
                         {shifts.length === 0 ? (
                           <button
                             type="button"
-onClick={() => {
-if (cutShiftId && onPasteShift) {
-  onPasteShift({
-    workerId: row.worker.id,
-    workerName: row.worker.name,
-    date: day.date,
-  });
+                            onClick={() => {
+                              if (cutShiftId && onPasteShift) {
+                                onPasteShift({
+                                  workerId: row.worker.id,
+                                  workerName: row.worker.name,
+                                  date: day.date,
+                                });
 
-  return;
-}
+                                return;
+                              }
 
-onQuickAdd?.({
-  workerId: row.worker.id,
-  workerName: row.worker.name,
-  date: day.date,
-});
-}}
-className={[
-  "absolute inset-y-0 right-1 z-20 flex items-center transition-opacity duration-150",
-  cutShiftId && isMoveTargetDate
-    ? "pointer-events-auto opacity-100"
-    : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100",
-].join(" ")}
+                              onQuickAdd?.({
+                                workerId: row.worker.id,
+                                workerName: row.worker.name,
+                                date: day.date,
+                              });
+                            }}
+                            className={[
+                              "absolute inset-y-0 right-1 z-20 flex items-center transition-opacity duration-150",
+                              cutShiftId && isMoveTargetDate
+                                ? "pointer-events-auto opacity-100"
+                                : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100",
+                            ].join(" ")}
                             title={t("scheduler.boardUI.addShift")}
                             aria-label={t("scheduler.boardUI.addShift")}
                           >
-                            <span 
-                            className={[
-  "flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700",
-  cutShiftId
-    ? "ring-2 ring-emerald-300 border-emerald-400"
-    : "",
-].join(" ")}
->
+                            <span
+                              className={[
+                                "flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700",
+                                cutShiftId
+                                  ? "ring-2 ring-emerald-300 border-emerald-400"
+                                  : "",
+                              ].join(" ")}
+                            >
                               <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
                                 +
                               </span>

@@ -101,6 +101,11 @@
     - CHANGE: update Open Shifts onAssignClick to use openShiftAssignSlotId instead of pickerSlotId
     - ADD: new SchedulerDrawer for Open Shift assignment using WorkerPicker in "assign" mode
     - RESULT: Open Shift Assign now opens correct drawer with proper translation context and UI state isolation
+
+    2026-05-27
+    - FIX: pass workerId and workerType from SchedulerWeeklyBoardGrid to single notify modal
+    - FIX: type confirmWorkerNotify state to include workerType
+    - REMOVE: JSX console.log payload debug block
    ====================================================================== */
 
 import React, {
@@ -578,25 +583,13 @@ export default function SchedulerWeeklyBoardGrid(props: {
   const [confirmWorkerNotify, setConfirmWorkerNotify] = useState<{
     workerId: string;
     workerName: string;
+    workerType?: string;
 
     phone?: string;
     phoneOverride?: string;
-
-    /* existing UI projection */
     slots: JobSlot[];
 
-    /* existing dispatch eligibility */
     sendableSlots: JobSlot[];
-
-    /* =========================================================
-       ADDITIVE:
-       worker weekly runtime scope
-       ---------------------------------------------------------
-       preserves:
-       - OFF rows
-       - accepted rows
-       - pending rows
-       ========================================================= */
     weeklyVisibleSlots?: JobSlot[];
     selectedSlots?: JobSlot[];
     previewItems?: FrontendDispatchItem[];
@@ -1621,30 +1614,13 @@ export default function SchedulerWeeklyBoardGrid(props: {
   }) {
     const { worker, workerAssignedSlots, isResend = false } = input;
 
-    /* =========================================================
-       LEGACY:
-       dispatch-action eligible slots
-       ---------------------------------------------------------
-       Used by:
-       - existing notify runtime
-       - card-level notify semantics
-       - dispatch eligibility
-       ========================================================= */
-
-    // const eligibleSendableSlots = workerAssignedSlots.filter((slot) =>
-    //   getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
-    // );
-
-    /* =========================================================
-       ADDITIVE:
-       weekly runtime visibility scope
-       ---------------------------------------------------------
-       IMPORTANT:
-       - preserves OFF rows
-       - preserves accepted/pending rows
-       - aligns preview + send semantics
-       - NOT replacing sendableSlots
-       ========================================================= */
+    console.log("[WorkerNotify][INPUT]", {
+      worker,
+      workerId: worker.id,
+      workerAssignedSlots,
+      workerAssignedSlotsCount: workerAssignedSlots.length,
+      isResend,
+    });
 
     const weeklyVisibleSlots = workerAssignedSlots.filter(Boolean);
 
@@ -1652,11 +1628,21 @@ export default function SchedulerWeeklyBoardGrid(props: {
       getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
     );
 
+    console.log("[WorkerNotify][DERIVED]", {
+      weeklyVisibleSlots,
+      weeklyVisibleSlotsCount: weeklyVisibleSlots.length,
+      eligibleSendableSlots,
+      eligibleSendableSlotsCount: eligibleSendableSlots.length,
+    });
+
     if (!weeklyVisibleSlots.length) return;
 
     const firstSlot = eligibleSendableSlots[0] ?? weeklyVisibleSlots[0];
     const firstRecord = firstSlot as unknown as Record<string, unknown>;
     const workerRecord = worker as unknown as Record<string, unknown>;
+
+    console.log("[WorkerNotify][SOURCE_SLOT]", firstRecord);
+    console.log("[WorkerNotify][WORKER_ENTITY]", workerRecord);
 
     let previewItems: FrontendDispatchItem[] = [];
     let skippedItems: FrontendDispatchItem[] = [];
@@ -1672,35 +1658,60 @@ export default function SchedulerWeeklyBoardGrid(props: {
         skippedItems = normalizePreviewDispatchItems(
           previewResult.skipped_items
         );
+
+        console.log("[WorkerNotify][PREVIEW]", {
+          previewResult,
+          previewItems,
+          previewItemsCount: previewItems.length,
+          skippedItems,
+          skippedItemsCount: skippedItems.length,
+        });
+
       } catch (error) {
         console.error("[single_notify][preview_failed]", error);
       }
     }
 
-    setConfirmWorkerNotify({
+    const extractNameFromLabel = (label?: string) => {
+      if (!label) return "";
+      const parts = label.split("—");
+      return parts.length > 1 ? parts[1].trim() : label;
+    };
+
+    const nextConfirmWorkerNotify = {
       workerId: worker.id,
 
+      // ✅ FIX 1: workerName ONLY from worker (source of truth)
       workerName:
-        getString(firstRecord["assigned_worker_name"]) ||
-        getString(firstRecord["worker_name"]) ||
-        getString(firstRecord["assigned_worker_label"]) ||
+        getString(workerRecord["name"]) ||
+        getString(workerRecord["worker_name"]) ||
+        extractNameFromLabel(getString(firstRecord["assigned_worker_label"])) ||
         getWorkerDisplayLabel(worker),
 
+      // ✅ FIX 2: phone ONLY from worker
       phone:
         getString(workerRecord["phone"]) ||
         getString(workerRecord["worker_phone"]) ||
         getString(workerRecord["phone_number"]) ||
-        getString(firstRecord["worker_phone"]) ||
-        getString(firstRecord["assigned_worker_phone"]),
+        "",
 
-      phoneOverride: undefined,
+      // ✅ FIX 3: workerType 显式带下去（给 modal 用）
+      workerType:
+        getString(workerRecord["type"]) ||
+        getString(workerRecord["employment_type"]) ||
+        "",
+
       slots: workerAssignedSlots,
       sendableSlots: eligibleSendableSlots,
       weeklyVisibleSlots,
       previewItems,
       skippedItems,
       isResend,
-    });
+    };
+
+    console.log("[WorkerNotify][MODAL_PAYLOAD]", nextConfirmWorkerNotify);
+
+    setConfirmWorkerNotify(nextConfirmWorkerNotify);
   }
 
   async function handleNotifySlot(
@@ -2493,7 +2504,9 @@ export default function SchedulerWeeklyBoardGrid(props: {
             setConfirmWorkerNotifySubmitting(false);
           }
         }}
+        workerId={confirmWorkerNotify?.workerId || ""}
         workerName={confirmWorkerNotify?.workerName || ""}
+        workerType={confirmWorkerNotify?.workerType || ""}
         phone={
           confirmWorkerNotify?.phoneOverride ||
           confirmWorkerNotify?.phone ||

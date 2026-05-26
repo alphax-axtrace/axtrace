@@ -24,6 +24,14 @@
     - KEEP: QuickLoadToolbar filter logic, handlers, and dropdown behavior unchanged
     - KEEP: WhatsApp export logic unchanged
     - RESULT: filter row collapses completely when hidden and expands cleanly when shown
+
+  2026-05-27
+    - ADD: pass workerId and workerType from QuickLoadRoot to SchedulerSingleNotifyConfirmModal
+    - FIX: QuickLoad single notify modal no longer displays Worker ID as "-"
+    - FIX: QuickLoad single notify modal can display real FT/PT type when workerType is available
+    - REMOVE: console.log debug payload from QuickLoadRoot
+    - FIX: add fallback workerType resolution from QuickLoad row worker entity
+    - KEEP: existing QuickLoad modal open flow and slot mapping unchanged
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -206,6 +214,7 @@ export function QuickLoadRoot({
     useState<{
       workerId: string;
       workerName: string;
+      workerType?: string;
       slots: QuickLoadShift[];
     } | null>(null);
 
@@ -676,6 +685,7 @@ export function QuickLoadRoot({
   function handleSendWorkerWhatsapp(input: {
     workerId: string;
     workerName: string;
+    workerType?: string;
   }): void {
     const row = visibleWorkerWeekRows.find(
       (item) => item.worker.id === input.workerId
@@ -712,6 +722,10 @@ export function QuickLoadRoot({
     setWhatsappWorkerModal({
       workerId: input.workerId,
       workerName: input.workerName,
+      workerType:
+        input.workerType ||
+        row?.worker.workerType ||
+        "",
       slots: slots as unknown as QuickLoadShift[],
     });
   }
@@ -960,7 +974,9 @@ export function QuickLoadRoot({
             setSendingWhatsappWorkerId(null);
           }
         }}
+        workerId={whatsappWorkerModal?.workerId || ""}
         workerName={whatsappWorkerModal?.workerName || ""}
+        workerType={whatsappWorkerModal?.workerType || ""}
         phone=""
         slots={(whatsappWorkerModal?.slots || []) as unknown as JobSlot[]}
         sendableSlots={(whatsappWorkerModal?.slots || []) as unknown as JobSlot[]}

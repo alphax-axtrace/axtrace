@@ -116,6 +116,12 @@
 
     2026-05-22
     - FIX: wire submitting state from parent
+
+    2026-05-27
+    - ADD: workerId and workerType props support in single notify modal
+    - FIX: replace hardcoded Worker ID with parent-provided workerId
+    - FIX: replace hardcoded Part Time fallback with normalized workerType label
+    - FIX: use full worker name in WhatsApp preview greeting
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -143,7 +149,9 @@ type Props = {
     selectedSlots?: JobSlot[]
   ) => void;
   submitting?: boolean;
+  workerId?: string;
   workerName: string;
+  workerType?: string;
   phone?: string;
   slots: JobSlot[];
   sendableSlots: JobSlot[];
@@ -436,7 +444,9 @@ function SchedulerSingleNotifyConfirmModalContent({
   onClose,
   onConfirm,
   submitting = false,
+  workerId,
   workerName,
+  workerType,
   phone,
   slots,
   sendableSlots,
@@ -811,7 +821,7 @@ function SchedulerSingleNotifyConfirmModalContent({
     workerTypeFallback: safeTranslate(
       translate,
       "scheduler.singleNotify.workerTypeFallback",
-      "Part Timer (PT)"
+      "Part Time (PT)"
     ),
     defaultOutletFallback: safeTranslate(
       translate,
@@ -979,6 +989,30 @@ function SchedulerSingleNotifyConfirmModalContent({
     return normalizeText(name).split(/\s+/)[0] || normalizeText(name);
   }
 
+  function getWorkerTypeLabel(value?: string): string {
+    const normalized = normalizeText(value).toLowerCase();
+
+    if (
+      normalized === "ft" ||
+      normalized === "full_time" ||
+      normalized === "full-time" ||
+      normalized === "full time"
+    ) {
+      return "Full Time (FT)";
+    }
+
+    if (
+      normalized === "pt" ||
+      normalized === "part_time" ||
+      normalized === "part-time" ||
+      normalized === "part time"
+    ) {
+      return "Part Time (PT)";
+    }
+
+    return "-";
+  }
+
   function formatTime24h(value: unknown): string {
     const text = normalizeText(value);
     if (!text) return "";
@@ -1067,7 +1101,8 @@ function SchedulerSingleNotifyConfirmModalContent({
 
   const titleLabel = copy.modalSendTitle;
   const workerInitials = getWorkerInitials(workerName);
-  const workerIdDisplay = "W-10027";
+  const workerIdDisplay = normalizeText(workerId) || "-";
+  const workerTypeLabel = getWorkerTypeLabel(workerType);
 
   const shiftCount = groupedDays.filter(
     (day) => day.state !== "off" && day.state !== "none"
@@ -1098,7 +1133,7 @@ function SchedulerSingleNotifyConfirmModalContent({
 
   const displaySkippedRows = [...backendSkippedRows, ...untickedRows];
 
-  const previewWorkerName = getFirstName(workerName).toUpperCase();
+  const previewWorkerName = normalizeText(workerName).toUpperCase();
 
   const selectedShiftCount = groupedDays.filter((day) => {
     if (!selectedDates.has(day.date)) return false;
@@ -1246,9 +1281,7 @@ function SchedulerSingleNotifyConfirmModalContent({
                     </div>
 
                     <div className="mt-2 text-[13px] font-medium text-slate-600">
-                      {copy.workerTypeFallback}
-                      {/* <span className="mx-2 text-slate-300">•</span>
-                      {copy.defaultOutletFallback} */}
+                      {workerTypeLabel}
                     </div>
 
                     <div className="mt-1 text-[13px] font-medium text-slate-600">
@@ -1598,7 +1631,9 @@ function SchedulerSingleNotifyConfirmModalContent({
 export default function SchedulerSingleNotifyConfirmModal(props: Props) {
   const {
     open,
+    workerId,
     workerName,
+    workerType,
     phone,
     slots,
     sendableSlots,
@@ -1611,7 +1646,9 @@ export default function SchedulerSingleNotifyConfirmModal(props: Props) {
   }
 
   const modalResetKey = [
+    workerId ?? "",
     workerName,
+    workerType ?? "",
     normalizeText(phone),
     slots.length,
     sendableSlots.length,
