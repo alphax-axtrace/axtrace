@@ -109,7 +109,23 @@ export function buildAvailabilityCommunicationText(
   } = input;
 
   const lines: string[] = [];
+const firstDate =
+  rows[0]?.days?.[0]?.date;
 
+if (firstDate) {
+  const formattedWeekStart = new Date(firstDate)
+    .toLocaleDateString(locale, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+
+  lines.push(
+    `Availability — Week of ${formattedWeekStart}`
+  );
+
+  lines.push("");
+}
   rows.forEach((row) => {
     const normalizedWorkerId = row.worker.id
     .trim()
