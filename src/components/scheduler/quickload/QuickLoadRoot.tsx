@@ -32,6 +32,10 @@
     - REMOVE: console.log debug payload from QuickLoadRoot
     - FIX: add fallback workerType resolution from QuickLoad row worker entity
     - KEEP: existing QuickLoad modal open flow and slot mapping unchanged
+    - FIX: remove forced z-index stacking from QuickLoadRoot filter container
+    - KEEP: expanded filter row overflow-visible for dropdown rendering
+    - KEEP: responsive max-height and wrapping layout
+    - PREVENT: filter header from covering modal or unrelated UI layers
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -767,14 +771,16 @@ export function QuickLoadRoot({
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
-      <div className="shrink-0 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-950">
+      <div className="relative shrink-0 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-950">
         <div
-          className={`overflow-hidden transition-all duration-300 ease-in-out ${showFilters ? "max-h-[120px] opacity-100 py-1" : "max-h-0 opacity-0"
+          className={`relative transition-all duration-300 ease-in-out ${showFilters
+            ? "max-h-[520px] overflow-visible opacity-100 py-1 sm:max-h-[360px] lg:max-h-[220px]"
+            : "max-h-0 overflow-hidden opacity-0"
             }`}
         >
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
 
-            <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="relative min-w-[280px] flex-1 overflow-visible">
               <QuickLoadToolbar
                 filters={{
                   ...filters,

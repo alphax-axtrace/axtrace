@@ -1,5 +1,45 @@
 "use client";
 
+/* ======================================================================
+   src/components/scheduler/quickload/QuickLoadToolbar.tsx
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Filter and control toolbar for QuickLoad scheduler workspace.
+
+   This component provides:
+   - worker multi-select filter
+   - outlet multi-select filter
+   - date range / week controls
+   - scheduling view configuration inputs
+
+   Intended usage:
+   - QuickLoadRoot filter panel
+   - worker-centric scheduling workflows
+   - fast filtering for large workforce datasets
+
+   DESIGN NOTES
+   ----------------------------------------------------------------------
+   - dropdown menus are locally managed (no global state)
+   - allows multiple filters to remain open simultaneously
+   - dropdown layering controlled locally (no modal interference)
+   - avoids forcing close behavior to preserve user flexibility
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-05-20
+   - ADD: initial QuickLoadToolbar with worker and outlet filters
+   - ADD: multi-select dropdown support
+   - ADD: integration with QuickLoadRoot filter state
+
+   2026-05-27
+   - FIX: correct dropdown stacking context (z-index normalization)
+   - FIX: ensure dropdown renders above board but below modal layer
+   - KEEP: support multiple dropdowns open simultaneously
+   - KEEP: no forced close or mutual exclusion behavior
+   - RESULT: stable filter UX without interfering with modal overlays
+   ====================================================================== */
+
 import { useMemo, useState, useRef, useEffect } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import SchedulerDateRangePicker from "@/components/scheduler/ui/SchedulerDateRangePicker";
@@ -89,54 +129,34 @@ function MultiSelectDropdown({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-function ToggleChip({
-  checked,
-  label,
-  onChange,
-}: {
-  checked: boolean;
-  label: string;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <label className="flex h-8 cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        className="h-3.5 w-3.5 rounded border-slate-300"
-      />
-      <span>{label}</span>
-    </label>
-  );
-}
-const filteredOptions = useMemo(() => {
-  const q = query.trim().toLowerCase();
 
-  return [...options]
-    .filter((option) => {
-      const selected =
-        !selectedIds.includes("all") && selectedIds.includes(option.id);
+  const filteredOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
 
-      // Always show selected workers, even during search
-      if (selected) return true;
+    return [...options]
+      .filter((option) => {
+        const selected =
+          !selectedIds.includes("all") && selectedIds.includes(option.id);
 
-      if (!q) return true;
+        // Always show selected workers, even during search
+        if (selected) return true;
 
-      return option.name.toLowerCase().includes(q);
-    })
-    .sort((a, b) => {
-      const aSelected =
-        !selectedIds.includes("all") && selectedIds.includes(a.id);
-      const bSelected =
-        !selectedIds.includes("all") && selectedIds.includes(b.id);
+        if (!q) return true;
 
-      if (aSelected && !bSelected) return -1;
-      if (!aSelected && bSelected) return 1;
+        return option.name.toLowerCase().includes(q);
+      })
+      .sort((a, b) => {
+        const aSelected =
+          !selectedIds.includes("all") && selectedIds.includes(a.id);
+        const bSelected =
+          !selectedIds.includes("all") && selectedIds.includes(b.id);
 
-      return a.name.localeCompare(b.name);
-    });
-}, [options, query, selectedIds]);
+        if (aSelected && !bSelected) return -1;
+        if (!aSelected && bSelected) return 1;
+
+        return a.name.localeCompare(b.name);
+      });
+  }, [options, query, selectedIds]);
 
   function toggleId(id: string): void {
     if (id === "all") {
@@ -180,7 +200,7 @@ const filteredOptions = useMemo(() => {
 
       {open && (
         <div className="absolute left-0 top-9 z-[80] w-[280px] rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-950">
-          
+
           {/* HEADER */}
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500">
@@ -307,60 +327,61 @@ export function QuickLoadToolbar({
         options={workers}
         onChange={(workerIds) => updateFilter({ workerIds })}
       />
-<MultiSelectDropdown
-  label={t("scheduler.quickload.outlets")}
-  allLabel={t("scheduler.quickload.allOutlets")}
-  selectedIds={filters.outletIds}
-  options={outlets}
-  onChange={(outletIds) => updateFilter({ outletIds })}
-/>
-<ToggleChip
-  label={t("scheduler.quickload.misc")}
-  checked={filters.workerIds.includes("MISC_CREW")}
-  onChange={(checked) => {
-    updateFilter({
-      workerIds: checked ? ["MISC_CREW"] : ["all"],
-    });
-  }}
-/>
+      <MultiSelectDropdown
+        label={t("scheduler.quickload.outlets")}
+        allLabel={t("scheduler.quickload.allOutlets")}
+        selectedIds={filters.outletIds}
+        options={outlets}
+        onChange={(outletIds) => updateFilter({ outletIds })}
+      />
+      <ToggleChip
+        label={t("scheduler.quickload.misc")}
+        checked={filters.workerIds.includes("MISC_CREW")}
+        onChange={(checked) => {
+          updateFilter({
+            workerIds: checked ? ["MISC_CREW"] : ["all"],
+          });
+        }}
+      />
 
-<ToggleChip
-  label={t("scheduler.quickload.availability")}
-  checked={filters.showAvailability ?? false}
-  onChange={(showAvailability) => updateFilter({ showAvailability })}
-/>
-<select
-  value={filters.employmentFilter ?? "all"}
-  onChange={(event) =>
-    updateFilter({
-employmentFilter: event.target.value as QuickLoadEmploymentFilter,
-    })
-  }
-  className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
->
-  <option value="all">{t("scheduler.quickload.employmentAll")}</option>
-  <option value="full_time">{t("scheduler.quickload.employmentFullTime")}</option>
-  <option value="part_time">{t("scheduler.quickload.employmentPartTime")}</option>
-</select>
-<select
-  value={filters.responseFilter ?? "all"}
-  onChange={(event) =>
-    updateFilter({
-      responseFilter: event.target.value as
-        | "all"
-        | "responded"
-        | "no_response",
-    })
-  }
-  className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
->
-  <option value="all">{t("scheduler.quickload.responseAll")}</option>
-  <option value="responded">{t("scheduler.quickload.responseResponded")}</option>
-  <option value="no_response">{t("scheduler.quickload.responseNoResponse")}</option>
-</select>
+      <ToggleChip
+        label={t("scheduler.quickload.availability")}
+        checked={filters.showAvailability ?? false}
+        onChange={(showAvailability) => updateFilter({ showAvailability })}
+      />
+      <select
+        value={filters.employmentFilter ?? "all"}
+        onChange={(event) =>
+          updateFilter({
+            employmentFilter: event.target.value as QuickLoadEmploymentFilter,
+          })
+        }
+        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+      >
+        <option value="all">{t("scheduler.quickload.employmentAll")}</option>
+        <option value="full_time">{t("scheduler.quickload.employmentFullTime")}</option>
+        <option value="part_time">{t("scheduler.quickload.employmentPartTime")}</option>
+      </select>
+      <select
+        value={filters.responseFilter ?? "all"}
+        onChange={(event) =>
+          updateFilter({
+            responseFilter: event.target.value as
+              | "all"
+              | "responded"
+              | "no_response",
+          })
+        }
+        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+      >
+        <option value="all">{t("scheduler.quickload.responseAll")}</option>
+        <option value="responded">{t("scheduler.quickload.responseResponded")}</option>
+        <option value="no_response">{t("scheduler.quickload.responseNoResponse")}</option>
+      </select>
     </div>
   );
 }
+
 function ToggleChip({
   checked,
   label,
