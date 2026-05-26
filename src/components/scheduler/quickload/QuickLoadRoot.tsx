@@ -80,7 +80,6 @@ export function QuickLoadRoot({
   startDate,
   isLoading,
   onDateRangeChange,
-  onRefreshResults,
   onRuntimeRowsPatched,
   onWorkerWeekRowsChange,
 }: QuickLoadRootProps) {
@@ -168,7 +167,7 @@ export function QuickLoadRoot({
       : getSchedulerWeekStartDate();
   }, [quickLoadState.shifts]);
 
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(true);
 const [whatsappCopyState, setWhatsappCopyState] = useState<
   "idle" | "copied"
 >("idle");
@@ -454,6 +453,10 @@ const [whatsappWorkerModal, setWhatsappWorkerModal] =
     });
 
     const filteredRows = rowsWithAvailability.filter((row) => {
+
+const isMiscCrew =
+  row.worker.id === "MISC_CREW" ||
+  row.worker.name === "MISC_CREW";
       const hasAvailabilityResponse = row.days.some(
         (day) => (day.availability ?? []).length > 0
       );
@@ -463,9 +466,19 @@ const [whatsappWorkerModal, setWhatsappWorkerModal] =
         filters.employmentFilter === "all" ||
         row.worker.workerType === filters.employmentFilter;
 
-      if (!matchesEmployment) return false;
-      if (filters.responseFilter === "responded") return hasAvailabilityResponse;
-      if (filters.responseFilter === "no_response") return !hasAvailabilityResponse;
+if (!isMiscCrew && !matchesEmployment) {
+  return false;
+}
+
+if (!isMiscCrew) {
+  if (filters.responseFilter === "responded") {
+    return hasAvailabilityResponse;
+  }
+
+  if (filters.responseFilter === "no_response") {
+    return !hasAvailabilityResponse;
+  }
+}
 
       return true;
     });
