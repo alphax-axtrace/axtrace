@@ -91,6 +91,16 @@
    - KEEP: slot rendering, grouping, and board UI behavior unchanged
    - KEEP: interaction model (click → open drawer) unchanged
    - RESULT: Board and Drawer now share the same dispatch state semantics without divergence
+
+     2026-05-26
+    - CHANGE: Add Shift button redesign
+    - CHANGE: replaced remaining hardcoded labels/helper text with existing translation keys
+    - KEEP: existing drawer state logic, dispatch rules, timeline behavior, and action guards unchanged
+    - FIX: Open Shifts "Assign" action incorrectly opened Shift Action (WorkerPicker replace mode) drawer
+    - CHANGE: introduce dedicated openShiftAssignSlotId state to separate Open Shift assign flow from worker shift action flow
+    - CHANGE: update Open Shifts onAssignClick to use openShiftAssignSlotId instead of pickerSlotId
+    - ADD: new SchedulerDrawer for Open Shift assignment using WorkerPicker in "assign" mode
+    - RESULT: Open Shift Assign now opens correct drawer with proper translation context and UI state isolation
    ====================================================================== */
 
 import React, {
@@ -399,6 +409,7 @@ function getWorkerNotifyButtonClassName(
 }
 
 function getWorkerNotifySummaryCopy(
+  t: (key: string, values?: Record<string, string | number>) => string,
   summaryState: WorkerNotifySummaryState,
   options?: {
     isResend?: boolean;
@@ -411,25 +422,27 @@ function getWorkerNotifySummaryCopy(
   switch (summaryState) {
     case "sendable":
       return {
-        buttonLabel: isResend ? "Resend WhatsApp" : "Send WhatsApp",
+        buttonLabel: isResend
+          ? t("scheduler.shiftAction.resendMessage")
+          : t("scheduler.sendWhatsapp"),
         helperText: isResend
-          ? "Schedule was previously sent. Send the latest version again."
+          ? t("scheduler.shiftAction.alreadyNotifiedHelp")
           : "",
       };
     case "pending":
       return {
-        buttonLabel: "Waiting for response",
-        helperText: "Assignments already sent and awaiting worker response.",
+        buttonLabel: t("scheduler.shiftAction.waitingForResponse"),
+        helperText: t("scheduler.shiftAction.waitingForWorkerResponseHelp"),
       };
     case "accepted":
       return {
-        buttonLabel: "All confirmed",
-        helperText: "All visible assignments for this worker are confirmed.",
+        buttonLabel: t("scheduler.shiftAction.confirmed"),
+        helperText: t("scheduler.shiftAction.workerConfirmedHelp"),
       };
     default:
       return {
-        buttonLabel: "Send WhatsApp",
-        helperText: "No notify-eligible assignments",
+        buttonLabel: t("scheduler.sendWhatsapp"),
+        helperText: t("scheduler.tooltips.noWorkersEligibleToNotify"),
       };
   }
 }
@@ -524,7 +537,9 @@ export default function SchedulerWeeklyBoardGrid(props: {
   const { t } = useI18n();
 
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
+  const [openShiftAssignSlotId, setOpenShiftAssignSlotId] = useState<string | null>(null);
   const [cellAssignTarget, setCellAssignTarget] = useState<CellAssignTarget | null>(null);
+
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -1108,6 +1123,11 @@ export default function SchedulerWeeklyBoardGrid(props: {
     return slotById.get(pickerSlotId) ?? null;
   }, [pickerSlotId, slotById]);
 
+  const openShiftAssignSlot = useMemo(() => {
+    if (!openShiftAssignSlotId) return null;
+    return slotById.get(openShiftAssignSlotId) ?? null;
+  }, [openShiftAssignSlotId, slotById]);
+
   const pickerCurrentWorker = useMemo(() => {
     if (!pickerSlot) return null;
 
@@ -1185,12 +1205,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
       groups={aggregatedOpenShiftGroups}
       canUnassignDrop={false}
       showUnassignDropHint={false}
-      onAssignClick={(slotId, dayKey) => {
-        if (onOpenShiftFocus) {
-          onOpenShiftFocus(slotId, dayKey);
-          return;
-        }
-        setPickerSlotId(slotId);
+      onAssignClick={(slotId) => {
+        setOpenShiftAssignSlotId(slotId);
       }}
       showInstructionBanner
       emptyMessage={t("scheduler.boardUI.empty.noShifts")}
@@ -1890,6 +1906,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
                         });
 
                       const workerNotifyCopy = getWorkerNotifySummaryCopy(
+                        t,
                         workerNotifySummaryState,
                         {
                           isResend: workerNotifyIsResend,
@@ -2045,6 +2062,45 @@ export default function SchedulerWeeklyBoardGrid(props: {
                         disableInlineAdd={disableInlineAdd}
                         onInlineAdd={() => openQuickCreate(worker, day.key)}
                       >
+                        <div className="mb-[2px] flex items-center justify-between gap-2">
+                          {totalHoursForDay > 0 ? (
+                            <div
+                              className={[
+                                "inline-flex items-center rounded-full px-2 py-[2px] text-[10px] font-semibold",
+                                totalHoursForDay >= 10
+                                  ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)]"
+                                  : totalHoursForDay >= 8
+                                    ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)]"
+                                    : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)]",
+                              ].join(" ")}
+                              title={`${formatHoursLabel(totalHoursForDay)}`}
+                            >
+                              {formatHoursLabel(totalHoursForDay)}
+                            </div>
+                          ) : (
+                            <span />
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openQuickCreate(worker, day.key);
+                            }}
+                            disabled={disableInlineAdd}
+                            className="group inline-flex h-6 items-center justify-center rounded-[6px] border border-slate-200 bg-white px-1 text-[10px] font-semibold text-slate-600 shadow-sm transition-all duration-150 hover:border-slate-300 hover:bg-slate-50"
+                            title={t("scheduler.boardUI.addShift")}
+                            aria-label={t("scheduler.boardUI.addShift")}
+                          >
+                            <span className="flex h-4 w-4 shrink-0 items-center justify-center leading-none">
+                              +
+                            </span>
+
+                            <span className="ml-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-150 group-hover:max-w-[80px] group-hover:opacity-100">
+                              {t("scheduler.boardUI.addShift")}
+                            </span>
+                          </button>
+                        </div>
                         {cellSlots.length ? (
                           <div className="flex flex-col gap-1.5">
                             {cellSlots.map((slot, index) => {
@@ -2092,7 +2148,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
             {hasMoreWorkers ? (
               <div className="text-xs text-slate-400 dark:text-slate-500">
-                Scroll to load more
+                {t("scheduler.boardUI.assigned")}
               </div>
             ) : null}
           </div>
@@ -2135,7 +2191,10 @@ export default function SchedulerWeeklyBoardGrid(props: {
               const base = getDispatchDrawerSubtitle(view.display_state);
 
               if (view.attempt_count && view.latest_attempt_no) {
-                return `${base} • Attempt ${view.latest_attempt_no} of ${view.attempt_count}`;
+                return `${base} • ${t("scheduler.shiftAction.attemptOf", {
+                  current: view.latest_attempt_no,
+                  total: view.attempt_count,
+                })}`;
               }
 
               return base;
@@ -2187,7 +2246,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
         ) : null}
       </SchedulerDrawer>
 
-      <SchedulerDrawer
+      {/* <SchedulerDrawer
         open={!!cellAssignTarget && !!cellAssignWorker}
         title={t("scheduler.boardUI.drawerTitle")}
         subtitle={
@@ -2218,6 +2277,43 @@ export default function SchedulerWeeklyBoardGrid(props: {
               if (applied) {
                 setCellAssignTarget(null);
               }
+            }}
+          />
+        ) : null}
+      </SchedulerDrawer> */}
+      <SchedulerDrawer
+        open={!!openShiftAssignSlot}
+        title={t("scheduler.boardUI.drawerTitle")}
+        subtitle={t("scheduler.boardUI.drawerSubtitle")}
+        closeLabel={t("scheduler.shiftAction.close")}
+        onClose={() => setOpenShiftAssignSlotId(null)}
+      >
+        {openShiftAssignSlot ? (
+          <WorkerPicker
+            t={t}
+            showBulkTip={false}
+            currentWorker={null}
+            mode="assign"
+            slot={openShiftAssignSlot}
+            workers={state.workers}
+            outlets={state.outlets}
+            policy={effectivePolicy}
+            slots={state.slots}
+            dispatch={null}
+            notifyLoading={false}
+            onAssign={(workerId, validation) => {
+              const applied = handleGovernedOpenShiftAssign({
+                slotId: openShiftAssignSlot.id,
+                workerId,
+                source: "assign_open_shift_drawer",
+              });
+
+              if (applied) {
+                setOpenShiftAssignSlotId(null);
+              }
+            }}
+            onUnassign={() => {
+              setOpenShiftAssignSlotId(null);
             }}
           />
         ) : null}

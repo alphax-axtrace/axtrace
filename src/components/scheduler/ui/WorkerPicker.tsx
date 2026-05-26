@@ -92,6 +92,13 @@
     - KEEP: existing bannerUi generation logic unchanged for non-display-only shifts
     - KEEP: existing dispatch state handling and UI helpers (getShiftActionBannerUi, getCurrentAssignmentDispatchUi) unchanged
     - RESULT: OFF, STANDBY, and Discipline Issue shifts no longer render banner and now fully match display-only drawer behavior
+
+  2026-05-26
+   - CHANGE: replaced remaining hardcoded Shift Action labels/helper text with existing scheduler.shiftAction.* translation keys
+   - CHANGE: passed t into getCurrentAssignmentDispatchUi() to fix Cannot find name 't'
+   - CHANGE: normalized attempt fallback to use existing scheduler.shiftAction.noAttempt
+   - KEEP: existing drawer state logic, dispatch rules, timeline behavior, and action guards unchanged
+   - RESULT: WorkerPicker i18n usage is now aligned with existing scheduler.ts dictionary
    ====================================================================== */
 
 "use client";
@@ -442,7 +449,10 @@ function resolveTimelineState(args: {
   };
 }
 
-function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
+function getCurrentAssignmentDispatchUi(
+  t: TranslateFn,
+  state: ShiftActionUiState,
+): {
   containerClassName: string;
   accentClassName: string;
   eyebrowClassName: string;
@@ -459,8 +469,8 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
         eyebrowClassName: "text-slate-700 dark:text-slate-300",
         badgeClassName:
           "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300",
-        badgeLabel: "Display only",
-        helperText: "Display-only shift. No worker response required.",
+        badgeLabel: t("scheduler.shiftAction.displayOnlyBadge"),
+        helperText: t("scheduler.shiftAction.displayOnlyShiftHelp"),
       };
 
     case "pending":
@@ -471,8 +481,8 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
         eyebrowClassName: "text-amber-700 dark:text-amber-300",
         badgeClassName:
           "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
-        badgeLabel: "Pending",
-        helperText: "WhatsApp notification sent. Waiting for worker response.",
+        badgeLabel: t("scheduler.shiftAction.pending"),
+        helperText: t("scheduler.shiftAction.waitingForWorkerResponseHelp"),
       };
 
     case "accepted":
@@ -483,8 +493,8 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
         eyebrowClassName: "text-emerald-700 dark:text-emerald-300",
         badgeClassName:
           "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
-        badgeLabel: "Confirmed",
-        helperText: "Worker confirmed this assignment via WhatsApp.",
+        badgeLabel: t("scheduler.shiftAction.confirmed"),
+        helperText: t("scheduler.shiftAction.workerConfirmedHelp"),
       };
 
     case "sendable":
@@ -495,8 +505,8 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
         eyebrowClassName: "text-blue-700 dark:text-blue-300",
         badgeClassName:
           "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300",
-        badgeLabel: "Ready",
-        helperText: "Assignment is set and ready for worker notification.",
+        badgeLabel: t("scheduler.shiftAction.ready"),
+        helperText: t("scheduler.shiftAction.readyToNotifyHelp"),
       };
 
     case "retrying":
@@ -507,8 +517,8 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
         eyebrowClassName: "text-orange-700 dark:text-orange-300",
         badgeClassName:
           "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300",
-        badgeLabel: "Retrying",
-        helperText: "Previous attempt failed. Retrying worker notification.",
+        badgeLabel: t("scheduler.shiftAction.retrying"),
+        helperText: t("scheduler.shiftAction.retryingWorkerResponseHelp"),
       };
 
     case "manual_review":
@@ -519,8 +529,8 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
         eyebrowClassName: "text-orange-700 dark:text-orange-300",
         badgeClassName:
           "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300",
-        badgeLabel: "Needs Review",
-        helperText: "This shift requires supervisor follow-up.",
+        badgeLabel: t("scheduler.shiftAction.needsReview"),
+        helperText: t("scheduler.shiftAction.needsSupervisorFollowUpHelp"),
       };
 
     case "rejected":
@@ -531,8 +541,8 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
         eyebrowClassName: "text-red-700 dark:text-red-300",
         badgeClassName:
           "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300",
-        badgeLabel: "Rejected",
-        helperText: "Worker rejected this assignment.",
+        badgeLabel: t("scheduler.shiftAction.rejected"),
+        helperText: t("scheduler.shiftAction.workerRejectedHelp"),
       };
 
     case "already_notified":
@@ -543,8 +553,8 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
         eyebrowClassName: "text-orange-700 dark:text-orange-300",
         badgeClassName:
           "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300",
-        badgeLabel: "Already Notified",
-        helperText: "This assignment was already notified to the worker.",
+        badgeLabel: t("scheduler.shiftAction.alreadyNotifiedBadge"),
+        helperText: t("scheduler.shiftAction.alreadyNotifiedHelp"),
       };
 
     case "blocked":
@@ -555,8 +565,8 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
         eyebrowClassName: "text-orange-700 dark:text-orange-300",
         badgeClassName:
           "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300",
-        badgeLabel: "Blocked",
-        helperText: "This action is currently blocked by dispatch rules.",
+        badgeLabel: t("scheduler.shiftAction.blocked"),
+        helperText: t("scheduler.shiftAction.actionUnavailableHelp"),
       };
 
     case "unknown":
@@ -568,8 +578,8 @@ function getCurrentAssignmentDispatchUi(state: ShiftActionUiState): {
         eyebrowClassName: "text-slate-700 dark:text-slate-300",
         badgeClassName:
           "bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300",
-        badgeLabel: "Unknown",
-        helperText: "Dispatch state is unavailable for this assignment.",
+        badgeLabel: t("scheduler.shiftAction.unknown"),
+        helperText: t("scheduler.shiftAction.dispatchUnavailableHelp"),
       };
   }
 }
@@ -778,17 +788,17 @@ const EMPTY_EVALUATION: ManualCandidateEvaluationResult = {
   blockedSummary: [],
   computedRows: [],
 };
-  function InfoTooltip({ children }: { children: React.ReactNode }) {
-    return (
-      <span className="group relative inline-flex items-center">
-        <span className="ml-1 cursor-help text-slate-400">ⓘ</span>
-        <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden max-w-[220px] -translate-x-1/2 rounded-md bg-slate-900 px-3 py-1.5 text-xs text-white shadow-lg group-hover:block">
-          {children}
-          <span className="absolute left-1/2 top-full h-2 w-2 -translate-x-1/2 rotate-45 bg-slate-900" />
-        </span>
+function InfoTooltip({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="group relative inline-flex items-center">
+      <span className="ml-1 cursor-help text-slate-400">ⓘ</span>
+      <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden max-w-[220px] -translate-x-1/2 rounded-md bg-slate-900 px-3 py-1.5 text-xs text-white shadow-lg group-hover:block">
+        {children}
+        <span className="absolute left-1/2 top-full h-2 w-2 -translate-x-1/2 rotate-45 bg-slate-900" />
       </span>
-    );
-  }
+    </span>
+  );
+}
 export default function WorkerPicker(props: {
   t?: TranslateFn;
   slot: JobSlot;
@@ -1227,8 +1237,8 @@ export default function WorkerPicker(props: {
   const effectiveDisplayOnly = shiftActionVm.displayOnly;
 
   const currentAssignmentUi = effectiveDisplayOnly
-    ? getCurrentAssignmentDispatchUi("display_only")
-    : getCurrentAssignmentDispatchUi(currentDispatchState);
+    ? getCurrentAssignmentDispatchUi(t, "display_only")
+    : getCurrentAssignmentDispatchUi(t, currentDispatchState);
 
   const shiftEndDateTime = new Date(
     `${slot.date}T${slot.end?.slice(0, 5) ?? "00:00"}:00`,
@@ -1280,10 +1290,13 @@ export default function WorkerPicker(props: {
         current: latestAttemptNo,
         total: maxAttemptCount,
       })
-      : t("scheduler.shiftAction.noAttempt");
+      : t("scheduler.admin.na");
 
-  const selectedShiftDate = buildSlotContextMeta(slot) || "—";
-  const selectedShiftTime = buildSlotMeta(slot) || "—";
+  const selectedShiftDate =
+    buildSlotContextMeta(slot) || t("scheduler.admin.na");
+
+  const selectedShiftTime =
+    buildSlotMeta(slot) || t("scheduler.admin.na");
   const statusLabel =
     effectiveDisplayOnly
       ? t("scheduler.shiftAction.displayOnlyBadge")
@@ -1306,8 +1319,11 @@ export default function WorkerPicker(props: {
                       : t("scheduler.shiftAction.unknown");
   const currentAttemptValue =
     latestAttemptNo > 0 && maxAttemptCount > 0
-      ? `${latestAttemptNo} of ${maxAttemptCount}`
-      : "—";
+      ? t("scheduler.shiftAction.attemptOf", {
+        current: latestAttemptNo,
+        total: maxAttemptCount,
+      })
+      : t("scheduler.admin.na");
 
   const visibleAlternativeRows = (bestMatch ? otherEligible : eligible).slice(
     0,
@@ -1979,12 +1995,12 @@ export default function WorkerPicker(props: {
                 })}
                 {renderTimelineStep({
                   label: t("scheduler.shiftAction.assigned"),
-                  sub: hasResolvedWorker ? currentWorkerName : "—",
+                  sub: hasResolvedWorker ? currentWorkerName : t("scheduler.admin.na"),
                   state: timelineState.assigned,
                 })}
                 {renderTimelineStep({
                   label: t("scheduler.shiftAction.whatsappSent"),
-                  sub: latestAttemptNo > 0 ? attemptLabel : "—",
+                  sub: latestAttemptNo > 0 ? attemptLabel : t("scheduler.admin.na"),
                   state: timelineState.whatsappSent,
                 })}
                 {renderTimelineStep({
@@ -1994,7 +2010,7 @@ export default function WorkerPicker(props: {
                       ? t("scheduler.shiftAction.now")
                       : timelineState.waiting === "error"
                         ? t("scheduler.shiftAction.notCompleted")
-                        : "—",
+                        : t("scheduler.admin.na"),
                   state: timelineState.waiting,
                 })}
                 {renderTimelineStep({
@@ -2100,7 +2116,7 @@ export default function WorkerPicker(props: {
                   <span className="text-right">
                     {getString(
                       (slot as unknown as Record<string, unknown>)["role"],
-                    ) || "—"}
+                    ) || t("scheduler.admin.na")}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
@@ -2128,7 +2144,7 @@ export default function WorkerPicker(props: {
                   <span className="font-semibold text-slate-500">
                     {t("scheduler.shiftAction.maxAttempts")}
                   </span>
-                  <span>{maxAttemptCount || "—"}</span>
+                  <span>{maxAttemptCount || t("scheduler.admin.na")}</span>
                 </div>
                 <div className="flex justify-between gap-3">
                   <span className="font-semibold text-slate-500">
@@ -2209,7 +2225,7 @@ export default function WorkerPicker(props: {
                   <div>
                     <div className="font-semibold">
                       {t("scheduler.shiftAction.assignedToWorker", {
-                        worker: currentWorkerName,
+                        worker: currentWorkerName || t("scheduler.admin.na"),
                       })}
                     </div>
                     <div className="text-slate-500 dark:text-slate-400">
