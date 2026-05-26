@@ -26,7 +26,7 @@ type Props = {
 
 type ExceptionMode = Extract<
   AvailabilityMode,
-  "AFTER" | "BEFORE" | "BETWEEN"
+  "OFF" | "AFTER" | "BEFORE" | "BETWEEN"
 >;
 
 type FullTimeLeaveMode = Extract<
@@ -38,6 +38,7 @@ type FullTimeLeaveMode = Extract<
 >;
 
 const EXCEPTION_MODES: ExceptionMode[] = [
+  "OFF",
   "AFTER",
   "BEFORE",
   "BETWEEN",
@@ -84,6 +85,14 @@ function buildEntry(
     return {
       date,
       availability_mode: "ALL_DAY",
+      note: current?.note ?? "",
+    };
+  }
+
+  if (mode === "OFF") {
+    return {
+      date,
+      availability_mode: "OFF",
       note: current?.note ?? "",
     };
   }
@@ -274,12 +283,12 @@ const dateParts = useMemo(
     setExpanded(false);
   }
 
-  const exceptionLabel: Record<ExceptionMode, string> = {
-    AFTER: t("workforceAvailability.after"),
-    BEFORE: t("workforceAvailability.before"),
-    BETWEEN: t("workforceAvailability.between"),
-  };
-
+const exceptionLabel: Record<ExceptionMode, string> = {
+  OFF: t("workforceAvailability.off"),
+  AFTER: t("workforceAvailability.after"),
+  BEFORE: t("workforceAvailability.before"),
+  BETWEEN: t("workforceAvailability.between"),
+};
   const fullTimeLeaveLabel: Record<FullTimeLeaveMode, string> = {
     OFF: t("workforceAvailability.off"),
     LEAVE: t("workforceAvailability.leave"),
