@@ -1256,6 +1256,18 @@ fixedAssignmentShifts: {
   categoryDiscipline: "Disiplin",
   },
   quickload: {
+exportWhatsapp: "Eksport WhatsApp",
+exportWhatsappCopied: "Disalin",
+
+availabilityExport: {
+  fullDay: "Sepanjang hari",
+  after: "Selepas",
+  before: "Sebelum",
+  off: "Cuti",
+  leave: "Cuti",
+  school: "Sekolah",
+  needHelp: "Perlu bantuan",
+},
 employmentAll: "Semua Kru",
 employmentFullTime: "Sepenuh Masa",
 employmentPartTime: "Separuh Masa",

@@ -1287,6 +1287,17 @@ const scheduler = {
     categoryDiscipline: "Discipline",
   },
   quickload: {
+    exportWhatsapp: "Export WhatsApp",
+    exportWhatsappCopied: "Copied",
+    availabilityExport: {
+      fullDay: "Full day",
+      after: "After",
+      before: "Before",
+      off: "OFF",
+      leave: "Leave",
+      school: "SCHOOL",
+      needHelp: "Need Help",
+    },
 employmentAll: "All Crew",
 employmentFullTime: "FT Only",
 employmentPartTime: "PT Only",

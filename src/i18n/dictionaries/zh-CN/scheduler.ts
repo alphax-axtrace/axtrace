@@ -1240,6 +1240,18 @@ fixedAssignmentShifts: {
   categoryDiscipline: "纪律问题",
   },
   quickload: {
+exportWhatsapp: "导出 WhatsApp",
+exportWhatsappCopied: "已复制",
+
+availabilityExport: {
+  fullDay: "全天",
+  after: "下午可上班",
+  before: "上午可上班",
+  off: "休息",
+  leave: "请假",
+  school: "上课",
+  needHelp: "需要协调",
+},
 employmentAll: "全部员工",
 employmentFullTime: "全职",
 employmentPartTime: "兼职",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { Check, Copy } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { buildWeekIsoDates } from "./quickLoadDateUtils";
 import type {
@@ -53,6 +54,7 @@ onCopyAvailabilityLink?: (input: {
   employmentType?: string;
   preferredLanguage?: string;
 }) => void;
+copiedAvailabilityWorkerId?: string | null;
 };
 
 const gridColumns = "150px repeat(7, minmax(120px, 1fr))";
@@ -247,6 +249,7 @@ export function WorkerWeekView({
   onQuickDelete,
   onQuickEdit,
   onCopyAvailabilityLink,
+  copiedAvailabilityWorkerId,
 }: WorkerWeekViewProps) {
   const { t } = useI18n();
 
@@ -351,7 +354,11 @@ export function WorkerWeekView({
   title={t("scheduler.quickload.copyAvailabilityLink")}
   aria-label={t("scheduler.quickload.copyAvailabilityLink")}
 >
-  🔗
+{copiedAvailabilityWorkerId === row.worker.id ? (
+  <Check size={12} />
+) : (
+  <Copy size={12} />
+)}
 </button>
                     </div>
                   </div>

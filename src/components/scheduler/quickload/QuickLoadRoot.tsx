@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Filter, X } from "lucide-react";
+import { Check, Copy, Filter, X } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
   buildQuickLoadState,
@@ -43,6 +43,7 @@ import {
   sortRuntimeWorkerRows,
 } from "@/components/scheduler/shared/boardProjection";
 import { scoreMoveTargets } from "@/components/scheduler/shared/recommendationEngine";
+import { buildAvailabilityCommunicationText } from "@/components/scheduler/shared/availabilityCommunication";
 
 type QuickLoadRootProps = {
   schedulerState: unknown;
@@ -166,7 +167,11 @@ export function QuickLoadRoot({
   }, [quickLoadState.shifts]);
 
   const [showFilters, setShowFilters] = useState(false);
-
+const [whatsappCopyState, setWhatsappCopyState] = useState<
+  "idle" | "copied"
+>("idle");
+const [copiedAvailabilityWorkerId, setCopiedAvailabilityWorkerId] =
+  useState<string | null>(null);
   const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
     periodMode: "week",
     groupBy: "worker",
@@ -199,7 +204,6 @@ export function QuickLoadRoot({
 
   const [quickCreateSaving, setQuickCreateSaving] = useState(false);
   const [quickCreateOutletQuery, setQuickCreateOutletQuery] = useState("");
-  const [outletQuery, setOutletQuery] = useState("");
   const [editingShift, setEditingShift] =
     useState<QuickLoadShift | null>(null);
 
@@ -520,7 +524,58 @@ export function QuickLoadRoot({
       );
     });
   }, [quickCreateOutletOptions, quickCreateOutletQuery]);
+const handleExportWhatsapp = useCallback(async () => {
+  try {
+    const text = buildAvailabilityCommunicationText({
+      rows: visibleWorkerWeekRows,
+      locale: "en-SG",
+      channel: "whatsapp",
 
+      labels: {
+        fullDay: t(
+          "scheduler.quickload.availabilityExport.fullDay"
+        ),
+
+        after: t(
+          "scheduler.quickload.availabilityExport.after"
+        ),
+
+        before: t(
+          "scheduler.quickload.availabilityExport.before"
+        ),
+
+        off: t(
+          "scheduler.quickload.availabilityExport.off"
+        ),
+
+        leave: t(
+          "scheduler.quickload.availabilityExport.leave"
+        ),
+
+        school: t(
+          "scheduler.quickload.availabilityExport.school"
+        ),
+
+        needHelp: t(
+          "scheduler.quickload.availabilityExport.needHelp"
+        ),
+      },
+    });
+
+    await navigator.clipboard.writeText(text);
+
+    setWhatsappCopyState("copied");
+
+    window.setTimeout(() => {
+      setWhatsappCopyState("idle");
+    }, 2000);
+  } catch (error) {
+    console.error(
+      "[QuickLoadRoot] failed to export WhatsApp availability",
+      error
+    );
+  }
+}, [visibleWorkerWeekRows, t]);
   async function handleCopyAvailabilityLink(input: {
     workerId: string;
     workerName: string;
@@ -551,6 +606,13 @@ export function QuickLoadRoot({
     }
 
     await navigator.clipboard.writeText(json.url);
+setCopiedAvailabilityWorkerId(input.workerId);
+
+window.setTimeout(() => {
+  setCopiedAvailabilityWorkerId((current) =>
+    current === input.workerId ? null : current
+  );
+}, 2000);
   }
 
   return (
@@ -577,9 +639,28 @@ export function QuickLoadRoot({
             <div className="min-w-0 flex-1" />
           )}
 
-          <button
-            type="button"
-            onClick={() => setShowFilters((value) => !value)}
+<button
+  type="button"
+  onClick={handleExportWhatsapp}
+  disabled={visibleWorkerWeekRows.length === 0}
+  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700 transition-all duration-200 hover:bg-emerald-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+>
+<>
+  {whatsappCopyState === "copied" ? (
+    <Check size={13} />
+  ) : (
+    <Copy size={13} />
+  )}
+
+  {whatsappCopyState === "copied"
+    ? t("scheduler.quickload.exportWhatsappCopied")
+    : t("scheduler.quickload.exportWhatsapp")}
+</>
+</button>
+
+<button
+  type="button"
+  onClick={() => setShowFilters((value) => !value)}
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-all duration-200 hover:bg-slate-50 active:scale-95 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
           >
             {showFilters ? <X size={14} /> : <Filter size={14} />}
@@ -639,6 +720,7 @@ export function QuickLoadRoot({
               startDate={effectiveWeekStartDate}
               rows={visibleWorkerWeekRows}
               filters={filters}
+              copiedAvailabilityWorkerId={copiedAvailabilityWorkerId}
               moveRecommendations={moveRecommendations}
               cutShiftId={cutShift?.shift.id ?? null}
               cutShiftDate={cutShift?.date ?? null}

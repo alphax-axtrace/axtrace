@@ -1279,6 +1279,18 @@ fixedAssignmentShifts: {
   categoryDiscipline: "ปัญหาด้านวินัย",
   },
   quickload: {
+exportWhatsapp: "ส่งออก WhatsApp",
+exportWhatsappCopied: "คัดลอกแล้ว",
+
+availabilityExport: {
+  fullDay: "ได้ทั้งวัน",
+  after: "หลัง",
+  before: "ก่อน",
+  off: "หยุด",
+  leave: "ลา",
+  school: "เรียน",
+  needHelp: "ต้องการความช่วยเหลือ",
+},
 employmentAll: "พนักงานทั้งหมด",
 employmentFullTime: "พนักงานประจำ",
 employmentPartTime: "พนักงานพาร์ทไทม์",
