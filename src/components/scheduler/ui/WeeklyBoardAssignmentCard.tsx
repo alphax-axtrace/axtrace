@@ -52,6 +52,9 @@
     - REMOVE: dependency on blocked_reason as primary UI trigger for Blocked badge
     - ALIGN: UI badge rendering strictly with dispatch display_state contract
     - RESULT: Ready, Pending, Confirmed, and Review states display correctly without false Blocked indicators
+
+    2026-05-26
+    - REMOVE: Shift button
    ====================================================================== */
 
 import React from "react";
@@ -152,16 +155,16 @@ export default function WeeklyBoardAssignmentCard(props: {
 
   const slotRecord = slot as unknown as Record<string, unknown>;
   const outletId = getString(slotRecord["outlet_id"]).toUpperCase();
-const category = getString(slotRecord["category"]).toUpperCase();
+  const category = getString(slotRecord["category"]).toUpperCase();
 
-const isSchool =
-  category === "SCHOOL" ||
-  outletId === "SCHOOL" ||
-  shiftLabel === "SCHOOL";
+  const isSchool =
+    category === "SCHOOL" ||
+    outletId === "SCHOOL" ||
+    shiftLabel === "SCHOOL";
 
-const isStandby =
-  category === "STANDBY" ||
-  outletId === "IHM_STANDBY";
+  const isStandby =
+    category === "STANDBY" ||
+    outletId === "IHM_STANDBY";
 
   const isDiscipline =
     getSlotStatus(slot) === "DISCIPLINE_ISSUE" ||
@@ -187,10 +190,10 @@ const isStandby =
     blockedReason === "already_dispatched";
 
   const isBlocked = false;
-    // Boolean(blockedReason) &&
-    // !isAlreadyNotified &&
-    // !isRejected &&
-    // !isManualReview;
+  // Boolean(blockedReason) &&
+  // !isAlreadyNotified &&
+  // !isRejected &&
+  // !isManualReview;
 
   const isNonSendableState =
     !isSendable &&
@@ -214,66 +217,66 @@ const isStandby =
     getString((slot as unknown as Record<string, unknown>)["shift"])
   );
 
-const displayStart =
-  getString(slotRecord["start"]) ||
-  getString(slotRecord["start_time"]) ||
-  getString(slotRecord["shift_start"]) ||
-  parsedTimeRange.start ||
-  "";
+  const displayStart =
+    getString(slotRecord["start"]) ||
+    getString(slotRecord["start_time"]) ||
+    getString(slotRecord["shift_start"]) ||
+    parsedTimeRange.start ||
+    "";
 
-const displayEnd =
-  getString(slotRecord["end"]) ||
-  getString(slotRecord["end_time"]) ||
-  getString(slotRecord["shift_end"]) ||
-  parsedTimeRange.end ||
-  "";
+  const displayEnd =
+    getString(slotRecord["end"]) ||
+    getString(slotRecord["end_time"]) ||
+    getString(slotRecord["shift_end"]) ||
+    parsedTimeRange.end ||
+    "";
 
   const duration = getSlotDurationHours(slot);
   const progressWidth = `${Math.min(100, (duration / 12) * 100)}%`;
 
-const accentClass = isSchool
-  ? "bg-blue-400 dark:bg-blue-500"
-  : isStandby
-    ? "bg-purple-500 dark:bg-purple-500"
-    : isOff
-    ? "bg-slate-300 dark:bg-slate-700"
-    : isDiscipline
-      ? "bg-red-500 dark:bg-red-500"
-      : isSendable
-        ? "bg-blue-500 dark:bg-blue-500"
-        : isPending
-          ? "bg-yellow-400 dark:bg-yellow-500"
-          : isAccepted
-            ? "bg-emerald-500 dark:bg-emerald-500"
-            : isManualReview
-              ? "bg-orange-500 dark:bg-orange-500"
-              : isRejected
-                ? "bg-red-500 dark:bg-red-500"
-                : isNonSendableState
+  const accentClass = isSchool
+    ? "bg-blue-400 dark:bg-blue-500"
+    : isStandby
+      ? "bg-purple-500 dark:bg-purple-500"
+      : isOff
+        ? "bg-slate-300 dark:bg-slate-700"
+        : isDiscipline
+          ? "bg-red-500 dark:bg-red-500"
+          : isSendable
+            ? "bg-blue-500 dark:bg-blue-500"
+            : isPending
+              ? "bg-yellow-400 dark:bg-yellow-500"
+              : isAccepted
+                ? "bg-emerald-500 dark:bg-emerald-500"
+                : isManualReview
                   ? "bg-orange-500 dark:bg-orange-500"
-                  : "bg-slate-300 dark:bg-slate-600";
+                  : isRejected
+                    ? "bg-red-500 dark:bg-red-500"
+                    : isNonSendableState
+                      ? "bg-orange-500 dark:bg-orange-500"
+                      : "bg-slate-300 dark:bg-slate-600";
 
-const progressClass = isSchool
-  ? "bg-blue-300 dark:bg-blue-400"
-  : isStandby
-    ? "bg-purple-400 dark:bg-purple-400"
-    : isOff
-    ? "bg-slate-300 dark:bg-slate-700"
-    : isDiscipline
-      ? "bg-red-400 dark:bg-red-400"
-      : isSendable
-        ? "bg-blue-400 dark:bg-blue-500"
-        : isPending
-          ? "bg-yellow-400 dark:bg-yellow-500"
-          : isAccepted
-            ? "bg-emerald-400 dark:bg-emerald-500"
-            : isManualReview
-              ? "bg-orange-400 dark:bg-orange-500"
-              : isRejected
-                ? "bg-red-400 dark:bg-red-500"
-                : isNonSendableState
+  const progressClass = isSchool
+    ? "bg-blue-300 dark:bg-blue-400"
+    : isStandby
+      ? "bg-purple-400 dark:bg-purple-400"
+      : isOff
+        ? "bg-slate-300 dark:bg-slate-700"
+        : isDiscipline
+          ? "bg-red-400 dark:bg-red-400"
+          : isSendable
+            ? "bg-blue-400 dark:bg-blue-500"
+            : isPending
+              ? "bg-yellow-400 dark:bg-yellow-500"
+              : isAccepted
+                ? "bg-emerald-400 dark:bg-emerald-500"
+                : isManualReview
                   ? "bg-orange-400 dark:bg-orange-500"
-                  : "bg-slate-300 dark:bg-slate-600";
+                  : isRejected
+                    ? "bg-red-400 dark:bg-red-500"
+                    : isNonSendableState
+                      ? "bg-orange-400 dark:bg-orange-500"
+                      : "bg-slate-300 dark:bg-slate-600";
 
   const outletParts = outletLabel.includes(" - ")
     ? outletLabel.split(" - ")
@@ -470,88 +473,61 @@ const progressClass = isSchool
             </div>
           ) : null}
 
-<>
-              <div className="space-y-1">
-                <div className="whitespace-nowrap text-[11px] font-semibold text-slate-800 dark:text-slate-100">
-                  {formatTimeOptionLabel(displayStart)} →{" "}
-                  {formatTimeOptionLabel(displayEnd)}
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-[10px] font-bold tracking-[0.08em] text-slate-400 dark:text-slate-500">
-                    {formatDurationHours(slot)?.replace("hrs", "h")}
-                  </div>
-
-                  <div
-                    className={[
-                      "cursor-grab select-none rounded-xl border border-slate-200 bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate-400 hover:border-slate-300 hover:text-slate-600 active:cursor-grabbing dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-500 dark:hover:text-slate-300",
-                      isDragging ? "shadow-sm" : "",
-                    ].join(" ")}
-                    {...attributes}
-                    {...listeners}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }}
-                  >
-                    <button
-  type="button"
-  onClick={(e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    onInlineAdd?.();
-  }}
-  className="inline-flex h-5 w-5 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-  title="Add shift"
-  aria-label="Add shift"
->
-  +
-</button>
-                  </div>
-                </div>
+          <>
+            <div className="space-y-1">
+              <div className="whitespace-nowrap text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                {formatTimeOptionLabel(displayStart)} →{" "}
+                {formatTimeOptionLabel(displayEnd)}
               </div>
 
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-bold tracking-[0.08em] text-slate-400 dark:text-slate-500">
+                  {formatDurationHours(slot)?.replace("hrs", "h")}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
+              <div
+                className={["h-full rounded-full", progressClass].join(" ")}
+                style={{ width: progressWidth }}
+              />
+            </div>
+
+            <div className="mt-2.5">
+              <div className="flex flex-col items-start gap-1">
                 <div
-                  className={["h-full rounded-full", progressClass].join(" ")}
-                  style={{ width: progressWidth }}
-                />
-              </div>
-
-              <div className="mt-2.5">
-                <div className="flex flex-col items-start gap-1">
-                  <div
-                    className={[
-                      "w-full truncate text-[12px] font-semibold",
-                      isDiscipline
-                        ? "text-red-700 dark:text-red-300"
-                        : "text-slate-700 dark:text-slate-200",
-                    ].join(" ")}
-                  >
-                    {isSchool
-  ? "SCHOOL"
-  : isOff
-    ? "OFF"
-    : isStandby
-      ? "IHM - STANDBY"
-      : primaryOutlet}
-                  </div>
+                  className={[
+                    "w-full truncate text-[12px] font-semibold",
+                    isDiscipline
+                      ? "text-red-700 dark:text-red-300"
+                      : "text-slate-700 dark:text-slate-200",
+                  ].join(" ")}
+                >
+                  {isSchool
+                    ? "SCHOOL"
+                    : isOff
+                      ? "OFF"
+                      : isStandby
+                        ? "IHM - STANDBY"
+                        : primaryOutlet}
                 </div>
-
-                {secondaryOutlet ? (
-                  <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                    {secondaryOutlet}
-                  </div>
-                ) : null}
-
-                {(slot as unknown as Record<string, unknown>)["source"] ===
-                  "COPY_WEEK" ? (
-                  <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
-                    {t("scheduler.copiedBadge")}
-                  </span>
-                ) : null}
               </div>
-            </>
+
+              {secondaryOutlet ? (
+                <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                  {secondaryOutlet}
+                </div>
+              ) : null}
+
+              {(slot as unknown as Record<string, unknown>)["source"] ===
+                "COPY_WEEK" ? (
+                <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
+                  {t("scheduler.copiedBadge")}
+                </span>
+              ) : null}
+            </div>
+          </>
 
 
           {remarks ? (

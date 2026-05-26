@@ -2045,6 +2045,45 @@ export default function SchedulerWeeklyBoardGrid(props: {
                         disableInlineAdd={disableInlineAdd}
                         onInlineAdd={() => openQuickCreate(worker, day.key)}
                       >
+                        <div className="mb-[2px] flex items-center justify-between gap-2">
+                          {totalHoursForDay > 0 ? (
+                            <div
+                              className={[
+                                "inline-flex items-center rounded-full px-2 py-[2px] text-[10px] font-semibold",
+                                totalHoursForDay >= 10
+                                  ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)]"
+                                  : totalHoursForDay >= 8
+                                    ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)]"
+                                    : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)]",
+                              ].join(" ")}
+                              title={`${formatHoursLabel(totalHoursForDay)}`}
+                            >
+                              {formatHoursLabel(totalHoursForDay)}
+                            </div>
+                          ) : (
+                            <span />
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openQuickCreate(worker, day.key);
+                            }}
+                            disabled={disableInlineAdd}
+                            className="group inline-flex h-6 items-center justify-center rounded-[6px] border border-slate-200 bg-white px-1 text-[10px] font-semibold text-slate-600 shadow-sm transition-all duration-150 hover:border-slate-300 hover:bg-slate-50"
+                            title="Add Shift"
+                            aria-label="Add Shift"
+                          >
+                            <span className="flex h-4 w-4 shrink-0 items-center justify-center leading-none">
+                              +
+                            </span>
+
+                            <span className="ml-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-150 group-hover:max-w-[80px] group-hover:opacity-100">
+                              Add Shift
+                            </span>
+                          </button>
+                        </div>
                         {cellSlots.length ? (
                           <div className="flex flex-col gap-1.5">
                             {cellSlots.map((slot, index) => {
