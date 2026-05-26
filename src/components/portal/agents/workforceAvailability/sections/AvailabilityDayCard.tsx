@@ -85,7 +85,7 @@ function buildEntry(
     return {
       date,
       availability_mode: "ALL_DAY",
-      note: current?.note ?? "",
+      note: "",
     };
   }
 
@@ -93,7 +93,7 @@ function buildEntry(
     return {
       date,
       availability_mode: "OFF",
-      note: current?.note ?? "",
+      note: "",
     };
   }
 
