@@ -46,11 +46,11 @@ type QuickLoadRootProps = {
   isLoading?: boolean;
   onDateRangeChange?: (start: string, end: string) => void;
   onRefreshResults?: () => Promise<void>;
-onRuntimeRowsPatched?: (input: {
-  workerId: string;
-  date: string;
-  rows: SchedulerBoardRow[];
-}) => void;
+  onRuntimeRowsPatched?: (input: {
+    workerId: string;
+    date: string;
+    rows: SchedulerBoardRow[];
+  }) => void;
 };
 function normalizeWorkerIdForAvailability(value: string): string {
   return value
@@ -73,81 +73,81 @@ export function QuickLoadRoot({
   startDate,
   isLoading,
   onDateRangeChange,
-onRefreshResults,
-onRuntimeRowsPatched,
+  onRefreshResults,
+  onRuntimeRowsPatched,
 }: QuickLoadRootProps) {
   const { t } = useI18n();
 
-type RuntimeReplacementSlice = {
-  workerId: string;
-  date: string;
-  rows: SchedulerBoardRow[];
-};
+  type RuntimeReplacementSlice = {
+    workerId: string;
+    date: string;
+    rows: SchedulerBoardRow[];
+  };
 
-const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
-  RuntimeReplacementSlice[]
->([]);
+  const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
+    RuntimeReplacementSlice[]
+  >([]);
 
-const quickLoadState = useMemo(() => {
-  if (typeof schedulerState !== "object" || schedulerState === null) {
-    return buildQuickLoadState({});
-  }
+  const quickLoadState = useMemo(() => {
+    if (typeof schedulerState !== "object" || schedulerState === null) {
+      return buildQuickLoadState({});
+    }
 
-  const record = schedulerState as Record<string, unknown>;
+    const record = schedulerState as Record<string, unknown>;
 
-  const baseRows = toBoardRows(
-    Array.isArray(record.slots)
-      ? record.slots
-      : Array.isArray(record.schedule_rows)
-        ? record.schedule_rows
-        : Array.isArray(record.rows)
-          ? record.rows
-          : []
-  );
+    const baseRows = toBoardRows(
+      Array.isArray(record.slots)
+        ? record.slots
+        : Array.isArray(record.schedule_rows)
+          ? record.schedule_rows
+          : Array.isArray(record.rows)
+            ? record.rows
+            : []
+    );
 
-const projectedRows = runtimeReplacementSlices.reduce(
-  (rows, slice) =>
-    replaceBoardRowsForWorkerDate({
-      currentRows: rows,
-      replacementRows: slice.rows,
-      workerId: slice.workerId,
-      date: slice.date,
-    }),
-  baseRows
-);
+    const projectedRows = runtimeReplacementSlices.reduce(
+      (rows, slice) =>
+        replaceBoardRowsForWorkerDate({
+          currentRows: rows,
+          replacementRows: slice.rows,
+          workerId: slice.workerId,
+          date: slice.date,
+        }),
+      baseRows
+    );
 
-const normalizedSchedulerState = {
-  ...record,
-  slots: projectBoardRows({
-    baseRows: projectedRows,
-    injectedRows: [],
-    optimisticDeletedRowIds: [],
-  }),
-};
+    const normalizedSchedulerState = {
+      ...record,
+      slots: projectBoardRows({
+        baseRows: projectedRows,
+        injectedRows: [],
+        optimisticDeletedRowIds: [],
+      }),
+    };
 
-  return buildQuickLoadState(
-    normalizedSchedulerState as Parameters<typeof buildQuickLoadState>[0]
-  );
-}, [schedulerState, runtimeReplacementSlices]);
+    return buildQuickLoadState(
+      normalizedSchedulerState as Parameters<typeof buildQuickLoadState>[0]
+    );
+  }, [schedulerState, runtimeReplacementSlices]);
 
-const availabilityOverlays = useMemo(() => {
-  const record =
-    typeof schedulerState === "object" && schedulerState !== null
-      ? (schedulerState as Record<string, unknown>)
-      : {};
+  const availabilityOverlays = useMemo(() => {
+    const record =
+      typeof schedulerState === "object" && schedulerState !== null
+        ? (schedulerState as Record<string, unknown>)
+        : {};
 
-  const rawAvailability = Array.isArray(record.availability)
-    ? record.availability
-    : Array.isArray(record.availability_rows)
-      ? record.availability_rows
-      : Array.isArray(record.availability_entries)
-        ? record.availability_entries
-        : [];
+    const rawAvailability = Array.isArray(record.availability)
+      ? record.availability
+      : Array.isArray(record.availability_rows)
+        ? record.availability_rows
+        : Array.isArray(record.availability_entries)
+          ? record.availability_entries
+          : [];
 
-  return rawAvailability
-    .map((entry) => buildAvailabilityOverlay(entry as RawAvailabilityEntry))
-    .filter((overlay): overlay is NonNullable<typeof overlay> => overlay !== null);
-}, [schedulerState]);
+    return rawAvailability
+      .map((entry) => buildAvailabilityOverlay(entry as RawAvailabilityEntry))
+      .filter((overlay): overlay is NonNullable<typeof overlay> => overlay !== null);
+  }, [schedulerState]);
 
   const schedulerLoadedWeekStartDate = useMemo(() => {
     const firstShiftDate = quickLoadState.shifts
@@ -162,391 +162,381 @@ const availabilityOverlays = useMemo(() => {
 
   const [showFilters, setShowFilters] = useState(false);
 
-const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
-  periodMode: "week",
-  groupBy: "worker",
-  workerIds: ["all"],
-  outletIds: ["all"],
-  year: new Date().getFullYear(),
-  month: new Date().getMonth() + 1,
-  weekStartDate: schedulerLoadedWeekStartDate,
+  const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
+    periodMode: "week",
+    groupBy: "worker",
+    workerIds: ["all"],
+    outletIds: ["all"],
+    year: new Date().getFullYear(),
+    month: new Date().getMonth() + 1,
+    weekStartDate: schedulerLoadedWeekStartDate,
 
-  showMisc: false,
-  showAvailability: false,
-  responseFilter: "all",
-}));
-const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+    showMisc: false,
+    showAvailability: false,
+    responseFilter: "all",
+  }));
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
 
-const [quickCreateTarget, setQuickCreateTarget] = useState<{
-  workerId: string;
-  workerName: string;
-  date: string;
-} | null>(null);
+  const [quickCreateTarget, setQuickCreateTarget] = useState<{
+    workerId: string;
+    workerName: string;
+    date: string;
+  } | null>(null);
 
-const [quickCreateDraft, setQuickCreateDraft] = useState<QuickAddDraft>({
-  mode: "shift",
-  category: "SHIFT",
-  locationId: "",
-  startTime: "",
-  endTime: "",
-  remarks: "",
-});
-
-const [quickCreateSaving, setQuickCreateSaving] = useState(false);
-const [quickCreateOutletQuery, setQuickCreateOutletQuery] = useState("");
-const [outletQuery, setOutletQuery] = useState("");
-const [editingShift, setEditingShift] =
-  useState<QuickLoadShift | null>(null);
-
-const [cutShift, setCutShift] = useState<{
-  shift: QuickLoadShift;
-  workerId: string;
-  workerName: string;
-  date: string;
-} | null>(null);
-const openQuickCreate = (input: {
-  workerId: string;
-  workerName: string;
-  date: string;
-}) => {
-  setEditingShift(null);
-  setQuickCreateOutletQuery("");
-
-  setQuickCreateTarget({
-    workerId: input.workerId,
-    workerName: input.workerName,
-    date: input.date,
-  });
-
-  setQuickCreateDraft({
+  const [quickCreateDraft, setQuickCreateDraft] = useState<QuickAddDraft>({
     mode: "shift",
     category: "SHIFT",
     locationId: "",
-    startTime: "09:00",
-    endTime: "18:00",
+    startTime: "",
+    endTime: "",
     remarks: "",
   });
 
-  setQuickCreateOpen(true);
-};
-function normalizeQuickAddCategory(
-  value: unknown
-): QuickAddDraft["category"] {
-  const normalized =
-    typeof value === "string" ? value.trim().toUpperCase() : "";
+  const [quickCreateSaving, setQuickCreateSaving] = useState(false);
+  const [quickCreateOutletQuery, setQuickCreateOutletQuery] = useState("");
+  const [outletQuery, setOutletQuery] = useState("");
+  const [editingShift, setEditingShift] =
+    useState<QuickLoadShift | null>(null);
 
-  if (
-    normalized === "SHIFT" ||
-    normalized === "STANDBY" ||
-    normalized === "SCHOOL" ||
-    normalized === "OFF" ||
-    normalized === "DISCIPLINE_ISSUE"
-  ) {
-    return normalized;
-  }
-
-  return "SHIFT";
-}
-const openQuickEdit = (input: {
-  shift: QuickLoadShift;
-  workerId: string;
-  workerName: string;
-  date: string;
-}) => {
-  const shift = input.shift;
-
-  setEditingShift(shift);
-
-  setQuickCreateTarget({
-    workerId: input.workerId,
-    workerName: input.workerName,
-    date: input.date,
-  });
-
-  setQuickCreateDraft({
-    mode: "shift",
-category: normalizeQuickAddCategory(shift.shift),
-locationId: shift.outletId || "",
-    startTime:
-      typeof shift.start === "string" ? shift.start : "",
-    endTime:
-      typeof shift.end === "string" ? shift.end : "",
-    remarks:
-      typeof shift.remarks === "string" ? shift.remarks : "",
-  });
-
-  setQuickCreateOpen(true);
-};
-const refreshWorkerDateProjection = useCallback(
-  async (input: {
+  const [cutShift, setCutShift] = useState<{
+    shift: QuickLoadShift;
     workerId: string;
+    workerName: string;
+    date: string;
+  } | null>(null);
+  const openQuickCreate = (input: {
+    workerId: string;
+    workerName: string;
     date: string;
   }) => {
-    const result =
-      await fetchRuntimeRowsForWorkerDate({
-        tenant_id: tenantId,
-        worker_id: input.workerId,
-        date: input.date,
-      });
+    setEditingShift(null);
+    setQuickCreateOutletQuery("");
 
-    if (!result.ok) {
-      return;
-    }
-
-const replacementRows = toBoardRows(
-  result.items as SchedulerBoardRow[]
-);
-
-setRuntimeReplacementSlices((current) => {
-  const otherSlices = current.filter(
-    (slice) =>
-      !(
-        slice.workerId === input.workerId &&
-        slice.date === input.date
-      )
-  );
-
-  return [
-    ...otherSlices,
-    {
+    setQuickCreateTarget({
       workerId: input.workerId,
+      workerName: input.workerName,
       date: input.date,
-      rows: replacementRows,
-    },
-  ];
-});
-
-onRuntimeRowsPatched?.({
-  workerId: input.workerId,
-  date: input.date,
-  rows: replacementRows,
-});
-  },
-  [tenantId, onRuntimeRowsPatched]
-);
-
-const handleQuickDelete = async (input: {
-  shiftId: string;
-  workerId: string;
-  workerName: string;
-  date: string;
-}) => {
-  if (!tenantId) {
-    return;
-  }
-
-  try {
-    const result = await deleteSlotSchedulerApi({
-      tenant_id: tenantId,
-      slot_id: input.shiftId,
-      actor: "runtime_workspace",
-      delete_reason: "runtime_quick_delete",
-      start_date: input.date,
-      end_date: input.date,
     });
 
-    if (!result.ok) {
-      console.error("[QuickLoadRoot] runtime quick delete failed", result);
-      return;
+    setQuickCreateDraft({
+      mode: "shift",
+      category: "SHIFT",
+      locationId: "",
+      startTime: "09:00",
+      endTime: "18:00",
+      remarks: "",
+    });
+
+    setQuickCreateOpen(true);
+  };
+  function normalizeQuickAddCategory(
+    value: unknown
+  ): QuickAddDraft["category"] {
+    const normalized =
+      typeof value === "string" ? value.trim().toUpperCase() : "";
+
+    if (
+      normalized === "SHIFT" ||
+      normalized === "STANDBY" ||
+      normalized === "SCHOOL" ||
+      normalized === "OFF" ||
+      normalized === "DISCIPLINE_ISSUE"
+    ) {
+      return normalized;
     }
-await refreshWorkerDateProjection({
-  workerId: input.workerId,
-  date: input.date,
-});
-  } catch (error) {
-    console.error("[QuickLoadRoot] runtime quick delete crashed", error);
+
+    return "SHIFT";
   }
-};
-const handlePasteShift = async (input: {
-  workerId: string;
-  workerName: string;
-  date: string;
-}) => {
-  if (!tenantId || !cutShift) return;
+  const openQuickEdit = (input: {
+    shift: QuickLoadShift;
+    workerId: string;
+    workerName: string;
+    date: string;
+  }) => {
+    const shift = input.shift;
 
-  const shift = cutShift.shift;
+    setEditingShift(shift);
 
-  const result = await quickAddSchedulerApi({
-    tenant_id: tenantId,
-    date: input.date,
-    worker_id: input.workerId,
-    worker_name: input.workerName,
-    worker_label: `${input.workerId} — ${input.workerName}`,
-    mode: "shift",
-category: normalizeQuickAddCategory(shift.shift),
-outlet_id: shift.outletId || "",
-outlet_name: shift.outletName || "",
-    start: typeof shift.start === "string" ? shift.start : "",
-    end: typeof shift.end === "string" ? shift.end : "",
-    remarks:
-      typeof shift.remarks === "string" ? shift.remarks : undefined,
-  });
-
-  if (!result.ok) return;
-
-  await deleteSlotSchedulerApi({
-    tenant_id: tenantId,
-    slot_id: typeof shift.id === "string" ? shift.id : "",
-    actor: "runtime_cut_paste",
-    delete_reason: "runtime_cut_paste",
-    start_date: cutShift.date,
-    end_date: cutShift.date,
-  });
-
-  await Promise.all([
-    refreshWorkerDateProjection({
-      workerId: cutShift.workerId,
-      date: cutShift.date,
-    }),
-    refreshWorkerDateProjection({
+    setQuickCreateTarget({
       workerId: input.workerId,
+      workerName: input.workerName,
       date: input.date,
-    }),
-  ]);
+    });
 
-  setCutShift(null);
-};
-const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
-  filters.weekStartDate || startDate || schedulerLoadedWeekStartDate
-);
+    setQuickCreateDraft({
+      mode: "shift",
+      category: normalizeQuickAddCategory(shift.shift),
+      locationId: shift.outletId || "",
+      startTime:
+        typeof shift.start === "string" ? shift.start : "",
+      endTime:
+        typeof shift.end === "string" ? shift.end : "",
+      remarks:
+        typeof shift.remarks === "string" ? shift.remarks : "",
+    });
 
-const workerWeekRows = useMemo(() => {
-  const rows = buildWorkerWeekRows({
-    quickLoadState,
-    startDate: effectiveWeekStartDate,
-    workerIds: filters.workerIds,
-    outletIds: filters.outletIds,
-  });
+    setQuickCreateOpen(true);
+  };
+  const refreshWorkerDateProjection = useCallback(
+    async (input: {
+      workerId: string;
+      date: string;
+    }) => {
+      const result =
+        await fetchRuntimeRowsForWorkerDate({
+          tenant_id: tenantId,
+          worker_id: input.workerId,
+          date: input.date,
+        });
 
-  const rowsWithAvailability = rows.map((row) => {
-    return {
-      ...row,
-      days: row.days.map((day) => ({
-        ...day,
-        availability: availabilityOverlays.filter(
-          (overlay) =>
-            normalizeWorkerIdForAvailability(overlay.workerId) ===
-              normalizeWorkerIdForAvailability(row.worker.id) &&
-            overlay.date === day.date
-        ),
-      })),
-    };
-  });
+      if (!result.ok) {
+        return;
+      }
 
-return rowsWithAvailability
-  .filter((row) => {
-  const hasAvailabilityResponse = row.days.some(
-    (day) => (day.availability ?? []).length > 0
+      const replacementRows = toBoardRows(
+        result.items as SchedulerBoardRow[]
+      );
+
+      setRuntimeReplacementSlices((current) => {
+        const otherSlices = current.filter(
+          (slice) =>
+            !(
+              slice.workerId === input.workerId &&
+              slice.date === input.date
+            )
+        );
+
+        return [
+          ...otherSlices,
+          {
+            workerId: input.workerId,
+            date: input.date,
+            rows: replacementRows,
+          },
+        ];
+      });
+
+      onRuntimeRowsPatched?.({
+        workerId: input.workerId,
+        date: input.date,
+        rows: replacementRows,
+      });
+    },
+    [tenantId, onRuntimeRowsPatched]
   );
 
-  const matchesEmployment =
-    filters.employmentFilter === undefined ||
-    filters.employmentFilter === "all" ||
-    row.worker.workerType === filters.employmentFilter;
+  const handleQuickDelete = async (input: {
+    shiftId: string;
+    workerId: string;
+    workerName: string;
+    date: string;
+  }) => {
+    if (!tenantId) {
+      return;
+    }
 
-  if (!matchesEmployment) {
-    return false;
-  }
+    try {
+      const result = await deleteSlotSchedulerApi({
+        tenant_id: tenantId,
+        slot_id: input.shiftId,
+        actor: "runtime_workspace",
+        delete_reason: "runtime_quick_delete",
+        start_date: input.date,
+        end_date: input.date,
+      });
 
-  if (filters.responseFilter === "responded") {
-    return hasAvailabilityResponse;
-  }
+      if (!result.ok) {
+        console.error("[QuickLoadRoot] runtime quick delete failed", result);
+        return;
+      }
+      await refreshWorkerDateProjection({
+        workerId: input.workerId,
+        date: input.date,
+      });
+    } catch (error) {
+      console.error("[QuickLoadRoot] runtime quick delete crashed", error);
+    }
+  };
+  const handlePasteShift = async (input: {
+    workerId: string;
+    workerName: string;
+    date: string;
+  }) => {
+    if (!tenantId || !cutShift) return;
 
-  if (filters.responseFilter === "no_response") {
-    return !hasAvailabilityResponse;
-  }
+    const shift = cutShift.shift;
 
-    return true;
-  })
-  .sort((a, b) => {
-    const aIsMisc = isMiscWorker(a);
-    const bIsMisc = isMiscWorker(b);
-
-    if (aIsMisc && !bIsMisc) return -1;
-    if (!aIsMisc && bIsMisc) return 1;
-
-    return 0;
-  });
-}, [
-  quickLoadState,
-  effectiveWeekStartDate,
-  filters.workerIds,
-  filters.outletIds,
-  filters.responseFilter,
-  filters.employmentFilter,
-  availabilityOverlays,
-]);
-
-  const hasWorkers = quickLoadState.workers.length > 0;
-const quickCreateOutletOptions = useMemo(() => {
-  return quickLoadState.outlets.map((outlet) => ({
-    id: outlet.id,
-    name: outlet.name,
-  }));
-}, [quickLoadState.outlets]);
-
-const filteredQuickCreateOutletOptions = useMemo(() => {
-  const keyword = quickCreateOutletQuery.trim().toLowerCase();
-
-  if (!keyword) {
-    return quickCreateOutletOptions;
-  }
-
-  return quickCreateOutletOptions.filter((outlet) => {
-    return (
-      outlet.name.toLowerCase().includes(keyword) ||
-      outlet.id.toLowerCase().includes(keyword)
-    );
-  });
-}, [quickCreateOutletOptions, quickCreateOutletQuery]);
-
-async function handleCopyAvailabilityLink(input: {
-  workerId: string;
-  workerName: string;
-  employmentType?: string;
-  preferredLanguage?: string;
-}): Promise<void> {
-
-  const response = await fetch("/api/workforce/availability/request", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      mode: "copy_link",
-      tenant: tenantId,
+    const result = await quickAddSchedulerApi({
+      tenant_id: tenantId,
+      date: input.date,
       worker_id: input.workerId,
       worker_name: input.workerName,
-      employment_type: input.employmentType,
-      preferred_language: input.preferredLanguage,
-      week_start: startDate,
-    }),
-  });
+      worker_label: `${input.workerId} — ${input.workerName}`,
+      mode: "shift",
+      category: normalizeQuickAddCategory(shift.shift),
+      outlet_id: shift.outletId || "",
+      outlet_name: shift.outletName || "",
+      start: typeof shift.start === "string" ? shift.start : "",
+      end: typeof shift.end === "string" ? shift.end : "",
+      remarks:
+        typeof shift.remarks === "string" ? shift.remarks : undefined,
+    });
 
-  const json = await response.json();
+    if (!result.ok) return;
 
-  if (!response.ok || !json.url) {
-    throw new Error(json.error || "Failed to create availability link");
+    await deleteSlotSchedulerApi({
+      tenant_id: tenantId,
+      slot_id: typeof shift.id === "string" ? shift.id : "",
+      actor: "runtime_cut_paste",
+      delete_reason: "runtime_cut_paste",
+      start_date: cutShift.date,
+      end_date: cutShift.date,
+    });
+
+    await Promise.all([
+      refreshWorkerDateProjection({
+        workerId: cutShift.workerId,
+        date: cutShift.date,
+      }),
+      refreshWorkerDateProjection({
+        workerId: input.workerId,
+        date: input.date,
+      }),
+    ]);
+
+    setCutShift(null);
+  };
+  const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
+    filters.weekStartDate || startDate || schedulerLoadedWeekStartDate
+  );
+
+  const workerWeekRows = useMemo(() => {
+    const rows = buildWorkerWeekRows({
+      quickLoadState,
+      startDate: effectiveWeekStartDate,
+      workerIds: filters.workerIds,
+      outletIds: filters.outletIds,
+    });
+
+    const rowsWithAvailability = rows.map((row) => {
+      return {
+        ...row,
+        days: row.days.map((day) => ({
+          ...day,
+          availability: availabilityOverlays.filter(
+            (overlay) =>
+              normalizeWorkerIdForAvailability(overlay.workerId) ===
+              normalizeWorkerIdForAvailability(row.worker.id) &&
+              overlay.date === day.date
+          ),
+        })),
+      };
+    });
+
+    return rowsWithAvailability
+      .filter((row) => {
+        const hasAvailabilityResponse = row.days.some(
+          (day) => (day.availability ?? []).length > 0
+        );
+
+        const matchesEmployment =
+          filters.employmentFilter === undefined ||
+          filters.employmentFilter === "all" ||
+          row.worker.workerType === filters.employmentFilter;
+
+        if (!matchesEmployment) {
+          return false;
+        }
+
+        if (filters.responseFilter === "responded") {
+          return hasAvailabilityResponse;
+        }
+
+        if (filters.responseFilter === "no_response") {
+          return !hasAvailabilityResponse;
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        const aIsMisc = isMiscWorker(a);
+        const bIsMisc = isMiscWorker(b);
+
+        if (aIsMisc && !bIsMisc) return -1;
+        if (!aIsMisc && bIsMisc) return 1;
+
+        return 0;
+      });
+  }, [
+    quickLoadState,
+    effectiveWeekStartDate,
+    filters.workerIds,
+    filters.outletIds,
+    filters.responseFilter,
+    filters.employmentFilter,
+    availabilityOverlays,
+  ]);
+
+  const hasWorkers = quickLoadState.workers.length > 0;
+  const quickCreateOutletOptions = useMemo(() => {
+    return quickLoadState.outlets.map((outlet) => ({
+      id: outlet.id,
+      name: outlet.name,
+    }));
+  }, [quickLoadState.outlets]);
+
+  const filteredQuickCreateOutletOptions = useMemo(() => {
+    const keyword = quickCreateOutletQuery.trim().toLowerCase();
+
+    if (!keyword) {
+      return quickCreateOutletOptions;
+    }
+
+    return quickCreateOutletOptions.filter((outlet) => {
+      return (
+        outlet.name.toLowerCase().includes(keyword) ||
+        outlet.id.toLowerCase().includes(keyword)
+      );
+    });
+  }, [quickCreateOutletOptions, quickCreateOutletQuery]);
+
+  async function handleCopyAvailabilityLink(input: {
+    workerId: string;
+    workerName: string;
+    employmentType?: string;
+    preferredLanguage?: string;
+  }): Promise<void> {
+
+    const response = await fetch("/api/workforce/availability/request", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        mode: "copy_link",
+        tenant: tenantId,
+        worker_id: input.workerId,
+        worker_name: input.workerName,
+        employment_type: input.employmentType,
+        preferred_language: input.preferredLanguage,
+        week_start: startDate,
+      }),
+    });
+
+    const json = await response.json();
+
+    if (!response.ok || !json.url) {
+      throw new Error(json.error || "Failed to create availability link");
+    }
+
+    await navigator.clipboard.writeText(json.url);
   }
-
-  await navigator.clipboard.writeText(json.url);
-}
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
-      <div className="shrink-0 border-b border-slate-200 bg-white px-3 py-1 dark:border-slate-800 dark:bg-slate-950">
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => setShowFilters((value) => !value)}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-          >
-            {showFilters ? <X size={14} /> : <Filter size={14} />}
-          </button>
-        </div>
-
-        {showFilters ? (
-          <div className="mt-2">
+      <div className="shrink-0 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-950">
+        <div className="flex h-10 items-center justify-between gap-2 overflow-hidden">
+          {showFilters ? (
             <QuickLoadToolbar
               filters={{
                 ...filters,
@@ -560,8 +550,17 @@ async function handleCopyAvailabilityLink(input: {
               onChange={setFilters}
               onDateRangeChange={onDateRangeChange}
             />
-          </div>
-        ) : null}
+          ) : (
+            <div />
+          )}
+          <button
+            type="button"
+            onClick={() => setShowFilters((value) => !value)}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+          >
+            {showFilters ? <X size={14} /> : <Filter size={14} />}
+          </button>
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">
@@ -590,46 +589,46 @@ async function handleCopyAvailabilityLink(input: {
           <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
             {t("scheduler.quickload.noData")}
           </div>
-) : (
-  <>
-    {cutShift ? (
-      <div className="border-b border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700">
-        {t("scheduler.quickload.movingShift")}: {cutShift.date} ·{" "}
-        {cutShift.shift.start || "-"}-{cutShift.shift.end || "-"}
+        ) : (
+          <>
+            {cutShift ? (
+              <div className="border-b border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700">
+                {t("scheduler.quickload.movingShift")}: {cutShift.date} ·{" "}
+                {cutShift.shift.start || "-"}-{cutShift.shift.end || "-"}
 
-        <button
-          type="button"
-          onClick={() => setCutShift(null)}
-          className="ml-3 underline"
-        >
-          {t("common.cancel")}
-        </button>
-      </div>
-    ) : null}
+                <button
+                  type="button"
+                  onClick={() => setCutShift(null)}
+                  className="ml-3 underline"
+                >
+                  {t("common.cancel")}
+                </button>
+              </div>
+            ) : null}
 
-    <WorkerWeekView
-      startDate={effectiveWeekStartDate}
-      rows={workerWeekRows}
-      filters={filters}
-      cutShiftId={cutShift?.shift.id ?? null}
-      cutShiftDate={cutShift?.date ?? null}
-onCutShift={(input) => {
-  setCutShift((current) => {
-    if (current?.shift.id === input.shift.id) {
-      return null;
-    }
+            <WorkerWeekView
+              startDate={effectiveWeekStartDate}
+              rows={workerWeekRows}
+              filters={filters}
+              cutShiftId={cutShift?.shift.id ?? null}
+              cutShiftDate={cutShift?.date ?? null}
+              onCutShift={(input) => {
+                setCutShift((current) => {
+                  if (current?.shift.id === input.shift.id) {
+                    return null;
+                  }
 
-    return input;
-  });
-}}
-      onPasteShift={handlePasteShift}
-      onQuickAdd={openQuickCreate}
-      onQuickDelete={handleQuickDelete}
-      onQuickEdit={openQuickEdit}
-      onCopyAvailabilityLink={handleCopyAvailabilityLink}
-    />
-  </>
-)}
+                  return input;
+                });
+              }}
+              onPasteShift={handlePasteShift}
+              onQuickAdd={openQuickCreate}
+              onQuickDelete={handleQuickDelete}
+              onQuickEdit={openQuickEdit}
+              onCopyAvailabilityLink={handleCopyAvailabilityLink}
+            />
+          </>
+        )}
       </div>
 
       {quickCreateTarget ? (
@@ -642,9 +641,9 @@ onCutShift={(input) => {
           mode={editingShift ? "edit" : "create"}
           onSave={async () => {
 
-  if (!tenantId) {
-    return;
-  }
+            if (!tenantId) {
+              return;
+            }
             setQuickCreateSaving(true);
             try {
               const result = await quickAddSchedulerApi({
@@ -662,15 +661,15 @@ onCutShift={(input) => {
                 remarks: quickCreateDraft.remarks || undefined,
               });
 
-if (result.ok) {
-  await refreshWorkerDateProjection({
-    workerId: quickCreateTarget.workerId,
-    date: quickCreateTarget.date,
-  });
-}
+              if (result.ok) {
+                await refreshWorkerDateProjection({
+                  workerId: quickCreateTarget.workerId,
+                  date: quickCreateTarget.date,
+                });
+              }
 
-setQuickCreateOpen(false);
-setQuickCreateTarget(null);
+              setQuickCreateOpen(false);
+              setQuickCreateTarget(null);
             } finally {
               setQuickCreateSaving(false);
             }
@@ -678,10 +677,10 @@ setQuickCreateTarget(null);
           saving={quickCreateSaving}
           draft={quickCreateDraft}
           setDraft={setQuickCreateDraft}
-outletQuery={quickCreateOutletQuery}
-setOutletQuery={setQuickCreateOutletQuery}
-filteredOutletOptions={filteredQuickCreateOutletOptions}
-allOutletOptions={quickCreateOutletOptions}
+          outletQuery={quickCreateOutletQuery}
+          setOutletQuery={setQuickCreateOutletQuery}
+          filteredOutletOptions={filteredQuickCreateOutletOptions}
+          allOutletOptions={quickCreateOutletOptions}
           startOptions={QUICK_ADD_TIME_OPTIONS}
           endOptions={getEndTimeOptionsAfter(quickCreateDraft.startTime)}
           applyDuration={(durationHours) => {
