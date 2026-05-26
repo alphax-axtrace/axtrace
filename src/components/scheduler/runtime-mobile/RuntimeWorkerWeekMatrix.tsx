@@ -288,7 +288,7 @@ export default function RuntimeWorkerWeekMatrix({
                   <div
                     key={`${row.worker.id}-${day.dateKey}`}
                     className={[
-                      "min-h-[54px] border-l border-slate-100 p-0.5",
+                      "min-h-[54px] border-l border-slate-100 p-0.5 align-top",
                       day.isToday ? "bg-emerald-50/40" : "bg-white",
                     ].join(" ")}
                   >
@@ -298,7 +298,7 @@ export default function RuntimeWorkerWeekMatrix({
                       </div>
                     ) : (
                       <div className="space-y-0.5">
-                        {dayShifts.slice(0, 2).map((shift, index) => {
+                        {dayShifts.map((shift, index) => {
                           const runtimeTheme = getRuntimeTheme(shift);
 
                           return (
@@ -307,7 +307,7 @@ export default function RuntimeWorkerWeekMatrix({
                               type="button"
                               onClick={() => setSelectedShift(shift)}
                               className={[
-                                "block min-h-[48px] w-full rounded-md px-0.5 py-1 text-center text-[8px] font-medium leading-tight",
+                                "block min-h-[36px] w-full rounded-md px-0.5 py-1 text-center text-[8px] font-medium leading-tight",
                                 getShiftTone(shift),
                                 runtimeTheme?.borderClass || "",
                                 selectedShift?.id === shift.id

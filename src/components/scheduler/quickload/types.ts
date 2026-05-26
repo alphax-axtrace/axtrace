@@ -96,3 +96,31 @@ showAvailability?: boolean;
 responseFilter?: "all" | "responded" | "no_response";
 employmentFilter?: QuickLoadEmploymentFilter;
 };
+
+export type MoveRecommendationTier =
+  | "best"
+  | "possible"
+  | "conflict"
+  | "neutral";
+
+export type MoveRecommendation = {
+  workerId: string;
+  date: string;
+
+  tier: MoveRecommendationTier;
+
+  score: number;
+
+  reasons: string[];
+
+  hasConflict: boolean;
+
+  isFloater?: boolean;
+
+  isAvailable?: boolean;
+};
+
+export type MoveRecommendationMap = Record<
+  string,
+  MoveRecommendation
+>;

@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { buildWeekIsoDates } from "./quickLoadDateUtils";
 import type {
+  MoveRecommendationMap,
   QuickLoadWorkerWeekRow,
   QuickLoadShift,
   QuickLoadFilters,
@@ -15,6 +16,7 @@ type WorkerWeekViewProps = {
   startDate: string;
   rows: QuickLoadWorkerWeekRow[];
   filters: QuickLoadFilters;
+  moveRecommendations?: MoveRecommendationMap;
   cutShiftId?: string | null;
   cutShiftDate?: string | null;
   onCutShift?: (input: {
@@ -236,6 +238,7 @@ export function WorkerWeekView({
   startDate,
   rows,
   filters,
+  moveRecommendations,
   cutShiftId,
   cutShiftDate,
   onCutShift,
@@ -363,10 +366,46 @@ export function WorkerWeekView({
                   const shifts = dayData?.shifts ?? [];
                   const availability = dayData?.availability ?? [];
 const isMoveTargetDate = !cutShiftId || cutShiftDate === day.date;
+
+const recommendation =
+  moveRecommendations?.[
+    `${row.worker.id}#${day.date}`
+  ];
+
+const recommendationTier =
+  recommendation?.tier ?? "neutral";
                   return (
-                    <div
-                      key={`${row.worker.id}-${day.date.slice(5)}`}
-                      className="group relative min-h-[44px] overflow-hidden border-b border-slate-100 bg-slate-50/40 p-0.5 transition-colors hover:bg-white dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900"
+<div
+  key={`${row.worker.id}-${day.date.slice(5)}`}
+  title={
+    recommendation?.reasons?.join(" • ") || undefined
+  }
+className={[
+  "group relative min-h-[44px] overflow-hidden border-b p-0.5 transition-all duration-150",
+
+  recommendationTier === "best" &&
+  cutShiftId &&
+  isMoveTargetDate
+    ? "border-l-4 border-l-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-200 dark:bg-emerald-950/20"
+    : "",
+
+recommendationTier === "possible" &&
+cutShiftId &&
+isMoveTargetDate
+  ? "border-l-4 border-l-amber-300"
+  : "",
+
+  recommendationTier === "conflict" &&
+  cutShiftId &&
+  isMoveTargetDate
+    ? "opacity-45 bg-slate-100 dark:bg-slate-900"
+    : "",
+
+  recommendationTier === "neutral" ||
+  !cutShiftId
+    ? "border-slate-100 bg-slate-50/40 hover:bg-white dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900"
+    : "",
+].join(" ")}
                     >
                       <div className="space-y-[2px]">
                         {filters.showAvailability &&

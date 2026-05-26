@@ -115,6 +115,7 @@ export default function SchedulerMobileRuntimeView({
   const { t } = useI18n();
 
   const [search, setSearch] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
   const [openPanel, setOpenPanel] = useState<FilterPanel>(null);
   const [selectedTypes, setSelectedTypes] = useState<RuntimeFilter[]>([]);
   const [selectedWorkers, setSelectedWorkers] = useState<string[]>([]);
@@ -225,6 +226,13 @@ const filteredRows = useMemo(() => {
           </div>
 
           <div className="flex items-center gap-2">
+<button
+  type="button"
+  onClick={() => setShowFilters((value) => !value)}
+  className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-600"
+>
+  {showFilters ? "Hide" : "Filter"}
+</button>
             {hasFilter ? (
               <button
                 type="button"
@@ -249,7 +257,8 @@ const filteredRows = useMemo(() => {
             className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[16px] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
           />
         </div>
-
+{showFilters ? (
+  <>
         <div className="mt-2 grid grid-cols-3 gap-2">
           <button
             type="button"
@@ -437,7 +446,10 @@ const filteredRows = useMemo(() => {
                     onClick={() => toggleWorker(worker.value)}
                     className="flex w-full items-center justify-between border-b border-slate-100 px-2 py-2 text-left text-xs font-bold text-slate-800 last:border-b-0"
                   >
-                    <span className="min-w-0 truncate">{worker.label}</span>
+                    <span className="min-w-0 truncate">
+                      {worker.label}
+                    </span>
+
                     <span
                       className={
                         selectedWorkers.includes(worker.value)
@@ -462,6 +474,8 @@ const filteredRows = useMemo(() => {
             ) : null}
           </div>
         ) : null}
+      </>
+    ) : null}
       </div>
 
       {filteredRows.length === 0 ? (

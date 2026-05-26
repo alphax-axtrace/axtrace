@@ -42,6 +42,7 @@ import {
   type SchedulerBoardRow,
   sortRuntimeWorkerRows,
 } from "@/components/scheduler/shared/boardProjection";
+import { scoreMoveTargets } from "@/components/scheduler/shared/recommendationEngine";
 
 type QuickLoadRootProps = {
   schedulerState: unknown;
@@ -470,6 +471,19 @@ useEffect(() => {
 }, [workerWeekRows, onWorkerWeekRowsChange]);
 
   const hasWorkers = quickLoadState.workers.length > 0;
+
+const moveRecommendations = useMemo(() => {
+  if (!cutShift) {
+    return {};
+  }
+
+  return scoreMoveTargets({
+    selectedShift: cutShift.shift,
+    rows: workerWeekRows,
+    targetDate: cutShift.date,
+  });
+}, [cutShift, workerWeekRows]);
+
 const quickCreateOutletOptions = useMemo(() => {
   return quickLoadState.outlets.map((outlet) => ({
     id: outlet.id,
@@ -586,8 +600,13 @@ async function handleCopyAvailabilityLink(input: {
   <>
     {cutShift ? (
       <div className="border-b border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700">
-        {t("scheduler.quickload.movingShift")}: {cutShift.date} ·{" "}
-        {cutShift.shift.start || "-"}-{cutShift.shift.end || "-"}
+{t("scheduler.quickload.movingShift")}: {cutShift.date} ·{" "}
+{cutShift.shift.start || "-"}-{cutShift.shift.end || "-"} ·{" "}
+{cutShift.shift.outletName ||
+  cutShift.shift.outletShortCode ||
+  cutShift.shift.outletId ||
+  cutShift.shift.shift ||
+  "-"}
 
         <button
           type="button"
@@ -603,6 +622,7 @@ async function handleCopyAvailabilityLink(input: {
       startDate={effectiveWeekStartDate}
       rows={workerWeekRows}
       filters={filters}
+      moveRecommendations={moveRecommendations}
       cutShiftId={cutShift?.shift.id ?? null}
       cutShiftDate={cutShift?.date ?? null}
 onCutShift={(input) => {
