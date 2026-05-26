@@ -1,3 +1,4 @@
+import type { QuickLoadWorkerWeekRow } from "@/components/scheduler/quickload/types";
 export type SchedulerBoardPrimitive =
   | string
   | number
@@ -280,4 +281,46 @@ export function replaceBoardRowsForWorkerDate(input: {
     ...remainingRows,
     ...input.replacementRows,
   ];
+}
+
+export function isMiscWorkerRow(
+  row: QuickLoadWorkerWeekRow
+): boolean {
+  return (
+    row.worker.id === "MISC_CREW" ||
+    row.worker.name
+      .trim()
+      .toUpperCase() ===
+      "MISC CREW"
+  );
+}
+
+export function sortRuntimeWorkerRows(
+  rows: QuickLoadWorkerWeekRow[]
+): QuickLoadWorkerWeekRow[] {
+  return [...rows].sort(
+    (a, b) => {
+      const aIsMisc =
+        isMiscWorkerRow(a);
+
+      const bIsMisc =
+        isMiscWorkerRow(b);
+
+      if (
+        aIsMisc &&
+        !bIsMisc
+      ) {
+        return -1;
+      }
+
+      if (
+        !aIsMisc &&
+        bIsMisc
+      ) {
+        return 1;
+      }
+
+      return 0;
+    }
+  );
 }

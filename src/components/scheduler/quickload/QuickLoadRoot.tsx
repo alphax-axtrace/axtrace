@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Filter, X } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
@@ -26,7 +26,11 @@ import {
   getSchedulerWeekStartDate,
   normalizeToSchedulerWeekStart,
 } from "./quickLoadDateUtils";
-import type { QuickLoadFilters, QuickLoadShift } from "./types";
+import type {
+  QuickLoadFilters,
+  QuickLoadShift,
+  QuickLoadWorkerWeekRow,
+} from "./types";
 import {
   buildAvailabilityOverlay,
   type RawAvailabilityEntry,
@@ -36,6 +40,7 @@ import {
   toBoardRows,
   replaceBoardRowsForWorkerDate,
   type SchedulerBoardRow,
+  sortRuntimeWorkerRows,
 } from "@/components/scheduler/shared/boardProjection";
 
 type QuickLoadRootProps = {
@@ -51,6 +56,10 @@ onRuntimeRowsPatched?: (input: {
   date: string;
   rows: SchedulerBoardRow[];
 }) => void;
+
+onWorkerWeekRowsChange?: (
+  rows: QuickLoadWorkerWeekRow[]
+) => void;
 };
 function normalizeWorkerIdForAvailability(value: string): string {
   return value
@@ -59,12 +68,6 @@ function normalizeWorkerIdForAvailability(value: string): string {
     .replace(/[^A-Z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .replace(/_+/g, "_");
-}
-function isMiscWorker(row: { worker: { id: string; name: string } }): boolean {
-  return (
-    row.worker.id === "MISC_CREW" ||
-    row.worker.name.trim().toUpperCase() === "MISC CREW"
-  );
 }
 
 export function QuickLoadRoot({
@@ -75,6 +78,7 @@ export function QuickLoadRoot({
   onDateRangeChange,
 onRefreshResults,
 onRuntimeRowsPatched,
+onWorkerWeekRowsChange,
 }: QuickLoadRootProps) {
   const { t } = useI18n();
 
@@ -433,8 +437,7 @@ const workerWeekRows = useMemo(() => {
     };
   });
 
-return rowsWithAvailability
-  .filter((row) => {
+const filteredRows = rowsWithAvailability.filter((row) => {
   const hasAvailabilityResponse = row.days.some(
     (day) => (day.availability ?? []).length > 0
   );
@@ -444,29 +447,14 @@ return rowsWithAvailability
     filters.employmentFilter === "all" ||
     row.worker.workerType === filters.employmentFilter;
 
-  if (!matchesEmployment) {
-    return false;
-  }
+  if (!matchesEmployment) return false;
+  if (filters.responseFilter === "responded") return hasAvailabilityResponse;
+  if (filters.responseFilter === "no_response") return !hasAvailabilityResponse;
 
-  if (filters.responseFilter === "responded") {
-    return hasAvailabilityResponse;
-  }
+  return true;
+});
 
-  if (filters.responseFilter === "no_response") {
-    return !hasAvailabilityResponse;
-  }
-
-    return true;
-  })
-  .sort((a, b) => {
-    const aIsMisc = isMiscWorker(a);
-    const bIsMisc = isMiscWorker(b);
-
-    if (aIsMisc && !bIsMisc) return -1;
-    if (!aIsMisc && bIsMisc) return 1;
-
-    return 0;
-  });
+return sortRuntimeWorkerRows(filteredRows);
 }, [
   quickLoadState,
   effectiveWeekStartDate,
@@ -476,6 +464,10 @@ return rowsWithAvailability
   filters.employmentFilter,
   availabilityOverlays,
 ]);
+
+useEffect(() => {
+  onWorkerWeekRowsChange?.(workerWeekRows);
+}, [workerWeekRows, onWorkerWeekRowsChange]);
 
   const hasWorkers = quickLoadState.workers.length > 0;
 const quickCreateOutletOptions = useMemo(() => {

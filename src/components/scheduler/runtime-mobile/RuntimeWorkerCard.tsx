@@ -1,19 +1,17 @@
 "use client";
-import { useEffect,useMemo,useState } from "react";
+
+import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
-import type { JobSlot } from "@/components/scheduler/types";
-import type { QuickLoadShift } from "@/components/scheduler/quickload/types";
+
+import type {
+  QuickLoadShift,
+  QuickLoadWorkerWeekRow,
+} from "@/components/scheduler/quickload/types";
+
 import { getQuickLoadShiftColorClass } from "@/components/scheduler/quickload/quickLoadShiftColorConfig";
-import type { RuntimeWorkerWeek } from "@/lib/scheduler/runtime/runtimeTypes";
-import {
-  getSlotResponseState,
-  getString,
-  isOffSlot,
-  isSchoolSlot,
-} from "@/lib/scheduler/runtime/runtimeUtils";
 
 type Props = {
-  item: RuntimeWorkerWeek;
+  row: QuickLoadWorkerWeekRow;
   startDate: string;
 };
 
@@ -22,7 +20,7 @@ type DayCell = {
   dateLabel: string;
   dateKey: string;
   isToday: boolean;
-  slots: JobSlot[];
+  shifts: QuickLoadShift[];
 };
 
 const DAY_NAMES = [
@@ -34,126 +32,6 @@ const DAY_NAMES = [
   "FRI",
   "SAT",
 ] as const;
-
-function getSlotDate(slot: JobSlot): string {
-  const record =
-    slot as unknown as Record<
-      string,
-      unknown
-    >;
-
-  return (
-    getString(record["date"]) ||
-    getString(
-      record["schedule_date"]
-    ) ||
-    getString(
-      record["shift_date"]
-    ) ||
-    getString(record["slot_date"]) ||
-    ""
-  ).trim();
-}
-
-function getSlotStart(slot: JobSlot): string {
-  const record =
-    slot as unknown as Record<
-      string,
-      unknown
-    >;
-
-  return getString(
-    record["start"]
-  ).trim();
-}
-
-function getSlotEnd(slot: JobSlot): string {
-  const record =
-    slot as unknown as Record<
-      string,
-      unknown
-    >;
-
-  return getString(
-    record["end"]
-  ).trim();
-}
-
-function getSlotLabel(slot: JobSlot): string {
-  const record =
-    slot as unknown as Record<
-      string,
-      unknown
-    >;
-
-  return (
-    getString(
-      record["outlet_name"]
-    ) ||
-    getString(
-      record["location_name"]
-    ) ||
-    getString(
-      record["outlet_id"]
-    ) ||
-    getString(
-      record["location_id"]
-    ) ||
-    getString(record["shift"]) ||
-    ""
-  ).trim();
-}
-
-function getSlotShortLabel(
-  slot: JobSlot
-): string {
-  if (isOffSlot(slot)) {
-    return "OFF";
-  }
-
-  if (isSchoolSlot(slot)) {
-    return "School";
-  }
-
-  const label =
-    getSlotLabel(slot);
-
-  return label
-    .replace(/^OCD\s*-\s*/i, "")
-    .replace(/^IHM\s*-\s*/i, "")
-    .replace(/^IFM\s*-\s*/i, "")
-    .replace(
-      /\s*-\s*/g,
-      " "
-    )
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 24);
-}
-
-function getSlotShortTime(
-  slot: JobSlot
-): string {
-  const start =
-    getSlotStart(slot);
-
-  const end =
-    getSlotEnd(slot);
-
-  if (
-    !start ||
-    !end ||
-    isOffSlot(slot) ||
-    isSchoolSlot(slot)
-  ) {
-    return "";
-  }
-
-  return `${start.slice(
-    0,
-    5
-  )}-${end.slice(0, 5)}`;
-}
 
 function parseDateLocal(
   value: string
@@ -209,53 +87,92 @@ function toDateKey(
   return `${year}-${month}-${day}`;
 }
 
-function getWeekStartSunday(
-  slots: JobSlot[]
-): Date {
-  const dates = slots
-    .map((slot) =>
-      parseDateLocal(
-        getSlotDate(slot)
-      )
-    )
-    .filter(
-      (
-        date
-      ): date is Date =>
-        date !== null
-    )
-    .sort(
-      (a, b) =>
-        a.getTime() -
-        b.getTime()
-    );
-
-  const firstDate =
-    dates[0] ??
-    new Date();
-
-  const start =
-    new Date(firstDate);
-
-  start.setDate(
-    firstDate.getDate() -
-      firstDate.getDay()
+function isSchoolShift(
+  shift: QuickLoadShift
+): boolean {
+  return (
+    shift.shift
+      .trim()
+      .toUpperCase() ===
+    "SCHOOL"
   );
+}
 
-  return start;
+function getShiftLabel(
+  shift: QuickLoadShift
+): string {
+  return (
+    shift.outletName ||
+    shift.outletId ||
+    shift.shift ||
+    ""
+  ).trim();
+}
+
+function getShiftShortLabel(
+  shift: QuickLoadShift
+): string {
+  if (shift.isOff) {
+    return "OFF";
+  }
+
+  if (
+    isSchoolShift(shift)
+  ) {
+    return "School";
+  }
+
+  return getShiftLabel(shift)
+    .replace(
+      /^OCD\s*-\s*/i,
+      ""
+    )
+    .replace(
+      /^IHM\s*-\s*/i,
+      ""
+    )
+    .replace(
+      /^IFM\s*-\s*/i,
+      ""
+    )
+    .replace(
+      /\s*-\s*/g,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 24);
+}
+
+function getShiftShortTime(
+  shift: QuickLoadShift
+): string {
+  if (
+    !shift.start ||
+    !shift.end ||
+    shift.isOff ||
+    isSchoolShift(shift)
+  ) {
+    return "";
+  }
+
+  return `${shift.start.slice(
+    0,
+    5
+  )}-${shift.end.slice(
+    0,
+    5
+  )}`;
 }
 
 function buildWeekCells(
-  slots: JobSlot[],
+  row: QuickLoadWorkerWeekRow,
   startDate: string
 ): DayCell[] {
   const weekStart =
     parseDateLocal(
       startDate
-    ) ??
-    getWeekStartSunday(
-      slots
-    );
+    ) ?? new Date();
 
   const todayKey =
     toDateKey(
@@ -278,44 +195,41 @@ function buildWeekCells(
     const dateKey =
       toDateKey(date);
 
-    const daySlots =
-      slots
-        .filter(
-          (slot) =>
-            getSlotDate(
-              slot
-            ) === dateKey
-        )
-        .sort((a, b) => {
-          const aOff =
-            isOffSlot(a)
-              ? 1
-              : 0;
+    const day =
+      row.days.find(
+        (item) =>
+          item.date ===
+          dateKey
+      );
 
-          const bOff =
-            isOffSlot(b)
-              ? 1
-              : 0;
+    const shifts =
+      (
+        day?.shifts ?? []
+      ).sort((a, b) => {
+        const aOff =
+          a.isOff ? 1 : 0;
 
-          if (
-            aOff !== bOff
-          ) {
-            return (
-              aOff - bOff
-            );
-          }
+        const bOff =
+          b.isOff ? 1 : 0;
 
-          return getSlotStart(
-            a
-          ).localeCompare(
-            getSlotStart(b)
+        if (
+          aOff !== bOff
+        ) {
+          return (
+            aOff - bOff
           );
-        });
+        }
+
+        return a.start.localeCompare(
+          b.start
+        );
+      });
 
     return {
       dayLabel:
-        DAY_NAMES[index] ??
-        "",
+        DAY_NAMES[
+          date.getDay()
+        ] ?? "",
 
       dateLabel: String(
         date.getDate()
@@ -327,83 +241,76 @@ function buildWeekCells(
         dateKey ===
         todayKey,
 
-      slots: daySlots,
+      shifts,
     };
   });
 }
 
-function getTodaySlot(
-  slots: JobSlot[]
-): JobSlot | null {
+function getTodayShift(
+  row: QuickLoadWorkerWeekRow
+): QuickLoadShift | null {
   const todayKey =
     toDateKey(
       new Date()
     );
 
-  const todaySlots =
-    slots.filter(
-      (slot) =>
-        getSlotDate(
-          slot
-        ) === todayKey
-    );
+  for (const day of row.days) {
+    if (
+      day.date === todayKey &&
+      day.shifts.length > 0
+    ) {
+      return (
+        day.shifts[0] ??
+        null
+      );
+    }
+  }
 
   return (
-    todaySlots[0] ??
-    slots[0] ??
+    row.days[0]?.shifts[0] ??
     null
   );
 }
 
 function getWorkerTypeLabel(
-  worker: RuntimeWorkerWeek["worker"]
+  row: QuickLoadWorkerWeekRow
 ): string {
-  const record =
-    worker as unknown as Record<
-      string,
-      unknown
-    >;
-
   return (
-    getString(
-      record["worker_type"]
-    ) ||
-    getString(
-      record["type"]
-    ) ||
-    getString(
-      record[
-        "employment_type"
-      ]
-    ) ||
+    row.worker
+      .workerType ||
+    row.worker.label ||
     ""
   ).trim();
 }
 
 function getSelectedTitle(
-  slot: JobSlot | null,
+  shift:
+    | QuickLoadShift
+    | null,
   t: (key: string) => string
 ): string {
-  if (!slot) {
+  if (!shift) {
     return t(
       "scheduler.runtime.noResponse"
     );
   }
 
-  if (isOffSlot(slot)) {
+  if (shift.isOff) {
     return t(
       "scheduler.runtime.off"
     );
   }
 
-  if (isSchoolSlot(slot)) {
+  if (
+    isSchoolShift(shift)
+  ) {
     return t(
       "scheduler.runtime.school"
     );
   }
 
   return (
-    getSlotLabel(slot) ||
+    getShiftLabel(shift) ||
     t(
       "scheduler.runtime.unknownOutlet"
     )
@@ -411,181 +318,44 @@ function getSelectedTitle(
 }
 
 function getSelectedTime(
-  slot: JobSlot | null
+  shift:
+    | QuickLoadShift
+    | null
 ): string {
   if (
-    !slot ||
-    isOffSlot(slot) ||
-    isSchoolSlot(slot)
+    !shift ||
+    shift.isOff ||
+    isSchoolShift(shift)
   ) {
     return "";
   }
 
-  const start =
-    getSlotStart(slot);
-
-  const end =
-    getSlotEnd(slot);
-
-  if (!start || !end) {
+  if (
+    !shift.start ||
+    !shift.end
+  ) {
     return "";
   }
 
-  return `${start} → ${end}`;
+  return `${shift.start} → ${shift.end}`;
 }
 
-function toQuickLoadShift(
-  slot: JobSlot
-): QuickLoadShift {
-  const label =
-    getSlotLabel(slot);
-
-  return {
-    id: slot.id,
-
-    date:
-      getSlotDate(slot),
-
-    shift: label,
-
-    outletId: label,
-
-    outletName: label,
-
-    outletShortCode:
-      label,
-
-    start:
-      getSlotStart(slot),
-
-    end:
-      getSlotEnd(slot),
-
-    workerId: "",
-
-    workerName: "",
-
-    status: "",
-
-    durationHours: 0,
-
-    isOff:
-      isOffSlot(slot),
-
-    isClosed: false,
-  };
-}
-
-function getSlotTone(
-  slot: JobSlot | null
+function getShiftTone(
+  shift:
+    | QuickLoadShift
+    | null
 ): string {
-  if (!slot) {
+  if (!shift) {
     return "bg-slate-50 text-slate-400";
   }
 
   return getQuickLoadShiftColorClass(
-    toQuickLoadShift(slot)
-  );
-}
-
-function renderStatusBadge(
-  slot: JobSlot | null,
-  notifyState: RuntimeWorkerWeek["notifyState"],
-  t: (key: string) => string
-) {
-  const state = slot
-    ? getSlotResponseState(
-        slot
-      )
-    : "none";
-
-  if (
-    state ===
-    "accepted"
-  ) {
-    return (
-      <div className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-bold text-emerald-700">
-        {t(
-          "scheduler.runtime.accepted"
-        )}
-      </div>
-    );
-  }
-
-  if (
-    state === "pending"
-  ) {
-    return (
-      <div className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-bold text-amber-700">
-        {t(
-          "scheduler.runtime.awaiting"
-        )}
-      </div>
-    );
-  }
-
-  if (
-    state ===
-    "rejected"
-  ) {
-    return (
-      <div className="rounded-full bg-red-100 px-3 py-1 text-[10px] font-bold text-red-700">
-        {t(
-          "scheduler.runtime.rejected"
-        )}
-      </div>
-    );
-  }
-
-  if (
-    state === "sent"
-  ) {
-    return (
-      <div className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-bold text-amber-700">
-        {t(
-          "scheduler.runtime.sent"
-        )}
-      </div>
-    );
-  }
-
-  if (
-    notifyState ===
-    "pending"
-  ) {
-    return (
-      <div className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-bold text-amber-700">
-        {t(
-          "scheduler.runtime.awaiting"
-        )}
-      </div>
-    );
-  }
-
-  if (
-    notifyState ===
-    "accepted"
-  ) {
-    return (
-      <div className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-bold text-emerald-700">
-        {t(
-          "scheduler.runtime.accepted"
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-bold text-slate-600">
-      {t(
-        `scheduler.runtime.notifyState.${notifyState}`
-      )}
-    </div>
+    shift
   );
 }
 
 export default function RuntimeWorkerCard({
-  item,
+  row,
   startDate,
 }: Props) {
   const { t } =
@@ -595,44 +365,41 @@ export default function RuntimeWorkerCard({
     useMemo(
       () =>
         buildWeekCells(
-          item.slots,
+          row,
           startDate
         ),
-      [
-        item.slots,
-        startDate,
-      ]
+      [row, startDate]
     );
 
-  const todaySlot =
+  const todayShift =
     useMemo(
       () =>
-        getTodaySlot(
-          item.slots
+        getTodayShift(
+          row
         ),
-      [item.slots]
+      [row]
     );
 
   const [
-    selectedSlot,
-    setSelectedSlot,
+    selectedShift,
+    setSelectedShift,
   ] = useState<
-    JobSlot | null
-  >(todaySlot);
+    QuickLoadShift | null
+  >(todayShift);
 
   useEffect(() => {
-    setSelectedSlot(
-      todaySlot
+    setSelectedShift(
+      todayShift
     );
-  }, [todaySlot]);
+  }, [todayShift]);
 
   const workerName =
-    item.worker.name ||
-    item.worker.id;
+    row.worker.name ||
+    row.worker.id;
 
   const workerType =
     getWorkerTypeLabel(
-      item.worker
+      row
     );
 
   return (
@@ -667,31 +434,25 @@ export default function RuntimeWorkerCard({
 
           <div className="mt-0.5 truncate text-sm font-semibold text-slate-900">
             {getSelectedTitle(
-              selectedSlot,
+              selectedShift,
               t
             )}
           </div>
 
           {getSelectedTime(
-            selectedSlot
+            selectedShift
           ) ? (
             <div className="text-xs text-slate-700">
               {getSelectedTime(
-                selectedSlot
+                selectedShift
               )}
             </div>
           ) : null}
         </div>
 
         <div className="shrink-0 text-right">
-          {renderStatusBadge(
-            selectedSlot,
-            item.notifyState,
-            t
-          )}
-
-          <div className="mt-2 text-[11px] text-slate-500">
-            {item.totalHours.toFixed(
+          <div className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-bold text-slate-600">
+            {row.totalHours.toFixed(
               0
             )}
             h
@@ -706,7 +467,7 @@ export default function RuntimeWorkerCard({
             index
           ) => (
             <div
-              key={`${item.worker.id}-${cell.dateKey}-${index}`}
+              key={`${row.worker.id}-${cell.dateKey}-${index}`}
               className="min-w-0"
             >
               <div
@@ -740,52 +501,52 @@ export default function RuntimeWorkerCard({
               </div>
 
               <div className="mt-1 flex h-[58px] flex-col gap-0.5 overflow-hidden rounded-lg bg-slate-50 p-0.5">
-                {cell.slots
+                {cell.shifts
                   .length ===
                 0 ? (
                   <div className="flex h-full items-center justify-center text-[10px] text-slate-400">
                     -
                   </div>
                 ) : (
-                  cell.slots
+                  cell.shifts
                     .slice(
                       0,
                       2
                     )
                     .map(
                       (
-                        slot,
-                        slotIndex
+                        shift,
+                        shiftIndex
                       ) => {
                         const label =
-                          getSlotShortLabel(
-                            slot
+                          getShiftShortLabel(
+                            shift
                           );
 
                         const time =
-                          getSlotShortTime(
-                            slot
+                          getShiftShortTime(
+                            shift
                           );
 
                         const isSelected =
-                          selectedSlot
+                          selectedShift
                             ?.id ===
-                          slot.id;
+                          shift.id;
 
                         return (
                           <button
-                            key={`${item.worker.id}-${cell.dateKey}-${slot.id}-${slotIndex}`}
+                            key={`${row.worker.id}-${cell.dateKey}-${shift.id}-${shiftIndex}`}
                             type="button"
-                            title={`${getSlotLabel(slot)} ${time}`.trim()}
+                            title={`${getShiftLabel(shift)} ${time}`.trim()}
                             onClick={() =>
-                              setSelectedSlot(
-                                slot
+                              setSelectedShift(
+                                shift
                               )
                             }
                             className={[
                               "flex min-h-0 flex-1 flex-col items-center justify-center rounded-md px-1 text-center text-[9px] font-bold leading-tight transition",
-                              getSlotTone(
-                                slot
+                              getShiftTone(
+                                shift
                               ),
                               isSelected
                                 ? "ring-2 ring-slate-900"
@@ -794,9 +555,11 @@ export default function RuntimeWorkerCard({
                               " "
                             )}
                           >
-<div className="line-clamp-2 break-words text-[8px] leading-tight">
-  {label}
-</div>
+                            <div className="line-clamp-2 break-words text-[8px] leading-tight">
+                              {
+                                label
+                              }
+                            </div>
 
                             {time ? (
                               <div className="max-w-full truncate text-[8px]">

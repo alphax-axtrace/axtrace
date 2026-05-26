@@ -29,97 +29,6 @@
     - KEEP: legacy items[] fallback only when preview-specific arrays are unavailable
     - FIX: avoid relying on dropped preview fields from upstream client mapping
     - KEEP: existing missing_phone recovery flow and modal layout unchanged
-
-    2026-04-18
-   ----------------------------------------------------------------------
-   - KEEP: workspace remains orchestration-only for confirm/notify flow
-   - KEEP: backend preview_items / skipped_items remain the source of modal preview truth
-   - KEEP: refreshDispatchStatuses continues to patch slot state from /api/scheduler/results as backend source of truth
-   - FIX: preserve source_pk / source_sk during dispatch status refresh for downstream notify/respond actions
-   - KEEP: no UI layout change
-   - KEEP: no dispatch contract change
-   - KEEP: no local preview truth inference added in workspace layer
-   - FIX: Prevent Confirm & Notify from overwriting backend assignments (including COPY_WEEK slots)
-    
-   2026-04-23 — Phase 1 VALIDATION FIX
-    - VERIFY: no usage of raw_dispatch_status
-    - VERIFY: all dispatch decisions use:
-      → display_state
-      → allowed_actions
-      → blocked_reason
-    - KEEP: workspace orchestration only
-    - ALIGN: backend remains single source of truth
-
-   2026-04-27 — Simplify hidden slot filtering logic
-    - REFACTOR: simplify isHidden logic to use slot.id only
-    - REMOVE: hiddenBySlotId and reappearedIds handling
-    - CHANGE: mergedSlots now filters directly from combined state + injectedSlots
-    - IMPACT: potential behavior change for slot restore / reappeared scenarios
-    - NOTE: current flow unaffected (no restore/delete usage)
-
-    2026-04-30
-    - FIX: prune stale slots from local state when /results no longer returns them
-    - ADD: backend-truth sync after results refresh by removing slots missing from resultRowMap
-    - KEEP: /results as the only UI truth source
-    - KEEP: frontend state patching behavior for existing active slots unchanged
-    - RESULT: deleted slots no longer reappear after refresh
-
-   2026-05-08
-    - ADD: backend-driven single worker preview handler via previewDispatchAssignments
-    - ADD: worker_ids scoped single worker send via sendDispatchAssignments
-    - FIX: prevent optimistic pending projection unless sent > 0
-    - KEEP: Workspace as backend orchestration layer only
-    - KEEP: single notify modal state outside Workspace
-    - KEEP: batch notify flow unchanged
-    - RESULT: single worker notify can preview/send through backend runtime truth without owning modal UI state
-    - FIX: remove source_pk/source_sk dependency from single worker preview flow
-    - ALIGN: single worker preview now resolves directly from worker_id weekly dispatch contract
-    - KEEP: legacy respond flow still uses source identity contract
-    - KEEP: batch notify flow unchanged
-    - FIX: allow single worker weekly preview when assignment is not currently notify-actionable
-    - CHANGE: separate preview visibility guard from send mutation guard
-    - KEEP: single worker send still protected by backend-driven allowed_actions.includes("notify")
-    - KEEP: backend previewDispatchAssignments as preview source of truth
-    - KEEP: source_pk / source_sk requirement only for send/respond mutation flows
-    - KEEP: batch notify and legacy respond flows unchanged
-    - RESULT: already-sent / pending / accepted worker schedules can open preview without triggering preview_failed
-
-    2026-05-09
-    - ADD: worker_weekly branch in handleNotifyMultipleSlots for single-worker weekly WhatsApp dispatch
-    - ADD: handleNotifyWorkerWeeklySchedule using sendDispatchAssignments with worker_ids weekly contract
-    - FIX: bypass generic allowed_actions.notify filtering for worker weekly schedule sends
-    - FIX: preserve OFF / pending / accepted rows in worker weekly dispatch scope
-    - FIX: align temporary phone override key with backend resolver by using worker_id:<workerId>
-    - KEEP: generic batch notify, single-slot notify, respond flow, and /results refresh behavior unchanged
-    - RESULT: single-worker Send WhatsApp now dispatches through backend weekly runtime truth and supports temporary phone override correctly
-
-    2026-05-22
-    - CHANGE: introduce feature flags DISABLE_NOTIFY and DISABLE_AUTO_ASSIGN to temporarily block critical scheduler actions
-    - CHANGE: update Confirm & Notify button to respect DISABLE_NOTIFY flag and render disabled (grey) state
-    - CHANGE: update Auto Assign button to respect DISABLE_AUTO_ASSIGN flag and render disabled (grey) state
-    - KEEP: existing loading guards (notifyPreviewLoading, sendLoading, autoAssignLoading) unchanged
-    - KEEP: existing workflow logic, API contracts, and backend dispatch behavior unchanged
-    - RESULT: prevent usage of high-impact actions during soft launch while maintaining full system integrity and reversibility
-
-    2026-05-24
-    - FIX: prevent scheduler board disappearing after refresh (/results overwrite issue)
-    - CHANGE: switch refresh to patch-only (no full slot replacement)
-    - FIX: ensure manual_review (needs review) shows correctly
-    - CHANGE: restore initial refreshDispatchStatuses("init") trigger
-    - HARDEN: improve slot matching (id / slot_id / source_sk)
-    - KEEP: no breaking changes, backend remains source of truth
-    - FIX: prevent Plan Board from disappearing after dispatch refresh
-    - CHANGE: stop overwriting baseline state.slots with /results data
-    - ADD: introduce dispatchOverlayByKey for runtime dispatch/status overlay
-    - ADD: introduce runtimeSlots/runtimeState projection layer
-    - CHANGE: route Preview / Notify / Respond actions through runtime slot lookup
-    - FIX: ensure runtime status (pending/accepted/manual_review) reflects without rerun
-    - ADD: support extended overlay fields (attempt_count, latest_attempt_no, runtime_state)
-    - KEEP: baseline schedule (state.slots) as source of truth for structure
-    - FIX: prevent dispatch refresh overlay from matching slots by unsafe slot_id / date_slot_id
-    - CHANGE: keep overlay matching on safer assignment identity keys such as source_sk, sk, id, date_source_sk, date_sk, date_slot_worker, and assignment
-    - RESULT: reduce duplicate / wrong shift projection after refresh and improve Drawer status accuracy
-    - KEEP: refresh remains patch-only; no backend logic or board UI layout changed
     
     2026-05-25
     - CHANGE: remove explicit `any` usage in SchedulerWorkspaceView.tsx
@@ -249,8 +158,14 @@ import SchedulerMobileRuntimeView from "@/components/scheduler/runtime-mobile/Sc
 import { SchedulerQuickLoadRuntimeSection } from "./quickload/SchedulerQuickLoadRuntimeSection";
 import {
   replaceBoardRowsForWorkerDate,
+  sortRuntimeWorkerRows,
   type SchedulerBoardRow,
 } from "@/components/scheduler/shared/boardProjection";
+import {
+  buildQuickLoadState,
+  buildWorkerWeekRows,
+} from "./quickload/quickLoadTransform";
+
 type Tab = "board" | "gaps" | "insights" | "config";
 type FilterStatus = "all" | "assigned" | "open";
 type DispatchOverlayPatch = Partial<JobSlot> & Record<string, unknown>;
@@ -3124,7 +3039,20 @@ function SchedulerWorkspaceViewContent(props: {
       headerActionsTarget
     )
     : null;
+const mobileQuickLoadState = useMemo(() => {
+  return buildQuickLoadState(runtimeState);
+}, [runtimeState]);
 
+const mobileWorkerWeekRows = useMemo(() => {
+  return sortRuntimeWorkerRows(
+    buildWorkerWeekRows({
+      quickLoadState: mobileQuickLoadState,
+      startDate: scheduleStartDate,
+      workerIds: ["all"],
+      outletIds: ["all"],
+    })
+  );
+}, [mobileQuickLoadState, scheduleStartDate]);
   return (
     <div className="h-full flex flex-col">
       {desktopHeaderActions}
@@ -3363,10 +3291,10 @@ function SchedulerWorkspaceViewContent(props: {
       )}
       <div className="flex-1 min-h-0">
         <div className="lg:hidden h-full min-h-0 overflow-auto">
-          <SchedulerMobileRuntimeView
-            state={runtimeState}
-            slots={runtimeSlots}
-          />
+<SchedulerMobileRuntimeView
+  rows={mobileWorkerWeekRows}
+  startDate={scheduleStartDate}
+/>
         </div>
 
         {viewMode === "quickload" ? (
