@@ -27,7 +27,9 @@
     - RESULT: consistent header order and easier future maintenance
     - ADD: centralize all scheduler header actions into a single component with fixed button order
     - ADD: support refreshLoading state and preserve existing handlers via props (no logic changes)
-   ====================================================================== */
+    - CHANGE: refine Runtime/Plan toggle to use transform-based sliding indicator for smoother interaction
+    - CHANGE: remove color transition and make text state switch instant to eliminate lag perception
+    ====================================================================== */
 
 import React from "react";
 import { Database, Filter, RefreshCw, Send, Sparkles } from "lucide-react";
@@ -106,15 +108,24 @@ export default function SchedulerWorkspaceHeaderActions({
     return (
         <div className="flex flex-wrap items-center gap-2">
             {/* 1. Runtime / Plan */}
-            <div className="inline-flex h-9 items-center rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+            <div className="relative inline-flex h-9 items-center rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900">
+                <span
+                    aria-hidden="true"
+                    className={[
+                        "absolute bottom-1 top-1 w-[calc(50%-4px)] rounded-lg bg-blue-600 shadow-sm",
+                        "transition-transform duration-200 ease-out",
+                        viewMode === "quickload" ? "translate-x-0" : "translate-x-full",
+                    ].join(" ")}
+                />
+
                 <button
                     type="button"
                     onClick={() => onViewModeChange("quickload")}
                     className={[
-                        "h-7 rounded-lg px-3 text-xs font-semibold transition",
+                        "relative z-10 h-7 w-[72px] rounded-lg text-xs font-semibold transition-none",
                         viewMode === "quickload"
-                            ? "bg-blue-600 text-white shadow-sm"
-                            : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
+                            ? "text-white"
+                            : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
                     ].join(" ")}
                 >
                     {labels.runtime}
@@ -124,10 +135,10 @@ export default function SchedulerWorkspaceHeaderActions({
                     type="button"
                     onClick={() => onViewModeChange("board")}
                     className={[
-                        "h-7 rounded-lg px-3 text-xs font-semibold transition",
+                        "relative z-10 h-7 w-[72px] rounded-lg text-xs font-semibold transition-none",
                         viewMode === "board"
-                            ? "bg-blue-600 text-white shadow-sm"
-                            : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
+                            ? "text-white"
+                            : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200",
                     ].join(" ")}
                 >
                     {labels.plan}
