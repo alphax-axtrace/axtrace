@@ -46,6 +46,8 @@
     - KEEP: header portal structure unchanged (no breaking changes)
     - CHANGE: delegate header action rendering to SchedulerWorkspaceHeaderActions component
     - ADD: pass through onRefresh and onOpenMasterData from Shell without modifying existing logic
+    - CHANGE: remove fallback handlers for onRefresh and onOpenMasterData in OperationalWorkspaceRenderer
+    - CHANGE: delegate refresh and master data control to SchedulerWorkspaceView via optional props (no fake handlers)
     ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -383,8 +385,8 @@ function SchedulerWorkspaceViewContent(props: {
   startDate?: string;
   endDate?: string;
   onDateRangeChange?: (start: string, end: string) => void;
-  onOpenMasterData: () => void;
-  onRefresh: () => void;
+  onOpenMasterData?: () => void;
+  onRefresh?: () => void;
   refreshLoading?: boolean;
 }) {
   const {
@@ -2879,7 +2881,9 @@ function SchedulerWorkspaceViewContent(props: {
             void reloadWorkspaceResults("tab_return");
           }
         }}
-        onRefresh={onRefresh}
+        onRefresh={() => {
+          onRefresh?.();
+        }}
         refreshLoading={refreshLoading}
         onToggleFilter={() => setShowBoardFilters((v) => !v)}
         onOpenMasterData={() => {
@@ -3494,8 +3498,8 @@ export default function SchedulerWorkspaceView(props: {
   startDate?: string;
   endDate?: string;
   onDateRangeChange?: (start: string, end: string) => void;
-  onOpenMasterData: () => void;
-  onRefresh: () => void;
+  onOpenMasterData?: () => void;
+  onRefresh?: () => void;
   refreshLoading?: boolean;
 }) {
   return (
