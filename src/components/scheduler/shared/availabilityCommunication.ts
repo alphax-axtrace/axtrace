@@ -34,9 +34,18 @@ function formatWeekday(
   isoDate: string,
   locale: string
 ): string {
-  return new Date(isoDate).toLocaleDateString(locale, {
+  const date = new Date(isoDate);
+
+  const dayMonth = date.toLocaleDateString(locale, {
+    day: "numeric",
+    month: "short",
+  });
+
+  const weekday = date.toLocaleDateString(locale, {
     weekday: "short",
   });
+
+  return `${dayMonth} ${weekday}`;
 }
 
 function buildAvailabilityValue(input: {
