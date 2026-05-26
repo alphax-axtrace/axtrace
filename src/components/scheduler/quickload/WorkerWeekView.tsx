@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Send } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { buildWeekIsoDates } from "./quickLoadDateUtils";
 import type {
@@ -55,6 +55,13 @@ onCopyAvailabilityLink?: (input: {
   preferredLanguage?: string;
 }) => void;
 copiedAvailabilityWorkerId?: string | null;
+
+onSendWorkerWhatsapp?: (input: {
+  workerId: string;
+  workerName: string;
+}) => void;
+
+sendingWhatsappWorkerId?: string | null;
 };
 
 const gridColumns = "150px repeat(7, minmax(120px, 1fr))";
@@ -250,6 +257,8 @@ export function WorkerWeekView({
   onQuickEdit,
   onCopyAvailabilityLink,
   copiedAvailabilityWorkerId,
+onSendWorkerWhatsapp,
+sendingWhatsappWorkerId,
 }: WorkerWeekViewProps) {
   const { t } = useI18n();
 
@@ -305,8 +314,8 @@ export function WorkerWeekView({
 
             return (
               <div key={row.worker.id} className="contents">
-                <div className="sticky left-0 z-30 border-b border-slate-100 bg-slate-50/40 px-1.5 py-0.5 dark:border-slate-800 dark:bg-slate-950">
-                  <div className="flex items-center gap-1">
+                <div className="sticky left-0 z-30 border-b border-slate-100 bg-white px-2 py-1.5 shadow-[2px_0_6px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-950">
+                  <div className="flex items-center gap-1.5">
                     <span
                       className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${
                         row.worker.workerType === "full_time"
@@ -332,40 +341,64 @@ export function WorkerWeekView({
                       >
                         {row.worker.name}
                       </span>
-<button
-  type="button"
-  onClick={() => {
-    onCopyAvailabilityLink?.({
-      workerId: row.worker.id,
-      workerName: row.worker.name,
-      employmentType: row.worker.workerType,
-      preferredLanguage:
-        (row.worker as {
-          preferredLanguage?: string;
-          preferred_language?: string;
-        }).preferredLanguage ||
-        (row.worker as {
-          preferredLanguage?: string;
-          preferred_language?: string;
-        }).preferred_language,
-    });
-  }}
-  className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-[10px] text-slate-500 shadow-sm hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-  title={t("scheduler.quickload.copyAvailabilityLink")}
-  aria-label={t("scheduler.quickload.copyAvailabilityLink")}
->
-{copiedAvailabilityWorkerId === row.worker.id ? (
-  <Check size={12} />
-) : (
-  <Copy size={12} />
-)}
-</button>
                     </div>
                   </div>
 
-                  <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    {row.totalHours}h · {row.totalShifts}
-                  </div>
+<div className="mt-1 flex items-center justify-between gap-2">
+  <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+    {row.totalHours}h · {row.totalShifts}
+  </div>
+
+  <div className="flex items-center gap-1">
+    <button
+      type="button"
+      onClick={() => {
+        onCopyAvailabilityLink?.({
+          workerId: row.worker.id,
+          workerName: row.worker.name,
+          employmentType: row.worker.workerType,
+          preferredLanguage:
+            (row.worker as {
+              preferredLanguage?: string;
+              preferred_language?: string;
+            }).preferredLanguage ||
+            (row.worker as {
+              preferredLanguage?: string;
+              preferred_language?: string;
+            }).preferred_language,
+        });
+      }}
+      className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+      title={t("scheduler.quickload.copyAvailabilityLink")}
+      aria-label={t("scheduler.quickload.copyAvailabilityLink")}
+    >
+      {copiedAvailabilityWorkerId === row.worker.id ? (
+        <Check size={12} />
+      ) : (
+        <Copy size={12} />
+      )}
+    </button>
+
+    <button
+      type="button"
+      onClick={() => {
+        onSendWorkerWhatsapp?.({
+          workerId: row.worker.id,
+          workerName: row.worker.name,
+        });
+      }}
+      className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+      title={t("scheduler.sendWhatsapp")}
+      aria-label={t("scheduler.sendWhatsapp")}
+    >
+      {sendingWhatsappWorkerId === row.worker.id ? (
+        <Check size={12} />
+      ) : (
+        <Send size={12} />
+      )}
+    </button>
+  </div>
+</div>
                 </div>
 
                 {weekDays.map((day) => {
