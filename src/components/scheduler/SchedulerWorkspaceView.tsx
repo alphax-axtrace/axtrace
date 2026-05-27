@@ -3193,7 +3193,7 @@ function SchedulerWorkspaceViewContent(props: {
               onDateRangeChange={handleDateRangeChange}
               onRefreshResults={refreshDispatchStatuses}
               onRuntimeRowsPatched={({ workerId, date, rows }) => {
-                console.log("[runtime patch rows]", rows.length, rows);
+                // console.log("[runtime patch rows]", rows.length, rows);
                 setState((prev) => ({
                   ...prev,
                   slots: replaceBoardRowsForWorkerDate({
