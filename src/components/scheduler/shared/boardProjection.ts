@@ -1,3 +1,12 @@
+/* ======================================================================
+   src/components/scheduler/shared/boardProjection.ts
+
+   2026-05-27
+    - FIX: normalize runtime replacement rows before merging into board state
+    - FIX: preserve worker/date identity when runtime edit/delete patch rows are partial
+    - KEEP: existing worker-date replacement behavior unchanged
+   ====================================================================== */
+
 import type {
   MoveRecommendationMap,
   QuickLoadWorkerWeekRow,
@@ -270,6 +279,25 @@ export function replaceBoardRowsForWorkerDate(input: {
   const targetWorkerId = input.workerId.trim();
   const targetDate = input.date.trim();
 
+  if (!targetWorkerId || !targetDate) {
+    return input.currentRows;
+  }
+
+  const replacementRows = input.replacementRows
+    .map((row) => normalizeBoardRow(row))
+    .filter((row): row is SchedulerBoardRow => Boolean(row))
+    .map((row) => ({
+      ...row,
+      worker_id:
+        getBoardRowWorkerId(row) || targetWorkerId,
+      assigned_worker_id:
+        typeof row.assigned_worker_id === "string" && row.assigned_worker_id.trim()
+          ? row.assigned_worker_id
+          : targetWorkerId,
+      date:
+        getBoardRowDate(row) || targetDate,
+    }));
+
   const remainingRows = input.currentRows.filter((row) => {
     const rowWorkerId = getBoardRowWorkerId(row);
     const rowDate = getBoardRowDate(row);
@@ -282,7 +310,7 @@ export function replaceBoardRowsForWorkerDate(input: {
 
   return [
     ...remainingRows,
-    ...input.replacementRows,
+    ...replacementRows,
   ];
 }
 
@@ -294,7 +322,7 @@ export function isMiscWorkerRow(
     row.worker.name
       .trim()
       .toUpperCase() ===
-      "MISC CREW"
+    "MISC CREW"
   );
 }
 

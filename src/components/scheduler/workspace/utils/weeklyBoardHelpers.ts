@@ -15,6 +15,11 @@
    2026-04-17
    - FIX: Slot duration calculation missing for shift-only schedules
    - FIX: Normalize time handling for shift-based schedules across Weekly Board
+
+   2026-05-27
+    - FIX: guard assigned-slot sorting against undefined start time and slot id
+    - FIX: prevent Plan board crash when patched runtime rows contain incomplete fields
+    - KEEP: existing sort order unchanged: start time first, slot id second
    ====================================================================== */
 
 import type { DayOfWeek, JobSlot, SchedulerState } from "../../types";
@@ -309,7 +314,10 @@ export function sortAssignedSlots(slots: JobSlot[]): JobSlot[] {
     const aTime = getEffectiveSlotStartEnd(a);
     const bTime = getEffectiveSlotStartEnd(b);
 
-    return aTime.start.localeCompare(bTime.start) || a.id.localeCompare(b.id);
+    return (
+      String(aTime?.start ?? "").localeCompare(String(bTime?.start ?? "")) ||
+      String(a?.id ?? "").localeCompare(String(b?.id ?? ""))
+    );
   });
 
   return next;
