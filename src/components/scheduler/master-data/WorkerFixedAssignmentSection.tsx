@@ -1,5 +1,38 @@
 "use client";
 
+/* ======================================================================
+   src/components/scheduler/master-data/workers/WorkerFixedAssignmentSection.tsx
+
+   PURPOSE
+   ----------------------------------------------------------------------
+   Fixed Assignment editor section for worker master data.
+
+   This component provides:
+   - fixed outlet assignment rows
+   - outlet requirement shift selection
+   - working day toggle selection
+   - assignment source selection
+   - outlet requirement time preview
+   - add / remove fixed assignment support
+
+   DESIGN PRINCIPLES
+   ----------------------------------------------------------------------
+   - UI-only section
+   - no scheduler engine changes
+   - additive-only
+   - keep worker master data as source of edit state
+   - dedupe display rows by stable business shift key
+   - avoid rendering duplicate requirement shifts with different ids
+
+   CHANGELOG
+   ----------------------------------------------------------------------
+   2026-05-28
+   - FIX: remove duplicated shift pills in Fixed Assignment shift renderer
+   - CHANGE: dedupe selected outlet shifts before render using getShiftKey()
+   - CHANGE: align rendered shift identity with business shift key
+   - RESULT: prevent duplicate shift display when same shift exists with different id / requirementId
+   ====================================================================== */
+
 import type { ReactNode } from "react";
 
 import { useI18n } from "@/i18n/LanguageProvider";
@@ -116,21 +149,21 @@ export function WorkerFixedAssignmentSection({
 }: Props) {
   const { t } = useI18n();
 
-function updateSlot(
-  index: number,
-  patch: Partial<FixedAssignmentSlot>
-): void {
-  const nextSlots = form.fixedAssignmentSlots.map((slot, slotIndex) =>
-    slotIndex === index
-      ? {
+  function updateSlot(
+    index: number,
+    patch: Partial<FixedAssignmentSlot>
+  ): void {
+    const nextSlots = form.fixedAssignmentSlots.map((slot, slotIndex) =>
+      slotIndex === index
+        ? {
           ...slot,
           ...patch,
         }
-      : slot
-  );
+        : slot
+    );
 
-  onChange("fixedAssignmentSlots", nextSlots);
-}
+    onChange("fixedAssignmentSlots", nextSlots);
+  }
 
   function addSlot(): void {
     onChange("fixedAssignmentSlots", [
@@ -190,27 +223,32 @@ function updateSlot(
             );
 
             const selectedOutletShifts = selectedOutlet?.shifts ?? [];
-const preferredLocationIds = [
-  form.preferredLocation,
-  ...(form.preferredLocationsInput || "")
-    .split(",")
-    .map((item) => item.trim()),
-].filter(Boolean);
+            const dedupedSelectedOutletShifts = Array.from(
+              new Map(
+                selectedOutletShifts.map((shift) => [getShiftKey(shift), shift])
+              ).values()
+            );
+            const preferredLocationIds = [
+              form.preferredLocation,
+              ...(form.preferredLocationsInput || "")
+                .split(",")
+                .map((item) => item.trim()),
+            ].filter(Boolean);
 
-const sortedOutletOptions = [...outletOptions].sort(
-  (a, b) => {
-    const aPreferred =
-      preferredLocationIds.includes(a.id);
+            const sortedOutletOptions = [...outletOptions].sort(
+              (a, b) => {
+                const aPreferred =
+                  preferredLocationIds.includes(a.id);
 
-    const bPreferred =
-      preferredLocationIds.includes(b.id);
+                const bPreferred =
+                  preferredLocationIds.includes(b.id);
 
-    if (aPreferred && !bPreferred) return -1;
-    if (!aPreferred && bPreferred) return 1;
+                if (aPreferred && !bPreferred) return -1;
+                if (!aPreferred && bPreferred) return 1;
 
-    return a.label.localeCompare(b.label);
-  }
-);
+                return a.label.localeCompare(b.label);
+              }
+            );
             const assignmentSource: FixedAssignmentSource =
               slot.assignmentSource ?? "OUTLET_REQUIREMENT";
 
@@ -261,8 +299,8 @@ const sortedOutletOptions = [...outletOptions].sort(
                           {sortedOutletOptions.map((option) => (
                             <option key={option.id} value={option.id}>
                               {preferredLocationIds.includes(option.id)
-  ? `★ ${option.label}`
-  : option.label}
+                                ? `★ ${option.label}`
+                                : option.label}
                             </option>
                           ))}
                         </select>
@@ -302,9 +340,9 @@ const sortedOutletOptions = [...outletOptions].sort(
                           )}
                         </FieldLabel>
 
-                        {selectedOutletShifts.length > 0 ? (
+                        {dedupedSelectedOutletShifts.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
-                            {selectedOutletShifts.map((shift) => {
+                            {dedupedSelectedOutletShifts.map((shift) => {
                               const requirementId = getRequirementId(shift);
 
                               const active =
@@ -314,35 +352,33 @@ const sortedOutletOptions = [...outletOptions].sort(
                                     slot.startTime === shift.startTime &&
                                     slot.endTime === shift.endTime &&
                                     (slot.skill ?? "") ===
-                                      (shift.skill ?? "")));
+                                    (shift.skill ?? "")));
 
                               return (
                                 <button
-                                  key={requirementId}
+                                  key={getShiftKey(shift)}
                                   type="button"
                                   disabled={isSaving}
-onClick={() =>
-  updateSlot(index, {
-    assignmentSource: "OUTLET_REQUIREMENT",
-    requirementId,
-    startTime: shift.startTime,
-    endTime: shift.endTime,
-    skill: shift.skill ?? "",
-    days:
-  slot.days && slot.days.length > 0
-    ? slot.days
-    : ["MON", "TUE", "WED", "THU", "FRI"],
-  })
-}
-                                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                                    active
-                                      ? "border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-900/60 dark:bg-violet-950/40 dark:text-violet-300"
-                                      : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400"
-                                  }`}
+                                  onClick={() =>
+                                    updateSlot(index, {
+                                      assignmentSource: "OUTLET_REQUIREMENT",
+                                      requirementId,
+                                      startTime: shift.startTime,
+                                      endTime: shift.endTime,
+                                      skill: shift.skill ?? "",
+                                      days:
+                                        slot.days && slot.days.length > 0
+                                          ? slot.days
+                                          : ["MON", "TUE", "WED", "THU", "FRI"],
+                                    })
+                                  }
+                                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${active
+                                    ? "border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-900/60 dark:bg-violet-950/40 dark:text-violet-300"
+                                    : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400"
+                                    }`}
                                 >
                                   {shift.label ||
-                                    `${shift.startTime} - ${shift.endTime}${
-                                      shift.skill ? ` · ${shift.skill}` : ""
+                                    `${shift.startTime} - ${shift.endTime}${shift.skill ? ` · ${shift.skill}` : ""
                                     }`}
                                 </button>
                               );
@@ -374,11 +410,10 @@ onClick={() =>
                                 type="button"
                                 disabled={isSaving}
                                 onClick={() => toggleDay(index, day)}
-                                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                                  active
-                                    ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
-                                    : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400"
-                                }`}
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${active
+                                  ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
+                                  : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400"
+                                  }`}
                               >
                                 {day}
                               </button>
@@ -392,8 +427,8 @@ onClick={() =>
                           {assignmentSource === "OUTLET_REQUIREMENT"
                             ? "Time from outlet requirement"
                             : t(
-                                "scheduler.masterData.workers.form.fixedAssignments.fields.manualTime"
-                              )}
+                              "scheduler.masterData.workers.form.fixedAssignments.fields.manualTime"
+                            )}
                         </FieldLabel>
 
                         <div className="flex items-center gap-1.5">
