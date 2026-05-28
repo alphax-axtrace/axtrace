@@ -1,18 +1,5 @@
 "use client";
 
-/* ======================================================================
-   FILE
-   ----------------------------------------------------------------------
-   src/components/scheduler/quickload/WorkerWeekView.tsx
-
-   CHANGELOG
-   ----------------------------------------------------------------------
-   2026-05-28
-   - FIX: support FT workerType projection in runtime worker badge rendering
-   - FIX: normalize full-time worker badge mapping for both FT and full_time values
-   - KEEP: existing PT fallback rendering behavior
-   ====================================================================== */
-
 import { useMemo } from "react";
 import { Check, Copy, Send } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
@@ -330,16 +317,12 @@ export function WorkerWeekView({
                 <div className="sticky left-0 z-30 border-b border-slate-100 bg-white px-2 py-1.5 shadow-[2px_0_6px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-950">
                   <div className="flex items-center gap-1.5">
                     <span
-                      className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${row.worker.workerType === "FT" ||
-                          row.worker.workerType === "full_time"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-blue-100 text-blue-700"
+                      className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${row.worker.workerType === "full_time"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-blue-100 text-blue-700"
                         }`}
                     >
-                      {row.worker.workerType === "FT" ||
-                        row.worker.workerType === "full_time"
-                        ? "FT"
-                        : "PT"}
+                      {row.worker.workerType === "full_time" ? "FT" : "PT"}
                     </span>
 
                     <div className="flex min-w-0 items-center gap-1">
