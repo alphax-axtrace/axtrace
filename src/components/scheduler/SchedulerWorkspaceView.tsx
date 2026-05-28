@@ -54,6 +54,11 @@
     - KEEP: existing Runtime QuickLoad showFilters wiring unchanged
     - KEEP: workspace header Filter button behavior and action layout unchanged
     - RESULT: same Filter button now controls Runtime filter bar and Plan filter bar consistently
+
+    2026-05-28
+   - CHANGE: default filter panel state to expanded on initial load
+   - KEEP: existing filter toggle interaction and animation behavior
+   - KEEP: additive-only UI state update without changing filter logic
     ====================================================================== */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -467,7 +472,7 @@ function SchedulerWorkspaceViewContent(props: {
   const [selectedZone, setSelectedZone] = useState<string>("all");
   const [selectedOutlet, setSelectedOutlet] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("all");
-  const [showBoardFilters, setShowBoardFilters] = useState<boolean>(false);
+  const [showBoardFilters, setShowBoardFilters] = useState<boolean>(true);
   const [workflowStep, setWorkflowStep] =
     useState<WorkflowStep>("generate");
   const [workflowDirty, setWorkflowDirty] = useState<boolean>(false);
