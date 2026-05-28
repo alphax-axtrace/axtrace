@@ -43,6 +43,10 @@
    - KEEP: MISC_CREW visible independently from outlet filtering
    - KEEP: worker multi select as the source of truth for MISC_CREW visibility
    - KEEP: additive-only filtering logic without changing scheduler state flow
+   - FIX: pass active move context into runtime worker row sorting
+   - FIX: preserve clicked shift row as the recommendation anchor
+   - KEEP: QuickLoadRoot as orchestration layer only
+   - KEEP: recommendation scoring and row ordering delegated to shared helpers
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -588,7 +592,11 @@ export function QuickLoadRoot({
 
     return sortRuntimeWorkerRows(
       workerWeekRows,
-      moveRecommendations
+      moveRecommendations,
+      {
+        anchorWorkerId: cutShift.workerId,
+        targetDate: cutShift.date,
+      }
     );
   }, [
     cutShift,

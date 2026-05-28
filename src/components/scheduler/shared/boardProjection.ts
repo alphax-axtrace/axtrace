@@ -5,6 +5,12 @@
     - FIX: normalize runtime replacement rows before merging into board state
     - FIX: preserve worker/date identity when runtime edit/delete patch rows are partial
     - KEEP: existing worker-date replacement behavior unchanged
+
+  2026-05-28
+   - FIX: restore move recommendation insertion behavior below selected worker row
+   - FIX: limit recommended insertion rows to best/possible recommendation tiers
+   - FIX: prevent neutral/conflict workers from appearing in recommendation grouping
+   - KEEP: MISC CREW pinned at the top of runtime board
    ====================================================================== */
 
 import type {
@@ -328,7 +334,11 @@ export function isMiscWorkerRow(
 
 export function sortRuntimeWorkerRows(
   rows: QuickLoadWorkerWeekRow[],
-  moveRecommendations?: MoveRecommendationMap
+  moveRecommendations?: MoveRecommendationMap,
+  options?: {
+    anchorWorkerId?: string;
+    targetDate?: string;
+  }
 ): QuickLoadWorkerWeekRow[] {
   const tierPriority = {
     best: 0,
@@ -337,39 +347,81 @@ export function sortRuntimeWorkerRows(
     conflict: 3,
   } as const;
 
-  return [...rows].sort((a, b) => {
-    const aIsMisc = isMiscWorkerRow(a);
-    const bIsMisc = isMiscWorkerRow(b);
+  const miscRows = rows.filter(isMiscWorkerRow);
 
-    if (aIsMisc && !bIsMisc) {
-      return -1;
+  const normalRows = rows.filter(
+    (row) => !isMiscWorkerRow(row)
+  );
+
+  if (!moveRecommendations || !options?.anchorWorkerId || !options?.targetDate) {
+    return [
+      ...miscRows,
+      ...normalRows,
+    ];
+  }
+
+  const getRecommendation = (row: QuickLoadWorkerWeekRow) => {
+    return moveRecommendations[
+      `${row.worker.id}#${options.targetDate}`
+    ];
+  };
+
+  const anchorRows = normalRows.filter(
+    (row) => row.worker.id === options.anchorWorkerId
+  );
+
+  const recommendedRows = normalRows
+    .filter((row) => {
+      if (row.worker.id === options.anchorWorkerId) {
+        return false;
+      }
+
+      const recommendation = getRecommendation(row);
+
+      return (
+        recommendation?.tier === "best" ||
+        recommendation?.tier === "possible"
+      );
+    })
+    .sort((a, b) => {
+      const aRecommendation = getRecommendation(a);
+      const bRecommendation = getRecommendation(b);
+
+      const aTier = tierPriority[aRecommendation?.tier ?? "neutral"];
+      const bTier = tierPriority[bRecommendation?.tier ?? "neutral"];
+
+      if (aTier !== bTier) {
+        return aTier - bTier;
+      }
+
+      if (aRecommendation?.isFloater && !bRecommendation?.isFloater) {
+        return -1;
+      }
+
+      if (!aRecommendation?.isFloater && bRecommendation?.isFloater) {
+        return 1;
+      }
+
+      return 0;
+    });
+
+  const otherRows = normalRows.filter((row) => {
+    if (row.worker.id === options.anchorWorkerId) {
+      return false;
     }
 
-    if (!aIsMisc && bIsMisc) {
-      return 1;
-    }
+    const recommendation = getRecommendation(row);
 
-    const aRecommendation =
-      moveRecommendations?.[`${a.worker.id}#${a.days[0]?.date ?? ""}`];
-
-    const bRecommendation =
-      moveRecommendations?.[`${b.worker.id}#${b.days[0]?.date ?? ""}`];
-
-    const aTier = tierPriority[aRecommendation?.tier ?? "neutral"];
-    const bTier = tierPriority[bRecommendation?.tier ?? "neutral"];
-
-    if (aTier !== bTier) {
-      return aTier - bTier;
-    }
-
-    if (aRecommendation?.isFloater && !bRecommendation?.isFloater) {
-      return -1;
-    }
-
-    if (!aRecommendation?.isFloater && bRecommendation?.isFloater) {
-      return 1;
-    }
-
-    return 0;
+    return !(
+      recommendation?.tier === "best" ||
+      recommendation?.tier === "possible"
+    );
   });
+
+  return [
+    ...miscRows,
+    ...anchorRows,
+    ...recommendedRows,
+    ...otherRows,
+  ];
 }
