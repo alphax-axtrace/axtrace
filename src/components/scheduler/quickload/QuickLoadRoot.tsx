@@ -36,6 +36,13 @@
     - KEEP: expanded filter row overflow-visible for dropdown rendering
     - KEEP: responsive max-height and wrapping layout
     - PREVENT: filter header from covering modal or unrelated UI layers
+
+  2026-05-28
+   - FIX: filter worker rows by selected outletIds
+   - FIX: prevent unrelated workers from appearing after outlet filter
+   - KEEP: MISC_CREW visible independently from outlet filtering
+   - KEEP: worker multi select as the source of truth for MISC_CREW visibility
+   - KEEP: additive-only filtering logic without changing scheduler state flow
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -504,6 +511,7 @@ export function QuickLoadRoot({
       const isMiscCrew =
         row.worker.id === "MISC_CREW" ||
         row.worker.name === "MISC_CREW";
+
       const hasAvailabilityResponse = row.days.some(
         (day) => (day.availability ?? []).length > 0
       );
@@ -514,6 +522,22 @@ export function QuickLoadRoot({
         row.worker.workerType === filters.employmentFilter;
 
       if (!isMiscCrew && !matchesEmployment) {
+        return false;
+      }
+
+      const selectedOutletIds = filters.outletIds.filter(
+        (outletId) => outletId !== "all"
+      );
+
+      const matchesOutlet =
+        selectedOutletIds.length === 0 ||
+        row.days.some((day) =>
+          day.shifts.some((shift) =>
+            selectedOutletIds.includes(shift.outletId)
+          )
+        );
+
+      if (!isMiscCrew && !matchesOutlet) {
         return false;
       }
 
@@ -595,6 +619,7 @@ export function QuickLoadRoot({
       );
     });
   }, [quickCreateOutletOptions, quickCreateOutletQuery]);
+
   const handleExportWhatsapp = useCallback(async () => {
     try {
       const text = buildAvailabilityCommunicationText({
