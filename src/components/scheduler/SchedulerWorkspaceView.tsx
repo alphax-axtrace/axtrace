@@ -3198,6 +3198,15 @@ function SchedulerWorkspaceViewContent(props: {
               refreshLoading={refreshLoading}
               onDateRangeChange={handleDateRangeChange}
               onRefreshResults={refreshDispatchStatuses}
+
+              onPreviewNotifySlot={
+                handlePreviewSingleWorkerNotify
+              }
+
+              onNotifyWorkerSlots={
+                handleNotifyMultipleSlots
+              }
+
               onRuntimeRowsPatched={({ workerId, date, rows }) => {
                 setState((prev) => ({
                   ...prev,
@@ -3209,6 +3218,7 @@ function SchedulerWorkspaceViewContent(props: {
                   }) as unknown as JobSlot[],
                 }));
               }}
+
               showFilters={showBoardFilters}
             />
           </div>

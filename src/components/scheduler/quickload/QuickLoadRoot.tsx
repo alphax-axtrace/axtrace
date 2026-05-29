@@ -70,6 +70,10 @@ import SchedulerQuickAddModal, {
 } from "../ui/SchedulerQuickAddModal";
 import SchedulerSingleNotifyConfirmModal from "@/components/scheduler/workspace/sections/SchedulerSingleNotifyConfirmModal";
 import type { JobSlot } from "../types";
+import type {
+  FrontendDispatchItem,
+  FrontendDispatchPreview,
+} from "../workspace/dispatch/dispatchTypes";
 import {
   QUICK_ADD_TIME_OPTIONS,
   addHoursToTimeOption,
@@ -119,10 +123,25 @@ type QuickLoadRootProps = {
     rows: SchedulerBoardRow[];
   }) => void;
 
+  onPreviewNotifySlot?: (
+    slotId: string,
+    options?: { phoneOverride?: string }
+  ) => Promise<FrontendDispatchPreview>;
+
+  onNotifyWorkerSlots?: (
+    slotIds: string[],
+    options?: {
+      phoneOverride?: string;
+      mode?: "worker_weekly" | "generic_batch";
+      workerId?: string;
+    }
+  ) => Promise<{ ok: boolean; reason?: string }>;
+
   onWorkerWeekRowsChange?: (
     rows: QuickLoadWorkerWeekRow[]
   ) => void;
 };
+
 function normalizeWorkerIdForAvailability(value: string): string {
   return value
     .trim()
@@ -130,6 +149,30 @@ function normalizeWorkerIdForAvailability(value: string): string {
     .replace(/[^A-Z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .replace(/_+/g, "_");
+}
+
+function normalizeQuickLoadPreviewDispatchItems(
+  value: unknown
+): FrontendDispatchItem[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.filter((item): item is FrontendDispatchItem => {
+    if (!item || typeof item !== "object") {
+      return false;
+    }
+
+    const record = item as Record<string, unknown>;
+
+    return (
+      typeof record["slot_id"] === "string" &&
+      typeof record["worker_id"] === "string" &&
+      typeof record["raw_dispatch_status"] === "string" &&
+      typeof record["is_off"] === "boolean" &&
+      Array.isArray(record["allowed_actions"])
+    );
+  });
 }
 
 function normalizeAvailabilityMode(value: unknown): string {
@@ -245,6 +288,8 @@ export function QuickLoadRoot({
   showFilters,
   onDateRangeChange,
   onRuntimeRowsPatched,
+  onPreviewNotifySlot,
+  onNotifyWorkerSlots,
   onWorkerWeekRowsChange,
 }: QuickLoadRootProps) {
   const { t } = useI18n();
@@ -365,6 +410,11 @@ export function QuickLoadRoot({
       workerName: string;
       workerType?: string;
       slots: QuickLoadShift[];
+      sendableSlots: QuickLoadShift[];
+      weeklyVisibleSlots: QuickLoadShift[];
+      previewItems?: FrontendDispatchItem[];
+      skippedItems?: FrontendDispatchItem[];
+      isResend?: boolean;
     } | null>(null);
 
   const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
@@ -888,11 +938,11 @@ export function QuickLoadRoot({
     }, 2000);
   }
 
-  function handleSendWorkerWhatsapp(input: {
+  async function handleSendWorkerWhatsapp(input: {
     workerId: string;
     workerName: string;
     workerType?: string;
-  }): void {
+  }): Promise<void> {
     const row = visibleWorkerWeekRows.find(
       (item) => item.worker.id === input.workerId
     );
@@ -925,6 +975,31 @@ export function QuickLoadRoot({
         }))
       ) ?? [];
 
+    const weeklyVisibleSlots = slots as unknown as QuickLoadShift[];
+    const sendableSlots = weeklyVisibleSlots;
+
+    let previewItems: FrontendDispatchItem[] = [];
+    let skippedItems: FrontendDispatchItem[] = [];
+
+    const firstSlot = sendableSlots[0];
+
+    if (firstSlot?.id && onPreviewNotifySlot) {
+      try {
+        const previewResult = await onPreviewNotifySlot(firstSlot.id);
+
+        previewItems = normalizeQuickLoadPreviewDispatchItems(
+          previewResult.preview_items ?? previewResult.items
+        );
+
+        skippedItems = normalizeQuickLoadPreviewDispatchItems(
+          previewResult.skipped_items
+        );
+      } catch {
+        previewItems = [];
+        skippedItems = [];
+      }
+    }
+
     setWhatsappWorkerModal({
       workerId: input.workerId,
       workerName: input.workerName,
@@ -932,38 +1007,52 @@ export function QuickLoadRoot({
         input.workerType ||
         row?.worker.workerType ||
         "",
-      slots: slots as unknown as QuickLoadShift[],
+      slots: weeklyVisibleSlots,
+      sendableSlots,
+      weeklyVisibleSlots,
+      previewItems,
+      skippedItems,
+      isResend: false,
     });
   }
-  async function handleConfirmSendWorkerWhatsapp(): Promise<void> {
+
+  async function handleConfirmSendWorkerWhatsapp(
+    selectedSlots?: JobSlot[],
+    phoneOverride?: string
+  ): Promise<void> {
     if (!whatsappWorkerModal) return;
 
     try {
       setSendingWhatsappWorkerId(whatsappWorkerModal.workerId);
 
-      const workerRows = visibleWorkerWeekRows.filter(
-        (row) => row.worker.id === whatsappWorkerModal.workerId
-      );
+      if (!onNotifyWorkerSlots) {
+        return;
+      }
 
-      const text = buildAvailabilityCommunicationText({
-        rows: workerRows,
-        locale: "en-SG",
-        channel: "whatsapp",
-        labels: {
-          fullDay: t("scheduler.quickload.availabilityExport.fullDay"),
-          after: t("scheduler.quickload.availabilityExport.after"),
-          before: t("scheduler.quickload.availabilityExport.before"),
-          off: t("scheduler.quickload.availabilityExport.off"),
-          leave: t("scheduler.quickload.availabilityExport.leave"),
-          school: t("scheduler.quickload.availabilityExport.school"),
-          needHelp: t("scheduler.quickload.availabilityExport.needHelp"),
-        },
+      const runtimeNotifySlots =
+        selectedSlots?.length
+          ? selectedSlots
+          : whatsappWorkerModal.weeklyVisibleSlots.length
+            ? (whatsappWorkerModal.weeklyVisibleSlots as unknown as JobSlot[])
+            : (whatsappWorkerModal.sendableSlots as unknown as JobSlot[]);
+
+      const slotIds = runtimeNotifySlots
+        .map((slot) => slot.id)
+        .filter(Boolean);
+
+      if (!slotIds.length) {
+        return;
+      }
+
+      const notifyResult = await onNotifyWorkerSlots(slotIds, {
+        phoneOverride: phoneOverride?.trim() || undefined,
+        mode: "worker_weekly",
+        workerId: whatsappWorkerModal.workerId,
       });
 
-      window.open(
-        `https://wa.me/?text=${encodeURIComponent(text)}`,
-        "_blank"
-      );
+      if (!notifyResult.ok) {
+        return;
+      }
 
       setWhatsappWorkerModal(null);
     } finally {
@@ -1084,7 +1173,9 @@ export function QuickLoadRoot({
               onQuickEdit={openQuickEdit}
               onCopyAvailabilityLink={handleCopyAvailabilityLink}
               copiedAvailabilityWorkerId={copiedAvailabilityWorkerId}
-              onSendWorkerWhatsapp={handleSendWorkerWhatsapp}
+              onSendWorkerWhatsapp={(input) => {
+                void handleSendWorkerWhatsapp(input);
+              }}
               sendingWhatsappWorkerId={sendingWhatsappWorkerId}
             />
           </>
@@ -1170,27 +1261,28 @@ export function QuickLoadRoot({
           if (sendingWhatsappWorkerId) return;
           setWhatsappWorkerModal(null);
         }}
-        onConfirm={async () => {
+        onConfirm={async (
+          phoneOverride?: string,
+          selectedSlots?: JobSlot[]
+        ) => {
           if (!whatsappWorkerModal) return;
 
-          setSendingWhatsappWorkerId(whatsappWorkerModal.workerId);
-
-          try {
-            await handleConfirmSendWorkerWhatsapp();
-            setWhatsappWorkerModal(null);
-          } finally {
-            setSendingWhatsappWorkerId(null);
-          }
+          await handleConfirmSendWorkerWhatsapp(
+            selectedSlots,
+            phoneOverride
+          );
         }}
         workerId={whatsappWorkerModal?.workerId || ""}
         workerName={whatsappWorkerModal?.workerName || ""}
         workerType={whatsappWorkerModal?.workerType || ""}
         phone=""
         slots={(whatsappWorkerModal?.slots || []) as unknown as JobSlot[]}
-        sendableSlots={(whatsappWorkerModal?.slots || []) as unknown as JobSlot[]}
-        previewItems={[]}
-        skippedItems={[]}
-        isResend={false}
+        sendableSlots={
+          (whatsappWorkerModal?.sendableSlots || []) as unknown as JobSlot[]
+        }
+        previewItems={whatsappWorkerModal?.previewItems || []}
+        skippedItems={whatsappWorkerModal?.skippedItems || []}
+        isResend={whatsappWorkerModal?.isResend === true}
       />
     </section>
 

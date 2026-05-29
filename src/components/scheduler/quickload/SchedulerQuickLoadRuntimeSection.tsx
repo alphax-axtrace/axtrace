@@ -27,6 +27,13 @@
     - CHANGE: availability now uses base week load plus QuickLoadRoot worker/date patch pipeline
     - KEEP: runtime row patching unchanged
     - KEEP: OFF fallback state preparation unchanged
+    - ADD: QuickLoad notify pipeline props
+    - ADD: onPreviewNotifySlot passthrough
+    - ADD: onNotifyWorkerSlots passthrough
+    - KEEP: availability loading unchanged
+    - KEEP: runtime refresh unchanged
+    - KEEP: OFF fallback preparation unchanged
+    - RESULT: QuickLoadRoot can reuse Scheduler notify infrastructure
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -34,6 +41,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { QuickLoadRoot } from "./QuickLoadRoot";
 import type { RawAvailabilityEntry } from "./quickLoadAvailabilityTransform";
 import type { SchedulerState, JobSlot } from "../types";
+import type {
+  FrontendDispatchPreview,
+} from "../workspace/dispatch/dispatchTypes";
 import type { SchedulerBoardRow } from "@/components/scheduler/shared/boardProjection";
 import { getString } from "../workspace/utils/workspaceFormatters";
 
@@ -43,14 +53,42 @@ type Props = {
   startDate: string;
   endDate: string;
   refreshLoading?: boolean;
-  onDateRangeChange: (start: string, end: string) => void;
-  onRefreshResults: (reason: "manual") => Promise<void>;
+
+  onDateRangeChange: (
+    start: string,
+    end: string
+  ) => void;
+
+  onRefreshResults: (
+    reason: "manual"
+  ) => Promise<void>;
+
   showFilters: boolean;
+
   onRuntimeRowsPatched?: (input: {
     workerId: string;
     date: string;
     rows: SchedulerBoardRow[];
   }) => void;
+
+  onPreviewNotifySlot?: (
+    slotId: string,
+    options?: {
+      phoneOverride?: string;
+    }
+  ) => Promise<FrontendDispatchPreview>;
+
+  onNotifyWorkerSlots?: (
+    slotIds: string[],
+    options?: {
+      phoneOverride?: string;
+      mode?: "worker_weekly" | "generic_batch";
+      workerId?: string;
+    }
+  ) => Promise<{
+    ok: boolean;
+    reason?: string;
+  }>;
 };
 
 function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
@@ -151,6 +189,9 @@ export function SchedulerQuickLoadRuntimeSection({
   onRefreshResults,
   showFilters,
   onRuntimeRowsPatched,
+
+  onPreviewNotifySlot,
+  onNotifyWorkerSlots,
 }: Props) {
   const [quickLoadLoading, setQuickLoadLoading] = useState(false);
   const [availabilityEntries, setAvailabilityEntries] = useState<
@@ -255,6 +296,9 @@ export function SchedulerQuickLoadRuntimeSection({
       showFilters={showFilters}
       onDateRangeChange={handleQuickLoadDateRangeChange}
       onRuntimeRowsPatched={onRuntimeRowsPatched}
+
+      onPreviewNotifySlot={onPreviewNotifySlot}
+      onNotifyWorkerSlots={onNotifyWorkerSlots}
     />
   );
 }
