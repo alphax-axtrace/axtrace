@@ -407,13 +407,13 @@ export async function amendRuntimeShift(args: {
   quickAddBody: Parameters<typeof quickAddSchedulerApi>[0];
 }): Promise<AmendRuntimeShiftResult> {
   const deleteResult = await deleteSlotSchedulerApi({
-  tenant_id: args.quickAddBody.tenant_id,
-  slot_id: args.oldShiftId,
-  actor: "runtime_workspace",
-  start_date: args.quickAddBody.date,
-  end_date: args.quickAddBody.date,
-  delete_reason: "runtime_shift_amend",
-});
+    tenant_id: args.quickAddBody.tenant_id,
+    slot_id: args.oldShiftId,
+    actor: "runtime_workspace",
+    start_date: args.quickAddBody.date,
+    end_date: args.quickAddBody.date,
+    delete_reason: "runtime_shift_amend",
+  });
 
   if (!deleteResult.ok) {
     return {
@@ -436,20 +436,20 @@ export async function fetchRuntimeRowsForWorkerDate(input: {
   count?: number;
   refreshed_at?: string;
 }> {
-const isLocalhost =
-  typeof window !== "undefined" &&
-  (
-    window.location.hostname === "localhost" ||
-    window.location.hostname === "127.0.0.1"
-  );
+  const isLocalhost =
+    typeof window !== "undefined" &&
+    (
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+    );
 
-const requestUrl =
-  isLocalhost && input.tenant_id
-    ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
+  const requestUrl =
+    isLocalhost && input.tenant_id
+      ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
         `${input.tenant_id}.axtrace.ai`
       )}`
-    : "/api/ax-cru/run";
-    
+      : "/api/ax-cru/run";
+
   const response = await fetch(requestUrl, {
     method: "POST",
     headers: {
@@ -492,5 +492,81 @@ const requestUrl =
     items: json.data.items ?? [],
     count: json.data.count,
     refreshed_at: json.data.refreshed_at,
+  };
+}
+
+function getSchedulerWeekStartFromDate(date: string): string {
+  const value = new Date(`${date}T00:00:00`);
+
+  if (Number.isNaN(value.getTime())) {
+    return date;
+  }
+
+  const day = value.getDay();
+  const offset = day === 0 ? -6 : 1 - day;
+
+  value.setDate(value.getDate() + offset);
+
+  return value.toISOString().slice(0, 10);
+}
+
+export async function fetchAvailabilityRowsForWorkerDate(input: {
+  tenant_id: string;
+  worker_id: string;
+  date: string;
+}): Promise<{
+  ok: boolean;
+  items: unknown[];
+  count?: number;
+  refreshed_at?: string;
+}> {
+  const isLocalhost =
+    typeof window !== "undefined" &&
+    (
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+    );
+
+  const requestUrl =
+    isLocalhost && input.tenant_id
+      ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
+        `${input.tenant_id}.axtrace.ai`
+      )}`
+      : "/api/ax-cru/run";
+
+  const response = await fetch(requestUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      agent: "scheduler",
+      entity: "workforce_availability",
+      action: "view_by_worker",
+      payload: {
+        worker_id: input.worker_id,
+        week_start: getSchedulerWeekStartFromDate(
+          input.date
+        ),
+      },
+    }),
+  });
+
+  const json = await response.json();
+
+  if (!response.ok || !json?.ok) {
+    return {
+      ok: false,
+      items: [],
+    };
+  }
+
+  return {
+    ok: true,
+    items: json?.data?.item
+      ? [json.data.item]
+      : [],
+    count: json?.data?.count,
+    refreshed_at: json?.data?.refreshed_at,
   };
 }

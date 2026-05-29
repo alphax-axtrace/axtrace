@@ -3195,10 +3195,10 @@ function SchedulerWorkspaceViewContent(props: {
               tenantId={tenantId}
               startDate={scheduleStartDate}
               endDate={scheduleEndDate}
+              refreshLoading={refreshLoading}
               onDateRangeChange={handleDateRangeChange}
               onRefreshResults={refreshDispatchStatuses}
               onRuntimeRowsPatched={({ workerId, date, rows }) => {
-                // console.log("[runtime patch rows]", rows.length, rows);
                 setState((prev) => ({
                   ...prev,
                   slots: replaceBoardRowsForWorkerDate({

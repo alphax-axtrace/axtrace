@@ -47,6 +47,13 @@
    - FIX: preserve clicked shift row as the recommendation anchor
    - KEEP: QuickLoadRoot as orchestration layer only
    - KEEP: recommendation scoring and row ordering delegated to shared helpers
+
+  2026-05-29
+   - ADD: availability worker/date patch support after runtime refresh
+   - ADD: flatten weekly availability item entries into date-level overlay rows
+   - FIX: newly submitted availability now appears after Refresh without F12 reload
+   - KEEP: base week availability load unchanged
+   - KEEP: runtime patch behavior unchanged
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -72,6 +79,7 @@ import {
   quickAddSchedulerApi,
   deleteSlotSchedulerApi,
   fetchRuntimeRowsForWorkerDate,
+  fetchAvailabilityRowsForWorkerDate,
 } from "../workspace/api/schedulerWorkspaceApi";
 import {
   getSchedulerWeekStartDate,
@@ -124,6 +132,111 @@ function normalizeWorkerIdForAvailability(value: string): string {
     .replace(/_+/g, "_");
 }
 
+function normalizeAvailabilityMode(value: unknown): string {
+  const rawMode = String(value ?? "").trim().toUpperCase();
+
+  if (rawMode === "NO_PAY_LEAVE") return "LEAVE";
+  if (rawMode === "FULL_DAY" || rawMode === "AVAILABLE") return "ALL_DAY";
+
+  return rawMode;
+}
+
+function extractAvailabilityEntriesForWorkerDate(
+  rows: unknown[],
+  date: string
+): RawAvailabilityEntry[] {
+  const entries: RawAvailabilityEntry[] = [];
+
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+
+    const record = row as Record<string, unknown>;
+
+    const workerId = String(
+      record.worker_id ?? record.workerId ?? ""
+    ).trim();
+
+    const workerName = String(
+      record.worker_name ?? record.workerName ?? ""
+    ).trim();
+
+    const employmentType = String(
+      record.employment_type ?? record.employmentType ?? ""
+    ).trim();
+
+    const weekStart = String(
+      record.week_start ?? record.weekStart ?? ""
+    ).trim();
+
+    const rawEntries = Array.isArray(record.entries)
+      ? record.entries
+      : Array.isArray(record.availability_entries)
+        ? record.availability_entries
+        : Array.isArray(record.availability_rows)
+          ? record.availability_rows
+          : [];
+
+    if (rawEntries.length > 0) {
+      for (const rawEntry of rawEntries) {
+        if (!rawEntry || typeof rawEntry !== "object") continue;
+
+        const entry = rawEntry as Record<string, unknown>;
+        const entryDate = String(entry.date ?? "").trim();
+
+        if (entryDate !== date) continue;
+
+        entries.push({
+          ...entry,
+          worker_id: String(
+            entry.worker_id ?? entry.workerId ?? workerId
+          ).trim(),
+          workerId: String(
+            entry.workerId ?? entry.worker_id ?? workerId
+          ).trim(),
+          worker_name: String(
+            entry.worker_name ?? entry.workerName ?? workerName
+          ).trim(),
+          employment_type: String(
+            entry.employment_type ?? entry.employmentType ?? employmentType
+          ).trim(),
+          week_start: String(
+            entry.week_start ?? entry.weekStart ?? weekStart
+          ).trim(),
+          date: entryDate,
+          availability_mode: normalizeAvailabilityMode(
+            entry.availability_mode ?? entry.mode
+          ),
+          start: entry.start ?? entry.start_time,
+          end: entry.end ?? entry.end_time,
+        } as RawAvailabilityEntry);
+      }
+
+      continue;
+    }
+
+    const rowDate = String(record.date ?? "").trim();
+
+    if (rowDate === date) {
+      entries.push({
+        ...record,
+        worker_id: workerId,
+        workerId,
+        worker_name: workerName,
+        employment_type: employmentType,
+        week_start: weekStart,
+        date: rowDate,
+        availability_mode: normalizeAvailabilityMode(
+          record.availability_mode ?? record.mode
+        ),
+        start: record.start ?? record.start_time,
+        end: record.end ?? record.end_time,
+      } as RawAvailabilityEntry);
+    }
+  }
+
+  return entries;
+}
+
 export function QuickLoadRoot({
   schedulerState,
   tenantId,
@@ -145,6 +258,17 @@ export function QuickLoadRoot({
   const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
     RuntimeReplacementSlice[]
   >([]);
+
+  type AvailabilityReplacementSlice = {
+    workerId: string;
+    date: string;
+    rows: RawAvailabilityEntry[];
+  };
+
+  const [
+    availabilityReplacementSlices,
+    setAvailabilityReplacementSlices,
+  ] = useState<AvailabilityReplacementSlice[]>([]);
 
   const quickLoadState = useMemo(() => {
     if (typeof schedulerState !== "object" || schedulerState === null) {
@@ -194,7 +318,7 @@ export function QuickLoadRoot({
         ? (schedulerState as Record<string, unknown>)
         : {};
 
-    const rawAvailability = Array.isArray(record.availability)
+    const baseAvailability = Array.isArray(record.availability)
       ? record.availability
       : Array.isArray(record.availability_rows)
         ? record.availability_rows
@@ -202,10 +326,20 @@ export function QuickLoadRoot({
           ? record.availability_entries
           : [];
 
+    const rawAvailability = [
+      ...baseAvailability,
+      ...availabilityReplacementSlices.flatMap(
+        (slice) => slice.rows
+      ),
+    ];
+
     return rawAvailability
       .map((entry) => buildAvailabilityOverlay(entry as RawAvailabilityEntry))
       .filter((overlay): overlay is NonNullable<typeof overlay> => overlay !== null);
-  }, [schedulerState]);
+  }, [
+    schedulerState,
+    availabilityReplacementSlices,
+  ]);
 
   const schedulerLoadedWeekStartDate = useMemo(() => {
     const firstShiftDate = quickLoadState.shifts
@@ -354,6 +488,7 @@ export function QuickLoadRoot({
 
     setQuickCreateOpen(true);
   };
+
   const refreshWorkerDateProjection = useCallback(
     async (input: {
       workerId: string;
@@ -398,6 +533,40 @@ export function QuickLoadRoot({
         date: input.date,
         rows: replacementRows,
       });
+
+      const availabilityResult =
+        await fetchAvailabilityRowsForWorkerDate({
+          tenant_id: tenantId,
+          worker_id: input.workerId,
+          date: input.date,
+        });
+
+      if (availabilityResult.ok) {
+        const replacementAvailability =
+          extractAvailabilityEntriesForWorkerDate(
+            availabilityResult.items ?? [],
+            input.date
+          );
+
+        setAvailabilityReplacementSlices((current) => {
+          const otherSlices = current.filter(
+            (slice) =>
+              !(
+                slice.workerId === input.workerId &&
+                slice.date === input.date
+              )
+          );
+
+          return [
+            ...otherSlices,
+            {
+              workerId: input.workerId,
+              date: input.date,
+              rows: replacementAvailability,
+            },
+          ];
+        });
+      }
     },
     [tenantId, onRuntimeRowsPatched]
   );

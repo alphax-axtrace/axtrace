@@ -20,9 +20,16 @@
     - KEEP: QuickLoad state mapping, runtime refresh, and row patching logic unchanged
     - KEEP: no backend, dispatch, or scheduling mutation changes
     - RESULT: QuickLoad filter visibility is controlled by SchedulerWorkspaceView without duplicating local state
+    
+    2026-05-29
+    - RESTORE: base week availability load in QuickLoad wrapper
+    - REMOVE: ax:scheduler-workspace-refresh listener from this wrapper
+    - CHANGE: availability now uses base week load plus QuickLoadRoot worker/date patch pipeline
+    - KEEP: runtime row patching unchanged
+    - KEEP: OFF fallback state preparation unchanged
    ====================================================================== */
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { QuickLoadRoot } from "./QuickLoadRoot";
 import type { RawAvailabilityEntry } from "./quickLoadAvailabilityTransform";
@@ -35,6 +42,7 @@ type Props = {
   tenantId: string;
   startDate: string;
   endDate: string;
+  refreshLoading?: boolean;
   onDateRangeChange: (start: string, end: string) => void;
   onRefreshResults: (reason: "manual") => Promise<void>;
   showFilters: boolean;
@@ -138,6 +146,7 @@ export function SchedulerQuickLoadRuntimeSection({
   tenantId,
   startDate,
   endDate,
+  refreshLoading = false,
   onDateRangeChange,
   onRefreshResults,
   showFilters,
@@ -148,35 +157,66 @@ export function SchedulerQuickLoadRuntimeSection({
     RawAvailabilityEntry[]
   >([]);
 
+  const previousRefreshLoadingRef = useRef(refreshLoading);
+
+  const loadAvailabilityWeek = useCallback(async () => {
+    if (!tenantId || !startDate) return;
+
+    const url = `/api/workforce/availability/list?tenant_id=${tenantId}&week_start=${startDate}`;
+
+    try {
+      const response = await fetch(url, {
+        method: "GET",
+        cache: "no-store",
+      });
+
+      const json = await response.json();
+
+      const entries = Array.isArray(json.entries)
+        ? json.entries
+        : Array.isArray(json.items)
+          ? json.items
+          : Array.isArray(json.rows)
+            ? json.rows
+            : Array.isArray(json.data?.entries)
+              ? json.data.entries
+              : Array.isArray(json.data?.items)
+                ? json.data.items
+                : Array.isArray(json.data?.rows)
+                  ? json.data.rows
+                  : [];
+
+      setAvailabilityEntries(entries);
+    } catch (error) {
+      console.error("[availability] load failed", error);
+      setAvailabilityEntries([]);
+    }
+  }, [tenantId, startDate]);
+
   useEffect(() => {
-    async function loadAvailability() {
-      if (!tenantId || !startDate) return;
+    void loadAvailabilityWeek();
+  }, [loadAvailabilityWeek]);
 
-      const url = `/api/workforce/availability/list?tenant_id=${tenantId}&week_start=${startDate}`;
+  useEffect(() => {
+    const wasRefreshing = previousRefreshLoadingRef.current;
 
-      try {
-        const response = await fetch(url, {
-          method: "GET",
-          cache: "no-store",
-        });
+    previousRefreshLoadingRef.current = refreshLoading;
 
-        const json = await response.json();
-
-        const entries = Array.isArray(json.entries)
-          ? json.entries
-          : Array.isArray(json.data?.entries)
-            ? json.data.entries
-            : [];
-
-        setAvailabilityEntries(entries);
-      } catch (error) {
-        console.error("[availability] load failed", error);
-        setAvailabilityEntries([]);
-      }
+    if (!wasRefreshing || refreshLoading) {
+      return;
     }
 
-    void loadAvailability();
-  }, [tenantId, startDate]);
+    void loadAvailabilityWeek();
+  }, [refreshLoading, loadAvailabilityWeek]);
+
+  useEffect(() => {
+    void loadAvailabilityWeek();
+  }, [loadAvailabilityWeek]);
+
+  useEffect(() => {
+    if (quickLoadLoading) return;
+    void loadAvailabilityWeek();
+  }, [quickLoadLoading, loadAvailabilityWeek]);
 
   function handleQuickLoadDateRangeChange(start: string, end: string): void {
     setQuickLoadLoading(true);
