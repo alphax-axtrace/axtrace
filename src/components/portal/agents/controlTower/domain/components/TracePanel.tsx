@@ -1,5 +1,12 @@
 import type { MesTraceResponse } from "@/lib/controlTower/types";
 import { downloadCsvFile } from "@/lib/utils/csv";
+import {
+  buildProductionOrderSummary,
+  buildTraceCoverage,
+} from "@/lib/controlTower/services/mes/buildTraceValidationSummary";
+import { ProductionOrderSummaryCard } from "./ProductionOrderSummaryCard";
+import { formatDisplayDate } from "@/lib/utils/dateDisplay";
+
 export type SelectedWorkCenter = {
   plantId: string;
   workCenterCode: string;
@@ -12,6 +19,11 @@ type Props = {
   traceLoading: boolean;
   traceError: string | null;
   selected: SelectedWorkCenter | null;
+
+  traceDateFrom: string;
+  traceDateTo: string;
+  tracePoSearch: string;
+
   onClearSelected: () => void;
   t: (key: string) => string;
 };
@@ -181,10 +193,18 @@ export function TracePanel({
   traceLoading,
   traceError,
   selected,
+  traceDateFrom,
+  traceDateTo,
+  tracePoSearch,
   onClearSelected,
   t,
 }: Props) {
   const rows = traceData?.trace.rows ?? [];
+const hasEvidence = rows.length > 0;
+
+const traceCoverage = buildTraceCoverage(rows);
+const productionOrderSummaries = buildProductionOrderSummary(rows);
+
   const totalNgQty = rows.reduce((sum, row) => sum + row.ngQty, 0);
 const totalOkQty = rows.reduce((sum, row) => sum + row.okQty, 0);
 const totalQty = totalOkQty + totalNgQty;
@@ -195,7 +215,7 @@ const latestReportDate =
   const processCount = new Set(rows.map((row) => row.processName).filter(Boolean)).size;
 
   return (
-    <div className="rounded-[22px] border border-blue-100 bg-white/95 p-3 shadow-[0_18px_40px_rgba(30,64,175,0.10)] sm:p-4 xl:sticky xl:top-4">
+    <div className="rounded-[22px] border border-blue-100 bg-white/95 p-3 shadow-[0_18px_40px_rgba(30,64,175,0.10)] sm:p-4 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto">
       <h2 className="text-[16px] font-bold">{t("controlTower.trace.title")}</h2>
 
       {!selected ? (
@@ -210,7 +230,39 @@ const latestReportDate =
         <div className="mt-3 text-sm text-red-600">
           {t("controlTower.error")}: {traceError}
         </div>
-      ) : traceData ? (
+) : traceData && !hasEvidence ? (
+  <div className="mt-3 space-y-3">
+    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-800">
+      {t("controlTower.noEvidenceForFilter")}
+    </div>
+
+<div className="rounded-xl border border-slate-200 bg-white px-3 py-3">
+  <div className="text-xs text-slate-500">
+    {t("controlTower.productFilter")}
+  </div>
+
+<div className="font-semibold">
+  {selected?.mitemCode || t("controlTower.allProducts")}
+</div>
+
+  <div className="mt-2 text-xs text-slate-500">
+    {t("controlTower.poFilter")}
+  </div>
+
+  <div className="font-semibold">
+    {tracePoSearch.trim() || t("controlTower.allRecords")}
+  </div>
+
+  <div className="mt-2 text-xs text-slate-500">
+    {t("controlTower.dateRange")}
+  </div>
+
+  <div>
+    {formatDisplayDate(traceDateFrom) || "-"} → {formatDisplayDate(traceDateTo) || "-"}
+  </div>
+</div>
+  </div>
+) : traceData ? (
         <div className="mt-3 space-y-3">
           <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-4 text-xs text-slate-700 shadow-sm">
             <div className="flex items-start justify-between gap-3">
@@ -237,12 +289,37 @@ const latestReportDate =
             </div>
 
 <div className="mt-3 grid grid-cols-2 gap-2">
-  <Metric label={t("controlTower.qualityPct")} value={`${qualityRatePct.toFixed(2)}%`} strong />
-  <Metric label={t("controlTower.ngPct")} value={`${ngRatePct.toFixed(2)}%`} />
-  <Metric label={t("controlTower.trace.okQty")} value={formatNumber(totalOkQty)} />
-  <Metric label={t("controlTower.trace.ngQty")} value={formatNumber(totalNgQty)} danger />
-  <Metric label={t("controlTower.totalQty")} value={formatNumber(totalQty)} />
-  <Metric label={t("controlTower.mesReportDate")} value={latestReportDate} compact />
+<Metric
+  label={t("controlTower.qualityPct")}
+  value={hasEvidence ? `${qualityRatePct.toFixed(2)}%` : "-"}
+  strong
+/>
+<Metric
+  label={t("controlTower.ngPct")}
+  value={hasEvidence ? `${ngRatePct.toFixed(2)}%` : "-"}
+/>
+
+<Metric
+  label={t("controlTower.trace.okQty")}
+  value={hasEvidence ? formatNumber(totalOkQty) : "-"}
+/>
+
+<Metric
+  label={t("controlTower.trace.ngQty")}
+  value={hasEvidence ? formatNumber(totalNgQty) : "-"}
+  danger
+/>
+
+<Metric
+  label={t("controlTower.totalQty")}
+  value={hasEvidence ? formatNumber(totalQty) : "-"}
+/>
+
+<Metric
+  label={t("controlTower.mesReportDate")}
+  value={hasEvidence ? latestReportDate : "-"}
+  compact
+/>
 </div>
 
 <div className="mt-3 rounded-xl border border-blue-100 bg-white px-3 py-2 text-[11px] text-slate-600">
@@ -253,14 +330,77 @@ const latestReportDate =
     {t("controlTower.formulaQuality")}
   </div>
 </div>
+<div className="mt-3 rounded-xl border border-blue-100 bg-white px-3 py-2 text-[11px] text-slate-600">
+  <div className="font-bold text-slate-900">
+    {t("controlTower.validationScope")}
+  </div>
+
+<div className="mt-2 grid grid-cols-2 gap-2">
+  <DetailItem
+    label={t("controlTower.productFilter")}
+    value={selected?.mitemCode ?? t("controlTower.allRecords")}
+  />
+
+  <DetailItem
+    label={t("controlTower.poFilter")}
+    value={tracePoSearch.trim() || t("controlTower.allRecords")}
+    right
+  />
+
+  <DetailItem
+    label={t("controlTower.dateRange")}
+value={
+  traceDateFrom || traceDateTo
+    ? `${formatDisplayDate(traceDateFrom)} → ${formatDisplayDate(traceDateTo)}`
+    : t("controlTower.allRecords")
+}
+  />
+
+  <DetailItem
+    label={t("controlTower.coverage")}
+    value={`${traceCoverage.coverageStart} → ${traceCoverage.coverageEnd}`}
+    right
+  />
+
+  <DetailItem
+    label={t("controlTower.uniqueMesReports")}
+    value={formatNumber(traceCoverage.reportCount)}
+  />
+
+  <DetailItem
+    label={t("controlTower.evidenceRows")}
+    value={formatNumber(traceCoverage.evidenceRowCount)}
+    right
+  />
+
+  <DetailItem
+    label={t("controlTower.latestMesReport")}
+    value={traceCoverage.latestReport}
+  />
+</div>
+</div>
+<ProductionOrderSummaryCard
+  summaries={productionOrderSummaries}
+  t={t}
+/>
 <div className="mt-3 flex justify-end">
-  <button
-    type="button"
-    onClick={() => exportTraceRows(rows, selected)}
-    className="rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-blue-700"
-  >
-    {t("controlTower.validateInExcel")}
-  </button>
+  <div className="text-right">
+<button
+  type="button"
+  disabled={!hasEvidence}
+  onClick={() => exportTraceRows(rows, selected)}
+  className={`rounded-xl px-3 py-2 text-[11px] font-bold text-white ${
+    hasEvidence
+      ? "bg-blue-600 hover:bg-blue-700"
+      : "cursor-not-allowed bg-slate-300"
+  }`}
+>
+  {t("controlTower.exportMesEvidence")}
+</button>
+    <div className="mt-1 text-[10px] text-slate-500">
+      {t("controlTower.rawMesEvidenceDescription")}
+    </div>
+  </div>
 </div>
 <div className="mt-2 text-[11px] text-slate-500">
   {rows.length} {t("controlTower.traceSummary")} {processCount}{" "}
@@ -268,8 +408,19 @@ const latestReportDate =
 </div>
           </div>
 
-          <div className="max-h-[520px] space-y-2 overflow-auto pr-1">
-            {rows.slice(0, 50).map((row, index) => (
+<div className="space-y-2 pr-1">
+  <div className="mb-2 flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
+    <div>
+      <h3 className="text-sm font-black text-slate-950">
+        {t("controlTower.rawMesEvidence")}
+      </h3>
+      <p className="text-[11px] text-slate-500">
+        {formatNumber(rows.length)} {t("controlTower.rows")}
+      </p>
+    </div>
+  </div>
+
+  {rows.slice(0, 50).map((row, index) => (
               <div
                 key={`${row.reportId}_${row.reportDate}_${row.mitemCode ?? ""}_${
                   row.processName ?? ""

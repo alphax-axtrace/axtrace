@@ -21,6 +21,8 @@ import {
 import { WorkCenterRiskTable } from "./components/WorkCenterRiskTable";
 import { MobileWorkCenterCards } from "./components/MobileWorkCenterCards";
 import { ExecutiveSummaryBar } from "./components/ExecutiveSummaryBar";
+import { TraceValidationFilters } from "./components/TraceValidationFilters";
+import { ValidationGuideCard } from "./components/ValidationGuideCard";
 
 type Props = {
   tenantId: string;
@@ -61,6 +63,9 @@ export function DomainControlTowerView({
 
   const [plantFilter, setPlantFilter] = useState<PlantFilter>("all");
   const [selected, setSelected] = useState<SelectedWorkCenter | null>(null);
+const [traceDateFrom, setTraceDateFrom] = useState("");
+const [traceDateTo, setTraceDateTo] = useState("");
+const [tracePoSearch, setTracePoSearch] = useState("");
   const [hasAutoSelected, setHasAutoSelected] = useState(false);
   const [traceData, setTraceData] = useState<MesTraceResponse | null>(null);
   const [traceLoading, setTraceLoading] = useState(false);
@@ -146,6 +151,9 @@ filters: {
   plantId: selectedWorkCenter.plantId,
   workCenterCode: selectedWorkCenter.workCenterCode,
   mitemCode: selectedWorkCenter.mitemCode,
+  dateFrom: traceDateFrom || undefined,
+  dateTo: traceDateTo || undefined,
+  moCode: tracePoSearch.trim() || undefined,
 },
           }),
         });
@@ -176,7 +184,7 @@ filters: {
     return () => {
       cancelled = true;
     };
-  }, [selected, tenantId, domain]);
+  }, [selected, tenantId, domain, traceDateFrom, traceDateTo, tracePoSearch]);
 
   if (loading) {
     return (
@@ -304,14 +312,33 @@ filters: {
             </div>
 
 <div className="hidden md:block">
-  <TracePanel
-    traceData={traceData}
-    traceLoading={traceLoading}
-    traceError={traceError}
-    selected={selected}
-    onClearSelected={() => setSelected(null)}
-    t={t}
-  />
+<ValidationGuideCard t={t} />  
+<TraceValidationFilters
+  dateFrom={traceDateFrom}
+  dateTo={traceDateTo}
+  poSearch={tracePoSearch}
+  onDateFromChange={setTraceDateFrom}
+  onDateToChange={setTraceDateTo}
+  onPoSearchChange={setTracePoSearch}
+  onClear={() => {
+    setTraceDateFrom("");
+    setTraceDateTo("");
+    setTracePoSearch("");
+  }}
+  t={t}
+/>
+
+<TracePanel
+  traceData={traceData}
+  traceLoading={traceLoading}
+  traceError={traceError}
+  selected={selected}
+  traceDateFrom={traceDateFrom}
+  traceDateTo={traceDateTo}
+  tracePoSearch={tracePoSearch}
+  onClearSelected={() => setSelected(null)}
+  t={t}
+/>
 </div>
           </section>
 

@@ -133,6 +133,35 @@ const controlTower = {
 
   mesReportDate: "วันที่รายงาน MES",
   extractedAt: "เวลาที่ดึงข้อมูล",
+productionOrder: "ใบสั่งผลิต",
+productionOrderSummary: "สรุปใบสั่งผลิต",
+operationSummary: "สรุปกระบวนการ",
+traceFilters: "ตัวกรองการค้นหา",
+clearFilters: "ล้างตัวกรอง",
+noEvidenceForFilter:
+  "ไม่พบข้อมูล MES สำหรับสินค้า / PO / ช่วงวันที่ที่เลือก",
+
+rawMesEvidence: "ข้อมูลหลักฐาน MES ดิบ",
+rawMesEvidenceDescription:
+  "ข้อมูล MES ดิบสำหรับการตรวจสอบย้อนกลับและการยืนยันทางวิศวกรรม",
+
+exportMesEvidence: "ส่งออกหลักฐาน MES",
+
+productFilter: "สินค้า",
+poFilter: "ตัวกรอง PO",
+dateRange: "ช่วงวันที่",
+
+allRecords: "ทั้งหมด",
+rows: "แถว",
+validationScope: "ขอบเขตการตรวจสอบ",
+coverage: "ช่วงข้อมูล",
+evidenceRows: "จำนวนแถวหลักฐาน",
+uniqueMesReports: "รายงาน MES",
+dateFrom: "วันที่เริ่มต้น",
+dateTo: "วันที่สิ้นสุด",
+poSearch: "ค้นหา PO",
+productionOrdersShort: "PO",
+productionOrders: "คำสั่งผลิต",
 
   validateInExcel: "ตรวจสอบใน Excel",
 
@@ -140,7 +169,6 @@ const controlTower = {
     "ผลิตภัณฑ์ที่ต้องการการตรวจสอบ",
 
   fieldSourceLogic: "ตรรกะแหล่งที่มาของข้อมูล",
-  rawMesEvidence: "หลักฐาน MES ดิบ",
 
   /* Freshness */
   freshness: {
@@ -309,6 +337,27 @@ const controlTower = {
     insight3:
       "การดำเนินงานแบบ HMLV ต้องการการตีความที่เข้าใจบริบทมากกว่าโมเดล OEE แบบดั้งเดิม",
   },
+validationGuide: "คู่มือการตรวจสอบคุณภาพ",
+
+validationStep1Title: "1. เลือกศูนย์งานหรือสินค้า",
+validationStep1Description:
+  "เลือกศูนย์งานจากตารางตรวจสอบ และขยายเพื่อวิเคราะห์สินค้าเฉพาะรายการ",
+
+validationStep2Title: "2. ใช้ตัวกรองการตรวจสอบ",
+validationStep2Description:
+  "สามารถใช้ตัวกรองช่วงวันที่และใบสั่งผลิต (PO) เพื่อจำกัดขอบเขตการตรวจสอบ",
+
+validationStep3Title: "3. ตรวจสอบหลักฐานการติดตาม",
+validationStep3Description:
+  "ตรวจสอบค่า Quality %, จำนวน OK, จำนวน NG, รายงาน MES, ใบสั่งผลิต และข้อมูล MES ดิบ",
+
+validationStep4Title: "4. ตรวจสอบกับ MES",
+validationStep4Description:
+  "เปรียบเทียบสรุปใบสั่งผลิต หลักฐาน MES ดิบ และไฟล์ CSV ที่ส่งออก",
+
+validationStep5Title: "5. ส่งออกเพื่อการตรวจสอบ",
+validationStep5Description:
+  "ส่งออกข้อมูล MES เป็น CSV เพื่อใช้ตรวจสอบใน Excel การทบทวนทางวิศวกรรม และการตรวจสอบย้อนหลัง",
 };
 
 export default controlTower;

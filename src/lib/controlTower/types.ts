@@ -30,6 +30,11 @@ filters?: {
   plantId?: string;
   workCenterCode?: string;
   mitemCode?: string;
+
+  // MVP2.1A — trace validation filters
+  dateFrom?: string;
+  dateTo?: string;
+  moCode?: string;
 };
 };
 
@@ -112,6 +117,7 @@ export type MesProductRow = {
   okQty: number;
   ngQty: number;
   ngRatePct: number;
+  poCount?: number;
   latestReportTime?: string;
 };
 

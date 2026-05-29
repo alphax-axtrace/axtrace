@@ -10,6 +10,12 @@ export function buildMesTrace(params: {
   plantId: string;
   workCenterCode: string;
   mitemCode?: string;
+
+  // MVP2.1A — trace validation filters
+  dateFrom?: string;
+  dateTo?: string;
+  moCode?: string;
+
   maskOperator: boolean;
 }): MesTraceResponse {
   const rows = params.rawRows
@@ -17,6 +23,23 @@ export function buildMesTrace(params: {
     .filter((row) => row.workCenterCode === params.workCenterCode)
     .filter((row) =>
       params.mitemCode ? row.mitemCode === params.mitemCode : true
+    )
+    .filter((row) =>
+      params.moCode
+        ? (row.moCode ?? "")
+            .toLowerCase()
+            .includes(params.moCode.toLowerCase())
+        : true
+    )
+    .filter((row) =>
+      params.dateFrom
+        ? row.reportDate.slice(0, 10) >= params.dateFrom
+        : true
+    )
+    .filter((row) =>
+      params.dateTo
+        ? row.reportDate.slice(0, 10) <= params.dateTo
+        : true
     )
     .map((row) => ({
       ...row,

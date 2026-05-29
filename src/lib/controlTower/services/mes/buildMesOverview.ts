@@ -125,21 +125,30 @@ function normalizeWorkCenters(
 
 function buildProductRows(rawRows: MesRawDetailRow[]): MesProductRow[] {
   const grouped = new Map<string, MesProductRow>();
+  const poCodeMap = new Map<string, Set<string>>();
 
-  for (const row of rawRows) {
-    const plantId = toText(row.plantId);
-    const workCenterCode = toText(row.workCenterCode);
-    const mitemCode = toText(row.mitemCode);
+for (const row of rawRows) {
+  const plantId = toText(row.plantId);
+  const workCenterCode = toText(row.workCenterCode);
+  const mitemCode = toText(row.mitemCode);
 
-    if (!plantId || !workCenterCode || !mitemCode) continue;
+  if (!plantId || !workCenterCode || !mitemCode) continue;
 
-    const key = `${plantId}|${workCenterCode}|${mitemCode}`;
+  const key = `${plantId}|${workCenterCode}|${mitemCode}`;
 
-    const existing = grouped.get(key);
+  const moCode = toText(row.moCode);
 
-    const okQty = toNumber(row.okQty);
-    const ngQty = toNumber(row.ngQty);
-    const outputQty = okQty + ngQty;
+  if (moCode) {
+    const existingPoSet = poCodeMap.get(key) ?? new Set<string>();
+    existingPoSet.add(moCode);
+    poCodeMap.set(key, existingPoSet);
+  }
+
+  const existing = grouped.get(key);
+
+  const okQty = toNumber(row.okQty);
+  const ngQty = toNumber(row.ngQty);
+  const outputQty = okQty + ngQty;
 
     if (!existing) {
       grouped.set(key, {
@@ -152,8 +161,9 @@ function buildProductRows(rawRows: MesRawDetailRow[]): MesProductRow[] {
         outputQty,
         okQty,
         ngQty,
-        ngRatePct: outputQty > 0 ? Number(((ngQty / outputQty) * 100).toFixed(2)) : 0,
-        latestReportTime: row.reportDate,
+ngRatePct: outputQty > 0 ? Number(((ngQty / outputQty) * 100).toFixed(2)) : 0,
+poCount: poCodeMap.get(key)?.size ?? 0,
+latestReportTime: row.reportDate,
       });
       continue;
     }
@@ -173,6 +183,8 @@ function buildProductRows(rawRows: MesRawDetailRow[]): MesProductRow[] {
       existing.outputQty > 0
         ? Number(((existing.ngQty / existing.outputQty) * 100).toFixed(2))
         : 0;
+
+    existing.poCount = poCodeMap.get(key)?.size ?? 0;
   }
 
   return Array.from(grouped.values()).sort((a, b) => {

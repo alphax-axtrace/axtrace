@@ -239,14 +239,20 @@ export function WorkCenterRiskTable({
                           ↳
                         </td>
 
-                        <td className="py-1 pr-3">
-                          <div className="font-medium">
-                            {p.mitemCode}
-                          </div>
-                          <div className="text-slate-500">
-                            {p.mitemName ?? "-"}
-                          </div>
-                        </td>
+<td className="py-1 pr-3">
+  <div className="font-medium">
+    {p.mitemCode}
+  </div>
+
+  <div className="text-slate-500">
+    {p.mitemName ?? "-"}
+  </div>
+
+  <div className="mt-0.5 text-[10px] font-semibold text-blue-600">
+    {formatNumber(p.poCount ?? 0)}{" "}
+    {t("controlTower.productionOrdersShort")}
+  </div>
+</td>
 
 <td className="py-1 pr-3">
   {formatNumber(p.outputQty)}

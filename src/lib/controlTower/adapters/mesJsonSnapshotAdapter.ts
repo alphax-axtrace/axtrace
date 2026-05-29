@@ -238,6 +238,12 @@ async getTrace(params: {
   plantId: string;
   workCenterCode: string;
   mitemCode?: string;
+
+  // MVP2.1A
+  dateFrom?: string;
+  dateTo?: string;
+  moCode?: string;
+
   maskOperator: boolean;
 }) {
   const rawRows = await readJsonFilesByPrefix<MesRawDetailRow>(
@@ -251,6 +257,12 @@ async getTrace(params: {
     plantId: params.plantId,
     workCenterCode: params.workCenterCode,
     mitemCode: params.mitemCode,
+
+    // MVP2.1A
+    dateFrom: params.dateFrom,
+    dateTo: params.dateTo,
+    moCode: params.moCode,
+
     maskOperator: params.maskOperator,
   });
 },

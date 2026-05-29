@@ -124,13 +124,42 @@ formulaQuality:
 
 mesReportDate: "Masa Laporan MES",
 extractedAt: "Masa Ekstrak",
+productionOrder: "Pesanan Pengeluaran",
+productionOrderSummary: "Ringkasan Pesanan Pengeluaran",
+operationSummary: "Ringkasan Operasi",
+traceFilters: "Penapis Carian",
+clearFilters: "Kosongkan Penapis",
+noEvidenceForFilter:
+  "Tiada rekod MES dijumpai untuk Produk / PO / Julat Tarikh yang dipilih.",
+
+rawMesEvidence: "Bukti MES Mentah",
+rawMesEvidenceDescription:
+  "Rekod MES mentah untuk audit dan pengesahan kejuruteraan.",
+
+exportMesEvidence: "Eksport Bukti MES",
+
+productFilter: "Produk",
+poFilter: "Penapis PO",
+dateRange: "Julat Tarikh",
+
+allRecords: "Semua",
+allProducts: "Semua Produk",
+rows: "baris",
+
+validationScope: "Skop Pengesahan",
+coverage: "Liputan Data",
+evidenceRows: "Baris Bukti",
+uniqueMesReports: "Laporan MES",
+dateFrom: "Tarikh Mula",
+dateTo: "Tarikh Tamat",
+poSearch: "Carian PO",
+productionOrders: "Pesanan Pengeluaran",
 
 validateInExcel: "Sahkan Dalam Excel",
 
 productsRequiringValidation: "Produk Perlu Disahkan",
 
 fieldSourceLogic: "Logik Sumber Medan",
-rawMesEvidence: "Bukti MES Mentah",
 
   /* Freshness */
   freshness: {
@@ -283,7 +312,27 @@ mvp2: {
   insight3:
     "Operasi HMLV memerlukan interpretasi berasaskan konteks melebihi model OEE tradisional.",
 },
+validationGuide: "Panduan Pengesahan Kualiti",
 
+validationStep1Title: "1. Pilih Work Center atau Produk",
+validationStep1Description:
+  "Pilih work center daripada jadual pengesahan. Kembangkan work center untuk menyiasat produk tertentu.",
+
+validationStep2Title: "2. Gunakan Penapis Pengesahan",
+validationStep2Description:
+  "Penapis pilihan termasuk Julat Tarikh dan Production Order (PO) untuk mengecilkan skop siasatan.",
+
+validationStep3Title: "3. Semak Bukti Jejak",
+validationStep3Description:
+  "Semak Kualiti %, Kuantiti OK, Kuantiti NG, Laporan MES, Production Order dan Bukti MES Mentah.",
+
+validationStep4Title: "4. Sahkan Dengan MES",
+validationStep4Description:
+  "Bandingkan Ringkasan Production Order, Bukti MES Mentah dan rekod CSV yang dieksport.",
+
+validationStep5Title: "5. Eksport Untuk Audit",
+validationStep5Description:
+  "Eksport Bukti MES ke CSV untuk pengesahan Excel, semakan kejuruteraan dan tujuan audit.",
 };
 
 export default controlTower;

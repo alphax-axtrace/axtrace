@@ -1,0 +1,87 @@
+type Props = {
+  dateFrom: string;
+  dateTo: string;
+  poSearch: string;
+  onDateFromChange: (value: string) => void;
+  onDateToChange: (value: string) => void;
+  onPoSearchChange: (value: string) => void;
+  onClear: () => void;
+  t: (key: string) => string;
+};
+
+export function TraceValidationFilters({
+  dateFrom,
+  dateTo,
+  poSearch,
+  onDateFromChange,
+  onDateToChange,
+  onPoSearchChange,
+  onClear,
+  t,
+}: Props) {
+  return (
+    <section className="mb-3 rounded-[18px] border border-blue-100 bg-white/95 p-3 shadow-sm">
+      <div className="text-[12px] font-black text-slate-900">
+        {t("controlTower.traceFilters")}
+      </div>
+
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <label className="block">
+          <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+            {t("controlTower.dateFrom")}
+          </div>
+
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(event) =>
+              onDateFromChange(event.target.value)
+            }
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+          />
+        </label>
+
+        <label className="block">
+          <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+            {t("controlTower.dateTo")}
+          </div>
+
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(event) =>
+              onDateToChange(event.target.value)
+            }
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+          />
+        </label>
+
+        <label className="block">
+          <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+            {t("controlTower.poSearch")}
+          </div>
+
+          <input
+            type="search"
+            value={poSearch}
+            onChange={(event) =>
+              onPoSearchChange(event.target.value)
+            }
+            placeholder="JC2600..."
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+          />
+        </label>
+      </div>
+
+      <div className="mt-3 flex justify-end">
+        <button
+          type="button"
+          onClick={onClear}
+          className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+        >
+          {t("controlTower.clearFilters")}
+        </button>
+      </div>
+    </section>
+  );
+}

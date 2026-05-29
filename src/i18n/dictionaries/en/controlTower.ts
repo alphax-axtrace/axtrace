@@ -124,13 +124,43 @@ formulaQuality: "Quality % = OK Qty / (OK Qty + NG Qty)",
 
 mesReportDate: "MES Report Date",
 extractedAt: "Extracted At",
+productionOrder: "Production Order",
+productionOrderSummary: "Production Order Summary",
+operationSummary: "Operation Summary",
+traceFilters: "Trace Filters",
+clearFilters: "Clear Filters",
+noEvidenceForFilter:
+  "No MES evidence found for the selected Product / PO / Date Range.",
+
+rawMesEvidence: "Raw MES Evidence",
+rawMesEvidenceDescription:
+  "Raw MES rows for auditability and engineering validation.",
+
+exportMesEvidence: "Export MES Evidence",
+
+productFilter: "Product",
+poFilter: "PO Filter",
+dateRange: "Date Range",
+
+allRecords: "All",
+allProducts: "All Products",
+
+rows: "rows",
+validationScope: "Validation Scope",
+coverage: "Coverage",
+evidenceRows: "Evidence Rows",
+uniqueMesReports: "MES Reports",
+dateFrom: "Date From",
+dateTo: "Date To",
+poSearch: "PO Search",
+productionOrdersShort: "PO",
+productionOrders: "Production Orders",
 
 validateInExcel: "Validate in Excel",
 
 productsRequiringValidation: "Products Requiring Validation",
 
 fieldSourceLogic: "Field Source Logic",
-rawMesEvidence: "Raw MES Evidence",
 
   /* Freshness */
   freshness: {
@@ -288,6 +318,27 @@ mvp2: {
   insight3:
     "HMLV operations require context-aware interpretation beyond traditional OEE models.",
 },
+validationGuide: "How to Validate Quality",
+
+validationStep1Title: "1. Select Work Center or Product",
+validationStep1Description:
+  "Choose a work center from the validation table. Expand a work center to investigate a specific product.",
+
+validationStep2Title: "2. Apply Validation Filters",
+validationStep2Description:
+  "Optional filters include Date Range and Production Order (PO) to narrow the investigation scope.",
+
+validationStep3Title: "3. Review Trace Evidence",
+validationStep3Description:
+  "Review Quality %, OK Qty, NG Qty, MES Reports, Production Orders, and Raw MES Evidence.",
+
+validationStep4Title: "4. Validate Against MES",
+validationStep4Description:
+  "Compare Production Order Summary, Raw MES Evidence, and exported CSV records.",
+
+validationStep5Title: "5. Export for Audit",
+validationStep5Description:
+  "Export MES Evidence to CSV for Excel validation, engineering review, and audit purposes.",
 };
 
 export default controlTower;

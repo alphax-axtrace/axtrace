@@ -25,12 +25,15 @@ export async function runControlTowerAction(
         return { ok: false, error: "missing_filters" };
       }
 
-      const data = await adapter.getTrace({
-        plantId: filters.plantId,
-        workCenterCode: filters.workCenterCode,
-        mitemCode: filters.mitemCode, // ✅ FIX: pass product
-        maskOperator: true,
-      });
+    const data = await adapter.getTrace({
+      plantId: filters.plantId,
+      workCenterCode: filters.workCenterCode,
+      mitemCode: filters.mitemCode,
+      dateFrom: filters.dateFrom,
+      dateTo: filters.dateTo,
+      moCode: filters.moCode,
+      maskOperator: true,
+    });
 
       return { ok: true, data };
     }

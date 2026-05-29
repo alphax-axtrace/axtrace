@@ -123,13 +123,42 @@ formulaQuality: "良率 = 良品数量 / (良品数量 + 不良数量)",
 
 mesReportDate: "MES报工时间",
 extractedAt: "抽取时间",
+productionOrder: "生产订单",
+productionOrderSummary: "生产订单汇总",
+operationSummary: "工序汇总",
+traceFilters: "查询条件",
+clearFilters: "清除筛选",
+noEvidenceForFilter:
+  "所选产品、生产订单或日期范围下未找到MES报工记录。",
+
+rawMesEvidence: "MES原始证据",
+rawMesEvidenceDescription:
+  "用于审计追溯和工程验证的MES原始记录。",
+
+exportMesEvidence: "导出MES证据",
+
+productFilter: "产品",
+poFilter: "生产订单筛选",
+dateRange: "日期范围",
+
+allRecords: "全部",
+allProducts: "全部产品",
+rows: "行",
+validationScope: "验证范围",
+coverage: "数据覆盖范围",
+evidenceRows: "证据行数",
+uniqueMesReports: "MES报工数",
+dateFrom: "开始日期",
+dateTo: "结束日期",
+poSearch: "生产订单搜索",
+productionOrdersShort: "生产订单",
+productionOrders: "生产订单",
 
 validateInExcel: "导出Excel验证",
 
 productsRequiringValidation: "待验证产品",
 
 fieldSourceLogic: "字段来源逻辑",
-rawMesEvidence: "原始MES证据",
 
   /* Freshness */
   freshness: {
@@ -282,6 +311,27 @@ mvp2: {
   insight3:
     "HMLV 高混低量生产需要超越传统 OEE 模型的情境化解读。",
 },
+validationGuide: "质量验证指南",
+
+validationStep1Title: "1. 选择工作中心或产品",
+validationStep1Description:
+  "从验证表中选择工作中心，展开后可查看并调查具体产品。",
+
+validationStep2Title: "2. 应用验证筛选条件",
+validationStep2Description:
+  "可选筛选条件包括日期范围和生产订单（PO），用于缩小调查范围。",
+
+validationStep3Title: "3. 查看追溯证据",
+validationStep3Description:
+  "查看质量率、合格数量、不良数量、MES报工记录、生产订单及原始MES证据。",
+
+validationStep4Title: "4. 对照MES验证",
+validationStep4Description:
+  "对比生产订单汇总、原始MES证据及导出的CSV记录。",
+
+validationStep5Title: "5. 导出用于审核",
+validationStep5Description:
+  "将MES证据导出为CSV，用于Excel验证、工程分析及审计。",
 };
 
 export default controlTower;
