@@ -106,6 +106,12 @@
     - FIX: pass workerId and workerType from SchedulerWeeklyBoardGrid to single notify modal
     - FIX: type confirmWorkerNotify state to include workerType
     - REMOVE: JSX console.log payload debug block
+
+    2026-05-31
+    - CHANGE: use buildWorkerWeekNotifySummary() as the single source of truth for worker-level notify status calculation
+    - CHANGE: derive worker-row sendableSlots and resend detection from shared notify helper instead of local board logic
+    - FIX: OFF shifts no longer affect worker-week accepted / pending / sendable status evaluation
+    - FIX: align SchedulerWeeklyBoardGrid notify behavior with QuickLoadRoot and SchedulerSingleNotifyConfirmModal notify semantics
    ====================================================================== */
 
 import React, {
@@ -183,6 +189,7 @@ import type {
   QuickAddFieldErrors,
 } from "./SchedulerQuickAddModal";
 import SchedulerSingleNotifyConfirmModal from "@/components/scheduler/workspace/sections/SchedulerSingleNotifyConfirmModal";
+import { buildWorkerWeekNotifySummary } from "@/components/scheduler/workspace/utils/notifyHelper";
 
 type FilterStatus = "all" | "assigned" | "open";
 
@@ -344,36 +351,23 @@ function normalizeWorkerType(value: string): string {
   return normalized;
 }
 function getWorkerNotifySummaryState(
-  slots: JobSlot[],
-  getDispatchView: (slot: JobSlot) => FrontendSlotDispatchView
+  slots: JobSlot[]
 ): WorkerNotifySummaryState {
-  if (!slots.length) {
+  const summary = buildWorkerWeekNotifySummary(slots);
+
+  if (!summary.dispatchableSlots.length) {
     return "unavailable";
   }
 
-  const dispatchViews = slots.map(getDispatchView);
-
-  const hasPending = dispatchViews.some(
-    (view) => view.display_state === "pending"
-  );
-
-  const hasNotifyAllowed = dispatchViews.some((view) =>
-    view.allowed_actions.includes("notify")
-  );
-
-  // ADDITIVE: Pending + new notify-able slot = resend scenario
-  if (hasPending && !hasNotifyAllowed) {
+  if (summary.status === "PENDING") {
     return "pending";
   }
 
-  if (
-    dispatchViews.length > 0 &&
-    dispatchViews.every((view) => view.display_state === "accepted")
-  ) {
+  if (summary.status === "ACCEPTED") {
     return "accepted";
   }
 
-  if (hasNotifyAllowed) {
+  if (summary.status === "SENDABLE") {
     return "sendable";
   }
 
@@ -1614,35 +1608,17 @@ export default function SchedulerWeeklyBoardGrid(props: {
   }) {
     const { worker, workerAssignedSlots, isResend = false } = input;
 
-    console.log("[WorkerNotify][INPUT]", {
-      worker,
-      workerId: worker.id,
-      workerAssignedSlots,
-      workerAssignedSlotsCount: workerAssignedSlots.length,
-      isResend,
-    });
-
     const weeklyVisibleSlots = workerAssignedSlots.filter(Boolean);
 
-    const eligibleSendableSlots = weeklyVisibleSlots.filter((slot) =>
-      getSlotDispatchViewFromBoard(slot).allowed_actions.includes("notify")
-    );
+    const notifySummary = buildWorkerWeekNotifySummary(weeklyVisibleSlots);
 
-    console.log("[WorkerNotify][DERIVED]", {
-      weeklyVisibleSlots,
-      weeklyVisibleSlotsCount: weeklyVisibleSlots.length,
-      eligibleSendableSlots,
-      eligibleSendableSlotsCount: eligibleSendableSlots.length,
-    });
+    const eligibleSendableSlots = notifySummary.sendableSlots;
 
     if (!weeklyVisibleSlots.length) return;
 
     const firstSlot = eligibleSendableSlots[0] ?? weeklyVisibleSlots[0];
     const firstRecord = firstSlot as unknown as Record<string, unknown>;
     const workerRecord = worker as unknown as Record<string, unknown>;
-
-    console.log("[WorkerNotify][SOURCE_SLOT]", firstRecord);
-    console.log("[WorkerNotify][WORKER_ENTITY]", workerRecord);
 
     let previewItems: FrontendDispatchItem[] = [];
     let skippedItems: FrontendDispatchItem[] = [];
@@ -1658,14 +1634,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
         skippedItems = normalizePreviewDispatchItems(
           previewResult.skipped_items
         );
-
-        console.log("[WorkerNotify][PREVIEW]", {
-          previewResult,
-          previewItems,
-          previewItemsCount: previewItems.length,
-          skippedItems,
-          skippedItemsCount: skippedItems.length,
-        });
 
       } catch (error) {
         console.error("[single_notify][preview_failed]", error);
@@ -1706,10 +1674,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
       weeklyVisibleSlots,
       previewItems,
       skippedItems,
-      isResend,
+      isResend: isResend || notifySummary.isResend,
     };
-
-    console.log("[WorkerNotify][MODAL_PAYLOAD]", nextConfirmWorkerNotify);
 
     setConfirmWorkerNotify(nextConfirmWorkerNotify);
   }
@@ -1891,30 +1857,15 @@ export default function SchedulerWeeklyBoardGrid(props: {
                       const workerAssignedSlots =
                         assignedSlotsByWorker.get(getWorkerKey(worker.id)) ?? [];
 
+                      const workerNotifySummary =
+                        buildWorkerWeekNotifySummary(workerAssignedSlots);
+
                       const workerNotifySummaryState =
-                        getWorkerNotifySummaryState(
-                          workerAssignedSlots,
-                          getSlotDispatchViewFromBoard
-                        );
+                        getWorkerNotifySummaryState(workerAssignedSlots);
 
                       const workerNotifyIsResend =
                         workerNotifySummaryState === "sendable" &&
-                        workerAssignedSlots.some((slot) => {
-                          const record = slot as unknown as Record<string, unknown>;
-
-                          const dispatchStatus = getString(record["dispatch_status"])
-                            .trim()
-                            .toLowerCase();
-
-                          return (
-                            Boolean(getString(record["notify_sent_at"]).trim()) ||
-                            Boolean(getString(record["current_attempt_no"]).trim()) ||
-                            Boolean(getString(record["latest_attempt_no"]).trim()) ||
-                            Boolean(getString(record["attempt_no"]).trim()) ||
-                            Boolean(getString(record["attempt_count"]).trim()) ||
-                            ["pending", "accepted", "rejected", "manual_review", "timeout"].includes(dispatchStatus)
-                          );
-                        });
+                        workerNotifySummary.isResend;
 
                       const workerNotifyCopy = getWorkerNotifySummaryCopy(
                         t,
@@ -2481,9 +2432,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
             const runtimeNotifySlots =
               selectedSlots?.length
                 ? selectedSlots
-                : confirmWorkerNotify.weeklyVisibleSlots?.length
-                  ? confirmWorkerNotify.weeklyVisibleSlots
-                  : confirmWorkerNotify.sendableSlots;
+                : confirmWorkerNotify.sendableSlots;
 
             const slotIds = runtimeNotifySlots
               .map((slot) => slot.id)

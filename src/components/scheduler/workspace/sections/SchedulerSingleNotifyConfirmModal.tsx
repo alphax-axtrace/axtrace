@@ -122,6 +122,12 @@
     - FIX: replace hardcoded Worker ID with parent-provided workerId
     - FIX: replace hardcoded Part Time fallback with normalized workerType label
     - FIX: use full worker name in WhatsApp preview greeting
+
+    2026-05-31
+    - CHANGE: display full worker-week schedule coverage including empty days in notify confirmation modal
+    - ADD: support multi-shift rendering for the same day in schedule preview and WhatsApp preview
+    - FIX: empty schedule days now display "-" instead of being omitted from weekly preview
+    - FIX: align worker-week shift counts and WhatsApp preview content with actual visible schedule data
    ====================================================================== */
 
 import { useMemo, useState } from "react";
@@ -136,6 +142,11 @@ import {
 } from "lucide-react";
 import type { JobSlot } from "@/components/scheduler/types";
 import { getSlotDisplay } from "@/components/scheduler/workspace/utils/slotDisplay";
+import {
+  NOTIFY_RUNTIME_STATUS_CONFIG,
+  buildWorkerWeekNotifySummary,
+  isNotifyOffSlot,
+} from "@/components/scheduler/workspace/utils/notifyHelper";
 
 import type { FrontendDispatchItem } from "@/components/scheduler/workspace/dispatch/dispatchTypes";
 
@@ -186,62 +197,6 @@ const COUNTRY_OPTIONS: CountryOption[] = [
   { code: "US", label: "United States", dialCode: "+1", flag: "🇺🇸" },
 ];
 
-type RuntimeStatus =
-  | "SENDABLE"
-  | "PENDING"
-  | "ACCEPTED"
-  | "MANUAL_REVIEW"
-  | "REJECTED"
-  | "NON_SENDABLE";
-
-const RUNTIME_STATUS_CONFIG: Record<RuntimeStatus, { fullLabel: string; className: string }> = {
-  SENDABLE: { fullLabel: "Ready", className: "bg-blue-100 text-blue-700" },
-  PENDING: { fullLabel: "Pending", className: "bg-yellow-100 text-yellow-800" },
-  ACCEPTED: { fullLabel: "Confirmed", className: "bg-emerald-100 text-emerald-700 border border-emerald-300" },
-  MANUAL_REVIEW: { fullLabel: "Needs Review", className: "bg-orange-100 text-orange-700 border border-orange-300" },
-  REJECTED: { fullLabel: "Rejected", className: "bg-red-100 text-red-700 border border-red-300" },
-  NON_SENDABLE: { fullLabel: "Blocked", className: "bg-orange-100 text-orange-700 border border-orange-300" },
-};
-
-function normalizeRuntimeStatus(value: unknown): RuntimeStatus | null {
-  if (typeof value !== "string") return null;
-
-  switch (value.trim().toUpperCase()) {
-    case "SENDABLE":
-    case "READY":
-      return "SENDABLE";
-    case "PENDING":
-    case "WAITING_REPLY":
-      return "PENDING";
-    case "ACCEPTED":
-    case "CONFIRMED":
-      return "ACCEPTED";
-    case "MANUAL_REVIEW":
-    case "REQUESTED_CHANGES":
-    case "CHANGE_REQUESTED":
-      return "MANUAL_REVIEW";
-    case "REJECTED":
-      return "REJECTED";
-    case "NON_SENDABLE":
-    case "BLOCKED":
-      return "NON_SENDABLE";
-    default:
-      return null;
-  }
-}
-
-function getSlotRuntimeStatus(slot?: JobSlot): RuntimeStatus {
-  if (!slot) return "NON_SENDABLE";
-
-  const record = toRecord(slot);
-
-  return (
-    normalizeRuntimeStatus(record["runtime_status"]) ||
-    normalizeRuntimeStatus(record["dispatch_status"]) ||
-    normalizeRuntimeStatus(record["status"]) ||
-    "SENDABLE"
-  );
-}
 
 function normalizeText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -310,12 +265,7 @@ function toRecord(slot: JobSlot): Record<string, unknown> {
 }
 
 function isOffSlot(slot: JobSlot): boolean {
-  const record = toRecord(slot);
-  const outletName = normalizeText(record["outlet_name"]).toUpperCase();
-  const shift = normalizeText(record["shift"]).toUpperCase();
-  const status = normalizeText(record["status"]).toUpperCase();
-
-  return status === "OFF" || outletName === "OFF" || shift === "OFF";
+  return isNotifyOffSlot(slot);
 }
 
 function isContractSendableItem(item: FrontendDispatchItem): boolean {
@@ -960,7 +910,7 @@ function SchedulerSingleNotifyConfirmModalContent({
     };
   });
 
-  const previewDays = groupedDays.filter((day) => day.state !== "none");
+  const previewDays = groupedDays;
 
   const selectableDays = previewDays;
 
@@ -971,11 +921,10 @@ function SchedulerSingleNotifyConfirmModalContent({
   const selectedCount = selectedDates.size;
   const totalSelectableCount = selectableDays.length;
 
-  const selectedSlots = sortedSlots.filter((slot) => {
+  const selectedSlots = effectiveSendableSlots.filter((slot) => {
     const date = normalizeText(toRecord(slot)["date"]);
     return selectedDates.has(date);
   });
-
 
   function toggleSelectAll() {
     setSelectedDates(
@@ -1104,9 +1053,13 @@ function SchedulerSingleNotifyConfirmModalContent({
   const workerIdDisplay = normalizeText(workerId) || "-";
   const workerTypeLabel = getWorkerTypeLabel(workerType);
 
-  const shiftCount = groupedDays.filter(
-    (day) => day.state !== "off" && day.state !== "none"
-  ).length;
+  const shiftCount = groupedDays.reduce((total, day) => {
+    if (day.state === "off" || day.state === "none") {
+      return total;
+    }
+
+    return total + day.slots.filter((slot) => !isOffSlot(slot)).length;
+  }, 0);
 
   const backendSkippedRows = normalizedSkippedItems.map((item) => ({
     id: normalizeText(item.slot_id),
@@ -1135,12 +1088,12 @@ function SchedulerSingleNotifyConfirmModalContent({
 
   const previewWorkerName = normalizeText(workerName).toUpperCase();
 
-  const selectedShiftCount = groupedDays.filter((day) => {
-    if (!selectedDates.has(day.date)) return false;
-    if (day.state === "off" || day.state === "none") return false;
-    return day.slots.some((slot) => !isOffSlot(slot));
-  }).length;
+  const selectedShiftCount = groupedDays.reduce((total, day) => {
+    if (!selectedDates.has(day.date)) return total;
+    if (day.state === "off" || day.state === "none") return total;
 
+    return total + day.slots.filter((slot) => !isOffSlot(slot)).length;
+  }, 0);
   const whatsappPreviewText = [
     `${copy.previewGreeting} ${previewWorkerName},`,
     "",
@@ -1150,35 +1103,56 @@ function SchedulerSingleNotifyConfirmModalContent({
     "",
     copy.previewDetailIntro,
     "",
-    ...groupedDays
-      .filter((day) => day.state !== "none")
-      .map((day, index) => {
-        const isSelected = selectedDates.has(day.date);
-        const daySlot = day.slots[0];
-        const display = daySlot ? getSlotDisplay(daySlot) : null;
-        const weekday = formatPreviewWeekday(day.weekdayShort);
+    ...groupedDays.map((day, index) => {
+      const isSelected = selectedDates.has(day.date);
+      const weekday = formatPreviewWeekday(day.weekdayShort);
 
-        if (!isSelected) {
-          return `${copy.dayLabel} ${index + 1}: ${day.dayMonthShort} (${weekday}) -`;
-        }
+      if (!isSelected) {
+        return `${copy.dayLabel} ${index + 1}: ${day.dayMonthShort} (${weekday}) -`;
+      }
 
-        if (!daySlot || day.state === "off") {
-          return `${copy.dayLabel} ${index + 1}: ${day.dayMonthShort} (${weekday}) - ${copy.off}`;
-        }
+      if (day.state === "none" || day.slots.length === 0) {
+        return `${copy.dayLabel} ${index + 1}: ${day.dayMonthShort} (${weekday}) -`;
+      }
 
-        return `${copy.dayLabel} ${index + 1}: ${day.dayMonthShort} (${weekday}) - ${display?.outletLabel || "-"
-          } - ${getPreviewTimeLabel(daySlot)}`;
-      }),
+      if (day.state === "off") {
+        return `${copy.dayLabel} ${index + 1}: ${day.dayMonthShort} (${weekday}) - ${copy.off}`;
+      }
+
+      const shiftLines = day.slots
+        .filter((slot) => !isOffSlot(slot))
+        .map((slot) => {
+          const display = getSlotDisplay(slot);
+
+          return `- ${display.outletLabel || "-"} - ${getPreviewTimeLabel(slot) || "-"}`;
+        });
+
+      if (!shiftLines.length) {
+        return `${copy.dayLabel} ${index + 1}: ${day.dayMonthShort} (${weekday}) -`;
+      }
+
+      if (shiftLines.length === 1) {
+        return `${copy.dayLabel} ${index + 1}: ${day.dayMonthShort} (${weekday}) ${shiftLines[0].replace(/^- /, "- ")}`;
+      }
+
+      return [
+        `${copy.dayLabel} ${index + 1}: ${day.dayMonthShort} (${weekday})`,
+        ...shiftLines,
+      ].join("\n");
+    }),
     "",
     copy.previewConfirmLine,
   ].join("\n");
 
-  const firstVisibleShift = groupedDays
-    .flatMap((day) => day.slots)
-    .find((slot) => !isOffSlot(slot));
+  const notifySummary = buildWorkerWeekNotifySummary(
+    groupedDays.flatMap((day) => day.slots)
+  );
 
-  const modalRuntimeStatus = getSlotRuntimeStatus(firstVisibleShift);
-  const modalRuntimeStatusTheme = RUNTIME_STATUS_CONFIG[modalRuntimeStatus];
+  const modalRuntimeStatus = notifySummary.status;
+  const modalRuntimeStatusTheme =
+    NOTIFY_RUNTIME_STATUS_CONFIG[modalRuntimeStatus];
+
+  const notSentDayLabels = notifySummary.notSentDayLabels;
 
   function handleConfirm() {
     if (isDisabled || isSubmitting) return;
@@ -1298,13 +1272,19 @@ function SchedulerSingleNotifyConfirmModalContent({
                   <div className="mt-2">
                     <span
                       className={[
-                        "rounded-md px-2 py-1 text-[11px] font-semibold text-amber-800",
+                        "rounded-md px-2 py-1 text-[11px] font-semibold",
                         modalRuntimeStatusTheme.className,
                       ].join(" ")}
                     >
                       {modalRuntimeStatusTheme.fullLabel}
                     </span>
                   </div>
+
+                  {/* {notSentDayLabels.length > 0 ? (
+                    <div className="mt-2 text-[12px] font-medium text-amber-700">
+                      Not sent: {notSentDayLabels.join(", ")}
+                    </div>
+                  ) : null} */}
 
                   <div className="mt-3 text-[12px] text-slate-500">
                     {copy.lastSentFallback} : n/a
@@ -1379,7 +1359,7 @@ function SchedulerSingleNotifyConfirmModalContent({
                 </h3>
 
                 <span className="rounded-md bg-blue-50 px-3 py-1 text-[12px] font-bold text-blue-700">
-                  {groupedDays.filter((day) => day.state !== "none").length}{" "}
+                  {groupedDays.length}{" "}
                   {copy.days} • {shiftCount} {copy.shifts}
                 </span>
               </div>
@@ -1417,73 +1397,100 @@ function SchedulerSingleNotifyConfirmModalContent({
                     <div>{copy.statusColumn}</div>
                   </div>
 
-                  {groupedDays
-                    .filter((day) => day.state !== "none")
-                    .map((day) => {
-                      const selected = selectedDates.has(day.date);
-                      const firstSlot = day.slots[0];
-                      const display = firstSlot ? getSlotDisplay(firstSlot) : null;
+                  {groupedDays.map((day) => {
+                    const selected = selectedDates.has(day.date);
+                    const displaySlots = day.slots.filter((slot) => !isOffSlot(slot));
 
-                      return (
-                        // <button
-                        //   type="button"
-                        //   key={day.date}
-                        //   disabled={isSubmitting}
-                        //   onClick={() => toggleDate(day.date)}
-                        //   className="grid w-full grid-cols-[42px_120px_130px_1fr_92px] items-center border-t border-slate-100 px-3 py-2 text-left text-[13px] transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-                        // >
-                        <button
-                          type="button"
-                          key={day.date}
-                          disabled={isSubmitting}
-                          onClick={undefined}
-                          title="Temporarily locked for full-week send"
-                          className="grid w-full cursor-default grid-cols-[42px_120px_130px_1fr_92px] items-center border-t border-slate-100 px-3 py-2 text-left text-[13px]"
+                    return (
+                      // <button
+                      //   type="button"
+                      //   key={day.date}
+                      //   disabled={isSubmitting}
+                      //   onClick={() => toggleDate(day.date)}
+                      //   className="grid w-full grid-cols-[42px_120px_130px_1fr_92px] items-center border-t border-slate-100 px-3 py-2 text-left text-[13px] transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                      // >
+                      <button
+                        type="button"
+                        key={day.date}
+                        disabled={isSubmitting}
+                        onClick={undefined}
+                        title="Temporarily locked for full-week send"
+                        className="grid w-full cursor-default grid-cols-[42px_120px_130px_1fr_92px] items-center border-t border-slate-100 px-3 py-2 text-left text-[13px]"
+                      >
+                        <span
+                          className={[
+                            "mt-[2px] flex h-4 w-4 items-center justify-center rounded border",
+                            selected
+                              ? "border-blue-600 bg-blue-600 text-white"
+                              : "border-slate-300 bg-white",
+                          ].join(" ")}
                         >
-                          <span
-                            className={[
-                              "mt-[2px] flex h-4 w-4 items-center justify-center rounded border",
-                              selected
-                                ? "border-blue-600 bg-blue-600 text-white"
-                                : "border-slate-300 bg-white",
-                            ].join(" ")}
-                          >
-                            {selected ? <Check className="h-3 w-3" /> : null}
-                          </span>
+                          {selected ? <Check className="h-3 w-3" /> : null}
+                        </span>
 
-                          <span className="font-semibold text-slate-700">
-                            {day.dayMonthShort} ({formatPreviewWeekday(day.weekdayShort)})
-                          </span>
+                        <span className="font-semibold text-slate-700">
+                          {day.dayMonthShort} ({formatPreviewWeekday(day.weekdayShort)})
+                        </span>
 
-                          <span className="font-semibold text-slate-950">
-                            {day.state === "off"
-                              ? copy.off : firstSlot ? getPreviewTimeLabel(firstSlot) : "-"}
-                          </span>
+                        <span className="space-y-1 font-semibold text-slate-950">
+                          {day.state === "off" ? (
+                            <div>{copy.off}</div>
+                          ) : day.state === "none" ? (
+                            <div>-</div>
+                          ) : displaySlots.length > 0 ? (
+                            displaySlots.map((slot) => (
+                              <div key={String(toRecord(slot)["id"] ?? getPreviewTimeLabel(slot))}>
+                                {getPreviewTimeLabel(slot) || "-"}
+                              </div>
+                            ))
+                          ) : (
+                            <div>-</div>
+                          )}
+                        </span>
 
-                          <span className="min-w-0 truncate text-slate-700">
-                            {day.state === "off"
-                              ? "-"
-                              : display?.outletLabel || "-"}
-                          </span>
+                        <span className="min-w-0 space-y-1 text-slate-700">
+                          {day.state === "off" || day.state === "none" ? (
+                            <div>-</div>
+                          ) : displaySlots.length > 0 ? (
+                            displaySlots.map((slot) => {
+                              const display = getSlotDisplay(slot);
 
-                          <span>
-                            {!selected ? (
-                              <span className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-500">
-                                {copy.notSelected}
-                              </span>
-                            ) : day.state === "off" ? (
-                              <span className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600">
-                                {copy.off}
-                              </span>
-                            ) : (
-                              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700">
-                                {copy.scheduled}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
+                              return (
+                                <div
+                                  key={String(toRecord(slot)["id"] ?? display.outletLabel)}
+                                  className="truncate"
+                                >
+                                  {display.outletLabel || "-"}
+                                </div>
+                              );
+                            })
+                          ) : (
+                            <div>-</div>
+                          )}
+                        </span>
+
+                        <span>
+                          {!selected ? (
+                            <span className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-500">
+                              {copy.notSelected}
+                            </span>
+                          ) : day.state === "off" ? (
+                            <span className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600">
+                              {copy.off}
+                            </span>
+                          ) : day.state === "none" ? (
+                            <span className="text-[11px] font-bold text-slate-400">
+                              -
+                            </span>
+                          ) : (
+                            <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700">
+                              {copy.scheduled}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </section>
