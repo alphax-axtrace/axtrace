@@ -54,6 +54,12 @@
    - FIX: newly submitted availability now appears after Refresh without F12 reload
    - KEEP: base week availability load unchanged
    - KEEP: runtime patch behavior unchanged
+
+  2026-05-31
+   - CHANGE: use buildWorkerWeekNotifySummary() as the single source of truth for worker-week notify status
+   - CHANGE: derive sendableSlots and isResend from shared notify helper instead of QuickLoad-specific logic
+   - FIX: OFF shifts no longer affect accepted / ready worker-week status calculation
+   - FIX: worker weekly WhatsApp dispatch now sends only eligible sendable slots and aligns with SchedulerWeeklyBoardGrid behavior
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -107,6 +113,7 @@ import {
 } from "@/components/scheduler/shared/boardProjection";
 import { scoreMoveTargets } from "@/components/scheduler/shared/recommendationEngine";
 import { buildAvailabilityCommunicationText } from "@/components/scheduler/shared/availabilityCommunication";
+import { buildWorkerWeekNotifySummary } from "../workspace/utils/notifyHelper";
 
 type QuickLoadRootProps = {
   schedulerState: unknown;
@@ -409,9 +416,9 @@ export function QuickLoadRoot({
       workerId: string;
       workerName: string;
       workerType?: string;
-      slots: QuickLoadShift[];
-      sendableSlots: QuickLoadShift[];
-      weeklyVisibleSlots: QuickLoadShift[];
+      slots: JobSlot[];
+      sendableSlots: JobSlot[];
+      weeklyVisibleSlots: JobSlot[];
       previewItems?: FrontendDispatchItem[];
       skippedItems?: FrontendDispatchItem[];
       isResend?: boolean;
@@ -947,41 +954,47 @@ export function QuickLoadRoot({
       (item) => item.worker.id === input.workerId
     );
 
-    const slots =
+    const schedulerRecord =
+      typeof schedulerState === "object" && schedulerState !== null
+        ? (schedulerState as Record<string, unknown>)
+        : {};
+
+    const runtimeSlots = Array.isArray(schedulerRecord["slots"])
+      ? (schedulerRecord["slots"] as JobSlot[])
+      : [];
+
+    const rowSlotIds = new Set(
       row?.days.flatMap((day) =>
-        day.shifts.map((shift) => ({
-          id: shift.id,
-          date: day.date,
+        day.shifts.map((shift) => shift.id)
+      ) ?? []
+    );
 
-          start: shift.start,
-          end: shift.end,
-          shift: shift.shift,
-          status: shift.isOff ? "OFF" : "ASSIGNED",
+    const weeklyVisibleSlots = runtimeSlots.filter((slot: JobSlot) => {
+      const record = slot as unknown as Record<string, unknown>;
 
-          outlet_id: shift.outletId || "",
-          outlet_name:
-            shift.outletName ||
-            shift.outletShortCode ||
-            shift.outletId ||
-            shift.shift ||
-            "-",
+      const slotId = String(record["id"] ?? "").trim();
 
-          assigned_worker_id: input.workerId,
-          assigned_worker_name: input.workerName,
-          worker_id: input.workerId,
-          worker_name: input.workerName,
+      const slotWorkerId = String(
+        record["assigned_worker_id"] ??
+        record["worker_id"] ??
+        ""
+      ).trim();
 
-          remarks: shift.remarks || "",
-        }))
-      ) ?? [];
+      return (
+        rowSlotIds.has(slotId) ||
+        slotWorkerId === input.workerId
+      );
+    });
 
-    const weeklyVisibleSlots = slots as unknown as QuickLoadShift[];
-    const sendableSlots = weeklyVisibleSlots;
+    const notifySummary =
+      buildWorkerWeekNotifySummary(weeklyVisibleSlots);
+
+    const sendableSlots = notifySummary.sendableSlots;
 
     let previewItems: FrontendDispatchItem[] = [];
     let skippedItems: FrontendDispatchItem[] = [];
 
-    const firstSlot = sendableSlots[0];
+    const firstSlot = sendableSlots[0] ?? weeklyVisibleSlots[0];
 
     if (firstSlot?.id && onPreviewNotifySlot) {
       try {
@@ -1012,7 +1025,7 @@ export function QuickLoadRoot({
       weeklyVisibleSlots,
       previewItems,
       skippedItems,
-      isResend: false,
+      isResend: notifySummary.isResend,
     });
   }
 
@@ -1032,9 +1045,7 @@ export function QuickLoadRoot({
       const runtimeNotifySlots =
         selectedSlots?.length
           ? selectedSlots
-          : whatsappWorkerModal.weeklyVisibleSlots.length
-            ? (whatsappWorkerModal.weeklyVisibleSlots as unknown as JobSlot[])
-            : (whatsappWorkerModal.sendableSlots as unknown as JobSlot[]);
+          : whatsappWorkerModal.sendableSlots;
 
       const slotIds = runtimeNotifySlots
         .map((slot) => slot.id)
@@ -1276,10 +1287,8 @@ export function QuickLoadRoot({
         workerName={whatsappWorkerModal?.workerName || ""}
         workerType={whatsappWorkerModal?.workerType || ""}
         phone=""
-        slots={(whatsappWorkerModal?.slots || []) as unknown as JobSlot[]}
-        sendableSlots={
-          (whatsappWorkerModal?.sendableSlots || []) as unknown as JobSlot[]
-        }
+        slots={whatsappWorkerModal?.slots || []}
+        sendableSlots={whatsappWorkerModal?.sendableSlots || []}
         previewItems={whatsappWorkerModal?.previewItems || []}
         skippedItems={whatsappWorkerModal?.skippedItems || []}
         isResend={whatsappWorkerModal?.isResend === true}
