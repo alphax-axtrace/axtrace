@@ -60,6 +60,7 @@
    - CHANGE: derive sendableSlots and isResend from shared notify helper instead of QuickLoad-specific logic
    - FIX: OFF shifts no longer affect accepted / ready worker-week status calculation
    - FIX: worker weekly WhatsApp dispatch now sends only eligible sendable slots and aligns with SchedulerWeeklyBoardGrid behavior
+   - ADD: immediate Send WhatsApp click feedback using existing sendingWhatsappWorkerId state
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -950,6 +951,14 @@ export function QuickLoadRoot({
     workerName: string;
     workerType?: string;
   }): Promise<void> {
+    setSendingWhatsappWorkerId(input.workerId);
+
+    window.setTimeout(() => {
+      setSendingWhatsappWorkerId((current) =>
+        current === input.workerId ? null : current
+      );
+    }, 3000);
+
     const row = visibleWorkerWeekRows.find(
       (item) => item.worker.id === input.workerId
     );
