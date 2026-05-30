@@ -31,6 +31,7 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "scheduler",
     "opsIntake",
     "sales_traction",
+    "support_hub",
     "control_tower",
     "claims",
     "replay",
@@ -46,11 +47,13 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
   infinix: [
     "scheduler",
     "workforce_insight",
+    "support_hub",
     // "opsIntake",
   ],
 
   armstrong: [
     "control_tower",
+    "support_hub",
 //    "asset",
 //    "workforce_insight",
   ],
@@ -68,5 +71,6 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "tracey",
     "opsIntake",
     "sales_traction",
+    "support_hub",
   ],
 };

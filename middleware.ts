@@ -212,6 +212,7 @@ function isEntryPortalHost(hostname: string): boolean {
 function isPublicPath(pathname: string): boolean {
   return (
     pathname === "/login" ||
+    pathname === "/api/ax-cru/run" ||
     pathname.startsWith("/a/") ||
     pathname.startsWith("/api/workforce/availability/") ||
     pathname.startsWith("/api/auth/") ||

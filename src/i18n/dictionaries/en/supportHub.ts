@@ -1,0 +1,106 @@
+const supportHub = {
+  title: "Support Hub",
+  subtitle: "Track issues, questions, enhancements, and service follow-up.",
+
+  searchPlaceholder: "Search tickets, requester, location, category…",
+
+  allStatuses: "All statuses",
+  allPriorities: "All priorities",
+  allTypes: "All types",
+
+  ticket: "Ticket",
+  ticketRef: "Ticket Ref",
+  ticketType: "Ticket Type",
+  ticketTitle: "Title",
+  description: "Description",
+
+  status: "Status",
+  priority: "Priority",
+  type: "Type",
+  category: "Category",
+  location: "Location",
+
+  requester: "Requester",
+  requesterName: "Requester Name",
+  requesterEmail: "Requester Email",
+
+  assignment: "Assignment",
+  supportLevel: "Support Level",
+  assignedGroup: "Assigned Group",
+  coordinatorGroup: "Coordinator Group",
+  watcherGroup: "Watcher Group",
+
+  timeline: "Timeline",
+  comments: "Comments",
+  documents: "Documents",
+  resolution: "Resolution",
+  customerFeedback: "Customer Feedback",
+
+  createTicket: "Create Ticket",
+  updateTicket: "Update Ticket",
+  selectTicket: "Select a ticket",
+  noTickets: "No tickets found.",
+  loadingTickets: "Loading support tickets…",
+  loadingTicket: "Loading ticket detail…",
+
+  documentMetadataOnly: "Document metadata only. Upload and preview are not enabled in this MVP.",
+  noDocuments: "No documents.",
+  noTimeline: "No timeline events.",
+  noComments: "No comments.",
+
+  statusNew: "New",
+  statusInProgress: "In Progress",
+  statusWaitingRequester: "Waiting Requester",
+  statusResolved: "Resolved",
+  statusClosed: "Closed",
+
+  priorityCritical: "Critical",
+  priorityHigh: "High",
+  priorityMedium: "Medium",
+  priorityLow: "Low",
+
+  typeIssue: "Issue",
+  typeEnhancement: "Enhancement",
+  typeWishlist: "Wishlist",
+  typeQuestion: "Question",
+
+  levelL1: "L1",
+  levelL2: "L2",
+  levelL3: "L3",
+
+  groupL1Support: "L1 Support",
+  groupL2Support: "L2 Support",
+  groupApplicationSupport: "Application Support",
+  groupMesSupport: "MES Support",
+  groupIntegrationSupport: "Integration Support",
+  groupServiceDelivery: "Service Delivery",
+  groupServiceManager: "Service Manager",
+
+attachments: "Attachments",
+attachmentsHelp: "Select one or more files. Upload starts after the ticket is created.",
+addFiles: "Add Files",
+
+categories: {
+  application: "Application",
+  mesReporting: "MES Reporting",
+  integration: "Integration",
+  dataSync: "Data Sync",
+  access: "Access / Login",
+
+  scheduler: "Scheduler",
+  availability: "Availability",
+  whatsapp: "WhatsApp",
+  payroll: "Payroll",
+
+  salesTraction: "Sales Traction",
+  supportHub: "Support Hub",
+  platform: "Platform",
+
+  qualityValidation: "Quality Validation",
+  controlTower: "Control Tower",
+  productionOrder: "Production Order",
+  reporting: "Reporting",
+},
+};
+
+export default supportHub;

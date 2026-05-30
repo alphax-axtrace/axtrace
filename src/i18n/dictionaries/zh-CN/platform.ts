@@ -13,6 +13,7 @@ const platform = {
   claims: "索赔",
   scheduler: "排班",
   salesTraction: "销售推进",
+  supportHub: "支持中心",
   controlTower: "控制塔",
   replay: "回放",
   roomControl: "房务运营",
@@ -25,6 +26,7 @@ const platform = {
   finance: "财务",
   seo: "AI SEO",
   salesTractionShort: "销售",
+  supportHubShort: "支持",
   controlTowerShort: "控制塔",
   workforceInsightShort: "劳动力",
 
@@ -37,6 +39,7 @@ const platform = {
   schedulerAgent: "排班",
   opsIntakeAgent: "情况中心",
   salesTractionAgent: "销售推进",
+  supportHubAgent: "支持中心",
   claimsAgent: "索赔审核",
   controlTowerAgent: "控制塔",
   replayAgent: "回放",

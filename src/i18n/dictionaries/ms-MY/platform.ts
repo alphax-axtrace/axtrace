@@ -13,6 +13,7 @@ const platform = {
   claims: "Tuntutan",
   scheduler: "Penjadualan",
   salesTraction: "Traksi Jualan",
+  supportHub: "Pusat Sokongan",
   controlTower: "Menara Kawalan",
   replay: "Ulangan",
   roomControl: "Operasi Bilik",
@@ -25,6 +26,7 @@ const platform = {
   finance: "Kewangan",
   seo: "AI SEO",
   salesTractionShort: "Jualan",
+  supportHubShort: "Sokongan",
   controlTowerShort: "Menara",
   workforceInsightShort: "Tenaga Kerja",
 
@@ -37,6 +39,7 @@ const platform = {
   schedulerAgent: "Penjadualan",
   opsIntakeAgent: "Pusat Situasi",
   salesTractionAgent: "Traksi Jualan",
+  supportHubAgent: "Pusat Sokongan",
   claimsAgent: "Semakan Tuntutan",
   controlTowerAgent: "Menara Kawalan",
   replayAgent: "Ulangan",

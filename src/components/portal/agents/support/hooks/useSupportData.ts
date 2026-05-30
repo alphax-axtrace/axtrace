@@ -1,0 +1,573 @@
+"use client";
+
+/* ======================================================================
+   src/components/portal/agents/support/hooks/useSupportData.ts
+   ====================================================================== */
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import type {
+  SupportTicketCompact,
+  SupportTicketCreateInput,
+  SupportTicketDetail,
+  SupportTicketUpdateInput,
+} from "../types";
+
+export type SupportFilterValue = "all" | string;
+
+type SupportCursor = {
+  pk: string;
+  sk: string;
+};
+
+type SupportListResponse = {
+  ok: boolean;
+  request_id?: string;
+  data?: {
+    items?: SupportTicketCompact[];
+    count?: number;
+    limit?: number;
+    next_cursor?: SupportCursor | null;
+    has_more?: boolean;
+    view?: string;
+  };
+  error?:
+    | string
+    | {
+        code?: string;
+        message?: string;
+      };
+  status?: number;
+};
+
+type SupportGetResponse = {
+  ok: boolean;
+  request_id?: string;
+  data?: {
+    item?: SupportTicketDetail;
+  };
+  error?:
+    | string
+    | {
+        code?: string;
+        message?: string;
+      };
+  status?: number;
+};
+
+type SupportUpsertResponse = {
+  ok: boolean;
+  request_id?: string;
+  data?: {
+    ok?: boolean;
+    created?: boolean;
+    ticket?: SupportTicketDetail;
+  };
+  error?:
+    | string
+    | {
+        code?: string;
+        message?: string;
+      };
+  status?: number;
+};
+
+type UseSupportDataResult = {
+  tickets: SupportTicketCompact[];
+  visibleTickets: SupportTicketCompact[];
+
+  selectedTicketRef: string | null;
+  selectedTicket: SupportTicketDetail | null;
+
+  searchQuery: string;
+  setSearchQuery: (value: string) => void;
+
+  statusFilter: SupportFilterValue;
+  setStatusFilter: (value: SupportFilterValue) => void;
+
+  priorityFilter: SupportFilterValue;
+  setPriorityFilter: (value: SupportFilterValue) => void;
+
+  typeFilter: SupportFilterValue;
+  setTypeFilter: (value: SupportFilterValue) => void;
+
+  loading: boolean;
+  detailLoading: boolean;
+  saving: boolean;
+
+  error: string;
+  detailError: string;
+
+  refresh: () => void;
+  selectTicket: (ticketRef: string) => void;
+
+createTicket: (
+  input: SupportTicketCreateInput,
+  files?: File[],
+) => void;
+  updateTicket: (input: SupportTicketUpdateInput) => void;
+};
+
+const PAGE_LIMIT = 25;
+
+function normalize(value?: string | number | null): string {
+  return String(value ?? "").trim();
+}
+
+function normalizeLower(value?: string | number | null): string {
+  return normalize(value).toLowerCase();
+}
+
+function resolveErrorMessage(error: unknown): string {
+  if (typeof error === "string") {
+    return error;
+  }
+
+  if (
+    error &&
+    typeof error === "object" &&
+    "message" in error
+  ) {
+    const message = (error as { message?: unknown }).message;
+
+    if (typeof message === "string") {
+      return message;
+    }
+  }
+
+  return "Unknown error";
+}
+
+function mergeTickets(
+  current: SupportTicketCompact[],
+  incoming: SupportTicketCompact[],
+): SupportTicketCompact[] {
+  const merged = new Map<string, SupportTicketCompact>();
+
+  current.forEach((item) => {
+    merged.set(item.ticket_ref, item);
+  });
+
+  incoming.forEach((item) => {
+    merged.set(item.ticket_ref, item);
+  });
+
+  return Array.from(merged.values());
+}
+
+function matchesSearch(
+  ticket: SupportTicketCompact,
+  searchQuery: string,
+): boolean {
+  const query = normalizeLower(searchQuery);
+
+  if (!query) {
+    return true;
+  }
+
+  const searchable = [
+    ticket.ticket_ref,
+    ticket.title,
+    ticket.status,
+    ticket.priority,
+    ticket.ticket_type,
+    ticket.location,
+    ticket.category,
+    ticket.requester_name,
+    ticket.requester_email,
+    ticket.assigned_group,
+    ticket.service_coordinator_group,
+    ticket.watcher_group,
+    ticket.support_level,
+    ticket.created_by,
+    ticket.updated_by,
+  ]
+    .map((value) => normalizeLower(value))
+    .join(" ");
+
+  return searchable.includes(query);
+}
+
+async function fetchTickets(
+  cursor?: SupportCursor,
+): Promise<SupportListResponse> {
+  const response = await fetch("/api/ax-cru/run", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: JSON.stringify({
+      agent: "support",
+      entity: "ticket",
+      action: "list",
+      payload: {
+        limit: PAGE_LIMIT,
+        view: "compact",
+        ...(cursor ? { cursor } : {}),
+      },
+    }),
+  });
+
+  return (await response.json()) as SupportListResponse;
+}
+
+async function fetchTicketDetail(
+  ticketRef: string,
+): Promise<SupportGetResponse> {
+  const response = await fetch("/api/ax-cru/run", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: JSON.stringify({
+      agent: "support",
+      entity: "ticket",
+      action: "get",
+      payload: {
+        ticket_ref: ticketRef,
+      },
+    }),
+  });
+
+  return (await response.json()) as SupportGetResponse;
+}
+
+async function upsertTicket(
+  input: SupportTicketCreateInput | SupportTicketUpdateInput,
+): Promise<SupportUpsertResponse> {
+  const response = await fetch("/api/ax-cru/run", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: JSON.stringify({
+      agent: "support",
+      entity: "ticket",
+      action: "upsert",
+      payload: {
+        input,
+      },
+    }),
+  });
+
+  return (await response.json()) as SupportUpsertResponse;
+}
+
+export function useSupportData(): UseSupportDataResult {
+  const mountedRef = useRef<boolean>(false);
+  const ticketsRef = useRef<SupportTicketCompact[]>([]);
+  const nextCursorRef = useRef<SupportCursor | undefined>(undefined);
+
+  const [tickets, setTickets] = useState<SupportTicketCompact[]>([]);
+  const [selectedTicketRef, setSelectedTicketRef] =
+    useState<string | null>(null);
+  const [selectedTicket, setSelectedTicket] =
+    useState<SupportTicketDetail | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [statusFilter, setStatusFilter] =
+    useState<SupportFilterValue>("all");
+  const [priorityFilter, setPriorityFilter] =
+    useState<SupportFilterValue>("all");
+  const [typeFilter, setTypeFilter] =
+    useState<SupportFilterValue>("all");
+
+  const [loading, setLoading] = useState<boolean>(true);
+  const [detailLoading, setDetailLoading] = useState<boolean>(false);
+  const [saving, setSaving] = useState<boolean>(false);
+
+  const [error, setError] = useState<string>("");
+  const [detailError, setDetailError] = useState<string>("");
+
+  useEffect(() => {
+    ticketsRef.current = tickets;
+  }, [tickets]);
+
+  const visibleTickets = useMemo(() => {
+    return tickets.filter((ticket) => {
+      if (
+        statusFilter !== "all" &&
+        ticket.status !== statusFilter
+      ) {
+        return false;
+      }
+
+      if (
+        priorityFilter !== "all" &&
+        ticket.priority !== priorityFilter
+      ) {
+        return false;
+      }
+
+      if (
+        typeFilter !== "all" &&
+        ticket.ticket_type !== typeFilter
+      ) {
+        return false;
+      }
+
+      return matchesSearch(ticket, searchQuery);
+    });
+  }, [
+    tickets,
+    searchQuery,
+    statusFilter,
+    priorityFilter,
+    typeFilter,
+  ]);
+
+  const loadTickets = useCallback(async (mode: "refresh" | "more") => {
+    if (mode === "more" && !nextCursorRef.current) {
+      return;
+    }
+
+    try {
+      if (mode === "refresh") {
+        setLoading(true);
+        setTickets([]);
+        setError("");
+        nextCursorRef.current = undefined;
+      }
+
+      const result = await fetchTickets(
+        mode === "more" ? nextCursorRef.current : undefined,
+      );
+
+      if (!result.ok) {
+        setError(
+          result.error
+            ? resolveErrorMessage(result.error)
+            : "SUPPORT_LIST_FAILED",
+        );
+        return;
+      }
+
+      const incoming = result.data?.items ?? [];
+
+const nextSelectedTicketRef =
+  selectedTicketRef &&
+  incoming.some(
+    (item) => item.ticket_ref === selectedTicketRef,
+  )
+    ? selectedTicketRef
+    : incoming[0]?.ticket_ref ?? null;
+
+      setTickets((current) =>
+        mode === "more"
+          ? mergeTickets(current, incoming)
+          : incoming,
+      );
+
+      nextCursorRef.current =
+        result.data?.next_cursor ?? undefined;
+
+if (mode === "refresh") {
+  setSelectedTicketRef(nextSelectedTicketRef);
+
+  if (!nextSelectedTicketRef) {
+    setSelectedTicket(null);
+  }
+}
+    } catch (loadError) {
+      setError(
+        loadError instanceof Error
+          ? loadError.message
+          : "SUPPORT_LIST_FAILED",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedTicketRef]);
+
+  const selectTicket = useCallback((ticketRef: string) => {
+    setSelectedTicketRef(ticketRef);
+    setDetailLoading(true);
+    setDetailError("");
+
+    void (async () => {
+      try {
+        const result = await fetchTicketDetail(ticketRef);
+
+        if (!result.ok) {
+          setSelectedTicket(null);
+          setDetailError(
+            result.error
+              ? resolveErrorMessage(result.error)
+              : "SUPPORT_GET_FAILED",
+          );
+          return;
+        }
+
+        setSelectedTicket(result.data?.item ?? null);
+      } catch (detailLoadError) {
+        setSelectedTicket(null);
+        setDetailError(
+          detailLoadError instanceof Error
+            ? detailLoadError.message
+            : "SUPPORT_GET_FAILED",
+        );
+      } finally {
+        setDetailLoading(false);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (mountedRef.current) {
+      return;
+    }
+
+    mountedRef.current = true;
+    void loadTickets("refresh");
+  }, [loadTickets]);
+
+  useEffect(() => {
+    if (!selectedTicketRef) {
+      return;
+    }
+
+    selectTicket(selectedTicketRef);
+  }, [
+    selectedTicketRef,
+    selectTicket,
+  ]);
+
+const createTicket = useCallback(
+  (
+    input: SupportTicketCreateInput,
+    files: File[] = [],
+  ): void => {
+      setSaving(true);
+      setError("");
+
+      void (async () => {
+        try {
+          const result = await upsertTicket(input);
+
+          if (!result.ok || result.data?.ok === false) {
+            throw new Error(
+              result.error
+                ? resolveErrorMessage(result.error)
+                : "SUPPORT_CREATE_FAILED",
+            );
+          }
+
+          await loadTickets("refresh");
+
+const ticketRef = result.data?.ticket?.ticket_ref;
+
+if (files.length > 0 && !ticketRef) {
+  throw new Error("SUPPORT_UPLOAD_MISSING_TICKET_REF");
+}
+
+/*
+  Upload will be wired here after upload service is ready:
+  if (ticketRef && files.length > 0) {
+    await uploadSupportDocuments(ticketRef, files);
+  }
+*/
+
+if (ticketRef) {
+  selectTicket(ticketRef);
+}
+        } catch (saveError) {
+          setError(
+            saveError instanceof Error
+              ? saveError.message
+              : "SUPPORT_CREATE_FAILED",
+          );
+        } finally {
+          setSaving(false);
+        }
+      })();
+    },
+    [loadTickets, selectTicket],
+  );
+
+  const updateTicket = useCallback(
+    (input: SupportTicketUpdateInput): void => {
+      setSaving(true);
+      setDetailError("");
+
+      void (async () => {
+        try {
+          const result = await upsertTicket(input);
+
+          if (!result.ok || result.data?.ok === false) {
+            throw new Error(
+              result.error
+                ? resolveErrorMessage(result.error)
+                : "SUPPORT_UPDATE_FAILED",
+            );
+          }
+
+          await loadTickets("refresh");
+
+          const ticketRef =
+            result.data?.ticket?.ticket_ref || input.ticket_ref;
+
+          if (ticketRef) {
+            selectTicket(ticketRef);
+          }
+        } catch (saveError) {
+          setDetailError(
+            saveError instanceof Error
+              ? saveError.message
+              : "SUPPORT_UPDATE_FAILED",
+          );
+        } finally {
+          setSaving(false);
+        }
+      })();
+    },
+    [loadTickets, selectTicket],
+  );
+
+  return {
+    tickets,
+    visibleTickets,
+
+    selectedTicketRef,
+    selectedTicket,
+
+    searchQuery,
+    setSearchQuery,
+
+    statusFilter,
+    setStatusFilter,
+
+    priorityFilter,
+    setPriorityFilter,
+
+    typeFilter,
+    setTypeFilter,
+
+    loading,
+    detailLoading,
+    saving,
+
+    error,
+    detailError,
+
+    refresh: () => {
+      void loadTickets("refresh");
+    },
+
+    selectTicket,
+
+    createTicket,
+    updateTicket,
+  };
+}

@@ -150,6 +150,7 @@ const validApps: AppKey[] = [
   "scheduler",
   "opsIntake",
   "sales_traction",
+  "support_hub",
   "claims",
   "control_tower",
   "room_control",
@@ -382,6 +383,7 @@ const showChatPanel =
   (selectedApp.key !== "scheduler" 
     && selectedApp.key !== "opsIntake" 
     && selectedApp.key !== "sales_traction" 
+    && selectedApp.key !== "support_hub"
     && selectedApp.key !== "control_tower" 
     && selectedApp.key !== "room_control"
     && selectedApp.key !== "workforce_insight"
