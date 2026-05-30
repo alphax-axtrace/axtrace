@@ -8,12 +8,42 @@ import {
   getSupportLevelLabelKey,
   getTypeLabelKey,
 } from "../selectors";
-import type { SupportTicketDetail } from "../types";
+import type {
+  SupportTicketDetail,
+  SupportTicketStatus,
+} from "../types";
+
+import {
+  canStartWork,
+  canWaitRequester,
+  canResumeWork,
+  canResolveTicket,
+  canCloseTicket,
+  isTerminalTicketStatus,
+} from "../engine/status";
+import SupportCommentComposer from "./SupportCommentComposer";
+import SupportResolutionComposer from "./SupportResolutionComposer";
+import SupportCollapsibleSection from "./SupportCollapsibleSection";
 
 type Props = {
   ticket: SupportTicketDetail | null;
   loading: boolean;
   error: string;
+
+  onChangeStatus: (
+    ticketRef: string,
+    status: SupportTicketStatus,
+  ) => void;
+
+  onAddComment: (
+    ticketRef: string,
+    comment: string,
+  ) => void;
+
+onResolveTicket: (
+  ticketRef: string,
+  resolutionSummary: string,
+) => void;
   t: (key: string) => string;
 };
 
@@ -205,7 +235,10 @@ export default function SupportTicketInspector({
   ticket,
   loading,
   error,
-  t,
+  onChangeStatus,
+onAddComment,
+onResolveTicket,
+t,
 }: Props) {
   if (loading) {
     return (
@@ -258,7 +291,7 @@ export default function SupportTicketInspector({
   const supportLevelLabel = ticket.support_level
     ? t(getSupportLevelLabelKey(ticket.support_level))
     : "-";
-
+const isClosed = isTerminalTicketStatus(ticket.status);
   return (
     <div className="min-h-0 overflow-y-auto rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
       <div className="border-b border-slate-100 p-4">
@@ -293,16 +326,103 @@ export default function SupportTicketInspector({
       </div>
 
       <div className="space-y-4 p-4">
-        <section>
-          <div className="mb-2 text-sm font-bold">
-            {t("supportHub.description")}
-          </div>
-          <div className="rounded-2xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">
-            {ticket.description || "-"}
-          </div>
-        </section>
+<section>
+  <div className="mb-2 text-sm font-bold">
+    {t("supportHub.ticketActions")}
+  </div>
 
-        <section className="grid gap-2 sm:grid-cols-2">
+  <div className="flex flex-wrap gap-2">
+    {canStartWork(ticket.status) && (
+      <button
+        type="button"
+        onClick={() =>
+          onChangeStatus(ticket.ticket_ref, "in_progress")
+        }
+        className="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white"
+      >
+        {t("supportHub.startWork")}
+      </button>
+    )}
+
+    {canWaitRequester(ticket.status) && (
+      <button
+        type="button"
+        onClick={() =>
+          onChangeStatus(ticket.ticket_ref, "waiting_requester")
+        }
+        className="rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white"
+      >
+        {t("supportHub.waitingRequester")}
+      </button>
+    )}
+
+    {canResumeWork(ticket.status) && (
+      <button
+        type="button"
+        onClick={() =>
+          onChangeStatus(ticket.ticket_ref, "in_progress")
+        }
+        className="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white"
+      >
+        {t("supportHub.resumeWork")}
+      </button>
+    )}
+
+    {canCloseTicket(ticket.status) && (
+      <button
+        type="button"
+        onClick={() =>
+          onChangeStatus(ticket.ticket_ref, "closed")
+        }
+        className="rounded-full bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white"
+      >
+        {t("supportHub.closeTicket")}
+      </button>
+    )}
+  </div>
+</section>
+{!isClosed ? (
+  <>
+<SupportCommentComposer
+  ticketRef={ticket.ticket_ref}
+  onAddComment={onAddComment}
+  t={t}
+/>
+
+{canResolveTicket(ticket.status) && (
+  <SupportResolutionComposer
+    ticketRef={ticket.ticket_ref}
+    onResolve={onResolveTicket}
+    t={t}
+  />
+)}
+  </>
+) : null}
+<SupportCollapsibleSection
+  title={t("supportHub.description")}
+  defaultOpen
+>
+  <div className="rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">
+    {ticket.description || "-"}
+  </div>
+</SupportCollapsibleSection>
+
+{ticket.resolution_summary ? (
+  <SupportCollapsibleSection
+    title={t("supportHub.resolutionSummary")}
+    defaultOpen
+  >
+    <div className="rounded-xl bg-emerald-50 p-3 text-sm leading-relaxed text-emerald-900">
+      {ticket.resolution_summary}
+    </div>
+  </SupportCollapsibleSection>
+) : null}
+
+<SupportCollapsibleSection
+  title={t("supportHub.details")}
+  defaultOpen={false}
+>
+  <div className="grid gap-2 sm:grid-cols-2">
           <InfoBlock
             label={t("supportHub.requesterName")}
             value={ticket.requester_name}
@@ -335,12 +455,14 @@ export default function SupportTicketInspector({
             label={t("supportHub.supportLevel")}
             value={supportLevelLabel}
           />
-        </section>
+</div>
+</SupportCollapsibleSection>
 
-        <section>
-          <div className="mb-2 text-sm font-bold">
-            {t("supportHub.documents")} ({ticket.documents?.length ?? 0})
-          </div>
+<SupportCollapsibleSection
+  title={t("supportHub.documents")}
+  badge={ticket.documents?.length ?? 0}
+  defaultOpen={false}
+>
           <div className="mb-2 text-xs text-slate-500">
             {t("supportHub.documentMetadataOnly")}
           </div>
@@ -370,12 +492,13 @@ export default function SupportTicketInspector({
               ))}
             </div>
           )}
-        </section>
+</SupportCollapsibleSection>
 
-        <section>
-          <div className="mb-2 text-sm font-bold">
-            {t("supportHub.timeline")}
-          </div>
+<SupportCollapsibleSection
+  title={t("supportHub.timeline")}
+  badge={ticket.timeline?.length ?? 0}
+  defaultOpen={false}
+>
           {!ticket.timeline?.length ? (
             <div className="text-sm text-slate-500">
               {t("supportHub.noTimeline")}
@@ -398,12 +521,13 @@ export default function SupportTicketInspector({
               ))}
             </div>
           )}
-        </section>
+</SupportCollapsibleSection>
 
-        <section>
-          <div className="mb-2 text-sm font-bold">
-            {t("supportHub.comments")}
-          </div>
+<SupportCollapsibleSection
+  title={t("supportHub.comments")}
+  badge={ticket.comments?.length ?? 0}
+  defaultOpen={false}
+>
           {!ticket.comments?.length ? (
             <div className="text-sm text-slate-500">
               {t("supportHub.noComments")}
@@ -426,7 +550,7 @@ export default function SupportTicketInspector({
               ))}
             </div>
           )}
-        </section>
+</SupportCollapsibleSection>
       </div>
     </div>
   );

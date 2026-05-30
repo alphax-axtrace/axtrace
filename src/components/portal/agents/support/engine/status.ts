@@ -38,6 +38,32 @@ export function canEditTicket(
   );
 }
 
+export function canStartWork(
+  status?: string | null,
+): boolean {
+  return normalizeSupportStatus(status) === "new";
+}
+
+export function canWaitRequester(
+  status?: string | null,
+): boolean {
+  const normalized = normalizeSupportStatus(status);
+
+  return (
+    normalized === "new" ||
+    normalized === "in_progress"
+  );
+}
+
+export function canResumeWork(
+  status?: string | null,
+): boolean {
+  return (
+    normalizeSupportStatus(status) ===
+    "waiting_requester"
+  );
+}
+
 export function canResolveTicket(
   status?: string | null,
 ): boolean {

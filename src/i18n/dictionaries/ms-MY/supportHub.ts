@@ -78,8 +78,19 @@ const supportHub = {
 attachments: "Lampiran",
 attachmentsHelp: "Pilih satu atau lebih fail. Muat naik akan bermula selepas tiket berjaya dicipta.",
 addFiles: "Tambah Fail",
+details: "Butiran",
 
+addComment: "Tambah Komen",
+
+commentPlaceholder:
+  "Tulis kemas kini, siasatan, komunikasi pelanggan atau aktiviti sokongan...",
+
+resolutionSummary: "Ringkasan Penyelesaian",
+
+resolutionPlaceholder:
+  "Terangkan pembaikan, pengesahan atau tindakan yang telah diselesaikan.",
 categories: {
+generalSupport: "Sokongan Umum",
   application: "Aplikasi",
   mesReporting: "Laporan MES",
   integration: "Integrasi",
@@ -100,6 +111,20 @@ categories: {
   productionOrder: "Pesanan Pengeluaran",
   reporting: "Pelaporan",
 },
+ticketActions: "Tindakan Tiket",
+
+startWork: "Mulakan Kerja",
+waitingRequester: "Menunggu Maklum Balas Peminta",
+resumeWork: "Sambung Kerja",
+resolveTicket: "Selesai",
+closeTicket: "Tutup Tiket",
+timelineStatusChanged: "Status dikemas kini",
+timelineCommentAdded: "Komen ditambah",
+timelineTicketResolved: "Tiket diselesaikan",
+timelineTicketClosed: "Tiket ditutup",
+timelineWaitingRequester: "Menunggu maklum balas peminta",
+timelineWorkStarted: "Kerja dimulakan",
+timelineWorkResumed: "Kerja disambung semula",
 };
 
 export default supportHub;

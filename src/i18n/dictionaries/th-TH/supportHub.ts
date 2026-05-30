@@ -78,8 +78,19 @@ const supportHub = {
 attachments: "ไฟล์แนบ",
 attachmentsHelp: "เลือกไฟล์หนึ่งไฟล์หรือหลายไฟล์ การอัปโหลดจะเริ่มหลังจากสร้างคำขอสำเร็จ",
 addFiles: "เพิ่มไฟล์",
+details: "รายละเอียด",
 
+addComment: "เพิ่มความคิดเห็น",
+
+commentPlaceholder:
+  "บันทึกความคืบหน้า ผลการตรวจสอบ การสื่อสารกับลูกค้า หรือกิจกรรมการสนับสนุน...",
+
+resolutionSummary: "สรุปการแก้ไข",
+
+resolutionPlaceholder:
+  "อธิบายสิ่งที่ได้รับการแก้ไข ตรวจสอบ หรือดำเนินการเสร็จสิ้นแล้ว",
 categories: {
+generalSupport: "การสนับสนุนทั่วไป",
   application: "แอปพลิเคชัน",
   mesReporting: "รายงาน MES",
   integration: "การเชื่อมต่อระบบ",
@@ -100,6 +111,20 @@ categories: {
   productionOrder: "คำสั่งผลิต",
   reporting: "รายงาน",
 },
+ticketActions: "การดำเนินการตั๋ว",
+
+startWork: "เริ่มดำเนินการ",
+waitingRequester: "รอการตอบกลับจากผู้แจ้ง",
+resumeWork: "ดำเนินการต่อ",
+resolveTicket: "แก้ไขแล้ว",
+closeTicket: "ปิดตั๋ว",
+timelineStatusChanged: "อัปเดตสถานะแล้ว",
+timelineCommentAdded: "เพิ่มความคิดเห็นแล้ว",
+timelineTicketResolved: "แก้ไขตั๋วแล้ว",
+timelineTicketClosed: "ปิดตั๋วแล้ว",
+timelineWaitingRequester: "รอการตอบกลับจากผู้แจ้ง",
+timelineWorkStarted: "เริ่มดำเนินการ",
+timelineWorkResumed: "ดำเนินการต่อ",
 };
 
 export default supportHub;

@@ -78,8 +78,19 @@ const supportHub = {
 attachments: "附件",
 attachmentsHelp: "选择一个或多个文件。工单创建成功后将开始上传。",
 addFiles: "添加文件",
+details: "详细资料",
 
+addComment: "添加备注",
+
+commentPlaceholder:
+  "输入处理进展、调查结果、客户沟通内容或支持记录...",
+
+resolutionSummary: "解决方案说明",
+
+resolutionPlaceholder:
+  "说明已完成的修复、验证结果或解决方式。",
 categories: {
+generalSupport: "一般支持",
   application: "应用程序",
   mesReporting: "MES报表",
   integration: "系统集成",
@@ -100,6 +111,20 @@ categories: {
   productionOrder: "生产订单",
   reporting: "报表",
 },
+ticketActions: "工单操作",
+
+startWork: "开始处理",
+waitingRequester: "等待客户回复",
+resumeWork: "继续处理",
+resolveTicket: "已解决",
+closeTicket: "关闭工单",
+timelineStatusChanged: "状态已更新",
+timelineCommentAdded: "已添加备注",
+timelineTicketResolved: "工单已解决",
+timelineTicketClosed: "工单已关闭",
+timelineWaitingRequester: "等待客户回复",
+timelineWorkStarted: "开始处理",
+timelineWorkResumed: "继续处理",
 };
 
 export default supportHub;

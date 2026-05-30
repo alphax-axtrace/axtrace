@@ -16,6 +16,7 @@ import type {
   SupportTicketCompact,
   SupportTicketCreateInput,
   SupportTicketDetail,
+  SupportTicketStatus,
   SupportTicketUpdateInput,
 } from "../types";
 
@@ -112,6 +113,19 @@ createTicket: (
   files?: File[],
 ) => void;
   updateTicket: (input: SupportTicketUpdateInput) => void;
+changeTicketStatus: (
+  ticketRef: string,
+  status: SupportTicketStatus,
+) => void;  
+addComment: (
+  ticketRef: string,
+  comment: string,
+) => void;
+resolveTicket: (
+  ticketRef: string,
+  resolutionSummary: string,
+) => void;
+
 };
 
 const PAGE_LIMIT = 25;
@@ -264,7 +278,18 @@ async function upsertTicket(
 
   return (await response.json()) as SupportUpsertResponse;
 }
-
+function buildTimelineEvent(
+  eventType: string,
+  summary: string,
+  actor: string,
+) {
+  return {
+    event_type: eventType,
+    summary,
+    actor,
+    event_time: new Date().toISOString(),
+  };
+}
 export function useSupportData(): UseSupportDataResult {
   const mountedRef = useRef<boolean>(false);
   const ticketsRef = useRef<SupportTicketCompact[]>([]);
@@ -534,7 +559,127 @@ if (ticketRef) {
     },
     [loadTickets, selectTicket],
   );
+const changeTicketStatus = useCallback(
+  (
+    ticketRef: string,
+    status: SupportTicketStatus,
+  ): void => {
+    if (!selectedTicket) {
+      return;
+    }
 
+    let summary = "Status changed";
+
+    if (status === "in_progress") {
+      summary = "Work started";
+    } else if (
+      status === "waiting_requester"
+    ) {
+      summary = "Waiting for requester response";
+    } else if (status === "resolved") {
+      summary = "Ticket resolved";
+    } else if (status === "closed") {
+      summary = "Ticket closed";
+    }
+
+    updateTicket({
+      ticket_ref: ticketRef,
+
+      updates: {
+        status,
+
+timeline: [
+  ...(selectedTicket.timeline ?? []),
+
+buildTimelineEvent(
+  "status_changed",
+  summary,
+  selectedTicket.updated_by || "Current User",
+),
+],
+      },
+    });
+  },
+  [
+    selectedTicket,
+    updateTicket,
+  ],
+);
+const addComment = useCallback(
+  (
+    ticketRef: string,
+    commentText: string,
+  ): void => {
+    if (!selectedTicket) {
+      return;
+    }
+
+    const comments = [
+      ...(selectedTicket.comments ?? []),
+
+      {
+        author: "Current User",
+        comment: commentText,
+        created_at: new Date().toISOString(),
+      },
+    ];
+
+    updateTicket({
+      ticket_ref: ticketRef,
+
+updates: {
+  comments,
+
+timeline: [
+  ...(selectedTicket.timeline ?? []),
+
+  buildTimelineEvent(
+    "comment_added",
+    "Comment added",
+    selectedTicket.updated_by || "Current User",
+  ),
+],
+},
+    });
+  },
+  [
+    selectedTicket,
+    updateTicket,
+  ],
+);
+const resolveTicket = useCallback(
+  (
+    ticketRef: string,
+    resolutionSummary: string,
+  ): void => {
+    if (!selectedTicket) {
+      return;
+    }
+
+    updateTicket({
+      ticket_ref: ticketRef,
+updates: {
+  status: "resolved",
+  resolution_summary:
+    resolutionSummary,
+
+timeline: [
+  ...(selectedTicket.timeline ?? []),
+
+  buildTimelineEvent(
+    "ticket_resolved",
+    "Ticket resolved",
+    selectedTicket.updated_by || "Current User",
+  ),
+],
+},
+    });
+  },
+  [
+    selectedTicket,
+    updateTicket,
+  ],
+);
   return {
     tickets,
     visibleTickets,
@@ -567,7 +712,10 @@ if (ticketRef) {
 
     selectTicket,
 
-    createTicket,
-    updateTicket,
+createTicket,
+updateTicket,
+changeTicketStatus,
+addComment,
+resolveTicket,
   };
 }

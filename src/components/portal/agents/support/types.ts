@@ -100,9 +100,27 @@ export type SupportTicketUpdateInput = {
   ticket_ref: string;
   updates: {
     status?: SupportTicketStatus;
+    priority?: SupportTicketPriority;
+    location?: string;
+    category?: string;
+    title?: string;
+    description?: string;
+
     support_level?: string;
     assigned_group?: string;
     service_coordinator_group?: string;
     watcher_group?: string;
+
+    resolution_summary?: string;
+    customer_rating?: string;
+    customer_feedback?: string;
+
+    comments?: SupportComment[];
+    timeline?: SupportTimelineEvent[];
+    documents?: SupportDocument[];
+
+    document_count?: number;
+    comment_count?: number;
+    latest_event_at?: string;
   };
 };

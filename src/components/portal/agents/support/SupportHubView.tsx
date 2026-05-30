@@ -82,12 +82,15 @@ export default function SupportHubView() {
             t={t}
           />
 
-          <SupportTicketInspector
-            ticket={support.selectedTicket}
-            loading={support.detailLoading}
-            error={support.detailError}
-            t={t}
-          />
+<SupportTicketInspector
+  ticket={support.selectedTicket}
+  loading={support.detailLoading}
+  error={support.detailError}
+  onChangeStatus={support.changeTicketStatus}
+  onAddComment={support.addComment}
+  onResolveTicket={support.resolveTicket}
+  t={t}
+/>
         </div>
       </div>
 

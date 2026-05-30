@@ -79,8 +79,17 @@ const supportHub = {
 attachments: "Attachments",
 attachmentsHelp: "Select one or more files. Upload starts after the ticket is created.",
 addFiles: "Add Files",
+details: "Details",
 
+addComment: "Add Comment",
+commentPlaceholder:
+  "Write an update, investigation note, customer communication, or support activity...",
+
+resolutionSummary: "Resolution Summary",
+resolutionPlaceholder:
+  "Describe what was fixed, verified, or completed before resolving this ticket.",
 categories: {
+generalSupport: "General Support",
   application: "Application",
   mesReporting: "MES Reporting",
   integration: "Integration",
@@ -101,6 +110,20 @@ categories: {
   productionOrder: "Production Order",
   reporting: "Reporting",
 },
+ticketActions: "Ticket Actions",
+
+startWork: "Start Work",
+waitingRequester: "Waiting Requester",
+resumeWork: "Resume Work",
+resolveTicket: "Resolve",
+closeTicket: "Close",
+timelineStatusChanged: "Status changed",
+timelineCommentAdded: "Comment added",
+timelineTicketResolved: "Ticket resolved",
+timelineTicketClosed: "Ticket closed",
+timelineWaitingRequester: "Waiting for requester response",
+timelineWorkStarted: "Work started",
+timelineWorkResumed: "Work resumed",
 };
 
 export default supportHub;
