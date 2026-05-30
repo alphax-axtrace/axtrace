@@ -43,6 +43,7 @@ export type AppKey =
   | "scheduler"
   | "opsIntake"
   | "sales_traction"
+  | "support_hub"
   | "claims"
   | "control_tower"
   | "room_control"
@@ -74,6 +75,7 @@ export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
   scheduler: ["operational", "conversation"],
   opsIntake: ["operational"],
   sales_traction: ["operational"],
+  support_hub: ["operational"],
   claims: ["operational"],
   control_tower: ["operational"],
   room_control: ["operational"],
@@ -201,7 +203,20 @@ export const APPS: readonly AppDef[] = [
       "Summarize weekly traction health",
     ],
   },
-
+  {
+    key: "support_hub",
+    name: "Support Hub",
+    labelKey: "platform.supportHub",
+    shortLabelKey: "platform.supportHubShort",
+    type: "workspace",
+    envKey: "SUPPORT_HUB_DEMO",
+    prompts: [
+      "Show open support tickets",
+      "Show high priority support issues",
+      "Create a support ticket",
+      "Summarize unresolved support items",
+    ],
+  },
   {
     key: "claims",
     name: "Claims Review",

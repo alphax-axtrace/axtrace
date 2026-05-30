@@ -13,6 +13,7 @@ import workforceInsight  from "./workforceInsight";
 import replay  from "./replay";
 import salesTraction  from "./salesTraction";
 import workforceAvailability  from "./workforceAvailability";
+import supportHub from "./supportHub";
 
 const thTH = {
   common,
@@ -29,7 +30,8 @@ const thTH = {
   workforceInsight,
   replay,
   salesTraction,
-  workforceAvailability
+  workforceAvailability,
+  supportHub,
 };
 
 export default thTH;

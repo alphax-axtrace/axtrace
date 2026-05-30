@@ -5,7 +5,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { runAxCruAction } from "@/lib/axCru/runAxCruAction";
-import { resolveRequestContext } from "@/lib/auth/resolveRequestContext";
+import {
+  resolveCruTenantContext,
+  type CruTenantContext,
+} from "@/lib/axCru/resolveCruTenantContext";
 
 import type { AxCruRunInput } from "@/lib/axCru/types";
 
@@ -15,18 +18,19 @@ const DEV_FALLBACK_ACTOR =
   process.env.AX_CRU_DEV_ACTOR?.trim() ||
   "danny.kwok@alphaxtec.com";
 
+const RUNTIME_READ_ACTOR =
+  process.env.AX_RUNTIME_READ_ACTOR?.trim() ||
+  "runtime_workspace";
+
+const READ_ONLY_ACTIONS = new Set([
+  "list",
+  "get",
+  "view",
+  "search",
+]);
+
 function normalize(value?: string | null): string {
   return String(value || "").trim();
-}
-
-function resolveTenant(req: NextRequest): string {
-  const axTenant = normalize(req.cookies.get("ax_tenant")?.value);
-  if (axTenant) return axTenant;
-
-  const devTenant = normalize(req.cookies.get("ax_dev_tenant")?.value);
-  if (devTenant) return devTenant;
-
-  return "alphaxtec";
 }
 
 function resolveCookieActor(req: NextRequest): string {
@@ -43,14 +47,17 @@ function resolveCookieActor(req: NextRequest): string {
 }
 
 function resolveContextActor(
-  context: Awaited<ReturnType<typeof resolveRequestContext>>,
+  context: CruTenantContext["requestContext"]
 ): string {
   return normalize(context.sessionUser?.email);
 }
 
 function resolveDevActor(req: NextRequest): string {
-  const devTenant = normalize(req.cookies.get("ax_dev_tenant")?.value);
-  const devHost = normalize(req.cookies.get("ax_dev_host")?.value);
+  const queryTenant = normalize(req.nextUrl.searchParams.get("tenant"));
+  const queryDevHost = normalize(req.nextUrl.searchParams.get("dev_host"));
+
+  const cookieDevTenant = normalize(req.cookies.get("ax_dev_tenant")?.value);
+  const cookieDevHost = normalize(req.cookies.get("ax_dev_host")?.value);
 
   const isLocalhost =
     req.nextUrl.hostname === "localhost" ||
@@ -59,8 +66,7 @@ function resolveDevActor(req: NextRequest): string {
   if (
     process.env.NODE_ENV !== "production" &&
     isLocalhost &&
-    devTenant &&
-    devHost
+    ((queryTenant && queryDevHost) || (cookieDevTenant && cookieDevHost))
   ) {
     return DEV_FALLBACK_ACTOR;
   }
@@ -83,6 +89,18 @@ function isValidCruInput(value: unknown): value is AxCruRunInput {
   );
 }
 
+function isReadOnlyAction(action: string): boolean {
+  return READ_ONLY_ACTIONS.has(action.trim());
+}
+
+function isSchedulerRuntimeRead(body: AxCruRunInput): boolean {
+  return (
+    body.agent === "scheduler" &&
+    body.entity === "runtime_assignment" &&
+    body.action === "list_by_worker_date"
+  );
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as unknown;
@@ -94,49 +112,49 @@ export async function POST(req: NextRequest) {
           error:
             "Invalid Ax CRU request. agent, entity and action are required.",
         },
-        { status: 400 },
+        { status: 400 }
       );
     }
 
-    const context = await resolveRequestContext({ req });
+    const cruTenantContext = await resolveCruTenantContext(req);
 
-const contextTenant =
-  normalize(context.resolvedTenantId);
-
-const tenant =
-  contextTenant && contextTenant !== "demo"
-    ? contextTenant
-    : resolveTenant(req);
+    const context = cruTenantContext.requestContext;
+    const tenant = cruTenantContext.tenant;
 
     const contextActor = resolveContextActor(context);
     const cookieActor = resolveCookieActor(req);
     const devActor = resolveDevActor(req);
-const isSchedulerRuntimeRead =
-  body.agent === "scheduler" &&
-  body.entity === "runtime_assignment" &&
-  body.action === "list_by_worker_date";
 
-const runtimeReadActor =
-  process.env.AX_RUNTIME_READ_ACTOR?.trim() ||
-  "runtime_workspace";
+    const isDemoRead =
+      tenant === "demo" && isReadOnlyAction(body.action);
 
-const actor =
-  contextActor ||
-  cookieActor ||
-  devActor ||
-  (isSchedulerRuntimeRead ? runtimeReadActor : "");
+    const actor =
+      contextActor ||
+      cookieActor ||
+      devActor ||
+      (isSchedulerRuntimeRead(body) || isDemoRead
+        ? RUNTIME_READ_ACTOR
+        : "");
 
-    console.log("[ax-cru/run] actor resolution", {
+    console.log("[ax-cru/run] tenant + actor resolution", {
       tenant,
+      tenantSource: cruTenantContext.source,
+      tenantDebug: cruTenantContext.debug,
       contextTenant: context.resolvedTenantId,
       hasSessionUser: Boolean(context.sessionUser),
       sessionEmail: context.sessionUser?.email ?? null,
       contextActor: contextActor || null,
       cookieActor: cookieActor || null,
       devActor: devActor || null,
+      fallbackActorUsed:
+        !contextActor && !cookieActor && !devActor && Boolean(actor),
+      action: body.action,
+      isDemoRead,
+      isSchedulerRuntimeRead: isSchedulerRuntimeRead(body),
       cookieAxEmail: req.cookies.get("ax_email")?.value ?? null,
       cookieAxUser: req.cookies.get("ax_user")?.value ?? null,
       cookieAxUserId: req.cookies.get("ax_user_id")?.value ?? null,
+      cookieAxTenant: req.cookies.get("ax_tenant")?.value ?? null,
       cookieDevTenant: req.cookies.get("ax_dev_tenant")?.value ?? null,
       cookieDevHost: req.cookies.get("ax_dev_host")?.value ?? null,
     });
@@ -148,7 +166,7 @@ const actor =
           error:
             "Authenticated user is required for Ax CRU request.",
         },
-        { status: 401 },
+        { status: 401 }
       );
     }
 
@@ -170,7 +188,7 @@ const actor =
             ? error.message
             : "Ax CRU request failed",
       },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

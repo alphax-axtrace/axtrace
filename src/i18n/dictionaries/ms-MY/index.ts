@@ -13,6 +13,7 @@ import workforceInsight  from "./workforceInsight";
 import replay  from "./replay";
 import salesTraction  from "./salesTraction";
 import workforceAvailability  from "./workforceAvailability";
+import supportHub from "./supportHub";
 
 const msMY = {
   common,
@@ -30,6 +31,7 @@ const msMY = {
   replay,
   salesTraction,
   workforceAvailability,
+  supportHub,
 };
 
 export default msMY;

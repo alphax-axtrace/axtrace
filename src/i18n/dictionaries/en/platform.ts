@@ -36,6 +36,7 @@ const platform = {
   claims: "Claims",
   scheduler: "Scheduler",
   salesTraction: "Sales Traction",
+  supportHub: "Support Hub",
   controlTower: "Control Tower",
   replay: "Replay",
   roomControl: "Room Operations",
@@ -48,6 +49,7 @@ const platform = {
   finance: "Finance",
   seo: "AI SEO",
   salesTractionShort: "Sales",
+  supportHubShort: "Support",
   controlTowerShort: "Tower",
   workforceInsightShort: "Workforce",
 
@@ -60,6 +62,7 @@ const platform = {
   schedulerAgent: "Scheduling",
   opsIntakeAgent: "Situation Center",
   salesTractionAgent: "Sales Traction",
+  supportHubAgent: "Support Hub",
   claimsAgent: "Claims Review",
   controlTowerAgent: "Control Tower", 
   replayAgent: "Replay", // ✅ ADD

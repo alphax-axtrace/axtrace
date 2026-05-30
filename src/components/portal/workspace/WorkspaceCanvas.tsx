@@ -112,6 +112,7 @@ import ReplayControlTowerView from "@/components/portal/agents/replay/ReplayCont
 
 import OpsIntakeWorkspaceView from "@/components/portal/agents/opsIntake/OpsIntakeWorkspaceView";
 import SalesTractionView from "@/components/portal/agents/salesTraction/SalesTractionView";
+import SupportHubView from "@/components/portal/agents/support/SupportHubView";
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
 ========================================================= */
@@ -1389,7 +1390,9 @@ export default function WorkspaceCanvas({
   if (appKey === "sales_traction") {
     return <SalesTractionView />;
   }
-  
+  if (appKey === "support_hub") {
+    return <SupportHubView />;
+  }
   if (appKey === "replay") {
     return <ReplayControlTowerView />;
   }

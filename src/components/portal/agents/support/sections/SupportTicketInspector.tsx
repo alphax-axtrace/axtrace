@@ -1,0 +1,433 @@
+"use client";
+
+import {
+  getPriorityClass,
+  getPriorityLabelKey,
+  getStatusClass,
+  getStatusLabelKey,
+  getSupportLevelLabelKey,
+  getTypeLabelKey,
+} from "../selectors";
+import type { SupportTicketDetail } from "../types";
+
+type Props = {
+  ticket: SupportTicketDetail | null;
+  loading: boolean;
+  error: string;
+  t: (key: string) => string;
+};
+
+function formatDate(value?: string): string {
+  if (!value) return "-";
+
+  const parsed = new Date(value);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+
+  return parsed.toLocaleString();
+}
+
+function formatRawValue(value?: string): string {
+  const raw = String(value || "").trim();
+
+  if (!raw) return "-";
+
+  return raw
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function getCategoryLabelKey(value?: string): string {
+  if (value === "general_support") {
+    return "supportHub.categories.generalSupport";
+  }
+
+  if (value === "application") {
+    return "supportHub.categories.application";
+  }
+
+  if (value === "mes_reporting") {
+    return "supportHub.categories.mesReporting";
+  }
+
+  if (value === "integration") {
+    return "supportHub.categories.integration";
+  }
+
+  if (value === "data_sync") {
+    return "supportHub.categories.dataSync";
+  }
+
+  if (value === "access") {
+    return "supportHub.categories.access";
+  }
+
+  if (value === "sales_traction") {
+    return "supportHub.categories.salesTraction";
+  }
+
+  if (value === "support_hub") {
+    return "supportHub.categories.supportHub";
+  }
+
+  if (value === "platform") {
+    return "supportHub.categories.platform";
+  }
+
+  if (value === "scheduler") {
+    return "supportHub.categories.scheduler";
+  }
+
+  if (value === "availability") {
+    return "supportHub.categories.availability";
+  }
+
+  if (value === "whatsapp") {
+    return "supportHub.categories.whatsapp";
+  }
+
+  if (value === "payroll") {
+    return "supportHub.categories.payroll";
+  }
+
+  if (value === "quality_validation") {
+    return "supportHub.categories.qualityValidation";
+  }
+
+  if (value === "control_tower") {
+    return "supportHub.categories.controlTower";
+  }
+
+  if (value === "production_order") {
+    return "supportHub.categories.productionOrder";
+  }
+
+  if (value === "reporting") {
+    return "supportHub.categories.reporting";
+  }
+
+  return "";
+}
+
+function getGroupLabelKey(value?: string): string {
+  if (value === "l1_support") {
+    return "supportHub.groupL1Support";
+  }
+
+  if (value === "l2_support") {
+    return "supportHub.groupL2Support";
+  }
+
+  if (value === "application_support") {
+    return "supportHub.groupApplicationSupport";
+  }
+
+  if (value === "mes_support") {
+    return "supportHub.groupMesSupport";
+  }
+
+  if (value === "integration_support") {
+    return "supportHub.groupIntegrationSupport";
+  }
+
+  if (value === "service_delivery") {
+    return "supportHub.groupServiceDelivery";
+  }
+
+  if (value === "service_manager") {
+    return "supportHub.groupServiceManager";
+  }
+
+  return "";
+}
+
+function translateOrFormat(
+  value: string | undefined,
+  key: string,
+  t: (key: string) => string,
+): string {
+  if (!value) return "-";
+
+  if (!key) {
+    return formatRawValue(value);
+  }
+
+  const translated = t(key);
+
+  if (!translated || translated === key) {
+    return formatRawValue(value);
+  }
+
+  return translated;
+}
+
+function Chip({
+  label,
+  className,
+}: {
+  label: string;
+  className: string;
+}) {
+  return (
+    <span
+      className={[
+        "inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1",
+        className,
+      ].join(" ")}
+    >
+      {label}
+    </span>
+  );
+}
+
+function InfoBlock({
+  label,
+  value,
+}: {
+  label: string;
+  value?: string;
+}) {
+  return (
+    <div className="rounded-2xl border border-slate-100 bg-slate-50 px-3 py-2">
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+        {label}
+      </div>
+      <div className="mt-1 break-words text-sm font-medium text-slate-800">
+        {value || "-"}
+      </div>
+    </div>
+  );
+}
+
+export default function SupportTicketInspector({
+  ticket,
+  loading,
+  error,
+  t,
+}: Props) {
+  if (loading) {
+    return (
+      <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white p-4 text-sm text-slate-500 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
+        {t("supportHub.loadingTicket")}
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-[24px] border border-red-100 bg-red-50 p-4 text-sm text-red-700">
+        {error}
+      </div>
+    );
+  }
+
+  if (!ticket) {
+    return (
+      <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white p-4 text-sm text-slate-500 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
+        {t("supportHub.selectTicket")}
+      </div>
+    );
+  }
+
+  const categoryLabel = translateOrFormat(
+    ticket.category,
+    getCategoryLabelKey(ticket.category),
+    t,
+  );
+
+  const assignedGroupLabel = translateOrFormat(
+    ticket.assigned_group,
+    getGroupLabelKey(ticket.assigned_group),
+    t,
+  );
+
+  const coordinatorGroupLabel = translateOrFormat(
+    ticket.service_coordinator_group,
+    getGroupLabelKey(ticket.service_coordinator_group),
+    t,
+  );
+
+  const watcherGroupLabel = translateOrFormat(
+    ticket.watcher_group,
+    getGroupLabelKey(ticket.watcher_group),
+    t,
+  );
+
+  const supportLevelLabel = ticket.support_level
+    ? t(getSupportLevelLabelKey(ticket.support_level))
+    : "-";
+
+  return (
+    <div className="min-h-0 overflow-y-auto rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
+      <div className="border-b border-slate-100 p-4">
+        <div className="text-xs font-semibold text-slate-500">
+          {ticket.ticket_ref}
+        </div>
+
+        <div className="mt-1 text-lg font-bold text-slate-950">
+          {ticket.title}
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Chip
+            label={t(getStatusLabelKey(ticket.status))}
+            className={getStatusClass(ticket.status)}
+          />
+          <Chip
+            label={t(getPriorityLabelKey(ticket.priority))}
+            className={getPriorityClass(ticket.priority)}
+          />
+          <Chip
+            label={t(getTypeLabelKey(ticket.ticket_type))}
+            className="bg-slate-50 text-slate-700 ring-slate-100"
+          />
+          {ticket.support_level ? (
+            <Chip
+              label={supportLevelLabel}
+              className="bg-indigo-50 text-indigo-700 ring-indigo-100"
+            />
+          ) : null}
+        </div>
+      </div>
+
+      <div className="space-y-4 p-4">
+        <section>
+          <div className="mb-2 text-sm font-bold">
+            {t("supportHub.description")}
+          </div>
+          <div className="rounded-2xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">
+            {ticket.description || "-"}
+          </div>
+        </section>
+
+        <section className="grid gap-2 sm:grid-cols-2">
+          <InfoBlock
+            label={t("supportHub.requesterName")}
+            value={ticket.requester_name}
+          />
+          <InfoBlock
+            label={t("supportHub.requesterEmail")}
+            value={ticket.requester_email}
+          />
+          <InfoBlock
+            label={t("supportHub.location")}
+            value={ticket.location}
+          />
+          <InfoBlock
+            label={t("supportHub.category")}
+            value={categoryLabel}
+          />
+          <InfoBlock
+            label={t("supportHub.assignedGroup")}
+            value={assignedGroupLabel}
+          />
+          <InfoBlock
+            label={t("supportHub.coordinatorGroup")}
+            value={coordinatorGroupLabel}
+          />
+          <InfoBlock
+            label={t("supportHub.watcherGroup")}
+            value={watcherGroupLabel}
+          />
+          <InfoBlock
+            label={t("supportHub.supportLevel")}
+            value={supportLevelLabel}
+          />
+        </section>
+
+        <section>
+          <div className="mb-2 text-sm font-bold">
+            {t("supportHub.documents")} ({ticket.documents?.length ?? 0})
+          </div>
+          <div className="mb-2 text-xs text-slate-500">
+            {t("supportHub.documentMetadataOnly")}
+          </div>
+          {!ticket.documents?.length ? (
+            <div className="text-sm text-slate-500">
+              {t("supportHub.noDocuments")}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {ticket.documents.map((doc, index) => (
+                <div
+                  key={`${doc.filename}-${index}`}
+                  className="rounded-2xl border border-slate-100 p-3"
+                >
+                  <div className="text-sm font-semibold">
+                    {doc.filename || "-"}
+                  </div>
+                  <div className="mt-1 text-xs text-slate-500">
+                    {formatRawValue(doc.document_type)} ·{" "}
+                    {doc.content_type || "-"}
+                  </div>
+                  <div className="mt-1 text-xs text-slate-400">
+                    {doc.uploaded_by || "-"} ·{" "}
+                    {formatDate(doc.uploaded_at)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section>
+          <div className="mb-2 text-sm font-bold">
+            {t("supportHub.timeline")}
+          </div>
+          {!ticket.timeline?.length ? (
+            <div className="text-sm text-slate-500">
+              {t("supportHub.noTimeline")}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {ticket.timeline.map((event, index) => (
+                <div
+                  key={`${event.event_type}-${index}`}
+                  className="rounded-2xl border border-slate-100 p-3"
+                >
+                  <div className="text-sm font-semibold">
+                    {event.summary || formatRawValue(event.event_type)}
+                  </div>
+                  <div className="mt-1 text-xs text-slate-500">
+                    {event.actor || "-"} ·{" "}
+                    {formatDate(event.event_time)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section>
+          <div className="mb-2 text-sm font-bold">
+            {t("supportHub.comments")}
+          </div>
+          {!ticket.comments?.length ? (
+            <div className="text-sm text-slate-500">
+              {t("supportHub.noComments")}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {ticket.comments.map((comment, index) => (
+                <div
+                  key={`${comment.created_at}-${index}`}
+                  className="rounded-2xl border border-slate-100 p-3"
+                >
+                  <div className="text-sm text-slate-700">
+                    {comment.comment || "-"}
+                  </div>
+                  <div className="mt-2 text-xs text-slate-500">
+                    {comment.author || comment.author_email || "-"} ·{" "}
+                    {formatDate(comment.created_at)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

@@ -13,6 +13,7 @@ const platform = {
   claims: "เคลม",
   scheduler: "ตารางงาน",
   salesTraction: "แรงขับการขาย",
+  supportHub: "ศูนย์สนับสนุน",
   controlTower: "ศูนย์ควบคุม",
   replay: "ย้อนเหตุการณ์",
   roomControl: "ปฏิบัติการห้อง",
@@ -25,6 +26,7 @@ const platform = {
   finance: "การเงิน",
   seo: "AI SEO",
   salesTractionShort: "ฝ่ายขาย",
+  supportHubShort: "สนับสนุน",
   controlTowerShort: "ควบคุม",
   workforceInsightShort: "กำลังคน",
 
@@ -37,6 +39,7 @@ const platform = {
   schedulerAgent: "ตารางงาน",
   opsIntakeAgent: "ศูนย์สถานการณ์",
   salesTractionAgent: "แรงขับการขาย",
+  supportHubAgent: "ศูนย์สนับสนุน",
   claimsAgent: "ตรวจสอบเคลม",
   controlTowerAgent: "ศูนย์ควบคุม",
   replayAgent: "ย้อนเหตุการณ์",

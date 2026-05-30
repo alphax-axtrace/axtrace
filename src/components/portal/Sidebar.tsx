@@ -65,6 +65,7 @@ import {
   ChevronUp,
   RotateCcw,
   TrendingUp,
+  LifeBuoy,
 } from "lucide-react";
 import type { AppKey } from "./apps";
 import { getTenantBrandingFromBrowser } from "./tenantBranding";
@@ -108,6 +109,8 @@ function iconFor(key: AppKey) {
       return MessagesSquare;
     case "sales_traction":
       return TrendingUp;
+    case "support_hub":
+      return LifeBuoy;
     case "claims":
       return CreditCard;
     case "control_tower":
@@ -290,6 +293,8 @@ function getAppLabel(key: AppKey, t: (key: string) => string): string {
       return t("platform.opsIntakeAgent");
     case "sales_traction":
       return t("platform.salesTraction");
+    case "support_hub":
+      return t("platform.supportHubAgent");
     case "claims":
       return t("platform.claimsAgent");
     case "control_tower":

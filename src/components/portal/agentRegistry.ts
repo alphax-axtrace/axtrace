@@ -65,7 +65,11 @@ export const AGENT_REGISTRY: Record<AppKey, AgentDefinition> = {
     label: "Sales Traction",
     group: "home",
   },
-
+  support_hub: {
+    key: "support_hub",
+    label: "Support Hub",
+    group: "operate",
+  },
   control_tower: {
     key: "control_tower",
     label: "Control Tower",
