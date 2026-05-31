@@ -308,8 +308,8 @@ const [previewDoc, setPreviewDoc] =
     ? t(getSupportLevelLabelKey(ticket.support_level))
     : "-";
 const isClosed = isTerminalTicketStatus(ticket.status);
-  return (
-    <div className="min-h-0 overflow-y-auto rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
+return (
+  <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)] lg:min-h-0 lg:overflow-y-auto">
       <div className="border-b border-slate-100 p-4">
         <div className="text-xs font-semibold text-slate-500">
           {ticket.ticket_ref}

@@ -7,6 +7,11 @@
 import { useState } from "react";
 
 import CruDocumentUploader from "@/components/shared/cruDocuments/CruDocumentUploader";
+import {
+  axInputClass,
+  axSelectClass,
+  axTextareaClass,
+} from "@/components/shared/ui/axResponsive";
 import type { CruSelectedDocument } from "@/components/shared/cruDocuments/types";
 
 import {
@@ -94,7 +99,7 @@ function TextInput({
       value={value}
       required={required}
       onChange={(event) => onChange(event.target.value)}
-      className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-400"
+      className={axInputClass}
     />
   );
 }
@@ -247,7 +252,10 @@ export default function SupportCreateTicketDialog({
                   onChange={(event) =>
                     update("description", event.target.value)
                   }
-                  className="min-h-[120px] w-full resize-none rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400"
+                className={[
+                axTextareaClass,
+                "resize-none",
+                ].join(" ")}
                 />
               </label>
             </div>
@@ -269,7 +277,7 @@ export default function SupportCreateTicketDialog({
                       event.target.value as SupportTicketType,
                     )
                   }
-                  className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm"
+                  className={axSelectClass}
                 >
                   {SUPPORT_TYPE_OPTIONS.map((type) => (
                     <option key={type} value={type}>
@@ -289,7 +297,7 @@ export default function SupportCreateTicketDialog({
                       event.target.value as SupportTicketPriority,
                     )
                   }
-                  className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm"
+                  className={axSelectClass}
                 >
                   {SUPPORT_PRIORITY_OPTIONS.map((priority) => (
                     <option key={priority} value={priority}>
@@ -306,7 +314,7 @@ export default function SupportCreateTicketDialog({
                   onChange={(event) =>
                     update("category", event.target.value)
                   }
-                  className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm"
+                  className={axSelectClass}
                 >
                   {tenantConfig.categories.map((category) => (
                     <option
@@ -334,7 +342,7 @@ export default function SupportCreateTicketDialog({
                   onChange={(event) =>
                     update("support_level", event.target.value)
                   }
-                  className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm"
+                  className={axSelectClass}
                 >
                   <option value="l1">{t("supportHub.levelL1")}</option>
                   <option value="l2">{t("supportHub.levelL2")}</option>
@@ -349,7 +357,7 @@ export default function SupportCreateTicketDialog({
                   onChange={(event) =>
                     update("assigned_group", event.target.value)
                   }
-                  className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm"
+                  className={axSelectClass}
                 >
                   <option value="l1_support">
                     {t("supportHub.groupL1Support")}
@@ -379,7 +387,7 @@ export default function SupportCreateTicketDialog({
                       event.target.value,
                     )
                   }
-                  className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm"
+                  className={axSelectClass}
                 >
                   <option value="service_delivery">
                     {t("supportHub.groupServiceDelivery")}
@@ -394,7 +402,7 @@ export default function SupportCreateTicketDialog({
                   onChange={(event) =>
                     update("watcher_group", event.target.value)
                   }
-                  className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm"
+                  className={axSelectClass}
                 >
                   <option value="service_manager">
                     {t("supportHub.groupServiceManager")}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { getTenantBadgeLabelFromBrowser } from "@/components/portal/TenantBadge";
+import AxMasterDetailLayout from "@/components/shared/ui/AxMasterDetailLayout";
 import { useI18n } from "@/i18n/LanguageProvider";
 
 import { useSupportData } from "./hooks/useSupportData";
@@ -29,8 +30,8 @@ export default function SupportHubView() {
     getSupportTenantConfig(tenantSlug);
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-[#f6f8fc] text-[#0f172a]">
-      <div className="mx-auto flex h-full min-h-0 w-full max-w-[1400px] flex-col gap-3 px-3 py-4 sm:px-4 lg:px-6">
+    <div className="min-h-full w-full bg-[#f6f8fc] text-[#0f172a] lg:flex lg:h-full lg:min-h-0 lg:flex-col">
+      <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 px-3 py-4 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-4 lg:h-full lg:min-h-0 lg:px-6 lg:pb-4">
         <div className="shrink-0 rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
@@ -73,26 +74,29 @@ export default function SupportHubView() {
           />
         </div>
 
-        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[420px_minmax(0,1fr)]">
-          <SupportTicketList
-            tickets={support.visibleTickets}
-            selectedTicketRef={support.selectedTicketRef}
-            loading={support.loading}
-            onSelectTicket={support.selectTicket}
-            t={t}
-          />
-
-<SupportTicketInspector
-  ticket={support.selectedTicket}
-  loading={support.detailLoading}
-  error={support.detailError}
-  onChangeStatus={support.changeTicketStatus}
-  onAddComment={support.addComment}
-  onResolveTicket={support.resolveTicket}
-  onUploadDocuments={support.uploadTicketDocuments}
-  t={t}
-/>
-        </div>
+        <AxMasterDetailLayout
+          master={
+            <SupportTicketList
+              tickets={support.visibleTickets}
+              selectedTicketRef={support.selectedTicketRef}
+              loading={support.loading}
+              onSelectTicket={support.selectTicket}
+              t={t}
+            />
+          }
+          detail={
+            <SupportTicketInspector
+              ticket={support.selectedTicket}
+              loading={support.detailLoading}
+              error={support.detailError}
+              onChangeStatus={support.changeTicketStatus}
+              onAddComment={support.addComment}
+              onResolveTicket={support.resolveTicket}
+              onUploadDocuments={support.uploadTicketDocuments}
+              t={t}
+            />
+          }
+        />
       </div>
 
       <SupportCreateTicketDialog
@@ -100,10 +104,10 @@ export default function SupportHubView() {
         saving={support.saving}
         tenantConfig={supportTenantConfig}
         onClose={() => setCreateOpen(false)}
-onSubmit={(input, files) => {
-  support.createTicket(input, files);
-  setCreateOpen(false);
-}}
+        onSubmit={(input, files) => {
+          support.createTicket(input, files);
+          setCreateOpen(false);
+        }}
         t={t}
       />
     </div>

@@ -56,7 +56,7 @@ export default function SupportTicketList({
   t,
 }: Props) {
   return (
-    <div className="min-h-0 overflow-hidden rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
+    <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)] lg:min-h-0 lg:overflow-hidden">
       <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
         <div>
           <div className="text-sm font-bold">
@@ -68,7 +68,7 @@ export default function SupportTicketList({
         </div>
       </div>
 
-      <div className="h-full min-h-0 overflow-y-auto">
+      <div className="lg:h-full lg:min-h-0 lg:overflow-y-auto">
         {loading ? (
           <div className="p-4 text-sm text-slate-500">
             {t("supportHub.loadingTickets")}
@@ -97,23 +97,23 @@ export default function SupportTicketList({
                       : "bg-white hover:bg-slate-50",
                   ].join(" ")}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-500">
                         {ticket.ticket_ref}
                       </div>
 
-                      <div className="mt-1 truncate text-sm font-bold text-slate-900">
+                      <div className="mt-1 line-clamp-2 break-words text-sm font-bold text-slate-900">
                         {ticket.title}
                       </div>
 
-                      <div className="mt-1 truncate text-xs text-slate-500">
+                      <div className="mt-1 line-clamp-2 break-words text-xs text-slate-500 sm:truncate">
                         {ticket.location || "-"} ·{" "}
                         {ticket.assigned_group || "-"}
                       </div>
                     </div>
 
-                    <div className="shrink-0 text-right text-[11px] text-slate-400">
+                    <div className="shrink-0 text-left text-[11px] text-slate-400 sm:text-right">
                       {formatDate(ticket.updated_at)}
                     </div>
                   </div>

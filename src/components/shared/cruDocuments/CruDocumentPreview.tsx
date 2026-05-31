@@ -81,16 +81,17 @@ export default function CruDocumentPreview({
   if (isImage(contentType)) {
     return (
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <img
-          src={previewUrl}
-          alt={filename || tx("cruDocuments.document", "Document")}
-          className="w-full"
-          style={{
-            maxHeight: height,
-            objectFit: "contain",
-            background: "white",
-          }}
-        />
+{/* eslint-disable-next-line @next/next/no-img-element */}
+<img
+  src={previewUrl}
+  alt={filename || tx("cruDocuments.document", "Document")}
+  className="w-full"
+  style={{
+    maxHeight: height,
+    objectFit: "contain",
+    background: "white",
+  }}
+/>
       </div>
     );
   }

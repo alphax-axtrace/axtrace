@@ -1,5 +1,9 @@
 "use client";
 
+import AxFilterPanel, {
+  type AxFilterOption,
+} from "@/components/shared/ui/AxFilterPanel";
+
 import {
   SUPPORT_PRIORITY_OPTIONS,
   SUPPORT_STATUS_OPTIONS,
@@ -36,67 +40,67 @@ export default function SupportRuntimeControls({
   onTypeFilterChange,
   t,
 }: Props) {
+  const statusOptions: AxFilterOption[] = [
+    {
+      value: "all",
+      label: t("supportHub.allStatuses"),
+    },
+    ...SUPPORT_STATUS_OPTIONS.map((status) => ({
+      value: status,
+      label: t(getStatusLabelKey(status)),
+    })),
+  ];
+
+  const priorityOptions: AxFilterOption[] = [
+    {
+      value: "all",
+      label: t("supportHub.allPriorities"),
+    },
+    ...SUPPORT_PRIORITY_OPTIONS.map((priority) => ({
+      value: priority,
+      label: t(getPriorityLabelKey(priority)),
+    })),
+  ];
+
+  const typeOptions: AxFilterOption[] = [
+    {
+      value: "all",
+      label: t("supportHub.allTypes"),
+    },
+    ...SUPPORT_TYPE_OPTIONS.map((type) => ({
+      value: type,
+      label: t(getTypeLabelKey(type)),
+    })),
+  ];
+
   return (
-    <div className="grid gap-2 rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white p-3 shadow-[0_18px_40px_rgba(15,23,42,0.05)] md:grid-cols-[1fr_160px_160px_160px]">
-      <input
-        value={searchQuery}
-        onChange={(event) =>
-          onSearchQueryChange(event.target.value)
-        }
-        placeholder={t("supportHub.searchPlaceholder")}
-        className="h-10 rounded-2xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-400"
-      />
-
-      <select
-        value={statusFilter}
-        onChange={(event) =>
-          onStatusFilterChange(event.target.value)
-        }
-        className="h-10 rounded-2xl border border-slate-200 bg-white px-3 text-sm"
-      >
-        <option value="all">
-          {t("supportHub.allStatuses")}
-        </option>
-        {SUPPORT_STATUS_OPTIONS.map((status) => (
-          <option key={status} value={status}>
-            {t(getStatusLabelKey(status))}
-          </option>
-        ))}
-      </select>
-
-      <select
-        value={priorityFilter}
-        onChange={(event) =>
-          onPriorityFilterChange(event.target.value)
-        }
-        className="h-10 rounded-2xl border border-slate-200 bg-white px-3 text-sm"
-      >
-        <option value="all">
-          {t("supportHub.allPriorities")}
-        </option>
-        {SUPPORT_PRIORITY_OPTIONS.map((priority) => (
-          <option key={priority} value={priority}>
-            {t(getPriorityLabelKey(priority))}
-          </option>
-        ))}
-      </select>
-
-      <select
-        value={typeFilter}
-        onChange={(event) =>
-          onTypeFilterChange(event.target.value)
-        }
-        className="h-10 rounded-2xl border border-slate-200 bg-white px-3 text-sm"
-      >
-        <option value="all">
-          {t("supportHub.allTypes")}
-        </option>
-        {SUPPORT_TYPE_OPTIONS.map((type) => (
-          <option key={type} value={type}>
-            {t(getTypeLabelKey(type))}
-          </option>
-        ))}
-      </select>
-    </div>
+    <AxFilterPanel
+      searchValue={searchQuery}
+      onSearchChange={onSearchQueryChange}
+      searchPlaceholder={t("supportHub.searchPlaceholder")}
+      selects={[
+        {
+          key: "status",
+          value: statusFilter,
+          onChange: onStatusFilterChange,
+          options: statusOptions,
+          ariaLabel: t("supportHub.allStatuses"),
+        },
+        {
+          key: "priority",
+          value: priorityFilter,
+          onChange: onPriorityFilterChange,
+          options: priorityOptions,
+          ariaLabel: t("supportHub.allPriorities"),
+        },
+        {
+          key: "type",
+          value: typeFilter,
+          onChange: onTypeFilterChange,
+          options: typeOptions,
+          ariaLabel: t("supportHub.allTypes"),
+        },
+      ]}
+    />
   );
 }
