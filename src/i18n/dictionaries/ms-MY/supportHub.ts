@@ -45,6 +45,20 @@ const supportHub = {
 
   documentMetadataOnly: "MVP ini hanya memaparkan metadata dokumen. Muat naik dan pratonton belum disokong.",
   noDocuments: "Tiada dokumen.",
+
+preview: "Pratonton",
+previewDocument: "Pratonton Dokumen",
+documentPreview: "Pratonton Dokumen",
+loadingPreview: "Memuatkan pratonton…",
+previewUnavailable: "Pratonton tidak tersedia.",
+pdfPreviewUnavailable: "Pratonton PDF tidak tersedia.",
+previewNotSupported: "Jenis dokumen ini tidak menyokong pratonton",
+openDocument: "Buka Dokumen",
+failedToLoadPreview: "Gagal memuatkan pratonton.",
+missingDocumentReference: "Rujukan dokumen tiada.",
+documentPreviewEnabled:
+  "Pratonton tersedia. Anda boleh memuat naik dokumen tambahan ke tiket ini.",
+  
   noTimeline: "Tiada rekod garis masa.",
   noComments: "Tiada komen.",
 

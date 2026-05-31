@@ -45,6 +45,20 @@ const supportHub = {
 
   documentMetadataOnly: "MVP นี้แสดงเฉพาะข้อมูลเอกสาร ยังไม่รองรับการอัปโหลดหรือดูตัวอย่าง",
   noDocuments: "ไม่มีเอกสาร",
+
+preview: "ดูตัวอย่าง",
+previewDocument: "ดูตัวอย่างเอกสาร",
+documentPreview: "ตัวอย่างเอกสาร",
+loadingPreview: "กำลังโหลดตัวอย่าง...",
+previewUnavailable: "ไม่สามารถแสดงตัวอย่างเอกสารได้",
+pdfPreviewUnavailable: "ไม่สามารถแสดงตัวอย่าง PDF ได้",
+previewNotSupported: "ไม่รองรับการแสดงตัวอย่างเอกสารประเภทนี้",
+openDocument: "เปิดเอกสาร",
+failedToLoadPreview: "โหลดตัวอย่างเอกสารไม่สำเร็จ",
+missingDocumentReference: "ไม่พบข้อมูลอ้างอิงเอกสาร",
+documentPreviewEnabled:
+  "สามารถดูตัวอย่างเอกสารได้ และสามารถอัปโหลดเอกสารเพิ่มเติมให้กับทิกเก็ตนี้ได้",
+  
   noTimeline: "ไม่มีเหตุการณ์ในไทม์ไลน์",
   noComments: "ไม่มีความคิดเห็น",
 

@@ -1,4 +1,7 @@
 "use client";
+import { useState } from "react";
+
+import CruDocumentPreviewDrawer from "@/components/shared/cruDocuments/CruDocumentPreviewDrawer";
 
 import {
   getPriorityClass,
@@ -44,6 +47,12 @@ onResolveTicket: (
   ticketRef: string,
   resolutionSummary: string,
 ) => void;
+
+  onUploadDocuments: (
+    ticketRef: string,
+    files: File[],
+  ) => void;
+  
   t: (key: string) => string;
 };
 
@@ -236,10 +245,17 @@ export default function SupportTicketInspector({
   loading,
   error,
   onChangeStatus,
-onAddComment,
-onResolveTicket,
-t,
-}: Props) {
+  onAddComment,
+  onResolveTicket,
+  onUploadDocuments,
+  t,
+}: Props) { 
+
+const [previewDoc, setPreviewDoc] =
+  useState<
+    NonNullable<SupportTicketDetail["documents"]>[number] | null
+  >(null);
+
   if (loading) {
     return (
       <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white p-4 text-sm text-slate-500 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
@@ -463,33 +479,77 @@ const isClosed = isTerminalTicketStatus(ticket.status);
   badge={ticket.documents?.length ?? 0}
   defaultOpen={false}
 >
-          <div className="mb-2 text-xs text-slate-500">
-            {t("supportHub.documentMetadataOnly")}
-          </div>
-          {!ticket.documents?.length ? (
-            <div className="text-sm text-slate-500">
-              {t("supportHub.noDocuments")}
-            </div>
-          ) : (
+  <div className="mb-2 text-xs text-slate-500">
+    {t("supportHub.documentPreviewEnabled")}
+  </div>
+
+  <div className="mb-3">
+    <input
+      type="file"
+      multiple
+      onChange={(event) => {
+        const files = Array.from(
+          event.target.files ?? [],
+        );
+
+        if (!files.length) {
+          return;
+        }
+
+        onUploadDocuments(
+          ticket.ticket_ref,
+          files,
+        );
+
+        event.currentTarget.value = "";
+      }}
+      className="block w-full text-sm"
+    />
+  </div>
+
+  {!ticket.documents?.length ? (
+    <div className="text-sm text-slate-500">
+      {t("supportHub.noDocuments")}
+    </div>
+  ) : (
             <div className="space-y-2">
-              {ticket.documents.map((doc, index) => (
-                <div
-                  key={`${doc.filename}-${index}`}
-                  className="rounded-2xl border border-slate-100 p-3"
-                >
-                  <div className="text-sm font-semibold">
-                    {doc.filename || "-"}
-                  </div>
+{ticket.documents.map((doc, index) => {
+  const documentKey =
+    doc.s3_key ?? doc.filename ?? String(index);
+
+  const isSelected =
+    previewDoc &&
+    (previewDoc.s3_key ??
+      previewDoc.filename) === documentKey;
+
+  return (
+    <button
+      key={`${documentKey}-${index}`}
+      type="button"
+      onClick={() => setPreviewDoc(doc)}
+      className={[
+        "w-full rounded-2xl border p-3 text-left transition",
+        isSelected
+          ? "border-blue-500 bg-blue-50"
+          : "border-slate-100 hover:border-blue-200 hover:bg-blue-50/40",
+      ].join(" ")}
+    >
+      <div className="text-sm font-semibold text-slate-900">
+        {doc.filename || "-"}
+      </div>
                   <div className="mt-1 text-xs text-slate-500">
                     {formatRawValue(doc.document_type)} ·{" "}
                     {doc.content_type || "-"}
                   </div>
-                  <div className="mt-1 text-xs text-slate-400">
-                    {doc.uploaded_by || "-"} ·{" "}
-                    {formatDate(doc.uploaded_at)}
-                  </div>
-                </div>
-              ))}
+<div className="mt-1 flex items-center justify-between gap-2">
+  <div className="text-xs text-slate-400">
+    {doc.uploaded_by || "-"} ·{" "}
+    {formatDate(doc.uploaded_at)}
+  </div>
+</div>
+    </button>
+  );
+})}
             </div>
           )}
 </SupportCollapsibleSection>
@@ -552,6 +612,12 @@ const isClosed = isTerminalTicketStatus(ticket.status);
           )}
 </SupportCollapsibleSection>
       </div>
+
+      <CruDocumentPreviewDrawer
+        open={previewDoc !== null}
+        document={previewDoc}
+        onClose={() => setPreviewDoc(null)}
+      />
     </div>
   );
 }

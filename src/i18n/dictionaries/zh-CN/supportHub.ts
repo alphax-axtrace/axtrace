@@ -45,6 +45,20 @@ const supportHub = {
 
   documentMetadataOnly: "当前 MVP 仅显示文件信息，不支持上传或预览。",
   noDocuments: "暂无文件。",
+
+preview: "预览",
+previewDocument: "预览文件",
+documentPreview: "文件预览",
+loadingPreview: "正在加载预览…",
+previewUnavailable: "无法预览文件。",
+pdfPreviewUnavailable: "无法预览 PDF 文件。",
+previewNotSupported: "暂不支持预览此文件类型",
+openDocument: "打开文件",
+failedToLoadPreview: "加载预览失败。",
+missingDocumentReference: "缺少文件引用信息。",
+documentPreviewEnabled:
+  "可预览文件，并可上传更多附件到此工单。",
+  
   noTimeline: "暂无时间线记录。",
   noComments: "暂无评论。",
 

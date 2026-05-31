@@ -19,6 +19,7 @@ import type {
   SupportTicketStatus,
   SupportTicketUpdateInput,
 } from "../types";
+import { uploadDocuments } from "@/lib/cruDocuments/uploadDocuments";
 
 export type SupportFilterValue = "all" | string;
 
@@ -113,6 +114,12 @@ createTicket: (
   files?: File[],
 ) => void;
   updateTicket: (input: SupportTicketUpdateInput) => void;
+
+uploadTicketDocuments: (
+  ticketRef: string,
+  files: File[],
+) => void;
+
 changeTicketStatus: (
   ticketRef: string,
   status: SupportTicketStatus,
@@ -474,52 +481,69 @@ const createTicket = useCallback(
     input: SupportTicketCreateInput,
     files: File[] = [],
   ): void => {
-      setSaving(true);
-      setError("");
+    setSaving(true);
+    setError("");
 
-      void (async () => {
-        try {
-          const result = await upsertTicket(input);
+    void (async () => {
+      try {
+        const result = await upsertTicket(input);
 
-          if (!result.ok || result.data?.ok === false) {
-            throw new Error(
-              result.error
-                ? resolveErrorMessage(result.error)
-                : "SUPPORT_CREATE_FAILED",
-            );
-          }
-
-          await loadTickets("refresh");
-
-const ticketRef = result.data?.ticket?.ticket_ref;
-
-if (files.length > 0 && !ticketRef) {
-  throw new Error("SUPPORT_UPLOAD_MISSING_TICKET_REF");
-}
-
-/*
-  Upload will be wired here after upload service is ready:
-  if (ticketRef && files.length > 0) {
-    await uploadSupportDocuments(ticketRef, files);
-  }
-*/
-
-if (ticketRef) {
-  selectTicket(ticketRef);
-}
-        } catch (saveError) {
-          setError(
-            saveError instanceof Error
-              ? saveError.message
+        if (!result.ok || result.data?.ok === false) {
+          throw new Error(
+            result.error
+              ? resolveErrorMessage(result.error)
               : "SUPPORT_CREATE_FAILED",
           );
-        } finally {
-          setSaving(false);
         }
-      })();
-    },
-    [loadTickets, selectTicket],
-  );
+
+        const ticketRef = result.data?.ticket?.ticket_ref;
+
+        if (files.length > 0 && !ticketRef) {
+          throw new Error("SUPPORT_UPLOAD_MISSING_TICKET_REF");
+        }
+
+        if (ticketRef && files.length > 0) {
+          const uploadResult = await uploadDocuments({
+            targetAgent: "support",
+            targetEntity: "ticket",
+            targetEntityId: ticketRef,
+            files,
+          });
+
+          const updateResult = await upsertTicket({
+            ticket_ref: ticketRef,
+            updates: {
+              documents: uploadResult.documents,
+            },
+          });
+
+          if (!updateResult.ok || updateResult.data?.ok === false) {
+            throw new Error(
+              updateResult.error
+                ? resolveErrorMessage(updateResult.error)
+                : "SUPPORT_DOCUMENT_UPDATE_FAILED",
+            );
+          }
+        }
+
+        await loadTickets("refresh");
+
+        if (ticketRef) {
+          selectTicket(ticketRef);
+        }
+      } catch (saveError) {
+        setError(
+          saveError instanceof Error
+            ? saveError.message
+            : "SUPPORT_CREATE_FAILED",
+        );
+      } finally {
+        setSaving(false);
+      }
+    })();
+  },
+  [loadTickets, selectTicket],
+);
 
   const updateTicket = useCallback(
     (input: SupportTicketUpdateInput): void => {
@@ -559,6 +583,87 @@ if (ticketRef) {
     },
     [loadTickets, selectTicket],
   );
+
+const uploadTicketDocuments = useCallback(
+  (
+    ticketRef: string,
+    files: File[],
+  ): void => {
+    if (!ticketRef || !files.length) {
+      return;
+    }
+
+    setSaving(true);
+    setDetailError("");
+
+    void (async () => {
+      try {
+        const latestResult =
+          await fetchTicketDetail(ticketRef);
+
+        if (!latestResult.ok) {
+          throw new Error(
+            latestResult.error
+              ? resolveErrorMessage(latestResult.error)
+              : "SUPPORT_GET_FAILED",
+          );
+        }
+
+        const latestTicket =
+          latestResult.data?.item ?? selectedTicket;
+
+        const existingDocuments =
+          latestTicket?.documents ?? [];
+
+        const uploadResult = await uploadDocuments({
+          targetAgent: "support",
+          targetEntity: "ticket",
+          targetEntityId: ticketRef,
+          files,
+        });
+
+        const updateResult = await upsertTicket({
+          ticket_ref: ticketRef,
+          updates: {
+            documents: [
+              ...existingDocuments,
+              ...uploadResult.documents,
+            ],
+          },
+        });
+
+        if (!updateResult.ok || updateResult.data?.ok === false) {
+          throw new Error(
+            updateResult.error
+              ? resolveErrorMessage(updateResult.error)
+              : "SUPPORT_DOCUMENT_UPDATE_FAILED",
+          );
+        }
+
+        const detailResult =
+          await fetchTicketDetail(ticketRef);
+
+        if (detailResult.ok) {
+          setSelectedTicket(
+            detailResult.data?.item ?? null,
+          );
+        }
+
+        void loadTickets("refresh");
+      } catch (uploadError) {
+        setDetailError(
+          uploadError instanceof Error
+            ? uploadError.message
+            : "SUPPORT_DOCUMENT_UPLOAD_FAILED",
+        );
+      } finally {
+        setSaving(false);
+      }
+    })();
+  },
+  [loadTickets, selectedTicket],
+);
+
 const changeTicketStatus = useCallback(
   (
     ticketRef: string,
@@ -714,6 +819,7 @@ timeline: [
 
 createTicket,
 updateTicket,
+uploadTicketDocuments,
 changeTicketStatus,
 addComment,
 resolveTicket,

@@ -89,6 +89,7 @@ export default function SupportHubView() {
   onChangeStatus={support.changeTicketStatus}
   onAddComment={support.addComment}
   onResolveTicket={support.resolveTicket}
+  onUploadDocuments={support.uploadTicketDocuments}
   t={t}
 />
         </div>

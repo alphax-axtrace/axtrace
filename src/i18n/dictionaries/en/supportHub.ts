@@ -45,6 +45,20 @@ const supportHub = {
 
   documentMetadataOnly: "Document metadata only. Upload and preview are not enabled in this MVP.",
   noDocuments: "No documents.",
+
+preview: "Preview",
+previewDocument: "Preview Document",
+documentPreview: "Document Preview",
+loadingPreview: "Loading preview…",
+previewUnavailable: "Preview unavailable.",
+pdfPreviewUnavailable: "PDF preview unavailable.",
+previewNotSupported: "Preview not supported",
+openDocument: "Open Document",
+failedToLoadPreview: "Failed to load preview.",
+missingDocumentReference: "Missing document reference.",
+documentPreviewEnabled:
+  "Preview available. Upload additional documents to this ticket.",
+  
   noTimeline: "No timeline events.",
   noComments: "No comments.",
 
