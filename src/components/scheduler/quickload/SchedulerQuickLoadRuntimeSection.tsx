@@ -34,6 +34,10 @@
     - KEEP: runtime refresh unchanged
     - KEEP: OFF fallback preparation unchanged
     - RESULT: QuickLoadRoot can reuse Scheduler notify infrastructure
+
+    2026-05-31
+    - FIX: resolve React Hooks set-state-in-effect lint violations in QuickLoad availability reload effects
+    - CLEANUP: remove duplicate availability reload triggers while preserving initial load and refresh-complete reload behavior
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -123,6 +127,14 @@ function isSlotInsideDateRange(
   return date >= startDate && date <= endDate;
 }
 const lastWorkspaceOffSlotMap = new Map<string, JobSlot>();
+
+function scheduleQuickLoadRuntimeTask(task: () => void): () => void {
+  const taskId = window.setTimeout(task, 0);
+
+  return () => {
+    window.clearTimeout(taskId);
+  };
+}
 
 function getWorkspaceQuickLoadSlotKey(slotItem: JobSlot): string {
   const record = slotItem as Record<string, unknown>;
@@ -235,7 +247,9 @@ export function SchedulerQuickLoadRuntimeSection({
   }, [tenantId, startDate]);
 
   useEffect(() => {
-    void loadAvailabilityWeek();
+    return scheduleQuickLoadRuntimeTask(() => {
+      void loadAvailabilityWeek();
+    });
   }, [loadAvailabilityWeek]);
 
   useEffect(() => {
@@ -247,17 +261,10 @@ export function SchedulerQuickLoadRuntimeSection({
       return;
     }
 
-    void loadAvailabilityWeek();
+    return scheduleQuickLoadRuntimeTask(() => {
+      void loadAvailabilityWeek();
+    });
   }, [refreshLoading, loadAvailabilityWeek]);
-
-  useEffect(() => {
-    void loadAvailabilityWeek();
-  }, [loadAvailabilityWeek]);
-
-  useEffect(() => {
-    if (quickLoadLoading) return;
-    void loadAvailabilityWeek();
-  }, [quickLoadLoading, loadAvailabilityWeek]);
 
   function handleQuickLoadDateRangeChange(start: string, end: string): void {
     setQuickLoadLoading(true);
@@ -268,8 +275,10 @@ export function SchedulerQuickLoadRuntimeSection({
     if (!quickLoadLoading) return;
     if (!tenantId || !startDate || !endDate) return;
 
-    void onRefreshResults("manual").finally(() => {
-      setQuickLoadLoading(false);
+    return scheduleQuickLoadRuntimeTask(() => {
+      void onRefreshResults("manual").finally(() => {
+        setQuickLoadLoading(false);
+      });
     });
   }, [quickLoadLoading, tenantId, startDate, endDate, onRefreshResults]);
 
