@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import {
+  useEffect,
+  useState,
+} from "react";
 
 import { getTenantBadgeLabelFromBrowser } from "@/components/portal/TenantBadge";
 import AxMasterDetailLayout from "@/components/shared/ui/AxMasterDetailLayout";
@@ -13,12 +16,57 @@ import SupportRuntimeControls from "./sections/SupportRuntimeControls";
 import SupportTicketInspector from "./sections/SupportTicketInspector";
 import SupportTicketList from "./sections/SupportTicketList";
 
+function isMobileViewport(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  return window.matchMedia(
+    "(max-width: 1023px)",
+  ).matches;
+}
+
 export default function SupportHubView() {
   const { t } = useI18n();
   const support = useSupportData();
 
   const [createOpen, setCreateOpen] =
     useState(false);
+
+  const [
+    mobileDetailOpen,
+    setMobileDetailOpen,
+  ] = useState(false);
+
+  useEffect(() => {
+    if (!mobileDetailOpen) {
+      return;
+    }
+
+    function closeIfDesktop() {
+      if (
+        typeof window !== "undefined" &&
+        window.matchMedia("(min-width: 1024px)")
+          .matches
+      ) {
+        setMobileDetailOpen(false);
+      }
+    }
+
+    closeIfDesktop();
+
+    window.addEventListener(
+      "resize",
+      closeIfDesktop,
+    );
+
+    return () => {
+      window.removeEventListener(
+        "resize",
+        closeIfDesktop,
+      );
+    };
+  }, [mobileDetailOpen]);
 
   const tenantSlug =
     getTenantBadgeLabelFromBrowser()
@@ -28,6 +76,16 @@ export default function SupportHubView() {
 
   const supportTenantConfig =
     getSupportTenantConfig(tenantSlug);
+
+  function handleSelectTicket(
+    ticketRef: string,
+  ) {
+    support.selectTicket(ticketRef);
+
+    if (isMobileViewport()) {
+      setMobileDetailOpen(true);
+    }
+  }
 
   return (
     <div className="min-h-full w-full bg-[#f6f8fc] text-[#0f172a] lg:flex lg:h-full lg:min-h-0 lg:flex-col">
@@ -67,20 +125,42 @@ export default function SupportHubView() {
             statusFilter={support.statusFilter}
             onStatusFilterChange={support.setStatusFilter}
             priorityFilter={support.priorityFilter}
-            onPriorityFilterChange={support.setPriorityFilter}
+            onPriorityFilterChange={
+              support.setPriorityFilter
+            }
             typeFilter={support.typeFilter}
-            onTypeFilterChange={support.setTypeFilter}
+            onTypeFilterChange={
+              support.setTypeFilter
+            }
             t={t}
           />
         </div>
 
         <AxMasterDetailLayout
+          mobileMode="drawer"
+          detailOpen={
+            mobileDetailOpen &&
+            Boolean(support.selectedTicketRef)
+          }
+          detailTitle={
+            support.selectedTicketRef ??
+            t("supportHub.ticket")
+          }
+          detailSubtitle={
+            support.selectedTicket?.title
+          }
+          closeLabel={t("common.close")}
+          onCloseDetail={() =>
+            setMobileDetailOpen(false)
+          }
           master={
             <SupportTicketList
               tickets={support.visibleTickets}
-              selectedTicketRef={support.selectedTicketRef}
+              selectedTicketRef={
+                support.selectedTicketRef
+              }
               loading={support.loading}
-              onSelectTicket={support.selectTicket}
+              onSelectTicket={handleSelectTicket}
               t={t}
             />
           }
@@ -89,10 +169,16 @@ export default function SupportHubView() {
               ticket={support.selectedTicket}
               loading={support.detailLoading}
               error={support.detailError}
-              onChangeStatus={support.changeTicketStatus}
+              onChangeStatus={
+                support.changeTicketStatus
+              }
               onAddComment={support.addComment}
-              onResolveTicket={support.resolveTicket}
-              onUploadDocuments={support.uploadTicketDocuments}
+              onResolveTicket={
+                support.resolveTicket
+              }
+              onUploadDocuments={
+                support.uploadTicketDocuments
+              }
               t={t}
             />
           }

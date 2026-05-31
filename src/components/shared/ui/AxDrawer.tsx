@@ -29,31 +29,37 @@ export default function AxDrawer({
 
   return (
     <div className="fixed inset-0 z-50">
-<button
-  type="button"
-  aria-label={closeLabel}
-  className="absolute inset-0 bg-black/40"
-  onClick={onClose}
-/>
+      <button
+        type="button"
+        aria-label={closeLabel}
+        className="absolute inset-0 bg-black/40"
+        onClick={onClose}
+      />
 
       <div
         className="
-          absolute inset-0
+          absolute inset-x-0 bottom-0
+          max-h-[92vh]
           overflow-y-auto
+          rounded-t-3xl
           bg-white
 
           sm:inset-y-0
           sm:left-auto
           sm:right-0
+          sm:h-full
           sm:w-[92vw]
           sm:max-w-3xl
           sm:rounded-l-2xl
+          sm:rounded-t-none
           sm:border-l
           sm:border-slate-200
         "
       >
         {(title || subtitle) && (
           <div className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-3">
+            <div className="mx-auto mb-2 h-1.5 w-12 rounded-full bg-slate-300 sm:hidden" />
+
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 {title ? (
@@ -69,13 +75,13 @@ export default function AxDrawer({
                 ) : null}
               </div>
 
-<button
-  type="button"
-  onClick={onClose}
-  className="rounded-lg border border-slate-300 px-3 py-1 text-sm font-semibold"
->
-  {closeLabel}
-</button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg border border-slate-300 px-3 py-1 text-sm font-semibold"
+              >
+                {closeLabel}
+              </button>
             </div>
           </div>
         )}
