@@ -39,7 +39,7 @@ export default function AxDrawer({
       <div
         className="
           absolute inset-x-0 bottom-0
-          max-h-[92vh]
+          max-h-[82vh]
           overflow-y-auto
           rounded-t-3xl
           bg-white

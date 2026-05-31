@@ -9,10 +9,10 @@ export const axMobileSafePageClass =
   "pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-4";
 
 export const axInputClass =
-  "h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-base outline-none focus:border-blue-400 sm:text-sm";
+  "h-9 w-full rounded-2xl border border-slate-200 bg-white px-3 text-base outline-none focus:border-blue-400 sm:h-10 sm:text-sm";
 
 export const axSelectClass =
-  "h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-base outline-none focus:border-blue-400 sm:text-sm";
+  "h-9 w-full rounded-2xl border border-slate-200 bg-white px-3 text-base outline-none focus:border-blue-400 sm:h-10 sm:text-sm";
 
 export const axTextareaClass =
   "min-h-[120px] w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-base outline-none focus:border-blue-500 sm:text-sm";
