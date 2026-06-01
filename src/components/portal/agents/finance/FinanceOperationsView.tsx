@@ -6,7 +6,6 @@ import {
   useState,
 } from "react";
 
-import { getTenantBadgeLabelFromBrowser } from "@/components/portal/TenantBadge";
 import AxMasterDetailLayout from "@/components/shared/ui/AxMasterDetailLayout";
 import { axMobileSafePageClass } from "@/components/shared/ui/axResponsive";
 import { useI18n } from "@/i18n/LanguageProvider";
@@ -16,6 +15,8 @@ import FinanceEntityInspector from "./sections/FinanceEntityInspector";
 import FinanceEntityList from "./sections/FinanceEntityList";
 import FinanceRuntimeControls from "./sections/FinanceRuntimeControls";
 import FinanceCreateInvoiceDrawer from "./sections/FinanceCreateInvoiceDrawer";
+import { mapInvoiceDetailToCreateInput } from "./hooks/mapInvoiceDetailToCreateInput";
+import type { CruSelectedDocument } from "@/components/shared/cruDocuments/types";
 
 function isMobileViewport(): boolean {
   if (typeof window === "undefined") {
@@ -36,10 +37,18 @@ const finance = useFinanceData();
   const [mobileDetailOpen, setMobileDetailOpen] =
     useState(false);
 
-const [createOpen, setCreateOpen] =
-  useState(false);
+const [createOpen, setCreateOpen] = useState(false);
+const [editingInvoice, setEditingInvoice] =
+  useState<
+    ReturnType<
+      typeof mapInvoiceDetailToCreateInput
+    > | null
+  >(null);
+const [editingDocuments, setEditingDocuments] =
+  useState<CruSelectedDocument[]>([]);
 
   useEffect(() => {
+
     if (!mobileDetailOpen) {
       return;
     }
@@ -125,9 +134,10 @@ setMobileDetailOpen(true);
 
   <button
     type="button"
-    onClick={() =>
-      setCreateOpen(true)
-    }
+onClick={() => {
+  setEditingInvoice(null);
+  setCreateOpen(true);
+}}
     className="rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-700"
   >
     + Create Invoice
@@ -207,8 +217,37 @@ setMobileDetailOpen(true);
               timelineError={finance.timelineError}
               onRunTransition={finance.runTransition}
 onEdit={(invoice) => {
+  console.log("EDIT INVOICE", invoice);
+  console.log("EDIT DOCUMENTS", invoice.documents);
+
+  setEditingInvoice(
+    mapInvoiceDetailToCreateInput(invoice),
+  );
+
+setEditingDocuments(
+  (invoice.documents ?? []).map((doc) => ({
+    id:
+      doc.s3_key ??
+      doc.filename ??
+      crypto.randomUUID(),
+
+    filename: doc.filename,
+
+    document_type:
+      doc.document_type ?? "invoice",
+
+    content_type:
+      doc.content_type ??
+      "application/octet-stream",
+
+    size_bytes:
+      Number(doc.size_bytes ?? 0),
+
+    file: undefined as unknown as File,
+  })),
+);
+
   setCreateOpen(true);
-  finance.selectInvoice(invoice.invoice_id);
 }}
               t={t}
             />
@@ -216,12 +255,22 @@ onEdit={(invoice) => {
         />
       </div>
 <FinanceCreateInvoiceDrawer
+  key={
+    editingInvoice?.invoice_id ??
+    editingInvoice?.invoice_number ??
+    "create"
+  }
   open={createOpen}
   saving={finance.saving}
-  onClose={() => setCreateOpen(false)}
+  onClose={() => {
+    setCreateOpen(false);
+    setEditingInvoice(null);
+    setEditingDocuments([]);
+  }}
   onCreate={finance.createInvoice}
   t={t}
-  invoice={finance.selectedInvoice}
+  invoice={editingInvoice}
+  initialDocuments={editingDocuments}
 />
     </div>
   );

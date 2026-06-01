@@ -35,10 +35,8 @@ export default function FinanceInvoiceCreateDocuments({
 }: Props) {
 
 const { t } = useI18n();
-  const inputRef =
-    useRef<HTMLInputElement | null>(null);
-
-  const [open, setOpen] = useState(true);
+const inputRef = useRef<HTMLInputElement | null>(null);
+const [open, setOpen] = useState(true);
 
   useEffect(() => {
     if (

@@ -54,6 +54,7 @@ type Props = {
   invoice?: ApInvoiceCreateInput & {
     invoice_id?: string;
   } | null;
+  initialDocuments?: CruSelectedDocument[];
 };
 
 type FormState = {
@@ -118,21 +119,49 @@ export default function FinanceCreateInvoiceDrawer({
   onClose,
   onCreate,
   t,
+  invoice,
+  initialDocuments = [],
 }: Props) {
-  const [form, setForm] =
-    useState<FormState>(initialForm);
 
-  const [documents, setDocuments] = useState<
-    CruSelectedDocument[]
-  >([]);
 
-const [
-  selectedDocumentId,
-  setSelectedDocumentId,
-] = useState<string | null>(null);
+const [documents, setDocuments] =
+  useState<CruSelectedDocument[]>(
+    () => initialDocuments,
+  );
 
-  const [error, setError] =
-    useState<string | null>(null);
+const [selectedDocumentId, setSelectedDocumentId] =
+  useState<string | null>(
+    () => initialDocuments[0]?.id ?? null,
+  );
+  const [error, setError] = useState<string | null>(null);
+
+function initFormFromInvoice(inv?: Props["invoice"]) {
+if (!inv) return initialForm;
+
+return {
+entity: inv.entity ?? "",
+payee: inv.payee ?? "",
+invoice_number: inv.invoice_number ?? "",
+billing_date: inv.billing_date ?? "",
+due_date: inv.due_date ?? "",
+planned_payment_date: inv.planned_payment_date ?? "",
+invoice_currency:
+  inv.invoice_currency ?? inv.currency ?? "SGD",
+subtotal: inv.subtotal ?? "",
+tax: inv.tax ?? "",
+total_amount: inv.total_amount ?? "",
+department: inv.department ?? "",
+group: inv.group ?? "",
+account_code: inv.account_code ?? "",
+account_category: inv.account_category ?? "",
+cost_category: inv.cost_category ?? "",
+description: inv.description ?? "",
+gst_claimable: inv.gst_claimable ?? true,
+};
+}
+const [form, setForm] = useState(() =>
+invoice ? initFormFromInvoice(invoice) : initialForm
+);
 
   const files = useMemo(
     () => documents.map((doc) => doc.file),
@@ -149,6 +178,10 @@ const selectedDocument = useMemo(
 );
 const previewUrl = useMemo(() => {
   if (!selectedDocument) {
+    return null;
+  }
+
+  if (!(selectedDocument.file instanceof File)) {
     return null;
   }
 
