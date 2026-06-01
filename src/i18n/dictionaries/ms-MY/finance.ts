@@ -4,7 +4,7 @@ const finance = {
     "Semak invois AP, kelulusan, dokumen dan status pembayaran.",
 
   searchPlaceholder:
-    "Cari invois, vendor, penerima bayaran atau jabatan",
+    "Cari invois, vendor, penerima bayaran, jabatan",
 
   invoice: "Invois",
   invoices: "Invois",
@@ -21,6 +21,11 @@ const finance = {
     workflow: "Aliran Kelulusan",
     documents: "Dokumen",
     timeline: "Sejarah Kelulusan",
+    createFields: "Maklumat Invois",
+invoiceBasics: "Maklumat Invois",
+datesAndAmounts: "Tarikh & Jumlah",
+accounting: "Perakaunan",
+notes: "Catatan",
   },
 
   fields: {
@@ -42,9 +47,14 @@ const finance = {
     costCategory: "Kategori Kos",
     description: "Penerangan",
     createdBy: "Dicipta Oleh",
-    updatedBy: "Dikemas Kini Oleh",
+    updatedBy: "Dikemaskini Oleh",
     submittedAt: "Dihantar Pada",
-    updatedAt: "Dikemas Kini Pada",
+    updatedAt: "Dikemaskini Pada",
+    entity: "Entiti",
+    subtotal: "Jumlah Kecil",
+    tax: "Cukai",
+    totalAmount: "Jumlah Keseluruhan",
+    gstClaimable: "GST Boleh Dituntut",
   },
 
   actions: {
@@ -52,7 +62,7 @@ const finance = {
     approve: "Luluskan",
     reject: "Tolak",
     clarify: "Minta Penjelasan",
-    mark_paid: "Tandakan Sebagai Dibayar",
+    mark_paid: "Tandakan Dibayar",
     noActions:
       "Tiada tindakan tersedia untuk peranan anda.",
   },
@@ -85,13 +95,20 @@ const finance = {
   },
 
   timeline: {
-    noEvents: "Tiada rekod kelulusan.",
+    noEvents:
+      "Tiada rekod kelulusan.",
   },
 
   empty: {
-    noInvoices: "Tiada invois dijumpai.",
-    selectInvoice: "Pilih invois.",
+    noInvoices:
+      "Tiada invois ditemui.",
+    selectInvoice:
+      "Pilih satu invois.",
   },
+
+  processing:
+    "Sedang diproses...",
+
 };
 
 export default finance;

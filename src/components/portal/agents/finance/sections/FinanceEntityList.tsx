@@ -59,7 +59,7 @@ export default function FinanceEntityList({
   t,
 }: Props) {
   return (
-    <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)] lg:min-h-0 lg:overflow-hidden">
+    <div className="flex min-h-0 flex-col rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)] lg:min-h-0 lg:overflow-hidden">
       <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
         <div>
           <div className="text-sm font-bold">
@@ -72,7 +72,7 @@ export default function FinanceEntityList({
         </div>
       </div>
 
-      <div className="lg:h-full lg:min-h-0 lg:overflow-y-auto">
+      <div className="lg:h-full lg:min-h-0 lg:overflow-y-auto lg:pb-8">
         {loading ? (
           <div className="p-4 text-sm text-slate-500">
             {t("common.loading")}
@@ -82,7 +82,7 @@ export default function FinanceEntityList({
             {t("finance.empty.noInvoices")}
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 pb-6">
             {invoices.map((invoice) => {
               const active =
                 invoice.invoice_id === selectedInvoiceId;

@@ -1,6 +1,7 @@
 "use client";
 
 import AxCollapsibleSection from "@/components/shared/ui/AxCollapsibleSection";
+import AxIndeterminateProgress from "@/components/shared/ui/AxIndeterminateProgress";
 
 import type {
   ApInvoiceDetail,
@@ -34,6 +35,8 @@ type Props = {
     action: FinanceAction,
   ) => void;
 
+onEdit?: (invoice: ApInvoiceDetail) => void;
+
   t: (key: string) => string;
 };
 
@@ -66,6 +69,7 @@ export default function FinanceEntityInspector({
   error,
   timelineError,
   onRunTransition,
+  onEdit,
   t,
 }: Props) {
   if (loading) {
@@ -99,26 +103,45 @@ export default function FinanceEntityInspector({
 
   return (
     <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)] lg:min-h-0 lg:overflow-y-auto">
-      <div className="border-b border-slate-100 p-4">
-        <div className="text-xs font-semibold text-slate-500">
-          {invoice.invoice_ref}
-        </div>
-
-        <div className="mt-1 text-lg font-bold text-slate-950">
-          {invoice.vendor_name || invoice.payee || "-"}
-        </div>
-
-        <div className="mt-2 text-sm font-semibold text-slate-700">
-          {amount}
-        </div>
-
-        <div className="mt-1 text-xs text-slate-500">
-          {t("finance.fields.dueDate")}:{" "}
-          {formatFinanceDate(invoice.due_date)}
-        </div>
+<div className="border-b border-slate-100 p-4">
+  <div className="flex items-start justify-between gap-3">
+    <div>
+      <div className="text-xs font-semibold text-slate-500">
+        {invoice.invoice_ref}
       </div>
 
+      <div className="mt-1 text-lg font-bold text-slate-950">
+        {invoice.vendor_name || invoice.payee || "-"}
+      </div>
+
+      <div className="mt-2 text-sm font-semibold text-slate-700">
+        {amount}
+      </div>
+
+      <div className="mt-1 text-xs text-slate-500">
+        {t("finance.fields.dueDate")}:{" "}
+        {formatFinanceDate(invoice.due_date)}
+      </div>
+    </div>
+
+    {onEdit ? (
+      <button
+        type="button"
+        onClick={() => onEdit(invoice)}
+        className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+      >
+        {t("common.edit")}
+      </button>
+    ) : null}
+  </div>
+</div>
+
       <div className="space-y-4 p-4">
+{saving ? (
+  <AxIndeterminateProgress
+    label={t("finance.processing")}
+  />
+) : null}
         <AxCollapsibleSection
           title={t("finance.sections.workflow")}
           defaultOpen

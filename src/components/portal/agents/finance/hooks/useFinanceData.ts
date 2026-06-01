@@ -8,15 +8,20 @@ import {
   useState,
 } from "react";
 
+import { uploadDocuments } from "@/lib/cruDocuments/uploadDocuments";
+
 import {
+  createApInvoice,
   getApInvoice,
   listApInvoices,
   listApprovalEvents,
   transitionApInvoice,
+  updateApInvoiceDocuments,
 } from "@/lib/finance/financeCruClient";
 
 import type {
   ApInvoiceCompact,
+  ApInvoiceCreateInput,
   ApInvoiceDetail,
   FinanceAction,
   FinanceApprovalEvent,
@@ -25,6 +30,8 @@ import type {
 export type FinanceFilterValue = "all" | string;
 
 type UseFinanceDataResult = {
+createOpen: boolean;
+setCreateOpen: (value: boolean) => void;
   invoices: ApInvoiceCompact[];
   visibleInvoices: ApInvoiceCompact[];
 
@@ -56,6 +63,11 @@ type UseFinanceDataResult = {
 
   refresh: () => void;
   selectInvoice: (invoiceId: string) => void;
+
+  createInvoice: (
+    input: ApInvoiceCreateInput,
+    files: File[],
+  ) => Promise<void>;
 
   runTransition: (
     invoiceId: string,
@@ -132,6 +144,9 @@ export function useFinanceData(): UseFinanceDataResult {
 
   const [approvalEvents, setApprovalEvents] =
     useState<FinanceApprovalEvent[]>([]);
+
+const [createOpen, setCreateOpen] =
+  useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -213,8 +228,8 @@ export function useFinanceData(): UseFinanceDataResult {
     [],
   );
 
-  const selectInvoice = useCallback(
-    (invoiceId: string): void => {
+const selectInvoice = useCallback(
+  (invoiceId: string): void => {
       setSelectedInvoiceId(invoiceId);
       setDetailLoading(true);
       setDetailError("");
@@ -281,6 +296,60 @@ export function useFinanceData(): UseFinanceDataResult {
     }
   }, [selectedInvoiceId, selectInvoice]);
 
+  const createInvoice = useCallback(
+    async (
+      input: ApInvoiceCreateInput,
+      files: File[] = [],
+    ): Promise<void> => {
+      setSaving(true);
+      setDetailError("");
+      setError("");
+
+      try {
+        const created = await createApInvoice(input);
+
+        const invoiceId =
+          created.item.invoice_id;
+
+        if (!invoiceId) {
+          throw new Error(
+            "FINANCE_CREATE_MISSING_INVOICE_ID",
+          );
+        }
+
+        if (files.length > 0) {
+          const uploadResult =
+            await uploadDocuments({
+              targetAgent: "finance",
+              targetEntity: "ap_invoice",
+              targetEntityId: invoiceId,
+              files,
+            });
+
+          await updateApInvoiceDocuments({
+            invoiceId,
+            documents:
+              uploadResult.documents,
+          });
+        }
+
+        await loadInvoices();
+        selectInvoice(invoiceId);
+      } catch (saveError) {
+        const message =
+          resolveErrorMessage(saveError);
+
+        setError(message);
+        setDetailError(message);
+
+        throw saveError;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [loadInvoices, selectInvoice],
+  );
+
   const runTransition = useCallback(
     (
       invoiceId: string,
@@ -326,6 +395,8 @@ export function useFinanceData(): UseFinanceDataResult {
   }, [loadInvoices]);
 
   return {
+createOpen,
+setCreateOpen,
     invoices,
     visibleInvoices,
 
@@ -360,6 +431,8 @@ export function useFinanceData(): UseFinanceDataResult {
     },
 
     selectInvoice,
+
+    createInvoice,
 
     runTransition,
   };

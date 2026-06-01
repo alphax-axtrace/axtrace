@@ -95,6 +95,50 @@ const common = {
 
   /* ===== GENERIC META ===== */
   by: "Oleh",
+
+  cruDocuments: {
+    attachments: "Dokumen",
+
+    attachmentsHelp:
+      "Lampirkan fail invois sebelum menyimpan draf.",
+
+    addFiles: "Tambah fail",
+
+    dropzoneTitle:
+      "Pilih dokumen",
+
+    dropzoneHelp:
+      "Pilih beberapa fail dan pratonton semasa mengisi borang.",
+
+    preview: "Pratonton",
+
+    previewPanel: "Pratonton",
+
+    noDocumentSelected:
+      "Tiada dokumen dipilih",
+
+    selectDocumentToPreview:
+      "Pilih dokumen untuk dipratonton di sini.",
+
+    document: "Dokumen",
+
+    open: "Buka",
+
+    openDocument:
+      "Buka dokumen",
+
+    previewUnavailable:
+      "Pratonton tidak tersedia.",
+
+    pdfPreviewUnavailable:
+      "Pratonton PDF tidak tersedia.",
+
+    previewNotSupported:
+      "Pratonton tidak disokong",
+  },
+select: "Pilih",
+expandAll: "Kembangkan Semua",
+collapseAll: "Tutup Semua",
 };
 
 export default common;

@@ -38,6 +38,11 @@ export default function SupportHubView() {
     setMobileDetailOpen,
   ] = useState(false);
 
+const [
+  uploadingDocuments,
+  setUploadingDocuments,
+] = useState(false);
+
   useEffect(() => {
     if (!mobileDetailOpen) {
       return;
@@ -86,6 +91,21 @@ export default function SupportHubView() {
       setMobileDetailOpen(true);
     }
   }
+async function handleUploadDocuments(
+  ticketRef: string,
+  files: File[],
+): Promise<void> {
+  setUploadingDocuments(true);
+
+  try {
+    await support.uploadTicketDocuments(
+      ticketRef,
+      files,
+    );
+  } finally {
+    setUploadingDocuments(false);
+  }
+}
 
   return (
     <div className="min-h-full w-full bg-[#f6f8fc] text-[#0f172a] lg:flex lg:h-full lg:min-h-0 lg:flex-col">
@@ -165,22 +185,28 @@ export default function SupportHubView() {
             />
           }
           detail={
-            <SupportTicketInspector
-              ticket={support.selectedTicket}
-              loading={support.detailLoading}
-              error={support.detailError}
-              onChangeStatus={
-                support.changeTicketStatus
-              }
-              onAddComment={support.addComment}
-              onResolveTicket={
-                support.resolveTicket
-              }
-              onUploadDocuments={
-                support.uploadTicketDocuments
-              }
-              t={t}
-            />
+<SupportTicketInspector
+  ticket={support.selectedTicket}
+  loading={support.detailLoading}
+  error={support.detailError}
+  onChangeStatus={
+    support.changeTicketStatus
+  }
+  onAddComment={support.addComment}
+  onResolveTicket={
+    support.resolveTicket
+  }
+  onUploadDocuments={
+    handleUploadDocuments
+  }
+  uploadingDocuments={support.saving}
+  uploadStatusText={
+    support.saving
+      ? t("supportHub.cruDocuments.uploading")
+      : undefined
+  }
+  t={t}
+/>
           }
         />
       </div>

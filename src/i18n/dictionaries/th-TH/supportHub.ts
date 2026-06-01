@@ -139,6 +139,31 @@ timelineTicketClosed: "ปิดตั๋วแล้ว",
 timelineWaitingRequester: "รอการตอบกลับจากผู้แจ้ง",
 timelineWorkStarted: "เริ่มดำเนินการ",
 timelineWorkResumed: "ดำเนินการต่อ",
+cruDocuments: {
+  attachments: "เอกสาร",
+
+  attachmentsHelp:
+    "อัปโหลดใบแจ้งหนี้ ใบเสนอราคา ภาพหน้าจอ หรือเอกสารประกอบอื่น ๆ",
+
+  addFiles: "เพิ่มไฟล์",
+
+  dropzoneTitle: "เลือกเอกสาร",
+
+  dropzoneHelp:
+    "เลือกหลายไฟล์และดูตัวอย่างขณะกรอกแบบฟอร์ม",
+
+  preview: "ดูตัวอย่าง",
+
+  previewPanel: "ตัวอย่างเอกสาร",
+
+  noDocumentSelected:
+    "ยังไม่ได้เลือกเอกสาร",
+
+  selectDocumentToPreview:
+    "เลือกเอกสารเพื่อดูตัวอย่างที่นี่",
+uploading: "กำลังอัปโหลดเอกสาร...",
+refreshingInspector: "กำลังรีเฟรชรายการเอกสาร...",
+},
 };
 
 export default supportHub;

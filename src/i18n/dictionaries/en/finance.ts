@@ -21,6 +21,11 @@ const finance = {
     workflow: "Workflow",
     documents: "Documents",
     timeline: "Approval Timeline",
+    createFields: "Invoice Fields",
+invoiceBasics: "Invoice Basics",
+datesAndAmounts: "Dates & Amounts",
+accounting: "Accounting",
+notes: "Notes",
   },
 
   fields: {
@@ -45,6 +50,11 @@ const finance = {
     updatedBy: "Updated By",
     submittedAt: "Submitted At",
     updatedAt: "Updated At",
+entity: "Entity",
+subtotal: "Subtotal",
+tax: "Tax",
+totalAmount: "Total Amount",
+gstClaimable: "GST Claimable",
   },
 
   actions: {
@@ -85,6 +95,8 @@ const finance = {
     noInvoices: "No invoices found.",
     selectInvoice: "Select an invoice.",
   },
+  processing: "Processing request...",
+
 };
 
 export default finance;

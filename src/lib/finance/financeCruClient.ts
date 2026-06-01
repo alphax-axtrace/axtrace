@@ -14,6 +14,8 @@ import type {
   ApInvoiceListData,
   ApprovalEventListData,
   FinanceAction,
+  ApInvoiceCreateInput,
+  ApInvoiceDocumentUpdateInput,
 } from "./types";
 
 async function runFinanceCruAction(
@@ -47,17 +49,29 @@ async function runFinanceCruAction(
   };
 }
 
+type FinanceCruError =
+  | string
+  | {
+      code?: string;
+      message?: string;
+    };
+
 function resolveError(result: {
-  error?: string;
+  error?: FinanceCruError;
   request_id?: string;
 }): string {
+  const message =
+    typeof result.error === "string"
+      ? result.error
+      : result.error?.message ??
+        result.error?.code ??
+        "FINANCE_REQUEST_FAILED";
+
   if (result.request_id) {
-    return `${
-      result.error ?? "FINANCE_REQUEST_FAILED"
-    } (${result.request_id})`;
+    return `${message} (${result.request_id})`;
   }
 
-  return result.error ?? "FINANCE_REQUEST_FAILED";
+  return message;
 }
 
 export async function listApInvoices(input?: {
@@ -90,6 +104,49 @@ export async function getApInvoice(input: {
     payload: {
       input: {
         invoice_id: input.invoiceId,
+      },
+    },
+  });
+
+  if (!result.ok) {
+    throw new Error(resolveError(result));
+  }
+
+  return parseApInvoiceGetData(result.data);
+}
+
+export async function createApInvoice(
+  input: ApInvoiceCreateInput,
+): Promise<ApInvoiceGetData> {
+  const result = await runFinanceCruAction({
+    agent: "finance",
+    entity: "ap_invoice",
+    action: "upsert",
+    payload: {
+      input,
+    },
+  });
+
+  if (!result.ok) {
+    throw new Error(resolveError(result));
+  }
+
+  return parseApInvoiceGetData(result.data);
+}
+
+export async function updateApInvoiceDocuments(
+  input: ApInvoiceDocumentUpdateInput,
+): Promise<ApInvoiceGetData> {
+  const result = await runFinanceCruAction({
+    agent: "finance",
+    entity: "ap_invoice",
+    action: "upsert",
+    payload: {
+      input: {
+        invoice_id: input.invoiceId,
+        updates: {
+          documents: input.documents,
+        },
       },
     },
   });

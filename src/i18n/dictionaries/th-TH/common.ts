@@ -96,6 +96,40 @@ const common = {
 
   /* ===== GENERIC META ===== */
   by: "โดย",
+
+cruDocuments: {
+  attachments: "เอกสาร",
+
+  attachmentsHelp:
+    "แนบใบแจ้งหนี้และเอกสารประกอบก่อนบันทึกร่าง",
+
+  addFiles: "เพิ่มไฟล์",
+
+  dropzoneTitle:
+    "เลือกเอกสาร",
+
+  dropzoneHelp:
+    "เลือกหลายไฟล์และดูตัวอย่างขณะกรอกแบบฟอร์ม",
+
+  preview: "ดูตัวอย่าง",
+
+  previewPanel: "ตัวอย่างเอกสาร",
+
+  noDocumentSelected:
+    "ยังไม่ได้เลือกเอกสาร",
+
+  selectDocumentToPreview:
+    "เลือกเอกสารเพื่อดูตัวอย่าง",
+document: "เอกสาร",
+open: "เปิด",
+openDocument: "เปิดเอกสาร",
+previewUnavailable: "ไม่สามารถแสดงตัวอย่างได้",
+pdfPreviewUnavailable: "ไม่สามารถแสดงตัวอย่าง PDF ได้",
+previewNotSupported: "ไม่รองรับการแสดงตัวอย่าง",
+},
+select: "เลือก",
+expandAll: "ขยายทั้งหมด",
+collapseAll: "ยุบทั้งหมด",
 };
 
 export default common;

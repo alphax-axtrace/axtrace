@@ -45,6 +45,11 @@ export interface AxCruRunResult {
   ok: boolean;
   request_id?: string;
   data?: unknown;
-  error?: string;
+error?:
+  | string
+  | {
+      code?: string;
+      message?: string;
+    };
   status?: number;
 }

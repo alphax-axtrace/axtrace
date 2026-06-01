@@ -139,6 +139,26 @@ timelineTicketClosed: "工单已关闭",
 timelineWaitingRequester: "等待客户回复",
 timelineWorkStarted: "开始处理",
 timelineWorkResumed: "继续处理",
+cruDocuments: {
+  attachments: "文件",
+  attachmentsHelp:
+    "上传发票、报价单、截图或其他支持文件。",
+  addFiles: "添加文件",
+
+  dropzoneTitle: "选择文件",
+  dropzoneHelp:
+    "选择多个文件，并在填写表单时同步预览。",
+
+  preview: "预览",
+  previewPanel: "预览",
+
+  noDocumentSelected: "未选择文件",
+
+  selectDocumentToPreview:
+    "请选择一个文件进行预览。",
+uploading: "正在上传文件...",
+refreshingInspector: "正在刷新文件列表...",
+},
 };
 
 export default supportHub;

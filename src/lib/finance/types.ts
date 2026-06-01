@@ -26,13 +26,13 @@ export type ApInvoiceCompact = {
   payee?: string;
   invoice_number?: string;
 
-department?: string;
-entity?: string;
-group?: string;
+  department?: string;
+  entity?: string;
+  group?: string;
 
-account_code?: string;
-account_category?: string;
-cost_category?: string;
+  account_code?: string;
+  account_category?: string;
+  cost_category?: string;
 
   currency?: string;
   invoice_currency?: string;
@@ -46,8 +46,8 @@ cost_category?: string;
   billing_date?: string;
   planned_payment_date?: string;
 
-  document_count?: FinanceNumericString;
-  approval_count?: FinanceNumericString;
+  document_count?: FinanceNumericString | number;
+  approval_count?: FinanceNumericString | number;
 
   created_at?: string;
   updated_at?: string;
@@ -149,4 +149,53 @@ export type ApprovalEventListData = {
   count: number;
 
   next_cursor?: AxCruCursor | null;
+};
+
+export type ApInvoiceCreateInput = {
+  entity: string;
+
+  payee: string;
+  vendor_name?: string;
+
+  invoice_number: string;
+
+  billing_date: string;
+  due_date?: string;
+  planned_payment_date?: string;
+
+  invoice_currency: string;
+  currency?: string;
+  base_currency?: string;
+
+  exchange_rate?: FinanceNumericString;
+  exchange_rate_date?: string;
+  exchange_rate_source?: string;
+
+  subtotal?: FinanceNumericString;
+  tax?: FinanceNumericString;
+  total_amount: FinanceNumericString;
+
+  subtotal_base?: FinanceNumericString;
+  tax_base?: FinanceNumericString;
+  total_amount_base?: FinanceNumericString;
+
+  department: string;
+  group?: string;
+
+  account_code?: string;
+  account_category?: string;
+  cost_category?: string;
+
+  description?: string;
+  project_code?: string;
+
+  gst_claimable?: boolean;
+
+  documents?: CruUploadedDocument[];
+  source?: string;
+};
+
+export type ApInvoiceDocumentUpdateInput = {
+  invoiceId: string;
+  documents: CruUploadedDocument[];
 };

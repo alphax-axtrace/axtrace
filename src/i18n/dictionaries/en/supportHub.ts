@@ -138,6 +138,21 @@ timelineTicketClosed: "Ticket closed",
 timelineWaitingRequester: "Waiting for requester response",
 timelineWorkStarted: "Work started",
 timelineWorkResumed: "Work resumed",
+
+cruDocuments: {
+  attachments: "Documents",
+  attachmentsHelp: "Attach invoices, quotations, screenshots, or supporting documents.",
+  addFiles: "Add files",
+  dropzoneTitle: "Choose documents",
+  dropzoneHelp: "Select multiple files and preview them while filling the form.",
+  preview: "Preview",
+  previewPanel: "Preview",
+  noDocumentSelected: "No document selected",
+  selectDocumentToPreview: "Select a document to preview it here.",
+  uploading: "Uploading documents...",
+  refreshingInspector:
+    "Refreshing document list...",
+}
 };
 
 export default supportHub;

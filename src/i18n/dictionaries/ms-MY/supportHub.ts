@@ -139,6 +139,28 @@ timelineTicketClosed: "Tiket ditutup",
 timelineWaitingRequester: "Menunggu maklum balas peminta",
 timelineWorkStarted: "Kerja dimulakan",
 timelineWorkResumed: "Kerja disambung semula",
+cruDocuments: {
+  attachments: "Dokumen",
+  attachmentsHelp:
+    "Muat naik invois, sebut harga, tangkapan skrin atau dokumen sokongan.",
+
+  addFiles: "Tambah Fail",
+
+  dropzoneTitle: "Pilih Dokumen",
+  dropzoneHelp:
+    "Pilih beberapa fail dan pratonton semasa mengisi borang.",
+
+  preview: "Pratonton",
+  previewPanel: "Pratonton",
+
+  noDocumentSelected:
+    "Tiada dokumen dipilih",
+
+  selectDocumentToPreview:
+    "Pilih dokumen untuk dipratonton di sini.",
+uploading: "Sedang memuat naik dokumen...",
+refreshingInspector: "Sedang menyegarkan senarai dokumen...",
+},
 };
 
 export default supportHub;

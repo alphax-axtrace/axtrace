@@ -120,6 +120,40 @@ const common = {
 
   /* ===== GENERIC META ===== */
   by: "By",
+
+cruDocuments: {
+  attachments: "Documents",
+
+  attachmentsHelp:
+    "Attach invoice files before saving the draft.",
+
+  addFiles: "Add files",
+
+  dropzoneTitle:
+    "Choose documents",
+
+  dropzoneHelp:
+    "Select multiple files and preview them while filling the form.",
+
+  preview: "Preview",
+
+  previewPanel: "Preview",
+
+  noDocumentSelected:
+    "No document selected",
+
+  selectDocumentToPreview:
+    "Select a document to preview it here.",
+document: "Document",
+open: "Open",
+openDocument: "Open Document",
+previewUnavailable: "Preview unavailable.",
+pdfPreviewUnavailable: "PDF preview unavailable.",
+previewNotSupported: "Preview not supported",
+},
+select: "Select",
+expandAll: "Expand all",
+collapseAll: "Collapse all",
 };
 
 export default common;

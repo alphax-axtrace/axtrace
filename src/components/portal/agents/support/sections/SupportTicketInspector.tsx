@@ -27,6 +27,7 @@ import {
 import SupportCommentComposer from "./SupportCommentComposer";
 import SupportResolutionComposer from "./SupportResolutionComposer";
 import SupportCollapsibleSection from "./SupportCollapsibleSection";
+import AxIndeterminateProgress from "@/components/shared/ui/AxIndeterminateProgress";
 
 type Props = {
   ticket: SupportTicketDetail | null;
@@ -48,10 +49,13 @@ onResolveTicket: (
   resolutionSummary: string,
 ) => void;
 
-  onUploadDocuments: (
-    ticketRef: string,
-    files: File[],
-  ) => void;
+onUploadDocuments: (
+  ticketRef: string,
+  files: File[],
+) => Promise<void>;
+
+uploadingDocuments?: boolean;
+uploadStatusText?: string;
   
   t: (key: string) => string;
 };
@@ -247,9 +251,11 @@ export default function SupportTicketInspector({
   onChangeStatus,
   onAddComment,
   onResolveTicket,
-  onUploadDocuments,
-  t,
-}: Props) { 
+onUploadDocuments,
+uploadingDocuments = false,
+uploadStatusText,
+t,
+}: Props) {
 
 const [previewDoc, setPreviewDoc] =
   useState<
@@ -483,29 +489,39 @@ return (
     {t("supportHub.documentPreviewEnabled")}
   </div>
 
-  <div className="mb-3">
-    <input
-      type="file"
-      multiple
-      onChange={(event) => {
-        const files = Array.from(
-          event.target.files ?? [],
-        );
+<div className="mb-3 space-y-2">
+  <input
+    type="file"
+    multiple
+    disabled={uploadingDocuments}
+    onChange={(event) => {
+      const files = Array.from(
+        event.target.files ?? [],
+      );
 
-        if (!files.length) {
-          return;
-        }
+      if (!files.length) {
+        return;
+      }
 
-        onUploadDocuments(
-          ticket.ticket_ref,
-          files,
-        );
+      void onUploadDocuments(
+        ticket.ticket_ref,
+        files,
+      );
 
-        event.currentTarget.value = "";
-      }}
-      className="block w-full text-sm"
-    />
-  </div>
+      event.currentTarget.value = "";
+    }}
+    className="block w-full text-sm disabled:cursor-not-allowed disabled:opacity-50"
+  />
+
+{uploadingDocuments ? (
+  <AxIndeterminateProgress
+    label={
+      uploadStatusText ||
+      t("supportHub.cruDocuments.uploading")
+    }
+  />
+) : null}
+</div>
 
   {!ticket.documents?.length ? (
     <div className="text-sm text-slate-500">

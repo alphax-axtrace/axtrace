@@ -18,9 +18,14 @@ const finance = {
   sections: {
     actions: "การดำเนินการ",
     details: "รายละเอียดใบแจ้งหนี้",
-    workflow: "กระบวนการอนุมัติ",
+    workflow: "ขั้นตอนการอนุมัติ",
     documents: "เอกสาร",
     timeline: "ประวัติการอนุมัติ",
+    createFields: "ข้อมูลใบแจ้งหนี้",
+invoiceBasics: "ข้อมูลใบแจ้งหนี้",
+datesAndAmounts: "วันที่และจำนวนเงิน",
+accounting: "การบัญชี",
+notes: "หมายเหตุ",
   },
 
   fields: {
@@ -33,28 +38,35 @@ const finance = {
     amount: "จำนวนเงิน",
     currency: "สกุลเงิน",
     dueDate: "วันครบกำหนด",
-    plannedPaymentDate: "วันที่วางแผนชำระเงิน",
+    plannedPaymentDate:
+      "วันที่วางแผนชำระเงิน",
     billingDate: "วันที่ออกใบแจ้งหนี้",
     department: "แผนก",
     group: "กลุ่ม",
     accountCode: "รหัสบัญชี",
-    accountCategory: "หมวดบัญชี",
-    costCategory: "หมวดต้นทุน",
+    accountCategory: "หมวดหมู่บัญชี",
+    costCategory: "หมวดหมู่ค่าใช้จ่าย",
     description: "รายละเอียด",
     createdBy: "สร้างโดย",
     updatedBy: "แก้ไขโดย",
-    submittedAt: "วันที่ส่ง",
-    updatedAt: "วันที่แก้ไข",
+    submittedAt: "ส่งเมื่อ",
+    updatedAt: "อัปเดตเมื่อ",
+    entity: "หน่วยงาน",
+    subtotal: "ยอดรวมก่อนภาษี",
+    tax: "ภาษี",
+    totalAmount: "ยอดรวมทั้งหมด",
+    gstClaimable:
+      "สามารถเคลม GST ได้",
   },
 
   actions: {
     submit: "ส่ง",
     approve: "อนุมัติ",
     reject: "ปฏิเสธ",
-    clarify: "ขอข้อมูลเพิ่มเติม",
+    clarify: "ขอคำชี้แจง",
     mark_paid: "ทำเครื่องหมายว่าชำระแล้ว",
     noActions:
-      "ไม่มีการดำเนินการที่พร้อมใช้งานสำหรับบทบาทของคุณ",
+      "ไม่มีการดำเนินการสำหรับบทบาทของคุณ",
   },
 
   status: {
@@ -63,7 +75,7 @@ const finance = {
     PAID: "ชำระแล้ว",
     REJECTED: "ปฏิเสธแล้ว",
     CLARIFICATION_REQUIRED:
-      "ต้องการข้อมูลเพิ่มเติม",
+      "ต้องการคำชี้แจง",
     PENDING_HOD:
       "รอการอนุมัติจากหัวหน้าแผนก",
     PENDING_EXECUTIVE:
@@ -71,10 +83,11 @@ const finance = {
     PENDING_COMMITTEE_CALL:
       "รอการอนุมัติจากคณะกรรมการ",
     PENDING_FINANCE_REVIEW:
-      "รอการตรวจสอบจากฝ่ายการเงิน",
+      "รอการตรวจสอบทางการเงิน",
     PENDING_FINANCE_AUTHORISATION:
-      "รอการอนุมัติจากฝ่ายการเงิน",
+      "รอการอนุมัติทางการเงิน",
     unknown: "ไม่ทราบ",
+
   },
 
   documents: {
@@ -85,13 +98,19 @@ const finance = {
   },
 
   timeline: {
-    noEvents: "ไม่มีประวัติการอนุมัติ",
+    noEvents:
+      "ไม่มีประวัติการอนุมัติ",
   },
 
   empty: {
-    noInvoices: "ไม่พบใบแจ้งหนี้",
-    selectInvoice: "เลือกใบแจ้งหนี้",
+    noInvoices:
+      "ไม่พบใบแจ้งหนี้",
+    selectInvoice:
+      "เลือกใบแจ้งหนี้",
   },
+
+  processing:
+    "กำลังดำเนินการ...",
 };
 
 export default finance;
