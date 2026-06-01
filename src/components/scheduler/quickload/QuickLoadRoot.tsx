@@ -67,6 +67,10 @@
     - FIX: skip availability patch for MISC_CREW / invalid worker/date
     - FIX: prevent availability API 400 from interrupting paste/edit/delete runtime flow
     - KEEP: runtime row patch behaviour unchanged
+    - FIX: add explicit patchAvailability option to refreshWorkerDateProjection()
+    - FIX: prevent add/edit/delete/paste runtime actions from calling workforce_availability refresh
+    - KEEP: runtime row patch behaviour unchanged
+    - KEEP: availability patch support available for explicit latest/manual refresh flows
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -557,6 +561,7 @@ export function QuickLoadRoot({
     async (input: {
       workerId: string;
       date: string;
+      patchAvailability?: boolean;
     }) => {
       const result =
         await fetchRuntimeRowsForWorkerDate({
@@ -599,6 +604,7 @@ export function QuickLoadRoot({
       });
 
       const shouldPatchAvailability =
+        input.patchAvailability === true &&
         !!tenantId &&
         !!input.workerId &&
         !!input.date &&
@@ -677,6 +683,7 @@ export function QuickLoadRoot({
       await refreshWorkerDateProjection({
         workerId: input.workerId,
         date: input.date,
+        patchAvailability: false,
       });
     } catch (error) {
       console.error("[QuickLoadRoot] runtime quick delete crashed", error);
@@ -722,10 +729,12 @@ export function QuickLoadRoot({
       refreshWorkerDateProjection({
         workerId: cutShift.workerId,
         date: cutShift.date,
+        patchAvailability: false,
       }),
       refreshWorkerDateProjection({
         workerId: input.workerId,
         date: input.date,
+        patchAvailability: false,
       }),
     ]);
 
@@ -1257,6 +1266,7 @@ export function QuickLoadRoot({
                 await refreshWorkerDateProjection({
                   workerId: quickCreateTarget.workerId,
                   date: quickCreateTarget.date,
+                  patchAvailability: false,
                 });
               }
 
