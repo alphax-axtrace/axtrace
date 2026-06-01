@@ -31,6 +31,10 @@
    - CHANGE: dedupe selected outlet shifts before render using getShiftKey()
    - CHANGE: align rendered shift identity with business shift key
    - RESULT: prevent duplicate shift display when same shift exists with different id / requirementId
+
+   2026-06-01
+  - REMOVE: remove duplicated Add assignment button
+
    ====================================================================== */
 
 import type { ReactNode } from "react";
@@ -485,15 +489,6 @@ export function WorkerFixedAssignmentSection({
           <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
             {t("scheduler.masterData.workers.form.fixedAssignments.empty")}
           </p>
-
-          <button
-            type="button"
-            disabled={isSaving}
-            onClick={addSlot}
-            className="h-10 rounded-2xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            + {t("scheduler.masterData.workers.form.fixedAssignments.add")}
-          </button>
         </div>
       )}
     </section>
