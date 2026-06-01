@@ -31,13 +31,13 @@ function isMobileViewport(): boolean {
 export default function FinanceOperationsView() {
   const { t } = useI18n();
 
-const finance = useFinanceData();
+  const finance = useFinanceData();
 
   const [mobileDetailOpen, setMobileDetailOpen] =
     useState(false);
 
-const [createOpen, setCreateOpen] =
-  useState(false);
+  const [createOpen, setCreateOpen] =
+    useState(false);
 
   useEffect(() => {
     if (!mobileDetailOpen) {
@@ -98,9 +98,9 @@ const [createOpen, setCreateOpen] =
   }, [finance.invoices]);
 
   function handleSelectInvoice(invoiceId: string) {
-finance.selectInvoice(invoiceId);
+    finance.selectInvoice(invoiceId);
 
-setMobileDetailOpen(true);
+    setMobileDetailOpen(true);
   }
 
   return (
@@ -112,27 +112,27 @@ setMobileDetailOpen(true);
         ].join(" ")}
       >
         <div className="shrink-0 rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
-<div className="flex items-start justify-between gap-4">
-  <div>
-    <div className="text-[18px] font-bold">
-      {t("finance.title")}
-    </div>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="text-[18px] font-bold">
+                {t("finance.title")}
+              </div>
 
-    <div className="mt-1 text-[13px] text-[#64748b]">
-      {t("finance.subtitle")}
-    </div>
-  </div>
+              <div className="mt-1 text-[13px] text-[#64748b]">
+                {t("finance.subtitle")}
+              </div>
+            </div>
 
-  <button
-    type="button"
-    onClick={() =>
-      setCreateOpen(true)
-    }
-    className="rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-700"
-  >
-    + Create Invoice
-  </button>
-</div>
+            <button
+              type="button"
+              onClick={() =>
+                setCreateOpen(true)
+              }
+              className="rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-700"
+            >
+              + Create Invoice
+            </button>
+          </div>
 
           {finance.error ? (
             <div className="mt-3 rounded-2xl bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -206,23 +206,23 @@ setMobileDetailOpen(true);
               error={finance.detailError}
               timelineError={finance.timelineError}
               onRunTransition={finance.runTransition}
-onEdit={(invoice) => {
-  setCreateOpen(true);
-  finance.selectInvoice(invoice.invoice_id);
-}}
+              onEdit={(invoice) => {
+                setCreateOpen(true);
+                finance.selectInvoice(invoice.invoice_id);
+              }}
               t={t}
             />
           }
         />
       </div>
-<FinanceCreateInvoiceDrawer
-  open={createOpen}
-  saving={finance.saving}
-  onClose={() => setCreateOpen(false)}
-  onCreate={finance.createInvoice}
-  t={t}
-  invoice={finance.selectedInvoice}
-/>
+      <FinanceCreateInvoiceDrawer
+        open={createOpen}
+        saving={finance.saving}
+        onClose={() => setCreateOpen(false)}
+        onCreate={finance.createInvoice}
+        t={t}
+      // invoice={finance.selectedInvoice}
+      />
     </div>
   );
 }
