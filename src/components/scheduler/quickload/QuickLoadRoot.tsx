@@ -61,6 +61,12 @@
    - FIX: OFF shifts no longer affect accepted / ready worker-week status calculation
    - FIX: worker weekly WhatsApp dispatch now sends only eligible sendable slots and aligns with SchedulerWeeklyBoardGrid behavior
    - ADD: immediate Send WhatsApp click feedback using existing sendingWhatsappWorkerId state
+
+   2026-06-01
+    - FIX: guard availability patch after runtime refresh
+    - FIX: skip availability patch for MISC_CREW / invalid worker/date
+    - FIX: prevent availability API 400 from interrupting paste/edit/delete runtime flow
+    - KEEP: runtime row patch behaviour unchanged
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -592,38 +598,53 @@ export function QuickLoadRoot({
         rows: replacementRows,
       });
 
-      const availabilityResult =
-        await fetchAvailabilityRowsForWorkerDate({
-          tenant_id: tenantId,
-          worker_id: input.workerId,
-          date: input.date,
-        });
+      const shouldPatchAvailability =
+        !!tenantId &&
+        !!input.workerId &&
+        !!input.date &&
+        input.workerId !== "MISC_CREW";
 
-      if (availabilityResult.ok) {
-        const replacementAvailability =
-          extractAvailabilityEntriesForWorkerDate(
-            availabilityResult.items ?? [],
-            input.date
-          );
-
-        setAvailabilityReplacementSlices((current) => {
-          const otherSlices = current.filter(
-            (slice) =>
-              !(
-                slice.workerId === input.workerId &&
-                slice.date === input.date
-              )
-          );
-
-          return [
-            ...otherSlices,
-            {
-              workerId: input.workerId,
+      if (shouldPatchAvailability) {
+        try {
+          const availabilityResult =
+            await fetchAvailabilityRowsForWorkerDate({
+              tenant_id: tenantId,
+              worker_id: input.workerId,
               date: input.date,
-              rows: replacementAvailability,
-            },
-          ];
-        });
+            });
+
+          if (availabilityResult.ok) {
+            const replacementAvailability =
+              extractAvailabilityEntriesForWorkerDate(
+                availabilityResult.items ?? [],
+                input.date
+              );
+
+            setAvailabilityReplacementSlices((current) => {
+              const otherSlices = current.filter(
+                (slice) =>
+                  !(
+                    slice.workerId === input.workerId &&
+                    slice.date === input.date
+                  )
+              );
+
+              return [
+                ...otherSlices,
+                {
+                  workerId: input.workerId,
+                  date: input.date,
+                  rows: replacementAvailability,
+                },
+              ];
+            });
+          }
+        } catch (error) {
+          console.warn(
+            "[QuickLoadRoot] availability patch skipped after runtime refresh",
+            error
+          );
+        }
       }
     },
     [tenantId, onRuntimeRowsPatched]
