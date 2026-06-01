@@ -27,24 +27,9 @@ function isMobileViewport(): boolean {
   ).matches;
 }
 
-function resolveTenant(): string {
-  return (
-    getTenantBadgeLabelFromBrowser()
-      .split("•")[0]
-      ?.trim()
-      .toLowerCase() || "demo"
-  );
-}
-
-function resolveActor(): string {
-  return "finance.runtime@axtrace.local";
-}
 
 export default function FinanceOperationsView() {
   const { t } = useI18n();
-
-  const tenant = resolveTenant();
-  const actor = resolveActor();
 
 const finance = useFinanceData();
 
@@ -113,11 +98,9 @@ const [createOpen, setCreateOpen] =
   }, [finance.invoices]);
 
   function handleSelectInvoice(invoiceId: string) {
-    finance.selectInvoice(invoiceId);
+finance.selectInvoice(invoiceId);
 
-    if (isMobileViewport()) {
-      setMobileDetailOpen(true);
-    }
+setMobileDetailOpen(true);
   }
 
   return (
@@ -225,7 +208,6 @@ const [createOpen, setCreateOpen] =
               onRunTransition={finance.runTransition}
 onEdit={(invoice) => {
   setCreateOpen(true);
-
   finance.selectInvoice(invoice.invoice_id);
 }}
               t={t}
@@ -233,6 +215,14 @@ onEdit={(invoice) => {
           }
         />
       </div>
+<FinanceCreateInvoiceDrawer
+  open={createOpen}
+  saving={finance.saving}
+  onClose={() => setCreateOpen(false)}
+  onCreate={finance.createInvoice}
+  t={t}
+  invoice={finance.selectedInvoice}
+/>
     </div>
   );
 }
