@@ -1,9 +1,19 @@
 // src/components/portal/sidebarBuilder.ts
 
 import { AGENT_REGISTRY } from "./agentRegistry";
-import type { AgentDefinition, AgentGroup } from "./agentRegistry";
-import { TENANT_PINNED, TENANT_POLICY } from "./tenantPolicy";
+import type {
+  AgentDefinition,
+  AgentGroup,
+} from "./agentRegistry";
+import {
+  TENANT_PINNED,
+  TENANT_POLICY,
+} from "./tenantPolicy";
 import type { AppKey } from "./apps";
+import {
+  applySidebarRbac,
+  type SidebarRbacInput,
+} from "./sidebarRbac";
 
 type TenantKey = keyof typeof TENANT_POLICY;
 
@@ -12,7 +22,10 @@ export type SidebarModel = {
   groups: Record<AgentGroup, AgentDefinition[]>;
 };
 
-function makeEmptyGroups(): Record<AgentGroup, AgentDefinition[]> {
+function makeEmptyGroups(): Record<
+  AgentGroup,
+  AgentDefinition[]
+> {
   return {
     home: [],
     monitor: [],
@@ -24,24 +37,60 @@ function makeEmptyGroups(): Record<AgentGroup, AgentDefinition[]> {
 
 export function buildSidebar(
   tenant: TenantKey,
-  pinnedOverride?: AppKey[]
+  pinnedOverride?: AppKey[],
+  rbac?: SidebarRbacInput
 ): SidebarModel {
-  const allowed = TENANT_POLICY[tenant];
-  const pinnedKeys = pinnedOverride ?? TENANT_PINNED[tenant] ?? [];
+  const tenantAllowed =
+    TENANT_POLICY[tenant];
+
+  const allowed =
+    applySidebarRbac({
+      tenant,
+      tenantAllowed,
+      rbac,
+    });
+
+  const allowedSet =
+    new Set<AppKey>(allowed);
+
+  const pinnedKeys =
+    pinnedOverride ??
+    TENANT_PINNED[tenant] ??
+    [];
 
   const pinned: AgentDefinition[] = [];
-  const groups = makeEmptyGroups();
+
+  const groups =
+    makeEmptyGroups();
 
   pinnedKeys.forEach((key) => {
-    if (!allowed.includes(key)) return;
+    if (!allowedSet.has(key)) {
+      return;
+    }
 
-    pinned.push(AGENT_REGISTRY[key]);
+    const agent =
+      AGENT_REGISTRY[key];
+
+    if (!agent) {
+      return;
+    }
+
+    pinned.push(agent);
   });
 
   allowed.forEach((key) => {
-    const agent = AGENT_REGISTRY[key];
+    const agent =
+      AGENT_REGISTRY[key];
+
+    if (!agent) {
+      return;
+    }
+
     groups[agent.group].push(agent);
   });
 
-  return { pinned, groups };
+  return {
+    pinned,
+    groups,
+  };
 }

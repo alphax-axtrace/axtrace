@@ -82,11 +82,6 @@ import { tryParseHrReport } from "@/components/hr/adapters/tryParseHrReport";
 import { hydrateHrReportForDemo } from "@/components/hr/adapters/hydrateHrReportForDemo";
 import type { HrReport } from "@/components/hr/types";
 
-// ✅ Finance workspace
-import FinanceReportView from "@/components/finance/FinanceReportView";
-import { tryParseFinanceReport } from "@/components/finance/adapters/tryParseFinanceReport";
-import type { FinanceReport } from "@/components/finance/types";
-
 // ✅ Claims workspace (NEW)
 import ClaimsWorkspaceView from "@/components/claims/ClaimsWorkspaceView";
 
@@ -113,6 +108,8 @@ import ReplayControlTowerView from "@/components/portal/agents/replay/ReplayCont
 import OpsIntakeWorkspaceView from "@/components/portal/agents/opsIntake/OpsIntakeWorkspaceView";
 import SalesTractionView from "@/components/portal/agents/salesTraction/SalesTractionView";
 import SupportHubView from "@/components/portal/agents/support/SupportHubView";
+import FinanceView from "@/components/portal/agents/finance/FinanceOperationsView";
+
 /* =========================================================
    SHA-256 Helper (SAFE) + Deterministic Fallback
 ========================================================= */
@@ -1141,12 +1138,6 @@ export default function WorkspaceCanvas({
     return tryParseHrReport(trimmedAnswer);
   }, [appKey, trimmedAnswer]);
 
-  const financeReportToRender: FinanceReport | null = useMemo(() => {
-    if (appKey !== "finance_flow") return null;
-    if (!trimmedAnswer) return null;
-    return tryParseFinanceReport(trimmedAnswer);
-  }, [appKey, trimmedAnswer]);
-
   const parsedAssetReport = useMemo(() => {
     if (appKey !== "asset") return null;
     if (!trimmedAnswer) return null;
@@ -1393,6 +1384,11 @@ export default function WorkspaceCanvas({
   if (appKey === "support_hub") {
     return <SupportHubView />;
   }
+
+if (appKey === "finance_flow") {
+  return <FinanceView />;
+}
+
   if (appKey === "replay") {
     return <ReplayControlTowerView />;
   }
@@ -1466,13 +1462,7 @@ export default function WorkspaceCanvas({
           title={`${appName} • ${t("platform.workspace")}`}
           prompt={trimmedPrompt}
         />
-      ) : appKey === "finance_flow" ? (
-        financeReportToRender ? (
-          <FinanceReportView report={financeReportToRender} />
-        ) : (
-          <WorkspaceCards appKey={appKey} text={lastAnswer} />
-        )
-      ) : (
+) : (
         <WorkspaceCards appKey={appKey} text={lastAnswer} />
       )}
     </div>

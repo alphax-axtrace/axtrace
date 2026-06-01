@@ -384,6 +384,7 @@ const showChatPanel =
     && selectedApp.key !== "opsIntake" 
     && selectedApp.key !== "sales_traction" 
     && selectedApp.key !== "support_hub"
+    && selectedApp.key !== "finance_flow"
     && selectedApp.key !== "control_tower" 
     && selectedApp.key !== "room_control"
     && selectedApp.key !== "workforce_insight"

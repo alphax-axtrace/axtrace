@@ -1,0 +1,217 @@
+"use client";
+
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
+import { getTenantBadgeLabelFromBrowser } from "@/components/portal/TenantBadge";
+import AxMasterDetailLayout from "@/components/shared/ui/AxMasterDetailLayout";
+import { axMobileSafePageClass } from "@/components/shared/ui/axResponsive";
+import { useI18n } from "@/i18n/LanguageProvider";
+
+import { useFinanceData } from "./hooks/useFinanceData";
+import FinanceEntityInspector from "./sections/FinanceEntityInspector";
+import FinanceEntityList from "./sections/FinanceEntityList";
+import FinanceRuntimeControls from "./sections/FinanceRuntimeControls";
+
+function isMobileViewport(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  return window.matchMedia(
+    "(max-width: 1023px)",
+  ).matches;
+}
+
+function resolveTenant(): string {
+  return (
+    getTenantBadgeLabelFromBrowser()
+      .split("•")[0]
+      ?.trim()
+      .toLowerCase() || "demo"
+  );
+}
+
+function resolveActor(): string {
+  return "finance.runtime@axtrace.local";
+}
+
+export default function FinanceOperationsView() {
+  const { t } = useI18n();
+
+  const tenant = resolveTenant();
+  const actor = resolveActor();
+
+const finance = useFinanceData();
+
+  const [mobileDetailOpen, setMobileDetailOpen] =
+    useState(false);
+
+  useEffect(() => {
+    if (!mobileDetailOpen) {
+      return;
+    }
+
+    function closeIfDesktop() {
+      if (
+        typeof window !== "undefined" &&
+        window.matchMedia("(min-width: 1024px)")
+          .matches
+      ) {
+        setMobileDetailOpen(false);
+      }
+    }
+
+    closeIfDesktop();
+
+    window.addEventListener(
+      "resize",
+      closeIfDesktop,
+    );
+
+    return () => {
+      window.removeEventListener(
+        "resize",
+        closeIfDesktop,
+      );
+    };
+  }, [mobileDetailOpen]);
+
+  const stageOptions = useMemo(() => {
+    return Array.from(
+      new Set(
+        finance.invoices
+          .map((invoice) => invoice.current_stage)
+          .filter(
+            (stage): stage is string =>
+              typeof stage === "string" &&
+              stage.trim().length > 0,
+          ),
+      ),
+    );
+  }, [finance.invoices]);
+
+  const currencyOptions = useMemo(() => {
+    return Array.from(
+      new Set(
+        finance.invoices
+          .map((invoice) => invoice.currency)
+          .filter(
+            (currency): currency is string =>
+              typeof currency === "string" &&
+              currency.trim().length > 0,
+          ),
+      ),
+    );
+  }, [finance.invoices]);
+
+  function handleSelectInvoice(invoiceId: string) {
+    finance.selectInvoice(invoiceId);
+
+    if (isMobileViewport()) {
+      setMobileDetailOpen(true);
+    }
+  }
+
+  return (
+    <div className="min-h-full w-full bg-[#f6f8fc] text-[#0f172a] lg:flex lg:h-full lg:min-h-0 lg:flex-col">
+      <div
+        className={[
+          "mx-auto flex w-full max-w-[1400px] flex-col gap-3 px-3 py-4 sm:px-4 lg:h-full lg:min-h-0 lg:px-6",
+          axMobileSafePageClass,
+        ].join(" ")}
+      >
+        <div className="shrink-0 rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
+          <div>
+            <div className="text-[18px] font-bold">
+              {t("finance.title")}
+            </div>
+
+            <div className="mt-1 text-[13px] text-[#64748b]">
+              {t("finance.subtitle")}
+            </div>
+          </div>
+
+          {finance.error ? (
+            <div className="mt-3 rounded-2xl bg-red-50 px-3 py-2 text-sm text-red-700">
+              {finance.error}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="shrink-0">
+          <FinanceRuntimeControls
+            searchQuery={finance.searchQuery}
+            onSearchQueryChange={
+              finance.setSearchQuery
+            }
+            statusFilter={finance.statusFilter}
+            onStatusFilterChange={
+              finance.setStatusFilter
+            }
+            stageFilter={finance.stageFilter}
+            onStageFilterChange={
+              finance.setStageFilter
+            }
+            currencyFilter={finance.currencyFilter}
+            onCurrencyFilterChange={
+              finance.setCurrencyFilter
+            }
+            stageOptions={stageOptions}
+            currencyOptions={currencyOptions}
+            t={t}
+          />
+        </div>
+
+        <AxMasterDetailLayout
+          mobileMode="drawer"
+          detailOpen={
+            mobileDetailOpen &&
+            Boolean(finance.selectedInvoiceId)
+          }
+          detailTitle={
+            finance.selectedInvoice?.invoice_ref ??
+            t("finance.invoice")
+          }
+          detailSubtitle={
+            finance.selectedInvoice?.vendor_name ??
+            finance.selectedInvoice?.payee
+          }
+          closeLabel={t("common.close")}
+          onCloseDetail={() =>
+            setMobileDetailOpen(false)
+          }
+          master={
+            <FinanceEntityList
+              invoices={finance.visibleInvoices}
+              selectedInvoiceId={
+                finance.selectedInvoiceId
+              }
+              loading={finance.loading}
+              onSelectInvoice={handleSelectInvoice}
+              t={t}
+            />
+          }
+          detail={
+            <FinanceEntityInspector
+              invoice={finance.selectedInvoice}
+              approvalEvents={finance.approvalEvents}
+              loading={finance.detailLoading}
+              timelineLoading={
+                finance.timelineLoading
+              }
+              saving={finance.saving}
+              error={finance.detailError}
+              timelineError={finance.timelineError}
+              onRunTransition={finance.runTransition}
+              t={t}
+            />
+          }
+        />
+      </div>
+    </div>
+  );
+}

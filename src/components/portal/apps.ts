@@ -70,7 +70,7 @@ export const APP_MODE_SUPPORT: Record<AppKey, readonly AppMode[]> = {
   tracey: ["conversation", "operational"],
   asset: ["operational", "conversation"],
   hr: ["conversation", "operational"],
-  finance_flow: ["operational", "conversation"],
+  finance_flow: ["operational"],
   seo_flow: ["conversation"],
   scheduler: ["operational", "conversation"],
   opsIntake: ["operational"],
@@ -132,17 +132,19 @@ export const APPS: readonly AppDef[] = [
       "How many days of sick leave if hospitalised?",
     ],
   },
-
   {
     key: "finance_flow",
     name: "Finance Operations",
     labelKey: "platform.financeAgent",
     shortLabelKey: "platform.finance",
-    type: "chatbot",
-    envKey: "DIFY_APP_FINANCE_FLOW_KEY",
-    prompts: ["Check AP", "Check AR"],
+    type: "workspace",
+    envKey: "FINANCE_OPERATIONS_RUNTIME",
+    prompts: [
+      "Show AP invoices",
+      "Show pending approvals",
+      "Show paid invoices",
+    ],
   },
-
   {
     key: "seo_flow",
     name: "AI SEO Agent",

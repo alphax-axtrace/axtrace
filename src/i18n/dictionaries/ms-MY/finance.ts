@@ -1,0 +1,97 @@
+const finance = {
+  title: "Operasi Kewangan",
+  subtitle:
+    "Semak invois AP, kelulusan, dokumen dan status pembayaran.",
+
+  searchPlaceholder:
+    "Cari invois, vendor, penerima bayaran atau jabatan",
+
+  invoice: "Invois",
+  invoices: "Invois",
+
+  filters: {
+    allStatuses: "Semua status",
+    allStages: "Semua peringkat",
+    allCurrencies: "Semua mata wang",
+  },
+
+  sections: {
+    actions: "Tindakan",
+    details: "Butiran Invois",
+    workflow: "Aliran Kelulusan",
+    documents: "Dokumen",
+    timeline: "Sejarah Kelulusan",
+  },
+
+  fields: {
+    invoiceRef: "Rujukan Invois",
+    invoiceNumber: "Nombor Invois",
+    vendor: "Vendor",
+    payee: "Penerima Bayaran",
+    status: "Status",
+    currentStage: "Peringkat Semasa",
+    amount: "Jumlah",
+    currency: "Mata Wang",
+    dueDate: "Tarikh Tamat Tempoh",
+    plannedPaymentDate: "Tarikh Bayaran Dirancang",
+    billingDate: "Tarikh Bil",
+    department: "Jabatan",
+    group: "Kumpulan",
+    accountCode: "Kod Akaun",
+    accountCategory: "Kategori Akaun",
+    costCategory: "Kategori Kos",
+    description: "Penerangan",
+    createdBy: "Dicipta Oleh",
+    updatedBy: "Dikemas Kini Oleh",
+    submittedAt: "Dihantar Pada",
+    updatedAt: "Dikemas Kini Pada",
+  },
+
+  actions: {
+    submit: "Hantar",
+    approve: "Luluskan",
+    reject: "Tolak",
+    clarify: "Minta Penjelasan",
+    mark_paid: "Tandakan Sebagai Dibayar",
+    noActions:
+      "Tiada tindakan tersedia untuk peranan anda.",
+  },
+
+  status: {
+    DRAFT: "Draf",
+    APPROVED: "Diluluskan",
+    PAID: "Dibayar",
+    REJECTED: "Ditolak",
+    CLARIFICATION_REQUIRED:
+      "Penjelasan Diperlukan",
+    PENDING_HOD:
+      "Menunggu Kelulusan Ketua Jabatan",
+    PENDING_EXECUTIVE:
+      "Menunggu Kelulusan Pengurusan",
+    PENDING_COMMITTEE_CALL:
+      "Menunggu Kelulusan Jawatankuasa",
+    PENDING_FINANCE_REVIEW:
+      "Menunggu Semakan Kewangan",
+    PENDING_FINANCE_AUTHORISATION:
+      "Menunggu Kebenaran Kewangan",
+    unknown: "Tidak Diketahui",
+  },
+
+  documents: {
+    upload: "Muat Naik Dokumen",
+    noDocuments: "Tiada dokumen.",
+    previewEnabled:
+      "Klik dokumen untuk pratonton.",
+  },
+
+  timeline: {
+    noEvents: "Tiada rekod kelulusan.",
+  },
+
+  empty: {
+    noInvoices: "Tiada invois dijumpai.",
+    selectInvoice: "Pilih invois.",
+  },
+};
+
+export default finance;

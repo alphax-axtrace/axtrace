@@ -14,6 +14,7 @@ import replay  from "./replay";
 import salesTraction  from "./salesTraction";
 import workforceAvailability  from "./workforceAvailability";
 import supportHub from "./supportHub";
+import finance from "./finance";
 
 const thTH = {
   common,
@@ -32,6 +33,7 @@ const thTH = {
   salesTraction,
   workforceAvailability,
   supportHub,
+  finance,
 };
 
 export default thTH;

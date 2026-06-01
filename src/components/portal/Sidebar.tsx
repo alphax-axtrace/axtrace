@@ -79,12 +79,15 @@ import { buildSidebar } from "./sidebarBuilder";
 import type { AgentDefinition } from "./agentRegistry";
 import { TENANT_POLICY, TENANT_PINNED } from "./tenantPolicy";
 import { tenantSupportsCognito } from "@/lib/auth/tenantAuthProviders";
+import type { SidebarRbacMode } from "./sidebarRbac";
 
 type Props = {
   selectedKey: AppKey;
   onSelect: (nextKey: AppKey) => void;
   collapsed?: boolean;
   tenantLabel?: string;
+  currentUserRole?: string | null;
+  sidebarRbacMode?: SidebarRbacMode;
 };
 
 function cx(...xs: Array<string | false | undefined | null>) {
@@ -315,6 +318,8 @@ export default function Sidebar({
   onSelect,
   collapsed,
   tenantLabel,
+  currentUserRole,
+  sidebarRbacMode = "off",
 }: Props) {
   const { t } = useI18n();
   const branding = getTenantBrandingFromBrowser();
@@ -568,7 +573,14 @@ className={cx(
     });
   }
 
-  const { pinned, groups } = buildSidebar(safeTenant, pinnedKeys);
+const { pinned, groups } = buildSidebar(
+  safeTenant,
+  pinnedKeys,
+  {
+    mode: sidebarRbacMode,
+    role: currentUserRole,
+  }
+);
 
   return (
     <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">

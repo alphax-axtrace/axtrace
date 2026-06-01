@@ -1,0 +1,366 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import {
+  getApInvoice,
+  listApInvoices,
+  listApprovalEvents,
+  transitionApInvoice,
+} from "@/lib/finance/financeCruClient";
+
+import type {
+  ApInvoiceCompact,
+  ApInvoiceDetail,
+  FinanceAction,
+  FinanceApprovalEvent,
+} from "@/lib/finance/types";
+
+export type FinanceFilterValue = "all" | string;
+
+type UseFinanceDataResult = {
+  invoices: ApInvoiceCompact[];
+  visibleInvoices: ApInvoiceCompact[];
+
+  selectedInvoiceId: string | null;
+  selectedInvoice: ApInvoiceDetail | null;
+
+  approvalEvents: FinanceApprovalEvent[];
+
+  searchQuery: string;
+  setSearchQuery: (value: string) => void;
+
+  statusFilter: FinanceFilterValue;
+  setStatusFilter: (value: FinanceFilterValue) => void;
+
+  stageFilter: FinanceFilterValue;
+  setStageFilter: (value: FinanceFilterValue) => void;
+
+  currencyFilter: FinanceFilterValue;
+  setCurrencyFilter: (value: FinanceFilterValue) => void;
+
+  loading: boolean;
+  detailLoading: boolean;
+  timelineLoading: boolean;
+  saving: boolean;
+
+  error: string;
+  detailError: string;
+  timelineError: string;
+
+  refresh: () => void;
+  selectInvoice: (invoiceId: string) => void;
+
+  runTransition: (
+    invoiceId: string,
+    action: FinanceAction,
+    reason?: string,
+    comment?: string,
+  ) => void;
+};
+
+const PAGE_LIMIT = 25;
+
+function normalize(value?: string | number | null): string {
+  return String(value ?? "").trim();
+}
+
+function normalizeLower(value?: string | number | null): string {
+  return normalize(value).toLowerCase();
+}
+
+function resolveErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  if (typeof error === "string") {
+    return error;
+  }
+
+  return "FINANCE_REQUEST_FAILED";
+}
+
+function matchesSearch(
+  invoice: ApInvoiceCompact,
+  searchQuery: string,
+): boolean {
+  const query = normalizeLower(searchQuery);
+
+  if (!query) {
+    return true;
+  }
+
+  const searchable = [
+    invoice.invoice_ref,
+    invoice.invoice_id,
+    invoice.vendor_name,
+    invoice.payee,
+    invoice.invoice_number,
+    invoice.status,
+    invoice.current_stage,
+    invoice.department,
+    invoice.entity,
+    invoice.currency,
+    invoice.account_code,
+    invoice.account_category,
+  ]
+    .map((value) => normalizeLower(value))
+    .join(" ");
+
+  return searchable.includes(query);
+}
+
+export function useFinanceData(): UseFinanceDataResult {
+  const mountedRef = useRef(false);
+
+  const [invoices, setInvoices] = useState<
+    ApInvoiceCompact[]
+  >([]);
+
+  const [selectedInvoiceId, setSelectedInvoiceId] =
+    useState<string | null>(null);
+
+  const [selectedInvoice, setSelectedInvoice] =
+    useState<ApInvoiceDetail | null>(null);
+
+  const [approvalEvents, setApprovalEvents] =
+    useState<FinanceApprovalEvent[]>([]);
+
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [statusFilter, setStatusFilter] =
+    useState<FinanceFilterValue>("all");
+
+  const [stageFilter, setStageFilter] =
+    useState<FinanceFilterValue>("all");
+
+  const [currencyFilter, setCurrencyFilter] =
+    useState<FinanceFilterValue>("all");
+
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] =
+    useState(false);
+  const [timelineLoading, setTimelineLoading] =
+    useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [error, setError] = useState("");
+  const [detailError, setDetailError] = useState("");
+  const [timelineError, setTimelineError] =
+    useState("");
+
+  const visibleInvoices = useMemo(() => {
+    return invoices.filter((invoice) => {
+      if (
+        statusFilter !== "all" &&
+        invoice.status !== statusFilter
+      ) {
+        return false;
+      }
+
+      if (
+        stageFilter !== "all" &&
+        invoice.current_stage !== stageFilter
+      ) {
+        return false;
+      }
+
+      if (
+        currencyFilter !== "all" &&
+        invoice.currency !== currencyFilter
+      ) {
+        return false;
+      }
+
+      return matchesSearch(invoice, searchQuery);
+    });
+  }, [
+    invoices,
+    searchQuery,
+    statusFilter,
+    stageFilter,
+    currencyFilter,
+  ]);
+
+  const loadApprovalEvents = useCallback(
+    async (invoiceId: string): Promise<void> => {
+      setTimelineLoading(true);
+      setTimelineError("");
+
+      try {
+        const result = await listApprovalEvents({
+          invoiceId,
+          limit: 50,
+        });
+
+        setApprovalEvents(result.items);
+      } catch (loadError) {
+        setApprovalEvents([]);
+        setTimelineError(
+          resolveErrorMessage(loadError),
+        );
+      } finally {
+        setTimelineLoading(false);
+      }
+    },
+    [],
+  );
+
+  const selectInvoice = useCallback(
+    (invoiceId: string): void => {
+      setSelectedInvoiceId(invoiceId);
+      setDetailLoading(true);
+      setDetailError("");
+      setApprovalEvents([]);
+
+      void (async () => {
+        try {
+          const result = await getApInvoice({
+            invoiceId,
+          });
+
+          setSelectedInvoice(result.item);
+
+          await loadApprovalEvents(invoiceId);
+        } catch (loadError) {
+          setSelectedInvoice(null);
+          setDetailError(
+            resolveErrorMessage(loadError),
+          );
+        } finally {
+          setDetailLoading(false);
+        }
+      })();
+    },
+    [loadApprovalEvents],
+  );
+
+  const loadInvoices = useCallback(async (): Promise<void> => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const result = await listApInvoices({
+        limit: PAGE_LIMIT,
+      });
+
+      setInvoices(result.items);
+
+      const nextSelectedInvoiceId =
+        selectedInvoiceId &&
+        result.items.some(
+          (item) =>
+            item.invoice_id === selectedInvoiceId,
+        )
+          ? selectedInvoiceId
+          : result.items[0]?.invoice_id ?? null;
+
+      setSelectedInvoiceId(nextSelectedInvoiceId);
+
+      if (nextSelectedInvoiceId) {
+        selectInvoice(nextSelectedInvoiceId);
+      } else {
+        setSelectedInvoice(null);
+        setApprovalEvents([]);
+      }
+    } catch (loadError) {
+      setInvoices([]);
+      setSelectedInvoiceId(null);
+      setSelectedInvoice(null);
+      setApprovalEvents([]);
+      setError(resolveErrorMessage(loadError));
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedInvoiceId, selectInvoice]);
+
+  const runTransition = useCallback(
+    (
+      invoiceId: string,
+      action: FinanceAction,
+      reason?: string,
+      comment?: string,
+    ): void => {
+      setSaving(true);
+      setDetailError("");
+
+      void (async () => {
+        try {
+          const result = await transitionApInvoice({
+            invoiceId,
+            action,
+            reason,
+            comment,
+          });
+
+          setSelectedInvoice(result.item);
+
+          await loadApprovalEvents(invoiceId);
+          await loadInvoices();
+        } catch (saveError) {
+          setDetailError(
+            resolveErrorMessage(saveError),
+          );
+        } finally {
+          setSaving(false);
+        }
+      })();
+    },
+    [loadApprovalEvents, loadInvoices],
+  );
+
+  useEffect(() => {
+    if (mountedRef.current) {
+      return;
+    }
+
+    mountedRef.current = true;
+    void loadInvoices();
+  }, [loadInvoices]);
+
+  return {
+    invoices,
+    visibleInvoices,
+
+    selectedInvoiceId,
+    selectedInvoice,
+
+    approvalEvents,
+
+    searchQuery,
+    setSearchQuery,
+
+    statusFilter,
+    setStatusFilter,
+
+    stageFilter,
+    setStageFilter,
+
+    currencyFilter,
+    setCurrencyFilter,
+
+    loading,
+    detailLoading,
+    timelineLoading,
+    saving,
+
+    error,
+    detailError,
+    timelineError,
+
+    refresh: () => {
+      void loadInvoices();
+    },
+
+    selectInvoice,
+
+    runTransition,
+  };
+}
