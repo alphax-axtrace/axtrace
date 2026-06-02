@@ -17,11 +17,17 @@ export type CruDocumentInput = {
 export type CruSelectedDocument = {
   id: string;
 
-  file: File;
+  file?: File;
 
   filename: string;
   document_type: string;
   content_type: string;
 
   size_bytes: number;
+
+  s3_bucket?: string;
+  s3_key?: string;
+
+  uploaded_at?: string;
+  uploaded_by?: string;
 };

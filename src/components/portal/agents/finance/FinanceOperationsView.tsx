@@ -226,10 +226,7 @@ onEdit={(invoice) => {
 
 setEditingDocuments(
   (invoice.documents ?? []).map((doc) => ({
-    id:
-      doc.s3_key ??
-      doc.filename ??
-      crypto.randomUUID(),
+    id: doc.s3_key ?? doc.filename ?? crypto.randomUUID(),
 
     filename: doc.filename,
 
@@ -243,7 +240,8 @@ setEditingDocuments(
     size_bytes:
       Number(doc.size_bytes ?? 0),
 
-    file: undefined as unknown as File,
+    s3_bucket: doc.s3_bucket,
+    s3_key: doc.s3_key,
   })),
 );
 

@@ -240,19 +240,7 @@ const [open, setOpen] = useState(true);
                       </div>
                     </button>
 
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onSelectDocument(
-                            document.id,
-                          )
-                        }
-                        className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"
-                      >
-                        {t("common.cruDocuments.preview")}
-                      </button>
-
+                    <div className="mt-2 flex items-center justify-end gap-2">
                       <button
                         type="button"
                         disabled={saving}

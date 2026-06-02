@@ -21,6 +21,8 @@ import {
   mapFilesToSelectedDocuments,
   mergeSelectedDocuments,
 } from "@/components/shared/cruDocuments/documentHelpers";
+import { getDocumentPreviewUrl } from "@/lib/cruDocuments/getDocumentPreviewUrl";
+
 type InvoiceHydrateModel = {
   entity?: string;
   payee?: string;
@@ -135,6 +137,10 @@ const [selectedDocumentId, setSelectedDocumentId] =
   );
   const [error, setError] = useState<string | null>(null);
 
+const [savedPreviewUrl, setSavedPreviewUrl] = useState<string | null>(null);
+
+const [previewLoading, setPreviewLoading] = useState(false);
+
 function initFormFromInvoice(inv?: Props["invoice"]) {
 if (!inv) return initialForm;
 
@@ -163,10 +169,16 @@ const [form, setForm] = useState(() =>
 invoice ? initFormFromInvoice(invoice) : initialForm
 );
 
-  const files = useMemo(
-    () => documents.map((doc) => doc.file),
-    [documents],
-  );
+const files = useMemo(
+  () =>
+    documents
+      .map((doc) => doc.file)
+      .filter(
+        (file): file is File =>
+          file instanceof File,
+      ),
+  [documents],
+);
 
 const selectedDocument = useMemo(
   () =>
@@ -176,12 +188,8 @@ const selectedDocument = useMemo(
     ) ?? documents[0],
   [documents, selectedDocumentId],
 );
-const previewUrl = useMemo(() => {
-  if (!selectedDocument) {
-    return null;
-  }
-
-  if (!(selectedDocument.file instanceof File)) {
+const browserPreviewUrl = useMemo(() => {
+  if (!(selectedDocument?.file instanceof File)) {
     return null;
   }
 
@@ -191,12 +199,70 @@ const previewUrl = useMemo(() => {
 }, [selectedDocument]);
 
 useEffect(() => {
+  if (!selectedDocument) {
+    setSavedPreviewUrl(null);
+    return;
+  }
+
+  if (selectedDocument.file instanceof File) {
+    setSavedPreviewUrl(null);
+    return;
+  }
+
+  if (
+    !selectedDocument.s3_bucket ||
+    !selectedDocument.s3_key
+  ) {
+    setSavedPreviewUrl(null);
+    return;
+  }
+
+  let alive = true;
+
+  async function loadPreview() {
+    setPreviewLoading(true);
+    setSavedPreviewUrl(null);
+
+    try {
+      const result =
+        await getDocumentPreviewUrl({
+          s3_bucket:
+            selectedDocument.s3_bucket!,
+          s3_key:
+            selectedDocument.s3_key!,
+          content_type:
+            selectedDocument.content_type ??
+            "application/octet-stream",
+        });
+
+      if (alive) {
+        setSavedPreviewUrl(result.preview_url);
+      }
+    } finally {
+      if (alive) {
+        setPreviewLoading(false);
+      }
+    }
+  }
+
+  void loadPreview();
+
   return () => {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
+    alive = false;
+  };
+}, [selectedDocument]);
+
+const previewUrl =
+  browserPreviewUrl ?? savedPreviewUrl;
+
+useEffect(() => {
+  return () => {
+    if (browserPreviewUrl) {
+      URL.revokeObjectURL(browserPreviewUrl);
     }
   };
-}, [previewUrl]);
+}, [browserPreviewUrl]);
+
   function updateField<K extends keyof FormState>(
     key: K,
     value: FormState[K],
@@ -408,16 +474,18 @@ return (
 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
   {selectedDocument ? (
     <div className="space-y-3">
-      <CruDocumentPreview
-        filename={
-          selectedDocument.filename
-        }
-        contentType={
-          selectedDocument.content_type
-        }
-        previewUrl={previewUrl}
-        height={700}
-      />
+{previewLoading ? (
+  <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
+    Loading preview...
+  </div>
+) : (
+  <CruDocumentPreview
+    filename={selectedDocument.filename}
+    contentType={selectedDocument.content_type}
+    previewUrl={previewUrl}
+    height={700}
+  />
+)}
 
       <label className="block">
         <input
