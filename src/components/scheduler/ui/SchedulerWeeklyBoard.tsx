@@ -46,6 +46,10 @@
       - Reused Runtime QuickLoadToolbar worker/outlet multi-select dropdowns in Plan Board.
       - Connected Plan toolbar selections to SchedulerWeeklyBoardGrid.
       - Removed dependency on legacy search-based worker filtering for multi-select support.
+      - Added auto-dismiss behavior for board feedback messages (success = 5s, warning = 8s, error remains visible).
+      - Added manual dismiss (×) action for copy, undo, delete, and board status notifications.
+      - Improved feedback banner lifecycle management to prevent stale success/warning messages from remaining on screen indefinitely.
+      - Preserved existing copy previous week, undo, delete slot, and refresh workflows without changing business logic.
     ====================================================================== */
 
 import React, {
@@ -509,6 +513,18 @@ export default function SchedulerWeeklyBoard(props: {
     setCopyWeekMessageTone(tone);
     setCopyWeekMessageKind(kind);
   }
+
+  useEffect(() => {
+    if (!copyWeekMessage) return;
+    if (copyWeekMessageTone === "error") return;
+
+    const timer = window.setTimeout(() => {
+      setCopyWeekMessage("");
+      setCopyWeekMessageKind("other");
+    }, copyWeekMessageTone === "warning" ? 8000 : 5000);
+
+    return () => window.clearTimeout(timer);
+  }, [copyWeekMessage, copyWeekMessageTone]);
 
   function mergeInjectedSlots(slots: JobSlot[]) {
     if (!slots.length) return;
@@ -1039,30 +1055,46 @@ export default function SchedulerWeeklyBoard(props: {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span>{copyWeekMessage}</span>
 
-                {lastCopiedSlotIds.length > 0 &&
-                  copyWeekMessage !== "" &&
-                  copyWeekMessageKind === "copy" ? (
+                <div className="flex items-center gap-2">
+                  {lastCopiedSlotIds.length > 0 &&
+                    copyWeekMessage !== "" &&
+                    copyWeekMessageKind === "copy" ? (
+                    <button
+                      type="button"
+                      onClick={handleUndoLastCopy}
+                      disabled={
+                        undoCopyLoading || bulkCopying || copyingWorkerId !== null
+                      }
+                      className={[
+                        "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150",
+                        undoCopyLoading || bulkCopying || copyingWorkerId !== null
+                          ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
+                      ].join(" ")}
+                    >
+                      {undoCopyLoading
+                        ? t("scheduler.undoCopyLoading")
+                        : t("scheduler.undoCopy")}
+                    </button>
+                  ) : null}
+
                   <button
                     type="button"
-                    onClick={handleUndoLastCopy}
-                    disabled={
-                      undoCopyLoading || bulkCopying || copyingWorkerId !== null
-                    }
-                    className={[
-                      "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150",
-                      undoCopyLoading || bulkCopying || copyingWorkerId !== null
-                        ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
-                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
-                    ].join(" ")}
+                    onClick={() => {
+                      setCopyWeekMessage("");
+                      setCopyWeekMessageKind("other");
+                    }}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    aria-label="Dismiss message"
+                    title="Dismiss"
                   >
-                    {undoCopyLoading
-                      ? t("scheduler.undoCopyLoading")
-                      : t("scheduler.undoCopy")}
+                    ×
                   </button>
-                ) : null}
+                </div>
               </div>
             </div>
           ) : null}
+
 
           {bulkCopyProgress ? (
             <div className="mt-2 space-y-1">
@@ -1135,81 +1167,84 @@ export default function SchedulerWeeklyBoard(props: {
             </div>
           ) : null}
         </div>
-      ) : null}
+      ) : null
+      }
 
-      {!boardUiReady ? (
-        <>
-          {!openShiftsPortalTargetId ? (
-            <div className="mb-3 flex flex-1 min-h-0 flex-col border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/30 p-3">
-              <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
-                {t("scheduler.boardUI.openShifts")}
+      {
+        !boardUiReady ? (
+          <>
+            {!openShiftsPortalTargetId ? (
+              <div className="mb-3 flex flex-1 min-h-0 flex-col border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/30 p-3">
+                <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
+                  {t("scheduler.boardUI.openShifts")}
+                </div>
+                <div className="space-y-2">
+                  <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
+                  <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
+                  <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
+                </div>
               </div>
-              <div className="space-y-2">
-                <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
-                <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
-                <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
-              </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          {selectedStatus === "all" || selectedStatus === "assigned"
-            ? boardLoadingContent
-            : null}
-        </>
-      ) : (
-        <SchedulerWeeklyBoardGrid
-          showRemarks={showRemarks}
-          selectedWorkerIds={planSelectedWorkerIds}
-          selectedOutletIds={planSelectedOutletIds}
-          state={displayState}
-          policy={policy}
-          onManualAssign={onManualAssign}
-          onBoardMoveOrSwap={onBoardMoveOrSwap}
-          onNotifySlot={onNotifySlot}
-          onPreviewNotifySlot={onPreviewNotifySlot}
-          onNotifyWorkerSlots={onNotifyWorkerSlots}
-          onRespondWorkerSlots={onRespondWorkerSlots}
-          notifyingSlotIds={notifyingSlotIds}
-          openShiftsPortalTargetId={openShiftsPortalTargetId}
-          boardWorkerSearch={boardWorkerSearch}
-          selectedWorkerType={selectedWorkerType}
-          selectedZone={selectedZone}
-          selectedOutlet={selectedOutlet}
-          selectedStatus={selectedStatus}
-          highlightedDayKey={highlightedDayKey}
-          focusedSlotId={focusedSlotId}
-          onOpenShiftFocus={onOpenShiftFocus}
-          startDate={startDate}
-          endDate={endDate}
-          onDateRangeChange={onDateRangeChange}
-          injectedSlots={quickCreatedSlots}
-          hiddenDeletedSlotIds={hiddenDeletedSlotIds}
-          deletingSlotIds={deletingSlotIds}
-          onDeleteSlot={handleDeleteSlot}
-          onCopyPreviousWeek={handleCopyPreviousWeek}
-          copyingWorkerId={copyingWorkerId}
-          bulkCopying={bulkCopying}
-          boardScrollRef={boardScrollRef}
-          days={days}
-          weekStartIso={weekStartIso}
-          onInjectQuickCreatedSlot={(slot) => {
-            const record = slot as unknown as Record<string, unknown>;
+            {selectedStatus === "all" || selectedStatus === "assigned"
+              ? boardLoadingContent
+              : null}
+          </>
+        ) : (
+          <SchedulerWeeklyBoardGrid
+            showRemarks={showRemarks}
+            selectedWorkerIds={planSelectedWorkerIds}
+            selectedOutletIds={planSelectedOutletIds}
+            state={displayState}
+            policy={policy}
+            onManualAssign={onManualAssign}
+            onBoardMoveOrSwap={onBoardMoveOrSwap}
+            onNotifySlot={onNotifySlot}
+            onPreviewNotifySlot={onPreviewNotifySlot}
+            onNotifyWorkerSlots={onNotifyWorkerSlots}
+            onRespondWorkerSlots={onRespondWorkerSlots}
+            notifyingSlotIds={notifyingSlotIds}
+            openShiftsPortalTargetId={openShiftsPortalTargetId}
+            boardWorkerSearch={boardWorkerSearch}
+            selectedWorkerType={selectedWorkerType}
+            selectedZone={selectedZone}
+            selectedOutlet={selectedOutlet}
+            selectedStatus={selectedStatus}
+            highlightedDayKey={highlightedDayKey}
+            focusedSlotId={focusedSlotId}
+            onOpenShiftFocus={onOpenShiftFocus}
+            startDate={startDate}
+            endDate={endDate}
+            onDateRangeChange={onDateRangeChange}
+            injectedSlots={quickCreatedSlots}
+            hiddenDeletedSlotIds={hiddenDeletedSlotIds}
+            deletingSlotIds={deletingSlotIds}
+            onDeleteSlot={handleDeleteSlot}
+            onCopyPreviousWeek={handleCopyPreviousWeek}
+            copyingWorkerId={copyingWorkerId}
+            bulkCopying={bulkCopying}
+            boardScrollRef={boardScrollRef}
+            days={days}
+            weekStartIso={weekStartIso}
+            onInjectQuickCreatedSlot={(slot) => {
+              const record = slot as unknown as Record<string, unknown>;
 
-            const idsToRestore = [
-              getString(record["id"]),
-              getString(record["slot_id"]),
-              getString(record["sk"]),
-              getString(record["source_sk"]),
-            ].filter(Boolean);
+              const idsToRestore = [
+                getString(record["id"]),
+                getString(record["slot_id"]),
+                getString(record["sk"]),
+                getString(record["source_sk"]),
+              ].filter(Boolean);
 
-            setHiddenDeletedSlotIds((current) =>
-              current.filter((id) => !idsToRestore.includes(id))
-            );
+              setHiddenDeletedSlotIds((current) =>
+                current.filter((id) => !idsToRestore.includes(id))
+              );
 
-            setQuickCreatedSlots((current) => [...current, slot]);
-          }}
-        />
-      )}
-    </div>
+              setQuickCreatedSlots((current) => [...current, slot]);
+            }}
+          />
+        )
+      }
+    </div >
   );
 }
