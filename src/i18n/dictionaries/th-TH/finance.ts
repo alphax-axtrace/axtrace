@@ -111,6 +111,7 @@ notes: "หมายเหตุ",
 
   processing:
     "กำลังดำเนินการ...",
+
 };
 
 export default finance;

@@ -23,26 +23,6 @@ import {
 } from "@/components/shared/cruDocuments/documentHelpers";
 import { getDocumentPreviewUrl } from "@/lib/cruDocuments/getDocumentPreviewUrl";
 
-type InvoiceHydrateModel = {
-  entity?: string;
-  payee?: string;
-  invoice_number?: string;
-  billing_date?: string;
-  due_date?: string;
-  planned_payment_date?: string;
-  currency?: string;
-  subtotal?: string;
-  tax?: string;
-  total_amount?: string;
-  department?: string;
-  group?: string;
-  account_code?: string;
-  account_category?: string;
-  cost_category?: string;
-  description?: string;
-  gst_claimable?: boolean;
-};
-
 type Props = {
   open: boolean;
   saving: boolean;
@@ -306,28 +286,6 @@ function addPreviewFiles(
   }
 }
 
-function hydrateForm(inv: InvoiceHydrateModel) {
-  setForm({
-    entity: inv.entity ?? "",
-    payee: inv.payee ?? "",
-    invoice_number: inv.invoice_number ?? "",
-    billing_date: inv.billing_date ?? "",
-    due_date: inv.due_date ?? "",
-    planned_payment_date: inv.planned_payment_date ?? "",
-    invoice_currency: inv.currency ?? "SGD",
-    subtotal: inv.subtotal ?? "",
-    tax: inv.tax ?? "",
-    total_amount: inv.total_amount ?? "",
-    department: inv.department ?? "",
-    group: inv.group ?? "",
-    account_code: inv.account_code ?? "",
-    account_category: inv.account_category ?? "",
-    cost_category: inv.cost_category ?? "",
-    description: inv.description ?? "",
-    gst_claimable: inv.gst_claimable ?? true,
-  });
-}
-
   function handleClose() {
     if (saving) {
       return;
@@ -471,13 +429,15 @@ return (
     />
   </div>
 
-<div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+<div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
   {selectedDocument ? (
     <div className="space-y-3">
 {previewLoading ? (
-  <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
-    Loading preview...
+<div className="flex min-h-[700px] flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-6 text-center">
+  <div className="text-sm font-bold text-slate-700">
+    {t("common.cruDocuments.loadingPreview")}
   </div>
+</div>
 ) : (
   <CruDocumentPreview
     filename={selectedDocument.filename}
@@ -508,7 +468,7 @@ return (
       </label>
     </div>
   ) : (
-    <label className="flex min-h-[700px] w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center hover:bg-slate-50">
+    <label className="flex min-h-[700px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center transition hover:border-blue-300 hover:bg-blue-50/40">
       <input
         type="file"
         multiple
@@ -524,18 +484,18 @@ return (
       />
 
       <div className="text-lg font-semibold text-slate-700">
-        {t(
-          "common.cruDocuments.dropzoneTitle",
-        )}
+{t(
+  "common.cruDocuments.uploadInvoiceDocuments",
+)}
       </div>
 
       <div className="mt-2 max-w-[320px] text-sm text-slate-500">
-        {t(
-          "common.cruDocuments.dropzoneHelp",
-        )}
+{t(
+  "common.cruDocuments.uploadInvoiceDocumentsHelp",
+)}
       </div>
 
-      <div className="mt-6 rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
+      <div className="mt-6 rounded-full bg-slate-900 px-5 py-2.5 text-sm font-bold text-white shadow-sm">
         +{" "}
         {t(
           "common.cruDocuments.addFiles",

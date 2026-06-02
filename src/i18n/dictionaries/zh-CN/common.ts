@@ -111,7 +111,7 @@ cruDocuments: {
   attachments: "文件",
 
   attachmentsHelp:
-    "在保存草稿前上传发票及相关文件。",
+    "保存草稿前请上传发票相关文件。",
 
   addFiles: "添加文件",
 
@@ -119,21 +119,46 @@ cruDocuments: {
     "选择文件",
 
   dropzoneHelp:
-    "可选择多个文件，并在填写表单时进行预览。",
+    "可选择多个文件，并在填写表单时预览。",
 
   preview: "预览",
 
   previewPanel: "预览",
 
   noDocumentSelected:
-    "尚未选择文件",
+    "未选择文件",
 
   selectDocumentToPreview:
-    "请选择文件进行预览。",
+    "选择文件以在此处预览。",
+
+  document: "文件",
+
+  open: "打开",
+
+  openDocument: "打开文件",
+
+  previewUnavailable:
+    "无法预览文件。",
+
+  pdfPreviewUnavailable:
+    "PDF 无法预览。",
+
+  previewNotSupported:
+    "不支持预览此文件类型。",
+
+  loadingPreview:
+    "正在加载预览...",
+
+  uploadInvoiceDocuments:
+    "上传发票文件",
+
+  uploadInvoiceDocumentsHelp:
+    "将文件拖放到此处，或手动选择文件上传。",
 },
 select: "请选择",
 expandAll: "全部展开",
 collapseAll: "全部收起",
+
 };
 
 export default common;

@@ -101,7 +101,7 @@ cruDocuments: {
   attachments: "เอกสาร",
 
   attachmentsHelp:
-    "แนบใบแจ้งหนี้และเอกสารประกอบก่อนบันทึกร่าง",
+    "แนบเอกสารใบแจ้งหนี้ก่อนบันทึกร่าง",
 
   addFiles: "เพิ่มไฟล์",
 
@@ -113,19 +113,37 @@ cruDocuments: {
 
   preview: "ดูตัวอย่าง",
 
-  previewPanel: "ตัวอย่างเอกสาร",
+  previewPanel: "ตัวอย่าง",
 
   noDocumentSelected:
     "ยังไม่ได้เลือกเอกสาร",
 
   selectDocumentToPreview:
-    "เลือกเอกสารเพื่อดูตัวอย่าง",
-document: "เอกสาร",
-open: "เปิด",
-openDocument: "เปิดเอกสาร",
-previewUnavailable: "ไม่สามารถแสดงตัวอย่างได้",
-pdfPreviewUnavailable: "ไม่สามารถแสดงตัวอย่าง PDF ได้",
-previewNotSupported: "ไม่รองรับการแสดงตัวอย่าง",
+    "เลือกเอกสารเพื่อดูตัวอย่างที่นี่",
+
+  document: "เอกสาร",
+
+  open: "เปิด",
+
+  openDocument: "เปิดเอกสาร",
+
+  previewUnavailable:
+    "ไม่สามารถแสดงตัวอย่างเอกสารได้",
+
+  pdfPreviewUnavailable:
+    "ไม่สามารถแสดงตัวอย่าง PDF ได้",
+
+  previewNotSupported:
+    "ไม่รองรับการแสดงตัวอย่างไฟล์ประเภทนี้",
+
+  loadingPreview:
+    "กำลังโหลดตัวอย่าง...",
+
+  uploadInvoiceDocuments:
+    "อัปโหลดเอกสารใบแจ้งหนี้",
+
+  uploadInvoiceDocumentsHelp:
+    "ลากและวางไฟล์ที่นี่ หรือเลือกไฟล์ด้วยตนเอง",
 },
 select: "เลือก",
 expandAll: "ขยายทั้งหมด",
