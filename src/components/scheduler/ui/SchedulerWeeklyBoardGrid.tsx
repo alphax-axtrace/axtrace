@@ -119,6 +119,10 @@
     - Implemented worker-level filtering based on selected worker IDs.
     - Implemented outlet-level filtering for assigned and unassigned shifts.
     - Refined progressive worker projection to prevent worker ID fallback overriding worker display names.
+    - FIX: respect hiddenDeletedSlotIds during merged slot projection
+    - FIX: immediately remove deleted cards from board without refresh
+    - ADD: support id/sk/source_sk/slot_id hidden matching
+    - KEEP: existing quick add, notify, copy week, and runtime overlay behavior unchanged
    ====================================================================== */
 
 import React, {
@@ -663,10 +667,23 @@ export default function SchedulerWeeklyBoardGrid(props: {
       const sk = getString(record["sk"]).trim();
       const sourceSk = getString(record["source_sk"]).trim();
       const id = getString(record["id"]).trim();
+      const slotId = getString(record["slot_id"]).trim();
 
-      const entityType = getString(record["entity_type"]).trim().toUpperCase();
+      const entityType = getString(record["entity_type"])
+        .trim()
+        .toUpperCase();
 
       if (record["is_deleted"] === true) return true;
+
+      if (
+        hiddenSet.has(id) ||
+        hiddenSet.has(sk) ||
+        hiddenSet.has(sourceSk) ||
+        hiddenSet.has(slotId)
+      ) {
+        return true;
+      }
+
       if (entityType === "DISPATCH_ATTEMPT") return true;
       if (sk.startsWith("ATTEMPT#")) return true;
       if (sourceSk.startsWith("ATTEMPT#")) return true;
