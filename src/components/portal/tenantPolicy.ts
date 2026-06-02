@@ -48,18 +48,20 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
     "scheduler",
     "workforce_insight",
     "support_hub",
+    "tracey",
     // "opsIntake",
   ],
 
   armstrong: [
     "control_tower",
     "support_hub",
+    "tracey",
 //    "asset",
 //    "workforce_insight",
   ],
 
   alphaxtec: [
-//    "scheduler",
+    "scheduler",
 //    "control_tower",
     "sales_traction",
     "claims",
