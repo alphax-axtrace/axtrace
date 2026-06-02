@@ -123,6 +123,12 @@
     - FIX: immediately remove deleted cards from board without refresh
     - ADD: support id/sk/source_sk/slot_id hidden matching
     - KEEP: existing quick add, notify, copy week, and runtime overlay behavior unchanged
+    
+    2026-06-03
+    - ADD worker weekly schedule capture action to Plan Board
+    - ADD hidden snapshot rendering for worker schedule export
+    - REFACTOR use shared worker snapshot capture hook
+    - REUSE existing WorkerWeekSnapshot renderer across Plan and QuickLoad
    ====================================================================== */
 
 import React, {
@@ -132,7 +138,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { Maximize2, Send } from "lucide-react";
+import { Camera, Check, Maximize2, Send } from "lucide-react";
 
 import type {
   DayOfWeek,
@@ -202,6 +208,13 @@ import type {
 import SchedulerSingleNotifyConfirmModal from "@/components/scheduler/workspace/sections/SchedulerSingleNotifyConfirmModal";
 import { buildWorkerWeekNotifySummary } from "@/components/scheduler/workspace/utils/notifyHelper";
 
+import { WorkerWeekSnapshot } from "@/components/scheduler/quickload/WorkerWeekSnapshot";
+import { useWorkerSnapshotCapture } from "../workspace/utils/useWorkerSnapshotCapture";
+import type {
+  QuickLoadShift,
+  QuickLoadWorkerWeekRow,
+} from "@/components/scheduler/quickload/types";
+
 type FilterStatus = "all" | "assigned" | "open";
 
 type WorkerNotifySummaryState =
@@ -268,6 +281,60 @@ function getSlotBoardDate(slot: JobSlot): string {
 
   return candidateText.match(/\d{4}-\d{2}-\d{2}/)?.[0] || "";
 }
+
+function getSlotSnapshotShift(slot: JobSlot): QuickLoadShift {
+  const record = slot as unknown as Record<string, unknown>;
+
+  const slotDate = getSlotBoardDate(slot);
+  const start = getString(record["start"]).trim();
+  const end = getString(record["end"]).trim();
+
+  const outletId =
+    getString(record["outlet_id"]).trim() ||
+    getString(record["restaurant_id"]).trim();
+
+  const outletName =
+    getString(record["outlet_name"]).trim() ||
+    getString(record["restaurant_name"]).trim() ||
+    outletId;
+
+  const shift =
+    getString(record["category"]).trim() ||
+    getString(record["shift"]).trim() ||
+    "SHIFT";
+
+  const workerId = getResolvedAssignedWorkerId(slot);
+
+  const workerName =
+    getString(record["assigned_worker_name"]).trim() ||
+    getString(record["worker_name"]).trim() ||
+    workerId;
+
+  const isOff =
+    shift.toUpperCase() === "OFF" ||
+    outletId.toUpperCase() === "OFF" ||
+    outletName.toUpperCase() === "OFF";
+
+  return {
+    id: getString(record["id"]).trim() || getString(record["slot_id"]).trim(),
+    original_slot_id: getString(record["original_slot_id"]).trim() || undefined,
+    date: slotDate,
+    outletId,
+    outletName,
+    outletShortCode: outletId,
+    workerId,
+    workerName,
+    shift,
+    start,
+    end,
+    durationHours: getSlotDurationHours(slot),
+    status: "ASSIGNED",
+    remarks: getString(record["remarks"]).trim() || undefined,
+    isOff,
+    isClosed: false,
+  };
+}
+
 function normalizeId(value: string): string {
   return value
     .trim()
@@ -611,6 +678,13 @@ export default function SchedulerWeeklyBoardGrid(props: {
   } | null>(null);
   const [confirmWorkerNotifySubmitting, setConfirmWorkerNotifySubmitting] =
     useState(false);
+
+  const {
+    registerSnapshotRef,
+    handleCaptureWorkerSchedule,
+    isWorkerCaptured,
+    isWorkerCapturing,
+  } = useWorkerSnapshotCapture();
 
   const dayHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -1223,6 +1297,50 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
     return map;
   }, [assignedSlots, viewportWorkers]);
+
+  const workerSnapshotRows = useMemo(() => {
+    const map = new Map<string, QuickLoadWorkerWeekRow>();
+
+    for (const worker of viewportWorkers) {
+      const workerKey = getWorkerKey(worker.id);
+      const workerAssignedSlots = assignedSlotsByWorker.get(workerKey) ?? [];
+      const workerType = normalizeWorkerType(getWorkerType(worker));
+
+      const daysForSnapshot = days.map((day) => {
+        const dayDate = getBoardDateIso(weekStartIso, day.key);
+
+        return {
+          date: dayDate,
+          shifts: workerAssignedSlots
+            .filter((slot) => getSlotBoardDate(slot) === dayDate)
+            .map((slot) => getSlotSnapshotShift(slot)),
+        };
+      });
+
+      map.set(workerKey, {
+        worker: {
+          id: worker.id,
+          name: getWorkerPersonName(worker) || getWorkerDisplayLabel(worker),
+          label: getWorkerDisplayLabel(worker),
+          workerType,
+          active: true,
+        },
+        days: daysForSnapshot,
+        totalShifts: workerAssignedSlots.length,
+        totalHours: workerAssignedSlots.reduce(
+          (sum, slot) => sum + getSlotDurationHours(slot),
+          0
+        ),
+      });
+    }
+
+    return map;
+  }, [
+    viewportWorkers,
+    assignedSlotsByWorker,
+    days,
+    weekStartIso,
+  ]);
 
   const pickerSlot = useMemo(() => {
     if (!pickerSlotId) return null;
@@ -2045,6 +2163,30 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
                             <button
                               type="button"
+                              onClick={() => {
+                                void handleCaptureWorkerSchedule(
+                                  getWorkerKey(worker.id)
+                                );
+                              }}
+                              disabled={isWorkerCapturing(getWorkerKey(worker.id))}
+                              className={[
+                                "inline-flex h-7 w-7 items-center justify-center rounded-md transition-all duration-150",
+                                isWorkerCapturing(getWorkerKey(worker.id))
+                                  ? "text-slate-400 bg-slate-100"
+                                  : "text-purple-600 hover:bg-purple-50 hover:-translate-y-0.5",
+                              ].join(" ")}
+                              title="Capture weekly schedule"
+                              aria-label="Capture weekly schedule"
+                            >
+                              {isWorkerCaptured(getWorkerKey(worker.id)) ? (
+                                <Check className="h-4 w-4" />
+                              ) : (
+                                <Camera className="h-4 w-4" />
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
                               onClick={() => onCopyPreviousWeek(worker)}
                               disabled={copyingWorkerId === worker.id || bulkCopying}
                               className={[
@@ -2496,6 +2638,30 @@ export default function SchedulerWeeklyBoardGrid(props: {
         dateLabel={quickCreateDateIso || ""}
       />
 
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed left-[-10000px] top-0 opacity-100"
+      >
+        {viewportWorkers.map((worker) => {
+          const workerKey = getWorkerKey(worker.id);
+          const snapshotRow = workerSnapshotRows.get(workerKey);
+
+          if (!snapshotRow) return null;
+
+          return (
+            <div
+              key={`plan-snapshot-${workerKey}`}
+              ref={registerSnapshotRef(workerKey)}
+            >
+              <WorkerWeekSnapshot
+                row={snapshotRow}
+                startDate={weekStartIso}
+              />
+            </div>
+          );
+        })}
+      </div>
+
       <SchedulerSingleNotifyConfirmModal
         open={!!confirmWorkerNotify}
         submitting={confirmWorkerNotifySubmitting}
@@ -2572,6 +2738,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
         }
         isResend={confirmWorkerNotify?.isResend === true}
       />
+
     </>
   );
 

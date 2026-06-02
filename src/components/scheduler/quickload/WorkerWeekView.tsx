@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { Camera, Check, Copy, Send } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { buildWeekIsoDates } from "./quickLoadDateUtils";
@@ -12,8 +12,8 @@ import type {
 } from "./types";
 import type { QuickLoadAvailabilityOverlay } from "./availabilityTypes";
 import { QUICK_LOAD_POSITION_COLOR_MAP } from "./quickLoadPositionColorMap";
-import { captureElementToClipboard } from "@/components/scheduler/shared/captureElementToClipboard";
 import { WorkerWeekSnapshot } from "./WorkerWeekSnapshot";
+import { useWorkerSnapshotCapture } from "../workspace/utils/useWorkerSnapshotCapture";
 
 type WorkerWeekViewProps = {
   startDate: string;
@@ -260,11 +260,12 @@ export function WorkerWeekView({
 }: WorkerWeekViewProps) {
   const { t } = useI18n();
 
-  const snapshotRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const [capturedWorkerId, setCapturedWorkerId] = useState<string | null>(null);
-  const [capturingWorkerId, setCapturingWorkerId] = useState<string | null>(
-    null
-  );
+  const {
+    registerSnapshotRef,
+    handleCaptureWorkerSchedule,
+    isWorkerCaptured,
+    isWorkerCapturing,
+  } = useWorkerSnapshotCapture();
 
   const weekDays = useMemo(() => {
     return buildWeekIsoDates(startDate).map((isoDate) => {
@@ -275,47 +276,6 @@ export function WorkerWeekView({
       };
     });
   }, [startDate]);
-
-  async function handleCaptureWorkerSchedule(
-    row: QuickLoadWorkerWeekRow
-  ): Promise<void> {
-    setCapturingWorkerId(row.worker.id);
-
-    try {
-      const result = await captureElementToClipboard(
-        snapshotRefs.current[row.worker.id],
-        {
-          backgroundColor: "#ffffff",
-          pixelRatio: 2,
-        }
-      );
-
-      if (!result.ok) {
-        console.error(
-          "[WorkerWeekView] failed to capture worker schedule",
-          result.reason
-        );
-        return;
-      }
-
-      setCapturedWorkerId(row.worker.id);
-
-      window.setTimeout(() => {
-        setCapturedWorkerId((current) =>
-          current === row.worker.id ? null : current
-        );
-      }, 2000);
-    } catch (error) {
-      console.error(
-        "[WorkerWeekView] failed to capture worker schedule",
-        error
-      );
-    } finally {
-      setCapturingWorkerId((current) =>
-        current === row.worker.id ? null : current
-      );
-    }
-  }
 
   if (rows.length === 0) {
     return (
@@ -363,8 +323,8 @@ export function WorkerWeekView({
                   <div className="flex items-center gap-1.5">
                     <span
                       className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${row.worker.workerType === "full_time"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-blue-100 text-blue-700"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-blue-100 text-blue-700"
                         }`}
                     >
                       {row.worker.workerType === "full_time" ? "FT" : "PT"}
@@ -373,8 +333,8 @@ export function WorkerWeekView({
                     <div className="flex min-w-0 items-center gap-1">
                       <span
                         className={`h-2 w-2 flex-shrink-0 rounded-full ${hasAvailabilityResponse
-                            ? "bg-emerald-500"
-                            : "bg-slate-300 dark:bg-slate-600"
+                          ? "bg-emerald-500"
+                          : "bg-slate-300 dark:bg-slate-600"
                           }`}
                       />
 
@@ -446,15 +406,15 @@ export function WorkerWeekView({
 
                       <button
                         type="button"
-                        disabled={capturingWorkerId === row.worker.id}
+                        disabled={isWorkerCapturing(row.worker.id)}
                         onClick={() => {
-                          void handleCaptureWorkerSchedule(row);
+                          void handleCaptureWorkerSchedule(row.worker.id);
                         }}
                         className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                         title="Capture weekly schedule"
                         aria-label="Capture weekly schedule"
                       >
-                        {capturedWorkerId === row.worker.id ? (
+                        {isWorkerCaptured(row.worker.id) ? (
                           <Check size={12} />
                         ) : (
                           <Camera size={12} />
@@ -670,9 +630,7 @@ export function WorkerWeekView({
         {rows.map((row) => (
           <div
             key={`snapshot-${row.worker.id}`}
-            ref={(element) => {
-              snapshotRefs.current[row.worker.id] = element;
-            }}
+            ref={registerSnapshotRef(row.worker.id)}
           >
             <WorkerWeekSnapshot row={row} startDate={startDate} />
           </div>
