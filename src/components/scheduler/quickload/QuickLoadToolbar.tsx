@@ -38,10 +38,16 @@
    - KEEP: support multiple dropdowns open simultaneously
    - KEEP: no forced close or mutual exclusion behavior
    - RESULT: stable filter UX without interfering with modal overlays
+
+   2026-06-02
+   - Reused existing Runtime MultiSelectDropdown component for Plan Board.
+   - Enabled worker and outlet multi-select filtering consistency across Runtime and Plan views.
+   - Preserved built-in search, clear selection, and multi-select behavior.
+   - Kept implementation additive with no impact to Runtime workflows.
    ====================================================================== */
 
 import { useMemo, useState, useRef, useEffect } from "react";
-import { ChevronDown, Check } from "lucide-react";
+import { ChevronDown, Check, Search, X, ClipboardCopy } from "lucide-react";
 import SchedulerDateRangePicker from "@/components/scheduler/ui/SchedulerDateRangePicker";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
@@ -60,13 +66,31 @@ type QuickLoadOption = {
   name: string;
 };
 
+type QuickLoadToolbarVariant = "runtime" | "plan";
+
 type QuickLoadToolbarProps = {
-  filters: QuickLoadFilters;
-  workers: QuickLoadOption[];
-  outlets: QuickLoadOption[];
-  outletGroups: QuickLoadOutletGroup[];
-  onChange: (next: QuickLoadFilters) => void;
+  variant?: QuickLoadToolbarVariant;
+
+  filters?: QuickLoadFilters;
+  workers?: QuickLoadOption[];
+  outlets?: QuickLoadOption[];
+  outletGroups?: QuickLoadOutletGroup[];
+  onChange?: (next: QuickLoadFilters) => void;
+
+  startDate?: string;
+  endDate?: string;
   onDateRangeChange?: (start: string, end: string) => void;
+
+  searchValue?: string;
+  onSearchChange?: (value: string) => void;
+  onSearchReset?: () => void;
+
+  showRemarks?: boolean;
+  onToggleShowRemarks?: () => void;
+
+  onCopyPreviousWeekAll?: () => void;
+  copyPreviousWeekAllLoading?: boolean;
+  copyPreviousWeekAllDisabled?: boolean;
 };
 
 type MultiSelectDropdownProps = {
@@ -190,7 +214,7 @@ function MultiSelectDropdown({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex h-8 min-w-[190px] items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+        className="flex h-8 w-full min-w-[160px] items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto sm:min-w-[190px] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
       >
         <span className="truncate">
           <span className="text-slate-400">{label}: </span>
@@ -199,7 +223,7 @@ function MultiSelectDropdown({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-9 z-[80] w-[280px] rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-950">
+        <div className="absolute left-0 top-9 z-[60] w-[280px] rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-950">
 
           {/* HEADER */}
           <div className="mb-2 flex items-center justify-between">
@@ -262,18 +286,39 @@ function MultiSelectDropdown({
 }
 
 export function QuickLoadToolbar({
+  variant = "runtime",
+
   filters,
-  workers,
-  outlets,
+  workers = [],
+  outlets = [],
   onChange,
+
+  startDate,
+  endDate,
   onDateRangeChange,
+
+  searchValue,
+  onSearchChange,
+  onSearchReset,
+
+  showRemarks,
+  onToggleShowRemarks,
+
+  onCopyPreviousWeekAll,
+  copyPreviousWeekAllLoading = false,
+  copyPreviousWeekAllDisabled = false,
 }: QuickLoadToolbarProps) {
   const { t } = useI18n();
 
-  const weekStartDate = normalizeToSchedulerWeekStart(filters.weekStartDate);
-  const weekEndDate = getWeekEndDate(weekStartDate);
+  const resolvedStartDate =
+    startDate ?? filters?.weekStartDate ?? normalizeToSchedulerWeekStart(new Date().toISOString().slice(0, 10));
+
+  const weekStartDate = normalizeToSchedulerWeekStart(resolvedStartDate);
+  const weekEndDate = endDate ?? getWeekEndDate(weekStartDate);
 
   function updateFilter(patch: Partial<QuickLoadFilters>): void {
+    if (!filters || !onChange) return;
+
     onChange({
       ...filters,
       ...patch,
@@ -286,7 +331,10 @@ export function QuickLoadToolbar({
     const normalizedStartDate = normalizeToSchedulerWeekStart(nextStartDate);
     const normalizedEndDate = getWeekEndDate(normalizedStartDate);
 
-    updateFilter({ weekStartDate: normalizedStartDate });
+    if (filters) {
+      updateFilter({ weekStartDate: normalizedStartDate });
+    }
+
     onDateRangeChange?.(normalizedStartDate, normalizedEndDate);
   }
 
@@ -295,89 +343,149 @@ export function QuickLoadToolbar({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onClick={() => moveWeek(-7)}
-        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-      >
-        ‹
-      </button>
+    <div className="flex w-full flex-col gap-2 lg:flex-row lg:items-center">
+      <div className="flex w-full flex-wrap items-center gap-2 lg:flex-1">
+        <button
+          type="button"
+          onClick={() => moveWeek(-7)}
+          className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+        >
+          ‹
+        </button>
 
-      <SchedulerDateRangePicker
-        startDate={weekStartDate}
-        endDate={weekEndDate}
-        presetMode="weekly"
-        variant="default"
-        onChange={(start: string) => changeWeek(start)}
-      />
+        <SchedulerDateRangePicker
+          startDate={weekStartDate}
+          endDate={weekEndDate}
+          presetMode="weekly"
+          variant="default"
+          onChange={(start: string) => changeWeek(start)}
+        />
 
-      <button
-        type="button"
-        onClick={() => moveWeek(7)}
-        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-      >
-        ›
-      </button>
+        <button
+          type="button"
+          onClick={() => moveWeek(7)}
+          className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+        >
+          ›
+        </button>
 
-      <MultiSelectDropdown
-        label={t("scheduler.quickload.workers")}
-        allLabel={t("scheduler.quickload.allWorkers")}
-        selectedIds={filters.workerIds}
-        options={workers}
-        onChange={(workerIds) => updateFilter({ workerIds })}
-      />
-      <MultiSelectDropdown
-        label={t("scheduler.quickload.outlets")}
-        allLabel={t("scheduler.quickload.allOutlets")}
-        selectedIds={filters.outletIds}
-        options={outlets}
-        onChange={(outletIds) => updateFilter({ outletIds })}
-      />
-      <ToggleChip
-        label={t("scheduler.quickload.misc")}
-        checked={filters.workerIds.includes("MISC_CREW")}
-        onChange={(checked) => {
-          updateFilter({
-            workerIds: checked ? ["MISC_CREW"] : ["all"],
-          });
-        }}
-      />
+        {variant === "plan" &&
+          onSearchChange &&
+          searchValue !== undefined && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                value={searchValue ?? ""}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="Search worker / outlet / ID..."
+                className="h-8 w-full min-w-[180px] rounded-md border border-slate-200 bg-white pl-7 pr-7 text-xs font-semibold text-slate-700 outline-none hover:bg-slate-50 focus:border-blue-300 sm:w-[220px] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              />
 
-      <ToggleChip
-        label={t("scheduler.quickload.availability")}
-        checked={filters.showAvailability ?? false}
-        onChange={(showAvailability) => updateFilter({ showAvailability })}
-      />
-      <select
-        value={filters.employmentFilter ?? "all"}
-        onChange={(event) =>
-          updateFilter({
-            employmentFilter: event.target.value as QuickLoadEmploymentFilter,
-          })
-        }
-        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-      >
-        <option value="all">{t("scheduler.quickload.employmentAll")}</option>
-        <option value="full_time">{t("scheduler.quickload.employmentFullTime")}</option>
-        <option value="part_time">{t("scheduler.quickload.employmentPartTime")}</option>
-      </select>
-      <select
-        value={filters.responseFilter ?? "all"}
-        onChange={(event) =>
-          updateFilter({
-            responseFilter: event.target.value as
-              | "all"
-              | "responded"
-              | "no_response",
-          })
-        }
-        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-      >
-        <option value="all">{t("scheduler.quickload.responseAll")}</option>
-        <option value="responded">{t("scheduler.quickload.responseResponded")}</option>
-        <option value="no_response">{t("scheduler.quickload.responseNoResponse")}</option>
-      </select>
+              {!!searchValue && onSearchReset && (
+                <button
+                  type="button"
+                  onClick={onSearchReset}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+        {filters && (
+          <>
+            <MultiSelectDropdown
+              label={t("scheduler.quickload.workers")}
+              allLabel={t("scheduler.quickload.allWorkers")}
+              selectedIds={filters.workerIds}
+              options={workers}
+              onChange={(workerIds) => updateFilter({ workerIds })}
+            />
+
+            <MultiSelectDropdown
+              label={t("scheduler.quickload.outlets")}
+              allLabel={t("scheduler.quickload.allOutlets")}
+              selectedIds={filters.outletIds}
+              options={outlets}
+              onChange={(outletIds) => updateFilter({ outletIds })}
+            />
+
+            <ToggleChip
+              label={t("scheduler.quickload.availability")}
+              checked={filters.showAvailability ?? false}
+              onChange={(showAvailability) => updateFilter({ showAvailability })}
+            />
+
+            {variant === "runtime" && (
+              <>
+                <ToggleChip
+                  label={t("scheduler.quickload.misc")}
+                  checked={filters.workerIds.includes("MISC_CREW")}
+                  onChange={(checked) => {
+                    updateFilter({
+                      workerIds: checked ? ["MISC_CREW"] : ["all"],
+                    });
+                  }}
+                />
+
+                <select
+                  value={filters.employmentFilter ?? "all"}
+                  onChange={(event) =>
+                    updateFilter({
+                      employmentFilter: event.target.value as QuickLoadEmploymentFilter,
+                    })
+                  }
+                  className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <option value="all">{t("scheduler.quickload.employmentAll")}</option>
+                  <option value="full_time">{t("scheduler.quickload.employmentFullTime")}</option>
+                  <option value="part_time">{t("scheduler.quickload.employmentPartTime")}</option>
+                </select>
+
+                <select
+                  value={filters.responseFilter ?? "all"}
+                  onChange={(event) =>
+                    updateFilter({
+                      responseFilter: event.target.value as
+                        | "all"
+                        | "responded"
+                        | "no_response",
+                    })
+                  }
+                  className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <option value="all">{t("scheduler.quickload.responseAll")}</option>
+                  <option value="responded">{t("scheduler.quickload.responseResponded")}</option>
+                  <option value="no_response">{t("scheduler.quickload.responseNoResponse")}</option>
+                </select>
+              </>
+            )}
+          </>
+        )}
+
+        {variant === "plan" && onToggleShowRemarks && (
+          <ToggleChip
+            label="Show Remarks"
+            checked={showRemarks ?? false}
+            onChange={onToggleShowRemarks}
+          />
+        )}
+      </div>
+
+      {variant === "plan" && onCopyPreviousWeekAll && (
+        <div className="flex w-full justify-end lg:ml-auto lg:w-auto lg:shrink-0">
+          <button
+            type="button"
+            onClick={onCopyPreviousWeekAll}
+            disabled={copyPreviousWeekAllDisabled}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          >
+            <ClipboardCopy className="h-3.5 w-3.5" />
+            {copyPreviousWeekAllLoading ? "Copying..." : "Copy Prev Week"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -488,7 +596,7 @@ function GroupedOutletDropdown({
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex h-8 min-w-[220px] items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+        className="flex h-8 w-full min-w-[180px] items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto sm:min-w-[220px] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
       >
         <span className="truncate">
           <span className="text-slate-400">{label}: </span>

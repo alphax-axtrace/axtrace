@@ -40,6 +40,12 @@
       - UPDATE: increase max-height to stabilize animation and avoid clipping
       - KEEP: all scheduling logic, drag/drop, copy, undo, and notify flows unchanged
       - RESULT: Plan filter behavior now aligned with Runtime (QuickLoad) animation experience
+
+    2026-06-02
+      - Added local Plan Board filter state (planSelectedWorkerIds, planSelectedOutletIds, planShowAvailability).
+      - Reused Runtime QuickLoadToolbar worker/outlet multi-select dropdowns in Plan Board.
+      - Connected Plan toolbar selections to SchedulerWeeklyBoardGrid.
+      - Removed dependency on legacy search-based worker filtering for multi-select support.
     ====================================================================== */
 
 import React, {
@@ -57,8 +63,7 @@ import type {
   SchedulerState,
 } from "../types";
 import { useI18n } from "@/i18n/LanguageProvider";
-import SchedulerDateRangePicker from "./SchedulerDateRangePicker";
-import SchedulerSearchBar from "./SchedulerSearchBar";
+import { QuickLoadToolbar } from "../quickload/QuickLoadToolbar";
 import {
   copyPreviousWeekSchedulerApi,
   deleteSlotSchedulerApi,
@@ -353,6 +358,18 @@ export default function SchedulerWeeklyBoard(props: {
   } | null>(null);
 
   const [undoCopyLoading, setUndoCopyLoading] = useState(false);
+  const [showRemarks, setShowRemarks] = useState(false);
+
+  const [planSelectedWorkerIds, setPlanSelectedWorkerIds] = useState<string[]>([
+    "all",
+  ]);
+
+  const [planSelectedOutletIds, setPlanSelectedOutletIds] = useState<string[]>([
+    "all",
+  ]);
+
+  const [planShowAvailability, setPlanShowAvailability] = useState(false);
+
   const [undoProgress, setUndoProgress] = useState<{
     current: number;
     total: number;
@@ -908,134 +925,101 @@ export default function SchedulerWeeklyBoard(props: {
     </div>
   );
 
+  const planToolbarFilters = useMemo(() => {
+    const weekDate = new Date(`${weekStartIso}T12:00:00`);
+
+    return {
+      year: weekDate.getFullYear(),
+      month: weekDate.getMonth() + 1,
+      weekStartDate: weekStartIso,
+      periodMode: "week" as const,
+      groupBy: "worker" as const,
+      workerIds: planSelectedWorkerIds,
+      outletIds: planSelectedOutletIds,
+      showAvailability: planShowAvailability,
+    };
+  }, [
+    weekStartIso,
+    planSelectedWorkerIds,
+    planSelectedOutletIds,
+    planShowAvailability,
+  ]);
+
+  const planToolbarWorkers = useMemo(() => {
+    return state.workers
+      .map((worker) => {
+        const workerName = getWorkerPersonName(worker);
+        const workerLabel = getWorkerDisplayLabel(worker);
+
+        return {
+          id: worker.id,
+          name:
+            workerName && workerName !== worker.id
+              ? workerName
+              : workerLabel,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [state.workers]);
+
+  const planToolbarOutlets = useMemo(() => {
+    const outletMap = new Map<string, string>();
+
+    for (const slot of state.slots) {
+      const record = slot as unknown as Record<string, unknown>;
+      const outletId = getString(record["outlet_id"]);
+      const outletName = getString(record["outlet_name"]);
+
+      if (outletId && outletName) {
+        outletMap.set(outletId, outletName);
+      }
+    }
+
+    return Array.from(outletMap.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [state.slots]);
+
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
-
       <div
-        className={`shrink-0 overflow-hidden transition-all duration-300 ease-in-out ${showFilters
-            ? "mb-3 max-h-[280px] opacity-100"
-            : "mb-0 max-h-0 opacity-0"
+        className={`shrink-0 transition-all duration-300 ease-in-out ${showFilters
+          ? "mb-2 max-h-[420px] overflow-visible opacity-100"
+          : "mb-0 max-h-0 overflow-hidden opacity-0"
           }`}
       >
-        <div className="px-4 py-3 flex flex-col gap-3 rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white/85 dark:bg-slate-950/80 backdrop-blur-2xl shadow-[0_12px_40px_rgba(15,23,42,0.12)] supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-950/70">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-            <div className="flex min-w-0 flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!startDate) return;
+        <div className="relative z-[40] px-2 py-0">
+          <QuickLoadToolbar
+            variant="plan"
+            filters={planToolbarFilters}
+            workers={planToolbarWorkers}
+            outlets={planToolbarOutlets}
+            onChange={(nextFilters) => {
+              setPlanSelectedWorkerIds(
+                nextFilters.workerIds?.length
+                  ? nextFilters.workerIds
+                  : ["all"]
+              );
 
-                      const d = new Date(`${startDate}T12:00:00`);
-                      d.setDate(d.getDate() - 7);
+              setPlanSelectedOutletIds(
+                nextFilters.outletIds?.length
+                  ? nextFilters.outletIds
+                  : ["all"]
+              );
 
-                      const start = new Date(d);
-                      const end = new Date(d);
-                      end.setDate(end.getDate() + 6);
-
-                      onDateRangeChange?.(toLocalIsoDate(start), toLocalIsoDate(end));
-                    }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-700 active:translate-y-0 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                    aria-label={t("scheduler.navigation.previousWeek")}
-                    title={t("scheduler.navigation.previousWeek")}
-                  >
-                    ←
-                  </button>
-
-                  <div className="origin-left scale-[0.96]">
-                    <SchedulerDateRangePicker
-                      startDate={startDate || ""}
-                      endDate={endDate || ""}
-                      onChange={(nextStart, nextEnd) => {
-                        onDateRangeChange?.(nextStart, nextEnd);
-                      }}
-                      variant="default"
-                      presetMode="weekly"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!startDate) return;
-
-                      const d = new Date(`${startDate}T12:00:00`);
-                      d.setDate(d.getDate() + 7);
-
-                      const start = new Date(d);
-                      const end = new Date(d);
-                      end.setDate(end.getDate() + 6);
-
-                      onDateRangeChange?.(toLocalIsoDate(start), toLocalIsoDate(end));
-                    }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 transition-all duration-150 hover:-translate-y-0.5 hover:bg-slate-100 hover:text-slate-700 active:translate-y-0 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                    aria-label={t("scheduler.navigation.nextWeek")}
-                    title={t("scheduler.navigation.nextWeek")}
-                  >
-                    →
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const today = new Date();
-                      const jsDay = today.getDay();
-                      const offset = jsDay === 0 ? -6 : 1 - jsDay;
-
-                      const monday = new Date(today);
-                      monday.setHours(12, 0, 0, 0);
-                      monday.setDate(today.getDate() + offset);
-
-                      const sunday = new Date(monday);
-                      sunday.setDate(monday.getDate() + 6);
-
-                      onDateRangeChange?.(
-                        toLocalIsoDate(monday),
-                        toLocalIsoDate(sunday)
-                      );
-                    }}
-                    className="ml-1 inline-flex h-8 items-center rounded-xl bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition-all duration-150 hover:-translate-y-0.5 hover:bg-blue-100 active:translate-y-0 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
-                  >
-                    {t("scheduler.navigation.thisWeek")}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleCopyAllWorkers}
-                    disabled={bulkCopying || copyingWorkerId !== null}
-                    className={[
-                      "inline-flex h-8 items-center rounded-xl px-3 text-xs font-semibold transition-all duration-150",
-                      bulkCopying || copyingWorkerId !== null
-                        ? "cursor-not-allowed bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
-                        : "bg-emerald-50 text-emerald-700 hover:-translate-y-0.5 hover:bg-emerald-100 active:translate-y-0 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50",
-                    ].join(" ")}
-                  >
-                    {bulkCopying
-                      ? `⏳ ${t("scheduler.copyPrevWeekAllLoading")}`
-                      : `📋 ${t("scheduler.copyPrevWeekAll")}`}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                <span>
-                  {lightVisibleWorkers.length}{" "}
-                  {t("scheduler.boardUI.workers").toLowerCase()} • {days.length}{" "}
-                  {t("scheduler.shifts").toLowerCase()}
-                </span>
-                {!boardUiReady ? <span>{t("common.loading")}</span> : null}
-              </div>
-            </div>
-
-            <SchedulerSearchBar
-              value={boardWorkerSearch || ""}
-              onChange={(value: string) => setBoardWorkerSearch?.(value)}
-              onReset={() => setBoardWorkerSearch?.("")}
-              placeholder={t("scheduler.filters.searchWorker")}
-              wrapperClassName="w-full max-w-md"
-            />
-          </div>
+              setPlanShowAvailability(
+                nextFilters.showAvailability ?? false
+              );
+            }}
+            startDate={startDate}
+            endDate={endDate}
+            onDateRangeChange={onDateRangeChange}
+            showRemarks={showRemarks}
+            onToggleShowRemarks={() => setShowRemarks((current) => !current)}
+            onCopyPreviousWeekAll={handleCopyAllWorkers}
+            copyPreviousWeekAllLoading={bulkCopying}
+            copyPreviousWeekAllDisabled={bulkCopying || copyingWorkerId !== null}
+          />
         </div>
       </div>
 
@@ -1174,6 +1158,9 @@ export default function SchedulerWeeklyBoard(props: {
         </>
       ) : (
         <SchedulerWeeklyBoardGrid
+          showRemarks={showRemarks}
+          selectedWorkerIds={planSelectedWorkerIds}
+          selectedOutletIds={planSelectedOutletIds}
           state={displayState}
           policy={policy}
           onManualAssign={onManualAssign}

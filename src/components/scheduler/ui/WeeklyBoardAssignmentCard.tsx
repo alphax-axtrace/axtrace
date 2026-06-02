@@ -58,13 +58,6 @@
    ====================================================================== */
 
 import React from "react";
-import {
-  Send,
-  Hourglass,
-  CircleCheck,
-  CircleX,
-  AlertCircle,
-} from "lucide-react";
 import { useDraggable } from "@dnd-kit/core";
 
 import { useI18n } from "@/i18n/LanguageProvider";
@@ -126,6 +119,7 @@ export default function WeeklyBoardAssignmentCard(props: {
   onInlineAdd?: () => void;
   deleting?: boolean;
   notifying?: boolean;
+  showRemarks?: boolean;
   attemptCount?: number;
   latestAttemptNo?: number;
 }) {
@@ -138,6 +132,7 @@ export default function WeeklyBoardAssignmentCard(props: {
     onInlineAdd,
     deleting = false,
     notifying = false,
+    showRemarks = false,
   } = props;
 
   const { t } = useI18n();
@@ -202,6 +197,56 @@ export default function WeeklyBoardAssignmentCard(props: {
     !isManualReview;
   const showWhatsappControls = false;
 
+  const statusDotClassName = isOff
+    ? "bg-slate-400"
+    : isSchool
+      ? "bg-blue-400"
+      : isStandby
+        ? "bg-purple-500"
+        : isDiscipline
+          ? "bg-red-500"
+          : isSendable
+            ? "bg-blue-500"
+            : isPending
+              ? "bg-yellow-400"
+              : isAccepted
+                ? "bg-emerald-500"
+                : isManualReview
+                  ? "bg-orange-500"
+                  : isRejected
+                    ? "bg-red-500"
+                    : isNonSendableState
+                      ? "bg-orange-500"
+                      : "bg-slate-400";
+
+  const statusDotLabel = isOff
+    ? "OFF"
+    : isSendable
+      ? "Ready"
+      : isPending
+        ? "Pending"
+        : isAccepted
+          ? "Confirmed"
+          : isManualReview
+            ? "Needs Review"
+            : isRejected
+              ? "Rejected"
+              : isSchool
+                ? "School"
+                : isStandby
+                  ? "Standby"
+                  : isDiscipline
+                    ? "Discipline Issue"
+                    : "Not Sendable";
+
+  const compactOutletLabel = isSchool
+    ? "SCHOOL"
+    : isOff
+      ? "OFF"
+      : isStandby
+        ? "IHM - STANDBY"
+        : outletLabel;
+
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({
       id: `slot:${slot.id}`,
@@ -231,9 +276,6 @@ export default function WeeklyBoardAssignmentCard(props: {
     parsedTimeRange.end ||
     "";
 
-  const duration = getSlotDurationHours(slot);
-  const progressWidth = `${Math.min(100, (duration / 12) * 100)}%`;
-
   const accentClass = isSchool
     ? "bg-blue-400 dark:bg-blue-500"
     : isStandby
@@ -256,36 +298,6 @@ export default function WeeklyBoardAssignmentCard(props: {
                       ? "bg-orange-500 dark:bg-orange-500"
                       : "bg-slate-300 dark:bg-slate-600";
 
-  const progressClass = isSchool
-    ? "bg-blue-300 dark:bg-blue-400"
-    : isStandby
-      ? "bg-purple-400 dark:bg-purple-400"
-      : isOff
-        ? "bg-slate-300 dark:bg-slate-700"
-        : isDiscipline
-          ? "bg-red-400 dark:bg-red-400"
-          : isSendable
-            ? "bg-blue-400 dark:bg-blue-500"
-            : isPending
-              ? "bg-yellow-400 dark:bg-yellow-500"
-              : isAccepted
-                ? "bg-emerald-400 dark:bg-emerald-500"
-                : isManualReview
-                  ? "bg-orange-400 dark:bg-orange-500"
-                  : isRejected
-                    ? "bg-red-400 dark:bg-red-500"
-                    : isNonSendableState
-                      ? "bg-orange-400 dark:bg-orange-500"
-                      : "bg-slate-300 dark:bg-slate-600";
-
-  const outletParts = outletLabel.includes(" - ")
-    ? outletLabel.split(" - ")
-    : [outletLabel];
-
-  const primaryOutlet = outletParts.slice(0, 2).join(" · ");
-  const secondaryOutlet =
-    outletParts.length > 2 ? outletParts.slice(2).join(" · ") : "";
-
   return (
     <div
       ref={setNodeRef}
@@ -297,21 +309,30 @@ export default function WeeklyBoardAssignmentCard(props: {
           : undefined
       }
       className={[
-        "group relative w-full overflow-hidden rounded-2xl border transition-all duration-200",
+        [
+          "group relative w-full overflow-hidden rounded-xl border transition-all duration-200",
+          remarks
+            ? (
+              showRemarks
+                ? "h-[80px]"
+                : "h-[56px] hover:h-[80px]"
+            )
+            : "h-[56px]",
+        ].join(" "),
         isOff
-          ? "border-slate-200 bg-slate-50/95 dark:border-slate-700 dark:bg-slate-900/60"
+          ? "border-slate-400 bg-slate-200 text-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100"
           : isDiscipline
             ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
             : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
-        isSendable
+        !isOff && isSendable
           ? "border-blue-200 bg-blue-50 dark:border-blue-900/40 dark:bg-blue-950/20"
           : "",
-        isPending
+        !isOff && isPending
           ? "border-yellow-200 bg-white dark:border-yellow-800/70 dark:bg-slate-950/90"
           : "",
-        isAccepted
+        !isOff && isAccepted
           ? "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/20"
-          : isManualReview
+          : !isOff && isManualReview
             ? "border-orange-300 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/20"
             : "",
         isRejected
@@ -320,7 +341,7 @@ export default function WeeklyBoardAssignmentCard(props: {
         isNonSendableState
           ? "border-orange-300 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/20"
           : "",
-        "backdrop-blur-sm px-3 py-2",
+        "backdrop-blur-sm px-2.5 py-1.5",
         (slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK"
           ? "animate-[fadeIn_0.25s_ease-out]"
           : "",
@@ -369,171 +390,72 @@ export default function WeeklyBoardAssignmentCard(props: {
             }
           }}
         >
-          {!isOff && !isSchool && !isDiscipline ? (
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {isSendable ? (
-                  <span className="inline-flex rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-300">
-                    Ready
-                  </span>
-                ) : null}
-
-                {isPending ? (
-                  <span className="inline-flex rounded-full border border-yellow-200 bg-yellow-50 px-2 py-0.5 text-[10px] font-semibold text-yellow-700 dark:border-yellow-800/70 dark:bg-yellow-950/20 dark:text-yellow-300">
-                    Pending
-                  </span>
-                ) : null}
-
-                {isAccepted ? (
-                  <span className="inline-flex rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
-                    Confirmed
-                  </span>
-                ) : null}
-
-                {isManualReview ? (
-                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
-                    Needs Review
-                  </span>
-                ) : null}
-
-                {isRejected ? (
-                  <span className="inline-flex rounded-full border border-red-300 bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
-                    Rejected
-                  </span>
-                ) : null}
-
-                {isAlreadyNotified ? (
-                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
-                    Already notified
-                  </span>
-                ) : null}
-
-                {isBlocked ? (
-                  <span className="inline-flex rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:border-orange-800 dark:bg-orange-950/30 dark:text-orange-300">
-                    Blocked
-                  </span>
-                ) : null}
+          <div className="space-y-[2px]">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <div className="min-w-0 truncate text-[11px] font-semibold leading-4 text-slate-900 dark:text-slate-100">
+                {displayStart && displayEnd
+                  ? `${formatTimeOptionLabel(displayStart)}-${formatTimeOptionLabel(
+                    displayEnd
+                  )} • ${formatDurationHours(slot)?.replace("hrs", "h")}`
+                  : isOff
+                    ? "OFF"
+                    : "—"}
               </div>
 
-              {showWhatsappControls ? (
-                <div
-                  className="shrink-0"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                  }}
-                >
-                  {isSendable ? (
-                    <button
-                      type="button"
-                      disabled={notifying}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onNotify(slot.id);
-                      }}
-                      title={notifying ? "Sending WhatsApp..." : "Send WhatsApp"}
-                      aria-label={
-                        notifying ? "Sending WhatsApp..." : "Send WhatsApp"
-                      }
-                      className={[
-                        "inline-flex h-9 w-9 items-center justify-center rounded-full transition-all duration-150",
-                        notifying
-                          ? "cursor-not-allowed bg-emerald-300 text-white shadow-none"
-                          : "bg-emerald-500 text-white shadow-[0_4px_12px_rgba(16,185,129,0.18)] hover:-translate-y-0.5 hover:bg-emerald-600 active:translate-y-0",
-                      ].join(" ")}
-                    >
-                      {notifying ? (
-                        <Hourglass className="h-4 w-4" />
-                      ) : (
-                        <Send className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  ) : isPending ? (
-                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-                      <Hourglass className="h-4 w-4" />
-                    </div>
-                  ) : isAccepted ? (
-                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                      <CircleCheck className="h-4 w-4" />
-                    </div>
-                  ) : isRejected ? (
-                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-700">
-                      <CircleX className="h-4 w-4" />
-                    </div>
-                  ) : isNonSendableState ? (
-                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-700">
-                      <AlertCircle className="h-4 w-4" />
-                    </div>
-                  ) : (
-                    <div className="h-9 w-9" />
-                  )}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          <>
-            <div className="space-y-1">
-              <div className="whitespace-nowrap text-[11px] font-semibold text-slate-800 dark:text-slate-100">
-                {formatTimeOptionLabel(displayStart)} →{" "}
-                {formatTimeOptionLabel(displayEnd)}
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[10px] font-bold tracking-[0.08em] text-slate-400 dark:text-slate-500">
-                  {formatDurationHours(slot)?.replace("hrs", "h")}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
-              <div
-                className={["h-full rounded-full", progressClass].join(" ")}
-                style={{ width: progressWidth }}
+              <span
+                className={[
+                  "h-2.5 w-2.5 shrink-0 rounded-full",
+                  statusDotClassName,
+                ].join(" ")}
+                title={statusDotLabel}
+                aria-label={statusDotLabel}
               />
             </div>
 
-            <div className="mt-2.5">
-              <div className="flex flex-col items-start gap-1">
-                <div
-                  className={[
-                    "w-full truncate text-[12px] font-semibold",
-                    isDiscipline
-                      ? "text-red-700 dark:text-red-300"
-                      : "text-slate-700 dark:text-slate-200",
-                  ].join(" ")}
-                >
-                  {isSchool
-                    ? "SCHOOL"
-                    : isOff
-                      ? "OFF"
-                      : isStandby
-                        ? "IHM - STANDBY"
-                        : primaryOutlet}
-                </div>
+            <div className="flex h-4 items-center justify-between gap-2">
+              <div
+                className={[
+                  "min-w-0 truncate text-[11px] font-semibold leading-4",
+                  isDiscipline
+                    ? "text-red-700 dark:text-red-300"
+                    : "text-slate-700 dark:text-slate-200",
+                ].join(" ")}
+                title={compactOutletLabel}
+              >
+                {compactOutletLabel}
               </div>
 
-              {secondaryOutlet ? (
-                <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                  {secondaryOutlet}
-                </div>
-              ) : null}
-
-              {(slot as unknown as Record<string, unknown>)["source"] ===
-                "COPY_WEEK" ? (
-                <span className="mt-1 inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
-                  {t("scheduler.copiedBadge")}
+              {remarks ? (
+                <span
+                  className={[
+                    "shrink-0 text-[12px] leading-none text-amber-600",
+                    showRemarks ? "hidden" : "",
+                  ].join(" ")}
+                >
+                  ⚠
                 </span>
               ) : null}
             </div>
-          </>
 
+            {(slot as unknown as Record<string, unknown>)["source"] ===
+              "COPY_WEEK" ? (
+              <span className="inline-flex max-w-full rounded-full border border-blue-200 bg-blue-50 px-1.5 py-[1px] text-[8px] font-semibold uppercase tracking-wide text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
+                {t("scheduler.copiedBadge")}
+              </span>
+            ) : null}
+          </div>
 
           {remarks ? (
-            <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-1 text-[10px] leading-4 text-amber-700 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-200">
-              <span className="mt-[1px]">⚠</span>
-              <span className="line-clamp-2">{remarks}</span>
+            <div
+              className={[
+                "mt-1 items-start gap-1.5 rounded-md border border-amber-200/70 bg-amber-50/70 px-2 py-1 text-[10px] leading-4 text-amber-700 dark:border-amber-900/30 dark:bg-amber-950/20 dark:text-amber-200",
+                showRemarks
+                  ? "flex"
+                  : "hidden group-hover:flex",
+              ].join(" ")}
+            >
+              <span className="mt-[1px] shrink-0">⚠</span>
+              <span className="line-clamp-1">{remarks}</span>
             </div>
           ) : null}
         </div>

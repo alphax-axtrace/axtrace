@@ -112,6 +112,13 @@
     - CHANGE: derive worker-row sendableSlots and resend detection from shared notify helper instead of local board logic
     - FIX: OFF shifts no longer affect worker-week accepted / pending / sendable status evaluation
     - FIX: align SchedulerWeeklyBoardGrid notify behavior with QuickLoadRoot and SchedulerSingleNotifyConfirmModal notify semantics
+
+    2026-06-02
+    - UI: reduce weekly board day header vertical padding
+    - Added support for selectedWorkerIds and selectedOutletIds.
+    - Implemented worker-level filtering based on selected worker IDs.
+    - Implemented outlet-level filtering for assigned and unassigned shifts.
+    - Refined progressive worker projection to prevent worker ID fallback overriding worker display names.
    ====================================================================== */
 
 import React, {
@@ -447,6 +454,7 @@ function getWorkerNotifySummaryCopy(
 }
 
 export default function SchedulerWeeklyBoardGrid(props: {
+  showRemarks?: boolean;
   state: SchedulerState;
   policy: SchedulerPolicy;
   onManualAssign: (slotId: string, workerId: string | null) => void;
@@ -482,6 +490,10 @@ export default function SchedulerWeeklyBoardGrid(props: {
   selectedWorkerType: string;
   selectedZone: string;
   selectedOutlet: string;
+
+  selectedWorkerIds?: string[];
+  selectedOutletIds?: string[];
+
   selectedStatus: FilterStatus;
   highlightedDayKey?: string | null;
   focusedSlotId?: string | null;
@@ -504,6 +516,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
   onInjectQuickCreatedSlot: (slot: JobSlot) => void;
 }) {
   const {
+    showRemarks = false,
     state,
     policy,
     onManualAssign,
@@ -515,8 +528,10 @@ export default function SchedulerWeeklyBoardGrid(props: {
     openShiftsPortalTargetId,
     boardWorkerSearch,
     selectedWorkerType,
+    selectedWorkerIds,
     selectedZone,
     selectedOutlet,
+    selectedOutletIds,
     selectedStatus,
     highlightedDayKey = null,
     onOpenShiftFocus,
@@ -736,6 +751,11 @@ export default function SchedulerWeeklyBoardGrid(props: {
     const keyword = (boardWorkerSearch || "").trim().toLowerCase();
     const selectedType = normalizeWorkerType(selectedWorkerType);
 
+    const selectedWorkerIdSet =
+      selectedWorkerIds?.includes("all")
+        ? null
+        : new Set(selectedWorkerIds ?? []);
+
     return state.workers.filter((worker) => {
       const workerId = getWorkerDisplayLabel(worker).toLowerCase();
       const workerName = getWorkerPersonName(worker).toLowerCase();
@@ -757,13 +777,38 @@ export default function SchedulerWeeklyBoardGrid(props: {
         return false;
       }
 
+      if (
+        selectedWorkerIdSet &&
+        !selectedWorkerIdSet.has(worker.id)
+      ) {
+        return false;
+      }
+
       return true;
     });
-  }, [boardWorkerSearch, selectedWorkerType, state.workers]);
+  }, [
+    boardWorkerSearch,
+    selectedWorkerType,
+    selectedWorkerIds,
+    state.workers,
+  ]);
 
   const assignedSlots = useMemo(() => {
+    const selectedOutletIdSet =
+      selectedOutletIds?.includes("all")
+        ? null
+        : new Set(selectedOutletIds ?? []);
+
     return baseAssignedSlots
       .filter((slot) => {
+        const outletId = getString(
+          (slot as Record<string, unknown>)["outlet_id"]
+        );
+
+        if (selectedOutletIdSet && !selectedOutletIdSet.has(outletId)) {
+          return false;
+        }
+
         if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
           return false;
         }
@@ -776,23 +821,56 @@ export default function SchedulerWeeklyBoardGrid(props: {
         return true;
       })
       .map((slot) => slot);
-  }, [baseAssignedSlots, selectedOutlet, selectedZone, state.outlets]);
+  }, [
+    baseAssignedSlots,
+    selectedOutlet,
+    selectedOutletIds,
+    selectedZone,
+    state.outlets,
+  ]);
 
   const progressiveWorkers = useMemo(() => {
-    const assignedWorkerKeys = new Set(
-      assignedSlots.map((slot) => getWorkerKey(getResolvedAssignedWorkerId(slot)))
-    );
-
     const workerMap = new Map<string, SchedulerState["workers"][number]>();
 
-    for (const worker of visibleWorkers) {
-      const workerKey = getWorkerKey(worker.id);
-      if (assignedWorkerKeys.has(workerKey)) {
+    const hasOutletMultiSelect =
+      Array.isArray(selectedOutletIds) &&
+      !selectedOutletIds.includes("all") &&
+      selectedOutletIds.length > 0;
+
+    const hasWorkerMultiSelect =
+      Array.isArray(selectedWorkerIds) &&
+      !selectedWorkerIds.includes("all") &&
+      selectedWorkerIds.length > 0;
+
+    const visibleWorkerByKey = new Map(
+      visibleWorkers.map((worker) => [getWorkerKey(worker.id), worker])
+    );
+
+    if (hasOutletMultiSelect) {
+      const assignedWorkerKeys = new Set(
+        assignedSlots
+          .map((slot) => getWorkerKey(getResolvedAssignedWorkerId(slot)))
+          .filter(Boolean)
+      );
+
+      for (const workerKey of assignedWorkerKeys) {
+        const worker = visibleWorkerByKey.get(workerKey);
+        if (worker) {
+          workerMap.set(workerKey, worker);
+        }
+      }
+    } else {
+      for (const worker of visibleWorkers) {
+        const workerKey = getWorkerKey(worker.id);
         workerMap.set(workerKey, worker);
       }
     }
 
-    if (!boardWorkerSearch?.trim()) {
+    if (
+      !boardWorkerSearch?.trim() &&
+      !hasWorkerMultiSelect &&
+      !hasOutletMultiSelect
+    ) {
       for (const slot of assignedSlots) {
         const workerId = getResolvedAssignedWorkerId(slot).trim();
         const workerKey = getWorkerKey(workerId);
@@ -818,20 +896,25 @@ export default function SchedulerWeeklyBoardGrid(props: {
       }
     }
 
-    for (const worker of visibleWorkers) {
-      const workerKey = getWorkerKey(worker.id);
-      if (!workerMap.has(workerKey)) {
-        workerMap.set(workerKey, worker);
-      }
-    }
-
     return Array.from(workerMap.values()).sort((a, b) => {
+      const aIsMisc = getWorkerKey(a.id) === "MISC_CREW";
+      const bIsMisc = getWorkerKey(b.id) === "MISC_CREW";
+
+      if (aIsMisc && !bIsMisc) return -1;
+      if (!aIsMisc && bIsMisc) return 1;
+
       const aLabel = getWorkerDisplayLabel(a).toUpperCase();
       const bLabel = getWorkerDisplayLabel(b).toUpperCase();
 
       return aLabel.localeCompare(bLabel);
     });
-  }, [visibleWorkers, assignedSlots, boardWorkerSearch]);
+  }, [
+    visibleWorkers,
+    assignedSlots,
+    boardWorkerSearch,
+    selectedWorkerIds,
+    selectedOutletIds,
+  ]);
 
   const hasMoreWorkers = false;
 
@@ -862,7 +945,20 @@ export default function SchedulerWeeklyBoardGrid(props: {
   }, [assignedSlots, weekStartIso]);
 
   const unassignedSlots = useMemo(() => {
+    const selectedOutletIdSet =
+      selectedOutletIds?.includes("all")
+        ? null
+        : new Set(selectedOutletIds ?? []);
+
     return baseUnassignedSlots.filter((slot) => {
+      const outletId = getString(
+        (slot as Record<string, unknown>)["outlet_id"]
+      );
+
+      if (selectedOutletIdSet && !selectedOutletIdSet.has(outletId)) {
+        return false;
+      }
+
       if (selectedOutlet !== "all" && getOutletLabel(slot) !== selectedOutlet) {
         return false;
       }
@@ -874,7 +970,13 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
       return true;
     });
-  }, [baseUnassignedSlots, selectedOutlet, selectedZone, state.outlets]);
+  }, [
+    baseUnassignedSlots,
+    selectedOutlet,
+    selectedOutletIds,
+    selectedZone,
+    state.outlets,
+  ]);
 
   const slotById = useMemo(() => {
     const map = new Map<string, JobSlot>();
@@ -1805,7 +1907,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
                       );
                     }}
                     className={[
-                      "sticky top-0 z-[80] border-b border-r border-slate-200 dark:border-slate-800 px-3 py-3 text-center backdrop-blur-md shadow-sm transition-all duration-200 cursor-pointer select-none",
+                      "sticky top-0 z-[80] border-b border-r border-slate-200 dark:border-slate-800 px-2 py-1.5 text-center backdrop-blur-md shadow-sm transition-all duration-200 cursor-pointer select-none",
                       "bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-900/70",
                       isTodayColumn
                         ? "bg-blue-50/80 dark:bg-blue-950/20 ring-1 ring-inset ring-blue-200 dark:ring-blue-900/40 shadow-[inset_0_-2px_0_rgba(59,130,246,0.25)]"
@@ -1835,16 +1937,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
                     <div className="mt-0.5 text-[11px] text-slate-400">
                       {day.dateLabel || "—"}
                     </div>
-
-                    {isTodayColumn ? (
-                      <div className="mt-1 inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-950/30 dark:text-blue-300">
-                        {t("scheduler.navigation.today")}
-                      </div>
-                    ) : isExternalFocusedDay ? (
-                      <div className="mt-1 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-                        {t("scheduler.boardUI.status.needAttention")}
-                      </div>
-                    ) : null}
                   </div>
                 );
               })}
@@ -1852,7 +1944,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
               {viewportWorkers.map((worker) => (
                 <WorkerRow key={worker.id}>
-                  <div className="sticky left-0 z-[70] bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
+                  <div className="sticky left-0 z-[70] flex min-h-full flex-col bg-white dark:bg-slate-950 border-b border-r border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
                     {(() => {
                       const workerAssignedSlots =
                         assignedSlotsByWorker.get(getWorkerKey(worker.id)) ?? [];
@@ -1882,95 +1974,88 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
                       return (
                         <>
-                          <div className="text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-4">
-                            {getWorkerPersonName(worker) || getWorkerDisplayLabel(worker)}
-                          </div>
-
-                          <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400 whitespace-normal break-words leading-4">
-                            {getWorkerDisplayLabel(worker)}
-                          </div>
-
-                          <div className="mt-2 flex flex-col items-start gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <div className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                {formatHoursLabel(
-                                  workerHoursMap.get(getWorkerKey(worker.id)) ?? 0
-                                )}{" "}
-                                {t("scheduler.boardUI.assigned").toLowerCase()}
+                          <div className="min-w-0">
+                            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
+                              <div className="min-w-0 truncate text-[12px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100 leading-4">
+                                {getWorkerPersonName(worker) || getWorkerDisplayLabel(worker)}
                               </div>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  void handleOpenWorkerNotifyModal({
-                                    worker,
-                                    workerAssignedSlots,
-                                    isResend: workerNotifyIsResend,
-                                  });
-                                }}
-                                disabled={workerNotifyGuard.disabled}
-                                className={getWorkerNotifyButtonClassName(
-                                  workerNotifySummaryState,
-                                  workerNotifyGuard.disabled
-                                )}
-                                title={
-                                  workerNotifyGuard.disabled
-                                    ? workerNotifyGuard.reason
-                                    : workerNotifyCopy.buttonLabel
-                                }
-                                aria-label={
-                                  workerNotifyGuard.disabled
-                                    ? workerNotifyGuard.reason
-                                    : workerNotifyCopy.buttonLabel
-                                }
-                              >
-                                <span
-                                  className={[
-                                    "inline-flex h-5 w-5 items-center justify-center rounded-full",
-                                    workerNotifyGuard.disabled
-                                      ? workerNotifySummaryState === "accepted"
-                                        ? "bg-emerald-500 text-white"
-                                        : workerNotifySummaryState === "pending"
-                                          ? "bg-amber-500 text-white"
-                                          : "bg-slate-300 text-white dark:bg-slate-700"
-                                      : "bg-emerald-500 text-white",
-                                  ].join(" ")}
-                                >
-                                  <Send className="h-3 w-3" />
-                                </span>
-
-                                <span>{workerNotifyCopy.buttonLabel}</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => onCopyPreviousWeek(worker)}
-                                disabled={
-                                  copyingWorkerId === worker.id || bulkCopying
-                                }
-                                className={[
-                                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all duration-150",
-                                  copyingWorkerId === worker.id || bulkCopying
-                                    ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
-                                    : "border-blue-200 bg-blue-50 text-blue-700 hover:-translate-y-0.5 hover:bg-blue-100 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300 dark:hover:bg-blue-950/40",
-                                ].join(" ")}
-                                title={t("scheduler.copyPrevWeek")}
-                              >
-                                <span>
-                                  {copyingWorkerId === worker.id ? "⏳" : "📋"}
-                                </span>
-                                <span>
-                                  {copyingWorkerId === worker.id
-                                    ? t("scheduler.copyPrevWeekLoading")
-                                    : t("scheduler.copyPrevWeek")}
-                                </span>
-                              </button>
+                              <div className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                {formatHoursLabel(workerHoursMap.get(getWorkerKey(worker.id)) ?? 0)}{" "}
+                                {t("scheduler.boardUI.assigned").toLowerCase()}
+                              </div>
                             </div>
 
+                            <div className="mt-1 truncate text-[10px] text-slate-500 dark:text-slate-400 leading-4">
+                              {getWorkerDisplayLabel(worker)}
+                            </div>
+                          </div>
+
+                          <div className="mt-auto flex items-center gap-2 pt-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void handleOpenWorkerNotifyModal({
+                                  worker,
+                                  workerAssignedSlots,
+                                  isResend: workerNotifyIsResend,
+                                });
+                              }}
+                              disabled={workerNotifyGuard.disabled}
+                              className={[
+                                "inline-flex h-7 w-7 items-center justify-center rounded-md transition-all duration-150",
+                                workerNotifyGuard.disabled
+                                  ? workerNotifySummaryState === "accepted"
+                                    ? "text-emerald-600 bg-emerald-50"
+                                    : workerNotifySummaryState === "pending"
+                                      ? "text-amber-600 bg-amber-50"
+                                      : "text-slate-400 bg-slate-100"
+                                  : "text-emerald-600 hover:bg-emerald-50 hover:-translate-y-0.5",
+                              ].join(" ")}
+                              title={
+                                workerNotifyGuard.disabled
+                                  ? workerNotifyGuard.reason
+                                  : workerNotifyCopy.buttonLabel
+                              }
+                              aria-label={
+                                workerNotifyGuard.disabled
+                                  ? workerNotifyGuard.reason
+                                  : workerNotifyCopy.buttonLabel
+                              }
+                            >
+                              <Send className="h-4 w-4" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onCopyPreviousWeek(worker)}
+                              disabled={copyingWorkerId === worker.id || bulkCopying}
+                              className={[
+                                "inline-flex h-7 w-7 items-center justify-center rounded-md transition-all duration-150",
+                                copyingWorkerId === worker.id || bulkCopying
+                                  ? "text-slate-400 bg-slate-100"
+                                  : "text-blue-600 hover:bg-blue-50 hover:-translate-y-0.5",
+                              ].join(" ")}
+                              title={
+                                copyingWorkerId === worker.id
+                                  ? t("scheduler.copyPrevWeekLoading")
+                                  : t("scheduler.copyPrevWeek")
+                              }
+                              aria-label={
+                                copyingWorkerId === worker.id
+                                  ? t("scheduler.copyPrevWeekLoading")
+                                  : t("scheduler.copyPrevWeek")
+                              }
+                            >
+                              <span className="text-[13px]">
+                                {copyingWorkerId === worker.id ? "⏳" : "📋"}
+                              </span>
+                            </button>
+
                             {workerNotifyGuard.reason ? (
-                              <div
+                              <span
                                 className={[
-                                  "text-[10px] font-medium",
+                                  "min-w-0 truncate text-[10px] font-medium",
                                   workerNotifySummaryState === "accepted"
                                     ? "text-emerald-700 dark:text-emerald-300"
                                     : workerNotifySummaryState === "pending"
@@ -1979,7 +2064,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
                                 ].join(" ")}
                               >
                                 {workerNotifyGuard.reason}
-                              </div>
+                              </span>
                             ) : null}
                           </div>
                         </>
@@ -2025,23 +2110,21 @@ export default function SchedulerWeeklyBoardGrid(props: {
                         onInlineAdd={() => openQuickCreate(worker, day.key)}
                       >
                         <div className="mb-[2px] flex items-center justify-between gap-2">
-                          {totalHoursForDay > 0 ? (
-                            <div
-                              className={[
-                                "inline-flex items-center rounded-full px-2 py-[2px] text-[10px] font-semibold",
-                                totalHoursForDay >= 10
+                          <div
+                            className={[
+                              "inline-flex items-center rounded-full px-2 py-[2px] text-[10px] font-semibold",
+                              totalHoursForDay <= 0
+                                ? "bg-slate-100 text-slate-500 shadow-[0_0_0_1px_rgba(148,163,184,0.18)]"
+                                : totalHoursForDay >= 10
                                   ? "bg-rose-100 text-rose-700 shadow-[0_0_0_1px_rgba(244,63,94,0.18)]"
                                   : totalHoursForDay >= 8
                                     ? "bg-amber-100 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.18)]"
                                     : "bg-emerald-50 text-emerald-700 shadow-[0_0_0_1px_rgba(16,185,129,0.16)]",
-                              ].join(" ")}
-                              title={`${formatHoursLabel(totalHoursForDay)}`}
-                            >
-                              {formatHoursLabel(totalHoursForDay)}
-                            </div>
-                          ) : (
-                            <span />
-                          )}
+                            ].join(" ")}
+                            title={`${formatHoursLabel(totalHoursForDay)}`}
+                          >
+                            {formatHoursLabel(totalHoursForDay)}
+                          </div>
 
                           <button
                             type="button"
@@ -2069,6 +2152,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
                               const dispatchView = getSlotDispatchViewFromBoard(slot);
                               return (
                                 <WeeklyBoardAssignmentCard
+                                  showRemarks={showRemarks}
                                   key={getRenderRowKey(slot, index)}
                                   dispatchView={dispatchView}
                                   attemptCount={dispatchView.attempt_count}
