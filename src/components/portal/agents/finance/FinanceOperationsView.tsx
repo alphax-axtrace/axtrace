@@ -32,20 +32,13 @@ function isMobileViewport(): boolean {
 export default function FinanceOperationsView() {
   const { t } = useI18n();
 
-const finance = useFinanceData();
+  const finance = useFinanceData();
 
   const [mobileDetailOpen, setMobileDetailOpen] =
     useState(false);
 
-const [createOpen, setCreateOpen] = useState(false);
-const [editingInvoice, setEditingInvoice] =
-  useState<
-    ReturnType<
-      typeof mapInvoiceDetailToCreateInput
-    > | null
-  >(null);
-const [editingDocuments, setEditingDocuments] =
-  useState<CruSelectedDocument[]>([]);
+const [createOpen, setCreateOpen] =
+  useState(false);
 
   useEffect(() => {
 
@@ -107,9 +100,9 @@ const [editingDocuments, setEditingDocuments] =
   }, [finance.invoices]);
 
   function handleSelectInvoice(invoiceId: string) {
-finance.selectInvoice(invoiceId);
+    finance.selectInvoice(invoiceId);
 
-setMobileDetailOpen(true);
+    setMobileDetailOpen(true);
   }
 
   return (
@@ -121,23 +114,22 @@ setMobileDetailOpen(true);
         ].join(" ")}
       >
         <div className="shrink-0 rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
-<div className="flex items-start justify-between gap-4">
-  <div>
-    <div className="text-[18px] font-bold">
-      {t("finance.title")}
-    </div>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="text-[18px] font-bold">
+                {t("finance.title")}
+              </div>
 
-    <div className="mt-1 text-[13px] text-[#64748b]">
-      {t("finance.subtitle")}
-    </div>
-  </div>
+              <div className="mt-1 text-[13px] text-[#64748b]">
+                {t("finance.subtitle")}
+              </div>
+            </div>
 
   <button
     type="button"
-onClick={() => {
-  setEditingInvoice(null);
-  setCreateOpen(true);
-}}
+    onClick={() =>
+      setCreateOpen(true)
+    }
     className="rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-700"
   >
     + Create Invoice
@@ -217,37 +209,8 @@ onClick={() => {
               timelineError={finance.timelineError}
               onRunTransition={finance.runTransition}
 onEdit={(invoice) => {
-  console.log("EDIT INVOICE", invoice);
-  console.log("EDIT DOCUMENTS", invoice.documents);
-
-  setEditingInvoice(
-    mapInvoiceDetailToCreateInput(invoice),
-  );
-
-setEditingDocuments(
-  (invoice.documents ?? []).map((doc) => ({
-    id:
-      doc.s3_key ??
-      doc.filename ??
-      crypto.randomUUID(),
-
-    filename: doc.filename,
-
-    document_type:
-      doc.document_type ?? "invoice",
-
-    content_type:
-      doc.content_type ??
-      "application/octet-stream",
-
-    size_bytes:
-      Number(doc.size_bytes ?? 0),
-
-    file: undefined as unknown as File,
-  })),
-);
-
   setCreateOpen(true);
+  finance.selectInvoice(invoice.invoice_id);
 }}
               t={t}
             />
@@ -255,22 +218,12 @@ setEditingDocuments(
         />
       </div>
 <FinanceCreateInvoiceDrawer
-  key={
-    editingInvoice?.invoice_id ??
-    editingInvoice?.invoice_number ??
-    "create"
-  }
   open={createOpen}
   saving={finance.saving}
-  onClose={() => {
-    setCreateOpen(false);
-    setEditingInvoice(null);
-    setEditingDocuments([]);
-  }}
+  onClose={() => setCreateOpen(false)}
   onCreate={finance.createInvoice}
   t={t}
-  invoice={editingInvoice}
-  initialDocuments={editingDocuments}
+  invoice={finance.selectedInvoice}
 />
     </div>
   );

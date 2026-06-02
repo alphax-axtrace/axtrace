@@ -61,6 +61,16 @@
    - FIX: OFF shifts no longer affect accepted / ready worker-week status calculation
    - FIX: worker weekly WhatsApp dispatch now sends only eligible sendable slots and aligns with SchedulerWeeklyBoardGrid behavior
    - ADD: immediate Send WhatsApp click feedback using existing sendingWhatsappWorkerId state
+
+   2026-06-01
+    - FIX: guard availability patch after runtime refresh
+    - FIX: skip availability patch for MISC_CREW / invalid worker/date
+    - FIX: prevent availability API 400 from interrupting paste/edit/delete runtime flow
+    - KEEP: runtime row patch behaviour unchanged
+    - FIX: add explicit patchAvailability option to refreshWorkerDateProjection()
+    - FIX: prevent add/edit/delete/paste runtime actions from calling workforce_availability refresh
+    - KEEP: runtime row patch behaviour unchanged
+    - KEEP: availability patch support available for explicit latest/manual refresh flows
    ====================================================================== */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -551,6 +561,7 @@ export function QuickLoadRoot({
     async (input: {
       workerId: string;
       date: string;
+      patchAvailability?: boolean;
     }) => {
       const result =
         await fetchRuntimeRowsForWorkerDate({
@@ -592,38 +603,54 @@ export function QuickLoadRoot({
         rows: replacementRows,
       });
 
-      const availabilityResult =
-        await fetchAvailabilityRowsForWorkerDate({
-          tenant_id: tenantId,
-          worker_id: input.workerId,
-          date: input.date,
-        });
+      const shouldPatchAvailability =
+        input.patchAvailability === true &&
+        !!tenantId &&
+        !!input.workerId &&
+        !!input.date &&
+        input.workerId !== "MISC_CREW";
 
-      if (availabilityResult.ok) {
-        const replacementAvailability =
-          extractAvailabilityEntriesForWorkerDate(
-            availabilityResult.items ?? [],
-            input.date
-          );
-
-        setAvailabilityReplacementSlices((current) => {
-          const otherSlices = current.filter(
-            (slice) =>
-              !(
-                slice.workerId === input.workerId &&
-                slice.date === input.date
-              )
-          );
-
-          return [
-            ...otherSlices,
-            {
-              workerId: input.workerId,
+      if (shouldPatchAvailability) {
+        try {
+          const availabilityResult =
+            await fetchAvailabilityRowsForWorkerDate({
+              tenant_id: tenantId,
+              worker_id: input.workerId,
               date: input.date,
-              rows: replacementAvailability,
-            },
-          ];
-        });
+            });
+
+          if (availabilityResult.ok) {
+            const replacementAvailability =
+              extractAvailabilityEntriesForWorkerDate(
+                availabilityResult.items ?? [],
+                input.date
+              );
+
+            setAvailabilityReplacementSlices((current) => {
+              const otherSlices = current.filter(
+                (slice) =>
+                  !(
+                    slice.workerId === input.workerId &&
+                    slice.date === input.date
+                  )
+              );
+
+              return [
+                ...otherSlices,
+                {
+                  workerId: input.workerId,
+                  date: input.date,
+                  rows: replacementAvailability,
+                },
+              ];
+            });
+          }
+        } catch (error) {
+          console.warn(
+            "[QuickLoadRoot] availability patch skipped after runtime refresh",
+            error
+          );
+        }
       }
     },
     [tenantId, onRuntimeRowsPatched]
@@ -656,6 +683,7 @@ export function QuickLoadRoot({
       await refreshWorkerDateProjection({
         workerId: input.workerId,
         date: input.date,
+        patchAvailability: false,
       });
     } catch (error) {
       console.error("[QuickLoadRoot] runtime quick delete crashed", error);
@@ -701,10 +729,12 @@ export function QuickLoadRoot({
       refreshWorkerDateProjection({
         workerId: cutShift.workerId,
         date: cutShift.date,
+        patchAvailability: false,
       }),
       refreshWorkerDateProjection({
         workerId: input.workerId,
         date: input.date,
+        patchAvailability: false,
       }),
     ]);
 
@@ -1236,6 +1266,7 @@ export function QuickLoadRoot({
                 await refreshWorkerDateProjection({
                   workerId: quickCreateTarget.workerId,
                   date: quickCreateTarget.date,
+                  patchAvailability: false,
                 });
               }
 
