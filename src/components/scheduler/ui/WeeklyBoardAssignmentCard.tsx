@@ -55,6 +55,12 @@
 
     2026-05-26
     - REMOVE: Shift button
+
+    2026-06-02
+    - Refined card hover behavior by introducing scoped card hover group (group/card).
+    - Prevented delete actions from being triggered by neighboring card hover expansion areas.
+    - Preserved remark-card auto-expand functionality without affecting delete button visibility logic.
+    - Improved hover interaction consistency for dense multi-card scheduler layouts.
    ====================================================================== */
 
 import React from "react";
@@ -139,6 +145,9 @@ export default function WeeklyBoardAssignmentCard(props: {
 
   const workerId = getResolvedAssignedWorkerId(slot);
   const dayKey = String(slot.dow);
+
+  const isMiscCrew =
+    workerId.trim().toUpperCase() === "MISC_CREW";
   const remarks = getSlotRemarks(slot);
   const outletLabel = getOutletLabel(slot);
   const shiftLabel = getShiftLabel(slot).toUpperCase();
@@ -197,27 +206,29 @@ export default function WeeklyBoardAssignmentCard(props: {
     !isManualReview;
   const showWhatsappControls = false;
 
-  const statusDotClassName = isOff
-    ? "bg-slate-400"
-    : isSchool
-      ? "bg-blue-400"
-      : isStandby
-        ? "bg-purple-500"
-        : isDiscipline
-          ? "bg-red-500"
-          : isSendable
-            ? "bg-blue-500"
-            : isPending
-              ? "bg-yellow-400"
-              : isAccepted
-                ? "bg-emerald-500"
-                : isManualReview
-                  ? "bg-orange-500"
-                  : isRejected
-                    ? "bg-red-500"
-                    : isNonSendableState
-                      ? "bg-orange-500"
-                      : "bg-slate-400";
+  const statusDotClassName = isMiscCrew
+    ? "bg-cyan-500"
+    : isOff
+      ? "bg-slate-400"
+      : isSchool
+        ? "bg-blue-400"
+        : isStandby
+          ? "bg-purple-500"
+          : isDiscipline
+            ? "bg-red-500"
+            : isSendable
+              ? "bg-blue-500"
+              : isPending
+                ? "bg-yellow-400"
+                : isAccepted
+                  ? "bg-emerald-500"
+                  : isManualReview
+                    ? "bg-orange-500"
+                    : isRejected
+                      ? "bg-red-500"
+                      : isNonSendableState
+                        ? "bg-orange-500"
+                        : "bg-slate-400";
 
   const statusDotLabel = isOff
     ? "OFF"
@@ -276,27 +287,29 @@ export default function WeeklyBoardAssignmentCard(props: {
     parsedTimeRange.end ||
     "";
 
-  const accentClass = isSchool
-    ? "bg-blue-400 dark:bg-blue-500"
-    : isStandby
-      ? "bg-purple-500 dark:bg-purple-500"
-      : isOff
-        ? "bg-slate-300 dark:bg-slate-700"
-        : isDiscipline
-          ? "bg-red-500 dark:bg-red-500"
-          : isSendable
-            ? "bg-blue-500 dark:bg-blue-500"
-            : isPending
-              ? "bg-yellow-400 dark:bg-yellow-500"
-              : isAccepted
-                ? "bg-emerald-500 dark:bg-emerald-500"
-                : isManualReview
-                  ? "bg-orange-500 dark:bg-orange-500"
-                  : isRejected
-                    ? "bg-red-500 dark:bg-red-500"
-                    : isNonSendableState
-                      ? "bg-orange-500 dark:bg-orange-500"
-                      : "bg-slate-300 dark:bg-slate-600";
+  const accentClass = isMiscCrew
+    ? "bg-cyan-500 dark:bg-cyan-400"
+    : isSchool
+      ? "bg-blue-400 dark:bg-blue-500"
+      : isStandby
+        ? "bg-purple-500 dark:bg-purple-500"
+        : isOff
+          ? "bg-slate-300 dark:bg-slate-700"
+          : isDiscipline
+            ? "bg-red-500 dark:bg-red-500"
+            : isSendable
+              ? "bg-blue-500 dark:bg-blue-500"
+              : isPending
+                ? "bg-yellow-400 dark:bg-yellow-500"
+                : isAccepted
+                  ? "bg-emerald-500 dark:bg-emerald-500"
+                  : isManualReview
+                    ? "bg-orange-500 dark:bg-orange-500"
+                    : isRejected
+                      ? "bg-red-500 dark:bg-red-500"
+                      : isNonSendableState
+                        ? "bg-orange-500 dark:bg-orange-500"
+                        : "bg-slate-300 dark:bg-slate-600";
 
   return (
     <div
@@ -310,7 +323,7 @@ export default function WeeklyBoardAssignmentCard(props: {
       }
       className={[
         [
-          "group relative w-full overflow-hidden rounded-xl border transition-all duration-200",
+          "group/card relative w-full overflow-hidden rounded-xl border transition-all duration-200",
           remarks
             ? (
               showRemarks
@@ -319,11 +332,13 @@ export default function WeeklyBoardAssignmentCard(props: {
             )
             : "h-[56px]",
         ].join(" "),
-        isOff
-          ? "border-slate-400 bg-slate-200 text-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100"
-          : isDiscipline
-            ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
-            : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
+        isMiscCrew
+          ? "border-cyan-300 bg-cyan-50 dark:border-cyan-800 dark:bg-cyan-950/20"
+          : isOff
+            ? "border-slate-400 bg-slate-200 text-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100"
+            : isDiscipline
+              ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
+              : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-950/90",
         !isOff && isSendable
           ? "border-blue-200 bg-blue-50 dark:border-blue-900/40 dark:bg-blue-950/20"
           : "",
@@ -346,9 +361,11 @@ export default function WeeklyBoardAssignmentCard(props: {
           ? "animate-[fadeIn_0.25s_ease-out]"
           : "",
         deleting ? "pointer-events-none scale-[0.98] opacity-40 blur-[1px]" : "",
-        isPending
-          ? "ring-1 ring-yellow-200/70 shadow-[0_6px_18px_rgba(234,179,8,0.08)]"
-          : "",
+        isMiscCrew
+          ? "ring-2 ring-cyan-300 shadow-[0_0_0_1px_rgba(6,182,212,0.15),0_10px_24px_rgba(6,182,212,0.12)]"
+          : isPending
+            ? "ring-1 ring-yellow-200/70 shadow-[0_6px_18px_rgba(234,179,8,0.08)]"
+            : "",
         isAccepted
           ? "ring-2 ring-emerald-300 shadow-[0_0_0_1px_rgba(16,185,129,0.20),0_10px_28px_rgba(16,185,129,0.18)]"
           : isManualReview
@@ -475,7 +492,7 @@ export default function WeeklyBoardAssignmentCard(props: {
             ? "cursor-not-allowed bg-slate-200 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
             : [
               "translate-y-1 scale-90 opacity-0",
-              "group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100",
+              "group-hover/card:translate-y-0 group-hover/card:scale-100 group-hover/card:opacity-100",
               "bg-white/95 text-red-500 shadow-sm backdrop-blur hover:bg-red-50 hover:text-red-600 hover:shadow-md dark:bg-slate-950/90 dark:text-red-400 dark:hover:bg-red-950/30",
             ].join(" "),
         ].join(" ")}
