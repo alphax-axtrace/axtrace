@@ -151,31 +151,21 @@ export default function CruDocumentPreview({
         </div>
       ) : null}
 
-      {isPdfPreview ? (
-        <div
-          className="overflow-auto bg-slate-100"
-          style={{ height }}
-        >
-          <div
-            style={{
-              width: `${zoom}%`,
-              minWidth: "100%",
-            }}
-          >
-<iframe
-  src={previewUrl}
-  title={
-    filename ||
-    t("common.cruDocuments.document")
-  }
-  className="w-full border-0 bg-white"
-  style={{
-    height,
-  }}
-/>
-          </div>
-        </div>
-      ) : null}
+{isPdfPreview ? (
+  <div
+    className="bg-slate-100"
+    style={{ height }}
+  >
+    <iframe
+      src={previewUrl}
+      title={
+        filename ||
+        t("common.cruDocuments.document")
+      }
+      className="h-full w-full border-0 bg-white"
+    />
+  </div>
+) : null}
 
       {isImagePreview ? (
         <div
