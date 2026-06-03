@@ -7,12 +7,12 @@
 import { useState } from "react";
 
 import CruDocumentUploader from "@/components/shared/cruDocuments/CruDocumentUploader";
+import type { CruSelectedDocument } from "@/components/shared/cruDocuments/types";
 import {
   axInputClass,
   axSelectClass,
   axTextareaClass,
 } from "@/components/shared/ui/axResponsive";
-import type { CruSelectedDocument } from "@/components/shared/cruDocuments/types";
 
 import {
   SUPPORT_PRIORITY_OPTIONS,
@@ -31,6 +31,8 @@ type Props = {
   open: boolean;
   saving: boolean;
   tenantConfig: SupportTenantConfig;
+  requesterName?: string;
+  requesterEmail?: string;
   onClose: () => void;
   onSubmit: (
     input: SupportTicketCreateInput,
@@ -40,36 +42,30 @@ type Props = {
 };
 
 type FormState = {
-  requester_name: string;
-  requester_email: string;
   location: string;
   title: string;
   description: string;
   ticket_type: SupportTicketType;
   priority: SupportTicketPriority;
   category: string;
-  support_level: string;
-  assigned_group: string;
-  service_coordinator_group: string;
-  watcher_group: string;
+  raised_on_behalf: boolean;
+  requester_name: string;
+  requester_email: string;
 };
 
 function buildDefaultForm(
   tenantConfig: SupportTenantConfig,
 ): FormState {
   return {
-    requester_name: "",
-    requester_email: "",
     location: "",
     title: "",
     description: "",
     ticket_type: "issue",
     priority: "medium",
     category: tenantConfig.defaultCategory,
-    support_level: "l1",
-    assigned_group: "l1_support",
-    service_coordinator_group: "service_delivery",
-    watcher_group: "service_manager",
+    raised_on_behalf: false,
+    requester_name: "",
+    requester_email: "",
   };
 }
 
@@ -89,17 +85,61 @@ function TextInput({
   value,
   onChange,
   required,
+  readOnly,
 }: {
   value: string;
-  onChange: (value: string) => void;
+  onChange?: (value: string) => void;
   required?: boolean;
+  readOnly?: boolean;
 }) {
   return (
     <input
       value={value}
       required={required}
-      onChange={(event) => onChange(event.target.value)}
-      className={axInputClass}
+      readOnly={readOnly}
+      onChange={(event) => {
+        if (onChange) {
+          onChange(event.target.value);
+        }
+      }}
+      className={[
+        axInputClass,
+        readOnly
+          ? "cursor-not-allowed bg-slate-50 text-slate-600"
+          : "",
+      ].join(" ")}
+    />
+  );
+}
+
+function EmailInput({
+  value,
+  onChange,
+  required,
+  readOnly,
+}: {
+  value: string;
+  onChange?: (value: string) => void;
+  required?: boolean;
+  readOnly?: boolean;
+}) {
+  return (
+    <input
+      type="email"
+      value={value}
+      required={required}
+      readOnly={readOnly}
+      onChange={(event) => {
+        if (onChange) {
+          onChange(event.target.value);
+        }
+      }}
+      className={[
+        axInputClass,
+        readOnly
+          ? "cursor-not-allowed bg-slate-50 text-slate-600"
+          : "",
+      ].join(" ")}
     />
   );
 }
@@ -108,6 +148,8 @@ export default function SupportCreateTicketDialog({
   open,
   saving,
   tenantConfig,
+  requesterName = "",
+  requesterEmail = "",
   onClose,
   onSubmit,
   t,
@@ -117,6 +159,12 @@ export default function SupportCreateTicketDialog({
   );
   const [documents, setDocuments] =
     useState<CruSelectedDocument[]>([]);
+
+  const configuredLocations =
+    tenantConfig.locations ?? [];
+
+  const hasConfiguredLocations =
+    configuredLocations.length > 0;
 
   if (!open) return null;
 
@@ -147,24 +195,30 @@ export default function SupportCreateTicketDialog({
   ) {
     event.preventDefault();
 
-    onSubmit(
-      {
-        ticket_type: form.ticket_type,
-        priority: form.priority,
-        location: form.location.trim(),
-        category: form.category.trim(),
-        title: form.title.trim(),
-        description: form.description.trim(),
-        requester_name: form.requester_name.trim(),
-        requester_email: form.requester_email.trim(),
-        support_level: form.support_level.trim(),
-        assigned_group: form.assigned_group.trim(),
-        service_coordinator_group:
-          form.service_coordinator_group.trim(),
-        watcher_group: form.watcher_group.trim(),
-      },
-      documents.map((doc) => doc.file),
-    );
+    const input: SupportTicketCreateInput = {
+      ticket_type: form.ticket_type,
+      priority: form.priority,
+      location: form.location.trim(),
+      category: form.category.trim(),
+      title: form.title.trim(),
+      description: form.description.trim(),
+      ...(form.raised_on_behalf
+        ? {
+            raised_on_behalf: true,
+            requester_name: form.requester_name.trim(),
+            requester_email: form.requester_email.trim(),
+          }
+        : {}),
+    };
+
+const files = documents
+  .map((doc) => doc.file)
+  .filter(
+    (file): file is File =>
+      file instanceof File,
+  );
+
+onSubmit(input, files);
 
     resetForm();
   }
@@ -202,31 +256,74 @@ export default function SupportCreateTicketDialog({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label>
-                <FieldLabel>{t("supportHub.requesterName")}</FieldLabel>
+                <FieldLabel>
+                  {t("supportHub.requesterName")}
+                </FieldLabel>
                 <TextInput
-                  required
-                  value={form.requester_name}
-                  onChange={(value) => update("requester_name", value)}
+                  value={requesterName}
+                  readOnly
                 />
               </label>
 
               <label>
-                <FieldLabel>{t("supportHub.requesterEmail")}</FieldLabel>
-                <TextInput
-                  required
-                  value={form.requester_email}
-                  onChange={(value) => update("requester_email", value)}
-                />
-              </label>
-
-              <label className="sm:col-span-2">
-                <FieldLabel>{t("supportHub.location")}</FieldLabel>
-                <TextInput
-                  value={form.location}
-                  onChange={(value) => update("location", value)}
+                <FieldLabel>
+                  {t("supportHub.requesterEmail")}
+                </FieldLabel>
+                <EmailInput
+                  value={requesterEmail}
+                  readOnly
                 />
               </label>
             </div>
+
+            <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={form.raised_on_behalf}
+                onChange={(event) =>
+                  update(
+                    "raised_on_behalf",
+                    event.target.checked,
+                  )
+                }
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              {t("supportHub.raiseOnBehalf")}
+            </label>
+
+            {form.raised_on_behalf ? (
+              <div className="mt-3 grid gap-3 rounded-2xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-2">
+                <label>
+                  <FieldLabel>
+                    {t("supportHub.onBehalfRequesterName")}
+                  </FieldLabel>
+                  <TextInput
+                    required
+                    value={form.requester_name}
+                    onChange={(value) =>
+                      update("requester_name", value)
+                    }
+                  />
+                </label>
+
+                <label>
+                  <FieldLabel>
+                    {t("supportHub.onBehalfRequesterEmail")}
+                  </FieldLabel>
+                  <EmailInput
+                    required
+                    value={form.requester_email}
+                    onChange={(value) =>
+                      update("requester_email", value)
+                    }
+                  />
+                </label>
+
+                <div className="sm:col-span-2 text-xs text-slate-500">
+                  {t("supportHub.raiseOnBehalfHelp")}
+                </div>
+              </div>
+            ) : null}
           </section>
 
           <section>
@@ -236,27 +333,76 @@ export default function SupportCreateTicketDialog({
 
             <div className="grid gap-3">
               <label>
-                <FieldLabel>{t("supportHub.ticketTitle")}</FieldLabel>
+                <FieldLabel>
+                  {t("supportHub.ticketTitle")}
+                </FieldLabel>
                 <TextInput
                   required
                   value={form.title}
-                  onChange={(value) => update("title", value)}
+                  onChange={(value) =>
+                    update("title", value)
+                  }
                 />
               </label>
 
               <label>
-                <FieldLabel>{t("supportHub.description")}</FieldLabel>
+                <FieldLabel>
+                  {t("supportHub.description")}
+                </FieldLabel>
                 <textarea
                   required
                   value={form.description}
                   onChange={(event) =>
-                    update("description", event.target.value)
+                    update(
+                      "description",
+                      event.target.value,
+                    )
                   }
-                className={[
-                axTextareaClass,
-                "resize-none",
-                ].join(" ")}
+                  className={[
+                    axTextareaClass,
+                    "resize-none",
+                  ].join(" ")}
                 />
+              </label>
+
+              <label>
+                <FieldLabel>
+                  {t("supportHub.location")}
+                </FieldLabel>
+
+                {hasConfiguredLocations ? (
+                  <select
+                    required
+                    value={form.location}
+                    onChange={(event) =>
+                      update(
+                        "location",
+                        event.target.value,
+                      )
+                    }
+                    className={axSelectClass}
+                  >
+                    <option value="">
+                      {t("supportHub.selectLocation")}
+                    </option>
+
+                    {configuredLocations.map((location) => (
+                      <option
+                        key={location}
+                        value={location}
+                      >
+                        {location}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <TextInput
+                    value={form.location}
+                    onChange={(value) =>
+                      update("location", value)
+                    }
+                  />
+                )}
               </label>
             </div>
           </section>
@@ -268,7 +414,9 @@ export default function SupportCreateTicketDialog({
 
             <div className="grid gap-3 sm:grid-cols-3">
               <label>
-                <FieldLabel>{t("supportHub.ticketType")}</FieldLabel>
+                <FieldLabel>
+                  {t("supportHub.ticketType")}
+                </FieldLabel>
                 <select
                   value={form.ticket_type}
                   onChange={(event) =>
@@ -288,7 +436,9 @@ export default function SupportCreateTicketDialog({
               </label>
 
               <label>
-                <FieldLabel>{t("supportHub.priority")}</FieldLabel>
+                <FieldLabel>
+                  {t("supportHub.priority")}
+                </FieldLabel>
                 <select
                   value={form.priority}
                   onChange={(event) =>
@@ -299,114 +449,45 @@ export default function SupportCreateTicketDialog({
                   }
                   className={axSelectClass}
                 >
-                  {SUPPORT_PRIORITY_OPTIONS.map((priority) => (
-                    <option key={priority} value={priority}>
-                      {t(getPriorityLabelKey(priority))}
-                    </option>
-                  ))}
+                  {SUPPORT_PRIORITY_OPTIONS.map(
+                    (priority) => (
+                      <option
+                        key={priority}
+                        value={priority}
+                      >
+                        {t(
+                          getPriorityLabelKey(priority),
+                        )}
+                      </option>
+                    ),
+                  )}
                 </select>
               </label>
 
               <label>
-                <FieldLabel>{t("supportHub.category")}</FieldLabel>
+                <FieldLabel>
+                  {t("supportHub.category")}
+                </FieldLabel>
                 <select
                   value={form.category}
                   onChange={(event) =>
-                    update("category", event.target.value)
-                  }
-                  className={axSelectClass}
-                >
-                  {tenantConfig.categories.map((category) => (
-                    <option
-                      key={category.value}
-                      value={category.value}
-                    >
-                      {t(category.labelKey)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </section>
-
-          <section>
-            <div className="mb-3 text-sm font-bold text-slate-900">
-              {t("supportHub.assignment")}
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label>
-                <FieldLabel>{t("supportHub.supportLevel")}</FieldLabel>
-                <select
-                  value={form.support_level}
-                  onChange={(event) =>
-                    update("support_level", event.target.value)
-                  }
-                  className={axSelectClass}
-                >
-                  <option value="l1">{t("supportHub.levelL1")}</option>
-                  <option value="l2">{t("supportHub.levelL2")}</option>
-                  <option value="l3">{t("supportHub.levelL3")}</option>
-                </select>
-              </label>
-
-              <label>
-                <FieldLabel>{t("supportHub.assignedGroup")}</FieldLabel>
-                <select
-                  value={form.assigned_group}
-                  onChange={(event) =>
-                    update("assigned_group", event.target.value)
-                  }
-                  className={axSelectClass}
-                >
-                  <option value="l1_support">
-                    {t("supportHub.groupL1Support")}
-                  </option>
-                  <option value="l2_support">
-                    {t("supportHub.groupL2Support")}
-                  </option>
-                  <option value="application_support">
-                    {t("supportHub.groupApplicationSupport")}
-                  </option>
-                  <option value="mes_support">
-                    {t("supportHub.groupMesSupport")}
-                  </option>
-                  <option value="integration_support">
-                    {t("supportHub.groupIntegrationSupport")}
-                  </option>
-                </select>
-              </label>
-
-              <label>
-                <FieldLabel>{t("supportHub.coordinatorGroup")}</FieldLabel>
-                <select
-                  value={form.service_coordinator_group}
-                  onChange={(event) =>
                     update(
-                      "service_coordinator_group",
+                      "category",
                       event.target.value,
                     )
                   }
                   className={axSelectClass}
                 >
-                  <option value="service_delivery">
-                    {t("supportHub.groupServiceDelivery")}
-                  </option>
-                </select>
-              </label>
-
-              <label>
-                <FieldLabel>{t("supportHub.watcherGroup")}</FieldLabel>
-                <select
-                  value={form.watcher_group}
-                  onChange={(event) =>
-                    update("watcher_group", event.target.value)
-                  }
-                  className={axSelectClass}
-                >
-                  <option value="service_manager">
-                    {t("supportHub.groupServiceManager")}
-                  </option>
+                  {tenantConfig.categories.map(
+                    (category) => (
+                      <option
+                        key={category.value}
+                        value={category.value}
+                      >
+                        {t(category.labelKey)}
+                      </option>
+                    ),
+                  )}
                 </select>
               </label>
             </div>

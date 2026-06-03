@@ -152,7 +152,14 @@ cruDocuments: {
   uploading: "Uploading documents...",
   refreshingInspector:
     "Refreshing document list...",
-}
+},
+profilePending: "Pending profile",
+raiseOnBehalf: "Raise on behalf of another user",
+onBehalfRequesterName: "Requestor name",
+onBehalfRequesterEmail: "Requestor email",
+raiseOnBehalfHelp:
+  "The ticket will be submitted by you, but the requestor will be the person entered above.",
+selectLocation: "Select location",
 };
 
 export default supportHub;

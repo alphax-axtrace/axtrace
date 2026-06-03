@@ -15,7 +15,9 @@ import SupportCreateTicketDialog from "./sections/SupportCreateTicketDialog";
 import SupportRuntimeControls from "./sections/SupportRuntimeControls";
 import SupportTicketInspector from "./sections/SupportTicketInspector";
 import SupportTicketList from "./sections/SupportTicketList";
-
+import {
+  getCurrentUser,
+} from "@/lib/auth/getCurrentUser";
 function isMobileViewport(): boolean {
   if (typeof window === "undefined") {
     return false;
@@ -29,6 +31,58 @@ function isMobileViewport(): boolean {
 export default function SupportHubView() {
   const { t } = useI18n();
   const support = useSupportData();
+const [requesterName, setRequesterName] =
+  useState("");
+
+const [requesterEmail, setRequesterEmail] =
+  useState("");
+
+useEffect(() => {
+  let cancelled = false;
+
+  async function loadCurrentUser() {
+    try {
+const result =
+  await getCurrentUser();
+
+if (
+  cancelled ||
+  !result ||
+  !result.ok
+) {
+  return;
+}
+
+const profile = result.userProfile;
+
+const email =
+  profile?.email ??
+  result.currentEmail ??
+  result.context?.sessionUser?.email ??
+  "";
+
+const name =
+  profile?.displayName ??
+  result.context?.sessionUser?.userId ??
+  email;
+
+setRequesterName(name);
+setRequesterEmail(email);
+
+    } catch {
+      if (!cancelled) {
+        setRequesterName("");
+        setRequesterEmail("");
+      }
+    }
+  }
+
+  void loadCurrentUser();
+
+  return () => {
+    cancelled = true;
+  };
+}, []);
 
   const [createOpen, setCreateOpen] =
     useState(false);
@@ -199,29 +253,31 @@ async function handleUploadDocuments(
   onUploadDocuments={
     handleUploadDocuments
   }
-  uploadingDocuments={support.saving}
-  uploadStatusText={
-    support.saving
-      ? t("supportHub.cruDocuments.uploading")
-      : undefined
-  }
+  uploadingDocuments={uploadingDocuments}
+uploadStatusText={
+  uploadingDocuments
+    ? t("supportHub.cruDocuments.uploading")
+    : undefined
+}
   t={t}
 />
           }
         />
       </div>
 
-      <SupportCreateTicketDialog
-        open={createOpen}
-        saving={support.saving}
-        tenantConfig={supportTenantConfig}
-        onClose={() => setCreateOpen(false)}
-        onSubmit={(input, files) => {
-          support.createTicket(input, files);
-          setCreateOpen(false);
-        }}
-        t={t}
-      />
+<SupportCreateTicketDialog
+  open={createOpen}
+  saving={support.saving}
+  tenantConfig={supportTenantConfig}
+  requesterName={requesterName}
+  requesterEmail={requesterEmail}
+  onClose={() => setCreateOpen(false)}
+  onSubmit={(input, files) => {
+    support.createTicket(input, files);
+    setCreateOpen(false);
+  }}
+  t={t}
+/>
     </div>
   );
 }

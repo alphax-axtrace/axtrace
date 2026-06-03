@@ -10,6 +10,8 @@ export type SupportCategoryOption = {
 export type SupportTenantConfig = {
   defaultCategory: string;
   categories: SupportCategoryOption[];
+  locations?: string[];
+  customerFacingSupport?: boolean;
 };
 
 export const DEFAULT_SUPPORT_CATEGORIES: SupportCategoryOption[] = [
@@ -87,6 +89,10 @@ export const SUPPORT_TENANT_CONFIG: Partial<
 
   armstrong: {
     defaultCategory: "quality_validation",
+    locations: [
+      "AEM (JB)",
+      "AOC (Chang Chun)",
+    ],
     categories: [
       {
         value: "quality_validation",
