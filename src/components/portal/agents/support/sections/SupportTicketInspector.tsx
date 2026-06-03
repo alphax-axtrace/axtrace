@@ -424,9 +424,11 @@ return (
   title={t("supportHub.description")}
   defaultOpen
 >
-  <div className="rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">
+<div className="rounded-xl bg-slate-50 p-4">
+  <div className="max-w-none whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
     {ticket.description || "-"}
   </div>
+</div>
 </SupportCollapsibleSection>
 
 {ticket.resolution_summary ? (
