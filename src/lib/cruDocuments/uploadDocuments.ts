@@ -10,7 +10,8 @@ import type {
   UploadDocumentsInput,
   UploadDocumentsResult,
 } from "./types";
-
+const MAX_UPLOAD_FILE_SIZE_BYTES =
+  512 * 1024;
 type AxCruError =
   | string
   | {
@@ -119,6 +120,15 @@ async function buildUploadFiles(
     [];
 
   for (const file of files) {
+    if (
+      file.size >
+      MAX_UPLOAD_FILE_SIZE_BYTES
+    ) {
+      throw new Error(
+        "DOCUMENT_UPLOAD_FILE_TOO_LARGE",
+      );
+    }
+
     uploadFiles.push({
       filename: file.name,
       content_type:
@@ -131,7 +141,6 @@ async function buildUploadFiles(
 
   return uploadFiles;
 }
-
 export async function uploadDocuments({
   targetAgent,
   targetEntity,
