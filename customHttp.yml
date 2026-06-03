@@ -23,4 +23,4 @@ customHeaders:
 
       # Basic Content Security Policy (safe default)
       - key: "Content-Security-Policy"
-        value: "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
+        value: "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; connect-src 'self' https:; frame-src 'self' https://axtrace-documents-staging.s3.amazonaws.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
