@@ -4,6 +4,8 @@
    src/lib/cruDocuments/getDocumentPreviewUrl.ts
    ====================================================================== */
 
+import { getCurrentUser } from "@/lib/auth/getCurrentUser";
+
 type AxCruError =
   | string
   | {
@@ -36,11 +38,27 @@ export type GetDocumentPreviewUrlResult = {
   expires_in?: number;
 };
 
-function normalize(value?: string | null): string {
+function normalize(
+  value?: string | null,
+): string {
   return String(value || "").trim();
 }
 
-function resolveErrorMessage(error: unknown): string {
+function resolveCruRunUrl(): string {
+  const apiBase = normalize(
+    process.env.NEXT_PUBLIC_AXTRACE_API_BASE,
+  ).replace(/\/+$/, "");
+
+  if (!apiBase) {
+    return "/api/ax-cru/run";
+  }
+
+  return `${apiBase}/cru/run`;
+}
+
+function resolveErrorMessage(
+  error: unknown,
+): string {
   if (typeof error === "string") {
     return error;
   }
@@ -50,9 +68,15 @@ function resolveErrorMessage(error: unknown): string {
     typeof error === "object" &&
     "message" in error
   ) {
-    const message = (error as { message?: unknown }).message;
+    const message = (
+      error as {
+        message?: unknown;
+      }
+    ).message;
 
-    if (typeof message === "string") {
+    if (
+      typeof message === "string"
+    ) {
       return message;
     }
   }
@@ -63,27 +87,42 @@ function resolveErrorMessage(error: unknown): string {
 function parsePreviewData(
   data: unknown,
 ): GetDocumentPreviewUrlResult {
-  if (!data || typeof data !== "object") {
-    throw new Error("DOCUMENT_PREVIEW_INVALID_RESPONSE");
+  if (
+    !data ||
+    typeof data !== "object"
+  ) {
+    throw new Error(
+      "DOCUMENT_PREVIEW_INVALID_RESPONSE",
+    );
   }
 
-  const candidate = data as DocumentPreviewCruData;
+  const candidate =
+    data as DocumentPreviewCruData;
 
-  if (candidate.ok === false) {
-    throw new Error("DOCUMENT_PREVIEW_FAILED");
+  if (
+    candidate.ok === false
+  ) {
+    throw new Error(
+      "DOCUMENT_PREVIEW_FAILED",
+    );
   }
 
   if (
-    typeof candidate.preview_url !== "string" ||
+    typeof candidate.preview_url !==
+      "string" ||
     !candidate.preview_url.trim()
   ) {
-    throw new Error("DOCUMENT_PREVIEW_MISSING_URL");
+    throw new Error(
+      "DOCUMENT_PREVIEW_MISSING_URL",
+    );
   }
 
   return {
-    preview_url: candidate.preview_url,
+    preview_url:
+      candidate.preview_url,
     expires_in:
-      typeof candidate.expires_in === "number"
+      typeof candidate.expires_in ===
+      "number"
         ? candidate.expires_in
         : undefined,
   };
@@ -94,51 +133,118 @@ export async function getDocumentPreviewUrl({
   s3_key,
   content_type,
 }: GetDocumentPreviewUrlInput): Promise<GetDocumentPreviewUrlResult> {
-  const safeBucket = normalize(s3_bucket);
-  const safeKey = normalize(s3_key);
+  const safeBucket =
+    normalize(s3_bucket);
+
+  const safeKey =
+    normalize(s3_key);
+
   const safeContentType =
-    normalize(content_type) || "application/octet-stream";
+    normalize(content_type) ||
+    "application/octet-stream";
 
   if (!safeBucket) {
-    throw new Error("DOCUMENT_PREVIEW_MISSING_BUCKET");
+    throw new Error(
+      "DOCUMENT_PREVIEW_MISSING_BUCKET",
+    );
   }
 
   if (!safeKey) {
-    throw new Error("DOCUMENT_PREVIEW_MISSING_KEY");
+    throw new Error(
+      "DOCUMENT_PREVIEW_MISSING_KEY",
+    );
   }
 
-  const response = await fetch("/api/ax-cru/run", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    cache: "no-store",
-    body: JSON.stringify({
-      agent: "document",
-      entity: "file",
-      action: "get_preview_url",
-      payload: {
-        input: {
-          s3_bucket: safeBucket,
-          s3_key: safeKey,
-          content_type: safeContentType,
+  const currentUser =
+    await getCurrentUser();
+
+  const tenant =
+    normalize(
+      currentUser?.context
+        ?.resolvedTenantId ??
+        currentUser?.authorization
+          ?.resolvedTenantId ??
+        currentUser?.userProfile
+          ?.tenantId,
+    );
+
+  const actor =
+    normalize(
+      currentUser?.currentEmail ??
+        currentUser?.context
+          ?.sessionUser?.email ??
+        currentUser?.userProfile
+          ?.email,
+    );
+
+  if (!tenant) {
+    throw new Error(
+      "DOCUMENT_PREVIEW_MISSING_TENANT",
+    );
+  }
+
+  if (!actor) {
+    throw new Error(
+      "DOCUMENT_PREVIEW_MISSING_ACTOR",
+    );
+  }
+
+  const response =
+    await fetch(
+      resolveCruRunUrl(),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type":
+            "application/json",
+          "x-ax-tenant":
+            tenant,
+          "x-ax-user":
+            actor,
         },
+        cache: "no-store",
+        body: JSON.stringify({
+          agent: "document",
+          entity: "file",
+          action:
+            "get_preview_url",
+          payload: {
+            input: {
+              s3_bucket:
+                safeBucket,
+              s3_key:
+                safeKey,
+              content_type:
+                safeContentType,
+            },
+          },
+        }),
       },
-    }),
-  });
+    );
 
   let result: AxCruPreviewResponse;
 
   try {
-    result = (await response.json()) as AxCruPreviewResponse;
+    result =
+      (await response.json()) as AxCruPreviewResponse;
   } catch {
-    throw new Error("DOCUMENT_PREVIEW_INVALID_RESPONSE");
+    throw new Error(
+      "DOCUMENT_PREVIEW_INVALID_RESPONSE",
+    );
   }
 
-  if (!response.ok || !result.ok) {
-    throw new Error(resolveErrorMessage(result.error));
+  if (
+    !response.ok ||
+    !result.ok
+  ) {
+    throw new Error(
+      resolveErrorMessage(
+        result.error,
+      ),
+    );
   }
 
-  return parsePreviewData(result.data);
+  return parsePreviewData(
+    result.data,
+  );
 }
