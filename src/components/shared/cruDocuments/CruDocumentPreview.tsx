@@ -162,18 +162,17 @@ export default function CruDocumentPreview({
               minWidth: "100%",
             }}
           >
-            <object
-              data={previewUrl}
-              type="application/pdf"
-              width="100%"
-              height={height}
-            >
-              <div className="p-6 text-sm text-slate-500">
-                {t(
-                  "common.cruDocuments.pdfPreviewUnavailable",
-                )}
-              </div>
-            </object>
+<iframe
+  src={previewUrl}
+  title={
+    filename ||
+    t("common.cruDocuments.document")
+  }
+  className="w-full border-0 bg-white"
+  style={{
+    height,
+  }}
+/>
           </div>
         </div>
       ) : null}
