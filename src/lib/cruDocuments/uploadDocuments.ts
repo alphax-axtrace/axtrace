@@ -262,7 +262,6 @@ export async function uploadDocuments({
       "DOCUMENT_UPLOAD_INVALID_RESPONSE",
     );
   }
-
   if (
     !response.ok ||
     !result.ok
