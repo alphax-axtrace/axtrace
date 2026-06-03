@@ -2,6 +2,8 @@
    src/lib/cruDocuments/uploadDocuments.ts
    ====================================================================== */
 
+import { getCurrentUser } from "@/lib/auth/getCurrentUser";
+
 import { fileToBase64 } from "./fileToBase64";
 
 import type {
@@ -10,8 +12,7 @@ import type {
   UploadDocumentsInput,
   UploadDocumentsResult,
 } from "./types";
-const MAX_UPLOAD_FILE_SIZE_BYTES =
-  512 * 1024;
+
 type AxCruError =
   | string
   | {
@@ -35,6 +36,18 @@ type DocumentUploadCruData = {
 
 function normalize(value?: string | null): string {
   return String(value || "").trim();
+}
+
+function resolveCruRunUrl(): string {
+  const apiBase = normalize(
+    process.env.NEXT_PUBLIC_AXTRACE_API_BASE,
+  ).replace(/\/+$/, "");
+
+  if (!apiBase) {
+    return "/api/ax-cru/run";
+  }
+
+  return `${apiBase}/cru/run`;
 }
 
 function resolveErrorMessage(error: unknown): string {
@@ -120,15 +133,6 @@ async function buildUploadFiles(
     [];
 
   for (const file of files) {
-    if (
-      file.size >
-      MAX_UPLOAD_FILE_SIZE_BYTES
-    ) {
-      throw new Error(
-        "DOCUMENT_UPLOAD_FILE_TOO_LARGE",
-      );
-    }
-
     uploadFiles.push({
       filename: file.name,
       content_type:
@@ -141,6 +145,7 @@ async function buildUploadFiles(
 
   return uploadFiles;
 }
+
 export async function uploadDocuments({
   targetAgent,
   targetEntity,
@@ -184,16 +189,47 @@ export async function uploadDocuments({
     };
   }
 
+  const currentUser =
+    await getCurrentUser();
+
+  const tenant =
+    normalize(
+      currentUser?.context?.resolvedTenantId ??
+        currentUser?.authorization?.resolvedTenantId ??
+        currentUser?.userProfile?.tenantId,
+    );
+
+  const actor =
+    normalize(
+      currentUser?.currentEmail ??
+        currentUser?.context?.sessionUser?.email ??
+        currentUser?.userProfile?.email,
+    );
+
+  if (!tenant) {
+    throw new Error(
+      "DOCUMENT_UPLOAD_MISSING_TENANT",
+    );
+  }
+
+  if (!actor) {
+    throw new Error(
+      "DOCUMENT_UPLOAD_MISSING_ACTOR",
+    );
+  }
+
   const uploadFiles =
     await buildUploadFiles(files);
 
   const response = await fetch(
-    "/api/ax-cru/run",
+    resolveCruRunUrl(),
     {
       method: "POST",
       headers: {
         "Content-Type":
           "application/json",
+        "x-ax-tenant": tenant,
+        "x-ax-user": actor,
       },
       credentials: "same-origin",
       cache: "no-store",
