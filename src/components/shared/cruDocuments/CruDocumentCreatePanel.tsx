@@ -76,7 +76,7 @@ export default function CruDocumentCreatePanel({
   );
 
 const previewUrl = useMemo(() => {
-  if (!selectedDocument) {
+  if (!selectedDocument?.file) {
     return null;
   }
 

@@ -188,14 +188,14 @@ const [open, setOpen] = useState(true);
               onClick={() =>
                 inputRef.current?.click()
               }
-              className="flex min-h-[120px] w-full flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex min-h-[140px] w-full flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center transition hover:border-blue-300 hover:bg-blue-50/40 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <div className="text-sm font-semibold text-slate-700">
-                {t("common.cruDocuments.dropzoneTitle")}
+                {t("common.cruDocuments.uploadInvoiceDocuments")}
               </div>
 
               <div className="mt-1 max-w-[260px] text-xs text-slate-500">
-                {t("common.cruDocuments.dropzoneHelp")}
+                {t("common.cruDocuments.uploadInvoiceDocumentsHelp")}
               </div>
             </button>
           ) : (
@@ -208,10 +208,10 @@ const [open, setOpen] = useState(true);
                   <div
                     key={document.id}
                     className={[
-                      "rounded-2xl border p-3 transition",
-                      selected
-                        ? "border-blue-500 bg-blue-50"
-                        : "border-slate-100 bg-slate-50 hover:border-blue-200",
+                      "rounded-2xl border p-3 transition cursor-pointer",
+selected
+  ? "border-blue-500 bg-blue-50 shadow-sm ring-1 ring-blue-200"
+  : "border-slate-100 bg-slate-50 hover:border-blue-200 hover:bg-white",
                     ].join(" ")}
                   >
                     <button

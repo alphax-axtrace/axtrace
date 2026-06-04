@@ -300,16 +300,6 @@ export function OutletCoverageRequirementsSection({
           <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
             {t("scheduler.mdm.outlets.coverage.notConfigured")}
           </p>
-
-          {editable ? (
-            <button
-              type="button"
-              onClick={addRow}
-              className="h-11 rounded-2xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-500"
-            >
-              + {t("scheduler.mdm.outlets.coverage.add")}
-            </button>
-          ) : null}
         </div>
       )}
     </section>

@@ -96,46 +96,54 @@ const common = {
   /* ===== GENERIC META ===== */
   by: "Oleh",
 
-  cruDocuments: {
-    attachments: "Dokumen",
+cruDocuments: {
+  attachments: "Dokumen",
 
-    attachmentsHelp:
-      "Lampirkan fail invois sebelum menyimpan draf.",
+  attachmentsHelp:
+    "Lampirkan dokumen invois sebelum menyimpan draf.",
 
-    addFiles: "Tambah fail",
+  addFiles: "Tambah fail",
 
-    dropzoneTitle:
-      "Pilih dokumen",
+  dropzoneTitle:
+    "Pilih dokumen",
 
-    dropzoneHelp:
-      "Pilih beberapa fail dan pratonton semasa mengisi borang.",
+  dropzoneHelp:
+    "Pilih beberapa fail dan pratontonnya semasa mengisi borang.",
 
-    preview: "Pratonton",
+  preview: "Pratonton",
 
-    previewPanel: "Pratonton",
+  previewPanel: "Pratonton",
 
-    noDocumentSelected:
-      "Tiada dokumen dipilih",
+  noDocumentSelected:
+    "Tiada dokumen dipilih",
 
-    selectDocumentToPreview:
-      "Pilih dokumen untuk dipratonton di sini.",
+  selectDocumentToPreview:
+    "Pilih dokumen untuk pratonton di sini.",
 
-    document: "Dokumen",
+  document: "Dokumen",
 
-    open: "Buka",
+  open: "Buka",
 
-    openDocument:
-      "Buka dokumen",
+  openDocument: "Buka Dokumen",
 
-    previewUnavailable:
-      "Pratonton tidak tersedia.",
+  previewUnavailable:
+    "Pratonton tidak tersedia.",
 
-    pdfPreviewUnavailable:
-      "Pratonton PDF tidak tersedia.",
+  pdfPreviewUnavailable:
+    "Pratonton PDF tidak tersedia.",
 
-    previewNotSupported:
-      "Pratonton tidak disokong",
-  },
+  previewNotSupported:
+    "Jenis fail ini tidak disokong untuk pratonton.",
+
+  loadingPreview:
+    "Memuatkan pratonton...",
+
+  uploadInvoiceDocuments:
+    "Muat naik dokumen invois",
+
+  uploadInvoiceDocumentsHelp:
+    "Seret dan lepaskan fail di sini, atau pilih fail secara manual.",
+},
 select: "Pilih",
 expandAll: "Kembangkan Semua",
 collapseAll: "Tutup Semua",

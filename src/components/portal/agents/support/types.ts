@@ -51,6 +51,9 @@ export type SupportTicketCompact = {
   title: string;
   requester_name?: string;
   requester_email?: string;
+  raised_on_behalf?: boolean;
+  submitted_by?: string;
+  submitted_by_email?: string;
   service_coordinator_group?: string;
   assigned_group?: string;
   support_level?: string;
@@ -87,13 +90,10 @@ export type SupportTicketCreateInput = {
   category: string;
   title: string;
   description: string;
-  requester_name: string;
-  requester_email: string;
 
-  support_level?: string;
-  assigned_group?: string;
-  service_coordinator_group?: string;
-  watcher_group?: string;
+  raised_on_behalf?: boolean;
+  requester_name?: string;
+  requester_email?: string;
 };
 
 export type SupportTicketUpdateInput = {
