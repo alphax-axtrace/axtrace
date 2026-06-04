@@ -94,20 +94,21 @@ function getShiftBgColor(shift: QuickLoadShift): string {
   const shiftKey = normalize(shift.shift);
   const outletKey = normalize(shift.outletName);
   const combinedKey = `${shiftKey} ${outletKey}`;
+  const workerId = normalize(shift.workerId);
 
   const map: Record<string, string> = {
-    "FULLTIMER SCHEDULING": "#3f9442",
-    "FT - OFF DAY": "#8fa9a0",
+    ASSIGNED: "#3f9442",
+    MISC_CREW: "#2563eb",
     OFF: "#8fa9a0",
-    SCHOOL: "#8fa9a0",
+    SCHOOL: "#f28c48",
     STANDBY: "#5b5bd6",
-    "SUSHI EXPRESS": "#a68b6b",
     TRAINING: "#9b8f86",
+    DISCIPLINE: "#ef4444",
     "FT - AL - PAID ANNUAL LEAVE": "#6f63c6",
     "FT - ML - PAID MEDICAL LEAVE": "#9b59b6",
     "FT - NO PAY LEAVE ( DEDUCT SALARY )": "#ef5a5a",
-    COMPLAINTS: "#f28c48",
-    "LAST MIN ISSUES": "#f28c48",
+    COMPLAINTS: "#ef4444",
+    "LAST MIN ISSUES": "#ef4444",
     "FT - FIRST DAY": "#c89b5b",
     OVERTIME: "#3fa34d",
     "FT - ML - HALF DAY PAID MEDICAL LEAVE": "#14b8a6",
@@ -115,14 +116,16 @@ function getShiftBgColor(shift: QuickLoadShift): string {
     "PH OIL": "#5aa7c7",
   };
 
+  if (shift.isOff || combinedKey.includes("OFF")) return map.OFF;
   if (combinedKey.includes("STANDBY")) return map.STANDBY;
   if (combinedKey.includes("SCHOOL")) return map.SCHOOL;
-  if (combinedKey.includes("DISCIPLINE")) return "#f28c48";
+  if (combinedKey.includes("DISCIPLINE")) return map.DISCIPLINE;
   if (combinedKey.includes("TRAINING")) return map.TRAINING;
 
-  if (shift.isOff) return map.OFF;
+  if (map[shiftKey]) return map[shiftKey];
+  if (map[outletKey]) return map[outletKey];
 
-  return map[shiftKey] || map[outletKey] || "#3f9442";
+  return workerId === "MISC_CREW" ? map.MISC_CREW : map.ASSIGNED;
 }
 
 function getShiftTextColor(_shift: QuickLoadShift): string {
