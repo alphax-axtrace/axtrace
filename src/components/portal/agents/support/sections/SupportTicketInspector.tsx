@@ -403,31 +403,74 @@ return (
     )}
   </div>
 </section>
-{!isClosed ? (
-  <>
-<SupportCommentComposer
-  ticketRef={ticket.ticket_ref}
-  onAddComment={onAddComment}
-  t={t}
-/>
 
-{canResolveTicket(ticket.status) && (
-  <SupportResolutionComposer
-    ticketRef={ticket.ticket_ref}
-    onResolve={onResolveTicket}
-    t={t}
-  />
-)}
-  </>
-) : null}
 <SupportCollapsibleSection
-  title={t("supportHub.description")}
+  title="Conversation"
+  badge={(ticket.comments?.length ?? 0) + 1}
   defaultOpen
 >
-  <div className="rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">
-    {ticket.description || "-"}
+  <div className="space-y-3">
+    <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
+      <div className="mb-2 text-xs font-bold uppercase tracking-wide text-blue-700">
+        Customer Request
+      </div>
+
+      <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-800">
+        {ticket.description || "-"}
+      </div>
+
+      <div className="mt-3 text-xs text-slate-500">
+        {ticket.requester_name || "-"} ·{" "}
+        {formatDate(ticket.created_at)}
+      </div>
+    </div>
+
+    {!ticket.comments?.length ? (
+      <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm text-slate-500">
+        {t("supportHub.noComments")}
+      </div>
+    ) : (
+      ticket.comments.map((comment, index) => (
+        <div
+          key={`${comment.created_at}-${index}`}
+          className="rounded-2xl border border-slate-100 bg-white p-4"
+        >
+          <div className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+            Support Reply
+          </div>
+
+          <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
+            {comment.comment || "-"}
+          </div>
+
+          <div className="mt-3 text-xs text-slate-500">
+            {comment.author || comment.author_email || "-"} ·{" "}
+            {formatDate(comment.created_at)}
+          </div>
+        </div>
+      ))
+    )}
   </div>
 </SupportCollapsibleSection>
+
+{!isClosed ? (
+  <>
+    <SupportCommentComposer
+      ticketRef={ticket.ticket_ref}
+      onAddComment={onAddComment}
+      t={t}
+    />
+
+    {canResolveTicket(ticket.status) && (
+      <SupportResolutionComposer
+        ticketRef={ticket.ticket_ref}
+        onResolve={onResolveTicket}
+        t={t}
+      />
+    )}
+  </>
+) : null}
+
 
 {ticket.resolution_summary ? (
   <SupportCollapsibleSection
@@ -599,34 +642,7 @@ return (
           )}
 </SupportCollapsibleSection>
 
-<SupportCollapsibleSection
-  title={t("supportHub.comments")}
-  badge={ticket.comments?.length ?? 0}
-  defaultOpen={false}
->
-          {!ticket.comments?.length ? (
-            <div className="text-sm text-slate-500">
-              {t("supportHub.noComments")}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {ticket.comments.map((comment, index) => (
-                <div
-                  key={`${comment.created_at}-${index}`}
-                  className="rounded-2xl border border-slate-100 p-3"
-                >
-                  <div className="text-sm text-slate-700">
-                    {comment.comment || "-"}
-                  </div>
-                  <div className="mt-2 text-xs text-slate-500">
-                    {comment.author || comment.author_email || "-"} ·{" "}
-                    {formatDate(comment.created_at)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-</SupportCollapsibleSection>
+
       </div>
 
       <CruDocumentPreviewDrawer

@@ -97,30 +97,14 @@ notes: "备注",
   },
 
   processing: "处理中...",
-cruDocuments: {
-  attachments: "文件",
+loadingPreview:
+  "正在加载预览...",
 
-  attachmentsHelp:
-    "在保存草稿前上传发票及相关文件。",
+uploadInvoiceDocuments:
+  "上传发票文件",
 
-  addFiles: "添加文件",
-
-  dropzoneTitle:
-    "选择文件",
-
-  dropzoneHelp:
-    "可选择多个文件，并在填写表单时进行预览。",
-
-  preview: "预览",
-
-  previewPanel: "预览",
-
-  noDocumentSelected:
-    "尚未选择文件",
-
-  selectDocumentToPreview:
-    "请选择文件进行预览。",
-}
+uploadInvoiceDocumentsHelp:
+  "拖放文件到此处，或手动选择文件上传。",
 };
 
 export default finance;
