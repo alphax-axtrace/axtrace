@@ -30,7 +30,11 @@
 
 import { useI18n } from "@/i18n/LanguageProvider";
 import type { Dispatch, SetStateAction } from "react";
-import type { SchedulerPolicy, SchedulerState } from "@/components/scheduler/types";
+import type {
+  JobSlot,
+  SchedulerPolicy,
+  SchedulerState,
+} from "@/components/scheduler/types";
 import SchedulerConfigPanel from "@/components/scheduler/ui/SchedulerConfigPanel";
 import SchedulerWeeklyBoard from "@/components/scheduler/ui/SchedulerWeeklyBoard";
 
@@ -70,10 +74,10 @@ export default function SchedulerWorkspaceDesktopLayout(props: {
   state: SchedulerState;
   onManualAssign: (slotId: string, workerId: string | null) => void;
   onBoardMoveOrSwap: (
-    sourceSlotId: string,
+    sourceSlot: JobSlot,
     targetWorkerId: string,
-    targetDayKey: string
-  ) => void;
+    targetDate: string
+  ) => void | Promise<void>;
   boardWorkerSearch: string;
   setBoardWorkerSearch: Dispatch<SetStateAction<string>>;
   highlightedDayKey: string | null;

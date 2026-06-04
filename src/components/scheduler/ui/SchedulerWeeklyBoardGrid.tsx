@@ -392,6 +392,27 @@ function getRuntimeMoveSlotId(slot: JobSlot): string {
   );
 }
 
+function isSlotDeleting(slot: JobSlot, deletingSlotIds: string[]): boolean {
+  const record = slot as unknown as Record<string, unknown>;
+
+  const slotKeys = [
+    getString(slot.id),
+    getString(record["id"]),
+    getString(record["sk"]),
+    getString(record["source_sk"]),
+    getString(record["slot_id"]),
+    getString(record["original_slot_id"]),
+  ]
+    .map((value) => value.trim())
+    .filter(Boolean);
+
+  const deletingKeys = deletingSlotIds
+    .map((value) => getString(value).trim())
+    .filter(Boolean);
+
+  return deletingKeys.some((id) => slotKeys.includes(id));
+}
+
 function getRenderRowKey(slot: JobSlot, index: number): string {
   const record = slot as unknown as Record<string, unknown>;
 
@@ -542,7 +563,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
   policy: SchedulerPolicy;
   onManualAssign: (slotId: string, workerId: string | null) => void;
   onBoardMoveOrSwap: (
-    sourceSlotId: string,
+    sourceSlot: JobSlot,
     targetWorkerId: string,
     targetDate: string
   ) => void | Promise<void>;
@@ -587,7 +608,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
   injectedSlots: JobSlot[];
   hiddenDeletedSlotIds: string[];
   deletingSlotIds: string[];
-  onDeleteSlot: (slotId: string) => void | Promise<void>;
+  onDeleteSlot: (slot: JobSlot) => void | Promise<void>;
   onCopyPreviousWeek: (
     worker: SchedulerState["workers"][number]
   ) => void | Promise<void>;
@@ -2012,10 +2033,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
       return;
     }
 
-    setSelectedMoveSlot({
-      ...slot,
-      id: moveSlotId,
-    });
+    setSelectedMoveSlot(slot);
 
     setPickerSlotId(null);
     setOpenShiftAssignSlotId(null);
@@ -2029,12 +2047,9 @@ export default function SchedulerWeeklyBoardGrid(props: {
   async function handleMoveHere(targetWorkerId: string, targetDate: string) {
     if (!selectedMoveSlot) return;
 
-    const sourceSlotId = getRuntimeMoveSlotId(selectedMoveSlot);
-    if (!sourceSlotId) return;
-
     try {
       await Promise.resolve(
-        onBoardMoveOrSwap(sourceSlotId, targetWorkerId, targetDate)
+        onBoardMoveOrSwap(selectedMoveSlot, targetWorkerId, targetDate)
       );
     } finally {
       setSelectedMoveSlot(null);
@@ -2382,7 +2397,12 @@ export default function SchedulerWeeklyBoardGrid(props: {
                               openQuickCreate(worker, day.key);
                             }}
                             disabled={disableInlineAdd}
-                            className="group inline-flex h-6 items-center justify-center rounded-[6px] border border-slate-200 bg-white px-1 text-[10px] font-semibold text-slate-600 shadow-sm transition-all duration-150 hover:border-slate-300 hover:bg-slate-50"
+                            className={[
+                              "group inline-flex h-6 items-center justify-center rounded-[6px] px-2 text-[10px] font-semibold shadow-sm transition-all duration-150",
+                              selectedMoveSlot
+                                ? "border border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100"
+                                : "border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50",
+                            ].join(" ")}
                             title={
                               selectedMoveSlot
                                 ? t("scheduler.boardUI.moveHere")
@@ -2419,13 +2439,13 @@ export default function SchedulerWeeklyBoardGrid(props: {
                                   onMove={() => handleStartMoveFromSlot(slot)}
                                   onEdit={() => setPickerSlotId(slot.id)}
                                   onDelete={() => {
-                                    void onDeleteSlot(slot.id);
+                                    void onDeleteSlot(slot);
                                   }}
                                   onInlineAdd={() => openQuickCreate(worker, day.key)}
                                   onNotify={() => {
                                     void handleNotifySlot(slot.id);
                                   }}
-                                  deleting={deletingSlotIds.includes(slot.id)}
+                                  deleting={isSlotDeleting(slot, deletingSlotIds)}
                                   notifying={
                                     notifyingSlotIds.includes(slot.id) ||
                                     respondingSlotIds.includes(slot.id)

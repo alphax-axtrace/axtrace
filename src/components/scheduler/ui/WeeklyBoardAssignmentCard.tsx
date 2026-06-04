@@ -204,7 +204,7 @@ export default function WeeklyBoardAssignmentCard(props: {
   const showWhatsappControls = false;
 
   const statusDotClassName = isMiscCrew
-    ? "bg-cyan-500"
+    ? "bg-white"
     : isOff
       ? "bg-slate-400"
       : isSchool
@@ -276,7 +276,7 @@ export default function WeeklyBoardAssignmentCard(props: {
     "";
 
   const accentClass = isMiscCrew
-    ? "bg-cyan-500 dark:bg-cyan-400"
+    ? "bg-white/30"
     : isSchool
       ? "bg-blue-400 dark:bg-blue-500"
       : isStandby
@@ -321,7 +321,7 @@ export default function WeeklyBoardAssignmentCard(props: {
       }}
       className={[
         [
-          "group/card relative w-full overflow-hidden rounded-xl border transition-all duration-200",
+          "group/card relative w-full overflow-hidden rounded-xl border transition-colors duration-200 ease-out",
           remarks
             ? (
               showRemarks
@@ -331,7 +331,7 @@ export default function WeeklyBoardAssignmentCard(props: {
             : "h-[56px]",
         ].join(" "),
         isMiscCrew
-          ? "border-cyan-300 bg-cyan-50 dark:border-cyan-800 dark:bg-cyan-950/20"
+          ? "border-blue-600 bg-blue-600 text-white dark:border-blue-500 dark:bg-blue-700"
           : isOff
             ? "border-slate-400 bg-slate-200 text-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100"
             : isDiscipline
@@ -360,7 +360,7 @@ export default function WeeklyBoardAssignmentCard(props: {
           : "",
         deleting ? "pointer-events-none scale-[0.98] opacity-40 blur-[1px]" : "",
         isMiscCrew
-          ? "ring-2 ring-cyan-300 shadow-[0_0_0_1px_rgba(6,182,212,0.15),0_10px_24px_rgba(6,182,212,0.12)]"
+          ? "shadow-[0_4px_12px_rgba(37,99,235,0.16)]"
           : isPending
             ? "ring-1 ring-yellow-200/70 shadow-[0_6px_18px_rgba(234,179,8,0.08)]"
             : "",
@@ -373,7 +373,7 @@ export default function WeeklyBoardAssignmentCard(props: {
           ? "ring-2 ring-red-300 shadow-[0_0_0_1px_rgba(239,68,68,0.18),0_10px_24px_rgba(239,68,68,0.10)]"
           : "",
         isPlanAssignedState
-          ? "ring-1 ring-blue-200/80 shadow-[0_6px_18px_rgba(59,130,246,0.10)]"
+          ? "ring-1 ring-blue-200/80 shadow-[0_4px_12px_rgba(59,130,246,0.08)]"
           : "",
       ].join(" ")}
       title={t("scheduler.boardUI.assign")}
@@ -395,7 +395,14 @@ export default function WeeklyBoardAssignmentCard(props: {
         >
           <div className="space-y-[2px]">
             <div className="flex min-w-0 items-center justify-between gap-2">
-              <div className="min-w-0 truncate text-[11px] font-semibold leading-4 text-slate-900 dark:text-slate-100">
+              <div
+                className={[
+                  "min-w-0 truncate text-[11px] font-semibold leading-4",
+                  isMiscCrew
+                    ? "text-white"
+                    : "text-slate-900 dark:text-slate-100",
+                ].join(" ")}
+              >
                 {displayStart && displayEnd
                   ? `${formatTimeOptionLabel(displayStart)}-${formatTimeOptionLabel(
                     displayEnd
@@ -419,9 +426,11 @@ export default function WeeklyBoardAssignmentCard(props: {
               <div
                 className={[
                   "min-w-0 truncate text-[11px] font-semibold leading-4",
-                  isDiscipline
-                    ? "text-red-700 dark:text-red-300"
-                    : "text-slate-700 dark:text-slate-200",
+                  isMiscCrew
+                    ? "text-white"
+                    : isDiscipline
+                      ? "text-red-700 dark:text-red-300"
+                      : "text-slate-700 dark:text-slate-200",
                 ].join(" ")}
                 title={compactOutletLabel}
               >

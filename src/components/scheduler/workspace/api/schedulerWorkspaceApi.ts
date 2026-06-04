@@ -271,7 +271,6 @@ export async function publishSchedulerApi(body: {
   week_label: string;
   outputJson: SchedulerDemoOutputJson;
 }): Promise<PublishResponse> {
-  console.log("[publishSchedulerApi] called", body);
   const resp = await fetch("/api/scheduler/publish", {
     method: "POST",
     headers: {

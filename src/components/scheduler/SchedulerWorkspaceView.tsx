@@ -1140,53 +1140,14 @@ function SchedulerWorkspaceViewContent(props: {
 
   const onBoardMoveOrSwap = useCallback(
     async (
-      sourceSlotId: string,
+      sourceSlot: JobSlot,
       targetWorkerId: string,
       targetDate: string
     ) => {
-      console.log("[PLAN_MOVE][WORKSPACE_START]", {
-        sourceSlotId,
-        targetWorkerId,
-        targetDate,
-      });
       if (!tenantId) {
         toast.error({
           title: "Move failed",
           description: "Unable to resolve tenant.",
-        });
-        return;
-      }
-
-      function isSameRuntimeSlot(slotItem: JobSlot, sourceId: string): boolean {
-        const record = slotItem as unknown as Record<string, unknown>;
-
-        const keys = [
-          slotItem.id,
-          getString(record["id"]),
-          getString(record["sk"]),
-          getString(record["source_sk"]),
-          getString(record["slot_id"]),
-          getString(record["original_slot_id"]),
-        ]
-          .map((value) => String(value ?? "").trim())
-          .filter(Boolean);
-
-        return keys.includes(sourceId.trim());
-      }
-
-      const sourceSlot =
-        state.slots.find((slotItem) =>
-          isSameRuntimeSlot(slotItem, sourceSlotId)
-        ) ??
-        runtimeSlots.find((slotItem) =>
-          isSameRuntimeSlot(slotItem, sourceSlotId)
-        ) ??
-        null;
-
-      if (!sourceSlot) {
-        toast.error({
-          title: "Move failed",
-          description: "Unable to locate source shift.",
         });
         return;
       }
@@ -1200,15 +1161,13 @@ function SchedulerWorkspaceViewContent(props: {
       //   return;
       // }
 
-
-
       const sourceRecord = sourceSlot as unknown as Record<string, unknown>;
 
       const sourceRuntimeShiftId =
         getString(sourceRecord["source_sk"]) ||
         getString(sourceRecord["sk"]) ||
         getString(sourceRecord["slot_id"]) ||
-        sourceSlotId;
+        sourceSlot.id;
 
       const sourceWorkerId = resolveWorkspaceRuntimeWorkerId(sourceRecord);
 
@@ -1240,15 +1199,6 @@ function SchedulerWorkspaceViewContent(props: {
 
       const targetWorkerName =
         targetWorker?.name?.trim() || targetWorkerId;
-
-      console.log("[PLAN_MOVE][MOVE_ACTION]", {
-        sourceSlotId,
-        sourceRuntimeShiftId,
-        sourceWorkerId,
-        targetWorkerId,
-        sourceDate,
-        targetDate,
-      });
 
       const result = await moveShiftRuntimeAction({
         tenantId,
@@ -1337,8 +1287,6 @@ function SchedulerWorkspaceViewContent(props: {
         },
       });
 
-      console.log("[PLAN_MOVE][RESULT]", result);
-
       if (!result.ok) {
         toast.error({
           title: "Move failed",
@@ -1348,9 +1296,9 @@ function SchedulerWorkspaceViewContent(props: {
       }
 
       markScheduleChanged(
-        `${t("scheduler.audit.boardMoveSwapUpdated")} • ${t(
+        `${t(
           "scheduler.audit.sourceSlot"
-        )}: ${sourceSlotId} • ${t(
+        )}: ${sourceSlot.id} • ${t(
           "scheduler.audit.targetWorker"
         )}: ${targetWorkerId} • Date: ${targetDate}`
       );

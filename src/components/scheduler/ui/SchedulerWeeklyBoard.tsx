@@ -72,6 +72,10 @@ import {
   copyPreviousWeekSchedulerApi,
   deleteSlotSchedulerApi,
 } from "../workspace/api/schedulerWorkspaceApi";
+
+import {
+  deleteShiftRuntimeAction,
+} from "@/components/scheduler/shared/runtimeActions";
 import {
   addDaysUtc,
   formatShortDateUtc,
@@ -227,7 +231,7 @@ export default function SchedulerWeeklyBoard(props: {
   policy: SchedulerPolicy;
   onManualAssign: (slotId: string, workerId: string | null) => void;
   onBoardMoveOrSwap: (
-    sourceSlotId: string,
+    sourceSlot: JobSlot,
     targetWorkerId: string,
     targetDate: string
   ) => void | Promise<void>;
@@ -828,7 +832,26 @@ export default function SchedulerWeeklyBoard(props: {
     }
   }
 
-  async function handleDeleteSlot(slotId: string) {
+  async function handleDeleteSlot(slot: JobSlot) {
+    const record = slot as unknown as Record<string, unknown>;
+
+    const slotId =
+      getString(record["source_sk"]) ||
+      getString(record["sk"]) ||
+      getString(record["slot_id"]) ||
+      getString(record["id"]) ||
+      slot.id;
+
+    const workerId =
+      getString(record["worker_id"]) ||
+      getString(record["assigned_worker_id"]) ||
+      "";
+
+    const slotDate =
+      getString(record["date"]) ||
+      getString(record["schedule_date"]) ||
+      weekStartIso;
+
     const confirmed =
       typeof window === "undefined"
         ? true
@@ -843,23 +866,18 @@ export default function SchedulerWeeklyBoard(props: {
         current.includes(slotId) ? current : [...current, slotId]
       );
 
-      const result = await deleteSlotSchedulerApi({
-        tenant_id: getTenantId(state),
-        slot_id: slotId,
-        actor: "user",
-        delete_reason: "manual_delete",
-        start_date: weekStartIso,
-        end_date: getBoardDateIso(weekStartIso, "6"),
+      const result = await deleteShiftRuntimeAction({
+        tenantId: getTenantId(state),
+        shiftId: slotId,
+        workerId,
+        date: slotDate,
+        actor: "plan_board_delete",
+        deleteReason: "manual_delete",
+        patch: {},
       });
 
       if (!result.ok) {
-        showCopyFeedback(
-          typeof result.reason === "string" && result.reason.trim()
-            ? result.reason
-            : t("scheduler.deleteSlotFailed"),
-          "error",
-          "delete"
-        );
+        showCopyFeedback(t("scheduler.deleteSlotFailed"), "error", "delete");
         return;
       }
 
