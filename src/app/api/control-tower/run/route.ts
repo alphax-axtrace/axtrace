@@ -13,6 +13,8 @@ export async function POST(req: NextRequest) {
       status: result.ok ? 200 : 400,
     });
   } catch (error) {
+    console.error("[control-tower/run] failed", error);
+
     return NextResponse.json(
       {
         ok: false,
@@ -20,6 +22,11 @@ export async function POST(req: NextRequest) {
           error instanceof Error
             ? error.message
             : "Control Tower request failed",
+        stack:
+          process.env.NODE_ENV !== "production" &&
+          error instanceof Error
+            ? error.stack
+            : undefined,
       },
       { status: 500 }
     );

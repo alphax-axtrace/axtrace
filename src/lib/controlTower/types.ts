@@ -9,13 +9,21 @@ export type ControlTowerAction = "overview" | "trace" | "refresh";
 export type ControlTowerAdapterKey =
   | "mes_json_snapshot"
   | "erp_json_snapshot"
-  | "ot_json_snapshot";
+  | "ot_json_snapshot"
+  | "control_tower_cru";
 
 export type ControlTowerTenantConfig = {
   tenantId: string;
   domain: ControlTowerDomain;
+
   adapter: ControlTowerAdapterKey;
-  snapshotPath: string;
+
+  snapshotPath?: string;
+
+  fallbackAdapter?: Exclude<
+    ControlTowerAdapterKey,
+    "control_tower_cru"
+  >;
 };
 
 // =============================
@@ -41,7 +49,7 @@ filters?: {
 export type ControlTowerRunResult =
   | {
       ok: true;
-      data: unknown;
+      data: ControlTowerResponse;
     }
   | {
       ok: false;
@@ -196,3 +204,21 @@ export type MesTraceResponse = {
 };
 
 export type ControlTowerResponse = MesOverviewResponse | MesTraceResponse;
+
+export type ControlTowerTraceParams = {
+  plantId: string;
+  workCenterCode: string;
+  mitemCode?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  moCode?: string;
+  maskOperator: boolean;
+};
+
+export type ControlTowerAdapter = {
+  getOverview: () => Promise<MesOverviewResponse>;
+
+  getTrace: (
+    params: ControlTowerTraceParams
+  ) => Promise<MesTraceResponse>;
+};
