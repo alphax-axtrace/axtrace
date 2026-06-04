@@ -280,102 +280,109 @@ export function OutletFormModal({
   };
 
   const handleSave = () => {
-const requiredSkills = splitTextInput(requiredSkillsText);
+    const requiredSkills = splitTextInput(requiredSkillsText);
 
-const normalizedOperatingDays = (
-  form.operating_days ?? []
-).map((day) => day.trim().toUpperCase());
+    const normalizedOperatingDays = (
+      form.operating_days ?? []
+    ).map((day) => day.trim().toUpperCase());
 
-const nextPayload: OutletLocationRecord = {
-  ...form,
+    const nextPayload: OutletLocationRecord = {
+      ...form,
 
-  entity_type: "LOCATION",
+      entity_type: "LOCATION",
 
-  location_name_raw:
-    form.location_name_raw || form.location_label,
+      location_name_raw:
+        form.location_name_raw || form.location_label,
 
-  search_aliases: splitTextInput(aliasText),
+      search_aliases: splitTextInput(aliasText),
 
-  required_skills: requiredSkills,
+      required_skills: requiredSkills,
 
-  required_skill:
-    requiredSkills[0] ?? form.required_skill ?? "",
+      required_skill:
+        requiredSkills[0] ?? form.required_skill ?? "",
 
-  operating_slots:
-    splitTextInput(operatingSlotsText),
+      operating_slots:
+        splitTextInput(operatingSlotsText),
 
-  raw_requirement_notes:
-    splitTextInput(rawRequirementText),
+      raw_requirement_notes:
+        splitTextInput(rawRequirementText),
 
-  /* =====================================================
-     NEW ADDITIVE COVERAGE MODEL
-     ===================================================== */
+      /* =====================================================
+         NEW ADDITIVE COVERAGE MODEL
+         ===================================================== */
 
-  coverage_requirements:
-    form.coverage_requirements &&
-    form.coverage_requirements.length > 0
-      ? form.coverage_requirements
-      : form.operating_start_time &&
-          form.operating_end_time
-        ? [
-            {
-              coverage_id: [
-                requiredSkills[0] ?? "GEN",
-                normalizedOperatingDays.join("_") || "ALL",
-                form.operating_start_time.replace(":", ""),
-                form.operating_end_time.replace(":", ""),
-              ].join("_"),
+      coverage_requirements:
+        form.coverage_requirements &&
+          form.coverage_requirements.length > 0
+          ? form.coverage_requirements
+          : form.operating_start_time &&
+            form.operating_end_time
+            ? [
+              {
+                coverage_id: [
+                  requiredSkills[0] ?? "GEN",
+                  normalizedOperatingDays.join("_") || "ALL",
+                  form.operating_start_time.replace(":", ""),
+                  form.operating_end_time.replace(":", ""),
+                ].join("_"),
 
-              operating_start_time:
-                form.operating_start_time,
+                operating_start_time:
+                  form.operating_start_time,
 
-              operating_end_time:
-                form.operating_end_time,
+                operating_end_time:
+                  form.operating_end_time,
 
-              operating_days:
-                normalizedOperatingDays as (
-                  | "MON"
-                  | "TUE"
-                  | "WED"
-                  | "THU"
-                  | "FRI"
-                  | "SAT"
-                  | "SUN"
-                )[],
+                operating_days:
+                  normalizedOperatingDays as (
+                    | "MON"
+                    | "TUE"
+                    | "WED"
+                    | "THU"
+                    | "FRI"
+                    | "SAT"
+                    | "SUN"
+                  )[],
 
-              required_skill:
-                (requiredSkills[0] ??
-                  form.required_skill ??
-                  "GEN") as string,
+                required_skill:
+                  (requiredSkills[0] ??
+                    form.required_skill ??
+                    "GEN") as string,
 
-              required_workers:
-                String(form.required_workers ?? ""),
+                required_workers:
+                  String(form.required_workers ?? ""),
 
-              gender_requirement:
-                form.gender_requirement ?? "ANY",
+                gender_requirement:
+                  form.gender_requirement ?? "ANY",
 
-              record_status:
-                form.record_status,
-            },
-          ]
-        : undefined,
+                record_status:
+                  form.record_status,
+              },
+            ]
+            : undefined,
 
-  coverage_updated_at:
-    new Date().toISOString(),
+      coverage_updated_at:
+        new Date().toISOString(),
 
-  coverage_updated_by: "mdm_ui",
+      coverage_updated_by: "mdm_ui",
 
-  updated_at:
-    new Date().toISOString(),
-};
-if (!form.location_id.trim() || !form.location_label.trim()) {
-  console.error("[OutletFormModal/save] Missing outlet id/name", form);
-  return;
-}
-console.log(
-  "[OutletFormModal/save]",
-  JSON.stringify(nextPayload, null, 2)
-);
+      updated_at:
+        new Date().toISOString(),
+    };
+    if (!form.location_label.trim()) {
+      console.error("[OutletFormModal/save] Missing outlet name", form);
+      window.alert("Please fill in Outlet Name before saving.");
+      return;
+    }
+
+    if (!form.location_id.trim()) {
+      console.error("[OutletFormModal/save] Missing outlet id", form);
+      window.alert("Please fill in Outlet ID before saving.");
+      return;
+    }
+    console.log(
+      "[OutletFormModal/save]",
+      JSON.stringify(nextPayload, null, 2)
+    );
     onSave(nextPayload);
   };
 
@@ -415,14 +422,14 @@ console.log(
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
-<div className="space-y-4">
-  <OutletCoverageRequirementsSection
-    rows={form.coverage_requirements ?? []}
-    t={t}
-    sectionCardClassName={sectionCardClassName}
-    onChange={(rows) => updateField("coverage_requirements", rows)}
-  />
-            
+          <div className="space-y-4">
+            <OutletCoverageRequirementsSection
+              rows={form.coverage_requirements ?? []}
+              t={t}
+              sectionCardClassName={sectionCardClassName}
+              onChange={(rows) => updateField("coverage_requirements", rows)}
+            />
+
             <div className="space-y-4">
               <section className={sectionCardClassName}>
                 <SectionHeader title={t("scheduler.mdm.outlets.sections.basic")} />
@@ -515,16 +522,16 @@ console.log(
                       ))}
                     </select>
                   </FieldShell>
-<div className="md:col-span-2">
-  <FieldShell label={t("scheduler.mdm.outlets.fields.address")}>
-    <textarea
-      className={`${textareaClassName} min-h-24`}
-      value={form.address ?? ""}
-      onChange={(event) => updateField("address", event.target.value)}
-      placeholder={t("scheduler.mdm.outlets.placeholders.address")}
-    />
-  </FieldShell>
-</div>
+                  <div className="md:col-span-2">
+                    <FieldShell label={t("scheduler.mdm.outlets.fields.address")}>
+                      <textarea
+                        className={`${textareaClassName} min-h-24`}
+                        value={form.address ?? ""}
+                        onChange={(event) => updateField("address", event.target.value)}
+                        placeholder={t("scheduler.mdm.outlets.placeholders.address")}
+                      />
+                    </FieldShell>
+                  </div>
                   <FieldShell label={t("scheduler.mdm.outlets.fields.postalCode")}>
                     <input
                       className={inputClassName}
@@ -546,19 +553,19 @@ console.log(
                   </FieldShell>
                 </div>
               </section>
-            <section className={sectionCardClassName}>
+              <section className={sectionCardClassName}>
                 <SectionHeader title={t("scheduler.mdm.outlets.sections.alias")} />
 
                 <FieldShell label={t("scheduler.mdm.outlets.fields.searchAliases")}>
-<TagInput
-  value={aliasText}
-  onChange={setAliasText}
-  placeholder={t("scheduler.mdm.outlets.placeholders.searchAliases")}
-  suggestions={Array.from(
-    new Set([form.location_label, form.location_id].filter(Boolean))
-  )}
-  tone="blue"
-/>
+                  <TagInput
+                    value={aliasText}
+                    onChange={setAliasText}
+                    placeholder={t("scheduler.mdm.outlets.placeholders.searchAliases")}
+                    suggestions={Array.from(
+                      new Set([form.location_label, form.location_id].filter(Boolean))
+                    )}
+                    tone="blue"
+                  />
                 </FieldShell>
               </section>
             </div>
