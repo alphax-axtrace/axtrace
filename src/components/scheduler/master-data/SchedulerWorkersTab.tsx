@@ -84,6 +84,7 @@ type SchedulerWorkersTabProps = {
   tenantId: string;
   initialWorkers?: SchedulerWorkerRow[];
   restaurants?: RestaurantOptionItem[];
+  refreshSeq?: number;
 };
 type WorkerAvailabilityEntry = {
   date: string;
@@ -133,9 +134,9 @@ type LegacyWorkerUpsertRequest = {
     worker_display_label?: string;
     active?: boolean;
     skills?: string[];
-assignment_mode?: string;
-working_package?: string;
-fixed_assignment_slots?: FixedAssignmentSlot[];
+    assignment_mode?: string;
+    working_package?: string;
+    fixed_assignment_slots?: FixedAssignmentSlot[];
   };
 };
 
@@ -168,19 +169,19 @@ type WorkerListItem = {
   preferredLocation?: string;
   preferredLocations?: string[];
   workerDisplayLabel?: string;
-gender?: string;
-preferred_language?: string;
-preferredLanguage?: string;
-join_date?: string;
-joinDate?: string;
-end_date?: string;
-endDate?: string;
-assignment_mode?: string;
-working_package?: string;
-assignmentMode?: string;
-workingPackage?: string;
-fixed_assignment_slots?: FixedAssignmentSlot[];
-fixedAssignmentSlots?: FixedAssignmentSlot[];
+  gender?: string;
+  preferred_language?: string;
+  preferredLanguage?: string;
+  join_date?: string;
+  joinDate?: string;
+  end_date?: string;
+  endDate?: string;
+  assignment_mode?: string;
+  working_package?: string;
+  assignmentMode?: string;
+  workingPackage?: string;
+  fixed_assignment_slots?: FixedAssignmentSlot[];
+  fixedAssignmentSlots?: FixedAssignmentSlot[];
 };
 
 type WorkerListApiResponse = {
@@ -456,19 +457,19 @@ function normalizeWorkerFromApiItem(
     employmentType: normalizeEmploymentTypeForUi(
       item.employmentType || item.worker_type || fallback.employmentType
     ),
-assignmentMode: (
-  item.assignmentMode ||
-  item.assignment_mode ||
-  fallback.assignmentMode ||
-  "FIXED"
-) as "FIXED" | "FLOATER",
+    assignmentMode: (
+      item.assignmentMode ||
+      item.assignment_mode ||
+      fallback.assignmentMode ||
+      "FIXED"
+    ) as "FIXED" | "FLOATER",
 
-workingPackage: (
-  item.workingPackage ||
-  item.working_package ||
-  fallback.workingPackage ||
-  "5_DAY"
-) as "4_DAY" | "5_DAY" | "6_DAY",
+    workingPackage: (
+      item.workingPackage ||
+      item.working_package ||
+      fallback.workingPackage ||
+      "5_DAY"
+    ) as "4_DAY" | "5_DAY" | "6_DAY",
     status,
     reliability: buildReliabilityFromStatus(status),
     preferredLocation: (
@@ -482,12 +483,12 @@ workingPackage: (
       : Array.isArray(item.preferred_locations)
         ? item.preferred_locations
         : fallback.preferredLocations ?? [],
-preferredLanguage: (
-  item.preferredLanguage ||
-  item.preferred_language ||
-  fallback.preferredLanguage ||
-  ""
-).trim(),
+    preferredLanguage: (
+      item.preferredLanguage ||
+      item.preferred_language ||
+      fallback.preferredLanguage ||
+      ""
+    ).trim(),
     skills: Array.isArray(item.skills) ? item.skills : fallback.skills ?? [],
     phone: (item.phone || fallback.phone || "").trim(),
     employer: (item.employer || fallback.employer || "").trim(),
@@ -501,33 +502,33 @@ preferredLanguage: (
       fallback.workerDisplayLabel ||
       ""
     ).trim(),
-joinDate: (
-  item.joinDate ||
-  item.join_date ||
-  fallback.joinDate ||
-  ""
-).trim(),
+    joinDate: (
+      item.joinDate ||
+      item.join_date ||
+      fallback.joinDate ||
+      ""
+    ).trim(),
 
-endDate: (
-  item.endDate ||
-  item.end_date ||
-  fallback.endDate ||
-  ""
-).trim(),
+    endDate: (
+      item.endDate ||
+      item.end_date ||
+      fallback.endDate ||
+      ""
+    ).trim(),
 
-gender: (
-  item.gender ||
-  fallback.gender ||
-  ""
-).trim(),
+    gender: (
+      item.gender ||
+      fallback.gender ||
+      ""
+    ).trim(),
 
-fixedAssignmentSlots:
-  item.fixedAssignmentSlots ??
-  item.fixed_assignment_slots ??
-  fallback.fixedAssignmentSlots ??
-  [],
+    fixedAssignmentSlots:
+      item.fixedAssignmentSlots ??
+      item.fixed_assignment_slots ??
+      fallback.fixedAssignmentSlots ??
+      [],
 
-remarks: (item.remark || fallback.remarks || "").trim(),
+    remarks: (item.remark || fallback.remarks || "").trim(),
   };
 }
 
@@ -572,9 +573,9 @@ function buildLegacyWorkerUpsertRequest(
       school: form.school.trim() || undefined,
       active: normalizedStatus === "active",
       skills,
-assignment_mode: form.assignmentMode || undefined,
-working_package: form.workingPackage || undefined,
-fixed_assignment_slots: form.fixedAssignmentSlots,
+      assignment_mode: form.assignmentMode || undefined,
+      working_package: form.workingPackage || undefined,
+      fixed_assignment_slots: form.fixedAssignmentSlots,
     },
   };
 }
@@ -976,91 +977,91 @@ function WorkerDetailDrawer({
               </div>
             </div>
 
-            
-<section
-  className={`mt-4 relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-sm before:absolute before:bottom-0 before:left-0 before:top-0 before:w-1.5 ${getDrawerSectionAccentClass(
-    "emerald"
-  )} dark:border-slate-800 dark:bg-slate-950`}
->
-  <div className="pl-3">
-    <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-      {t("scheduler.masterData.workers.drawer.availability")}
-    </h4>
 
-    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-      {t("scheduler.masterData.workers.drawer.availabilitySubtitle")}
-    </p>
+            <section
+              className={`mt-4 relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-sm before:absolute before:bottom-0 before:left-0 before:top-0 before:w-1.5 ${getDrawerSectionAccentClass(
+                "emerald"
+              )} dark:border-slate-800 dark:bg-slate-950`}
+            >
+              <div className="pl-3">
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {t("scheduler.masterData.workers.drawer.availability")}
+                </h4>
 
-    <div className="mt-4 space-y-2">
-      {isLoadingAvailability ? (
-        <div className="text-sm text-slate-500 dark:text-slate-400">
-          {t("scheduler.masterData.workers.drawer.loadingAvailability")}
-        </div>
-      ) : availability?.entries?.length ? (
-availability.entries.map((entry, index) => {
-  const dateParts = formatAvailabilityDate(entry.date);
-const isAvailable =
-  entry.availability_mode === "ALL_DAY" ||
-  entry.availability_mode === "AFTER" ||
-  entry.availability_mode === "BEFORE" ||
-  entry.availability_mode === "BETWEEN";
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {t("scheduler.masterData.workers.drawer.availabilitySubtitle")}
+                </p>
 
-const isOff =
-  entry.availability_mode === "OFF";
+                <div className="mt-4 space-y-2">
+                  {isLoadingAvailability ? (
+                    <div className="text-sm text-slate-500 dark:text-slate-400">
+                      {t("scheduler.masterData.workers.drawer.loadingAvailability")}
+                    </div>
+                  ) : availability?.entries?.length ? (
+                    availability.entries.map((entry, index) => {
+                      const dateParts = formatAvailabilityDate(entry.date);
+                      const isAvailable =
+                        entry.availability_mode === "ALL_DAY" ||
+                        entry.availability_mode === "AFTER" ||
+                        entry.availability_mode === "BEFORE" ||
+                        entry.availability_mode === "BETWEEN";
 
-  return (
-    <div
-      key={`${entry.date}-${index}`}
-      className="flex items-center gap-2 rounded-xl border border-[#d7dde8] bg-white px-2.5 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-    >
-      <div className="flex w-[58px] shrink-0 flex-col items-center justify-center rounded-lg border border-[#e5e7eb] bg-[#f8fafc] px-1.5 py-1.5 text-center">
-        <span className="text-[14px] font-bold leading-none text-[#101827]">
-          {dateParts.weekday}
-        </span>
-        <span className="mt-1 text-[11px] font-semibold leading-none text-[#667085]">
-          {dateParts.dayMonth}
-        </span>
-      </div>
+                      const isOff =
+                        entry.availability_mode === "OFF";
 
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-bold leading-tight text-[#101827] dark:text-slate-100">
-          {formatAvailabilitySummary(entry)}
-        </div>
+                      return (
+                        <div
+                          key={`${entry.date}-${index}`}
+                          className="flex items-center gap-2 rounded-xl border border-[#d7dde8] bg-white px-2.5 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                        >
+                          <div className="flex w-[58px] shrink-0 flex-col items-center justify-center rounded-lg border border-[#e5e7eb] bg-[#f8fafc] px-1.5 py-1.5 text-center">
+                            <span className="text-[14px] font-bold leading-none text-[#101827]">
+                              {dateParts.weekday}
+                            </span>
+                            <span className="mt-1 text-[11px] font-semibold leading-none text-[#667085]">
+                              {dateParts.dayMonth}
+                            </span>
+                          </div>
 
-        {entry.note?.trim() ? (
-          <div className="mt-1 line-clamp-1 text-[12px] font-medium text-[#667085] dark:text-slate-400">
-            {entry.note}
-          </div>
-        ) : null}
-      </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[15px] font-bold leading-tight text-[#101827] dark:text-slate-100">
+                              {formatAvailabilitySummary(entry)}
+                            </div>
 
-      <span
-        className={[
-          "shrink-0 rounded-lg px-2.5 py-2 text-[13px] font-bold",
-              isAvailable
-                ? "bg-[#dcfce7] text-[#166534]"
-                : isOff
-                  ? "bg-[#ede9fe] text-[#5b21b6]"
-                  : "bg-[#fee2e2] text-[#991b1b]"
-                      ].join(" ")}
-                    >
-                      {isAvailable
-                ? "Available"
-                : isOff
-                  ? "OFF"
-                  : "Unavailable"}
-                    </span>
-                  </div>
-                );
-              })
-      ) : (
-        <div className="text-sm text-slate-500 dark:text-slate-400">
-          {t("scheduler.masterData.workers.drawer.noAvailabilitySubmitted")}
-        </div>
-      )}
-    </div>
-  </div>
-</section>
+                            {entry.note?.trim() ? (
+                              <div className="mt-1 line-clamp-1 text-[12px] font-medium text-[#667085] dark:text-slate-400">
+                                {entry.note}
+                              </div>
+                            ) : null}
+                          </div>
+
+                          <span
+                            className={[
+                              "shrink-0 rounded-lg px-2.5 py-2 text-[13px] font-bold",
+                              isAvailable
+                                ? "bg-[#dcfce7] text-[#166534]"
+                                : isOff
+                                  ? "bg-[#ede9fe] text-[#5b21b6]"
+                                  : "bg-[#fee2e2] text-[#991b1b]"
+                            ].join(" ")}
+                          >
+                            {isAvailable
+                              ? "Available"
+                              : isOff
+                                ? "OFF"
+                                : "Unavailable"}
+                          </span>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="text-sm text-slate-500 dark:text-slate-400">
+                      {t("scheduler.masterData.workers.drawer.noAvailabilitySubmitted")}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
 
           </div>
         </div>
@@ -1469,9 +1470,9 @@ const isOff =
                 disabled={isDisabling}
                 className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
               >
-{isDisabling
-  ? t("scheduler.common.enabling")
-  : t("scheduler.common.enable")}
+                {isDisabling
+                  ? t("scheduler.common.enabling")
+                  : t("scheduler.common.enable")}
               </button>
             )}
           </div>
@@ -1754,8 +1755,8 @@ function MobileWorkerCards({
                     }}
                     disabled={isDisablingWorker}
                     className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-600 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
-aria-label={t("scheduler.common.enable")}
-title={t("scheduler.common.enable")}
+                    aria-label={t("scheduler.common.enable")}
+                    title={t("scheduler.common.enable")}
                   >
                     <RotateCcw className="h-4 w-4" />
                   </button>
@@ -1827,17 +1828,17 @@ function MobileWorkerFilterSheet({
           <div className="flex items-start justify-between gap-3 px-4 pb-3">
             <div>
               <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
-<div className="flex items-center gap-2">
-  <span className="text-base font-semibold">
-    {t("scheduler.masterData.workers.filters.title")}
-  </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-base font-semibold">
+                    {t("scheduler.masterData.workers.filters.title")}
+                  </span>
 
-  {activeFilterCount > 0 && (
-    <span className="inline-flex items-center justify-center rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white">
-      {activeFilterCount}
-    </span>
-  )}
-</div>
+                  {activeFilterCount > 0 && (
+                    <span className="inline-flex items-center justify-center rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 Refine worker records for faster review.
@@ -2034,6 +2035,7 @@ export function SchedulerWorkersTab({
   tenantId,
   initialWorkers = [],
   restaurants = [],
+  refreshSeq = 0,
 }: SchedulerWorkersTabProps) {
   const { t } = useI18n();
 
@@ -2044,43 +2046,44 @@ export function SchedulerWorkersTab({
     useState<WorkerFormState>(EMPTY_WORKER_FORM);
   const [workerToDisable, setWorkerToDisable] =
     useState<SchedulerWorkerRow | null>(null);
-const [selectedWorker, setSelectedWorker] =
-  useState<SchedulerWorkerRow | null>(null);
+  const [selectedWorker, setSelectedWorker] =
+    useState<SchedulerWorkerRow | null>(null);
 
-const [workerAvailability, setWorkerAvailability] =
-  useState<WorkerAvailabilityRecord | null>(null);
-const [isLoadingAvailability, setIsLoadingAvailability] = useState(false);
+  const [workerAvailability, setWorkerAvailability] =
+    useState<WorkerAvailabilityRecord | null>(null);
+  const [isLoadingAvailability, setIsLoadingAvailability] = useState(false);
 
-const [isSavingWorker, setIsSavingWorker] = useState(false);
+  const [isSavingWorker, setIsSavingWorker] = useState(false);
   const [isDisablingWorker, setIsDisablingWorker] = useState(false);
   const [isLoadingWorkers, setIsLoadingWorkers] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-const [loadedRestaurants, setLoadedRestaurants] =
-  useState<RestaurantOptionItem[]>(restaurants);
-const [searchQuery, setSearchQuery] = useState("");
-const [employmentFilter, setEmploymentFilter] =
-  useState<WorkerEmploymentFilter>("all");
-const [isToolbarExpanded, setIsToolbarExpanded] = useState(() => {
-  if (typeof window === "undefined") return false;
-  return window.innerWidth >= 1024;
-});
-const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-const [statusFilter, setStatusFilter] = useState<WorkerStatusFilter>("active");
-const [reliabilityFilter, setReliabilityFilter] =
-  useState<WorkerReliabilityFilter>("all");
+  const [loadedRestaurants, setLoadedRestaurants] =
+    useState<RestaurantOptionItem[]>(restaurants);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [employmentFilter, setEmploymentFilter] =
+    useState<WorkerEmploymentFilter>("all");
+  const [isToolbarExpanded, setIsToolbarExpanded] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.innerWidth >= 1024;
+  });
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<WorkerStatusFilter>("active");
+  const [reliabilityFilter, setReliabilityFilter] =
+    useState<WorkerReliabilityFilter>("all");
 
-const [locationFilter, setLocationFilter] = useState("all");
-const [visibleRowCount, setVisibleRowCount] = useState(INITIAL_VISIBLE_ROWS);
-const workersScrollContainerRef = useRef<HTMLDivElement | null>(null);
-
+  const [locationFilter, setLocationFilter] = useState("all");
+  const [visibleRowCount, setVisibleRowCount] = useState(INITIAL_VISIBLE_ROWS);
+  const workersScrollContainerRef = useRef<HTMLDivElement | null>(null);
+  /* prevent duplicate worker list requests */
+  const isReloadingWorkersRef = useRef(false);
   useEffect(() => {
     setLocalWorkers(initialWorkers);
   }, [initialWorkers]);
-useEffect(() => {
-  if (restaurants.length > 0) {
-    setLoadedRestaurants(restaurants);
-  }
-}, [restaurants]);
+  useEffect(() => {
+    if (restaurants.length > 0) {
+      setLoadedRestaurants(restaurants);
+    }
+  }, [restaurants]);
   const locationOptions = useMemo(() => {
     const uniqueLocations = new Set<string>();
 
@@ -2099,78 +2102,76 @@ useEffect(() => {
     return Array.from(uniqueLocations).sort((a, b) => a.localeCompare(b));
   }, [localWorkers]);
 
-const outletOptions = useMemo(() => {
-  return loadedRestaurants
-    .filter((restaurant) => restaurant.active !== false)
-    .map((restaurant) => {
-      const id = restaurant.restaurant_id?.trim() ?? "";
-      const label = restaurant.name?.trim() || id;
+  const outletOptions = useMemo(() => {
+    return loadedRestaurants
+      .filter((restaurant) => restaurant.active !== false)
+      .map((restaurant) => {
+        const id = restaurant.restaurant_id?.trim() ?? "";
+        const label = restaurant.name?.trim() || id;
 
-      const rawShifts: RestaurantShiftOption[] =
-        restaurant.shifts ??
-        restaurant.coverage_requirements ??
-        restaurant.operating_slots ??
-        [];
+        const rawShifts: RestaurantShiftOption[] =
+          restaurant.shifts ??
+          restaurant.coverage_requirements ??
+          restaurant.operating_slots ??
+          [];
 
-      return {
-        id,
-        label,
+        return {
+          id,
+          label,
 
-        shifts: rawShifts.map(
-          (shift: RestaurantShiftOption) => ({
-            startTime:
-              shift.startTime ??
-              shift.start_time ??
-              shift.operating_start_time ??
-              "11:00",
+          shifts: rawShifts.map(
+            (shift: RestaurantShiftOption) => ({
+              startTime:
+                shift.startTime ??
+                shift.start_time ??
+                shift.operating_start_time ??
+                "11:00",
 
-            endTime:
-              shift.endTime ??
-              shift.end_time ??
-              shift.operating_end_time ??
-              "23:00",
+              endTime:
+                shift.endTime ??
+                shift.end_time ??
+                shift.operating_end_time ??
+                "23:00",
 
-            skill:
-              shift.skill ??
-              shift.required_skill ??
-              "",
+              skill:
+                shift.skill ??
+                shift.required_skill ??
+                "",
 
-            label:
-              shift.label ??
-              [
-                `${
-                  shift.startTime ??
+              label:
+                shift.label ??
+                [
+                  `${shift.startTime ??
                   shift.start_time ??
                   shift.operating_start_time ??
                   "11:00"
-                } - ${
-                  shift.endTime ??
+                  } - ${shift.endTime ??
                   shift.end_time ??
                   shift.operating_end_time ??
                   "23:00"
-                }`,
-                shift.skill ??
+                  }`,
+                  shift.skill ??
                   shift.required_skill ??
                   "",
-                shift.required_workers ?? "",
-              ]
-                .filter(Boolean)
-                .join(" · "),
-          })
-        ),
-      };
-    })
-    .filter(
-      (option) =>
-        option.id.length > 0 &&
-        option.label.length > 0
-    )
-    .sort((a, b) =>
-      a.label.localeCompare(b.label)
-    );
-}, [loadedRestaurants]);
+                  shift.required_workers ?? "",
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+            })
+          ),
+        };
+      })
+      .filter(
+        (option) =>
+          option.id.length > 0 &&
+          option.label.length > 0
+      )
+      .sort((a, b) =>
+        a.label.localeCompare(b.label)
+      );
+  }, [loadedRestaurants]);
 
-const totalWorkers = localWorkers.length;
+  const totalWorkers = localWorkers.length;
   const activeWorkers = localWorkers.filter(
     (worker) => worker.status.toLowerCase() === "active"
   ).length;
@@ -2235,19 +2236,19 @@ const totalWorkers = localWorkers.length;
     locationFilter,
   ]);
 
-useEffect(() => {
-  setVisibleRowCount(INITIAL_VISIBLE_ROWS);
-}, [searchQuery, employmentFilter, statusFilter, reliabilityFilter, locationFilter]);
+  useEffect(() => {
+    setVisibleRowCount(INITIAL_VISIBLE_ROWS);
+  }, [searchQuery, employmentFilter, statusFilter, reliabilityFilter, locationFilter]);
 
-const visibleWorkers = useMemo(() => {
-  return filteredWorkers.slice(0, visibleRowCount);
-}, [filteredWorkers, visibleRowCount]);
+  const visibleWorkers = useMemo(() => {
+    return filteredWorkers.slice(0, visibleRowCount);
+  }, [filteredWorkers, visibleRowCount]);
 
-const visibleEndIndex = useMemo(() => {
-  return Math.min(visibleWorkers.length, filteredWorkers.length);
-}, [visibleWorkers.length, filteredWorkers.length]);
+  const visibleEndIndex = useMemo(() => {
+    return Math.min(visibleWorkers.length, filteredWorkers.length);
+  }, [visibleWorkers.length, filteredWorkers.length]);
 
-const hasMoreWorkersToShow = visibleWorkers.length < filteredWorkers.length;
+  const hasMoreWorkersToShow = visibleWorkers.length < filteredWorkers.length;
 
   const hasActiveFilters = useMemo(() => {
     return (
@@ -2281,39 +2282,45 @@ const hasMoreWorkersToShow = visibleWorkers.length < filteredWorkers.length;
     locationFilter,
   ]);
 
-const loadMoreWorkers = useCallback(() => {
-  setVisibleRowCount((prev) => {
-    if (prev >= filteredWorkers.length) {
-      return prev;
+  const loadMoreWorkers = useCallback(() => {
+    setVisibleRowCount((prev) => {
+      if (prev >= filteredWorkers.length) {
+        return prev;
+      }
+
+      return Math.min(prev + LOAD_MORE_ROWS_STEP, filteredWorkers.length);
+    });
+  }, [filteredWorkers.length]);
+
+  const handleWorkersScroll = useCallback((): void => {
+    const container = workersScrollContainerRef.current;
+
+    if (!container) return;
+    if (isLoadingWorkers) return;
+    if (filteredWorkers.length === 0) return;
+    if (visibleRowCount >= filteredWorkers.length) return;
+
+    const scrollBottom = container.scrollTop + container.clientHeight;
+    const contentBottom = container.scrollHeight;
+
+    if (contentBottom - scrollBottom <= LOAD_MORE_THRESHOLD_PX) {
+      loadMoreWorkers();
     }
-
-    return Math.min(prev + LOAD_MORE_ROWS_STEP, filteredWorkers.length);
-  });
-}, [filteredWorkers.length]);
-
-const handleWorkersScroll = useCallback((): void => {
-  const container = workersScrollContainerRef.current;
-
-  if (!container) return;
-  if (isLoadingWorkers) return;
-  if (filteredWorkers.length === 0) return;
-  if (visibleRowCount >= filteredWorkers.length) return;
-
-  const scrollBottom = container.scrollTop + container.clientHeight;
-  const contentBottom = container.scrollHeight;
-
-  if (contentBottom - scrollBottom <= LOAD_MORE_THRESHOLD_PX) {
-    loadMoreWorkers();
-  }
-}, [
-  filteredWorkers.length,
-  isLoadingWorkers,
-  loadMoreWorkers,
-  visibleRowCount,
-]);
+  }, [
+    filteredWorkers.length,
+    isLoadingWorkers,
+    loadMoreWorkers,
+    visibleRowCount,
+  ]);
 
   const reloadWorkers = useCallback(async () => {
     if (!tenantId.trim()) return;
+
+    if (isReloadingWorkersRef.current) {
+      return;
+    }
+
+    isReloadingWorkersRef.current = true;
 
     try {
       setIsLoadingWorkers(true);
@@ -2341,10 +2348,10 @@ const handleWorkersScroll = useCallback((): void => {
           workerId: "",
           workerCode: "",
           workerName: "",
-employmentType: "Part-time",
-assignmentMode: "FIXED",
-workingPackage: "5_DAY",
-status: "inactive",
+          employmentType: "Part-time",
+          assignmentMode: "FIXED",
+          workingPackage: "5_DAY",
+          status: "inactive",
           reliability: "risk",
           preferredLocation: "",
           preferredLocations: [],
@@ -2378,67 +2385,81 @@ status: "inactive",
         error instanceof Error ? error.message : "Failed to load workers";
       setErrorMessage(message);
     } finally {
+      isReloadingWorkersRef.current = false;
       setIsLoadingWorkers(false);
     }
-    }, [tenantId]);
+  }, [tenantId]);
 
-useEffect(() => {
-  void reloadWorkers();
-}, [reloadWorkers]);
-const loadWorkerAvailability = useCallback(
-  async (workerId: string) => {
-    if (!tenantId.trim() || !workerId.trim()) return;
+  useEffect(() => {
+    void reloadWorkers();
+  }, [reloadWorkers]);
 
-    try {
-      setIsLoadingAvailability(true);
-      setWorkerAvailability(null);
+  const previousRefreshSeqRef = useRef(refreshSeq);
 
-const response = await fetch(
-  `/api/workforce/availability/view-by-worker?${new URLSearchParams({
-    tenant_id: tenantId,
-    worker_id: workerId,
-    week_start: getNextWeekStart(),
-  }).toString()}`
-);
-
-      const data = await response.json();
-
-      if (!response.ok || !data.ok) {
-        setWorkerAvailability(null);
-        return;
-      }
-
-      setWorkerAvailability(
-  data?.data?.item ||
-  data?.item ||
-  null
-);
-    } finally {
-      setIsLoadingAvailability(false);
+  useEffect(() => {
+    if (previousRefreshSeqRef.current === refreshSeq) {
+      return;
     }
-  },
-  [tenantId]
-);
-useEffect(() => {
-  const container = workersScrollContainerRef.current;
 
-  if (!container) return;
-  if (isLoadingWorkers) return;
-  if (filteredWorkers.length === 0) return;
-  if (visibleRowCount >= filteredWorkers.length) return;
+    previousRefreshSeqRef.current = refreshSeq;
 
-  const containerHasScrollableOverflow =
-    container.scrollHeight > container.clientHeight + 8;
+    void reloadWorkers();
+  }, [refreshSeq, reloadWorkers]);
 
-  if (!containerHasScrollableOverflow) {
-    loadMoreWorkers();
-  }
-}, [
-  filteredWorkers.length,
-  isLoadingWorkers,
-  loadMoreWorkers,
-  visibleRowCount,
-]);
+  const loadWorkerAvailability = useCallback(
+    async (workerId: string) => {
+      if (!tenantId.trim() || !workerId.trim()) return;
+
+      try {
+        setIsLoadingAvailability(true);
+        setWorkerAvailability(null);
+
+        const response = await fetch(
+          `/api/workforce/availability/view-by-worker?${new URLSearchParams({
+            tenant_id: tenantId,
+            worker_id: workerId,
+            week_start: getNextWeekStart(),
+          }).toString()}`
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.ok) {
+          setWorkerAvailability(null);
+          return;
+        }
+
+        setWorkerAvailability(
+          data?.data?.item ||
+          data?.item ||
+          null
+        );
+      } finally {
+        setIsLoadingAvailability(false);
+      }
+    },
+    [tenantId]
+  );
+  useEffect(() => {
+    const container = workersScrollContainerRef.current;
+
+    if (!container) return;
+    if (isLoadingWorkers) return;
+    if (filteredWorkers.length === 0) return;
+    if (visibleRowCount >= filteredWorkers.length) return;
+
+    const containerHasScrollableOverflow =
+      container.scrollHeight > container.clientHeight + 8;
+
+    if (!containerHasScrollableOverflow) {
+      loadMoreWorkers();
+    }
+  }, [
+    filteredWorkers.length,
+    isLoadingWorkers,
+    loadMoreWorkers,
+    visibleRowCount,
+  ]);
 
   function openAddWorkerModal(): void {
     setErrorMessage("");
@@ -2460,14 +2481,14 @@ useEffect(() => {
     setWorkerForm(EMPTY_WORKER_FORM);
   }
 
-function clearAllFilters(): void {
-  setSearchQuery("");
-  setEmploymentFilter("all");
-  setStatusFilter("all");
-  setReliabilityFilter("all");
-  setLocationFilter("all");
-  setVisibleRowCount(INITIAL_VISIBLE_ROWS);
-}
+  function clearAllFilters(): void {
+    setSearchQuery("");
+    setEmploymentFilter("all");
+    setStatusFilter("all");
+    setReliabilityFilter("all");
+    setLocationFilter("all");
+    setVisibleRowCount(INITIAL_VISIBLE_ROWS);
+  }
 
   function handleFormChange<K extends keyof WorkerFormState>(
     key: K,
@@ -2500,8 +2521,8 @@ function clearAllFilters(): void {
       workerCode: workerForm.workerCode.trim() || workerId,
       workerName,
       employmentType: normalizeEmploymentTypeForUi(workerForm.employmentType),
-assignmentMode: workerForm.assignmentMode,
-workingPackage: workerForm.workingPackage,
+      assignmentMode: workerForm.assignmentMode,
+      workingPackage: workerForm.workingPackage,
       status: workerForm.status.trim().toLowerCase() || "active",
       reliability: buildReliabilityFromStatus(
         workerForm.status.trim().toLowerCase() || "active"
@@ -2602,123 +2623,123 @@ workingPackage: workerForm.workingPackage,
       setIsDisablingWorker(false);
     }
   }
-async function handleQuickUpdateWorkerFields(
-  worker: SchedulerWorkerRow,
-  patch: Partial<Pick<
-    SchedulerWorkerRow,
-    | "employmentType"
-    | "assignmentMode"
-    | "workingPackage"
-    | "status"
-    | "phone"
-    | "skills"
-    | "preferredLocation"
-    | "preferredLocations"
-    | "joinDate"
-    | "endDate"
-    | "preferredLanguage"
-    | "gender"
-  >>
-): Promise<void> {
-  setErrorMessage("");
+  async function handleQuickUpdateWorkerFields(
+    worker: SchedulerWorkerRow,
+    patch: Partial<Pick<
+      SchedulerWorkerRow,
+      | "employmentType"
+      | "assignmentMode"
+      | "workingPackage"
+      | "status"
+      | "phone"
+      | "skills"
+      | "preferredLocation"
+      | "preferredLocations"
+      | "joinDate"
+      | "endDate"
+      | "preferredLanguage"
+      | "gender"
+    >>
+  ): Promise<void> {
+    setErrorMessage("");
 
-  const nextWorker: SchedulerWorkerRow = {
-    ...worker,
-    ...patch,
-  };
-
-  const nextPreferredLocations =
-    nextWorker.preferredLocations && nextWorker.preferredLocations.length > 0
-      ? nextWorker.preferredLocations.join(", ")
-      : nextWorker.preferredLocation || "";
-
-  const formState: WorkerFormState = {
-    workerId: nextWorker.workerId,
-    workerCode: nextWorker.workerCode || nextWorker.workerId,
-    workerName: nextWorker.workerName,
-    employmentType: nextWorker.employmentType,
-assignmentMode: (nextWorker.assignmentMode || "FIXED") as "FIXED" | "FLOATER",
-workingPackage: (nextWorker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY",
-    status: nextWorker.status || "active",
-    phone: nextWorker.phone || "",
-    employer: nextWorker.employer || "",
-    permitType: nextWorker.permitType || "",
-    paymentType: nextWorker.paymentType || "",
-    preferredLocation: nextWorker.preferredLocation || "",
-    preferredLocationsInput: nextPreferredLocations,
-    preferredLanguage: nextWorker.preferredLanguage || "",
-    school: nextWorker.school || "",
-    skillsInput: (nextWorker.skills || []).join(", "),
-    joinDate: nextWorker.joinDate || "",
-    endDate: nextWorker.endDate || "",
-    gender: nextWorker.gender || "",
-    remarks: nextWorker.remarks || "",
-    fixedAssignmentSlots:
-  nextWorker.fixedAssignmentSlots ?? [],
-  };
-
-  try {
-    const payload = buildLegacyWorkerUpsertRequest(tenantId, formState);
-
-    const response = await fetch("/api/scheduler/master/worker/upsert", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-
-    const data = (await response.json()) as UpsertApiResponse;
-
-    if (!response.ok || !data.ok) {
-      throw new Error(data.reason || t("scheduler.masterData.workers.errors.save"));
-    }
-
-const normalizedSavedWorker = normalizeWorkerFromApiItem(
-  data.item,
-  nextWorker
-);
-
-const savedWorker: SchedulerWorkerRow = {
-  ...normalizedSavedWorker,
-
-  // preserve local fixed shifts if backend omits them
-  fixedAssignmentSlots:
-    nextWorker.fixedAssignmentSlots ??
-    worker.fixedAssignmentSlots ??
-    [],
-};
-
-setLocalWorkers((prev) =>
-  prev.map((item) => {
-    if (item.workerId !== worker.workerId) {
-      return item;
-    }
-
-    return {
-      ...item,
-      ...savedWorker,
+    const nextWorker: SchedulerWorkerRow = {
+      ...worker,
+      ...patch,
     };
-  })
-);
 
-setSelectedWorker((prev) =>
-  prev?.workerId === worker.workerId
-    ? {
-        ...prev,
-        ...savedWorker,
+    const nextPreferredLocations =
+      nextWorker.preferredLocations && nextWorker.preferredLocations.length > 0
+        ? nextWorker.preferredLocations.join(", ")
+        : nextWorker.preferredLocation || "";
+
+    const formState: WorkerFormState = {
+      workerId: nextWorker.workerId,
+      workerCode: nextWorker.workerCode || nextWorker.workerId,
+      workerName: nextWorker.workerName,
+      employmentType: nextWorker.employmentType,
+      assignmentMode: (nextWorker.assignmentMode || "FIXED") as "FIXED" | "FLOATER",
+      workingPackage: (nextWorker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY",
+      status: nextWorker.status || "active",
+      phone: nextWorker.phone || "",
+      employer: nextWorker.employer || "",
+      permitType: nextWorker.permitType || "",
+      paymentType: nextWorker.paymentType || "",
+      preferredLocation: nextWorker.preferredLocation || "",
+      preferredLocationsInput: nextPreferredLocations,
+      preferredLanguage: nextWorker.preferredLanguage || "",
+      school: nextWorker.school || "",
+      skillsInput: (nextWorker.skills || []).join(", "),
+      joinDate: nextWorker.joinDate || "",
+      endDate: nextWorker.endDate || "",
+      gender: nextWorker.gender || "",
+      remarks: nextWorker.remarks || "",
+      fixedAssignmentSlots:
+        nextWorker.fixedAssignmentSlots ?? [],
+    };
+
+    try {
+      const payload = buildLegacyWorkerUpsertRequest(tenantId, formState);
+
+      const response = await fetch("/api/scheduler/master/worker/upsert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = (await response.json()) as UpsertApiResponse;
+
+      if (!response.ok || !data.ok) {
+        throw new Error(data.reason || t("scheduler.masterData.workers.errors.save"));
       }
-    : prev
-);
 
-  } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : t("scheduler.masterData.workers.errors.save");
+      const normalizedSavedWorker = normalizeWorkerFromApiItem(
+        data.item,
+        nextWorker
+      );
 
-    setErrorMessage(message);
-    window.alert(message);
+      const savedWorker: SchedulerWorkerRow = {
+        ...normalizedSavedWorker,
+
+        // preserve local fixed shifts if backend omits them
+        fixedAssignmentSlots:
+          nextWorker.fixedAssignmentSlots ??
+          worker.fixedAssignmentSlots ??
+          [],
+      };
+
+      setLocalWorkers((prev) =>
+        prev.map((item) => {
+          if (item.workerId !== worker.workerId) {
+            return item;
+          }
+
+          return {
+            ...item,
+            ...savedWorker,
+          };
+        })
+      );
+
+      setSelectedWorker((prev) =>
+        prev?.workerId === worker.workerId
+          ? {
+            ...prev,
+            ...savedWorker,
+          }
+          : prev
+      );
+
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : t("scheduler.masterData.workers.errors.save");
+
+      setErrorMessage(message);
+      window.alert(message);
+    }
   }
-}
   async function handleToggleWorkerStatus(
     worker: SchedulerWorkerRow,
     nextStatus: "active" | "inactive"
@@ -2745,8 +2766,8 @@ setSelectedWorker((prev) =>
         worker.employmentType?.toLowerCase().includes("full")
           ? "full-time"
           : "part-time",
-assignmentMode: (worker.assignmentMode || "FIXED") as "FIXED" | "FLOATER",
-workingPackage: (worker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY",
+      assignmentMode: (worker.assignmentMode || "FIXED") as "FIXED" | "FLOATER",
+      workingPackage: (worker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY",
       status: nextStatus,
       phone: worker.phone || "",
       employer: worker.employer || "",
@@ -2762,7 +2783,7 @@ workingPackage: (worker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY
       gender: worker.gender || "",
       remarks: worker.remarks || "",
       fixedAssignmentSlots:
-  worker.fixedAssignmentSlots ?? [],
+        worker.fixedAssignmentSlots ?? [],
     };
 
     try {
@@ -2895,13 +2916,13 @@ workingPackage: (worker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY
                 <button
                   type="button"
                   onClick={() => {
-  if (typeof window !== "undefined" && window.innerWidth < 1024) {
-    setIsMobileFilterOpen(true);
-    return;
-  }
+                    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                      setIsMobileFilterOpen(true);
+                      return;
+                    }
 
-  setIsToolbarExpanded((prev) => !prev);
-}}
+                    setIsToolbarExpanded((prev) => !prev);
+                  }}
                   className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                   title={
                     isToolbarExpanded
@@ -2922,8 +2943,8 @@ workingPackage: (worker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY
               </div>
             </div>
 
-{isToolbarExpanded ? (
-  <div className="mt-3 hidden grid-cols-1 gap-2.5 md:grid md:grid-cols-2 xl:grid-cols-4">
+            {isToolbarExpanded ? (
+              <div className="mt-3 hidden grid-cols-1 gap-2.5 md:grid md:grid-cols-2 xl:grid-cols-4">
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     {t("scheduler.masterData.workers.filters.employment")}
@@ -2952,9 +2973,9 @@ workingPackage: (worker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY
                     }
                     className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
                   >
-<option value="active">{t("scheduler.masterData.workers.status.active")}</option>
-<option value="all">{t("scheduler.masterData.workers.filters.allStatuses")}</option>
-<option value="inactive">{t("scheduler.masterData.workers.status.inactive")}</option>
+                    <option value="active">{t("scheduler.masterData.workers.status.active")}</option>
+                    <option value="all">{t("scheduler.masterData.workers.filters.allStatuses")}</option>
+                    <option value="inactive">{t("scheduler.masterData.workers.status.inactive")}</option>
                   </select>
                 </div>
 
@@ -2995,51 +3016,51 @@ workingPackage: (worker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY
                 </div>
               </div>
             ) : null}
-{isToolbarExpanded ? (
-  <div className="mt-3 hidden flex-wrap items-center gap-2 md:flex">
-    <button
-      type="button"
-      onClick={() =>
-        setStatusFilter((prev) => (prev === "active" ? "all" : "active"))
-      }
-      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
-        statusFilter === "active",
-        "green"
-      )}`}
-    >
-      <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("green")}`} />
-      {t("scheduler.masterData.workers.quickFilters.activeOnly")}
-    </button>
+            {isToolbarExpanded ? (
+              <div className="mt-3 hidden flex-wrap items-center gap-2 md:flex">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStatusFilter((prev) => (prev === "active" ? "all" : "active"))
+                  }
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
+                    statusFilter === "active",
+                    "green"
+                  )}`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("green")}`} />
+                  {t("scheduler.masterData.workers.quickFilters.activeOnly")}
+                </button>
 
-    <button
-      type="button"
-      onClick={() =>
-        setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))
-      }
-      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
-        statusFilter === "inactive",
-        "slate"
-      )}`}
-    >
-      <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("slate")}`} />
-      {t("scheduler.masterData.workers.quickFilters.inactiveOnly")}
-    </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))
+                  }
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
+                    statusFilter === "inactive",
+                    "slate"
+                  )}`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("slate")}`} />
+                  {t("scheduler.masterData.workers.quickFilters.inactiveOnly")}
+                </button>
 
-    <button
-      type="button"
-      onClick={() =>
-        setReliabilityFilter((prev) => (prev === "risk" ? "all" : "risk"))
-      }
-      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
-        reliabilityFilter === "risk",
-        "red"
-      )}`}
-    >
-      <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("red")}`} />
-      {t("scheduler.masterData.workers.quickFilters.riskOnly")}
-    </button>
-  </div>
-) : null}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReliabilityFilter((prev) => (prev === "risk" ? "all" : "risk"))
+                  }
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${getQuickFilterClass(
+                    reliabilityFilter === "risk",
+                    "red"
+                  )}`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${getQuickFilterDotClass("red")}`} />
+                  {t("scheduler.masterData.workers.quickFilters.riskOnly")}
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -3086,108 +3107,108 @@ workingPackage: (worker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY
               </div>
             </div>
 
-<div
-  ref={workersScrollContainerRef}
-  onScroll={handleWorkersScroll}
-  className="h-[520px] overflow-y-auto"
->
-  <div className="p-3 md:hidden">
-    <MobileWorkerCards
-      t={t}
-      workers={visibleWorkers}
-      selectedWorkerId={selectedWorker?.workerId}
-      isDisablingWorker={isDisablingWorker}
-onSelect={(worker) => {
-  setSelectedWorker(worker);
-  void loadWorkerAvailability(worker.workerId);
-}}
-      onEdit={openEditWorkerModal}
-      onDisable={async (worker) => {
-        if (worker.status.toLowerCase() === "active") {
-          setWorkerToDisable(worker);
-          return;
-        }
+            <div
+              ref={workersScrollContainerRef}
+              onScroll={handleWorkersScroll}
+              className="h-[520px] overflow-y-auto"
+            >
+              <div className="p-3 md:hidden">
+                <MobileWorkerCards
+                  t={t}
+                  workers={visibleWorkers}
+                  selectedWorkerId={selectedWorker?.workerId}
+                  isDisablingWorker={isDisablingWorker}
+                  onSelect={(worker) => {
+                    setSelectedWorker(worker);
+                    void loadWorkerAvailability(worker.workerId);
+                  }}
+                  onEdit={openEditWorkerModal}
+                  onDisable={async (worker) => {
+                    if (worker.status.toLowerCase() === "active") {
+                      setWorkerToDisable(worker);
+                      return;
+                    }
 
-        await handleToggleWorkerStatus(worker, "active");
-      }}
-    />
-  </div>
+                    await handleToggleWorkerStatus(worker, "active");
+                  }}
+                />
+              </div>
 
-<WorkerMdmDesktopTable
-  t={t}
-  workers={visibleWorkers}
-  selectedWorkerId={selectedWorker?.workerId}
-  isDisablingWorker={isDisablingWorker}
-onSelectWorker={(worker) => {
-  setSelectedWorker(worker);
-  void loadWorkerAvailability(worker.workerId);
-}}
-  onEditWorker={openEditWorkerModal}
-  onDisableWorker={(worker) => setWorkerToDisable(worker)}
-  onEnableWorker={async (worker) => {
-    await handleToggleWorkerStatus(worker, "active");
-  }}
-onUpdateWorkerFields={handleQuickUpdateWorkerFields}
-outletOptions={outletOptions}
-/>
-</div>
-<div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
-  <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-    <div className="text-sm text-slate-600 dark:text-slate-300">
-      {formatRangeLabel(0, visibleEndIndex, filteredWorkers.length, t)}
-    </div>
+              <WorkerMdmDesktopTable
+                t={t}
+                workers={visibleWorkers}
+                selectedWorkerId={selectedWorker?.workerId}
+                isDisablingWorker={isDisablingWorker}
+                onSelectWorker={(worker) => {
+                  setSelectedWorker(worker);
+                  void loadWorkerAvailability(worker.workerId);
+                }}
+                onEditWorker={openEditWorkerModal}
+                onDisableWorker={(worker) => setWorkerToDisable(worker)}
+                onEnableWorker={async (worker) => {
+                  await handleToggleWorkerStatus(worker, "active");
+                }}
+                onUpdateWorkerFields={handleQuickUpdateWorkerFields}
+                outletOptions={outletOptions}
+              />
+            </div>
+            <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
+              <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                <div className="text-sm text-slate-600 dark:text-slate-300">
+                  {formatRangeLabel(0, visibleEndIndex, filteredWorkers.length, t)}
+                </div>
 
-    <div className="text-xs text-slate-500 dark:text-slate-400">
-      {hasMoreWorkersToShow
-        ? `${t("scheduler.pagination.showing")} ${visibleWorkers.length} ${t("scheduler.header.of")} ${filteredWorkers.length}`
-        : `${t("scheduler.pagination.showing")} ${filteredWorkers.length} ${t("scheduler.header.of")} ${filteredWorkers.length}`}
-    </div>
-  </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  {hasMoreWorkersToShow
+                    ? `${t("scheduler.pagination.showing")} ${visibleWorkers.length} ${t("scheduler.header.of")} ${filteredWorkers.length}`
+                    : `${t("scheduler.pagination.showing")} ${filteredWorkers.length} ${t("scheduler.header.of")} ${filteredWorkers.length}`}
+                </div>
+              </div>
 
-  {hasMoreWorkersToShow ? (
-    <div className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500">
-      Loading more...
-    </div>
-  ) : null}
-</div>
+              {hasMoreWorkersToShow ? (
+                <div className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500">
+                  Loading more...
+                </div>
+              ) : null}
+            </div>
           </div>
         )}
       </div>
-<MobileWorkerFilterSheet
-  t={t}
-  isOpen={isMobileFilterOpen}
-  employmentFilter={employmentFilter}
-  statusFilter={statusFilter}
-  reliabilityFilter={reliabilityFilter}
-  locationFilter={locationFilter}
-  locationOptions={locationOptions}
-  activeFilterCount={activeFilterCount}
-  onClose={() => setIsMobileFilterOpen(false)}
-  onClearFilters={() => {
-    clearAllFilters();
-    setIsMobileFilterOpen(false);
-  }}
-  onEmploymentChange={setEmploymentFilter}
-  onStatusChange={setStatusFilter}
-  onReliabilityChange={setReliabilityFilter}
-  onLocationChange={setLocationFilter}
-  onToggleActiveOnly={() =>
-    setStatusFilter((prev) => (prev === "active" ? "all" : "active"))
-  }
-  onToggleInactiveOnly={() =>
-    setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))
-  }
-  onToggleRiskOnly={() =>
-    setReliabilityFilter((prev) => (prev === "risk" ? "all" : "risk"))
-  }
-/>
+      <MobileWorkerFilterSheet
+        t={t}
+        isOpen={isMobileFilterOpen}
+        employmentFilter={employmentFilter}
+        statusFilter={statusFilter}
+        reliabilityFilter={reliabilityFilter}
+        locationFilter={locationFilter}
+        locationOptions={locationOptions}
+        activeFilterCount={activeFilterCount}
+        onClose={() => setIsMobileFilterOpen(false)}
+        onClearFilters={() => {
+          clearAllFilters();
+          setIsMobileFilterOpen(false);
+        }}
+        onEmploymentChange={setEmploymentFilter}
+        onStatusChange={setStatusFilter}
+        onReliabilityChange={setReliabilityFilter}
+        onLocationChange={setLocationFilter}
+        onToggleActiveOnly={() =>
+          setStatusFilter((prev) => (prev === "active" ? "all" : "active"))
+        }
+        onToggleInactiveOnly={() =>
+          setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))
+        }
+        onToggleRiskOnly={() =>
+          setReliabilityFilter((prev) => (prev === "risk" ? "all" : "risk"))
+        }
+      />
 
-<WorkerDetailDrawer
-  t={t}
-  worker={selectedWorker}
-  availability={workerAvailability}
-  isLoadingAvailability={isLoadingAvailability}
-  isDisabling={isDisablingWorker}
+      <WorkerDetailDrawer
+        t={t}
+        worker={selectedWorker}
+        availability={workerAvailability}
+        isLoadingAvailability={isLoadingAvailability}
+        isDisabling={isDisablingWorker}
         onClose={() => setSelectedWorker(null)}
         onEdit={openEditWorkerModal}
         onDisable={(worker) => {
@@ -3200,16 +3221,16 @@ outletOptions={outletOptions}
         }}
       />
 
-<WorkerFormModal
-  isOpen={isWorkerModalOpen}
-  mode={workerFormMode}
-  form={workerForm}
-  isSaving={isSavingWorker}
-  onClose={closeWorkerModal}
-  onChange={handleFormChange}
-  onSave={handleSaveWorker}
-  outletOptions={outletOptions}
-/>
+      <WorkerFormModal
+        isOpen={isWorkerModalOpen}
+        mode={workerFormMode}
+        form={workerForm}
+        isSaving={isSavingWorker}
+        onClose={closeWorkerModal}
+        onChange={handleFormChange}
+        onSave={handleSaveWorker}
+        outletOptions={outletOptions}
+      />
 
       <DisableWorkerDialog
         worker={workerToDisable}
@@ -3219,6 +3240,6 @@ outletOptions={outletOptions}
         }}
         onConfirm={handleConfirmDisable}
       />
-</>
-);
+    </>
+  );
 }

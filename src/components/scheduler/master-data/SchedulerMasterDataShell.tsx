@@ -165,178 +165,70 @@ export function SchedulerMasterDataShell({
 
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<MasterDataTabKey>("workers");
-const [reloadLoading, setReloadLoading] = useState(false);
-const pageTitle =
-  activeTab === "workers"
-    ? t("scheduler.masterData.tabs.workers")
-    : activeTab === "restaurants"
-      ? t("scheduler.masterData.tabs.outlets")
-      : t("scheduler.masterData.tabs.requirements");
+  const [reloadLoading, setReloadLoading] = useState(false);
+  const [masterDataRefreshSeq, setMasterDataRefreshSeq] = useState(0);
+  const pageTitle =
+    activeTab === "workers"
+      ? t("scheduler.masterData.tabs.workers")
+      : activeTab === "restaurants"
+        ? t("scheduler.masterData.tabs.outlets")
+        : t("scheduler.masterData.tabs.requirements");
 
-const [restaurants, setRestaurants] =
-  useState<RestaurantOptionItem[]>(cachedRestaurants);
+  const [restaurants, setRestaurants] =
+    useState<RestaurantOptionItem[]>(cachedRestaurants);
 
-const workerRows = useMemo(
-  () =>
-    workers.map((worker) => ({
-      workerId: worker.worker_id,
-      workerCode: worker.worker_id,
+  const workerRows = useMemo(
+    () =>
+      workers.map((worker) => ({
+        workerId: worker.worker_id,
+        workerCode: worker.worker_id,
 
-      workerName:
-        worker.name && worker.name.trim().length > 0
-          ? worker.name
-          : worker.worker_id,
+        workerName:
+          worker.name && worker.name.trim().length > 0
+            ? worker.name
+            : worker.worker_id,
 
-      employmentType: worker.worker_type?.toLowerCase().includes("full")
-        ? "full-time"
-        : "part-time",
+        employmentType: worker.worker_type?.toLowerCase().includes("full")
+          ? "full-time"
+          : "part-time",
 
-      status: worker.active === true ? "active" : "inactive",
+        status: worker.active === true ? "active" : "inactive",
 
-      // ✅ ADD THESE (important for inline edit stability)
-      reliability: worker.active === true ? ("good" as const) : ("risk" as const),
-preferredLocation: worker.preferred_location ?? "",
-preferredLocations: worker.preferred_locations ?? [],
-preferredLanguage: worker.preferred_language ?? "",
-skills: worker.skills ?? [],
-phone: worker.phone ?? "",
-employer: worker.employer ?? "",
-permitType: worker.permit_type ?? "",
-paymentType: worker.payment_type ?? "",
-school: worker.school ?? "",
-planningLabel: worker.planning_label ?? "",
-workerDisplayLabel: worker.worker_display_label ?? "",
-joinDate: worker.join_date ?? "",
-endDate: worker.end_date ?? "",
-gender: worker.gender ?? "",
-remarks: worker.remark ?? "",
-    })),
-  [workers]
-);
+        // ✅ ADD THESE (important for inline edit stability)
+        reliability: worker.active === true ? ("good" as const) : ("risk" as const),
+        preferredLocation: worker.preferred_location ?? "",
+        preferredLocations: worker.preferred_locations ?? [],
+        preferredLanguage: worker.preferred_language ?? "",
+        skills: worker.skills ?? [],
+        phone: worker.phone ?? "",
+        employer: worker.employer ?? "",
+        permitType: worker.permit_type ?? "",
+        paymentType: worker.payment_type ?? "",
+        school: worker.school ?? "",
+        planningLabel: worker.planning_label ?? "",
+        workerDisplayLabel: worker.worker_display_label ?? "",
+        joinDate: worker.join_date ?? "",
+        endDate: worker.end_date ?? "",
+        gender: worker.gender ?? "",
+        remarks: worker.remark ?? "",
+      })),
+    [workers]
+  );
 
-const outletConfig = useMemo(
-  () =>
-    createOutletMdmConfig({
-      tenantId,
-      t,
-    }),
-  [tenantId, t]
-);
-async function handleReload(): Promise<void> {
-  try {
-    setReloadLoading(true);
-
-    cachedRestaurants = [];
-
-    const response = await fetch("/api/mdm/run", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        tenant_id: tenantId,
-        action: "location.list",
+  const outletConfig = useMemo(
+    () =>
+      createOutletMdmConfig({
+        tenantId,
+        t,
       }),
-    });
-
-    const raw =
-      (await response.json()) as
-        | LocationListApiResponse
-        | WrappedLocationListApiResponse;
-
-    const data: LocationListApiResponse =
-      "body" in raw && typeof raw.body === "string"
-        ? (JSON.parse(raw.body) as LocationListApiResponse)
-        : (raw as LocationListApiResponse);
-
-    const items: LocationListItem[] = Array.isArray(data.data)
-      ? data.data
-      : Array.isArray(data.items)
-        ? data.items
-        : [];
-
-    const nextRestaurants: RestaurantOptionItem[] = items
-      .filter((item) => item.record_status === "ACTIVE")
-      .map((item) => {
-        const id = item.location_id?.trim() ?? "";
-
-        const name =
-          item.location_label?.trim() ||
-          item.location_name_raw?.trim() ||
-          id;
-
-        const coverageRequirements =
-          item.coverage_requirements ?? item.operating_slots ?? [];
-
-        const shifts = coverageRequirements
-          .filter(
-            (requirement) =>
-              requirement.record_status !== "INACTIVE"
-          )
-          .map((requirement) => {
-            const startTime =
-              requirement.operating_start_time ??
-              requirement.start_time ??
-              "11:00";
-
-            const endTime =
-              requirement.operating_end_time ??
-              requirement.end_time ??
-              "23:00";
-
-            const skill =
-              requirement.required_skill ??
-              requirement.skill ??
-              "";
-
-            return {
-              startTime,
-              endTime,
-              skill,
-              label:
-                requirement.label ??
-                [
-                  `${startTime} - ${endTime}`,
-                  skill,
-                  requirement.required_workers,
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
-            };
-          });
-
-        return {
-          restaurant_id: id,
-          name,
-          location: item.country_code?.trim(),
-          priority: item.record_status,
-          active: item.record_status === "ACTIVE",
-          coverage_requirements: coverageRequirements,
-          shifts,
-        };
-      })
-      .filter(
-        (item) =>
-          item.restaurant_id.length > 0 &&
-          item.name.length > 0
-      );
-
-    cachedRestaurants = nextRestaurants;
-    setRestaurants(nextRestaurants);
-  } catch (error) {
-    console.error(
-      "[SchedulerMasterDataShell] Failed to reload outlets",
-      error
-    );
-  } finally {
-    setReloadLoading(false);
-  }
-}
-useEffect(() => {
-  let isMounted = true;
-
-  async function loadRestaurants(): Promise<void> {
+    [tenantId, t]
+  );
+  async function handleReload(): Promise<void> {
     try {
+      setReloadLoading(true);
+
+      // cachedRestaurants = [];
+
       const response = await fetch("/api/mdm/run", {
         method: "POST",
         headers: {
@@ -348,92 +240,225 @@ useEffect(() => {
         }),
       });
 
-const raw = (await response.json()) as LocationListApiResponse | WrappedLocationListApiResponse;
+      const raw =
+        (await response.json()) as
+        | LocationListApiResponse
+        | WrappedLocationListApiResponse;
 
-const data: LocationListApiResponse =
-  "body" in raw && typeof raw.body === "string"
-    ? (JSON.parse(raw.body) as LocationListApiResponse)
-    : (raw as LocationListApiResponse);
+      if (!response.ok) {
+        throw new Error(
+          raw && typeof raw === "object" && "error" in raw && typeof raw.error === "string"
+            ? raw.error
+            : `Failed to reload locations (${response.status})`
+        );
+      }
 
-const items: LocationListItem[] = Array.isArray(data.data)
-  ? data.data
-  : Array.isArray(data.items)
-    ? data.items
-    : [];
+      const data: LocationListApiResponse =
+        "body" in raw && typeof raw.body === "string"
+          ? (JSON.parse(raw.body) as LocationListApiResponse)
+          : (raw as LocationListApiResponse);
+
+      const items: LocationListItem[] = Array.isArray(data.data)
+        ? data.data
+        : Array.isArray(data.items)
+          ? data.items
+          : [];
 
       const nextRestaurants: RestaurantOptionItem[] = items
         .filter((item) => item.record_status === "ACTIVE")
         .map((item) => {
           const id = item.location_id?.trim() ?? "";
+
           const name =
             item.location_label?.trim() ||
             item.location_name_raw?.trim() ||
             id;
 
-const coverageRequirements =
-  item.coverage_requirements ?? item.operating_slots ?? [];
+          const coverageRequirements =
+            item.coverage_requirements ?? item.operating_slots ?? [];
 
-const shifts = coverageRequirements
-  .filter((requirement) => requirement.record_status !== "INACTIVE")
-  .map((requirement, index) => {
-    const startTime =
-      requirement.operating_start_time ??
-      requirement.start_time ??
-      "11:00";
+          const shifts = coverageRequirements
+            .filter(
+              (requirement) =>
+                requirement.record_status !== "INACTIVE"
+            )
+            .map((requirement) => {
+              const startTime =
+                requirement.operating_start_time ??
+                requirement.start_time ??
+                "11:00";
 
-    const endTime =
-      requirement.operating_end_time ??
-      requirement.end_time ??
-      "23:00";
+              const endTime =
+                requirement.operating_end_time ??
+                requirement.end_time ??
+                "23:00";
 
-    const skill =
-      requirement.required_skill ??
-      requirement.skill ??
-      "";
+              const skill =
+                requirement.required_skill ??
+                requirement.skill ??
+                "";
 
-    return {
-      startTime,
-      endTime,
-      skill,
-      label:
-        requirement.label ??
-        [
-          `${startTime} - ${endTime}`,
-          skill,
-          requirement.required_workers,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-    };
-  });
+              return {
+                startTime,
+                endTime,
+                skill,
+                label:
+                  requirement.label ??
+                  [
+                    `${startTime} - ${endTime}`,
+                    skill,
+                    requirement.required_workers,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+              };
+            });
 
-return {
-  restaurant_id: id,
-  name,
-  location: item.country_code?.trim(),
-  priority: item.record_status,
-  active: item.record_status === "ACTIVE",
-  coverage_requirements: coverageRequirements,
-  shifts,
-};
+          return {
+            restaurant_id: id,
+            name,
+            location: item.country_code?.trim(),
+            priority: item.record_status,
+            active: item.record_status === "ACTIVE",
+            coverage_requirements: coverageRequirements,
+            shifts,
+          };
         })
-        .filter((item) => item.restaurant_id.length > 0 && item.name.length > 0);
+        .filter(
+          (item) =>
+            item.restaurant_id.length > 0 &&
+            item.name.length > 0
+        );
 
-if (isMounted && nextRestaurants.length > 0) {
-  cachedRestaurants = nextRestaurants;
-  setRestaurants(nextRestaurants);
-}
+      cachedRestaurants = nextRestaurants;
+      setRestaurants(nextRestaurants);
+      setMasterDataRefreshSeq((prev) => prev + 1);
     } catch (error) {
-      console.error("[SchedulerMasterDataShell] Failed to load outlets", error);
+      console.error(
+        "[SchedulerMasterDataShell] Failed to reload outlets",
+        error
+      );
+    } finally {
+      setReloadLoading(false);
     }
   }
+  useEffect(() => {
+    let isMounted = true;
 
-  void loadRestaurants();
+    async function loadRestaurants(): Promise<void> {
+      try {
+        const response = await fetch("/api/mdm/run", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            tenant_id: tenantId,
+            action: "location.list",
+          }),
+        });
 
-  return () => {
-    isMounted = false;
-  };
-}, [tenantId]);
+        const raw =
+          (await response.json()) as
+          LocationListApiResponse |
+          WrappedLocationListApiResponse;
+
+        if (!response.ok) {
+          throw new Error(
+            raw &&
+              typeof raw === "object" &&
+              "error" in raw &&
+              typeof raw.error === "string"
+              ? raw.error
+              : `Failed to load locations (${response.status})`
+          );
+        }
+
+        const data: LocationListApiResponse =
+          "body" in raw &&
+            typeof raw.body === "string"
+            ? (JSON.parse(raw.body) as LocationListApiResponse)
+            : (raw as LocationListApiResponse);
+
+        const items: LocationListItem[] = Array.isArray(data.data)
+          ? data.data
+          : Array.isArray(data.items)
+            ? data.items
+            : [];
+
+        const nextRestaurants: RestaurantOptionItem[] = items
+          .filter((item) => item.record_status === "ACTIVE")
+          .map((item) => {
+            const id = item.location_id?.trim() ?? "";
+            const name =
+              item.location_label?.trim() ||
+              item.location_name_raw?.trim() ||
+              id;
+
+            const coverageRequirements =
+              item.coverage_requirements ?? item.operating_slots ?? [];
+
+            const shifts = coverageRequirements
+              .filter((requirement) => requirement.record_status !== "INACTIVE")
+              .map((requirement, index) => {
+                const startTime =
+                  requirement.operating_start_time ??
+                  requirement.start_time ??
+                  "11:00";
+
+                const endTime =
+                  requirement.operating_end_time ??
+                  requirement.end_time ??
+                  "23:00";
+
+                const skill =
+                  requirement.required_skill ??
+                  requirement.skill ??
+                  "";
+
+                return {
+                  startTime,
+                  endTime,
+                  skill,
+                  label:
+                    requirement.label ??
+                    [
+                      `${startTime} - ${endTime}`,
+                      skill,
+                      requirement.required_workers,
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                };
+              });
+
+            return {
+              restaurant_id: id,
+              name,
+              location: item.country_code?.trim(),
+              priority: item.record_status,
+              active: item.record_status === "ACTIVE",
+              coverage_requirements: coverageRequirements,
+              shifts,
+            };
+          })
+          .filter((item) => item.restaurant_id.length > 0 && item.name.length > 0);
+
+        if (isMounted && nextRestaurants.length > 0) {
+          cachedRestaurants = nextRestaurants;
+          setRestaurants(nextRestaurants);
+        }
+      } catch (error) {
+        console.error("[SchedulerMasterDataShell] Failed to load outlets", error);
+      }
+    }
+
+    void loadRestaurants();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [tenantId]);
   return (
     <section className="flex-1 min-h-0 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] dark:bg-slate-950/40">
       <div className="flex min-h-full flex-col">
@@ -471,30 +496,30 @@ if (isMounted && nextRestaurants.length > 0) {
                   >
                     {t("scheduler.masterData.tabs.requirements")}
                   </button>
-<button
-  type="button"
-  onClick={() => {
-    void handleReload();
-  }}
-  disabled={reloadLoading}
-  className={[
-    "inline-flex h-9 w-9 items-center justify-center rounded-lg",
-    "border border-slate-200 bg-white",
-    "text-slate-600 shadow-sm transition-all",
-    "hover:bg-slate-50 hover:text-slate-900",
-    "disabled:cursor-not-allowed disabled:opacity-50",
-    "dark:border-slate-700 dark:bg-slate-900",
-    "dark:text-slate-300 dark:hover:bg-slate-800",
-  ].join(" ")}
-  aria-label={t("common.reload")}
->
-  <RefreshCw
-className={[
-  "h-4 w-4",
-  reloadLoading ? "animate-spin" : "",
-].join(" ")}
-  />
-</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleReload();
+                    }}
+                    disabled={reloadLoading}
+                    className={[
+                      "inline-flex h-9 w-9 items-center justify-center rounded-lg",
+                      "border border-slate-200 bg-white",
+                      "text-slate-600 shadow-sm transition-all",
+                      "hover:bg-slate-50 hover:text-slate-900",
+                      "disabled:cursor-not-allowed disabled:opacity-50",
+                      "dark:border-slate-700 dark:bg-slate-900",
+                      "dark:text-slate-300 dark:hover:bg-slate-800",
+                    ].join(" ")}
+                    aria-label={t("common.reload")}
+                  >
+                    <RefreshCw
+                      className={[
+                        "h-4 w-4",
+                        reloadLoading ? "animate-spin" : "",
+                      ].join(" ")}
+                    />
+                  </button>
                 </div>
               </div>
             </div>
@@ -504,24 +529,25 @@ className={[
         <div className="flex-1 min-h-0 px-4 py-4">
           {activeTab === "workers" ? (
             <div className="space-y-4">
-<SchedulerWorkersTab
-  tenantId={tenantId}
-  initialWorkers={workerRows}
-  restaurants={restaurants}
-/>
+              <SchedulerWorkersTab
+                tenantId={tenantId}
+                initialWorkers={workerRows}
+                restaurants={restaurants}
+                refreshSeq={masterDataRefreshSeq}
+              />
             </div>
-) : activeTab === "restaurants" ? (
-  <MdmEntityPage config={outletConfig} />
-) : (
+          ) : activeTab === "restaurants" ? (
+            <MdmEntityPage config={outletConfig} />
+          ) : (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-<div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-  {t("scheduler.masterData.requirements.title")}
-</div>
-<div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-  {t("scheduler.masterData.requirements.recordsLoaded", {
-    count: requirements.length,
-  })}
-</div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {t("scheduler.masterData.requirements.title")}
+              </div>
+              <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+                {t("scheduler.masterData.requirements.recordsLoaded", {
+                  count: requirements.length,
+                })}
+              </div>
             </div>
           )}
         </div>
