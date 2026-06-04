@@ -247,6 +247,7 @@ common: {
   /* ===== BOARD ===== */
   boardUI: {
     addShift: "เพิ่มกะ",
+    moveHere: "ย้ายมาที่นี่",
     showingWorkersTotal: "แสดงพนักงาน {{shown}} จากทั้งหมด {{total}} คน",
     shift: "กะ",
     outlet: "Outlet",

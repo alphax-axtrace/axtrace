@@ -253,6 +253,7 @@ const scheduler = {
   /* ===== BOARD ===== */
   boardUI: {
     addShift: "Add Shift",
+    moveHere: "Move Here",
     showingWorkersTotal: "{{shown}} of {{total}} total workers shown",
     shift: "Shift",
     outlet: "Outlet",

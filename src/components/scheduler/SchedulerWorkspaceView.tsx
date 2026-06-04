@@ -168,10 +168,16 @@ import { SchedulerMiniWeekPickerSheet } from "./ui/SchedulerMiniWeekPickerSheet"
 import SchedulerMobileRuntimeView from "@/components/scheduler/runtime-mobile/SchedulerMobileRuntimeView";
 import { SchedulerQuickLoadRuntimeSection } from "./quickload/SchedulerQuickLoadRuntimeSection";
 import {
+  projectBoardRows,
   replaceBoardRowsForWorkerDate,
   sortRuntimeWorkerRows,
+  toBoardRows,
   type SchedulerBoardRow,
 } from "@/components/scheduler/shared/boardProjection";
+
+import {
+  moveShiftRuntimeAction,
+} from "@/components/scheduler/shared/runtimeActions";
 import {
   buildQuickLoadState,
   buildWorkerWeekRows,
@@ -389,6 +395,34 @@ function applyRejectedOutcomeToSlots(
   });
 }
 
+function normalizeWorkspaceRuntimeCategory(value: unknown): string {
+  const normalized =
+    typeof value === "string" ? value.trim().toUpperCase() : "";
+
+  if (
+    normalized === "SHIFT" ||
+    normalized === "STANDBY" ||
+    normalized === "SCHOOL" ||
+    normalized === "OFF" ||
+    normalized === "DISCIPLINE_ISSUE"
+  ) {
+    return normalized;
+  }
+
+  return "SHIFT";
+}
+
+function resolveWorkspaceRuntimeWorkerId(
+  record: Record<string, unknown>
+): string {
+  return String(
+    record["worker_id"] ??
+    record["assigned_worker_id"] ??
+    record["source_worker_id"] ??
+    ""
+  ).trim();
+}
+
 function SchedulerWorkspaceViewContent(props: {
   outputJson: SchedulerDemoOutputJson;
   tenantId?: string;
@@ -424,8 +458,19 @@ function SchedulerWorkspaceViewContent(props: {
   const [state, setState] = useState<SchedulerState>(() =>
     buildInitialWorkspaceState(outputJson)
   );
+
   const [dispatchOverlayByKey, setDispatchOverlayByKey] =
     useState<DispatchOverlayByKey>({});
+
+  type RuntimeReplacementSlice = {
+    workerId: string;
+    date: string;
+    rows: SchedulerBoardRow[];
+  };
+
+  const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
+    RuntimeReplacementSlice[]
+  >([]);
 
   const [scheduleStartDate, setScheduleStartDate] = useState<string>(() => {
     return resolveInitialDateRange({
@@ -501,6 +546,7 @@ function SchedulerWorkspaceViewContent(props: {
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
     setDispatchOverlayByKey({});
+    setRuntimeReplacementSlices([]);
     setPolicy(buildSafePolicy(outputJson.policy));
     setLastAutoSummary("");
     setPublishMessage("");
@@ -612,10 +658,27 @@ function SchedulerWorkspaceViewContent(props: {
   }, []);
 
   const runtimeSlots = useMemo(() => {
-    return state.slots.map((slotItem) =>
-      applyDispatchOverlayToSlot(slotItem, dispatchOverlayByKey)
+    const baseRows = toBoardRows(
+      state.slots as unknown as SchedulerBoardRow[]
     );
-  }, [state.slots, dispatchOverlayByKey]);
+
+    const projectedRows = runtimeReplacementSlices.reduce(
+      (rows, slice) =>
+        replaceBoardRowsForWorkerDate({
+          currentRows: rows,
+          replacementRows: slice.rows,
+          workerId: slice.workerId,
+          date: slice.date,
+        }),
+      baseRows
+    );
+
+    return projectBoardRows({
+      baseRows: projectedRows,
+      injectedRows: [],
+      optimisticDeletedRowIds: [],
+    }) as unknown as JobSlot[];
+  }, [state.slots, runtimeReplacementSlices]);
 
   const runtimeState = useMemo<SchedulerState>(() => {
     return {
@@ -829,29 +892,6 @@ function SchedulerWorkspaceViewContent(props: {
     },
     [appendAuditItem, t]
   );
-
-
-  const buildWorkerDisplayLabel = useCallback(
-    (workerId: string, workers: SchedulerState["workers"]): string => {
-      const worker = workers.find((w) => w.id === workerId);
-      if (!worker) return workerId;
-
-      const record = worker as unknown as Record<string, unknown>;
-
-      const preferredDisplayLabel =
-        getString(record["workerDisplayLabel"]) ??
-        getString(record["worker_display_label"]) ??
-        getString(record["planning_label"]);
-
-      if (preferredDisplayLabel && preferredDisplayLabel.trim()) {
-        return preferredDisplayLabel.trim();
-      }
-
-      return worker.name?.trim() ? `${worker.id} — ${worker.name}` : worker.id;
-    },
-    []
-  );
-
 
   function handleOpenMiniDetail(detail: SchedulerMiniDetailData) {
     setMiniDetail(detail);
@@ -1099,103 +1139,237 @@ function SchedulerWorkspaceViewContent(props: {
   );
 
   const onBoardMoveOrSwap = useCallback(
-    (sourceSlotId: string, targetWorkerId: string, targetDayKey: string) => {
-      let nextStateSnapshot: SchedulerState | null = null;
-      let resetDispatchSlotIds: string[] = [sourceSlotId];
-
-      setState((prev) => {
-        const sourceSlot = prev.slots.find(
-          (slotItem) => slotItem.id === sourceSlotId
-        );
-        if (!sourceSlot) return prev;
-
-        const sourceDayKey = String(sourceSlot.dow);
-        if (sourceDayKey !== String(targetDayKey)) {
-          return prev;
-        }
-
-        const sourceWorkerId = String(sourceSlot.assigned_worker_id ?? "");
-        if (!sourceWorkerId) return prev;
-
-        if (sourceWorkerId === targetWorkerId) {
-          const nextSlots = resetDispatchLifecycleForSlotIds(prev.slots, [sourceSlotId]);
-          const nextState = {
-            ...prev,
-            slots: nextSlots,
-          };
-
-          nextStateSnapshot = nextState;
-          resetDispatchSlotIds = [sourceSlotId];
-          return nextState;
-        }
-
-        const targetSlot =
-          prev.slots.find(
-            (slotItem) =>
-              slotItem.id !== sourceSlotId &&
-              slotItem.status === "ASSIGNED" &&
-              String(slotItem.dow) === String(targetDayKey) &&
-              String(slotItem.assigned_worker_id ?? "") === targetWorkerId
-          ) ?? null;
-
-        const nextSlotsBeforeReset: JobSlot[] = prev.slots.map((slotItem) => {
-          if (slotItem.id === sourceSlotId) {
-            return {
-              ...slotItem,
-              status: "ASSIGNED" as const,
-              assigned_worker_id: targetWorkerId,
-              assigned_worker_label: buildWorkerDisplayLabel(
-                targetWorkerId,
-                prev.workers
-              ),
-            };
-          }
-
-          if (targetSlot && slotItem.id === targetSlot.id) {
-            return {
-              ...slotItem,
-              status: "ASSIGNED" as const,
-              assigned_worker_id: sourceWorkerId,
-              assigned_worker_label: buildWorkerDisplayLabel(
-                sourceWorkerId,
-                prev.workers
-              ),
-            };
-          }
-
-          return slotItem;
-        });
-
-        resetDispatchSlotIds = [
-          sourceSlotId,
-          ...(targetSlot ? [targetSlot.id] : []),
-        ];
-
-        const nextState = {
-          ...prev,
-          slots: resetDispatchLifecycleForSlotIds(
-            nextSlotsBeforeReset,
-            resetDispatchSlotIds
-          ),
-        };
-
-        nextStateSnapshot = nextState;
-        return nextState;
+    async (
+      sourceSlotId: string,
+      targetWorkerId: string,
+      targetDate: string
+    ) => {
+      console.log("[PLAN_MOVE][WORKSPACE_START]", {
+        sourceSlotId,
+        targetWorkerId,
+        targetDate,
       });
+      if (!tenantId) {
+        toast.error({
+          title: "Move failed",
+          description: "Unable to resolve tenant.",
+        });
+        return;
+      }
 
-      markScheduleChanged(
-        `${t("scheduler.audit.boardMoveSwapUpdated")} • ${t("scheduler.audit.sourceSlot")}: ${sourceSlotId} • ${t("scheduler.audit.targetWorker")}: ${targetWorkerId} • ${t("scheduler.audit.day")}: ${targetDayKey}`
+      function isSameRuntimeSlot(slotItem: JobSlot, sourceId: string): boolean {
+        const record = slotItem as unknown as Record<string, unknown>;
+
+        const keys = [
+          slotItem.id,
+          getString(record["id"]),
+          getString(record["sk"]),
+          getString(record["source_sk"]),
+          getString(record["slot_id"]),
+          getString(record["original_slot_id"]),
+        ]
+          .map((value) => String(value ?? "").trim())
+          .filter(Boolean);
+
+        return keys.includes(sourceId.trim());
+      }
+
+      const sourceSlot =
+        state.slots.find((slotItem) =>
+          isSameRuntimeSlot(slotItem, sourceSlotId)
+        ) ??
+        runtimeSlots.find((slotItem) =>
+          isSameRuntimeSlot(slotItem, sourceSlotId)
+        ) ??
+        null;
+
+      if (!sourceSlot) {
+        toast.error({
+          title: "Move failed",
+          description: "Unable to locate source shift.",
+        });
+        return;
+      }
+
+      // const sourceDayKey = String(sourceSlot.dow ?? "");
+      // if (sourceDayKey !== String(targetDayKey)) {
+      //   toast.info({
+      //     title: "Move skipped",
+      //     description: "Cross-day move is not enabled for this board yet.",
+      //   });
+      //   return;
+      // }
+
+
+
+      const sourceRecord = sourceSlot as unknown as Record<string, unknown>;
+
+      const sourceRuntimeShiftId =
+        getString(sourceRecord["source_sk"]) ||
+        getString(sourceRecord["sk"]) ||
+        getString(sourceRecord["slot_id"]) ||
+        sourceSlotId;
+
+      const sourceWorkerId = resolveWorkspaceRuntimeWorkerId(sourceRecord);
+
+      if (!sourceWorkerId) {
+        toast.error({
+          title: "Move failed",
+          description: "Unable to resolve source worker.",
+        });
+        return;
+      }
+
+      const sourceDate = String(
+        sourceRecord["date"] ??
+        sourceRecord["schedule_date"] ??
+        ""
+      ).trim();
+
+      if (!sourceDate) {
+        toast.error({
+          title: "Move failed",
+          description: "Unable to resolve source date.",
+        });
+        return;
+      }
+
+      const targetWorker = state.workers.find(
+        (worker) => worker.id === targetWorkerId
       );
 
-      if (nextStateSnapshot) {
-        void persistWorkspaceState(
-          nextStateSnapshot,
-          "board_move_swap",
-          resetDispatchSlotIds
-        );
+      const targetWorkerName =
+        targetWorker?.name?.trim() || targetWorkerId;
+
+      console.log("[PLAN_MOVE][MOVE_ACTION]", {
+        sourceSlotId,
+        sourceRuntimeShiftId,
+        sourceWorkerId,
+        targetWorkerId,
+        sourceDate,
+        targetDate,
+      });
+
+      const result = await moveShiftRuntimeAction({
+        tenantId,
+        sourceShiftId: sourceRuntimeShiftId,
+        sourceWorkerId,
+        sourceDate,
+        targetWorkerId,
+        targetWorkerName,
+        targetDate,
+        category: normalizeWorkspaceRuntimeCategory(
+          sourceRecord["category"] ?? sourceRecord["shift"]
+        ),
+        outletId: String(
+          sourceRecord["outlet_id"] ??
+          sourceRecord["restaurant_id"] ??
+          ""
+        ).trim(),
+        outletName: String(
+          sourceRecord["outlet_name"] ??
+          sourceRecord["restaurant_name"] ??
+          sourceRecord["outlet_id"] ??
+          ""
+        ).trim(),
+        start: String(
+          sourceRecord["start"] ??
+          sourceRecord["start_time"] ??
+          ""
+        ).trim(),
+        end: String(
+          sourceRecord["end"] ??
+          sourceRecord["end_time"] ??
+          ""
+        ).trim(),
+        remarks: String(sourceRecord["remarks"] ?? "").trim() || undefined,
+        actor: "plan_board_move",
+        deleteReason: "plan_board_move",
+        patch: {
+          onRuntimeRowsPatched: ({ workerId, date, rows }) => {
+            const normalizedRows = rows.map((row) => {
+              const record = row as unknown as Record<string, unknown>;
+
+              const resolvedWorkerId =
+                getString(record["assigned_worker_id"]) ||
+                getString(record["worker_id"]) ||
+                workerId;
+
+              const resolvedWorkerName =
+                getString(record["assigned_worker_name"]) ||
+                getString(record["worker_name"]) ||
+                resolvedWorkerId;
+
+              return {
+                ...row,
+                worker_id: resolvedWorkerId,
+                worker_name: resolvedWorkerName,
+                assigned_worker_id: resolvedWorkerId,
+                assigned_worker_name: resolvedWorkerName,
+                assigned_worker_label:
+                  getString(record["assigned_worker_label"]) ||
+                  getString(record["worker_label"]) ||
+                  resolvedWorkerId,
+                date: getString(record["date"]) || date,
+                schedule_date: getString(record["schedule_date"]) || date,
+              } as SchedulerBoardRow;
+            });
+
+            setRuntimeReplacementSlices((current) => {
+              const otherSlices = current.filter(
+                (slice) =>
+                  !(
+                    slice.workerId === workerId &&
+                    slice.date === date
+                  )
+              );
+
+              return [
+                ...otherSlices,
+                {
+                  workerId,
+                  date,
+                  rows: normalizedRows,
+                },
+              ];
+            });
+          },
+        },
+      });
+
+      console.log("[PLAN_MOVE][RESULT]", result);
+
+      if (!result.ok) {
+        toast.error({
+          title: "Move failed",
+          description: "Unable to move this shift. Please refresh and try again.",
+        });
+        return;
       }
+
+      markScheduleChanged(
+        `${t("scheduler.audit.boardMoveSwapUpdated")} • ${t(
+          "scheduler.audit.sourceSlot"
+        )}: ${sourceSlotId} • ${t(
+          "scheduler.audit.targetWorker"
+        )}: ${targetWorkerId} • Date: ${targetDate}`
+      );
+
+      appendAuditItem({
+        title: "Plan board move patched",
+        detail: `${sourceWorkerId} → ${targetWorkerId} • ${sourceDate}`,
+      });
     },
-    [buildWorkerDisplayLabel, markScheduleChanged, persistWorkspaceState, t]
+    [
+      tenantId,
+      runtimeSlots,
+      state.slots,
+      state.workers,
+      toast,
+      markScheduleChanged,
+      appendAuditItem,
+      t,
+    ]
   );
 
   function hasPendingDispatchSlots(slots: JobSlot[]): boolean {
@@ -3208,15 +3382,24 @@ function SchedulerWorkspaceViewContent(props: {
               }
 
               onRuntimeRowsPatched={({ workerId, date, rows }) => {
-                setState((prev) => ({
-                  ...prev,
-                  slots: replaceBoardRowsForWorkerDate({
-                    currentRows: prev.slots as unknown as SchedulerBoardRow[],
-                    replacementRows: rows,
-                    workerId,
-                    date,
-                  }) as unknown as JobSlot[],
-                }));
+                setRuntimeReplacementSlices((current) => {
+                  const otherSlices = current.filter(
+                    (slice) =>
+                      !(
+                        slice.workerId === workerId &&
+                        slice.date === date
+                      )
+                  );
+
+                  return [
+                    ...otherSlices,
+                    {
+                      workerId,
+                      date,
+                      rows,
+                    },
+                  ];
+                });
               }}
 
               showFilters={showBoardFilters}

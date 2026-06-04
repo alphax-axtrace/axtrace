@@ -229,8 +229,8 @@ export default function SchedulerWeeklyBoard(props: {
   onBoardMoveOrSwap: (
     sourceSlotId: string,
     targetWorkerId: string,
-    targetDayKey: string
-  ) => void;
+    targetDate: string
+  ) => void | Promise<void>;
   onNotifySlot: (
     slotId: string,
     options?: { phoneOverride?: string }

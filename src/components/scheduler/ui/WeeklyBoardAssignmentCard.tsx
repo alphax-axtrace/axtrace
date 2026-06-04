@@ -64,7 +64,6 @@
    ====================================================================== */
 
 import React from "react";
-import { useDraggable } from "@dnd-kit/core";
 
 import { useI18n } from "@/i18n/LanguageProvider";
 
@@ -82,13 +81,6 @@ import {
 } from "../workspace/utils/weeklyBoardHelpers";
 import { formatTimeOptionLabel } from "../workspace/utils/quickAddTime";
 
-
-export type DragCardData = {
-  type: "slot-card";
-  slotId: string;
-  sourceWorkerId: string;
-  dayKey: string;
-};
 
 function getResolvedAssignedWorkerId(slot: JobSlot): string {
   const record = slot as unknown as Record<string, unknown>;
@@ -122,6 +114,7 @@ export default function WeeklyBoardAssignmentCard(props: {
   onEdit: (slotId: string) => void;
   onDelete: (slotId: string) => void;
   onNotify: (slotId: string) => void;
+  onMove?: (slot: JobSlot) => void;
   onInlineAdd?: () => void;
   deleting?: boolean;
   notifying?: boolean;
@@ -135,6 +128,7 @@ export default function WeeklyBoardAssignmentCard(props: {
     onEdit,
     onDelete,
     onNotify,
+    onMove,
     onInlineAdd,
     deleting = false,
     notifying = false,
@@ -199,11 +193,14 @@ export default function WeeklyBoardAssignmentCard(props: {
   // !isRejected &&
   // !isManualReview;
 
-  const isNonSendableState =
+  const isPlanAssignedState =
+    !isMiscCrew &&
     !isSendable &&
     !isPending &&
     !isAccepted &&
-    !isManualReview;
+    !isManualReview &&
+    !isRejected;
+
   const showWhatsappControls = false;
 
   const statusDotClassName = isMiscCrew
@@ -226,8 +223,8 @@ export default function WeeklyBoardAssignmentCard(props: {
                     ? "bg-orange-500"
                     : isRejected
                       ? "bg-red-500"
-                      : isNonSendableState
-                        ? "bg-orange-500"
+                      : isPlanAssignedState
+                        ? "bg-blue-500"
                         : "bg-slate-400";
 
   const statusDotLabel = isOff
@@ -242,13 +239,15 @@ export default function WeeklyBoardAssignmentCard(props: {
             ? "Needs Review"
             : isRejected
               ? "Rejected"
-              : isSchool
-                ? "School"
-                : isStandby
-                  ? "Standby"
-                  : isDiscipline
-                    ? "Discipline Issue"
-                    : "Not Sendable";
+              : isPlanAssignedState
+                ? "Assigned"
+                : isSchool
+                  ? "School"
+                  : isStandby
+                    ? "Standby"
+                    : isDiscipline
+                      ? "Discipline Issue"
+                      : "Not Sendable";
 
   const compactOutletLabel = isSchool
     ? "SCHOOL"
@@ -257,17 +256,6 @@ export default function WeeklyBoardAssignmentCard(props: {
       : isStandby
         ? "IHM - STANDBY"
         : outletLabel;
-
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({
-      id: `slot:${slot.id}`,
-      data: {
-        type: "slot-card",
-        slotId: slot.id,
-        sourceWorkerId: workerId,
-        dayKey,
-      } satisfies DragCardData,
-    });
 
   const parsedTimeRange = parseShiftToTimeRange(
     getString((slot as unknown as Record<string, unknown>)["shift"])
@@ -307,20 +295,30 @@ export default function WeeklyBoardAssignmentCard(props: {
                     ? "bg-orange-500 dark:bg-orange-500"
                     : isRejected
                       ? "bg-red-500 dark:bg-red-500"
-                      : isNonSendableState
-                        ? "bg-orange-500 dark:bg-orange-500"
+                      : isPlanAssignedState
+                        ? "bg-blue-500 dark:bg-blue-500"
                         : "bg-slate-300 dark:bg-slate-600";
 
   return (
     <div
-      ref={setNodeRef}
-      style={
-        transform
-          ? {
-            transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-          }
-          : undefined
-      }
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onMove?.(slot);
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onEdit(slot.id);
+      }}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onMove?.(slot);
+        }
+      }}
       className={[
         [
           "group/card relative w-full overflow-hidden rounded-xl border transition-all duration-200",
@@ -353,8 +351,8 @@ export default function WeeklyBoardAssignmentCard(props: {
         isRejected
           ? "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/20"
           : "",
-        isNonSendableState
-          ? "border-orange-300 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/20"
+        isPlanAssignedState
+          ? "border-blue-300 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/20"
           : "",
         "backdrop-blur-sm px-2.5 py-1.5",
         (slot as unknown as Record<string, unknown>)["source"] === "COPY_WEEK"
@@ -374,12 +372,9 @@ export default function WeeklyBoardAssignmentCard(props: {
         isRejected
           ? "ring-2 ring-red-300 shadow-[0_0_0_1px_rgba(239,68,68,0.18),0_10px_24px_rgba(239,68,68,0.10)]"
           : "",
-        isNonSendableState
-          ? "ring-1 ring-orange-200/80 shadow-[0_6px_18px_rgba(249,115,22,0.10)]"
+        isPlanAssignedState
+          ? "ring-1 ring-blue-200/80 shadow-[0_6px_18px_rgba(59,130,246,0.10)]"
           : "",
-        isDragging
-          ? "opacity-40"
-          : "shadow-[0_4px_14px_rgba(15,23,42,0.08)] hover:-translate-y-[1px] hover:shadow-[0_10px_24px_rgba(15,23,42,0.12)]",
       ].join(" ")}
       title={t("scheduler.boardUI.assign")}
     >
@@ -396,16 +391,7 @@ export default function WeeklyBoardAssignmentCard(props: {
       <div className="flex items-start gap-2">
         <div
           className="min-w-0 flex-1 cursor-pointer"
-          onClick={() => onEdit(slot.id)}
-          title={t("scheduler.boardUI.assign")}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onEdit(slot.id);
-            }
-          }}
+          title="Left click to move • Right click to open drawer"
         >
           <div className="space-y-[2px]">
             <div className="flex min-w-0 items-center justify-between gap-2">

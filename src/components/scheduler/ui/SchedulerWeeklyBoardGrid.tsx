@@ -380,6 +380,18 @@ function getWorkerKey(workerId: string): string {
 function getWorkerDayKey(workerId: string, dayKey: string): string {
   return `${getWorkerKey(workerId)}__${dayKey}`;
 }
+function getRuntimeMoveSlotId(slot: JobSlot): string {
+  const record = slot as unknown as Record<string, unknown>;
+
+  return (
+    getString(record["source_sk"]).trim() ||
+    getString(record["sk"]).trim() ||
+    getString(record["slot_id"]).trim() ||
+    getString(record["id"]).trim() ||
+    slot.id
+  );
+}
+
 function getRenderRowKey(slot: JobSlot, index: number): string {
   const record = slot as unknown as Record<string, unknown>;
 
@@ -532,8 +544,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
   onBoardMoveOrSwap: (
     sourceSlotId: string,
     targetWorkerId: string,
-    targetDayKey: string
-  ) => void;
+    targetDate: string
+  ) => void | Promise<void>;
   onNotifySlot: (
     slotId: string,
     options?: { phoneOverride?: string }
@@ -591,6 +603,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
     state,
     policy,
     onManualAssign,
+    onBoardMoveOrSwap,
     onNotifySlot,
     onPreviewNotifySlot,
     onNotifyWorkerSlots,
@@ -624,7 +637,6 @@ export default function SchedulerWeeklyBoardGrid(props: {
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
   const [openShiftAssignSlotId, setOpenShiftAssignSlotId] = useState<string | null>(null);
   const [cellAssignTarget, setCellAssignTarget] = useState<CellAssignTarget | null>(null);
-
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -1990,8 +2002,70 @@ export default function SchedulerWeeklyBoardGrid(props: {
     }
   }
 
+  const [selectedMoveSlot, setSelectedMoveSlot] =
+    useState<JobSlot | null>(null);
+
+  function handleStartMoveFromSlot(slot: JobSlot) {
+    const moveSlotId = getRuntimeMoveSlotId(slot);
+
+    if (!moveSlotId) {
+      return;
+    }
+
+    setSelectedMoveSlot({
+      ...slot,
+      id: moveSlotId,
+    });
+
+    setPickerSlotId(null);
+    setOpenShiftAssignSlotId(null);
+    setCellAssignTarget(null);
+  }
+
+  function handleCancelMove() {
+    setSelectedMoveSlot(null);
+  }
+
+  async function handleMoveHere(targetWorkerId: string, targetDate: string) {
+    if (!selectedMoveSlot) return;
+
+    const sourceSlotId = getRuntimeMoveSlotId(selectedMoveSlot);
+    if (!sourceSlotId) return;
+
+    try {
+      await Promise.resolve(
+        onBoardMoveOrSwap(sourceSlotId, targetWorkerId, targetDate)
+      );
+    } finally {
+      setSelectedMoveSlot(null);
+    }
+  }
+
   const assignedBoardContent = (
     <div className="flex flex-1 min-h-0 flex-col overflow-hidden h-full rounded-[22px] border border-slate-200/70 dark:border-slate-800/80 bg-white/92 dark:bg-slate-950/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm">
+      {selectedMoveSlot ? (
+        <div className="shrink-0 border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-300">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 truncate">
+              Moving shift:{" "}
+              <span className="font-semibold">
+                {getOutletLabel(selectedMoveSlot)}
+              </span>{" "}
+              • {getString((selectedMoveSlot as unknown as Record<string, unknown>)["start"])}-
+              {getString((selectedMoveSlot as unknown as Record<string, unknown>)["end"])}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCancelMove}
+              className="shrink-0 rounded-full border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-slate-950 dark:text-blue-300 dark:hover:bg-blue-950/40"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {viewportWorkers.length === 0 ? (
         <div className="px-6 py-12 text-center">
           <div className="text-sm font-medium text-slate-600 dark:text-slate-300">
@@ -2239,6 +2313,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
                         ? day.key
                         : getBoardDayKeyFromSlotDate(weekStartIso, day.key);
 
+                    const cellDate = getBoardDateIso(weekStartIso, cellDayKey);
+
                     const cellSlots =
                       cellDayKey
                         ? assignedSlotsIndex.get(`${workerKey}__${cellDayKey}`) ?? []
@@ -2256,7 +2332,14 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
                     return (
                       <WeeklyBoardCell
-                        onClickEmpty={() => openQuickCreate(worker, day.key)}
+                        onClickEmpty={() => {
+                          if (selectedMoveSlot) {
+                            handleMoveHere(worker.id, cellDate);
+                            return;
+                          }
+
+                          openQuickCreate(worker, day.key);
+                        }}
                         key={`${getWorkerKey(worker.id)}-${day.key}`}
                         workerId={worker.id}
                         dayKey={day.key}
@@ -2288,22 +2371,38 @@ export default function SchedulerWeeklyBoardGrid(props: {
                           <button
                             type="button"
                             onClick={(event) => {
+                              event.preventDefault();
                               event.stopPropagation();
+
+                              if (selectedMoveSlot) {
+                                handleMoveHere(worker.id, cellDate);
+                                return;
+                              }
+
                               openQuickCreate(worker, day.key);
                             }}
                             disabled={disableInlineAdd}
                             className="group inline-flex h-6 items-center justify-center rounded-[6px] border border-slate-200 bg-white px-1 text-[10px] font-semibold text-slate-600 shadow-sm transition-all duration-150 hover:border-slate-300 hover:bg-slate-50"
-                            title={t("scheduler.boardUI.addShift")}
-                            aria-label={t("scheduler.boardUI.addShift")}
+                            title={
+                              selectedMoveSlot
+                                ? t("scheduler.boardUI.moveHere")
+                                : t("scheduler.boardUI.addShift")
+                            }
+                            aria-label={
+                              selectedMoveSlot
+                                ? t("scheduler.boardUI.moveHere")
+                                : t("scheduler.boardUI.addShift")
+                            }
                           >
                             <span className="flex h-4 w-4 shrink-0 items-center justify-center leading-none">
-                              +
+                              {selectedMoveSlot ? "➘" : "+"}
                             </span>
 
-                            <span className="ml-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-150 group-hover:max-w-[80px] group-hover:opacity-100">
-                              {t("scheduler.boardUI.addShift")}
+                            <span className="ml-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-150 group-hover:max-w-[90px] group-hover:opacity-100">
+                              {selectedMoveSlot ? t("scheduler.boardUI.moveHere") : t("scheduler.boardUI.addShift")}
                             </span>
                           </button>
+
                         </div>
                         {cellSlots.length ? (
                           <div className="flex flex-col gap-1.5">
@@ -2317,6 +2416,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
                                   attemptCount={dispatchView.attempt_count}
                                   latestAttemptNo={dispatchView.latest_attempt_no}
                                   slot={slot}
+                                  onMove={() => handleStartMoveFromSlot(slot)}
                                   onEdit={() => setPickerSlotId(slot.id)}
                                   onDelete={() => {
                                     void onDeleteSlot(slot.id);
