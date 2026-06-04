@@ -8,14 +8,21 @@ import type {
 } from "../types";
 import { runAxCruAction } from "@/lib/axCru/runAxCruAction";
 
+type ControlTowerCruEntity =
+  | "quality_overview"
+  | "work_center"
+  | "trace";
+
 type CruEnvelope = {
   ok: boolean;
   request_id?: string;
   data?: CruInnerResponse;
-  error?: string | {
-    code?: string;
-    message?: string;
-  };
+  error?:
+    | string
+    | {
+        code?: string;
+        message?: string;
+      };
   message?: string;
   code?: string;
   status?: number;
@@ -111,44 +118,55 @@ function riskFromNgRate(ngRatePct: number): MesRiskLevel {
   return "low";
 }
 
-function buildKpis(rows: CruRecord[]): MesKpis {
-  const plants = new Set<string>();
+function buildKpisFromOverviewRows(
+  overviewRows: CruRecord[]
+): MesKpis {
+  const plantRows = overviewRows.filter((row) =>
+    toStringValue(row.sk).startsWith(
+      "QUALITY_OVERVIEW#PLANT#"
+    )
+  );
+
+  let activePlants = 0;
+  let reportCount = 0;
+  let outputQty = 0;
   let okQty = 0;
   let ngQty = 0;
   let latestReportTime = "";
 
-  for (const row of rows) {
-    const plantId = toStringValue(row.plant);
-    if (plantId) plants.add(plantId);
-
+  for (const row of plantRows) {
+    activePlants += 1;
+    reportCount += toNumberValue(row.report_count);
+    outputQty += toNumberValue(row.output_qty);
     okQty += toNumberValue(row.ok_qty);
     ngQty += toNumberValue(row.ng_qty);
 
-    const reportTime =
-      toStringValue(row.report_date) ||
-      toStringValue(row.updated_at) ||
-      toStringValue(row.created_at);
+    const reportTime = toStringValue(
+      row.latest_report_time
+    );
 
     if (reportTime > latestReportTime) {
       latestReportTime = reportTime;
     }
   }
 
-  const outputQty = okQty + ngQty;
+  const qualityRatePct =
+    outputQty > 0 ? (okQty / outputQty) * 100 : 0;
 
   return {
-    activePlants: plants.size,
-    reportCount: rows.length,
+    activePlants,
+    reportCount,
     outputQty,
     okQty,
     ngQty,
-    qualityRatePct:
-      outputQty > 0 ? (okQty / outputQty) * 100 : 0,
+    qualityRatePct,
     latestReportTime,
   };
 }
 
-function buildKpisByPlant(rows: CruRecord[]): Record<string, MesKpis> {
+function buildKpisByPlantFromWorkCenters(
+  rows: CruRecord[]
+): Record<string, MesKpis> {
   const grouped = new Map<string, CruRecord[]>();
 
   for (const row of rows) {
@@ -157,65 +175,78 @@ function buildKpisByPlant(rows: CruRecord[]): Record<string, MesKpis> {
   }
 
   return Object.fromEntries(
-    Array.from(grouped.entries()).map(([plantId, plantRows]) => [
-      plantId,
-      buildKpis(plantRows),
-    ])
+    Array.from(grouped.entries()).map(([plantId, plantRows]) => {
+      let reportCount = 0;
+      let outputQty = 0;
+      let okQty = 0;
+      let ngQty = 0;
+      let latestReportTime = "";
+
+      for (const row of plantRows) {
+        reportCount += toNumberValue(row.report_count);
+        outputQty += toNumberValue(row.total_output_qty);
+        okQty += toNumberValue(row.ok_qty);
+        ngQty += toNumberValue(row.ng_qty);
+
+        const reportTime = toStringValue(
+          row.latest_report_time
+        );
+
+        if (reportTime > latestReportTime) {
+          latestReportTime = reportTime;
+        }
+      }
+
+      const qualityRatePct =
+        outputQty > 0 ? (okQty / outputQty) * 100 : 0;
+
+      return [
+        plantId,
+        {
+          activePlants: 1,
+          reportCount,
+          outputQty,
+          okQty,
+          ngQty,
+          qualityRatePct,
+          latestReportTime,
+        },
+      ];
+    })
   );
 }
 
-function buildWorkCenters(rows: CruRecord[]): MesWorkCenterRow[] {
-  const grouped = new Map<string, CruRecord[]>();
-
-  for (const row of rows) {
+function buildWorkCenters(
+  rows: CruRecord[]
+): MesWorkCenterRow[] {
+  return rows.map((row) => {
     const plantId = toStringValue(row.plant) || "UNKNOWN";
     const workCenterCode =
       toStringValue(row.work_center_code) || "UNKNOWN";
-    const key = `${plantId}|||${workCenterCode}`;
 
-    grouped.set(key, [...(grouped.get(key) ?? []), row]);
-  }
+    const outputQty = toNumberValue(
+      row.total_output_qty
+    );
 
-  return Array.from(grouped.values()).map((groupRows) => {
-    const first = groupRows[0] ?? {};
-    const plantId = toStringValue(first.plant) || "UNKNOWN";
-    const plantName = toStringValue(first.plant_name);
-    const workCenterCode =
-      toStringValue(first.work_center_code) || "UNKNOWN";
-    const workCenterName =
-      toStringValue(first.work_center_name) || workCenterCode;
+    const ngQty = toNumberValue(row.ng_qty);
 
-    let okQty = 0;
-    let ngQty = 0;
-    let latestReportTime = "";
-
-    for (const row of groupRows) {
-      okQty += toNumberValue(row.ok_qty);
-      ngQty += toNumberValue(row.ng_qty);
-
-      const reportTime =
-        toStringValue(row.report_date) ||
-        toStringValue(row.updated_at) ||
-        toStringValue(row.created_at);
-
-      if (reportTime > latestReportTime) {
-        latestReportTime = reportTime;
-      }
-    }
-
-    const outputQty = okQty + ngQty;
-    const ngRatePct =
-      outputQty > 0 ? (ngQty / outputQty) * 100 : 0;
+    const ngRatePct = toNumberValue(
+      row.ng_rate_pct
+    );
 
     return {
       plantId,
-      plantName,
+      plantName: toStringValue(row.plant_name),
       workCenterCode,
-      workCenterName,
+      workCenterName:
+        toStringValue(row.work_center_name) ||
+        workCenterCode,
       outputQty,
       ngQty,
       ngRatePct,
-      latestReportTime,
+      latestReportTime: toStringValue(
+        row.latest_report_time
+      ),
       risk: riskFromNgRate(ngRatePct),
       products: [],
     };
@@ -256,7 +287,8 @@ function buildTraceRows(rows: CruRecord[]): MesRawDetailRow[] {
 
     personHour: toNumberValue(row.person_hour),
     equipmentHour: toNumberValue(row.equipment_hour),
-    reportBillNo: toStringValue(row.report_bill_no) || null,
+    reportBillNo:
+      toStringValue(row.report_bill_no) || null,
     reportType: toStringValue(row.report_type),
 
     status: toStringValue(row.report_status),
@@ -266,7 +298,7 @@ function buildTraceRows(rows: CruRecord[]): MesRawDetailRow[] {
 
 async function postCru(
   tenantId: string,
-  entity: "work_center" | "trace",
+  entity: ControlTowerCruEntity,
   payload: Record<string, unknown>
 ): Promise<CruRecord[]> {
   const result = await runAxCruAction({
@@ -293,29 +325,50 @@ async function postCru(
   return flattenCruItems(envelope.data.data?.items);
 }
 
-export function createControlTowerCruAdapter(tenantId: string) {
+export function createControlTowerCruAdapter(
+  tenantId: string
+) {
   return {
     async getOverview(): Promise<MesOverviewResponse> {
-const rows = await postCru(tenantId, "work_center", {
-  limit: 200,
-  max_pages: 1,
-});
+      const overviewRows = await postCru(
+        tenantId,
+        "quality_overview",
+        {
+          limit: 10,
+        }
+      );
 
-      const kpis = buildKpis(rows);
+      const workCenterRows = await postCru(
+        tenantId,
+        "work_center",
+        {
+          limit: 1000,
+          sort_by: "risk",
+        }
+      );
+
+const kpis = buildKpisFromOverviewRows(
+  overviewRows
+);
 
       return {
         domain: "mes",
         action: "overview",
         freshness: {
           latestReportTime: kpis.latestReportTime,
-          reportCount: rows.length,
+          reportCount: kpis.reportCount,
           source: "control_tower_cru",
           lastRefreshed: new Date().toISOString(),
         },
         kpis,
-        kpisByPlant: buildKpisByPlant(rows),
+        kpisByPlant:
+          buildKpisByPlantFromWorkCenters(
+            workCenterRows
+          ),
         actions: [],
-        workCenters: buildWorkCenters(rows),
+        workCenters: buildWorkCenters(
+          workCenterRows
+        ),
       };
     },
 
@@ -328,7 +381,7 @@ const rows = await postCru(tenantId, "work_center", {
       moCode?: string;
       maskOperator: boolean;
     }): Promise<MesTraceResponse> {
-const rows = await postCru(tenantId, "trace", {
+let rows = await postCru(tenantId, "trace", {
   plant: params.plantId,
   work_center: params.workCenterCode,
   mitem_code: params.mitemCode,
@@ -339,7 +392,23 @@ const rows = await postCru(tenantId, "trace", {
   max_pages: 1,
 });
 
-      const traceRows = buildTraceRows(rows);
+let usedFallback = false;
+
+if (rows.length === 0) {
+  rows = await postCru(tenantId, "trace", {
+    plant: params.plantId,
+    mitem_code: params.mitemCode,
+    date_from: params.dateFrom,
+    date_to: params.dateTo,
+    mo_code: params.moCode,
+    limit: 200,
+    max_pages: 1,
+  });
+
+  usedFallback = true;
+}
+
+const traceRows = buildTraceRows(rows);
 
       return {
         domain: "mes",
@@ -347,11 +416,15 @@ const rows = await postCru(tenantId, "trace", {
         trace: {
           plantId: params.plantId,
           workCenterCode: params.workCenterCode,
-          summary: `${traceRows.length} trace rows loaded from CRU`,
+summary: usedFallback
+  ? `No direct trace found for ${params.workCenterCode}. Showing latest ${params.plantId} trace evidence.`
+  : `${traceRows.length} trace rows loaded from CRU`,
           rows: params.maskOperator
             ? traceRows.map((row) => ({
                 ...row,
-                personName: row.personName ? "Hidden" : "",
+                personName: row.personName
+                  ? "Hidden"
+                  : "",
                 personName_raw: "",
                 personName_clean: "",
               }))
