@@ -5,6 +5,7 @@ const APP_LANGUAGES = [
   "zh-CN",
   "ms-MY",
   "th-TH",
+  "ja-JP",
 ] as const satisfies readonly AppLanguage[];
 
 const LOCALE_BY_LANG: Record<AppLanguage, string> = {
@@ -12,6 +13,7 @@ const LOCALE_BY_LANG: Record<AppLanguage, string> = {
   "zh-CN": "zh-CN",
   "ms-MY": "ms-MY",
   "th-TH": "th-TH",
+  "ja-JP": "ja-JP",
 };
 
 const WEEKDAY_SHORT_BY_LANG: Record<AppLanguage, string[]> = {
@@ -19,14 +21,11 @@ const WEEKDAY_SHORT_BY_LANG: Record<AppLanguage, string[]> = {
   "zh-CN": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
   "ms-MY": ["Isn", "Sel", "Rab", "Kha", "Jum", "Sab", "Aha"],
   "th-TH": ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."],
+  "ja-JP": ["月", "火", "水", "木", "金", "土", "日"],
 };
 
 export function normalizeAppLanguage(value?: string): AppLanguage {
-  if (
-    APP_LANGUAGES.includes(
-      value as AppLanguage,
-    )
-  ) {
+  if (APP_LANGUAGES.includes(value as AppLanguage)) {
     return value as AppLanguage;
   }
 
@@ -60,6 +59,10 @@ export function formatDayMonthShort(
     return `${parsed.getMonth() + 1}月${parsed.getDate()}日`;
   }
 
+  if (lang === "ja-JP") {
+    return `${parsed.getMonth() + 1}月${parsed.getDate()}日`;
+  }
+
   return parsed.toLocaleDateString(LOCALE_BY_LANG[lang], {
     day: "numeric",
     month: "short",
@@ -77,7 +80,7 @@ export function formatWeekRange(
 
   if (!first || !last) return "";
 
-  if (lang === "zh-CN") {
+  if (lang === "zh-CN" || lang === "ja-JP") {
     if (
       first.getFullYear() === last.getFullYear() &&
       first.getMonth() === last.getMonth()
