@@ -4,34 +4,30 @@ const masterData = {
     outlets: "Outlets",
     requirements: "Requirements",
   },
-
   outlets: {
     title: "Outlet Master",
     recordsLoaded: "{{count}} LOCATION records loaded",
     addOutlet: "+ Add Outlet",
     searchPlaceholder: "Search outlet name or ID...",
   },
-
+  requirements: {
+    title: "Requirements",
+    recordsLoaded: "{{count}} REQUIREMENT records loaded",
+  },
   badges: {
     masterData: "Master Data",
     requiresReview: "Requires Review",
   },
-
   workers: {
     title: "Workers",
     subtitle: "Read-only worker master data for MVP shell validation.",
-
     addWorker: "+ Add Worker",
-
     empty: "No workers found.",
-
     fixedOutlet: "Fixed",
     floater: "Floater",
-
     fourDay: "4 Days",
     fiveDay: "5 Days",
     sixDay: "6 Days",
-
     columns: {
       workerName: "Worker Name",
       workerId: "Worker ID",
@@ -54,32 +50,27 @@ const masterData = {
       type: "Type",
       fixedShifts: "Fixed Shifts",
     },
-
     status: {
       active: "Active",
       inactive: "Inactive",
     },
-
     readiness: {
       title: "Worker Readiness",
       activeWorkers: "Active workers",
       requireReview: "workers require review before scheduling.",
       filterRisk: "Filter risk workers →",
     },
-
     kpis: {
       active: "Active",
       inactive: "Inactive",
       watch: "Watch",
       risk: "Risk",
     },
-
     languages: {
       en: "English",
       zh: "Chinese",
       ms: "Malay",
     },
-
     outlets: {
       moreCount: "+{{count}}",
       searchPlaceholder: "Search outlet...",
@@ -87,12 +78,9 @@ const masterData = {
       primary: "Primary",
       noFixedOutlet: "No fixed outlet",
     },
-
     searchPlaceholder:
       "Search by worker name, ID, phone, location, or skills...",
-
     indexed: "workers indexed",
-
     filters: {
       title: "Filters",
       subtitle: "Refine worker records for faster review.",
@@ -100,7 +88,6 @@ const masterData = {
 
       collapse: "Collapse filters",
       expand: "Expand filters",
-
       employment: "Employment",
       status: "Status",
       reliability: "Reliability",
@@ -121,67 +108,47 @@ const masterData = {
       inactiveOnly: "Inactive Only",
       riskOnly: "Risk Only",
     },
-
     reliability: {
       good: "Reliable",
       warning: "Watch",
       risk: "Risk",
     },
-
     records: {
       title: "Worker Records",
       subtitle:
         "Review workforce records, eligibility, and governance signals.",
     },
-
     noSkillsRecorded: "No skills recorded",
-
     emptyStates: {
       noWorkersTitle: "No workers yet",
       noWorkersDescription:
         "No worker master data is currently available for this tenant. Add the first worker to start building your workforce base.",
-
       noMatchingTitle: "No matching workers",
-
       noMatchingDescription:
         "No workers match the current search and filter criteria. Try broadening the search or clearing the active filters.",
-
       clearFilters: "Clear Filters",
     },
-
     errors: {
       load: "Failed to load workers.",
       save: "Failed to save worker.",
       disable: "Failed to disable worker.",
-      requiredNameAndId:
-        "Worker Name and Worker ID are required.",
+      requiredNameAndId: "Worker Name and Worker ID are required.",
     },
-
     drawer: {
       profile: "Worker Profile",
-
       profileSubtitle:
         "Structured worker detail view for workforce governance.",
-
       scheduling: "Scheduling",
-
       eligible: "Eligible for scheduling",
       excluded: "Excluded from scheduling",
-
       governance: "Governance",
-
       skillsRecorded: "Skills Recorded",
-
       profileOverview: "Profile Overview",
-
       profileOverviewSubtitle:
         "Core worker identity and manager-facing reference fields.",
-
       employmentMatching: "Employment & Matching",
-
       employmentMatchingSubtitle:
         "Attributes used for placement, admin review, and worker matching.",
-
       workerId: "Worker ID",
       employment: "Employment",
       permitType: "Permit Type",
@@ -194,58 +161,35 @@ const masterData = {
       joinDate: "Join Date",
       endDate: "End Date",
       gender: "Gender",
-
       schedulingStatus: "Scheduling Status",
-
-      reliabilityDiscipline:
-        "Reliability & Discipline",
-
+      reliabilityDiscipline: "Reliability & Discipline",
       reliabilityDisciplineSubtitle:
         "Governance summary for workforce control and review.",
-
       complaints: "Complaints",
       noResponse: "No Response",
       attendance: "Attendance",
-
       notes: "Notes",
-
       notesSubtitle:
         "Manager remarks and contextual notes for workforce handling.",
-
-      noRemarks:
-        "No manager remarks recorded.",
-
+      noRemarks: "No manager remarks recorded.",
       timeline: "Activity Timeline",
-
       timelineSubtitle:
         "Recent worker governance signals for quick manager review.",
-
       editWorker: "Edit Worker",
-
       disabling: "Disabling...",
       disable: "Disable",
-
       availability: "Availability",
-
-      availabilitySubtitle:
-        "Latest submitted workforce availability.",
-
-      loadingAvailability:
-        "Loading availability...",
-
-      noAvailabilitySubmitted:
-        "No availability submitted.",
+      availabilitySubtitle: "Latest submitted workforce availability.",
+      loadingAvailability: "Loading availability...",
+      noAvailabilitySubmitted: "No availability submitted.",
     },
-
     form: {
       fixedAssignments: {
         title: "Fixed Assignment",
-
         subtitle:
           "Assign fixed outlet, shift, and working day for this worker.",
 
-        empty:
-          "No fixed assignment added yet.",
+        empty: "No fixed assignment added yet.",
 
         add: "Add assignment",
         remove: "Remove assignment",
@@ -261,17 +205,11 @@ const masterData = {
           outlet: "Select outlet",
         },
       },
-
       header: {
         newWorker: "New Worker",
         workerProfile: "Worker Profile",
-
-        createTitle:
-          "Create Worker Profile",
-
-        editTitle:
-          "Edit Worker Profile",
-
+        createTitle: "Create Worker Profile",
+        editTitle: "Edit Worker Profile",
         subtitle:
           "Structured worker master data editor for employment, matching, and communication readiness.",
       },
@@ -279,35 +217,27 @@ const masterData = {
       sections: {
         fixedAssignmentShifts: {
           title: "Fixed Assignment Shifts",
-
           subtitle:
             "Configure recurring fixed outlet shifts for full-time workers.",
         },
-
         basic: {
           title: "Basic Info",
-          subtitle:
-            "Core worker identity and admin control.",
+          subtitle: "Core worker identity and admin control.",
         },
-
         employment: {
           title: "Employment Info",
           subtitle:
             "Employment identity, permit, employer, and communication fields.",
         },
-
         matching: {
           title: "Matching Info",
           subtitle:
             "Outlet preference, skills, and worker matching attributes.",
         },
-
         preferences: {
           title: "Additional Preferences",
-          subtitle:
-            "Optional worker attributes for better planning context.",
+          subtitle: "Optional worker attributes for better planning context.",
         },
-
         notes: {
           title: "Notes",
           subtitle:
@@ -335,17 +265,10 @@ const masterData = {
       },
 
       hints: {
-        lockedInEditMode:
-          "Locked in edit mode",
-
-        adminOnly:
-          "Visible in admin workflow only",
-
-        skillsImproveMatching:
-          "Used for scheduling match quality",
-
-        firstTagPrimary:
-          "First tag becomes primary",
+        lockedInEditMode: "Locked in edit mode",
+        adminOnly: "Visible in admin workflow only",
+        skillsImproveMatching: "Used for scheduling match quality",
+        firstTagPrimary: "First tag becomes primary",
       },
 
       placeholders: {
@@ -373,11 +296,8 @@ const masterData = {
       },
 
       footer: {
-        createHint:
-          "Create a clean worker profile before assigning shifts.",
-
-        editHint:
-          "Changes will update the worker master profile.",
+        createHint: "Create a clean worker profile before assigning shifts.",
+        editHint: "Changes will update the worker master profile.",
       },
 
       language: {
@@ -393,19 +313,13 @@ const masterData = {
       },
 
       primary: "Primary",
-
       add: "Add",
-
       addMore: "Add more...",
-
       preferredLocationsHelp:
         "The first tag will be used as the primary preferred location for backend compatibility.",
-
       skillsHelp:
         "Skills improve worker-to-shift matching quality and future recommendation accuracy.",
-
-      removeItemAria:
-        "Remove {{item}}",
+      removeItemAria: "Remove {{item}}",
     },
   },
 };

@@ -1,56 +1,48 @@
 const workspace = {
-  config: "ตั้งค่า",
+  config: "การตั้งค่า",
   week: "สัปดาห์",
-  cutoff: "วันตัดรอบ",
-  remaining: "ยังไม่จัดสรร",
+  cutoff: "วันปิดรอบ",
+  remaining: "ยังไม่ได้จัดสรร",
 
   dateRange: "ช่วงวันที่",
   dateRangeDescription:
-    "เลือกสัปดาห์ที่ต้องการ",
+    "เลือกช่วงสัปดาห์สำหรับการจัดตาราง",
 
   range: "ช่วง",
-
   rangeHelper:
-    "เลือกเป็นรายสัปดาห์ (จันทร์–อาทิตย์)",
+    "เลือกตามสัปดาห์ (จันทร์–อาทิตย์)",
 
   displayOnlyMode:
     "โหมดแสดงผลเท่านั้น",
 
   tenant: "เทนแนนต์",
-
-  locked: "ล็อกแล้ว",
+  locked: "ล็อก",
 
   filters: "ตัวกรอง",
-
   filterDescription:
-    "กรองบอร์ดและกะที่เปิดอยู่",
+    "กรองบอร์ดและกะงานที่เปิดอยู่",
 
   workerType: "ประเภทพนักงาน",
-
   zone: "โซน",
-
   outlet: "สาขา",
-
   status: "สถานะ",
-
   all: "ทั้งหมด",
 
   rules: "กฎ",
-
   rulesDescription:
     "ข้อกำหนดการจัดตาราง",
 
   enforceTrainedOutlet:
-    "เฉพาะสาขาที่ผ่านการฝึก",
+    "เฉพาะสาขาที่ผ่านการฝึกอบรม",
 
   enforceTrainedOutletHelper:
-    "มอบหมายเฉพาะพนักงานที่ผ่านการฝึก",
+    "มอบหมายเฉพาะพนักงานที่ผ่านการฝึกอบรม",
 
   enforceBannedOutlet:
-    "กฎสาขาต้องห้าม",
+    "กฎสาขาที่ห้าม",
 
   enforceBannedOutletHelper:
-    "หลีกเลี่ยงสาขาต้องห้าม",
+    "หลีกเลี่ยงสาขาที่ถูกห้าม",
 
   enforceHalalRule:
     "กฎฮาลาล",
@@ -59,23 +51,23 @@ const workspace = {
     "ปฏิบัติตามข้อกำหนดฮาลาล",
 
   enforceStudentCap:
-    "โควตานักเรียน",
+    "จำกัดจำนวนนักเรียน",
 
   enforceStudentCapHelper:
-    "จำกัดการมอบหมายนักเรียน",
+    "จำกัดการมอบหมายงานให้นักเรียน",
 
-  weights: "น้ำหนัก",
+  weights: "ค่าน้ำหนัก",
 
   weightsDescription:
-    "ปรับลำดับความสำคัญ",
+    "ปรับลำดับความสำคัญของคะแนน",
 
   fairnessHelper:
-    "กระจายภาระงาน",
+    "กระจายภาระงานอย่างสมดุล",
 
   distance: "ระยะทาง",
 
   distanceHelper:
-    "คำนึงถึงระยะทาง",
+    "พิจารณาระยะทางของพนักงาน",
 
   discipline: "วินัย",
 
@@ -85,28 +77,346 @@ const workspace = {
   actions: "การดำเนินการ",
 
   actionsDescription:
-    "ดำเนินการจัดตาราง",
+    "ดำเนินการจัดตารางงาน",
 
-  loadDemo: "โหลดข้อมูลตัวอย่าง",
+  loadDemo:
+    "โหลดข้อมูลตัวอย่าง",
 
   generateSlots:
-    "สร้างสล็อต",
+    "สร้างกะงาน",
 
   aiModelEstimate:
-    "การประเมิน AI",
+    "การคาดการณ์ AI",
 
   unassigned:
-    "ยังไม่จัดสรร",
+    "ยังไม่ได้จัดสรร",
 
   messages: {
     highRisk:
-      "มีกะเสี่ยงสูงที่ยังไม่จัดสรร",
+      "มีกะงานที่ยังไม่ได้จัดสรรและมีความเสี่ยงสูง",
 
     remaining:
-      "ยังมีกะที่ไม่ได้จัดสรร",
+      "ยังมีกะงานที่ไม่ได้จัดสรร",
 
     ready:
-      "พร้อมเผยแพร่ตาราง",
+      "ตารางพร้อมสำหรับการเผยแพร่",
+  },
+
+  notify: {
+    description:
+      "คุณกำลังจะส่งการแจ้งเตือนไปยังพนักงาน",
+
+    ready:
+      "พร้อม (พนักงาน)",
+
+    skipped:
+      "ข้าม (พนักงาน)",
+
+    sent:
+      "ส่งแล้ว",
+
+    failed:
+      "ล้มเหลว",
+
+    warning:
+      "การแจ้งเตือนจะถูกส่งหลังจากยืนยันแล้วเท่านั้น",
+
+    none:
+      "ไม่มีผู้รับ",
+
+    noPhone:
+      "ไม่มีหมายเลขโทรศัพท์",
+
+    reason:
+      "เหตุผล",
+
+    missingTenantOrDate:
+      "ไม่มีข้อมูลเทนแนนต์หรือวันที่",
+
+    previewFailed:
+      "ไม่สามารถแสดงตัวอย่างได้",
+  },
+
+  datePicker: {
+    selectWeek:
+      "เลือกสัปดาห์",
+
+    selectedRange:
+      "ช่วงที่เลือก",
+
+    quickSelect:
+      "เลือกด่วน",
+
+    clickDateToSelectWeek:
+      "คลิกวันที่ใดก็ได้เพื่อเลือกสัปดาห์ (จันทร์–อาทิตย์)",
+
+    openWeeklyDatePicker:
+      "เปิดตัวเลือกสัปดาห์",
+
+    weeklySelectionHelper:
+      "เลือกตามสัปดาห์",
+
+    thisWeek:
+      "สัปดาห์นี้",
+
+    thisWeekHelper:
+      "จันทร์–อาทิตย์ปัจจุบัน",
+
+    nextWeek:
+      "สัปดาห์ถัดไป",
+
+    nextWeekHelper:
+      "จันทร์–อาทิตย์ถัดไป",
+
+    previousWeek:
+      "สัปดาห์ก่อน",
+
+    previousWeekHelper:
+      "สัปดาห์ก่อนหน้า",
+
+    thisMonth:
+      "เดือนนี้",
+
+    thisMonthHelper:
+      "เดือนปัจจุบัน",
+
+    lastMonth:
+      "เดือนก่อน",
+
+    lastMonthHelper:
+      "เดือนที่ผ่านมา",
+
+    selectedWeek:
+      "สัปดาห์ที่เลือก",
+  },
+
+  admin: {
+    title:
+      "ผู้ดูแลระบบ Scheduler",
+
+    description:
+      "ดูข้อมูลหลักและสร้างตารางงาน",
+
+    workspaceTitle:
+      "พื้นที่ทำงาน Scheduler",
+
+    workspaceDescription:
+      "วางแผน ดู และปรับตารางงาน",
+
+    backToAdmin:
+      "กลับไปยังหน้าผู้ดูแล",
+
+    loading:
+      "กำลังโหลด...",
+
+    generating:
+      "กำลังสร้าง...",
+
+    generateSchedule:
+      "สร้างตารางงาน",
+
+    scheduleStatus:
+      "สถานะตารางงาน",
+
+    masterData:
+      "ข้อมูลหลัก",
+
+    schedulesTable:
+      "ตารางกำหนดการ",
+
+    viewMasterData:
+      "ดูข้อมูลหลัก",
+
+    viewSchedulesTable:
+      "ดูกำหนดการ",
+
+    searchMasterData:
+      "ค้นหาข้อมูลหลัก",
+
+    searchWorkersOutlet:
+      "ค้นหาพนักงาน / สาขา",
+
+    pending:
+      "รอดำเนินการ",
+
+    confirmed:
+      "ยืนยันแล้ว",
+
+    declined:
+      "ปฏิเสธแล้ว",
+
+    allResponse:
+      "การตอบกลับทั้งหมด",
+
+    addWorker:
+      "เพิ่มพนักงาน",
+
+    editSelected:
+      "แก้ไขรายการที่เลือก",
+
+    delete:
+      "ลบ",
+
+    save:
+      "บันทึก",
+
+    cancel:
+      "ยกเลิก",
+
+    active:
+      "ใช้งาน",
+
+    inactive:
+      "ไม่ใช้งาน",
+
+    fullTime:
+      "เต็มเวลา",
+
+    partTime:
+      "พาร์ทไทม์",
+
+    na: "-",
+
+    workerLabel:
+      "ป้ายกำกับพนักงาน",
+
+    workerLabelAutoGenerated:
+      "สร้างอัตโนมัติ",
+
+    workerNo:
+      "รหัสพนักงาน",
+
+    workerName:
+      "ชื่อพนักงาน",
+
+    employer:
+      "นายจ้าง",
+
+    permitType:
+      "ประเภทใบอนุญาต",
+
+    paymentType:
+      "ประเภทการชำระเงิน",
+
+    preferredLocation:
+      "สถานที่ที่ต้องการ",
+
+    phone:
+      "โทรศัพท์",
+
+    remark:
+      "หมายเหตุ",
+
+    selectEmployer:
+      "เลือกนายจ้าง",
+
+    selectPermitType:
+      "เลือกประเภทใบอนุญาต",
+
+    selectPaymentType:
+      "เลือกประเภทการชำระเงิน",
+
+    selectPreferredLocation:
+      "เลือกสถานที่ที่ต้องการ",
+
+    workerNameRequired:
+      "จำเป็นต้องระบุชื่อพนักงาน",
+
+    workerTypeRequired:
+      "จำเป็นต้องระบุประเภทพนักงาน",
+
+    workerNoExists:
+      "รหัสพนักงานมีอยู่แล้ว: {code}",
+
+    deleteWorkerConfirm:
+      "ลบ {name} หรือไม่?",
+
+    failedToDeleteWorker:
+      "ไม่สามารถลบพนักงานได้",
+
+    failedToSaveWorker:
+      "ไม่สามารถบันทึกพนักงานได้",
+
+    failedToLoadMasterData:
+      "ไม่สามารถโหลดข้อมูลหลักได้",
+
+    failedToLoadResults:
+      "ไม่สามารถโหลดผลลัพธ์ตารางงานได้",
+
+    failedToGenerateSchedule:
+      "ไม่สามารถสร้างตารางงานได้",
+
+    noMasterDataMatch:
+      "ไม่พบข้อมูลหลักที่ตรงกัน",
+
+    noAssignmentsMatch:
+      "ไม่พบการมอบหมายงานที่ตรงกัน",
+
+    defaultRangeHelper:
+      "ค่าเริ่มต้นคือสัปดาห์ปัจจุบัน (จันทร์–อาทิตย์)",
+
+    outlets:
+      "สาขา",
+
+    requirements:
+      "ข้อกำหนด",
+
+    availability:
+      "ความพร้อมใช้งาน",
+
+    schedules:
+      "ตารางงาน",
+
+    restaurant:
+      "ร้านอาหาร",
+
+    response:
+      "การตอบกลับ",
+
+    resend:
+      "ส่งอีกครั้ง",
+
+    change:
+      "เปลี่ยนแปลง",
+
+    yes:
+      "ใช่",
+
+    no:
+      "ไม่ใช่",
+
+    date:
+      "วันที่",
+
+    name:
+      "ชื่อ",
+
+    id:
+      "รหัส",
+
+    priority:
+      "ลำดับความสำคัญ",
+
+    headcount:
+      "จำนวนคน",
+
+    skill:
+      "ทักษะ",
+
+    available:
+      "พร้อมใช้งาน",
+
+    preferredShift:
+      "กะที่ต้องการ",
+
+    availabilityRecords:
+      "รายการ",
+
+    zone:
+      "โซน",
+
+    type:
+      "ประเภท",
   },
 };
 

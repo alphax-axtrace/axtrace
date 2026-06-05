@@ -1,119 +1,95 @@
 const controlTowerMvp2 = {
   mvp2: {
-    eyebrow: "MVP2",
-
-    title: "OEE成熟度",
+    title: "运营准备度与 OEE 智能分析",
 
     subtitle:
-      "製造現場の成熟度、実行準備状況、OEE可視性を評価します。",
-
-    quality: "品質",
-
-    availability: "稼働率",
-
-    performance: "性能",
-
-    fullOee: "OEE",
-
-    ready: "対応済",
-
-    partial: "一部対応",
-
-    missing: "未対応",
-
-    notReady: "未整備",
-
-    high: "高",
-
-    medium: "中",
-
-    low: "低",
-
-    blocked: "保留",
-
-    qualityDetail:
-      "製品別品質追跡は工程・プロセス・作業者レベルで利用可能です。",
-
-    availabilityDetail:
-      "稼働時間と停止時間の可視化を段階的に整備中です。",
-
-    performanceDetail:
-      "標準サイクルタイムと実績データによる性能分析を拡張中です。",
-
-    fullOeeDetail:
-      "稼働率・性能・品質を統合し、OEE可視化を実現します。",
-
-    fullOeeStatus: "成熟度",
-
-    notTrustworthy: "基盤構築済",
-
-    insight1:
-      "AxTraceは高度な分析より先に説明可能な運用を重視します。",
-
-    insight2:
-      "製品追跡は工程・プロセス・作業者まで対応しています。",
-
-    insight3:
-      "HMLV環境では従来OEEだけでは十分ではありません。",
+      "衡量制造运营的成熟度、执行准备度和 OEE 可视性。",
 
     sections: {
-      manufacturingIntelligence: "製造インテリジェンス",
-
-      operationalReadiness: "運用準備状況",
-
-      transformationReadiness: "DX準備状況",
-
-      recommendation: "推奨アクション",
+      manufacturingIntelligence: "制造智能",
+      operationalReadiness: "运营准备度",
+      transformationReadiness: "转型准备度",
+      recommendation: "建议",
     },
 
     readiness: {
-      foundationEstablished: "基盤構築済",
-
-      inProgress: "進行中",
-
-      notStarted: "未着手",
+      foundationEstablished: "基础已建立",
+      inProgress: "进行中",
+      notStarted: "未开始",
     },
 
     metrics: {
-      manufacturingVisibility: "製造可視化",
-
-      executionDiscipline: "実行統制",
-
-      traceabilityCoverage: "トレーサビリティ",
-
-      operationalReadiness: "運用準備状況",
-
-      transformationReadiness: "DX準備状況",
-
-      overallScore: "総合スコア",
+      manufacturingVisibility: "制造可视性",
+      executionDiscipline: "执行纪律",
+      traceabilityCoverage: "追溯覆盖率",
+      operationalReadiness: "运营准备度",
+      transformationReadiness: "转型准备度",
+      overallScore: "综合评分",
     },
 
     insights: {
-      title: "運用インサイト",
-
+      title: "运营洞察",
       healthy:
-        "製造現場は安定した準備状況と可視性を維持しています。",
-
+        "制造运营已展现稳定的准备度和可视性。",
       improving:
-        "成熟度は向上していますが、さらなる実行強化が必要です。",
-
-      risk:
-        "複数の指標で管理対応が必要です。",
+        "运营成熟度正在提升，但仍需加强执行聚焦。",
+      risk: "多个准备度指标需要管理层关注。",
     },
 
     recommendations: {
       strengthenTraceability:
-        "運用プロセス全体のトレーサビリティを強化する。",
-
+        "加强运营流程中的追溯覆盖范围。",
       improveExecutionDiscipline:
-        "実行統制と報告精度を向上する。",
-
+        "提升执行纪律和报告一致性。",
       increaseOperationalVisibility:
-        "DX拡大前に運用可視化を強化する。",
-
+        "在扩大转型计划前提升运营可视性。",
       maintainCurrentTrajectory:
-        "現行方針を維持し、ベストプラクティスを継続する。",
+        "保持当前运营方向，并持续执行标准运营实践。",
     },
+
+    eyebrow: "运营智能",
+
+    quality: "质量",
+    availability: "可用性",
+    performance: "性能",
+    fullOee: "完整 OEE",
+
+    high: "高",
+    medium: "中",
+    low: "低",
+    blocked: "受阻",
+
+    ready: "就绪",
+    partial: "部分可用",
+    missing: "缺失",
+    notReady: "未就绪",
+
+    qualityDetail:
+      "质量基础与追溯覆盖已建立。",
+
+    availabilityDetail:
+      "部分可用性输入已可用于 OEE 计算。",
+
+    performanceDetail:
+      "性能可视化仍需要额外 MES 集成。",
+
+    fullOeeDetail:
+      "完整 OEE 计算尚不可用。",
+
+    fullOeeStatus:
+      "完整 OEE 状态",
+
+    notTrustworthy:
+      "尚不可完全信任",
+
+    insight1:
+      "当前质量可视性是最强的运营信号。",
+
+    insight2:
+      "可用性和性能数据仍需要更多集成覆盖。",
+
+    insight3:
+      "在将 OEE 用于管理决策前，应优先补齐数据完整性。",
   },
 };
 
