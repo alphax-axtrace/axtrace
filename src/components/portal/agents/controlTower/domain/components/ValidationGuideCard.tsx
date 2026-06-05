@@ -1,72 +1,90 @@
+"use client";
+
+import { useState } from "react";
+
 type Props = {
   t: (key: string) => string;
 };
 
-export function ValidationGuideCard({
-  t,
-}: Props) {
+export function ValidationGuideCard({ t }: Props) {
+  const [open, setOpen] = useState(false);
+
   return (
-    <details className="mb-3 rounded-[18px] border border-blue-100 bg-white/95 p-3 shadow-sm">
-      <summary className="cursor-pointer text-[12px] font-black text-slate-900">
-        {t("controlTower.validationGuide")}
-      </summary>
+    <>
+<button
+  type="button"
+  onClick={() => setOpen(true)}
+  className="rounded-full border border-blue-100 bg-white px-3 py-1.5 text-xs font-bold text-blue-700 shadow-sm hover:bg-blue-50"
+>
+  ? {t("controlTower.validationGuide")}
+</button>
 
-      <div className="mt-3 space-y-3 text-xs text-slate-600">
-        <div>
-          <div className="font-bold text-slate-900">
-            {t("controlTower.validationStep1Title")}
-          </div>
-          <div className="mt-1">
-            {t("controlTower.validationStep1Description")}
+      {open ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 px-4">
+          <div className="w-full max-w-[560px] rounded-2xl bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <h2 className="text-base font-black text-slate-950">
+                {t("controlTower.validationGuide")}
+              </h2>
+
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-lg px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100"
+              >
+                {t("common.close")}
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-sm text-slate-600">
+              <GuideStep
+                title={t("controlTower.validationStep1Title")}
+                description={t("controlTower.validationStep1Description")}
+              />
+              <GuideStep
+                title={t("controlTower.validationStep2Title")}
+                description={t("controlTower.validationStep2Description")}
+              />
+              <GuideStep
+                title={t("controlTower.validationStep3Title")}
+                description={t("controlTower.validationStep3Description")}
+              />
+              <GuideStep
+                title={t("controlTower.validationStep4Title")}
+                description={t("controlTower.validationStep4Description")}
+              />
+              <GuideStep
+                title={t("controlTower.validationStep5Title")}
+                description={t("controlTower.validationStep5Description")}
+              />
+
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                <div className="font-bold">
+                  {t("controlTower.howComputed")}
+                </div>
+                <div className="mt-1">
+                  {t("controlTower.formulaQuality")}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
+      ) : null}
+    </>
+  );
+}
 
-        <div>
-          <div className="font-bold text-slate-900">
-            {t("controlTower.validationStep2Title")}
-          </div>
-          <div className="mt-1">
-            {t("controlTower.validationStep2Description")}
-          </div>
-        </div>
-
-        <div>
-          <div className="font-bold text-slate-900">
-            {t("controlTower.validationStep3Title")}
-          </div>
-          <div className="mt-1">
-            {t("controlTower.validationStep3Description")}
-          </div>
-        </div>
-
-        <div>
-          <div className="font-bold text-slate-900">
-            {t("controlTower.validationStep4Title")}
-          </div>
-          <div className="mt-1">
-            {t("controlTower.validationStep4Description")}
-          </div>
-        </div>
-
-        <div>
-          <div className="font-bold text-slate-900">
-            {t("controlTower.validationStep5Title")}
-          </div>
-          <div className="mt-1">
-            {t("controlTower.validationStep5Description")}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
-          <div className="font-bold">
-            {t("controlTower.howComputed")}
-          </div>
-
-          <div className="mt-1">
-            {t("controlTower.formulaQuality")}
-          </div>
-        </div>
-      </div>
-    </details>
+function GuideStep({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
+  return (
+    <div>
+      <div className="font-bold text-slate-900">{title}</div>
+      <div className="mt-1">{description}</div>
+    </div>
   );
 }

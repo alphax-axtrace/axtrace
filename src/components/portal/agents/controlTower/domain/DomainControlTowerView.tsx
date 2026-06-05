@@ -13,7 +13,7 @@ import {
   PlantFilterTabs,
   type PlantFilter,
 } from "./components/PlantFilterTabs";
-import { ActionCards } from "./components/ActionCards";
+
 import {
   TracePanel,
   type SelectedWorkCenter,
@@ -78,14 +78,6 @@ const [tracePoSearch, setTracePoSearch] = useState("");
       .filter((row) => plantFilter === "all" || row.plantId === plantFilter)
       .sort((a, b) => b.ngRatePct - a.ngRatePct);
   }, [data, plantFilter]);
-
-const filteredActions = useMemo(() => {
-  if (!data || !isMesOverview(data)) return [];
-
-  return data.actions.filter(
-    (action) => plantFilter === "all" || action.plantId === plantFilter
-  );
-}, [data, plantFilter]);
 
 const filteredKpis = useMemo(() => {
   if (!data || !isMesOverview(data)) return null;
@@ -264,23 +256,9 @@ filters: {
 </div>
 </section>
 
-          <section className="rounded-[16px] border border-[rgba(148,163,184,0.12)] bg-white/95 px-3 py-2 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-[16px] font-bold">
-                {t("controlTower.actions.title")}
-              </h2>
 
-<PlantFilterTabs
-  value={plantFilter}
-  onChange={setPlantFilter}
-  t={t}
-/>
-            </div>
 
-<ActionCards actions={filteredActions} t={t} />
-          </section>
-
-          <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.45fr)_minmax(460px,0.85fr)]">
+          <section className="grid grid-cols-1 gap-3">
             <div className="rounded-[20px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.06)] sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-[16px] font-bold">
@@ -311,34 +289,37 @@ filters: {
 />
             </div>
 
-<div className="hidden md:block">
-<ValidationGuideCard t={t} />  
-<TraceValidationFilters
-  dateFrom={traceDateFrom}
-  dateTo={traceDateTo}
-  poSearch={tracePoSearch}
-  onDateFromChange={setTraceDateFrom}
-  onDateToChange={setTraceDateTo}
-  onPoSearchChange={setTracePoSearch}
-  onClear={() => {
-    setTraceDateFrom("");
-    setTraceDateTo("");
-    setTracePoSearch("");
-  }}
-  t={t}
-/>
+<div className="space-y-3">
+  <div className="flex justify-end">
+    <ValidationGuideCard t={t} />
+  </div>
 
-<TracePanel
-  traceData={traceData}
-  traceLoading={traceLoading}
-  traceError={traceError}
-  selected={selected}
-  traceDateFrom={traceDateFrom}
-  traceDateTo={traceDateTo}
-  tracePoSearch={tracePoSearch}
-  onClearSelected={() => setSelected(null)}
-  t={t}
-/>
+  <TraceValidationFilters
+    dateFrom={traceDateFrom}
+    dateTo={traceDateTo}
+    poSearch={tracePoSearch}
+    onDateFromChange={setTraceDateFrom}
+    onDateToChange={setTraceDateTo}
+    onPoSearchChange={setTracePoSearch}
+    onClear={() => {
+      setTraceDateFrom("");
+      setTraceDateTo("");
+      setTracePoSearch("");
+    }}
+    t={t}
+  />
+
+  <TracePanel
+    traceData={traceData}
+    traceLoading={traceLoading}
+    traceError={traceError}
+    selected={selected}
+    traceDateFrom={traceDateFrom}
+    traceDateTo={traceDateTo}
+    tracePoSearch={tracePoSearch}
+    onClearSelected={() => setSelected(null)}
+    t={t}
+  />
 </div>
           </section>
 
