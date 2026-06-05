@@ -1210,29 +1210,21 @@ function SchedulerWorkspaceViewContent(props: {
         targetWorkerName,
         targetDate,
         category: normalizeWorkspaceRuntimeCategory(
-          sourceRecord["category"] ?? sourceRecord["shift"]
+          sourceRecord["shift"] ?? sourceRecord["category"]
         ),
-        outletId: String(
-          sourceRecord["outlet_id"] ??
-          sourceRecord["restaurant_id"] ??
-          ""
-        ).trim(),
-        outletName: String(
-          sourceRecord["outlet_name"] ??
-          sourceRecord["restaurant_name"] ??
-          sourceRecord["outlet_id"] ??
-          ""
-        ).trim(),
-        start: String(
-          sourceRecord["start"] ??
-          sourceRecord["start_time"] ??
-          ""
-        ).trim(),
-        end: String(
-          sourceRecord["end"] ??
-          sourceRecord["end_time"] ??
-          ""
-        ).trim(),
+        outletId: getString(sourceRecord["outlet_id"]) ||
+          getString(sourceRecord["restaurant_id"]) ||
+          "",
+        outletName: getString(sourceRecord["outlet_name"]) ||
+          getString(sourceRecord["restaurant_name"]) ||
+          getString(sourceRecord["outlet_id"]) ||
+          "",
+        start: getString(sourceRecord["start"]) ||
+          getString(sourceRecord["start_time"]) ||
+          "",
+        end: getString(sourceRecord["end"]) ||
+          getString(sourceRecord["end_time"]) ||
+          "",
         remarks: String(sourceRecord["remarks"] ?? "").trim() || undefined,
         actor: "plan_board_move",
         deleteReason: "plan_board_move",
