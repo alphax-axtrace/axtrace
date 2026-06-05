@@ -617,6 +617,20 @@ export default function SchedulerWeeklyBoardGrid(props: {
   boardScrollRef: React.MutableRefObject<HTMLDivElement | null>;
   days: WeeklyBoardDay[];
   weekStartIso: string;
+  onQuickAddRuntime?: (payload: {
+    workerId: string;
+    workerName: string;
+    date: string;
+    category: string;
+    outletId: string;
+    outletName: string;
+    start: string;
+    end: string;
+    remarks?: string;
+  }) => Promise<{
+    ok: boolean;
+    reason?: string;
+  }>;
   onInjectQuickCreatedSlot: (slot: JobSlot) => void;
 }) {
   const {
@@ -650,6 +664,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
     boardScrollRef,
     days,
     weekStartIso,
+    onQuickAddRuntime,
     onInjectQuickCreatedSlot,
   } = props;
 
@@ -1722,75 +1737,96 @@ export default function SchedulerWeeklyBoardGrid(props: {
     try {
       setQuickCreateSaving(true);
 
-      const result = await quickAddSchedulerApi({
-        tenant_id:
-          getString((state as unknown as Record<string, unknown>)["tenant_id"]) ||
-          "infinix",
-        date: slotDate,
-        worker_id: quickCreateTarget.workerId,
-        worker_name: workerName,
-        worker_label: `${quickCreateTarget.workerId} — ${workerName}`,
-        worker_phone: "",
-        mode,
-        category,
-        outlet_id: outletRecord
-          ? getString(outletRecord["id"])
-          : effectiveLocationId,
-        outlet_name: outletRecord
-          ? getString(outletRecord["name"])
-          : effectiveLocationId,
-        start: startTime,
-        end: endTime,
-        remarks: remarks || undefined,
-      });
+      if (onQuickAddRuntime) {
+        const runtimeResult = await onQuickAddRuntime({
+          workerId: quickCreateTarget.workerId,
+          workerName,
+          date: slotDate,
+          category,
+          outletId: outletRecord
+            ? getString(outletRecord["id"])
+            : effectiveLocationId,
+          outletName: outletRecord
+            ? getString(outletRecord["name"])
+            : effectiveLocationId,
+          start: startTime,
+          end: endTime,
+          remarks: remarks || undefined,
+        });
 
-      if (!result.ok || !result.item) {
-        setQuickAddError(
-          typeof result.reason === "string" && result.reason.trim()
-            ? result.reason
-            : t("scheduler.quickAdd.validationSaveFailed")
-        );
-        return;
+        if (!runtimeResult.ok) {
+          setQuickAddError(
+            runtimeResult.reason || t("scheduler.quickAdd.validationSaveFailed")
+          );
+          return;
+        }
+      } else {
+        const result = await quickAddSchedulerApi({
+          tenant_id:
+            getString((state as unknown as Record<string, unknown>)["tenant_id"]) ||
+            "infinix",
+          date: slotDate,
+          worker_id: quickCreateTarget.workerId,
+          worker_name: workerName,
+          worker_label: `${quickCreateTarget.workerId} — ${workerName}`,
+          worker_phone: "",
+          mode,
+          category,
+          outlet_id: outletRecord
+            ? getString(outletRecord["id"])
+            : effectiveLocationId,
+          outlet_name: outletRecord
+            ? getString(outletRecord["name"])
+            : effectiveLocationId,
+          start: startTime,
+          end: endTime,
+          remarks: remarks || undefined,
+        });
+
+        if (!result.ok || !result.item) {
+          setQuickAddError(
+            typeof result.reason === "string" && result.reason.trim()
+              ? result.reason
+              : t("scheduler.quickAdd.validationSaveFailed")
+          );
+          return;
+        }
+
+        const normalizedBoardStatus =
+          result.item.status === "discipline_issue"
+            ? "ASSIGNED"
+            : result.item.status.toUpperCase();
+
+        const resultRecord = result.item as unknown as Record<string, unknown>;
+
+        const rowIdentity =
+          getString(resultRecord["sk"]).trim() ||
+          getString(resultRecord["source_sk"]).trim() ||
+          result.item.id;
+
+        const newSlot = {
+          id: rowIdentity,
+          sk: result.item.sk,
+          source_sk: result.item.source_sk,
+          slot_id: result.item.slot_id,
+          date: result.item.date,
+          dow: result.item.dow as DayOfWeek,
+          start: startTime,
+          end: endTime,
+          shift: result.item.shift || category,
+          category: result.item.category || category,
+          status: category === "SCHOOL" ? "SCHOOL" : normalizedBoardStatus,
+          outlet_id: result.item.outlet_id || effectiveLocationId,
+          outlet_name: result.item.outlet_name || effectiveLocationId,
+          assigned_worker_id: result.item.worker_id,
+          assigned_worker_name: result.item.worker_name,
+          assigned_worker_label: result.item.worker_label,
+          remarks: result.item.remarks ?? "",
+          source: result.item.source ?? "QUICK_ADD",
+        } as unknown as JobSlot;
+
+        onInjectQuickCreatedSlot(newSlot);
       }
-
-      const normalizedBoardStatus =
-        result.item.status === "discipline_issue"
-          ? "ASSIGNED"
-          : result.item.status.toUpperCase();
-
-      const resultRecord = result.item as unknown as Record<string, unknown>;
-
-      const rowIdentity =
-        getString(resultRecord["sk"]).trim() ||
-        getString(resultRecord["source_sk"]).trim() ||
-        result.item.id;
-
-      const newSlot = {
-        id: rowIdentity,
-
-        sk: result.item.sk,
-        source_sk: result.item.source_sk,
-
-        slot_id: result.item.slot_id,
-
-        date: result.item.date,
-        dow: result.item.dow as DayOfWeek,
-        start: startTime,
-        end: endTime,
-        shift: result.item.shift || category,
-        category: result.item.category || category,
-        status: category === "SCHOOL" ? "SCHOOL" : normalizedBoardStatus,
-        outlet_id: result.item.outlet_id || effectiveLocationId,
-        outlet_name: result.item.outlet_name || effectiveLocationId,
-        assigned_worker_id: result.item.worker_id,
-        assigned_worker_name: result.item.worker_name,
-        assigned_worker_label: result.item.worker_label,
-
-        remarks: result.item.remarks ?? "",
-        source: result.item.source ?? "QUICK_ADD",
-      } as unknown as JobSlot;
-
-      onInjectQuickCreatedSlot(newSlot);
 
       setQuickCreateOpen(false);
       setQuickCreateTarget(null);

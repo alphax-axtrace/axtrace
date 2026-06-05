@@ -2567,9 +2567,14 @@ export function SchedulerWorkersTab({
         throw new Error(data.reason || t("scheduler.masterData.workers.errors.save"));
       }
 
-      const savedWorker = normalizeWorkerFromApiItem(data.item, fallbackWorker);
+      const savedWorker = normalizeWorkerFromApiItem(
+        data.item,
+        fallbackWorker
+      );
 
-      setSelectedWorker(savedWorker);
+      setSelectedWorker(null);
+      setWorkerAvailability(null);
+
       setIsWorkerModalOpen(false);
       setWorkerForm(EMPTY_WORKER_FORM);
 

@@ -89,6 +89,7 @@ import {
 import SchedulerWeeklyBoardGrid from "./SchedulerWeeklyBoardGrid";
 
 import type { FrontendDispatchPreview } from "../workspace/dispatch/dispatchTypes";
+import type { SchedulerBoardRow } from "@/components/scheduler/shared/boardProjection";
 
 type FilterStatus = "all" | "assigned" | "open";
 type DispatchOverlayByKey = Record<string, Partial<JobSlot>>;
@@ -230,6 +231,22 @@ export default function SchedulerWeeklyBoard(props: {
   dispatchOverlayByKey?: DispatchOverlayByKey;
   policy: SchedulerPolicy;
   onManualAssign: (slotId: string, workerId: string | null) => void;
+
+  onQuickAddRuntime?: (payload: {
+    workerId: string;
+    workerName: string;
+    date: string;
+    category: string;
+    outletId: string;
+    outletName: string;
+    start: string;
+    end: string;
+    remarks?: string;
+  }) => Promise<{
+    ok: boolean;
+    reason?: string;
+  }>;
+
   onBoardMoveOrSwap: (
     sourceSlot: JobSlot,
     targetWorkerId: string,
@@ -267,6 +284,11 @@ export default function SchedulerWeeklyBoard(props: {
   endDate?: string;
   onDateRangeChange?: (start: string, end: string) => void;
   onRefreshResults?: () => Promise<void>;
+  onRuntimeRowsPatched?: (input: {
+    workerId: string;
+    date: string;
+    rows: SchedulerBoardRow[];
+  }) => void;
   showFilters?: boolean;
 }) {
   const {
@@ -274,6 +296,7 @@ export default function SchedulerWeeklyBoard(props: {
     dispatchOverlayByKey = {},
     policy,
     onManualAssign,
+    onQuickAddRuntime,
     onBoardMoveOrSwap,
     onNotifySlot,
     onPreviewNotifySlot,
@@ -294,6 +317,7 @@ export default function SchedulerWeeklyBoard(props: {
     endDate,
     onDateRangeChange,
     onRefreshResults,
+    onRuntimeRowsPatched,
     showFilters = false,
   } = props;
 
@@ -873,7 +897,9 @@ export default function SchedulerWeeklyBoard(props: {
         date: slotDate,
         actor: "plan_board_delete",
         deleteReason: "manual_delete",
-        patch: {},
+        patch: {
+          onRuntimeRowsPatched,
+        },
       });
 
       if (!result.ok) {
@@ -899,6 +925,9 @@ export default function SchedulerWeeklyBoard(props: {
       showCopyFeedback(t("scheduler.deleteSlotSuccess"), "success", "delete");
       setLastCopiedSlotIds([]);
 
+      // TODO:
+      // Remove after Plan Board fully relies on runtimeActions
+      // and worker/date patch refresh.
       await onRefreshResults?.();
     } catch (error) {
       console.error("[scheduler][delete-slot] request error", error);
@@ -1216,6 +1245,7 @@ export default function SchedulerWeeklyBoard(props: {
             state={displayState}
             policy={policy}
             onManualAssign={onManualAssign}
+            onQuickAddRuntime={onQuickAddRuntime}
             onBoardMoveOrSwap={onBoardMoveOrSwap}
             onNotifySlot={onNotifySlot}
             onPreviewNotifySlot={onPreviewNotifySlot}
