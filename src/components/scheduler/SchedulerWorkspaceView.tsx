@@ -176,6 +176,7 @@ import {
 } from "@/components/scheduler/shared/boardProjection";
 
 import {
+  addShiftRuntimeAction,
   moveShiftRuntimeAction,
 } from "@/components/scheduler/shared/runtimeActions";
 import {
@@ -1317,6 +1318,100 @@ function SchedulerWorkspaceViewContent(props: {
       markScheduleChanged,
       appendAuditItem,
       t,
+    ]
+  );
+
+  const handleQuickAddRuntime = useCallback(
+    async (payload: {
+      workerId: string;
+      workerName: string;
+      date: string;
+      category: string;
+      outletId: string;
+      outletName: string;
+      start: string;
+      end: string;
+      remarks?: string;
+    }): Promise<{ ok: boolean; reason?: string }> => {
+      if (!tenantId) {
+        toast.error({
+          title: "Quick Add failed",
+          description: "Unable to resolve tenant.",
+        });
+
+        return { ok: false, reason: "tenant_missing" };
+      }
+
+      const category = normalizeWorkspaceRuntimeCategory(payload.category);
+
+      const mode =
+        category === "OFF"
+          ? "off"
+          : category === "DISCIPLINE_ISSUE"
+            ? "discipline_issue"
+            : "shift";
+
+      const result = await addShiftRuntimeAction({
+        tenantId,
+        date: payload.date,
+        workerId: payload.workerId,
+        workerName: payload.workerName,
+        mode,
+        category,
+        outletId: payload.outletId,
+        outletName: payload.outletName,
+        start: payload.start,
+        end: payload.end,
+        remarks: payload.remarks,
+        patch: {
+          onRuntimeRowsPatched: ({ workerId, date, rows }) => {
+            setRuntimeReplacementSlices((current) => {
+              const otherSlices = current.filter(
+                (slice) =>
+                  !(
+                    slice.workerId === workerId &&
+                    slice.date === date
+                  )
+              );
+
+              return [
+                ...otherSlices,
+                {
+                  workerId,
+                  date,
+                  rows,
+                },
+              ];
+            });
+          },
+        },
+      });
+
+      if (!result.ok) {
+        toast.error({
+          title: "Quick Add failed",
+          description: "Unable to create this shift. Please refresh and try again.",
+        });
+
+        return { ok: false, reason: "quick_add_failed" };
+      }
+
+      markScheduleChanged(
+        `Quick Add • Worker: ${payload.workerId} • Date: ${payload.date} • ${payload.start}-${payload.end}`
+      );
+
+      appendAuditItem({
+        title: "Plan board quick add patched",
+        detail: `${payload.workerId} • ${payload.date} • ${payload.outletName}`,
+      });
+
+      return { ok: true };
+    },
+    [
+      tenantId,
+      toast,
+      markScheduleChanged,
+      appendAuditItem,
     ]
   );
 
@@ -3320,15 +3415,12 @@ function SchedulerWorkspaceViewContent(props: {
               refreshLoading={refreshLoading}
               onDateRangeChange={handleDateRangeChange}
               onRefreshResults={refreshDispatchStatuses}
-
               onPreviewNotifySlot={
                 handlePreviewSingleWorkerNotify
               }
-
               onNotifyWorkerSlots={
                 handleNotifyMultipleSlots
               }
-
               onRuntimeRowsPatched={({ workerId, date, rows }) => {
                 setRuntimeReplacementSlices((current) => {
                   const otherSlices = current.filter(
@@ -3414,9 +3506,31 @@ function SchedulerWorkspaceViewContent(props: {
                     state={runtimeState}
                     dispatchOverlayByKey={{}}
                     policy={policy}
+                    onQuickAddRuntime={handleQuickAddRuntime}
                     showFilters={showBoardFilters}
                     onManualAssign={onManualAssign}
                     onRefreshResults={() => refreshDispatchStatuses("manual")}
+                    onRuntimeRowsPatched={({ workerId, date, rows }) => {
+                      setRuntimeReplacementSlices((current) => {
+                        const otherSlices = current.filter(
+                          (slice) =>
+                            !(
+                              slice.workerId === workerId &&
+                              slice.date === date
+                            )
+                        );
+
+                        return [
+                          ...otherSlices,
+                          {
+                            workerId,
+                            date,
+                            rows,
+                          },
+                        ];
+                      });
+                    }}
+
                     onBoardMoveOrSwap={onBoardMoveOrSwap}
                     onNotifySlot={handleNotifySingleSlot}
                     onPreviewNotifySlot={
