@@ -59,6 +59,14 @@ export const LANGUAGE_CONFIGS: Record<AppLanguage, LanguageConfig> = {
     editableByTenant: true,
     fallback: "en",
   },
+  "ja-JP": {
+    code: "ja-JP",
+    label: "Japanese",
+    nativeLabel: "日本語",
+    enabled: true,
+    editableByTenant: true,
+    fallback: "en",
+  },
 };
 
 export function getEnabledLanguages(): LanguageConfig[] {

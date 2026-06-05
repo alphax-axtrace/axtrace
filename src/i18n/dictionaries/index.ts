@@ -24,6 +24,7 @@ import en from "./en";
 import zhCN from "./zh-CN";
 import msMY from "./ms-MY";
 import thTH from "./th-TH";
+import jaJP from "./ja-JP";
 
 import type { AppLanguage } from "../config";
 
@@ -65,4 +66,5 @@ export const DICTIONARIES: Record<AppLanguage, Dictionary> = {
   "zh-CN": zhCN,
   "ms-MY": msMY,
   "th-TH": thTH,
+  "ja-JP": jaJP,
 };

@@ -96,11 +96,9 @@ gstClaimable: "GST Claimable",
     selectInvoice: "Select an invoice.",
   },
   processing: "Processing request...",
-loadingPreview:
-  "Loading preview...",
+loadingPreview: "Loading preview...",
 
-uploadInvoiceDocuments:
-  "Upload invoice documents",
+uploadInvoiceDocuments: "Upload invoice documents",
 
 uploadInvoiceDocumentsHelp:
   "Drag and drop files here, or select them manually.",

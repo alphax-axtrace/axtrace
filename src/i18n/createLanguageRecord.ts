@@ -76,6 +76,7 @@ export function createEnglishFallbackLanguageRecord<T>(seed: {
   "zh-CN"?: T;
   "ms-MY"?: T;
   "th-TH"?: T;
+  "ja-JP"?: T;
 }): Record<AppLanguage, T> {
   return createLanguageRecord(seed, "en");
 }

@@ -17,6 +17,7 @@ export const SUPPORTED_LANGUAGES = [
   "zh-CN",
   "ms-MY",
   "th-TH",
+  "ja-JP",
 ] as const;
 
 export type AppLanguage = (typeof SUPPORTED_LANGUAGES)[number];
@@ -34,6 +35,7 @@ export function normalizeLanguage(value?: string | null): AppLanguage {
 
   if (v === "ms-my" || v === "ms" || v.startsWith("ms-")) return "ms-MY";
   if (v === "th-th" || v === "th" || v.startsWith("th-")) return "th-TH";
-
+  if (v === "ja-jp" || v === "ja" || v.startsWith("ja-")) return "ja-JP";
+  
   return DEFAULT_LANGUAGE;
 }

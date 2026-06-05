@@ -358,6 +358,7 @@ validationStep4Description:
 validationStep5Title: "5. ส่งออกเพื่อการตรวจสอบ",
 validationStep5Description:
   "ส่งออกข้อมูล MES เป็น CSV เพื่อใช้ตรวจสอบใน Excel การทบทวนทางวิศวกรรม และการตรวจสอบย้อนหลัง",
+  allProducts: "สินค้าทั้งหมด",
 };
 
 export default controlTower;

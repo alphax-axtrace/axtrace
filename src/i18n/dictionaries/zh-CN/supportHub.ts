@@ -159,6 +159,12 @@ cruDocuments: {
 uploading: "正在上传文件...",
 refreshingInspector: "正在刷新文件列表...",
 },
+profilePending: "资料待完善",
+raiseOnBehalf: "代他人提交",
+onBehalfRequesterName: "申请人姓名",
+onBehalfRequesterEmail: "申请人邮箱",
+raiseOnBehalfHelp: "代表员工、客户或第三方提交工单时启用。",
+selectLocation: "选择地点",
 };
 
 export default supportHub;

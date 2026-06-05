@@ -97,14 +97,12 @@ notes: "备注",
   },
 
   processing: "处理中...",
-loadingPreview:
-  "正在加载预览...",
+loadingPreview: "Loading preview...",
 
-uploadInvoiceDocuments:
-  "上传发票文件",
+uploadInvoiceDocuments: "Upload invoice documents",
 
 uploadInvoiceDocumentsHelp:
-  "拖放文件到此处，或手动选择文件上传。",
+  "Drag and drop files here, or select them manually.",
 };
 
 export default finance;

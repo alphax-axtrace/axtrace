@@ -3,24 +3,37 @@
 
    PURPOSE
    ----------------------------------------------------------------------
-   Strict type-safe i18n key consistency checker
+   Strict type-safe i18n key consistency checker.
 
-   - NO `any`
-   - Fully aligned with DictionaryValue
-   - Detects missing keys between en / zh-CN
+   Checks all active static dictionaries against EN:
+   - zh-CN
+   - ms-MY
+   - th-TH
+   - ja-JP
 
-   RESULT
-   ----------------------------------------------------------------------
-   Safe for production usage and CI enforcement
+   KEEP:
+   - no any
+   - strict DictionaryValue typing
+   - CI-safe failure
    ====================================================================== */
 
 import en from "../src/i18n/dictionaries/en";
-import zh from "../src/i18n/dictionaries/zh-CN";
+import zhCN from "../src/i18n/dictionaries/zh-CN";
+import msMY from "../src/i18n/dictionaries/ms-MY";
+import thTH from "../src/i18n/dictionaries/th-TH";
+import jaJP from "../src/i18n/dictionaries/ja-JP";
 
 import type {
   Dictionary,
   DictionaryValue,
 } from "../src/i18n/dictionaries";
+
+/* ================= TYPES ================= */
+
+type LanguageCheckTarget = {
+  label: string;
+  dictionary: Dictionary;
+};
 
 /* ================= TYPE GUARDS ================= */
 
@@ -58,32 +71,76 @@ function flatten(
 
 /* ================= CHECK ================= */
 
+function reportMissingKeys(args: {
+  sourceLabel: string;
+  targetLabel: string;
+  sourceKeys: string[];
+  targetKeys: string[];
+}): number {
+  const missingKeys = args.sourceKeys.filter(
+    (key) => !args.targetKeys.includes(key)
+  );
+
+  if (missingKeys.length === 0) {
+    return 0;
+  }
+
+  console.log(`❌ Missing in ${args.targetLabel}:`);
+  missingKeys.forEach((key) => console.log("   -", key));
+  console.log("");
+
+  return missingKeys.length;
+}
+
 function runCheck(): void {
   const enKeys = flatten(en);
-  const zhKeys = flatten(zh);
 
-  const missingInZh = enKeys.filter((k) => !zhKeys.includes(k));
-  const missingInEn = zhKeys.filter((k) => !enKeys.includes(k));
+  const targets: LanguageCheckTarget[] = [
+    {
+      label: "zh-CN",
+      dictionary: zhCN,
+    },
+    {
+      label: "ms-MY",
+      dictionary: msMY,
+    },
+    {
+      label: "th-TH",
+      dictionary: thTH,
+    },
+    {
+      label: "ja-JP",
+      dictionary: jaJP,
+    },
+  ];
 
   console.log("=================================");
   console.log("🌐 I18N CHECK REPORT");
   console.log("=================================\n");
 
-  if (missingInZh.length === 0 && missingInEn.length === 0) {
-    console.log("✅ All keys matched (EN ↔ ZH)");
+  let totalMissing = 0;
+
+  for (const target of targets) {
+    const targetKeys = flatten(target.dictionary);
+
+    totalMissing += reportMissingKeys({
+      sourceLabel: "en",
+      targetLabel: target.label,
+      sourceKeys: enKeys,
+      targetKeys,
+    });
+
+    totalMissing += reportMissingKeys({
+      sourceLabel: target.label,
+      targetLabel: "en",
+      sourceKeys: targetKeys,
+      targetKeys: enKeys,
+    });
+  }
+
+  if (totalMissing === 0) {
+    console.log("✅ All keys matched (EN ↔ zh-CN / ms-MY / th-TH / ja-JP)");
     return;
-  }
-
-  if (missingInZh.length > 0) {
-    console.log("❌ Missing in zh-CN:");
-    missingInZh.forEach((k) => console.log("   -", k));
-    console.log("");
-  }
-
-  if (missingInEn.length > 0) {
-    console.log("❌ Missing in en:");
-    missingInEn.forEach((k) => console.log("   -", k));
-    console.log("");
   }
 
   process.exit(1);

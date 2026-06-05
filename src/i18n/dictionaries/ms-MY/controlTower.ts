@@ -333,6 +333,7 @@ validationStep4Description:
 validationStep5Title: "5. Eksport Untuk Audit",
 validationStep5Description:
   "Eksport Bukti MES ke CSV untuk pengesahan Excel, semakan kejuruteraan dan tujuan audit.",
+  productionOrdersShort: "PO",
 };
 
 export default controlTower;

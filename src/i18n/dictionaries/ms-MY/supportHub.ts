@@ -161,6 +161,12 @@ cruDocuments: {
 uploading: "Sedang memuat naik dokumen...",
 refreshingInspector: "Sedang menyegarkan senarai dokumen...",
 },
+profilePending: "Profil Belum Lengkap",
+raiseOnBehalf: "Hantar Bagi Pihak",
+onBehalfRequesterName: "Nama Pemohon",
+onBehalfRequesterEmail: "E-mel Pemohon",
+raiseOnBehalfHelp: "Dayakan apabila menghantar tiket bagi pihak pekerja, pelanggan atau pihak ketiga.",
+selectLocation: "Pilih Lokasi",
 };
 
 export default supportHub;

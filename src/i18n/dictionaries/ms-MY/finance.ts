@@ -108,7 +108,9 @@ notes: "Catatan",
 
   processing:
     "Sedang diproses...",
-
+loadingPreview: "Memuat pratonton...",
+uploadInvoiceDocuments: "Muat Naik Dokumen Invois",
+uploadInvoiceDocumentsHelp: "Muat naik invois, pesanan belian, nota penghantaran atau dokumen sokongan lain.",
 };
 
 export default finance;

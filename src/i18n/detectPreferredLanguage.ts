@@ -16,7 +16,12 @@
    - additive-only
    ====================================================================== */
 
-export type PreferredLanguage = "en" | "zh-CN";
+export type PreferredLanguage =
+  | "en"
+  | "zh-CN"
+  | "ms-MY"
+  | "th-TH"
+  | "ja-JP";
 
 export function detectPreferredLanguage(): PreferredLanguage {
   if (typeof navigator === "undefined") {
@@ -30,9 +35,10 @@ export function detectPreferredLanguage(): PreferredLanguage {
 
   const normalized = language.toLowerCase();
 
-  if (normalized.startsWith("zh")) {
-    return "zh-CN";
-  }
+if (normalized.startsWith("zh")) return "zh-CN";
+if (normalized.startsWith("ms")) return "ms-MY";
+if (normalized.startsWith("th")) return "th-TH";
+if (normalized.startsWith("ja")) return "ja-JP";
 
-  return "en";
+return "en";
 }

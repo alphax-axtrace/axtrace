@@ -111,7 +111,9 @@ notes: "หมายเหตุ",
 
   processing:
     "กำลังดำเนินการ...",
-
+loadingPreview: "กำลังโหลดตัวอย่าง...",
+uploadInvoiceDocuments: "อัปโหลดเอกสารใบแจ้งหนี้",
+uploadInvoiceDocumentsHelp: "อัปโหลดใบแจ้งหนี้ ใบสั่งซื้อ ใบส่งสินค้า หรือเอกสารประกอบอื่น ๆ",
 };
 
 export default finance;

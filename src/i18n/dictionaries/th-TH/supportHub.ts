@@ -164,6 +164,12 @@ cruDocuments: {
 uploading: "กำลังอัปโหลดเอกสาร...",
 refreshingInspector: "กำลังรีเฟรชรายการเอกสาร...",
 },
+profilePending: "โปรไฟล์ยังไม่สมบูรณ์",
+raiseOnBehalf: "ส่งคำขอแทนผู้อื่น",
+onBehalfRequesterName: "ชื่อผู้ร้องขอ",
+onBehalfRequesterEmail: "อีเมลผู้ร้องขอ",
+raiseOnBehalfHelp: "เปิดใช้งานเมื่อส่งคำขอแทนพนักงาน ลูกค้า หรือบุคคลที่สาม",
+selectLocation: "เลือกสถานที่",
 };
 
 export default supportHub;
