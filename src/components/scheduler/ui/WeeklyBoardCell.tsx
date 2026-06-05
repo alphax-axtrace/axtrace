@@ -110,13 +110,13 @@ const WeeklyBoardCell = React.memo(function WeeklyBoardCell(props: {
     [setNodeRef]
   );
 
-const hasChildren = React.Children.toArray(children).some((child) => {
-  if (!React.isValidElement(child)) return false;
+  const hasChildren = React.Children.toArray(children).some((child) => {
+    if (!React.isValidElement(child)) return false;
 
-  const props = child.props as { children?: React.ReactNode };
+    const props = child.props as { children?: React.ReactNode };
 
-  return React.Children.count(props.children) > 0;
-});
+    return React.Children.count(props.children) > 0;
+  });
   const isActiveDrop = isDropHintVisible && canDrop;
 
   return (
@@ -127,11 +127,11 @@ const hasChildren = React.Children.toArray(children).some((child) => {
         isHighlightedDay ? "bg-amber-50/40 dark:bg-amber-950/10" : "",
         isActiveDrop
           ? [
-              "bg-emerald-50/15 ring-1 ring-inset ring-emerald-300/90",
-              "shadow-[inset_0_0_0_1px_rgba(52,211,153,0.08),0_0_0_1px_rgba(52,211,153,0.06)]",
-              "scale-[1.01]",
-              "dark:bg-emerald-950/10 dark:ring-emerald-700/45",
-            ].join(" ")
+            "bg-emerald-50/15 ring-1 ring-inset ring-emerald-300/90",
+            "shadow-[inset_0_0_0_1px_rgba(52,211,153,0.08),0_0_0_1px_rgba(52,211,153,0.06)]",
+            "scale-[1.01]",
+            "dark:bg-emerald-950/10 dark:ring-emerald-700/45",
+          ].join(" ")
           : "",
         isDragActive && !canDrop
           ? "bg-slate-50/70 opacity-55 dark:bg-slate-900/30"
@@ -154,13 +154,13 @@ const hasChildren = React.Children.toArray(children).some((child) => {
 
           {children}
         </div>
-) : (
-  <div className="flex h-full min-h-[58px] items-center justify-center">
-    <InlineAddSlotButton
-      onClick={onInlineAdd}
-      disabled={disableInlineAdd}
-    />
-  </div>
+      ) : (
+        <div className="flex h-full min-h-[58px] items-center justify-center">
+          <InlineAddSlotButton
+            onClick={onClickEmpty ?? onInlineAdd}
+            disabled={disableInlineAdd}
+          />
+        </div>
       )}
     </div>
   );
