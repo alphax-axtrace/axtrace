@@ -562,16 +562,21 @@ export function QuickLoadRoot({
       workerId: string;
       date: string;
       patchAvailability?: boolean;
-    }) => {
-      const result =
-        await fetchRuntimeRowsForWorkerDate({
-          tenant_id: tenantId,
-          worker_id: input.workerId,
-          date: input.date,
-        });
+    }): Promise<{
+      ok: boolean;
+      rows: SchedulerBoardRow[];
+    }> => {
+      const result = await fetchRuntimeRowsForWorkerDate({
+        tenant_id: tenantId,
+        worker_id: input.workerId,
+        date: input.date,
+      });
 
       if (!result.ok) {
-        return;
+        return {
+          ok: false,
+          rows: [],
+        };
       }
 
       const replacementRows = toBoardRows(
@@ -652,6 +657,11 @@ export function QuickLoadRoot({
           );
         }
       }
+
+      return {
+        ok: true,
+        rows: replacementRows,
+      };
     },
     [tenantId, onRuntimeRowsPatched]
   );
@@ -677,7 +687,6 @@ export function QuickLoadRoot({
       });
 
       if (!result.ok) {
-        console.error("[QuickLoadRoot] runtime quick delete failed", result);
         return;
       }
       await refreshWorkerDateProjection({
@@ -1241,11 +1250,12 @@ export function QuickLoadRoot({
           }}
           mode={editingShift ? "edit" : "create"}
           onSave={async () => {
-
-            if (!tenantId) {
+            if (!tenantId || !quickCreateTarget) {
               return;
             }
+
             setQuickCreateSaving(true);
+
             try {
               const result = await quickAddSchedulerApi({
                 tenant_id: tenantId,
@@ -1262,16 +1272,49 @@ export function QuickLoadRoot({
                 remarks: quickCreateDraft.remarks || undefined,
               });
 
-              if (result.ok) {
-                await refreshWorkerDateProjection({
-                  workerId: quickCreateTarget.workerId,
-                  date: quickCreateTarget.date,
-                  patchAvailability: false,
-                });
+              if (!result.ok) {
+                return;
               }
+
+              const createdSlotId = String(
+                result.item?.slot_id ?? result.item?.id ?? ""
+              ).trim();
+
+              const refreshResult = await refreshWorkerDateProjection({
+                workerId: quickCreateTarget.workerId,
+                date: quickCreateTarget.date,
+                patchAvailability: false,
+              });
+
+              if (!refreshResult.ok) {
+                return;
+              }
+
+              const slotVisible = refreshResult.rows.some((row) => {
+                const record = row as Record<string, unknown>;
+
+                return (
+                  String(record.slot_id ?? "").trim() === createdSlotId ||
+                  String(record.slotId ?? "").trim() === createdSlotId ||
+                  String(record.id ?? "").trim() === createdSlotId ||
+                  String(record.sk ?? "").includes(createdSlotId)
+                );
+              });
+
+              if (!slotVisible) {
+                return;
+              }
+
+              console.info("[QuickLoadRoot] quick add closed-loop verification passed", {
+                slotId: createdSlotId,
+                workerId: quickCreateTarget.workerId,
+                date: quickCreateTarget.date,
+              });
 
               setQuickCreateOpen(false);
               setQuickCreateTarget(null);
+            } catch (error) {
+              console.error("[QuickLoadRoot] quick add crashed", error);
             } finally {
               setQuickCreateSaving(false);
             }
