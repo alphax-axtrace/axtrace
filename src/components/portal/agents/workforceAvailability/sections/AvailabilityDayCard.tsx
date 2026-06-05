@@ -44,6 +44,11 @@ const EXCEPTION_MODES: ExceptionMode[] = [
   "BETWEEN",
 ];
 
+const WORKER_VISIBLE_EXCEPTION_MODES: ExceptionMode[] = [
+  "OFF",
+  "AFTER",
+];
+
 const FULL_TIME_LEAVE_MODES: FullTimeLeaveMode[] = [
   "OFF",
   "LEAVE",
@@ -216,19 +221,19 @@ export default function AvailabilityDayCard({
     }
   }, [forceExpanded]);
 
-const dateParts = useMemo(
-  () => ({
-    weekday: formatWeekdayShort(
-      date,
-      displayLang,
-    ),
-    dayMonth: formatDayMonthShort(
-      date,
-      displayLang,
-    ),
-  }),
-  [date, displayLang],
-);
+  const dateParts = useMemo(
+    () => ({
+      weekday: formatWeekdayShort(
+        date,
+        displayLang,
+      ),
+      dayMonth: formatDayMonthShort(
+        date,
+        displayLang,
+      ),
+    }),
+    [date, displayLang],
+  );
 
   const summary = useMemo(
     () => getSummary(draft, t, mode),
@@ -283,12 +288,12 @@ const dateParts = useMemo(
     setExpanded(false);
   }
 
-const exceptionLabel: Record<ExceptionMode, string> = {
-  OFF: t("workforceAvailability.off"),
-  AFTER: t("workforceAvailability.after"),
-  BEFORE: t("workforceAvailability.before"),
-  BETWEEN: t("workforceAvailability.between"),
-};
+  const exceptionLabel: Record<ExceptionMode, string> = {
+    OFF: t("workforceAvailability.off"),
+    AFTER: t("workforceAvailability.after"),
+    BEFORE: t("workforceAvailability.before"),
+    BETWEEN: t("workforceAvailability.between"),
+  };
   const fullTimeLeaveLabel: Record<FullTimeLeaveMode, string> = {
     OFF: t("workforceAvailability.off"),
     LEAVE: t("workforceAvailability.leave"),
@@ -429,7 +434,7 @@ const exceptionLabel: Record<ExceptionMode, string> = {
         ) : (
           <div className="border-t border-[#edf1f7] px-2.5 pb-2.5 pt-2">
             <div className="mb-3 grid grid-cols-3 gap-2">
-              {EXCEPTION_MODES.map((exceptionMode) => (
+              {WORKER_VISIBLE_EXCEPTION_MODES.map((exceptionMode) => (
                 <button
                   key={exceptionMode}
                   type="button"
@@ -492,17 +497,17 @@ const exceptionLabel: Record<ExceptionMode, string> = {
                       <span className="mb-1 block text-[14px] font-semibold text-[#667085]">
                         {t("workforceAvailability.startTime")}
                       </span>
-<input
-  type="time"
-  value={draft.start_time ?? "10:00"}
-  onChange={(event) =>
-    updateTime(
-      "start_time",
-      event.target.value,
-    )
-  }
-  className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-1 text-center text-[15px] font-medium text-[#101827] outline-none"
-/>
+                      <input
+                        type="time"
+                        value={draft.start_time ?? "10:00"}
+                        onChange={(event) =>
+                          updateTime(
+                            "start_time",
+                            event.target.value,
+                          )
+                        }
+                        className="h-12 w-full min-w-0 box-border rounded-lg border border-[#d7dde8] bg-white px-1 text-center text-[15px] font-medium text-[#101827] outline-none"
+                      />
                     </label>
 
                     <label className="block min-w-0">
@@ -535,15 +540,15 @@ const exceptionLabel: Record<ExceptionMode, string> = {
                   rows={2}
                   className="min-h-[52px] w-full box-border resize-none rounded-lg border border-[#d7dde8] bg-white px-3 py-2 text-[16px] font-medium leading-snug text-[#101827] outline-none"
                 />
-<div className="flex flex-wrap gap-2">
-  <button
-    type="button"
-    onClick={() => updateNote("SCHOOL")}
-    className="rounded-full border border-[#93c5fd] bg-[#eff6ff] px-3 py-1 text-[12px] font-bold text-[#0758e8]"
-  >
-    SCHOOL
-  </button>
-</div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => updateNote("SCHOOL")}
+                    className="rounded-full border border-[#93c5fd] bg-[#eff6ff] px-3 py-1 text-[12px] font-bold text-[#0758e8]"
+                  >
+                    SCHOOL
+                  </button>
+                </div>
                 <div className="flex gap-2">
                   <button
                     type="button"
