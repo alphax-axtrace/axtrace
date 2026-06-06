@@ -1,29 +1,48 @@
 const common = {
   hours: "jam",
-
   hourShort: "j",
 
-  tenant: "Tenant",
+  tenant: "Penyewa",
 
   edit: "Edit",
 
-  disable: "Nyahaktif",
+  disable: "Nyahdayakan",
 
   previous: "Sebelumnya",
 
   next: "Seterusnya",
 
-  moreActions: "Lagi Tindakan",
+  moreActions: "Tindakan lain",
 
-  enable: "Aktifkan",
+  enable: "Dayakan",
 
-  enabling: "Mengaktifkan...",
+  enabling: "Sedang mendayakan...",
 
   close: "Tutup",
 
   cancel: "Batal",
 
-  saving: "Menyimpan...",
+  saving: "Sedang menyimpan...",
+
+  loading: "Memuatkan",
+  search: "Cari",
+  filter: "Tapis",
+  clear: "Kosongkan",
+  reset: "Tetapkan semula",
+  refresh: "Segar semula",
+  add: "Tambah",
+  update: "Kemas kini",
+  delete: "Padam",
+  save: "Simpan",
+  yes: "Ya",
+  no: "Tidak",
+  view: "Lihat",
+  details: "Butiran",
+  status: "Status",
+  actions: "Tindakan",
+  startDate: "Tarikh Mula",
+  endDate: "Tarikh Tamat",
+  total: "Jumlah",
 };
 
 export default common;

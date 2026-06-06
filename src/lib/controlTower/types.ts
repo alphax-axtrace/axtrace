@@ -4,7 +4,13 @@
 
 export type ControlTowerDomain = "mes" | "erp" | "ot";
 
-export type ControlTowerAction = "overview" | "trace" | "refresh";
+export type ControlTowerAction =
+  | "overview"
+  | "trace"
+  | "refresh"
+  | "performance_overview"
+  | "mo_performance_risk"
+  | "performance_trace";
 
 export type ControlTowerAdapterKey =
   | "mes_json_snapshot"
@@ -33,17 +39,21 @@ export type ControlTowerTenantConfig = {
 export type ControlTowerRunInput = {
   tenantId: string;
   domain: ControlTowerDomain;
-  action: Extract<ControlTowerAction, "overview" | "trace">;
-filters?: {
-  plantId?: string;
-  workCenterCode?: string;
-  mitemCode?: string;
+  action: Exclude<ControlTowerAction, "refresh">;
+  filters?: {
+    plantId?: string;
+    workCenterCode?: string;
+    mitemCode?: string;
 
-  // MVP2.1A — trace validation filters
-  dateFrom?: string;
-  dateTo?: string;
-  moCode?: string;
-};
+    // MVP2.1A — trace validation filters
+    dateFrom?: string;
+    dateTo?: string;
+    moCode?: string;
+
+    // Performance MVP1 — pagination / list controls
+    limit?: number;
+    cursor?: string;
+  };
 };
 
 export type ControlTowerRunResult =
@@ -203,7 +213,104 @@ export type MesTraceResponse = {
   trace: MesTraceResult;
 };
 
-export type ControlTowerResponse = MesOverviewResponse | MesTraceResponse;
+// =============================
+// PERFORMANCE MVP1 VIEW MODEL
+// =============================
+
+export type PerformanceMappingStatus =
+  | "READY"
+  | "NEEDS_REVIEW"
+  | "MISSING"
+  | string;
+
+export type PerformanceRiskLevel =
+  | "high"
+  | "medium"
+  | "low"
+  | "review"
+  | string;
+
+export type PerformanceOverviewRow = {
+  plant: string;
+  plantName?: string;
+  actualOutputQty: number;
+  runtimeHours: number;
+  expectedOutputQty: number;
+  performancePct: number;
+  reviewRequiredPct: number;
+  readyRows: number;
+  rowCount: number;
+  mappingStatus?: PerformanceMappingStatus;
+  latestActivityTime?: string;
+};
+
+export type MoPerformanceRiskRow = {
+  plant: string;
+  moCode: string;
+  mitemCode?: string;
+  mitemName?: string;
+  actualOutputQty: number;
+  expectedOutputQty: number;
+  runtimeHours: number;
+  riskLevel: PerformanceRiskLevel;
+  reviewRequiredPct: number;
+  mappingStatus: PerformanceMappingStatus;
+  readyRows: number;
+  rowCount: number;
+};
+
+export type PerformanceTraceRow = {
+  plant: string;
+  moCode: string;
+
+  mesProcessName?: string;
+  mesWorkcenterCode?: string;
+  mesWorkcenterName?: string;
+  mesWorkstationCode?: string;
+  mesWorkstationName?: string;
+
+  erpProcessCode?: string;
+  erpProcessName?: string;
+  erpWorkcenterCode?: string;
+  erpWorkcenterName?: string;
+
+  standardOutputPerHour?: number;
+  runtimeHours: number;
+  actualOutputQty: number;
+  expectedOutputQty: number;
+
+  mappingConfidence?: number;
+  mappingStatus?: PerformanceMappingStatus;
+  performanceStatus?: PerformanceRiskLevel;
+};
+
+export type PerformanceOverviewResponse = {
+  domain: "mes";
+  action: "performance_overview";
+  items: PerformanceOverviewRow[];
+  cursor?: string;
+};
+
+export type MoPerformanceRiskResponse = {
+  domain: "mes";
+  action: "mo_performance_risk";
+  items: MoPerformanceRiskRow[];
+  cursor?: string;
+};
+
+export type PerformanceTraceResponse = {
+  domain: "mes";
+  action: "performance_trace";
+  items: PerformanceTraceRow[];
+  cursor?: string;
+};
+
+export type ControlTowerResponse =
+  | MesOverviewResponse
+  | MesTraceResponse
+  | PerformanceOverviewResponse
+  | MoPerformanceRiskResponse
+  | PerformanceTraceResponse;
 
 export type ControlTowerTraceParams = {
   plantId: string;

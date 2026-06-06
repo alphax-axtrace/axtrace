@@ -592,11 +592,7 @@ export function QuickLoadRoot({
       const replacementRows = toBoardRows(
         result.items as SchedulerBoardRow[]
       );
-onRuntimeRowsPatched?.({
-  workerId: input.workerId,
-  date: input.date,
-  rows: replacementRows,
-});
+
       setRuntimeReplacementSlices((current) => {
         const otherSlices = current.filter(
           (slice) =>
@@ -907,6 +903,17 @@ onRuntimeRowsPatched?.({
       );
     });
   }, [quickCreateOutletOptions, quickCreateOutletQuery]);
+
+  const resolveQuickCreateOutletName = useCallback(
+    (outletId: string): string => {
+      const outlet = quickCreateOutletOptions.find(
+        (item) => item.id === outletId
+      );
+
+      return outlet?.name || outletId;
+    },
+    [quickCreateOutletOptions]
+  );
 
   const handleExportWhatsapp = useCallback(async () => {
     try {
@@ -1246,7 +1253,7 @@ onRuntimeRowsPatched?.({
               onQuickEdit={openQuickEdit}
               onUpdateConfirmationStatus={onUpdateConfirmationStatus}
               onRefreshWorkerDate={refreshWorkerDateProjection}
-              
+
               onCopyAvailabilityLink={handleCopyAvailabilityLink}
               copiedAvailabilityWorkerId={copiedAvailabilityWorkerId}
               onSendWorkerWhatsapp={(input) => {
@@ -1283,44 +1290,80 @@ onRuntimeRowsPatched?.({
                 mode: quickCreateDraft.mode,
                 category: quickCreateDraft.category,
                 outlet_id: quickCreateDraft.locationId,
-                outlet_name: quickCreateDraft.locationId,
+                outlet_name: resolveQuickCreateOutletName(
+                  quickCreateDraft.locationId
+                ),
                 start: quickCreateDraft.startTime,
                 end: quickCreateDraft.endTime,
                 remarks: quickCreateDraft.remarks || undefined,
               });
 
-              if (!result.ok) {
+              if (!result.ok || !result.item) {
+                console.error("[QuickLoadRoot] quick add save failed", result);
                 return;
               }
 
-              const createdSlotId = String(
-                result.item?.slot_id ?? result.item?.id ?? ""
-              ).trim();
+              const optimisticRowsFromItem = toBoardRows([
+                result.item as unknown as SchedulerBoardRow,
+              ]);
 
-              const refreshResult = await refreshWorkerDateProjection({
+              const optimisticRows =
+                optimisticRowsFromItem.length > 0
+                  ? optimisticRowsFromItem
+                  : [result.item as unknown as SchedulerBoardRow];
+
+              setRuntimeReplacementSlices((current) => {
+                const existingSlice = current.find(
+                  (slice) =>
+                    slice.workerId === quickCreateTarget.workerId &&
+                    slice.date === quickCreateTarget.date
+                );
+
+                const otherSlices = current.filter(
+                  (slice) =>
+                    !(
+                      slice.workerId === quickCreateTarget.workerId &&
+                      slice.date === quickCreateTarget.date
+                    )
+                );
+
+                const rowMap = new Map<string, SchedulerBoardRow>();
+
+                for (const row of [
+                  ...(existingSlice?.rows ?? []),
+                  ...optimisticRows,
+                ]) {
+                  const record = row as Record<string, unknown>;
+
+                  const key = String(
+                    record.slot_id ??
+                    record.slotId ??
+                    record.id ??
+                    record.sk ??
+                    JSON.stringify(record)
+                  ).trim();
+
+                  rowMap.set(key, row);
+                }
+
+                const nextRows = Array.from(rowMap.values());
+
+                return [
+                  ...otherSlices,
+                  {
+                    workerId: quickCreateTarget.workerId,
+                    date: quickCreateTarget.date,
+                    rows: nextRows,
+                  },
+                ];
+              });
+
+              console.info("[QuickLoadRoot] quick add optimistic patch applied", {
                 workerId: quickCreateTarget.workerId,
                 date: quickCreateTarget.date,
-                patchAvailability: false,
+                item: result.item,
               });
 
-              if (!refreshResult.ok) {
-                return;
-              }
-
-              const slotVisible = refreshResult.rows.some((row) => {
-                const record = row as Record<string, unknown>;
-
-                return (
-                  String(record.slot_id ?? "").trim() === createdSlotId ||
-                  String(record.slotId ?? "").trim() === createdSlotId ||
-                  String(record.id ?? "").trim() === createdSlotId ||
-                  String(record.sk ?? "").includes(createdSlotId)
-                );
-              });
-
-              if (!slotVisible) {
-                return;
-              }
               setQuickCreateOpen(false);
               setQuickCreateTarget(null);
             } catch (error) {
