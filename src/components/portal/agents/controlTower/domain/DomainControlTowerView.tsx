@@ -20,9 +20,13 @@ import {
 } from "./components/TracePanel";
 import { WorkCenterRiskTable } from "./components/WorkCenterRiskTable";
 import { MobileWorkCenterCards } from "./components/MobileWorkCenterCards";
-import { ExecutiveSummaryBar } from "./components/ExecutiveSummaryBar";
+import {
+  ExecutiveSummaryBar,
+  type OeeLens,
+} from "./components/ExecutiveSummaryBar";
 import { TraceValidationFilters } from "./components/TraceValidationFilters";
 import { ValidationGuideCard } from "./components/ValidationGuideCard";
+import { PerformanceValidationPanel } from "./components/performance/PerformanceValidationPanel";
 
 type Props = {
   tenantId: string;
@@ -62,6 +66,7 @@ export function DomainControlTowerView({
     useControlTowerData({ tenantId, domain });
 
   const [plantFilter, setPlantFilter] = useState<PlantFilter>("all");
+  const [oeeLens, setOeeLens] = useState<OeeLens>("quality");
   const [selected, setSelected] = useState<SelectedWorkCenter | null>(null);
 const [traceDateFrom, setTraceDateFrom] = useState("");
 const [traceDateTo, setTraceDateTo] = useState("");
@@ -207,14 +212,16 @@ filters: {
       <div className="mx-auto w-full max-w-[1920px] px-2 pb-2 pt-2 sm:px-3 md:px-4 xl:px-5">
         <div className="space-y-3">
 <section className="space-y-2">
-  <ExecutiveSummaryBar
-    plantFilter={plantFilter}
-    kpis={filteredKpis}
-    workCenters={sortedWorkCenters}
-    lastRefreshed={lastRefreshed}
-    t={t}
-    onRefresh={refresh}
-  />
+<ExecutiveSummaryBar
+  plantFilter={plantFilter}
+  kpis={filteredKpis}
+  workCenters={sortedWorkCenters}
+  lastRefreshed={lastRefreshed}
+  oeeLens={oeeLens}
+  onOeeLensChange={setOeeLens}
+  t={t}
+  onRefresh={refresh}
+/>
 
 <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-100 bg-white/80 px-3 py-2 text-[10px] leading-4 text-slate-600 shadow-sm sm:grid-cols-2 sm:text-[12px] xl:grid-cols-4">
   <InfoLine
@@ -238,16 +245,14 @@ filters: {
     }
   />
 
-  <InfoLine
-    label={t("controlTower.selectedPlant")}
-    value={
-      plantFilter === "all"
-        ? t("controlTower.plantFilterAll")
-        : plantFilter === "ATS"
-          ? t("controlTower.plantFilterATS")
-          : t("controlTower.plantFilterAOT")
-    }
-  />
+<InfoLine
+  label={t("controlTower.selectedPlant")}
+  value={
+    plantFilter === "all"
+      ? t("controlTower.plantFilterAll")
+      : plantFilter
+  }
+/>
 
   <InfoLine
     label={t("controlTower.lastRefresh")}
@@ -258,72 +263,90 @@ filters: {
 
 
 
-          <section className="grid grid-cols-1 gap-3">
-            <div className="rounded-[20px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.06)] sm:p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-[16px] font-bold">
-                  {t("controlTower.table.title")}
-                </h2>
-                <PlantFilterTabs
-                  value={plantFilter}
-                  onChange={setPlantFilter}
-                  t={t}
-                />
-              </div>
+{oeeLens === "quality" ? (
+  <>
+    <section className="grid grid-cols-1 gap-3">
+      <div className="rounded-[20px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.06)] sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[16px] font-bold">
+            {t("controlTower.table.title")}
+          </h2>
+          <PlantFilterTabs
+            value={plantFilter}
+            onChange={setPlantFilter}
+            t={t}
+          />
+        </div>
 
-<MobileWorkCenterCards
-  rows={sortedWorkCenters}
-  selected={selected}
-  traceData={traceData}
-  traceLoading={traceLoading}
-  traceError={traceError}
-  onSelect={setSelected}
-  t={t}
-/>
+        <MobileWorkCenterCards
+          rows={sortedWorkCenters}
+          selected={selected}
+          traceData={traceData}
+          traceLoading={traceLoading}
+          traceError={traceError}
+          onSelect={setSelected}
+          t={t}
+        />
 
-<WorkCenterRiskTable
-  rows={sortedWorkCenters}
-  selected={selected}
-  onSelect={setSelected}
-  t={t}
-/>
-            </div>
+        <WorkCenterRiskTable
+          rows={sortedWorkCenters}
+          selected={selected}
+          onSelect={setSelected}
+          t={t}
+        />
+      </div>
 
-<div className="space-y-3">
-  <div className="flex justify-end">
-    <ValidationGuideCard t={t} />
-  </div>
+      <div className="space-y-3">
+        <div className="flex justify-end">
+          <ValidationGuideCard t={t} />
+        </div>
 
-  <TraceValidationFilters
-    dateFrom={traceDateFrom}
-    dateTo={traceDateTo}
-    poSearch={tracePoSearch}
-    onDateFromChange={setTraceDateFrom}
-    onDateToChange={setTraceDateTo}
-    onPoSearchChange={setTracePoSearch}
-    onClear={() => {
-      setTraceDateFrom("");
-      setTraceDateTo("");
-      setTracePoSearch("");
-    }}
+        <TraceValidationFilters
+          dateFrom={traceDateFrom}
+          dateTo={traceDateTo}
+          poSearch={tracePoSearch}
+          onDateFromChange={setTraceDateFrom}
+          onDateToChange={setTraceDateTo}
+          onPoSearchChange={setTracePoSearch}
+          onClear={() => {
+            setTraceDateFrom("");
+            setTraceDateTo("");
+            setTracePoSearch("");
+          }}
+          t={t}
+        />
+
+        <TracePanel
+          traceData={traceData}
+          traceLoading={traceLoading}
+          traceError={traceError}
+          selected={selected}
+          traceDateFrom={traceDateFrom}
+          traceDateTo={traceDateTo}
+          tracePoSearch={tracePoSearch}
+          onClearSelected={() => setSelected(null)}
+          t={t}
+        />
+      </div>
+    </section>
+
+    <OeeReadinessPanel t={t} />
+  </>
+) : null}
+
+{oeeLens === "performance" ? (
+  <PerformanceValidationPanel
+    tenantId={tenantId}
+    domain={domain}
+    plantFilter={plantFilter}
+    onPlantFilterChange={setPlantFilter}
     t={t}
   />
+) : null}
 
-  <TracePanel
-    traceData={traceData}
-    traceLoading={traceLoading}
-    traceError={traceError}
-    selected={selected}
-    traceDateFrom={traceDateFrom}
-    traceDateTo={traceDateTo}
-    tracePoSearch={tracePoSearch}
-    onClearSelected={() => setSelected(null)}
-    t={t}
-  />
-</div>
-          </section>
-
-          <OeeReadinessPanel t={t} />
+{oeeLens !== "quality" && oeeLens !== "performance" ? (
+  <OeeReadinessPanel t={t} />
+) : null}
         </div>
       </div>
     </div>

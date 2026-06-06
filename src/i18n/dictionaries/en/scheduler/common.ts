@@ -23,6 +23,26 @@ const common = {
   cancel: "Cancel",
 
   saving: "Saving...",
+
+  loading: "Loading",
+  search: "Search",
+  filter: "Filter",
+  clear: "Clear",
+  reset: "Reset",
+  refresh: "Refresh",
+  add: "Add",
+  update: "Update",
+  delete: "Delete",
+  save: "Save",
+  yes: "Yes",
+  no: "No",
+  view: "View",
+  details: "Details",
+  status: "Status",
+  actions: "Actions",
+  startDate: "Start Date",
+  endDate: "End Date",
+  total: "Total",
 };
 
 export default common;

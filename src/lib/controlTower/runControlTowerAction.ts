@@ -1,9 +1,269 @@
+import { runAxCruAction } from "@/lib/axCru/runAxCruAction";
 import { resolveControlTowerAdapter } from "./adapterSelector";
 import type {
   ControlTowerAdapter,
   ControlTowerRunInput,
   ControlTowerRunResult,
+  MoPerformanceRiskResponse,
+  PerformanceOverviewResponse,
+  PerformanceTraceResponse,
 } from "./types";
+
+type CruEnvelope = {
+  ok: boolean;
+  data?: {
+    ok: boolean;
+    data?: {
+      items?: unknown;
+      next_cursor?: unknown;
+    };
+    error?: {
+      message?: string;
+    };
+  };
+  error?:
+    | string
+    | {
+        message?: string;
+      };
+  message?: string;
+};
+
+type CruRecord = Record<string, unknown>;
+
+function toStringValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+  return "";
+}
+
+function toNumberValue(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  return 0;
+}
+
+function flattenCruItems(items: unknown): CruRecord[] {
+  if (Array.isArray(items)) {
+    return items.filter(
+      (item): item is CruRecord =>
+        typeof item === "object" &&
+        item !== null &&
+        !Array.isArray(item)
+    );
+  }
+
+  if (
+    typeof items === "object" &&
+    items !== null &&
+    !Array.isArray(items)
+  ) {
+    return Object.values(items).flatMap((value) => {
+      if (!Array.isArray(value)) return [];
+
+      return value.filter(
+        (item): item is CruRecord =>
+          typeof item === "object" &&
+          item !== null &&
+          !Array.isArray(item)
+      );
+    });
+  }
+
+  return [];
+}
+
+function getCruError(payload: CruEnvelope): string {
+  if (typeof payload.error === "string") return payload.error;
+
+  return (
+    payload.error?.message ||
+    payload.data?.error?.message ||
+    payload.message ||
+    "control_tower_performance_cru_failed"
+  );
+}
+
+function cursorFromEnvelope(payload: CruEnvelope): string | undefined {
+  const cursor = payload.data?.data?.next_cursor;
+  return typeof cursor === "string" && cursor.length > 0
+    ? cursor
+    : undefined;
+}
+
+async function runPerformanceCruList(
+  tenantId: string,
+  entity:
+    | "performance_overview"
+    | "mo_performance_risk"
+    | "performance_trace",
+  payload: Record<string, unknown>
+): Promise<{
+  rows: CruRecord[];
+  cursor?: string;
+}> {
+  const result = await runAxCruAction({
+    tenant: tenantId,
+    actor: "runtime_workspace",
+    body: {
+      agent: "control_tower",
+      entity,
+      action: "list",
+      payload,
+    },
+  });
+
+  const envelope = result as unknown as CruEnvelope;
+
+  if (!envelope.ok || !envelope.data?.ok) {
+    throw new Error(getCruError(envelope));
+  }
+
+  return {
+    rows: flattenCruItems(envelope.data.data?.items),
+    cursor: cursorFromEnvelope(envelope),
+  };
+}
+
+async function runPerformanceAction(
+  input: ControlTowerRunInput
+): Promise<ControlTowerRunResult> {
+  const { tenantId, action, filters } = input;
+
+const plant =
+  filters?.plantId && filters.plantId !== "all"
+    ? filters.plantId
+    : undefined;
+
+  if (action === "performance_overview") {
+    const result = await runPerformanceCruList(
+      tenantId,
+      "performance_overview",
+      {
+        plant,
+        limit: filters?.limit ?? 20,
+        cursor: filters?.cursor,
+      }
+    );
+
+    const data: PerformanceOverviewResponse = {
+      domain: "mes",
+      action: "performance_overview",
+      cursor: result.cursor,
+      items: result.rows.map((row) => ({
+        plant: toStringValue(row.plant),
+        plantName: toStringValue(row.plant_name),
+        actualOutputQty: toNumberValue(row.actual_output_qty),
+        runtimeHours: toNumberValue(row.runtime_hours),
+        expectedOutputQty: toNumberValue(row.expected_output_qty),
+        performancePct: toNumberValue(row.performance_pct),
+        reviewRequiredPct: toNumberValue(row.review_required_pct),
+        readyRows: toNumberValue(row.ready_rows),
+        rowCount: toNumberValue(row.row_count),
+        mappingStatus: toStringValue(row.mapping_status),
+        latestActivityTime: toStringValue(row.latest_activity_time),
+      })),
+    };
+
+    return { ok: true, data };
+  }
+
+  if (action === "mo_performance_risk") {
+    const result = await runPerformanceCruList(
+      tenantId,
+      "mo_performance_risk",
+      {
+        plant,
+        limit: filters?.limit ?? 50,
+        cursor: filters?.cursor,
+      }
+    );
+
+    const data: MoPerformanceRiskResponse = {
+      domain: "mes",
+      action: "mo_performance_risk",
+      cursor: result.cursor,
+      items: result.rows.map((row) => ({
+        plant: toStringValue(row.plant),
+        moCode: toStringValue(row.mo_code),
+        mitemCode: toStringValue(row.mitem_code),
+        mitemName: toStringValue(row.mitem_name),
+        actualOutputQty: toNumberValue(row.actual_output_qty),
+        expectedOutputQty: toNumberValue(row.expected_output_qty),
+        runtimeHours: toNumberValue(row.runtime_hours),
+        riskLevel: toStringValue(row.risk_level),
+        reviewRequiredPct: toNumberValue(row.review_required_pct),
+        mappingStatus: toStringValue(row.mapping_status),
+        readyRows: toNumberValue(row.ready_rows),
+        rowCount: toNumberValue(row.row_count),
+      })),
+    };
+
+    return { ok: true, data };
+  }
+
+  if (action === "performance_trace") {
+    if (!filters?.moCode) {
+      return { ok: false, error: "missing_mo_code" };
+    }
+
+    const result = await runPerformanceCruList(
+      tenantId,
+      "performance_trace",
+      {
+        plant,
+        mo_code: filters.moCode,
+        limit: filters?.limit ?? 50,
+        cursor: filters?.cursor,
+      }
+    );
+
+    const data: PerformanceTraceResponse = {
+      domain: "mes",
+      action: "performance_trace",
+      cursor: result.cursor,
+      items: result.rows.map((row) => ({
+        plant: toStringValue(row.plant),
+        moCode: toStringValue(row.mo_code),
+
+        mesProcessName: toStringValue(row.mes_process_name),
+        mesWorkcenterCode: toStringValue(row.mes_workcenter_code),
+        mesWorkcenterName: toStringValue(row.mes_workcenter_name),
+        mesWorkstationCode: toStringValue(row.mes_workstation_code),
+        mesWorkstationName: toStringValue(row.mes_workstation_name),
+
+        erpProcessCode: toStringValue(row.erp_process_code),
+        erpProcessName: toStringValue(row.erp_process_name),
+        erpWorkcenterCode: toStringValue(row.erp_workcenter_code),
+        erpWorkcenterName: toStringValue(row.erp_workcenter_name),
+
+        standardOutputPerHour: toNumberValue(
+          row.standard_output_per_hour
+        ),
+        runtimeHours: toNumberValue(row.runtime_hours),
+        actualOutputQty: toNumberValue(row.actual_output_qty),
+        expectedOutputQty: toNumberValue(row.expected_output_qty),
+
+        mappingConfidence: toNumberValue(row.mapping_confidence),
+        mappingStatus: toStringValue(row.mapping_status),
+        performanceStatus: toStringValue(row.performance_status),
+      })),
+    };
+
+    return { ok: true, data };
+  }
+
+  return { ok: false, error: "unsupported_performance_action" };
+}
 
 async function runWithAdapter(
   adapter: ControlTowerAdapter,
@@ -40,12 +300,20 @@ async function runWithAdapter(
 export async function runControlTowerAction(
   input: ControlTowerRunInput
 ): Promise<ControlTowerRunResult> {
-  const { tenantId, domain } = input;
+  const { tenantId, domain, action } = input;
 
   if (!tenantId) return { ok: false, error: "missing_tenant" };
   if (!domain) return { ok: false, error: "missing_domain" };
 
   try {
+    if (
+      action === "performance_overview" ||
+      action === "mo_performance_risk" ||
+      action === "performance_trace"
+    ) {
+      return await runPerformanceAction(input);
+    }
+
     const adapter = resolveControlTowerAdapter(tenantId, domain);
     return await runWithAdapter(adapter, input);
   } catch (error) {
