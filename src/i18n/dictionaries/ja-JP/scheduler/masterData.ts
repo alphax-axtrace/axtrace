@@ -100,6 +100,7 @@ const masterData = {
       allStatuses: "すべての状態",
       allSignals: "すべてのシグナル",
       allLocations: "すべての拠点",
+      all:"すべて"
     },
 
     quickFilters: {
@@ -292,6 +293,10 @@ const masterData = {
         saveChanges: "変更を保存",
         addShift: "シフト追加",
         removeShift: "シフト削除",
+        viewProfile: "プロフィール表示",
+        copyAvailabilityLink: "勤務可能時間リンクをコピー",
+        requestAvailability: "勤務可能時間を依頼",
+        enable: "有効化",
       },
 
       footer: {

@@ -100,6 +100,7 @@ const masterData = {
       allStatuses: "All Statuses",
       allSignals: "All Signals",
       allLocations: "All Locations",
+      all:"All"
     },
 
     quickFilters: {
@@ -293,6 +294,10 @@ const masterData = {
         saveChanges: "Save Changes",
         addShift: "Add Shift",
         removeShift: "Remove shift",
+        viewProfile: "View Profile",
+        copyAvailabilityLink: "Copy Availability Link",
+        requestAvailability: "Request Availability",
+        enable: "Enable",
       },
 
       footer: {

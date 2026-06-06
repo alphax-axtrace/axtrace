@@ -100,6 +100,7 @@ const masterData = {
       allStatuses: "ทุกสถานะ",
       allSignals: "ทุกสัญญาณ",
       allLocations: "ทุกสาขา",
+      all:"ทั้งหมด"
     },
 
     quickFilters: {
@@ -293,6 +294,10 @@ const masterData = {
         saveChanges: "บันทึกการเปลี่ยนแปลง",
         addShift: "เพิ่มกะ",
         removeShift: "ลบกะ",
+        viewProfile: "ดูโปรไฟล์",
+        copyAvailabilityLink: "คัดลอกลิงก์แจ้งเวลาว่าง",
+        requestAvailability: "ขอเวลาว่างในการทำงาน",
+        enable: "เปิดใช้งาน",
       },
 
       footer: {

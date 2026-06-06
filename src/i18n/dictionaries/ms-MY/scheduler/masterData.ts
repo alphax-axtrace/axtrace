@@ -100,6 +100,7 @@ const masterData = {
       allStatuses: "Semua Status",
       allSignals: "Semua Isyarat",
       allLocations: "Semua Lokasi",
+      all:"Semua"
     },
 
     quickFilters: {
@@ -293,6 +294,10 @@ const masterData = {
         saveChanges: "Simpan Perubahan",
         addShift: "Tambah Syif",
         removeShift: "Buang syif",
+        viewProfile: "Lihat Profil",
+        copyAvailabilityLink: "Salin Pautan Ketersediaan",
+        requestAvailability: "Minta Ketersediaan",
+        enable: "Aktifkan",
       },
 
       footer: {

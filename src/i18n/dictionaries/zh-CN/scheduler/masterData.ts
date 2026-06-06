@@ -97,9 +97,10 @@ const masterData = {
       fullTime: "全职",
       partTime: "兼职",
 
-      allStatuses: "所有状态",
-      allSignals: "所有信号",
-      allLocations: "所有地点",
+      allStatuses: "全部状态",
+      allSignals: "全部信号",
+      allLocations: "全部地点",
+       all:"全部"
     },
 
     quickFilters: {
@@ -293,6 +294,10 @@ const masterData = {
         saveChanges: "保存更改",
         addShift: "新增班次",
         removeShift: "移除班次",
+        viewProfile: "查看",
+        copyAvailabilityLink: "复制可排班链接",
+        requestAvailability: "发送可排班请求",
+        enable: "启用",
       },
 
       footer: {
