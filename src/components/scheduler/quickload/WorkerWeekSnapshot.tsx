@@ -49,10 +49,12 @@ function getShiftBgColor(shift: QuickLoadShift): string {
     const shiftKey = normalize(shift.shift);
     const outletKey = normalize(shift.outletName);
     const combinedKey = `${shiftKey} ${outletKey}`;
+    const workerId = normalize(shift.workerId);
 
     const map: Record<string, string> = {
         "FULLTIMER SCHEDULING": "#3f9442",
         "FT - OFF DAY": "#8fa9a0",
+        MISC_CREW: "#2563eb",
         OFF: "#8fa9a0",
         SCHOOL: "#8fa9a0",
         STANDBY: "#5b5bd6",
@@ -77,11 +79,20 @@ function getShiftBgColor(shift: QuickLoadShift): string {
 
     if (shift.isOff) return map.OFF;
 
-    return map[shiftKey] || map[outletKey] || "#3f9442";
+    return workerId === "MISC_CREW"
+        ? map.MISC_CREW
+        : map[shiftKey] || map[outletKey] || "#3f9442";
 }
 
 function SnapshotShiftCard({ shift }: { shift: QuickLoadShift }) {
     const isOff = shift.isOff;
+
+    const isConfirmed =
+        (shift.confirmation_status ?? "NOT_CONFIRMED") ===
+        "CONFIRMED";
+
+    const shiftColor = getShiftBgColor(shift);
+
     const durationLabel = formatDuration(shift.durationHours);
 
     const timeLabel =
@@ -93,15 +104,29 @@ function SnapshotShiftCard({ shift }: { shift: QuickLoadShift }) {
         ? "OFF"
         : shift.status === "UNASSIGNED"
             ? "Unassigned"
-            : shift.outletName || shift.outletShortCode || shift.shift || "-";
+            : shift.outletName ||
+            shift.outletShortCode ||
+            shift.shift ||
+            "-";
 
     return (
         <div
-            className="min-h-[72px] rounded-md border px-2 py-1.5 text-[10px] leading-tight shadow-sm"
+            className={[
+                "min-h-[72px] rounded-md px-2 py-1.5 text-[10px] leading-tight shadow-sm",
+                isConfirmed
+                    ? "border"
+                    : "border-2 border-dashed",
+            ].join(" ")}
             style={{
-                backgroundColor: getShiftBgColor(shift),
-                borderColor: getShiftBgColor(shift),
-                color: "#ffffff",
+                backgroundColor: isConfirmed
+                    ? shiftColor
+                    : "#ffffff",
+
+                borderColor: shiftColor,
+
+                color: isConfirmed
+                    ? "#ffffff"
+                    : shiftColor,
             }}
         >
             <div className="font-bold leading-snug">
