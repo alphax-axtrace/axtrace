@@ -4,6 +4,7 @@ import controlTowerMes from "./mes";
 import controlTowerOee from "./oee";
 import controlTowerMvp2 from "./mvp2";
 import controlTowerValidationGuide from "./validationGuide";
+import controlTowerPerformance from "./performance";
 
 const controlTower = {
   ...controlTowerHeader,
@@ -12,6 +13,7 @@ const controlTower = {
   ...controlTowerOee,
   ...controlTowerMvp2,
   ...controlTowerValidationGuide,
+  ...controlTowerPerformance,
 };
 
 export default controlTower;
