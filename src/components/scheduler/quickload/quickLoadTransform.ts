@@ -73,6 +73,8 @@ type RawSlot = Record<string, unknown> & {
   worker_name?: string;
 
   remarks?: string;
+  confirmation_status?: string;
+  updated_by?: string;
 };
 
 type RawSchedulerState = {
@@ -388,6 +390,14 @@ function getOperationalStatus(slot: RawSlot): string {
   ).toUpperCase();
 }
 
+function normalizeConfirmationStatus(
+  value: unknown
+): "CONFIRMED" | "NOT_CONFIRMED" | undefined {
+  if (value === "CONFIRMED") return "CONFIRMED";
+  if (value === "NOT_CONFIRMED") return "NOT_CONFIRMED";
+  return undefined;
+}
+
 function normalizeShifts(
   rawSlots: RawSlot[],
   outletByAlias: Map<string, QuickLoadOutlet>
@@ -426,10 +436,19 @@ function normalizeShifts(
       const shiftLabel = text(slot.shift);
       const remarks = text(slot.remarks);
 
-      return {
-        id,
-        original_slot_id: originalSlotId,
-        date,
+return {
+  id,
+  original_slot_id: originalSlotId,
+
+  pk: text(slot.pk),
+  sk: text(slot.sk),
+  source_pk: text(slot.source_pk),
+  source_sk: text(slot.source_sk),
+
+confirmation_status: normalizeConfirmationStatus(slot.confirmation_status),
+  updated_by: text(slot.updated_by),
+
+  date,
         outletId,
         outletName,
         outletShortCode:

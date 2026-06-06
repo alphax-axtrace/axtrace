@@ -46,6 +46,10 @@ const boardUI = {
 
   today: "今日",
   focused: "対象",
+confirmShift: "シフト確認",
+unconfirmShift: "シフト確認解除",
+confirmed: "確認済み",
+notConfirmed: "未確認",
 };
 
 export default boardUI;

@@ -64,6 +64,7 @@ const quickAdd = {
   categorySchool: "โรงเรียน",
   categoryOff: "OFF",
   categoryDiscipline: "วินัย",
+  recentUsage: "ใช้แล้ว {count}×",
 };
 
 export default quickAdd;

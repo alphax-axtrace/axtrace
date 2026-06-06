@@ -26,6 +26,13 @@ export type QuickLoadShiftStatus = "ASSIGNED" | "UNASSIGNED" | string;
 export type QuickLoadShift = {
   id: string;
   original_slot_id?: string;
+  pk?: string;
+  sk?: string;
+  source_pk?: string;
+  source_sk?: string;
+
+  confirmation_status?: "CONFIRMED" | "NOT_CONFIRMED";
+  updated_by?: string;
   date: string;
   outletId: string;
   outletName: string;

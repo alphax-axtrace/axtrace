@@ -46,6 +46,10 @@ const boardUI = {
 
   today: "今天",
   focused: "当前",
+confirmShift: "确认班次",
+unconfirmShift: "取消确认班次",
+confirmed: "已确认",
+notConfirmed: "未确认",
 };
 
 export default boardUI;

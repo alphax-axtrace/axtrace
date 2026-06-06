@@ -488,9 +488,72 @@ export async function fetchRuntimeRowsForWorkerDate(input: {
 
   return {
     ok: true,
-    items: json.data.items ?? [],
+items: (json.data.items ?? []).map((item) => {
+  const obj = item as Record<string, unknown> & {
+    confirmation_status?: string;
+  };
+
+  return {
+    ...obj,
+    confirmation_status:
+      obj.confirmation_status ?? "CONFIRMED",
+  };
+}),
     count: json.data.count,
     refreshed_at: json.data.refreshed_at,
+  };
+}
+
+export async function updateRuntimeConfirmationStatus(input: {
+  tenant_id: string;
+  pk: string;
+  sk: string;
+  confirmation_status: "CONFIRMED" | "NOT_CONFIRMED";
+}): Promise<{
+  ok: boolean;
+  confirmation_status?: string;
+}> {
+  const isLocalhost =
+    typeof window !== "undefined" &&
+    (
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+    );
+
+  const requestUrl =
+    isLocalhost && input.tenant_id
+      ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
+          `${input.tenant_id}.axtrace.ai`
+        )}`
+      : "/api/ax-cru/run";
+
+  const response = await fetch(requestUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      agent: "scheduler",
+      entity: "runtime_assignment",
+      action: "update_confirmation_status",
+      payload: {
+        pk: input.pk,
+        sk: input.sk,
+        confirmation_status: input.confirmation_status,
+      },
+    }),
+  });
+
+  const json = await response.json();
+
+  return {
+    ok:
+      response.ok &&
+      json?.ok === true &&
+      json?.data?.ok === true,
+
+    confirmation_status:
+      json?.data?.confirmation_status,
   };
 }
 

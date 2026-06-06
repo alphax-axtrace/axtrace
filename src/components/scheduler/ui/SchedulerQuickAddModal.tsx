@@ -542,10 +542,6 @@ async function handleSave() {
           <div className="space-y-3">
             <div className="space-y-1.5">
 <div className="space-y-1.5">
-  <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-    {t("scheduler.quickAdd.categoryLabel")}
-  </label>
-
   <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
     {QUICK_ADD_CATEGORY_OPTIONS.map((item) => {
       const active = draft.category === item.key;
@@ -642,7 +638,7 @@ className={[
 
                         {item.usageCount && item.usageCount > 1 ? (
                           <span className="shrink-0 rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-950/70 dark:text-slate-300">
-                            {t("scheduler.recentUsage").replace(
+                            {t("scheduler.quickAdd.recentUsage").replace(
                               "{count}",
                               String(item.usageCount)
                             )}

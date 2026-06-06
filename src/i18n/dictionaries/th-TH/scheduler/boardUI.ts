@@ -46,6 +46,10 @@ const boardUI = {
 
   today: "วันนี้",
   focused: "โฟกัส",
+confirmShift: "ยืนยันกะงาน",
+unconfirmShift: "ยกเลิกการยืนยันกะงาน",
+confirmed: "ยืนยันแล้ว",
+notConfirmed: "ยังไม่ได้ยืนยัน",
 };
 
 export default boardUI;

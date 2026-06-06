@@ -46,6 +46,10 @@ const boardUI = {
 
   today: "Hari Ini",
   focused: "Fokus",
+confirmShift: "Sahkan Syif",
+unconfirmShift: "Batal Pengesahan Syif",
+confirmed: "Disahkan",
+notConfirmed: "Belum Disahkan",
 };
 
 export default boardUI;

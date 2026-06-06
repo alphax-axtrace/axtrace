@@ -14,6 +14,7 @@ import type { QuickLoadAvailabilityOverlay } from "./availabilityTypes";
 import { QUICK_LOAD_POSITION_COLOR_MAP } from "./quickLoadPositionColorMap";
 import { WorkerWeekSnapshot } from "./WorkerWeekSnapshot";
 import { useWorkerSnapshotCapture } from "../workspace/utils/useWorkerSnapshotCapture";
+import type { SchedulerBoardRow } from "@/components/scheduler/shared/boardProjection";
 
 type WorkerWeekViewProps = {
   startDate: string;
@@ -50,6 +51,20 @@ type WorkerWeekViewProps = {
     workerName: string;
     date: string;
   }) => void;
+  onUpdateConfirmationStatus?: (
+    input: {
+      shift: QuickLoadShift;
+      workerId: string;
+      date: string;
+      confirmation_status: "CONFIRMED" | "NOT_CONFIRMED";
+    }
+  ) => Promise<{ ok: boolean }>;
+
+onRefreshWorkerDate: (input: {
+  workerId: string;
+  date: string;
+}) => Promise<{ ok: boolean; rows: SchedulerBoardRow[] }>;
+
   onCopyAvailabilityLink?: (input: {
     workerId: string;
     workerName: string;
@@ -160,6 +175,12 @@ function ShiftCard({
     : shift.status === "UNASSIGNED"
       ? t("scheduler.quickload.unassigned")
       : shift.outletName || shift.shift || "-";
+const shiftColor = getShiftBgColor(shift);
+
+const isNotConfirmed =
+  shift.confirmation_status === "NOT_CONFIRMED";
+
+const isConfirmed = !isNotConfirmed;
 
   return (
     <div
@@ -173,15 +194,29 @@ function ShiftCard({
         }
       }}
       title={`${timeLabel} • ${bodyLabel}${shift.remarks ? ` • ${shift.remarks}` : ""}`}
-      className={[
-        "min-h-[38px] rounded-sm border px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]",
-        isCut ? "opacity-50 ring-2 ring-blue-400 border-dashed" : "",
-      ].join(" ")}
-      style={{
-        backgroundColor: getShiftBgColor(shift),
-        borderColor: getShiftBgColor(shift),
-        color: getShiftTextColor(shift),
-      }}
+className={[
+  "min-h-[38px] rounded-sm px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]",
+
+  isNotConfirmed
+    ? "border-2 border-dashed"
+    : "border",
+
+  isCut ? "opacity-50 ring-2 ring-blue-400 border-dashed" : "",
+].join(" ")}
+style={{
+  backgroundColor: isConfirmed
+    ? shiftColor
+    : "#ffffff",
+
+  borderColor: shiftColor,
+
+  color: isConfirmed
+    ? getShiftTextColor(shift)
+    : shiftColor,
+
+  borderWidth: isConfirmed ? 1 : 2,
+  borderStyle: isNotConfirmed ? "dashed" : "solid",
+}}
     >
       <div className="truncate font-semibold">{timeLabel}</div>
 
@@ -256,6 +291,8 @@ export function WorkerWeekView({
   onQuickAdd,
   onQuickDelete,
   onQuickEdit,
+  onUpdateConfirmationStatus,
+  onRefreshWorkerDate,
   onCopyAvailabilityLink,
   copiedAvailabilityWorkerId,
   onSendWorkerWhatsapp,
@@ -481,8 +518,12 @@ export function WorkerWeekView({
                             />
                           ))}
 
-                        {shifts.map((shift) => (
-                          <div key={shift.id} className="group/shift relative">
+{shifts.map((shift) => {
+  const isConfirmed =
+    shift.confirmation_status === "CONFIRMED";
+
+  return (
+    <div key={shift.id} className="group/shift relative">
                             <ShiftCard
                               shift={shift}
                               isCut={cutShiftId === shift.id}
@@ -504,6 +545,49 @@ export function WorkerWeekView({
                                   : "pointer-events-none opacity-0 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100",
                               ].join(" ")}
                             >
+  <button
+    type="button"
+onClick={async (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+
+  if (!onUpdateConfirmationStatus) return;
+
+  const isConfirmed =
+    (shift.confirmation_status ?? "CONFIRMED") === "CONFIRMED";
+
+  const nextStatus = isConfirmed ? "NOT_CONFIRMED" : "CONFIRMED";
+
+  await onUpdateConfirmationStatus({
+    shift,
+    workerId: row.worker.id,
+    date: day.date,
+    confirmation_status: nextStatus,
+  });
+  await onRefreshWorkerDate?.({
+    workerId: row.worker.id,
+    date: day.date,
+  });
+}}
+    className={[
+  "flex h-5 w-5 items-center justify-center rounded-full shadow-sm backdrop-blur-sm transition-all duration-150",
+  isConfirmed
+    ? "border border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
+    : "border border-slate-300 bg-white/70 text-slate-500 hover:border-emerald-300 hover:text-emerald-600",
+].join(" ")}
+title={
+  isConfirmed
+    ? t("scheduler.boardUI.confirmed")
+    : t("scheduler.boardUI.notConfirmed")
+}
+aria-label={
+  isConfirmed
+    ? t("scheduler.boardUI.confirmed")
+    : t("scheduler.boardUI.notConfirmed")
+}
+  >
+    <Check size={12} />
+  </button>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -570,8 +654,9 @@ export function WorkerWeekView({
                                 </span>
                               </button>
                             </div>
-                          </div>
-                        ))}
+</div>
+  );
+})}
 
                         {shifts.length === 0 ? (
                           <button
