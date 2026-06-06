@@ -60,10 +60,10 @@ type WorkerWeekViewProps = {
     }
   ) => Promise<{ ok: boolean }>;
 
-onRefreshWorkerDate: (input: {
-  workerId: string;
-  date: string;
-}) => Promise<{ ok: boolean; rows: SchedulerBoardRow[] }>;
+  onRefreshWorkerDate: (input: {
+    workerId: string;
+    date: string;
+  }) => Promise<{ ok: boolean; rows: SchedulerBoardRow[] }>;
 
   onCopyAvailabilityLink?: (input: {
     workerId: string;
@@ -175,12 +175,12 @@ function ShiftCard({
     : shift.status === "UNASSIGNED"
       ? t("scheduler.quickload.unassigned")
       : shift.outletName || shift.shift || "-";
-const shiftColor = getShiftBgColor(shift);
+  const shiftColor = getShiftBgColor(shift);
 
-const isNotConfirmed =
-  shift.confirmation_status === "NOT_CONFIRMED";
+  const isNotConfirmed =
+    shift.confirmation_status === "NOT_CONFIRMED";
 
-const isConfirmed = !isNotConfirmed;
+  const isConfirmed = !isNotConfirmed;
 
   return (
     <div
@@ -194,29 +194,29 @@ const isConfirmed = !isNotConfirmed;
         }
       }}
       title={`${timeLabel} • ${bodyLabel}${shift.remarks ? ` • ${shift.remarks}` : ""}`}
-className={[
-  "min-h-[38px] rounded-sm px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]",
+      className={[
+        "min-h-[38px] rounded-sm px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]",
 
-  isNotConfirmed
-    ? "border-2 border-dashed"
-    : "border",
+        isNotConfirmed
+          ? "border-2 border-dashed"
+          : "border",
 
-  isCut ? "opacity-50 ring-2 ring-blue-400 border-dashed" : "",
-].join(" ")}
-style={{
-  backgroundColor: isConfirmed
-    ? shiftColor
-    : "#ffffff",
+        isCut ? "opacity-50 ring-2 ring-blue-400 border-dashed" : "",
+      ].join(" ")}
+      style={{
+        backgroundColor: isConfirmed
+          ? shiftColor
+          : "#ffffff",
 
-  borderColor: shiftColor,
+        borderColor: shiftColor,
 
-  color: isConfirmed
-    ? getShiftTextColor(shift)
-    : shiftColor,
+        color: isConfirmed
+          ? getShiftTextColor(shift)
+          : shiftColor,
 
-  borderWidth: isConfirmed ? 1 : 2,
-  borderStyle: isNotConfirmed ? "dashed" : "solid",
-}}
+        borderWidth: isConfirmed ? 1 : 2,
+        borderStyle: isNotConfirmed ? "dashed" : "solid",
+      }}
     >
       <div className="truncate font-semibold">{timeLabel}</div>
 
@@ -518,145 +518,152 @@ export function WorkerWeekView({
                             />
                           ))}
 
-{shifts.map((shift) => {
-  const isConfirmed =
-    shift.confirmation_status === "CONFIRMED";
+                        {shifts.map((shift) => {
+                          console.log(
+                            "[CONFIRMATION]",
+                            shift.id,
+                            shift.confirmation_status,
+                            shift
+                          );
+                          const isConfirmed =
+                            (shift.confirmation_status ?? "CONFIRMED") ===
+                            "CONFIRMED";
 
-  return (
-    <div key={shift.id} className="group/shift relative">
-                            <ShiftCard
-                              shift={shift}
-                              isCut={cutShiftId === shift.id}
-                              onClick={() => {
-                                onCutShift?.({
-                                  shift,
-                                  workerId: row.worker.id,
-                                  workerName: row.worker.name,
-                                  date: day.date,
-                                });
-                              }}
-                            />
-
-                            <div
-                              className={[
-                                "absolute inset-y-0 right-1 z-20 flex items-center gap-1 transition-opacity duration-150",
-                                cutShiftId && isMoveTargetDate
-                                  ? "pointer-events-auto opacity-100"
-                                  : "pointer-events-none opacity-0 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100",
-                              ].join(" ")}
-                            >
-  <button
-    type="button"
-onClick={async (event) => {
-  event.preventDefault();
-  event.stopPropagation();
-
-  if (!onUpdateConfirmationStatus) return;
-
-  const isConfirmed =
-    (shift.confirmation_status ?? "CONFIRMED") === "CONFIRMED";
-
-  const nextStatus = isConfirmed ? "NOT_CONFIRMED" : "CONFIRMED";
-
-  await onUpdateConfirmationStatus({
-    shift,
-    workerId: row.worker.id,
-    date: day.date,
-    confirmation_status: nextStatus,
-  });
-  await onRefreshWorkerDate?.({
-    workerId: row.worker.id,
-    date: day.date,
-  });
-}}
-    className={[
-  "flex h-5 w-5 items-center justify-center rounded-full shadow-sm backdrop-blur-sm transition-all duration-150",
-  isConfirmed
-    ? "border border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
-    : "border border-slate-300 bg-white/70 text-slate-500 hover:border-emerald-300 hover:text-emerald-600",
-].join(" ")}
-title={
-  isConfirmed
-    ? t("scheduler.boardUI.confirmed")
-    : t("scheduler.boardUI.notConfirmed")
-}
-aria-label={
-  isConfirmed
-    ? t("scheduler.boardUI.confirmed")
-    : t("scheduler.boardUI.notConfirmed")
-}
-  >
-    <Check size={12} />
-  </button>
-                              <button
-                                type="button"
+                          return (
+                            <div key={shift.id} className="group/shift relative">
+                              <ShiftCard
+                                shift={shift}
+                                isCut={cutShiftId === shift.id}
                                 onClick={() => {
-                                  onQuickEdit?.({
+                                  onCutShift?.({
                                     shift,
                                     workerId: row.worker.id,
                                     workerName: row.worker.name,
                                     date: day.date,
                                   });
                                 }}
-                                className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-blue-300 hover:bg-blue-50/90 hover:text-blue-700"
-                                title={t("common.edit")}
-                                aria-label={t("common.edit")}
-                              >
-                                <span className="text-[11px] leading-none">
-                                  ✎
-                                </span>
-                              </button>
+                              />
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onQuickDelete?.({
-                                    shiftId: shift.id,
-                                    workerId: row.worker.id,
-                                    workerName: row.worker.name,
-                                    date: day.date,
-                                  });
-                                }}
-                                className="flex h-5 w-5 items-center justify-center rounded-full border border-rose-200/70 bg-white/70 text-rose-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-rose-300 hover:bg-rose-50/90 hover:text-rose-700"
-                                title={t("common.delete")}
-                                aria-label={t("common.delete")}
+                              <div
+                                className={[
+                                  "absolute inset-y-0 right-1 z-20 flex items-center gap-1 transition-opacity duration-150",
+                                  cutShiftId && isMoveTargetDate
+                                    ? "pointer-events-auto opacity-100"
+                                    : "pointer-events-none opacity-0 group-hover/shift:pointer-events-auto group-hover/shift:opacity-100",
+                                ].join(" ")}
                               >
-                                <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
-                                  ×
-                                </span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={async (event) => {
+                                    event.preventDefault();
+                                    event.stopPropagation();
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (cutShiftId && onPasteShift) {
-                                    onPasteShift({
+                                    if (!onUpdateConfirmationStatus) return;
+
+                                    const isConfirmed =
+                                      (shift.confirmation_status ?? "CONFIRMED") === "CONFIRMED";
+
+                                    const nextStatus = isConfirmed ? "NOT_CONFIRMED" : "CONFIRMED";
+
+                                    await onUpdateConfirmationStatus({
+                                      shift,
+                                      workerId: row.worker.id,
+                                      date: day.date,
+                                      confirmation_status: nextStatus,
+                                    });
+                                    await onRefreshWorkerDate?.({
+                                      workerId: row.worker.id,
+                                      date: day.date,
+                                    });
+                                  }}
+                                  className={[
+                                    "flex h-5 w-5 items-center justify-center rounded-full shadow-sm backdrop-blur-sm transition-all duration-150",
+                                    isConfirmed
+                                      ? "border border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
+                                      : "border border-slate-300 bg-white/70 text-slate-500 hover:border-emerald-300 hover:text-emerald-600",
+                                  ].join(" ")}
+                                  title={
+                                    isConfirmed
+                                      ? t("scheduler.boardUI.confirmed")
+                                      : t("scheduler.boardUI.notConfirmed")
+                                  }
+                                  aria-label={
+                                    isConfirmed
+                                      ? t("scheduler.boardUI.confirmed")
+                                      : t("scheduler.boardUI.notConfirmed")
+                                  }
+                                >
+                                  <Check size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onQuickEdit?.({
+                                      shift,
                                       workerId: row.worker.id,
                                       workerName: row.worker.name,
                                       date: day.date,
                                     });
+                                  }}
+                                  className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-blue-300 hover:bg-blue-50/90 hover:text-blue-700"
+                                  title={t("common.edit")}
+                                  aria-label={t("common.edit")}
+                                >
+                                  <span className="text-[11px] leading-none">
+                                    ✎
+                                  </span>
+                                </button>
 
-                                    return;
-                                  }
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onQuickDelete?.({
+                                      shiftId: shift.id,
+                                      workerId: row.worker.id,
+                                      workerName: row.worker.name,
+                                      date: day.date,
+                                    });
+                                  }}
+                                  className="flex h-5 w-5 items-center justify-center rounded-full border border-rose-200/70 bg-white/70 text-rose-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-rose-300 hover:bg-rose-50/90 hover:text-rose-700"
+                                  title={t("common.delete")}
+                                  aria-label={t("common.delete")}
+                                >
+                                  <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
+                                    ×
+                                  </span>
+                                </button>
 
-                                  onQuickAdd?.({
-                                    workerId: row.worker.id,
-                                    workerName: row.worker.name,
-                                    date: day.date,
-                                  });
-                                }}
-                                className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700"
-                                title={t("scheduler.boardUI.addShift")}
-                                aria-label={t("scheduler.boardUI.addShift")}
-                              >
-                                <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
-                                  +
-                                </span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (cutShiftId && onPasteShift) {
+                                      onPasteShift({
+                                        workerId: row.worker.id,
+                                        workerName: row.worker.name,
+                                        date: day.date,
+                                      });
+
+                                      return;
+                                    }
+
+                                    onQuickAdd?.({
+                                      workerId: row.worker.id,
+                                      workerName: row.worker.name,
+                                      date: day.date,
+                                    });
+                                  }}
+                                  className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200/70 bg-white/70 text-slate-500 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-emerald-300 hover:bg-emerald-50/90 hover:text-emerald-700"
+                                  title={t("scheduler.boardUI.addShift")}
+                                  aria-label={t("scheduler.boardUI.addShift")}
+                                >
+                                  <span className="relative -top-[0.5px] text-[13px] font-semibold leading-none">
+                                    +
+                                  </span>
+                                </button>
+                              </div>
                             </div>
-</div>
-  );
-})}
+                          );
+                        })}
 
                         {shifts.length === 0 ? (
                           <button
