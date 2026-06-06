@@ -141,6 +141,15 @@ type QuickLoadRootProps = {
     rows: SchedulerBoardRow[];
   }) => void;
 
+  onUpdateConfirmationStatus?: (
+    input: {
+      shift: QuickLoadShift;
+      workerId: string;
+      date: string;
+      confirmation_status: "CONFIRMED" | "NOT_CONFIRMED";
+    }
+  ) => Promise<{ ok: boolean }>;
+
   onPreviewNotifySlot?: (
     slotId: string,
     options?: { phoneOverride?: string }
@@ -306,6 +315,7 @@ export function QuickLoadRoot({
   showFilters,
   onDateRangeChange,
   onRuntimeRowsPatched,
+  onUpdateConfirmationStatus,
   onPreviewNotifySlot,
   onNotifyWorkerSlots,
   onWorkerWeekRowsChange,
@@ -582,7 +592,11 @@ export function QuickLoadRoot({
       const replacementRows = toBoardRows(
         result.items as SchedulerBoardRow[]
       );
-
+onRuntimeRowsPatched?.({
+  workerId: input.workerId,
+  date: input.date,
+  rows: replacementRows,
+});
       setRuntimeReplacementSlices((current) => {
         const otherSlices = current.filter(
           (slice) =>
@@ -1230,6 +1244,9 @@ export function QuickLoadRoot({
               onQuickAdd={openQuickCreate}
               onQuickDelete={handleQuickDelete}
               onQuickEdit={openQuickEdit}
+              onUpdateConfirmationStatus={onUpdateConfirmationStatus}
+              onRefreshWorkerDate={refreshWorkerDateProjection}
+              
               onCopyAvailabilityLink={handleCopyAvailabilityLink}
               copiedAvailabilityWorkerId={copiedAvailabilityWorkerId}
               onSendWorkerWhatsapp={(input) => {

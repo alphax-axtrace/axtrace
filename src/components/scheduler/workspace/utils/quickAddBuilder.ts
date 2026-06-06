@@ -62,6 +62,7 @@ export type QuickAddAssignmentItem = {
   outlet_id: string;
   outlet_name: string;
   published_at: string;
+  confirmation_status: "NOT_CONFIRMED";
   required_skill: null;
   restaurant_id: string;
   restaurant_name: string;
@@ -247,6 +248,7 @@ export function buildQuickAddAssignmentItem(args: {
     outlet_id: normalized.outletId,
     outlet_name: normalized.outletName,
     published_at: nowIso,
+    confirmation_status: "NOT_CONFIRMED",
     required_skill: null,
     restaurant_id: normalized.restaurantId,
     restaurant_name: normalized.restaurantName,

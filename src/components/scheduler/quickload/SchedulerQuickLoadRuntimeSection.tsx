@@ -50,6 +50,7 @@ import type {
 } from "../workspace/dispatch/dispatchTypes";
 import type { SchedulerBoardRow } from "@/components/scheduler/shared/boardProjection";
 import { getString } from "../workspace/utils/workspaceFormatters";
+import { updateRuntimeConfirmationStatus } from "../workspace/api/schedulerWorkspaceApi";
 
 type Props = {
   schedulerState: SchedulerState;
@@ -295,6 +296,39 @@ export function SchedulerQuickLoadRuntimeSection({
     };
   }, [schedulerState, availabilityEntries, startDate, endDate]);
 
+async function handleUpdateConfirmationStatus(input: {
+  shift: unknown;
+  workerId: string;
+  date: string;
+  confirmation_status: "CONFIRMED" | "NOT_CONFIRMED";
+}): Promise<{ ok: boolean }> {
+  if (!tenantId) {
+    return { ok: false };
+  }
+const record = input.shift as unknown as Record<string, unknown>;
+
+const pk =
+  getString(record["pk"]) ||
+  getString(record["source_pk"]);
+
+const sk =
+  getString(record["sk"]) ||
+  getString(record["source_sk"]) ||
+  getString(record["id"]) ||
+  getString(record["slot_id"]);
+
+if (!pk || !sk) {
+  console.error("[runtime] missing pk/sk on shift", input.shift);
+  return { ok: false };
+}
+  return await updateRuntimeConfirmationStatus({
+    tenant_id: tenantId,
+    pk,
+    sk,
+    confirmation_status: input.confirmation_status,
+  });
+}
+  
   return (
     <QuickLoadRoot
       schedulerState={quickLoadSchedulerState}
@@ -305,6 +339,7 @@ export function SchedulerQuickLoadRuntimeSection({
       showFilters={showFilters}
       onDateRangeChange={handleQuickLoadDateRangeChange}
       onRuntimeRowsPatched={onRuntimeRowsPatched}
+      onUpdateConfirmationStatus={handleUpdateConfirmationStatus}
 
       onPreviewNotifySlot={onPreviewNotifySlot}
       onNotifyWorkerSlots={onNotifyWorkerSlots}
