@@ -2067,7 +2067,7 @@ export function SchedulerWorkersTab({
     return window.innerWidth >= 1024;
   });
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<WorkerStatusFilter>("active");
+  const [statusFilter, setStatusFilter] = useState<WorkerStatusFilter>("all");
   const [reliabilityFilter, setReliabilityFilter] =
     useState<WorkerReliabilityFilter>("all");
 
