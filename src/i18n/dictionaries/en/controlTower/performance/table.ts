@@ -1,13 +1,11 @@
-// en/controlTower/performance/trace.ts
-const controlTowerPerformanceTrace = {
-  performanceTrace: "Performance Trace",
-  mesProcess: "MES Process",
-  mesWorkCenter: "MES Work Center",
-  mesWorkstation: "MES Workstation",
-  erpProcess: "ERP Process",
-  erpWorkCenter: "ERP Work Center",
-  standardUph: "Standard UPH",
-  mappingConfidence: "Mapping Confidence",
+// en/controlTower/performance/table.ts
+const controlTowerPerformanceTable = {
+  moRiskTable: "MO Performance Risk",
+  mo: "MO",
+  product: "Product",
+  performanceStatus: "Performance Status",
+  mappingStatus: "Mapping Status",
+  viewTrace: "View Trace",
 };
 
-export default controlTowerPerformanceTrace;
+export default controlTowerPerformanceTable;
