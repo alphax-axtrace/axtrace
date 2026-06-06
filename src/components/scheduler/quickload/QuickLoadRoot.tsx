@@ -1321,13 +1321,6 @@ onRuntimeRowsPatched?.({
               if (!slotVisible) {
                 return;
               }
-
-              console.info("[QuickLoadRoot] quick add closed-loop verification passed", {
-                slotId: createdSlotId,
-                workerId: quickCreateTarget.workerId,
-                date: quickCreateTarget.date,
-              });
-
               setQuickCreateOpen(false);
               setQuickCreateTarget(null);
             } catch (error) {

@@ -519,12 +519,6 @@ export function WorkerWeekView({
                           ))}
 
                         {shifts.map((shift) => {
-                          console.log(
-                            "[CONFIRMATION]",
-                            shift.id,
-                            shift.confirmation_status,
-                            shift
-                          );
                           const isConfirmed =
                             (shift.confirmation_status ?? "CONFIRMED") ===
                             "CONFIRMED";
