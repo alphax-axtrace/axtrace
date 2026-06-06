@@ -27,6 +27,7 @@ import datePicker from "./datePicker";
 import demo from "./demo";
 import workspace from "./workspace";
 import masterData from "./masterData";
+import mdm from "./mdm";
 
 const scheduler = {
   ...legacy,
@@ -59,6 +60,7 @@ const scheduler = {
   demo,
   workspace,
   masterData,
+  mdm,
 };
 
 export default scheduler;
