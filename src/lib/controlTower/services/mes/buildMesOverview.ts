@@ -163,6 +163,7 @@ for (const row of rawRows) {
         ngQty,
 ngRatePct: outputQty > 0 ? Number(((ngQty / outputQty) * 100).toFixed(2)) : 0,
 poCount: poCodeMap.get(key)?.size ?? 0,
+moList: Array.from(poCodeMap.get(key) ?? []),
 latestReportTime: row.reportDate,
       });
       continue;
@@ -184,7 +185,8 @@ latestReportTime: row.reportDate,
         ? Number(((existing.ngQty / existing.outputQty) * 100).toFixed(2))
         : 0;
 
-    existing.poCount = poCodeMap.get(key)?.size ?? 0;
+existing.poCount = poCodeMap.get(key)?.size ?? 0;
+existing.moList = Array.from(poCodeMap.get(key) ?? []);
   }
 
   return Array.from(grouped.values()).sort((a, b) => {

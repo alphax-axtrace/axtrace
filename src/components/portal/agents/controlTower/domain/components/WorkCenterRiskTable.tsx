@@ -1,6 +1,10 @@
 import { Fragment, useState } from "react";
 import type { MesWorkCenterRow } from "@/lib/controlTower/types";
 import type { SelectedWorkCenter } from "./TracePanel";
+import {
+  formatInt,
+  formatNumber,
+} from "@/lib/utils/number";
 
 type Props = {
   rows: MesWorkCenterRow[];
@@ -9,9 +13,6 @@ type Props = {
   t: (key: string) => string;
 };
 
-function formatNumber(value: number): string {
-  return Number.isFinite(value) ? value.toLocaleString() : "0";
-}
 function qualityRate(okQty: number, totalQty: number): number {
   return totalQty > 0 ? (okQty / totalQty) * 100 : 0;
 }
@@ -125,15 +126,18 @@ export function WorkCenterRiskTable({
                   }`}
                 >
                   <td className="py-2 pr-2">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleExpand(key);
-                      }}
-                      className="text-xs text-slate-400 hover:text-slate-700"
-                    >
-                      {isExpanded ? "▼" : "▶"}
-                    </button>
+<button
+  type="button"
+  onClick={(e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    toggleExpand(key);
+  }}
+  className="relative z-10 rounded px-1 text-xs text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+>
+  {isExpanded ? "▼" : "▶"}
+</button>
                   </td>
 
                   <td
@@ -180,7 +184,7 @@ export function WorkCenterRiskTable({
                   </td>
 
 <td className="py-2 pr-3 font-semibold text-emerald-700">
-  {workCenterQualityPct(row).toFixed(2)}%
+  {formatNumber(workCenterQualityPct(row))}%
 </td>
 
 <td className="py-2 pr-3 font-semibold">
@@ -189,7 +193,7 @@ export function WorkCenterRiskTable({
       row.ngRatePct
     )}`}
   >
-    {row.ngRatePct.toFixed(2)}%
+    {formatNumber(row.ngRatePct)}%
   </span>
 </td>
 
@@ -203,9 +207,9 @@ export function WorkCenterRiskTable({
                 </tr>
 
                 {/* ===== PRODUCT ROWS ===== */}
-                {isExpanded &&
-                  products.map((p) => {
-                    const productKey = `${key}_${p.mitemCode}`;
+{isExpanded &&
+  products.map((p) => {
+    const productKey = `${key}_PRODUCT_${p.mitemCode}`;
 
                     const isProductSelected =
                       selected?.plantId === row.plantId &&
@@ -248,10 +252,12 @@ export function WorkCenterRiskTable({
     {p.mitemName ?? "-"}
   </div>
 
-  <div className="mt-0.5 text-[10px] font-semibold text-blue-600">
-    {formatNumber(p.poCount ?? 0)}{" "}
-    {t("controlTower.productionOrdersShort")}
-  </div>
+<div className="mt-0.5 text-[10px] font-semibold text-blue-600">
+  {formatInt(p.poCount)}{" "}
+  {t("controlTower.productionOrdersShort")}
+  {" • "}
+  {formatInt(p.outputQty)} pcs
+</div>
 </td>
 
 <td className="py-1 pr-3">
@@ -259,14 +265,14 @@ export function WorkCenterRiskTable({
 </td>
 
 <td className="py-1 pr-3 font-semibold text-emerald-700">
-  {qualityRate(p.okQty, p.outputQty).toFixed(2)}%
+  {formatNumber(qualityRate(p.okQty, p.outputQty))}%
 </td>
 
 <td className="py-1 pr-3 font-semibold">
   <span
     className={`rounded-full px-2 py-1 ${ngRateClass(p.ngRatePct)}`}
   >
-    {p.ngRatePct.toFixed(2)}%
+    {formatNumber(p.ngRatePct)}%
   </span>
 </td>
 

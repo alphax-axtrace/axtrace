@@ -2,19 +2,15 @@ import type {
   OperationSummary,
   ProductionOrderSummary,
 } from "@/lib/controlTower/services/mes/buildTraceValidationSummary";
+import {
+  formatNumber,
+  formatPercent,
+} from "@/lib/utils/number";
 
 type Props = {
   summaries: ProductionOrderSummary[];
   t: (key: string) => string;
 };
-
-function formatNumber(value: number): string {
-  return Number.isFinite(value) ? value.toLocaleString() : "0";
-}
-
-function formatPct(value: number): string {
-  return Number.isFinite(value) ? `${value.toFixed(2)}%` : "-";
-}
 
 export function ProductionOrderSummaryCard({
   summaries,
@@ -61,7 +57,7 @@ export function ProductionOrderSummaryCard({
                   {t("controlTower.qualityPct")}
                 </div>
                 <div className="text-[12px] font-black text-emerald-700">
-                  {formatPct(summary.qualityRatePct)}
+                  {formatPercent(summary.qualityRatePct)}
                 </div>
               </div>
 
@@ -135,7 +131,7 @@ function CompactOperationSummary({
         <span className="text-slate-400"> · {topOperation.processCode}</span>
       ) : null}
       <span className="ml-1 font-bold text-emerald-700">
-        {formatPct(topOperation.qualityRatePct)}
+        {formatPercent(topOperation.qualityRatePct)}
       </span>
       <span
         className={

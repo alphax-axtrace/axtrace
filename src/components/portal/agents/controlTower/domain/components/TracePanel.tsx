@@ -6,6 +6,7 @@ import {
 } from "@/lib/controlTower/services/mes/buildTraceValidationSummary";
 import { ProductionOrderSummaryCard } from "./ProductionOrderSummaryCard";
 import { formatDisplayDate } from "@/lib/utils/dateDisplay";
+import { formatNumber, formatPercent } from "@/lib/utils/number";
 
 export type SelectedWorkCenter = {
   plantId: string;
@@ -28,9 +29,6 @@ type Props = {
   t: (key: string) => string;
 };
 
-function formatNumber(value: number): string {
-  return Number.isFinite(value) ? value.toLocaleString() : "0";
-}
 
 function displayStatus(value: string, t: (key: string) => string): string {
   if (value === "complete") return t("controlTower.statusComplete");
@@ -291,12 +289,12 @@ const latestReportDate =
 <div className="mt-3 grid grid-cols-2 gap-2">
 <Metric
   label={t("controlTower.qualityPct")}
-  value={hasEvidence ? `${qualityRatePct.toFixed(2)}%` : "-"}
+  value={hasEvidence ? formatPercent(qualityRatePct) : "-"}
   strong
 />
 <Metric
   label={t("controlTower.ngPct")}
-  value={hasEvidence ? `${ngRatePct.toFixed(2)}%` : "-"}
+  value={hasEvidence ? formatPercent(ngRatePct) : "-"}
 />
 
 <Metric

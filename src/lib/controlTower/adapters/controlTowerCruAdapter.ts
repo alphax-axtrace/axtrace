@@ -1,6 +1,7 @@
 import type {
   MesKpis,
   MesOverviewResponse,
+  MesProductRow,
   MesRawDetailRow,
   MesRiskLevel,
   MesTraceResponse,
@@ -116,6 +117,47 @@ function riskFromNgRate(ngRatePct: number): MesRiskLevel {
   if (ngRatePct >= 5) return "high";
   if (ngRatePct >= 1) return "medium";
   return "low";
+}
+
+function buildProducts(
+  products: unknown
+): MesProductRow[] {
+  if (!Array.isArray(products)) {
+    return [];
+  }
+
+  return products.map((product) => {
+    const row =
+      typeof product === "object" &&
+      product !== null
+        ? (product as Record<string, unknown>)
+        : {};
+
+    return {
+      plantId: toStringValue(row.plant),
+      plantName: "",
+      workCenterCode: toStringValue(
+        row.workCenterCode
+      ),
+      workCenterName: "",
+      mitemCode: toStringValue(row.mitemCode),
+      mitemName: toStringValue(row.mitemName),
+      outputQty: toNumberValue(row.outputQty),
+      okQty: toNumberValue(row.okQty),
+      ngQty: toNumberValue(row.ngQty),
+      ngRatePct: toNumberValue(row.ngRatePct),
+      poCount: toNumberValue(row.poCount),
+      moList: Array.isArray(row.moList)
+        ? row.moList.filter(
+            (value): value is string =>
+              typeof value === "string"
+          )
+        : [],
+      latestReportTime: toStringValue(
+        row.latestReportTime
+      ),
+    };
+  });
 }
 
 function buildKpisFromOverviewRows(
@@ -234,22 +276,27 @@ function buildWorkCenters(
       row.ng_rate_pct
     );
 
-    return {
-      plantId,
-      plantName: toStringValue(row.plant_name),
-      workCenterCode,
-      workCenterName:
-        toStringValue(row.work_center_name) ||
-        workCenterCode,
-      outputQty,
-      ngQty,
-      ngRatePct,
-      latestReportTime: toStringValue(
-        row.latest_report_time
-      ),
-      risk: riskFromNgRate(ngRatePct),
-      products: [],
-    };
+return {
+  plantId,
+  plantName: toStringValue(row.plant_name),
+
+  workCenterCode,
+  workCenterName:
+    toStringValue(row.work_center_name) ||
+    workCenterCode,
+
+  outputQty,
+  ngQty,
+  ngRatePct,
+
+  latestReportTime: toStringValue(
+    row.latest_report_time
+  ),
+
+  risk: riskFromNgRate(ngRatePct),
+
+  products: buildProducts(row.products),
+};
   });
 }
 
