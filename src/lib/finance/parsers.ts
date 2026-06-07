@@ -6,6 +6,8 @@ import type {
   ApprovalEventListData,
   FinanceAction,
   FinanceApprovalEvent,
+  ApInvoiceItem,
+  ApInvoiceItemisationMode,
 } from "./types";
 
 function isObject(
@@ -20,6 +22,20 @@ function isObject(
 
 function asString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+function asFinanceNumericString(
+  value: unknown,
+): string | undefined {
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (typeof value === "number") {
+    return String(value);
+  }
+
+  return undefined;
 }
 
 function asStringArray(value: unknown): string[] | undefined {
@@ -45,6 +61,16 @@ function asNullableString(
   return asString(value);
 }
 
+function parseItemisationMode(
+  value: unknown,
+): ApInvoiceItemisationMode | undefined {
+  if (value === "SIMPLE" || value === "MULTI_LINE") {
+    return value;
+  }
+
+  return undefined;
+}
+
 function isFinanceAction(value: string): value is FinanceAction {
   return (
     value === "submit" ||
@@ -53,6 +79,33 @@ function isFinanceAction(value: string): value is FinanceAction {
     value === "clarify" ||
     value === "mark_paid"
   );
+}
+
+function parseApInvoiceItem(
+  value: unknown,
+): ApInvoiceItem | null {
+  if (!isObject(value)) return null;
+
+  const lineId = asString(value.line_id);
+  const description = asString(value.description);
+  const amount = asFinanceNumericString(value.amount);
+
+  if (!lineId || !description || !amount) {
+    return null;
+  }
+
+  return {
+    line_id: lineId,
+    description,
+    amount,
+
+    category: asString(value.category),
+    department: asString(value.department),
+    project_code: asString(value.project_code),
+
+    cost_center: asString(value.cost_center),
+    gl_code: asString(value.gl_code),
+  };
 }
 
 export function parseApInvoiceCompact(
@@ -84,6 +137,8 @@ export function parseApInvoiceCompact(
 
     department: asString(value.department),
     entity: asString(value.entity),
+    group: asString(value.group),
+    project_code: asString(value.project_code),
 
     currency: asString(value.currency),
     invoice_currency: asString(value.invoice_currency),
@@ -92,6 +147,13 @@ export function parseApInvoiceCompact(
     subtotal: asString(value.subtotal),
     tax: asString(value.tax),
     total_amount: asString(value.total_amount),
+tax_code: asString(value.tax_code),
+tax_display_name: asString(value.tax_display_name),
+tax_rate: asFinanceNumericString(value.tax_rate),
+itemisation_mode: parseItemisationMode(
+  value.itemisation_mode,
+),
+line_count: asFinanceNumericString(value.line_count),
 
     due_date: asString(value.due_date),
     billing_date: asString(value.billing_date),
@@ -139,9 +201,23 @@ export function parseApInvoiceDetail(
     subtotal_base: asString(value.subtotal_base),
     tax_base: asString(value.tax_base),
     total_amount_base: asString(value.total_amount_base),
-
-    tax_rate: asString(value.tax_rate),
-    tax_type: asString(value.tax_type),
+itemisation_mode: parseItemisationMode(
+  value.itemisation_mode,
+),
+line_count: asFinanceNumericString(value.line_count),
+items: Array.isArray(value.items)
+  ? value.items
+      .map(parseApInvoiceItem)
+      .filter(
+        (item): item is ApInvoiceItem =>
+          item !== null,
+      )
+  : [],
+  
+tax_code: asString(value.tax_code),
+tax_display_name: asString(value.tax_display_name),
+tax_rate: asFinanceNumericString(value.tax_rate),
+tax_type: asString(value.tax_type),
 
     gst_claimable: asBoolean(value.gst_claimable),
     tax_claimable: asBoolean(value.tax_claimable),

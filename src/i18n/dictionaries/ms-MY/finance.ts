@@ -55,8 +55,19 @@ notes: "Catatan",
     tax: "Cukai",
     totalAmount: "Jumlah Keseluruhan",
     gstClaimable: "GST Boleh Dituntut",
+    project: "Projek",
+    itemisationMode: "Mod Pecahan",
+    taxAmount: "Amaun Cukai",
   },
-
+  itemisation: {
+    simple: "Invois Ringkas",
+    multiLine: "Invois Berbilang Baris",
+    multiLineEnabled:
+  "Pecahan berbilang baris diaktifkan. Jadual baris akan dipaparkan di sini.",
+  lineItems: "Baris Item",
+description: "Penerangan",
+category: "Kategori",
+  },
   actions: {
     submit: "Hantar",
     approve: "Luluskan",

@@ -57,8 +57,19 @@ notes: "หมายเหตุ",
     totalAmount: "ยอดรวมทั้งหมด",
     gstClaimable:
       "สามารถเคลม GST ได้",
+    project: "โครงการ",
+    itemisationMode: "รูปแบบรายการ",
+    taxAmount: "จำนวนภาษี",
   },
-
+  itemisation: {
+    simple: "ใบแจ้งหนี้แบบทั่วไป",
+    multiLine: "ใบแจ้งหนี้หลายรายการ",
+    multiLineEnabled:
+  "เปิดใช้งานรายการหลายบรรทัดแล้ว ตารางรายการจะแสดงที่นี่",
+  lineItems: "รายการย่อย",
+description: "รายละเอียด",
+category: "หมวดหมู่",
+  },
   actions: {
     submit: "ส่ง",
     approve: "อนุมัติ",

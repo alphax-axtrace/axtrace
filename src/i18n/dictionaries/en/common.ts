@@ -57,7 +57,8 @@ const common = {
   edit: "Edit",
   update: "Update",
   delete: "Delete",
-
+  add: "Add",
+  
   /* ===== STATUS ===== */
   ready: "Ready",
   thinking: "Thinking...",

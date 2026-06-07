@@ -15,7 +15,11 @@ import type { CruSelectedDocument } from "@/components/shared/cruDocuments/types
 import AxModal from "@/components/shared/ui/AxModal";
 import AxIndeterminateProgress from "@/components/shared/ui/AxIndeterminateProgress";
 
-import type { ApInvoiceCreateInput } from "@/lib/finance/types";
+import type {
+  ApInvoiceCreateInput,
+  ApInvoiceItem,
+  ApInvoiceItemisationMode,
+} from "@/lib/finance/types";
 import FinanceInvoiceCreateForm from "./createInvoice/FinanceInvoiceCreateForm";
 import {
   mapFilesToSelectedDocuments,
@@ -50,6 +54,9 @@ type FormState = {
   subtotal: string;
   tax: string;
   total_amount: string;
+tax_code: string;
+tax_display_name: string;
+tax_rate: string;
   department: string;
   group: string;
   account_code: string;
@@ -57,6 +64,9 @@ type FormState = {
   cost_category: string;
   description: string;
   gst_claimable: boolean;
+project_code: string;
+itemisation_mode: ApInvoiceItemisationMode;
+items: ApInvoiceItem[];
 };
 
 const initialForm: FormState = {
@@ -70,6 +80,9 @@ const initialForm: FormState = {
   subtotal: "",
   tax: "",
   total_amount: "",
+tax_code: "",
+tax_display_name: "",
+tax_rate: "",
   department: "Finance",
   group: "General & Administrative",
   account_code: "",
@@ -77,6 +90,9 @@ const initialForm: FormState = {
   cost_category: "",
   description: "",
   gst_claimable: true,
+project_code: "",
+itemisation_mode: "SIMPLE",
+items: [],
 };
 
 function tx(
@@ -136,6 +152,9 @@ invoice_currency:
 subtotal: inv.subtotal ?? "",
 tax: inv.tax ?? "",
 total_amount: inv.total_amount ?? "",
+tax_code: inv.tax_code ?? "",
+tax_display_name: inv.tax_display_name ?? "",
+tax_rate: inv.tax_rate ?? "",
 department: inv.department ?? "",
 group: inv.group ?? "",
 account_code: inv.account_code ?? "",
@@ -143,6 +162,9 @@ account_category: inv.account_category ?? "",
 cost_category: inv.cost_category ?? "",
 description: inv.description ?? "",
 gst_claimable: inv.gst_claimable ?? true,
+project_code: inv.project_code ?? "",
+itemisation_mode: inv.itemisation_mode ?? "SIMPLE",
+items: inv.items ?? [],
 };
 }
 const [form, setForm] = useState(() =>
@@ -325,7 +347,13 @@ function addPreviewFiles(
       return;
     }
 
-    const input: ApInvoiceCreateInput = {
+    const input: ApInvoiceCreateInput & {
+      invoice_id?: string;
+    } = {
+      ...(invoice?.invoice_id
+        ? { invoice_id: invoice.invoice_id }
+        : {}),
+
       entity: form.entity.trim(),
       payee: form.payee.trim(),
       vendor_name: form.payee.trim(),
@@ -352,7 +380,9 @@ function addPreviewFiles(
       tax: form.tax.trim(),
       total_amount:
         form.total_amount.trim(),
-
+tax_code: trimOrUndefined(form.tax_code),
+tax_display_name: trimOrUndefined(form.tax_display_name),
+tax_rate: trimOrUndefined(form.tax_rate),
       department: form.department.trim(),
       group: trimOrUndefined(form.group),
 
@@ -372,6 +402,11 @@ function addPreviewFiles(
 
       gst_claimable:
         form.gst_claimable,
+project_code: trimOrUndefined(form.project_code),
+
+itemisation_mode: form.itemisation_mode,
+line_count: form.items.length,
+items: form.items,
     };
 
     await onCreate(input, files);

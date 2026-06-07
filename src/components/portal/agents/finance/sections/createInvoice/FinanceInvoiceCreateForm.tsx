@@ -4,6 +4,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Trash2 } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import {
   DEFAULT_FINANCE_DEPARTMENTS,
@@ -11,8 +12,16 @@ import {
 
 import {
   DEFAULT_FINANCE_ACCOUNTS,
+  getFinanceEntities,
+  getFinanceCurrencies,
 } from "../financeAccountConfig";
-
+import type {
+  ApInvoiceItem,
+  ApInvoiceItemisationMode,
+} from "@/lib/finance/types";
+import {
+  getFinanceTaxRatesForEntity,
+} from "../financeTaxConfig";
 type FormState = {
   entity: string;
   payee: string;
@@ -24,6 +33,9 @@ type FormState = {
   subtotal: string;
   tax: string;
   total_amount: string;
+tax_code: string;
+tax_display_name: string;
+tax_rate: string;
   department: string;
   group: string;
   account_code: string;
@@ -31,6 +43,9 @@ type FormState = {
   cost_category: string;
   description: string;
   gst_claimable: boolean;
+project_code: string;
+itemisation_mode: ApInvoiceItemisationMode;
+items: ApInvoiceItem[];
 };
 
 type Props = {
@@ -62,6 +77,78 @@ const allExpanded =
   sections.dates &&
   sections.accounting;
 
+function calculateLineSubtotal(
+  items: ApInvoiceItem[],
+): string {
+  const subtotal = items.reduce(
+    (sum, item) => {
+      const amount = Number(item.amount);
+
+      if (!Number.isFinite(amount)) {
+        return sum;
+      }
+
+      return sum + amount;
+    },
+    0,
+  );
+
+  return subtotal.toFixed(2);
+}
+function resolveTaxRate(
+  entity: string,
+): number {
+  switch (
+    String(entity).toUpperCase()
+  ) {
+    case "SG":
+      return 9;
+
+    case "MY":
+      return 8;
+
+    default:
+      return 0;
+  }
+}
+function updateItems(
+  nextItems: ApInvoiceItem[],
+): void {
+  onChange("items", nextItems);
+
+  if (form.itemisation_mode === "MULTI_LINE") {
+    const subtotal =
+      calculateLineSubtotal(nextItems);
+
+const subtotalNumber =
+  Number(subtotal);
+
+const taxRate =
+  Number(form.tax_rate || 0);
+
+const taxValue =
+  Number.isFinite(subtotalNumber) &&
+  Number.isFinite(taxRate)
+    ? subtotalNumber * (taxRate / 100)
+    : 0;
+
+onChange("subtotal", subtotal);
+
+onChange(
+  "tax",
+  taxValue.toFixed(2),
+);
+
+onChange(
+  "total_amount",
+  (
+    (Number.isFinite(subtotalNumber)
+      ? subtotalNumber
+      : 0) + taxValue
+  ).toFixed(2),
+);
+  }
+}
 function toggleSection(
   key: keyof typeof sections,
 ): void {
@@ -77,7 +164,17 @@ function toggleSection(
         item.accountCategory ===
         form.account_category,
     );
-    
+
+const taxRateOptions =
+  getFinanceTaxRatesForEntity(
+    form.entity,
+  );
+const entityOptions =
+  getFinanceEntities();
+
+const currencyOptions =
+  getFinanceCurrencies();
+
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4">
 <div className="flex items-center justify-between gap-3">
@@ -112,15 +209,19 @@ function toggleSection(
     onToggle={() => toggleSection("basics")}
   >
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field
-        label={t("finance.fields.entity")}
-        required
-        value={form.entity}
-        disabled={saving}
-        onChange={(value) =>
-          onChange("entity", value)
-        }
-      />
+<SelectField
+  label={t("finance.fields.entity")}
+  required
+  value={form.entity}
+  disabled={saving}
+options={entityOptions.map(
+  (entity) => entity.value,
+)}
+  placeholder={t("common.select")}
+  onChange={(value) =>
+    onChange("entity", value)
+  }
+/>
 
       <label>
         <div className="text-xs font-semibold text-slate-600">
@@ -166,7 +267,156 @@ function toggleSection(
           )}
         </select>
       </label>
+<Field
+  label={t("finance.fields.project")}
+  value={form.project_code}
+  disabled={saving}
+  onChange={(value) =>
+    onChange("project_code", value)
+  }
+/>
+<label>
+  <div className="text-xs font-semibold text-slate-600">
+    {t("finance.fields.itemisationMode")}
+  </div>
 
+  <select
+    value={form.itemisation_mode}
+    disabled={saving}
+    onChange={(event) =>
+      onChange(
+        "itemisation_mode",
+        event.target.value as
+          ApInvoiceItemisationMode,
+      )
+    }
+    className="mt-1 w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm"
+  >
+    <option value="SIMPLE">
+      {t("finance.itemisation.simple")}
+    </option>
+
+    <option value="MULTI_LINE">
+      {t("finance.itemisation.multiLine")}
+    </option>
+  </select>
+</label>
+{form.itemisation_mode === "MULTI_LINE" ? (
+  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+    <div className="mb-3 flex items-center justify-between">
+      <div className="text-sm font-semibold text-slate-900">
+        {t("finance.itemisation.lineItems")}
+      </div>
+
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() =>
+          updateItems([
+            ...form.items,
+            {
+              line_id: crypto.randomUUID(),
+              description: "",
+              amount: "",
+              category: "",
+              department:
+                form.department,
+              project_code:
+                form.project_code,
+              cost_center: "",
+              gl_code: "",
+            },
+          ])
+        }
+        className="rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-white"
+      >
+        + {t("common.add")}
+      </button>
+    </div>
+
+<div className="space-y-2">
+  {form.items.map((item, index) => (
+    <div
+      key={item.line_id}
+      className="grid items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 md:grid-cols-[minmax(0,1fr)_96px_68px_40px]"
+    >
+      <input
+        value={item.description ?? ""}
+        onChange={(event) => {
+          const next = [...form.items];
+
+          next[index] = {
+            ...next[index],
+            description:
+              event.target.value,
+          };
+
+          updateItems(next);
+        }}
+        placeholder={t(
+          "finance.itemisation.description",
+        )}
+        className="h-10 rounded-xl border border-slate-200 px-3 text-sm"
+      />
+
+      <input
+        value={item.category ?? ""}
+        onChange={(event) => {
+          const next = [...form.items];
+
+          next[index] = {
+            ...next[index],
+            category:
+              event.target.value,
+          };
+
+          updateItems(next);
+        }}
+        placeholder={t(
+          "finance.itemisation.category",
+        )}
+        className="h-10 rounded-xl border border-slate-200 px-3 text-sm"
+      />
+
+      <input
+        type="number"
+        value={item.amount ?? ""}
+        onChange={(event) => {
+          const next = [...form.items];
+
+          next[index] = {
+            ...next[index],
+            amount:
+              event.target.value,
+          };
+
+          updateItems(next);
+        }}
+        placeholder="0.00"
+        className="h-10 rounded-xl border border-slate-200 px-3 text-sm"
+      />
+
+<button
+  type="button"
+  onClick={() => {
+    onChange(
+      "items",
+      form.items.filter(
+        (_, rowIndex) =>
+          rowIndex !== index,
+      ),
+    );
+  }}
+  className="flex h-10 w-10 items-center justify-center rounded-xl border border-red-200 text-red-600 hover:bg-red-50"
+  title={t("common.delete")}
+>
+  <Trash2 className="h-4 w-4" />
+</button>
+    </div>
+  ))}
+</div>
+  </div>
+) : null}
       <Field
         label={t("finance.fields.group")}
         value={form.group}
@@ -260,44 +510,137 @@ function toggleSection(
         }
       />
 
-      <Field
-        label={t("finance.fields.currency")}
-        required
-        value={form.invoice_currency}
-        disabled={saving}
-        onChange={(value) =>
-          onChange(
-            "invoice_currency",
-            value.toUpperCase(),
-          )
-        }
-      />
+<SelectField
+  label={t("finance.fields.currency")}
+  required
+  value={form.invoice_currency}
+  disabled={saving}
+  options={currencyOptions.map(
+    (currency) => currency.value,
+  )}
+  placeholder={t("common.select")}
+  onChange={(value) =>
+    onChange("invoice_currency", value)
+  }
+/>
 
       <Field
         label={t("finance.fields.subtotal")}
         required
         value={form.subtotal}
-        disabled={saving}
+disabled={
+  saving ||
+  form.itemisation_mode === "MULTI_LINE"
+}
         onChange={(value) =>
           onChange("subtotal", value)
         }
       />
 
-      <Field
-        label={t("finance.fields.tax")}
-        required
-        value={form.tax}
-        disabled={saving}
-        onChange={(value) =>
-          onChange("tax", value)
-        }
-      />
+<label>
+  <div className="text-xs font-semibold text-slate-600">
+    {t("finance.fields.tax")}
+  </div>
+
+  <select
+    value={form.tax_code}
+    disabled={saving}
+    onChange={(event) => {
+      const selected =
+        taxRateOptions.find(
+          (item) =>
+            item.taxCode === event.target.value,
+        );
+
+      const taxRate =
+        selected?.taxRate ?? 0;
+
+      const subtotal =
+        Number(form.subtotal || 0);
+
+      const taxAmount =
+        Number.isFinite(subtotal)
+          ? subtotal * (taxRate / 100)
+          : 0;
+
+      onChange("tax_code", selected?.taxCode ?? "");
+      onChange(
+        "tax_display_name",
+        selected?.displayName ?? "",
+      );
+      onChange("tax_rate", String(taxRate));
+      onChange("tax", taxAmount.toFixed(2));
+      onChange(
+        "total_amount",
+        (
+          (Number.isFinite(subtotal)
+            ? subtotal
+            : 0) + taxAmount
+        ).toFixed(2),
+      );
+    }}
+    className="mt-1 w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm"
+  >
+    <option value="">
+      {t("common.select")}
+    </option>
+
+    {taxRateOptions.map((item) => (
+      <option
+        key={item.taxCode}
+        value={item.taxCode}
+      >
+        {item.displayName} ({item.taxRate}%)
+      </option>
+    ))}
+</select>
+
+{form.tax_rate ? (
+  <div className="mt-1 text-xs text-slate-500">
+    {form.tax_display_name}
+    {" · "}
+    {form.tax_rate}%
+  </div>
+) : null}
+</label>
+
+<div>
+<Field
+  label={t("finance.fields.taxAmount")}
+  value={form.tax}
+  disabled={saving}
+  onChange={(value) => {
+    onChange("tax", value);
+
+    const subtotal =
+      Number(form.subtotal || 0);
+
+    const tax =
+      Number(value || 0);
+
+    onChange(
+      "total_amount",
+      (
+        (Number.isFinite(subtotal)
+          ? subtotal
+          : 0) +
+        (Number.isFinite(tax)
+          ? tax
+          : 0)
+      ).toFixed(2),
+    );
+  }}
+/>
+</div>
 
       <Field
         label={t("finance.fields.totalAmount")}
         required
         value={form.total_amount}
-        disabled={saving}
+disabled={
+  saving ||
+  form.itemisation_mode === "MULTI_LINE"
+}
         onChange={(value) =>
           onChange(
             "total_amount",

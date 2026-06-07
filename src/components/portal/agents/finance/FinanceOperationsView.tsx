@@ -217,9 +217,6 @@ onClick={() => {
               timelineError={finance.timelineError}
               onRunTransition={finance.runTransition}
 onEdit={(invoice) => {
-  console.log("EDIT INVOICE", invoice);
-  console.log("EDIT DOCUMENTS", invoice.documents);
-
   setEditingInvoice(
     mapInvoiceDetailToCreateInput(invoice),
   );
@@ -265,7 +262,7 @@ setEditingDocuments(
     setEditingInvoice(null);
     setEditingDocuments([]);
   }}
-  onCreate={finance.createInvoice}
+  onCreate={finance.saveInvoice}
   t={t}
   invoice={editingInvoice}
   initialDocuments={editingDocuments}

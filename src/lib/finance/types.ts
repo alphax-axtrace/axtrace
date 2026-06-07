@@ -12,6 +12,10 @@ export type FinanceStatus = string;
 export type FinanceStage = string;
 export type FinanceNumericString = string;
 
+export type ApInvoiceItemisationMode =
+  | "SIMPLE"
+  | "MULTI_LINE";
+
 export type ApInvoiceCompact = {
   invoice_id: string;
   invoice_ref: string;
@@ -29,6 +33,7 @@ export type ApInvoiceCompact = {
   department?: string;
   entity?: string;
   group?: string;
+  project_code?: string;
 
   account_code?: string;
   account_category?: string;
@@ -41,6 +46,11 @@ export type ApInvoiceCompact = {
   subtotal?: FinanceNumericString;
   tax?: FinanceNumericString;
   total_amount?: FinanceNumericString;
+tax_code?: string;
+tax_display_name?: string;
+tax_rate?: FinanceNumericString;
+itemisation_mode?: ApInvoiceItemisationMode;
+line_count?: FinanceNumericString | number;
 
   due_date?: string;
   billing_date?: string;
@@ -67,10 +77,14 @@ export type ApInvoiceDetail =
     subtotal_base?: FinanceNumericString;
     tax_base?: FinanceNumericString;
     total_amount_base?: FinanceNumericString;
+itemisation_mode?: ApInvoiceItemisationMode;
+line_count?: FinanceNumericString | number;
+items?: ApInvoiceItem[];
 
     tax_rate?: FinanceNumericString;
     tax_type?: string;
-
+tax_code?: string;
+tax_display_name?: string;
     gst_claimable?: boolean;
     tax_claimable?: boolean;
 
@@ -174,10 +188,16 @@ export type ApInvoiceCreateInput = {
   subtotal?: FinanceNumericString;
   tax?: FinanceNumericString;
   total_amount: FinanceNumericString;
+tax_code?: string;
+tax_display_name?: string;
+tax_rate?: FinanceNumericString;
 
   subtotal_base?: FinanceNumericString;
   tax_base?: FinanceNumericString;
   total_amount_base?: FinanceNumericString;
+itemisation_mode?: ApInvoiceItemisationMode;
+line_count?: FinanceNumericString | number;
+items?: ApInvoiceItem[];
 
   department: string;
   group?: string;
@@ -198,4 +218,18 @@ export type ApInvoiceCreateInput = {
 export type ApInvoiceDocumentUpdateInput = {
   invoiceId: string;
   documents: CruUploadedDocument[];
+};
+
+export type ApInvoiceItem = {
+  line_id: string;
+
+  description: string;
+  amount: FinanceNumericString;
+
+  category?: string;
+  department?: string;
+  project_code?: string;
+
+  cost_center?: string;
+  gl_code?: string;
 };

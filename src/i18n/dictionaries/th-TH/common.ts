@@ -32,6 +32,7 @@ const common = {
   edit: "แก้ไข",
   update: "อัปเดต",
   delete: "ลบ",
+  add: "เพิ่ม",
 
   /* ===== STATUS ===== */
   ready: "พร้อม",

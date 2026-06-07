@@ -16,6 +16,7 @@ import {
   listApInvoices,
   listApprovalEvents,
   transitionApInvoice,
+  updateApInvoice,
   updateApInvoiceDocuments,
 } from "@/lib/finance/financeCruClient";
 
@@ -66,6 +67,13 @@ setCreateOpen: (value: boolean) => void;
 
   createInvoice: (
     input: ApInvoiceCreateInput,
+    files: File[],
+  ) => Promise<void>;
+
+  saveInvoice: (
+    input: ApInvoiceCreateInput & {
+      invoice_id?: string;
+    },
     files: File[],
   ) => Promise<void>;
 
@@ -350,6 +358,78 @@ const selectInvoice = useCallback(
     [loadInvoices, selectInvoice],
   );
 
+  const saveInvoice = useCallback(
+    async (
+      input: ApInvoiceCreateInput & {
+        invoice_id?: string;
+      },
+      files: File[] = [],
+    ): Promise<void> => {
+      if (!input.invoice_id) {
+        await createInvoice(input, files);
+        return;
+      }
+
+      setSaving(true);
+      setDetailError("");
+      setError("");
+
+      try {
+        const invoiceId = input.invoice_id;
+
+        const {
+          invoice_id: _invoiceId,
+          ...updates
+        } = input;
+
+        await updateApInvoice({
+          invoiceId,
+          updates,
+        });
+
+        if (files.length > 0) {
+          const uploadResult =
+            await uploadDocuments({
+              targetAgent: "finance",
+              targetEntity: "ap_invoice",
+              targetEntityId: invoiceId,
+              files,
+            });
+
+          const existingDocuments =
+            selectedInvoice?.documents ?? [];
+
+          await updateApInvoiceDocuments({
+            invoiceId,
+            documents: [
+              ...existingDocuments,
+              ...uploadResult.documents,
+            ],
+          });
+        }
+
+        await loadInvoices();
+        selectInvoice(invoiceId);
+      } catch (saveError) {
+        const message =
+          resolveErrorMessage(saveError);
+
+        setError(message);
+        setDetailError(message);
+
+        throw saveError;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [
+      createInvoice,
+      loadInvoices,
+      selectInvoice,
+      selectedInvoice,
+    ],
+  );
+
   const runTransition = useCallback(
     (
       invoiceId: string,
@@ -431,7 +511,7 @@ setCreateOpen,
     },
 
     selectInvoice,
-
+    saveInvoice,
     createInvoice,
 
     runTransition,

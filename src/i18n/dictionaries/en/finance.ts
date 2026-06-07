@@ -55,8 +55,19 @@ subtotal: "Subtotal",
 tax: "Tax",
 totalAmount: "Total Amount",
 gstClaimable: "GST Claimable",
+project: "Project",
+itemisationMode: "Itemisation Mode",
+taxAmount: "Tax Amount",
   },
-
+itemisation: {
+  simple: "Simple Invoice",
+  multiLine: "Multi Line Invoice",
+  multiLineEnabled:
+  "Multi-line itemisation enabled. Line entry table will appear here.",
+  lineItems: "Line Items",
+description: "Description",
+category: "Category",
+},
   actions: {
     submit: "Submit",
     approve: "Approve",

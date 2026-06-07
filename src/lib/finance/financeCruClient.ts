@@ -134,6 +134,29 @@ export async function createApInvoice(
   return parseApInvoiceGetData(result.data);
 }
 
+export async function updateApInvoice(input: {
+  invoiceId: string;
+  updates: Partial<ApInvoiceCreateInput>;
+}): Promise<ApInvoiceGetData> {
+  const result = await runFinanceCruAction({
+    agent: "finance",
+    entity: "ap_invoice",
+    action: "upsert",
+    payload: {
+      input: {
+        invoice_id: input.invoiceId,
+        updates: input.updates,
+      },
+    },
+  });
+
+  if (!result.ok) {
+    throw new Error(resolveError(result));
+  }
+
+  return parseApInvoiceGetData(result.data);
+}
+
 export async function updateApInvoiceDocuments(
   input: ApInvoiceDocumentUpdateInput,
 ): Promise<ApInvoiceGetData> {

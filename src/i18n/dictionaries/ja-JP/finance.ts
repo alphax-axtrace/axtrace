@@ -56,8 +56,19 @@ const finance = {
     tax: "税額",
     totalAmount: "合計金額",
     gstClaimable: "GST控除対象",
+    project: "プロジェクト",
+    itemisationMode: "明細方式",
+    taxAmount: "税額",
   },
-
+  itemisation: {
+    simple: "単一請求書",
+    multiLine: "複数明細請求書",
+    multiLineEnabled:
+  "複数明細が有効です。明細入力テーブルはここに表示されます。",
+  lineItems: "明細行",
+description: "説明",
+category: "カテゴリ",
+  },
   actions: {
     submit: "提出",
     approve: "承認",
