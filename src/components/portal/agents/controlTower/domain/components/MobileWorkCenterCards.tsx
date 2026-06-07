@@ -3,6 +3,12 @@ import type {
   MesWorkCenterRow,
 } from "@/lib/controlTower/types";
 import type { SelectedWorkCenter } from "./TracePanel";
+import {
+  formatInt,
+  formatNumber,
+  formatPercent,
+  n,
+} from "@/lib/utils/number";
 
 type Props = {
   rows: MesWorkCenterRow[];
@@ -14,9 +20,6 @@ type Props = {
   t: (key: string) => string;
 };
 
-function formatNumber(value: number): string {
-  return Number.isFinite(value) ? value.toLocaleString() : "0";
-}
 function qualityRate(okQty: number, totalQty: number): number {
   return totalQty > 0 ? (okQty / totalQty) * 100 : 0;
 }
@@ -118,7 +121,7 @@ export function MobileWorkCenterCards({
       row.ngRatePct
     )}`}
   >
-    NG {row.ngRatePct.toFixed(2)}%
+    NG {Number(row.ngRatePct ?? 0).toFixed(2)}%
   </div>
 </div>
               </div>
@@ -179,18 +182,34 @@ export function MobileWorkCenterCards({
                           <div className="mt-0.5 truncate text-slate-500">
                             {product.mitemName ?? "-"}
                           </div>
+<div className="mt-1 text-[10px] font-semibold text-blue-600">
+  PO: {formatInt(product.poCount)}{" "}
+  {isProductSelected ? "▲" : "▼"}
+</div>
+
+{isProductSelected && product.moList.length > 0 ? (
+  <div className="mt-1 space-y-0.5 text-[10px] text-slate-400">
+    {product.moList.map((mo) => (
+      <div key={`${product.mitemCode}_${mo}`}>
+        {mo}
+      </div>
+    ))}
+  </div>
+) : null}
                         </div>
 
 <div className="shrink-0 text-right">
   <div className="font-bold text-emerald-700">
-    {qualityRate(product.okQty, product.outputQty).toFixed(2)}%
+    {formatPercent(
+      (n(product.okQty) / n(product.outputQty)) * 100
+    )}
   </div>
   <div
     className={`mt-1 rounded-full px-2 py-1 text-[10px] font-semibold ${ngRateClass(
       product.ngRatePct
     )}`}
   >
-    NG {product.ngRatePct.toFixed(2)}%
+    NG {formatPercent(product.ngRatePct)}
   </div>
 </div>
                       </div>
@@ -264,12 +283,12 @@ export function MobileWorkCenterCards({
         <div className="grid grid-cols-2 gap-2">
           <MobileMetric
             label={t("controlTower.qualityPct")}
-            value={`${qualityPct.toFixed(2)}%`}
+            value={formatPercent(qualityPct)}
             strong
           />
           <MobileMetric
             label={t("controlTower.ngPct")}
-            value={`${ngPct.toFixed(2)}%`}
+            value={formatPercent(ngPct)}
           />
           <MobileMetric
             label={t("controlTower.trace.okQty")}
