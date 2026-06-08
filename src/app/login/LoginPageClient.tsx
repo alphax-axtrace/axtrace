@@ -335,9 +335,9 @@ export default function LoginPageClient({
   const [error, setError] = useState("");
 
   const [loadingLocal, setLoadingLocal] = useState(false);
-const [selectedProvider, setSelectedProvider] = useState<"local" | "cognito">(
-  "local"
-);
+  const [selectedProvider, setSelectedProvider] = useState<"local" | "cognito">(
+    "local"
+  );
   const next = searchParams.get("next") || "/";
 
   const tenantFromQuery = normalizeTenant(searchParams.get("tenant") || "");
@@ -378,36 +378,38 @@ const [selectedProvider, setSelectedProvider] = useState<"local" | "cognito">(
     return policy.requireLogin;
   }, [policy.requireLogin]);
 
-const canShowCognitoOption = useMemo(() => {
-  const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
-  return tenantSupportsCognito(tenant);
-}, [explicitTenantForLogin, policy.tenantId, effectiveTenant]);
-  
-useEffect(() => {
-  if (policy.authProvider !== "cognito") return;
+  // const canShowCognitoOption = useMemo(() => {
+  //   const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
+  //   return tenantSupportsCognito(tenant);
+  // }, [explicitTenantForLogin, policy.tenantId, effectiveTenant]);
 
-  const target = new URL("/api/auth/cognito/login", window.location.origin);
+  const canShowCognitoOption = policy.requireLogin;
 
-  const devHost = searchParams.get("dev_host");
-  const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
-const requestedLocale = searchParams.get("locale") || "en";
+  useEffect(() => {
+    if (policy.authProvider !== "cognito") return;
 
-const locale = isEnabledLanguage(requestedLocale)
-  ? requestedLocale
-  : "en";
+    const target = new URL("/api/auth/cognito/login", window.location.origin);
 
-  if (devHost) target.searchParams.set("dev_host", devHost);
-  if (tenant) target.searchParams.set("tenant", tenant);
-  target.searchParams.set("locale", locale);
+    const devHost = searchParams.get("dev_host");
+    const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
+    const requestedLocale = searchParams.get("locale") || "en";
 
-  window.location.replace(`${target.pathname}${target.search}`);
-}, [
-  policy.authProvider,
-  policy.tenantId,
-  searchParams,
-  explicitTenantForLogin,
-  effectiveTenant,
-]);
+    const locale = isEnabledLanguage(requestedLocale)
+      ? requestedLocale
+      : "en";
+
+    if (devHost) target.searchParams.set("dev_host", devHost);
+    if (tenant) target.searchParams.set("tenant", tenant);
+    target.searchParams.set("locale", locale);
+
+    window.location.replace(`${target.pathname}${target.search}`);
+  }, [
+    policy.authProvider,
+    policy.tenantId,
+    searchParams,
+    explicitTenantForLogin,
+    effectiveTenant,
+  ]);
 
 
   async function onLocalPasswordLogin() {
@@ -517,47 +519,48 @@ const locale = isEnabledLanguage(requestedLocale)
         </div>
 
         {policy.requireLogin ? (
-<div className="space-y-3">
-  <div>
-    <label className="block text-sm font-medium mb-1">
-      Sign-in Method
-    </label>
-<select
-  value={selectedProvider}
-  onChange={(e) =>
-    setSelectedProvider(e.target.value as "local" | "cognito")
-  }
-  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
-  disabled={anyLoading}
->
-  <option value="local">Email & Password</option>
-
-  {canShowCognitoOption ? (
-    <option value="cognito">Cognito</option>
-  ) : null}
-</select>
-  </div>
-
-{selectedProvider === "local" ? (
-  <div>
-    <label className="block text-sm font-medium mb-1">Email</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                autoComplete="email"
+          <div className="space-y-3">
+            <div>
+              <label className="block text-sm font-medium mb-1">
+                Sign-in Method
+              </label>
+              <select
+                value={selectedProvider}
+                onChange={(e) =>
+                  setSelectedProvider(e.target.value as "local" | "cognito")
+                }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !anyLoading) {
-                    if (password.trim()) {
-                      void onLocalPasswordLogin();
+                disabled={anyLoading}
+              >
+                <option value="local">Email & Password</option>
+
+
+                {canShowCognitoOption ? (
+                  <option value="cognito">Cognito</option>
+                ) : null}
+              </select>
+            </div>
+
+            {selectedProvider === "local" ? (
+              <div>
+                <label className="block text-sm font-medium mb-1">Email</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  autoComplete="email"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !anyLoading) {
+                      if (password.trim()) {
+                        void onLocalPasswordLogin();
+                      }
                     }
-                  }
-                }}
-              />
-  </div>
-) : null}
+                  }}
+                />
+              </div>
+            ) : null}
 
             {canUseLocalPassword && selectedProvider === "local" ? (
               <div>
@@ -591,34 +594,34 @@ const locale = isEnabledLanguage(requestedLocale)
               </button>
             ) : null}
 
-{selectedProvider === "cognito" ? (
-  <>
-    <button
-      type="button"
-      onClick={() => {
-const target = new URL("/api/auth/cognito/login", window.location.origin);
+            {selectedProvider === "cognito" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = new URL("/api/auth/cognito/login", window.location.origin);
 
-const devHost = searchParams.get("dev_host");
-const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
-const requestedLocale = searchParams.get("locale") || "en";
+                    const devHost = searchParams.get("dev_host");
+                    const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
+                    const requestedLocale = searchParams.get("locale") || "en";
 
-const locale = isEnabledLanguage(requestedLocale)
-  ? requestedLocale
-  : "en";
+                    const locale = isEnabledLanguage(requestedLocale)
+                      ? requestedLocale
+                      : "en";
 
-if (devHost) target.searchParams.set("dev_host", devHost);
-if (tenant) target.searchParams.set("tenant", tenant);
-target.searchParams.set("locale", locale);
+                    if (devHost) target.searchParams.set("dev_host", devHost);
+                    if (tenant) target.searchParams.set("tenant", tenant);
+                    target.searchParams.set("locale", locale);
 
-window.location.href = `${target.pathname}${target.search}`;
-      }}
-      disabled={anyLoading}
-      className="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-60"
-    >
-      Continue with Cognito
-    </button>
-  </>
-) : null}
+                    window.location.href = `${target.pathname}${target.search}`;
+                  }}
+                  disabled={anyLoading}
+                  className="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-60"
+                >
+                  Continue with Cognito
+                </button>
+              </>
+            ) : null}
 
           </div>
         ) : (
