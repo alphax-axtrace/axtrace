@@ -595,6 +595,7 @@ export default function SchedulerWorkspaceShell() {
                             tenantId={tenantId}
                             workers={masterPayload?.workers ?? []}
                             requirements={masterPayload?.shift_requirements ?? []}
+                            onBackToWorkspace={handleBackToWorkspace}
                         />
                     )}
                 </div>

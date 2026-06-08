@@ -85,6 +85,7 @@ type SchedulerWorkersTabProps = {
   initialWorkers?: SchedulerWorkerRow[];
   restaurants?: RestaurantOptionItem[];
   refreshSeq?: number;
+  onViewWorkerProfile?: (workerId: string) => void;
 };
 type WorkerAvailabilityEntry = {
   date: string;
@@ -2036,6 +2037,7 @@ export function SchedulerWorkersTab({
   initialWorkers = [],
   restaurants = [],
   refreshSeq = 0,
+  onViewWorkerProfile,
 }: SchedulerWorkersTabProps) {
   const { t } = useI18n();
 
@@ -3129,6 +3131,9 @@ export function SchedulerWorkersTab({
                 onSelectWorker={(worker) => {
                   setSelectedWorker(worker);
                   void loadWorkerAvailability(worker.workerId);
+                }}
+                onViewProfileWorker={(worker) => {
+                  onViewWorkerProfile?.(worker.workerId);
                 }}
                 onEditWorker={openEditWorkerModal}
                 onDisableWorker={(worker) => setWorkerToDisable(worker)}

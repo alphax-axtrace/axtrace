@@ -23,6 +23,7 @@ import {
   Check,
   MessageCircle,
   MoreVertical,
+  UserRound,
 } from "lucide-react";
 import type { SchedulerWorkerRow } from "./WorkerFormModal";
 
@@ -37,6 +38,7 @@ type Props = {
   selectedWorkerId?: string;
   isDisablingWorker: boolean;
   onSelectWorker: (worker: SchedulerWorkerRow) => void;
+  onViewProfileWorker: (worker: SchedulerWorkerRow) => void;
   onEditWorker: (worker: SchedulerWorkerRow) => void;
   onDisableWorker: (worker: SchedulerWorkerRow) => void;
   onEnableWorker: (worker: SchedulerWorkerRow) => Promise<void>;
@@ -286,6 +288,7 @@ export function WorkerMdmDesktopTable({
   selectedWorkerId,
   isDisablingWorker,
   onSelectWorker,
+  onViewProfileWorker,
   onEditWorker,
   onDisableWorker,
   onEnableWorker,
@@ -1263,6 +1266,17 @@ export function WorkerMdmDesktopTable({
                 {/* ACTIONS */}
                 <td className={cellCls("align-top text-left")}>
                   <div className="flex justify-start gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onViewProfileWorker(w);
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 shadow-sm hover:bg-violet-100"
+                      title="View profile"
+                    >
+                      <UserRound className="h-3.5 w-3.5" />
+                    </button>
                     <button
                       type="button"
                       onClick={(e) => {

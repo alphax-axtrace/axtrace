@@ -31,10 +31,11 @@
    - REMOVE: duplicate tenant badge near page title
    - KEEP: workers tab strip as the primary summary layer
    ====================================================================== */
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ArrowLeft, Ban, MoreVertical, Pencil } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { SchedulerWorkersTab } from "./SchedulerWorkersTab";
+import WorkerProfileView from "./WorkerProfileView";
 
 import { MdmEntityPage } from "@/components/mdm/core/MdmEntityPage";
 import { createOutletMdmConfig } from "@/components/mdm/outlets/outletMdmConfig";
@@ -78,6 +79,7 @@ type SchedulerMasterDataShellProps = {
   tenantId: string;
   workers: SchedulerMasterWorker[];
   requirements?: SchedulerMasterRequirement[];
+  onBackToWorkspace?: () => void;
 };
 type RestaurantCoverageRequirement = {
   coverage_id?: string;
@@ -161,10 +163,12 @@ export function SchedulerMasterDataShell({
   tenantId,
   workers,
   requirements = [],
+  onBackToWorkspace,
 }: SchedulerMasterDataShellProps) {
-
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<MasterDataTabKey>("workers");
+  const [selectedWorkerProfileId, setSelectedWorkerProfileId] =
+    useState<string | null>(null);
   const [reloadLoading, setReloadLoading] = useState(false);
   const [masterDataRefreshSeq, setMasterDataRefreshSeq] = useState(0);
   const pageTitle =
@@ -214,6 +218,19 @@ export function SchedulerMasterDataShell({
       })),
     [workers]
   );
+
+  const selectedWorkerProfile = useMemo(
+    () =>
+      selectedWorkerProfileId
+        ? workerRows.find(
+          (worker) => worker.workerId === selectedWorkerProfileId
+        ) ?? null
+        : null,
+    [selectedWorkerProfileId, workerRows]
+  );
+
+  const isWorkerProfileView =
+    activeTab === "workers" && selectedWorkerProfile !== null;
 
   const outletConfig = useMemo(
     () =>
@@ -470,59 +487,98 @@ export function SchedulerMasterDataShell({
                   {pageTitle}
                 </h2> */}
                 <div className="flex items-center gap-2">
-                  <div className="flex min-w-max items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("workers")}
-                      className={getTabClass(activeTab === "workers")}
-                    >
-                      {t("scheduler.masterData.tabs.workers")}
-                    </button>
+                  {isWorkerProfileView ? (
+                    <div className="flex items-center gap-2 text-sm">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedWorkerProfileId(null)}
+                        className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-blue-600 hover:bg-blue-50"
+                      >
+                        <ArrowLeft className="h-4 w-4" />
+                        {t("scheduler.masterData.workers.profile.actions.backToWorkers")}
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("restaurants")}
-                      className={getTabClass(activeTab === "restaurants")}
-                    >
-                      {t("scheduler.masterData.tabs.outlets")}
-                    </button>
+                      <span className="text-slate-400">/</span>
 
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("requirements")}
-                      className={getTabClass(activeTab === "requirements")}
-                    >
-                      {t("scheduler.masterData.tabs.requirements")}
-                    </button>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {selectedWorkerProfile.workerName}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex min-w-max items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("workers")}
+                        className={getTabClass(activeTab === "workers")}
+                      >
+                        {t("scheduler.masterData.tabs.workers")}
+                      </button>
 
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("restaurants")}
+                        className={getTabClass(activeTab === "restaurants")}
+                      >
+                        {t("scheduler.masterData.tabs.outlets")}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("requirements")}
+                        className={getTabClass(activeTab === "requirements")}
+                      >
+                        {t("scheduler.masterData.tabs.requirements")}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  void handleReload();
-                }}
-                disabled={reloadLoading}
-                className={[
-                  "inline-flex h-9 w-9 items-center justify-center rounded-lg",
-                  "border border-slate-200 bg-white",
-                  "text-slate-600 shadow-sm transition-all",
-                  "hover:bg-slate-50 hover:text-slate-900",
-                  "disabled:cursor-not-allowed disabled:opacity-50",
-                  "dark:border-slate-700 dark:bg-slate-900",
-                  "dark:text-slate-300 dark:hover:bg-slate-800",
-                ].join(" ")}
-                aria-label={t("common.reload")}
-              >
-                <RefreshCw
-                  className={[
-                    "h-4 w-4",
-                    reloadLoading ? "animate-spin" : "",
-                  ].join(" ")}
-                />
-              </button>
+              <div className="flex items-center gap-2">
+                {selectedWorkerProfile ? (
+                  <>
+                    <button
+                      type="button"
+                      className="inline-flex h-9 items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 text-sm font-medium text-blue-700 shadow-sm transition hover:bg-blue-50"
+                    >
+                      <Pencil className="h-4 w-4" />
+                      {/* {t("scheduler.masterData.workers.drawer.editWorker")} */}
+                    </button>
 
+                    <button
+                      type="button"
+                      className="inline-flex h-9 items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 text-sm font-medium text-rose-600 shadow-sm transition hover:bg-rose-50"
+                    >
+                      <Ban className="h-4 w-4" />
+                      {/* {t("scheduler.masterData.workers.drawer.disable")} */}
+                    </button>
+                  </>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleReload();
+                  }}
+                  disabled={reloadLoading}
+                  className={[
+                    "inline-flex h-9 w-9 items-center justify-center rounded-lg",
+                    "border border-slate-200 bg-white",
+                    "text-slate-600 shadow-sm transition-all",
+                    "hover:bg-slate-50 hover:text-slate-900",
+                    "disabled:cursor-not-allowed disabled:opacity-50",
+                    "dark:border-slate-700 dark:bg-slate-900",
+                    "dark:text-slate-300 dark:hover:bg-slate-800",
+                  ].join(" ")}
+                  aria-label={t("common.reload")}
+                >
+                  <RefreshCw
+                    className={[
+                      "h-4 w-4",
+                      reloadLoading ? "animate-spin" : "",
+                    ].join(" ")}
+                  />
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -530,12 +586,21 @@ export function SchedulerMasterDataShell({
         <div className="flex-1 min-h-0 px-4 py-4">
           {activeTab === "workers" ? (
             <div className="space-y-4">
-              <SchedulerWorkersTab
-                tenantId={tenantId}
-                initialWorkers={workerRows}
-                restaurants={restaurants}
-                refreshSeq={masterDataRefreshSeq}
-              />
+              {selectedWorkerProfile ? (
+                <WorkerProfileView
+                  worker={selectedWorkerProfile}
+                />
+              ) : (
+                <SchedulerWorkersTab
+                  tenantId={tenantId}
+                  initialWorkers={workerRows}
+                  restaurants={restaurants}
+                  refreshSeq={masterDataRefreshSeq}
+                  onViewWorkerProfile={(workerId) => {
+                    setSelectedWorkerProfileId(workerId);
+                  }}
+                />
+              )}
             </div>
           ) : activeTab === "restaurants" ? (
             <MdmEntityPage config={outletConfig} />

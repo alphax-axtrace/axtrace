@@ -100,7 +100,7 @@ const masterData = {
       allStatuses: "All Statuses",
       allSignals: "All Signals",
       allLocations: "All Locations",
-      all:"All"
+      all: "All"
     },
 
     quickFilters: {
@@ -326,6 +326,43 @@ const masterData = {
         "Skills improve worker-to-shift matching quality and future recommendation accuracy.",
       removeItemAria: "Remove {{item}}",
     },
+    profile: {
+      actions: {
+        backToWorkers: "Back to Workers",
+        more: "More",
+      },
+      tabs: {
+        overview: "Overview",
+        availability: "Availability",
+        employment: "Employment",
+        assignments: "Assignments",
+        payroll: "Payroll",
+        auditLog: "Audit Log",
+        documents: "Documents",
+        notes: "Notes",
+      },
+      sections: {
+        latestAvailability: "Latest Availability (Next 7 Days)",
+        fixedAssignment: "Fixed Assignment",
+        timeline: "Timeline (Latest Events)",
+      },
+      fields: {
+        workerType: "Worker Type",
+        assignmentMode: "Assignment Mode",
+        workingPackage: "Working Package",
+        phoneNumber: "Phone Number",
+        primaryOutlet: "Primary Outlet",
+        fixedShifts: "Fixed Shifts",
+      },
+      status: {
+        goodReliability: "Good Reliability",
+        canBeScheduled: "Can be scheduled",
+        cannotBeScheduled: "Cannot be scheduled",
+        noFixedShifts: "No fixed shifts configured.",
+        noSupervisorNotes: "No supervisor notes.",
+        mvpPlaceholder: "MVP placeholder",
+      },
+    }
   },
 };
 

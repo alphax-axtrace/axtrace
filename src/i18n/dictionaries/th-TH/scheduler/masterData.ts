@@ -10,10 +10,10 @@ const masterData = {
     addOutlet: "+ เพิ่มสาขา",
     searchPlaceholder: "ค้นหาชื่อหรือรหัสสาขา...",
   },
-    requirements: {
+  requirements: {
     title: "ข้อกำหนด",
     recordsLoaded: "โหลดข้อมูลข้อกำหนด {{count}} รายการแล้ว",
-    },
+  },
   badges: {
     masterData: "ข้อมูลหลัก",
     requiresReview: "ต้องตรวจสอบ",
@@ -100,7 +100,7 @@ const masterData = {
       allStatuses: "ทุกสถานะ",
       allSignals: "ทุกสัญญาณ",
       allLocations: "ทุกสาขา",
-      all:"ทั้งหมด"
+      all: "ทั้งหมด"
     },
 
     quickFilters: {
@@ -326,6 +326,43 @@ const masterData = {
         "ทักษะช่วยเพิ่มคุณภาพการจับคู่พนักงานกับกะ และเพิ่มความแม่นยำของคำแนะนำในอนาคต",
       removeItemAria: "ลบ {{item}}",
     },
+    profile: {
+      actions: {
+        backToWorkers: "กลับไปยังรายชื่อพนักงาน",
+        more: "เพิ่มเติม",
+      },
+      tabs: {
+        overview: "ภาพรวม",
+        availability: "เวลาว่าง",
+        employment: "ข้อมูลการจ้างงาน",
+        assignments: "การมอบหมายงาน",
+        payroll: "เงินเดือน",
+        auditLog: "บันทึกการตรวจสอบ",
+        documents: "เอกสาร",
+        notes: "บันทึก",
+      },
+      sections: {
+        latestAvailability: "เวลาว่างล่าสุด (7 วันข้างหน้า)",
+        fixedAssignment: "การมอบหมายประจำ",
+        timeline: "ไทม์ไลน์ (กิจกรรมล่าสุด)",
+      },
+      fields: {
+        workerType: "ประเภทพนักงาน",
+        assignmentMode: "โหมดการมอบหมายงาน",
+        workingPackage: "แพ็กเกจการทำงาน",
+        phoneNumber: "หมายเลขโทรศัพท์",
+        primaryOutlet: "สาขาหลัก",
+        fixedShifts: "กะงานประจำ",
+      },
+      status: {
+        goodReliability: "ความน่าเชื่อถือดี",
+        canBeScheduled: "สามารถจัดตารางงานได้",
+        cannotBeScheduled: "ไม่สามารถจัดตารางงานได้",
+        noFixedShifts: "ยังไม่ได้กำหนดกะงานประจำ",
+        noSupervisorNotes: "ไม่มีบันทึกจากหัวหน้างาน",
+        mvpPlaceholder: "พื้นที่สำหรับ MVP",
+      },
+    }
   },
 };
 
