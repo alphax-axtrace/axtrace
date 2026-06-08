@@ -1348,6 +1348,12 @@ export function QuickLoadRoot({
                 item: result.item,
               });
 
+              await refreshWorkerDateProjection({
+                workerId: quickCreateTarget.workerId,
+                date: quickCreateTarget.date,
+                patchAvailability: false,
+              });
+
               setQuickCreateOpen(false);
               setQuickCreateTarget(null);
             } catch (error) {
