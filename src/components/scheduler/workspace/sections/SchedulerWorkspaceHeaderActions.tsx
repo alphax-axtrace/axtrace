@@ -107,7 +107,7 @@ export default function SchedulerWorkspaceHeaderActions({
 }: SchedulerWorkspaceHeaderActionsProps) {
     return (
         <div className="flex flex-wrap items-center gap-2">
-            {/* 1. Runtime / Plan */}
+            {/*Runtime / Plan */}
             <div className="relative inline-flex h-9 items-center rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900">
                 <span
                     aria-hidden="true"
@@ -145,7 +145,29 @@ export default function SchedulerWorkspaceHeaderActions({
                 </button>
             </div>
 
-            {/* 2. Refresh */}
+            {/*Filter */}
+            <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={onToggleFilter}
+                title={labels.filter}
+            >
+                <Filter className="h-4 w-4" />
+                {/* {labels.filter} */}
+            </button>
+
+            {/*Master Data */}
+            <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={onOpenMasterData}
+                title={labels.masterData}
+            >
+                <Database className="h-4 w-4" />
+                {/* {labels.masterData} */}
+            </button>
+
+            {/*Refresh */}
             <button
                 type="button"
                 className={iconButtonClass}
@@ -159,31 +181,8 @@ export default function SchedulerWorkspaceHeaderActions({
                     className={refreshLoading ? "animate-spin text-slate-400" : ""}
                 />
             </button>
-
-            {/* 3. Filter */}
-            <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={onToggleFilter}
-                title={labels.filter}
-            >
-                <Filter className="h-4 w-4" />
-                {labels.filter}
-            </button>
-
-            {/* 4. Master Data */}
-            <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={onOpenMasterData}
-                title={labels.masterData}
-            >
-                <Database className="h-4 w-4" />
-                {labels.masterData}
-            </button>
-
-            {/* 5. Rerun */}
-            <button
+            {/* Rerun */}
+            {/* <button
                 type="button"
                 className={rerunLoading ? disabledButtonClass : secondaryButtonClass}
                 onClick={onRerun}
@@ -194,9 +193,9 @@ export default function SchedulerWorkspaceHeaderActions({
                     className={`h-4 w-4 ${rerunLoading ? "animate-spin" : ""}`}
                 />
                 {rerunLoading ? labels.rerunning : labels.rerun}
-            </button>
+            </button> */}
 
-            {/* 6. Auto Assign */}
+            {/*Auto Assign */}
             <button
                 type="button"
                 className={
@@ -211,17 +210,17 @@ export default function SchedulerWorkspaceHeaderActions({
                 {autoAssignLoading ? (
                     <>
                         <RefreshCw className="h-4 w-4 animate-spin" />
-                        {labels.assigning}
+                        {/* {labels.assigning} */}
                     </>
                 ) : (
                     <>
                         <Sparkles className="h-4 w-4" />
-                        {labels.autoAssign}
+                        {/* {labels.autoAssign} */}
                     </>
                 )}
             </button>
 
-            {/* 7. Confirm & Notify */}
+            {/*Confirm & Notify */}
             <button
                 type="button"
                 className={
@@ -236,13 +235,13 @@ export default function SchedulerWorkspaceHeaderActions({
                 {confirmNotifyLoading ? (
                     <>
                         <RefreshCw className="h-4 w-4 animate-spin" />
-                        {labels.loadingPreview}
+                        {/* {labels.loadingPreview} */}
                     </>
                 ) : (
                     <>
                         <Send className="h-4 w-4" />
-                        {labels.confirmNotify}
-                        {notifyReadyCount > 0 ? ` (${notifyReadyCount})` : ""}
+                        {/* {labels.confirmNotify}
+                        {notifyReadyCount > 0 ? ` (${notifyReadyCount})` : ""} */}
                     </>
                 )}
             </button>
