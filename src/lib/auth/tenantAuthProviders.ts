@@ -16,6 +16,14 @@ export const TENANT_AUTH_PROVIDERS: Readonly<
   app: "local",
 };
 
+const TENANT_COGNITO_ENABLED: Readonly<
+  Record<string, boolean>
+> = {
+  armstrong: true,
+  alphaxtec: true,
+  infinix: true,
+};
+
 export function resolveAuthProviderForTenant(
   tenantId?: string | null
 ): AuthProvider {
@@ -35,8 +43,13 @@ export function resolveAuthProviderForTenant(
 export function tenantSupportsCognito(
   tenantId?: string | null
 ): boolean {
+  const normalizedTenantId = String(tenantId || "")
+    .trim()
+    .toLowerCase();
+
   return (
-    resolveAuthProviderForTenant(tenantId) ===
-    "cognito"
+    TENANT_COGNITO_ENABLED[
+      normalizedTenantId
+    ] === true
   );
 }
