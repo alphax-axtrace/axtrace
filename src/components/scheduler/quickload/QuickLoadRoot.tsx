@@ -1327,26 +1327,10 @@ export function QuickLoadRoot({
                     )
                 );
 
-                const rowMap = new Map<string, SchedulerBoardRow>();
-
-                for (const row of [
+                const rowMap = new Map<string, SchedulerBoardRow>(); const nextRows = [
                   ...(existingSlice?.rows ?? []),
                   ...optimisticRows,
-                ]) {
-                  const record = row as Record<string, unknown>;
-
-                  const key = String(
-                    record.slot_id ??
-                    record.slotId ??
-                    record.id ??
-                    record.sk ??
-                    JSON.stringify(record)
-                  ).trim();
-
-                  rowMap.set(key, row);
-                }
-
-                const nextRows = Array.from(rowMap.values());
+                ];
 
                 return [
                   ...otherSlices,
@@ -1362,6 +1346,12 @@ export function QuickLoadRoot({
                 workerId: quickCreateTarget.workerId,
                 date: quickCreateTarget.date,
                 item: result.item,
+              });
+
+              await refreshWorkerDateProjection({
+                workerId: quickCreateTarget.workerId,
+                date: quickCreateTarget.date,
+                patchAvailability: false,
               });
 
               setQuickCreateOpen(false);
