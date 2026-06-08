@@ -170,6 +170,32 @@ items: inv.items ?? [],
 const [form, setForm] = useState(() =>
 invoice ? initFormFromInvoice(invoice) : initialForm
 );
+const initialDocumentKey = useMemo(
+  () =>
+    initialDocuments
+      .map((document) => document.id)
+      .join("|"),
+  [initialDocuments],
+);
+useEffect(() => {
+  if (!open) {
+    return;
+  }
+
+  setForm(
+    invoice
+      ? initFormFromInvoice(invoice)
+      : initialForm,
+  );
+
+  setDocuments(initialDocuments);
+
+  setSelectedDocumentId(
+    initialDocuments[0]?.id ?? null,
+  );
+
+  setError(null);
+}, [open, invoice, initialDocuments, initialDocumentKey]);
 
 const files = useMemo(
   () =>
@@ -410,8 +436,6 @@ items: form.items,
     };
 
     await onCreate(input, files);
-
-    resetForm();
   }
 
 return (
