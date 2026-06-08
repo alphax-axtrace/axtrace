@@ -31,10 +31,25 @@
    - REMOVE: duplicate tenant badge near page title
    - KEEP: workers tab strip as the primary summary layer
    ====================================================================== */
-import { RefreshCw, ArrowLeft, Ban, MoreVertical, Pencil } from "lucide-react";
+import {
+  RefreshCw,
+  ArrowLeft,
+  Ban,
+  Pencil,
+  Link2,
+  MessageCircle,
+  Check,
+  RotateCcw,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { SchedulerWorkersTab } from "./SchedulerWorkersTab";
+
+import { useWorkerMasterActionController } from "@/components/scheduler/shared/workerMasterActionController";
+import {
+  buildWorkerMasterActions,
+  type WorkerMasterActionConfig,
+} from "@/components/scheduler/workspace/utils/workerMasterActions";
 import WorkerProfileView from "./WorkerProfileView";
 
 import { MdmEntityPage } from "@/components/mdm/core/MdmEntityPage";
@@ -171,6 +186,11 @@ export function SchedulerMasterDataShell({
     useState<string | null>(null);
   const [reloadLoading, setReloadLoading] = useState(false);
   const [masterDataRefreshSeq, setMasterDataRefreshSeq] = useState(0);
+
+  const [copiedWorkerId, setCopiedWorkerId] = useState<string | null>(null);
+  const [sentWorkerId, setSentWorkerId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
   const pageTitle =
     activeTab === "workers"
       ? t("scheduler.masterData.tabs.workers")
@@ -180,7 +200,15 @@ export function SchedulerMasterDataShell({
 
   const [restaurants, setRestaurants] =
     useState<RestaurantOptionItem[]>(cachedRestaurants);
-
+  const workerActionController = useWorkerMasterActionController({
+    tenantId,
+    t,
+    restaurants,
+    onReloadWorkers: async () => {
+      setMasterDataRefreshSeq((prev) => prev + 1);
+    },
+    onError: showActionError,
+  });
   const workerRows = useMemo(
     () =>
       workers.map((worker) => ({
@@ -228,6 +256,70 @@ export function SchedulerMasterDataShell({
         : null,
     [selectedWorkerProfileId, workerRows]
   );
+
+  const workerActions = useMemo(
+    () =>
+      buildWorkerMasterActions(t).filter(
+        (action) =>
+          action.key !== "viewProfile" &&
+          action.key !== "edit"
+      ),
+    [t]
+  );
+
+  function showActionError(message: string): void {
+    setActionError(message);
+    setTimeout(() => setActionError(null), 2500);
+  }
+
+  function flashCopied(workerId: string): void {
+    setCopiedWorkerId(workerId);
+    setTimeout(() => setCopiedWorkerId(null), 1500);
+  }
+
+  function flashRequested(workerId: string): void {
+    setSentWorkerId(workerId);
+    setTimeout(() => setSentWorkerId(null), 1500);
+  }
+
+  function renderProfileActionIcon(
+    action: WorkerMasterActionConfig,
+    workerId: string
+  ) {
+    if (action.key === "edit") return <Pencil className="h-4 w-4" />;
+    if (action.key === "disable") return <Ban className="h-4 w-4" />;
+    if (action.key === "enable") return <RotateCcw className="h-4 w-4" />;
+
+    if (action.key === "copyAvailabilityLink") {
+      return copiedWorkerId === workerId ? (
+        <Check className="h-4 w-4" />
+      ) : (
+        <Link2 className="h-4 w-4" />
+      );
+    }
+
+    if (action.key === "requestAvailability") {
+      return sentWorkerId === workerId ? (
+        <Check className="h-4 w-4" />
+      ) : (
+        <MessageCircle className="h-4 w-4" />
+      );
+    }
+
+    return null;
+  }
+
+  function getProfileActionClass(action: WorkerMasterActionConfig): string {
+    if (action.key === "disable") {
+      return "inline-flex h-9 items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 text-sm font-medium text-rose-600 shadow-sm transition hover:bg-rose-50";
+    }
+
+    if (action.key === "enable") {
+      return "inline-flex h-9 items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 text-sm font-medium text-emerald-600 shadow-sm transition hover:bg-emerald-50";
+    }
+
+    return "inline-flex h-9 items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 text-sm font-medium text-blue-700 shadow-sm transition hover:bg-blue-50";
+  }
 
   const isWorkerProfileView =
     activeTab === "workers" && selectedWorkerProfile !== null;
@@ -536,21 +628,32 @@ export function SchedulerMasterDataShell({
               <div className="flex items-center gap-2">
                 {selectedWorkerProfile ? (
                   <>
-                    <button
-                      type="button"
-                      className="inline-flex h-9 items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 text-sm font-medium text-blue-700 shadow-sm transition hover:bg-blue-50"
-                    >
-                      <Pencil className="h-4 w-4" />
-                      {/* {t("scheduler.masterData.workers.drawer.editWorker")} */}
-                    </button>
+                    {workerActions
+                      .filter((action) => action.visible(selectedWorkerProfile))
+                      .map((action) => (
+                        <button
+                          key={action.key}
+                          type="button"
+                          onClick={() => {
+                            void action.execute(selectedWorkerProfile, {
+                              onEdit: workerActionController.openEditWorkerModal,
 
-                    <button
-                      type="button"
-                      className="inline-flex h-9 items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 text-sm font-medium text-rose-600 shadow-sm transition hover:bg-rose-50"
-                    >
-                      <Ban className="h-4 w-4" />
-                      {/* {t("scheduler.masterData.workers.drawer.disable")} */}
-                    </button>
+                              onDisable: workerActionController.openDisableWorkerDialog,
+
+                              onEnable: workerActionController.enableWorker,
+                              onCopied: flashCopied,
+                              onRequested: flashRequested,
+                              onError: showActionError,
+                            });
+                          }}
+                          className={getProfileActionClass(action)}
+                          title={action.title}
+                          aria-label={action.label}
+                        >
+                          {renderProfileActionIcon(action, selectedWorkerProfile.workerId)}
+                          {/* <span className="hidden lg:inline">{action.label}</span> */}
+                        </button>
+                      ))}
                   </>
                 ) : null}
 
@@ -584,23 +687,31 @@ export function SchedulerMasterDataShell({
         </div>
 
         <div className="flex-1 min-h-0 px-4 py-4">
+          {actionError ? (
+            <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 shadow-sm">
+              {actionError}
+            </div>
+          ) : null}
           {activeTab === "workers" ? (
             <div className="space-y-4">
-              {selectedWorkerProfile ? (
-                <WorkerProfileView
-                  worker={selectedWorkerProfile}
-                />
-              ) : (
+              {!selectedWorkerProfile && (
                 <SchedulerWorkersTab
                   tenantId={tenantId}
                   initialWorkers={workerRows}
                   restaurants={restaurants}
                   refreshSeq={masterDataRefreshSeq}
+                  workerActionController={workerActionController}
                   onViewWorkerProfile={(workerId) => {
                     setSelectedWorkerProfileId(workerId);
                   }}
                 />
               )}
+
+              {selectedWorkerProfile ? (
+                <WorkerProfileView
+                  worker={selectedWorkerProfile}
+                />
+              ) : null}
             </div>
           ) : activeTab === "restaurants" ? (
             <MdmEntityPage config={outletConfig} />
@@ -618,6 +729,7 @@ export function SchedulerMasterDataShell({
           )}
         </div>
       </div>
+      {workerActionController.dialogs}
     </section>
   );
 }

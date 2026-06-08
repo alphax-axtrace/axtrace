@@ -134,6 +134,10 @@ const masterData = {
       save: "保存员工失败。",
       disable: "停用员工失败。",
       requiredNameAndId: "员工姓名和员工ID为必填项。",
+      createAvailabilityLinkFailed: "创建可排班时间链接失败。",
+      availabilityLinkMissing: "找不到可排班时间链接。",
+      sendAvailabilityRequestFailed: "发送可排班时间请求失败。",
+      phoneMissing: "未填写电话号码",
     },
     drawer: {
       profile: "员工档案",
@@ -164,6 +168,7 @@ const masterData = {
       gender: "性别",
       schedulingStatus: "排班状态",
       reliabilityDiscipline: "可靠性与纪律",
+      reliabilityScore:"可靠性评分",
       reliabilityDisciplineSubtitle:
         "用于人力管控和审核的治理摘要。",
       complaints: "投诉",

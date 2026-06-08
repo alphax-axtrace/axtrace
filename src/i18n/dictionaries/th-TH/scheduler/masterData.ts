@@ -134,6 +134,10 @@ const masterData = {
       save: "บันทึกข้อมูลพนักงานไม่สำเร็จ",
       disable: "ปิดใช้งานพนักงานไม่สำเร็จ",
       requiredNameAndId: "ต้องระบุชื่อพนักงานและรหัสพนักงาน",
+      createAvailabilityLinkFailed: "ไม่สามารถสร้างลิงก์เวลาว่างได้",
+      availabilityLinkMissing: "ไม่พบลิงก์เวลาว่าง",
+      sendAvailabilityRequestFailed: "ไม่สามารถส่งคำขอเวลาว่างได้",
+      phoneMissing: "ยังไม่ได้ระบุหมายเลขโทรศัพท์",
     },
     drawer: {
       profile: "โปรไฟล์พนักงาน",
@@ -164,6 +168,7 @@ const masterData = {
       gender: "เพศ",
       schedulingStatus: "สถานะการจัดตาราง",
       reliabilityDiscipline: "ความน่าเชื่อถือและวินัย",
+      reliabilityScore:"คะแนนความน่าเชื่อถือ",
       reliabilityDisciplineSubtitle:
         "สรุปการกำกับดูแลสำหรับการควบคุมและตรวจสอบกำลังคน",
       complaints: "ข้อร้องเรียน",

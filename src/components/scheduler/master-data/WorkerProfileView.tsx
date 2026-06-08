@@ -221,7 +221,7 @@ export default function WorkerProfileView({
 
                 <ProfileCard title={t("scheduler.masterData.workers.drawer.reliabilityDiscipline")}>
                     <Field
-                        label={t("scheduler.masterData.workers.drawer.reliability")}
+                        label={t("scheduler.masterData.workers.drawer.reliabilityScore")}
                         value={t("scheduler.masterData.workers.reliability.good")}
                     />
                     <Field
@@ -282,7 +282,7 @@ export default function WorkerProfileView({
                             ))
                         ) : (
                             <span className="text-sm text-slate-400">
-                                {t("scheduler.masterData.workers.profile.status.noSkills")}
+                                {t("scheduler.masterData.workers.noSkillsRecorded")}
                             </span>
                         )}
                     </div>
@@ -294,7 +294,7 @@ export default function WorkerProfileView({
                         value={formatValue(preferredLocations[0] || worker.preferredLocation)}
                     />
                     <Field
-                        label={t("scheduler.masterData.workers.profile.fields.fixedAssignment")}
+                        label={t("scheduler.masterData.workers.profile.sections.fixedAssignment")}
                         value={worker.assignmentMode === "FIXED" ? "Yes" : "No"}
                     />
 

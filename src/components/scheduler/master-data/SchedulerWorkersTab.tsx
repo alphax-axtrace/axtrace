@@ -46,18 +46,15 @@ import { Ban, ChevronDown, Pencil, RotateCcw } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import SchedulerSearchBar from "@/components/scheduler/ui/SchedulerSearchBar";
 import {
-  EMPTY_WORKER_FORM,
-  WorkerFormModal,
   buildReliabilityFromStatus,
-  toFormState,
   type SchedulerWorkerReliability,
   type SchedulerWorkerRow,
-  type WorkerFormMode,
   type WorkerFormState,
 } from "./WorkerFormModal";
-import { DisableWorkerDialog } from "./DisableWorkerDialog";
+import type { WorkerMasterActionController } from "@/components/scheduler/shared/workerMasterActionController";
 import { WorkerMdmDesktopTable } from "./WorkerMdmDesktopTable";
 import type { FixedAssignmentSlot } from "./workerFixedAssignmentTypes";
+import { buildWorkerMasterActions } from "@/components/scheduler/workspace/utils/workerMasterActions";
 type RestaurantShiftOption = {
   startTime?: string;
   endTime?: string;
@@ -80,12 +77,14 @@ type RestaurantOptionItem = {
   coverage_requirements?: RestaurantShiftOption[];
   operating_slots?: RestaurantShiftOption[];
 };
+
 type SchedulerWorkersTabProps = {
   tenantId: string;
   initialWorkers?: SchedulerWorkerRow[];
   restaurants?: RestaurantOptionItem[];
   refreshSeq?: number;
   onViewWorkerProfile?: (workerId: string) => void;
+  workerActionController: WorkerMasterActionController;
 };
 type WorkerAvailabilityEntry = {
   date: string;
@@ -2038,16 +2037,11 @@ export function SchedulerWorkersTab({
   restaurants = [],
   refreshSeq = 0,
   onViewWorkerProfile,
+  workerActionController,
 }: SchedulerWorkersTabProps) {
   const { t } = useI18n();
 
   const [localWorkers, setLocalWorkers] = useState<SchedulerWorkerRow[]>(initialWorkers);
-  const [isWorkerModalOpen, setIsWorkerModalOpen] = useState(false);
-  const [workerFormMode, setWorkerFormMode] = useState<WorkerFormMode>("add");
-  const [workerForm, setWorkerForm] =
-    useState<WorkerFormState>(EMPTY_WORKER_FORM);
-  const [workerToDisable, setWorkerToDisable] =
-    useState<SchedulerWorkerRow | null>(null);
   const [selectedWorker, setSelectedWorker] =
     useState<SchedulerWorkerRow | null>(null);
 
@@ -2055,8 +2049,7 @@ export function SchedulerWorkersTab({
     useState<WorkerAvailabilityRecord | null>(null);
   const [isLoadingAvailability, setIsLoadingAvailability] = useState(false);
 
-  const [isSavingWorker, setIsSavingWorker] = useState(false);
-  const [isDisablingWorker, setIsDisablingWorker] = useState(false);
+  const isDisablingWorker = workerActionController.isDisablingWorker;
   const [isLoadingWorkers, setIsLoadingWorkers] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [loadedRestaurants, setLoadedRestaurants] =
@@ -2172,7 +2165,10 @@ export function SchedulerWorkersTab({
         a.label.localeCompare(b.label)
       );
   }, [loadedRestaurants]);
-
+  const workerActions = useMemo(
+    () => buildWorkerMasterActions(t),
+    [t]
+  );
   const totalWorkers = localWorkers.length;
   const activeWorkers = localWorkers.filter(
     (worker) => worker.status.toLowerCase() === "active"
@@ -2463,26 +2459,6 @@ export function SchedulerWorkersTab({
     visibleRowCount,
   ]);
 
-  function openAddWorkerModal(): void {
-    setErrorMessage("");
-    setWorkerFormMode("add");
-    setWorkerForm(EMPTY_WORKER_FORM);
-    setIsWorkerModalOpen(true);
-  }
-
-  function openEditWorkerModal(worker: SchedulerWorkerRow): void {
-    setErrorMessage("");
-    setWorkerFormMode("edit");
-    setWorkerForm(toFormState(worker));
-    setIsWorkerModalOpen(true);
-  }
-
-  function closeWorkerModal(): void {
-    if (isSavingWorker) return;
-    setIsWorkerModalOpen(false);
-    setWorkerForm(EMPTY_WORKER_FORM);
-  }
-
   function clearAllFilters(): void {
     setSearchQuery("");
     setEmploymentFilter("all");
@@ -2492,144 +2468,6 @@ export function SchedulerWorkersTab({
     setVisibleRowCount(INITIAL_VISIBLE_ROWS);
   }
 
-  function handleFormChange<K extends keyof WorkerFormState>(
-    key: K,
-    value: WorkerFormState[K]
-  ): void {
-    setWorkerForm((prev) => ({
-      ...prev,
-      [key]: value,
-    }));
-  }
-
-  async function handleSaveWorker(): Promise<void> {
-    const workerId = workerForm.workerId.trim();
-    const workerName = workerForm.workerName.trim();
-    const preferredLocation = workerForm.preferredLocation.trim();
-    const preferredLocations = parseCommaSeparatedList(
-      workerForm.preferredLocationsInput
-    );
-
-    if (!workerId || !workerName) {
-      window.alert(t("scheduler.masterData.workers.errors.requiredNameAndId"));
-      return;
-    }
-
-    setErrorMessage("");
-    setIsSavingWorker(true);
-
-    const fallbackWorker: SchedulerWorkerRow = {
-      workerId,
-      workerCode: workerForm.workerCode.trim() || workerId,
-      workerName,
-      employmentType: normalizeEmploymentTypeForUi(workerForm.employmentType),
-      assignmentMode: workerForm.assignmentMode,
-      workingPackage: workerForm.workingPackage,
-      status: workerForm.status.trim().toLowerCase() || "active",
-      reliability: buildReliabilityFromStatus(
-        workerForm.status.trim().toLowerCase() || "active"
-      ),
-      preferredLocation,
-      preferredLocations:
-        preferredLocations.length > 0
-          ? preferredLocations
-          : preferredLocation
-            ? [preferredLocation]
-            : [],
-      preferredLanguage: workerForm.preferredLanguage.trim(),
-      skills: parseSkills(workerForm.skillsInput),
-      phone: workerForm.phone.trim(),
-      employer: workerForm.employer.trim(),
-      permitType: workerForm.permitType.trim(),
-      paymentType: workerForm.paymentType.trim(),
-      school: workerForm.school.trim(),
-      planningLabel: "",
-      workerDisplayLabel: "",
-      joinDate: workerForm.joinDate,
-      endDate: workerForm.endDate,
-      gender: workerForm.gender.trim(),
-      remarks: workerForm.remarks.trim(),
-      fixedAssignmentSlots: workerForm.fixedAssignmentSlots,
-    };
-
-    try {
-      const payload = buildLegacyWorkerUpsertRequest(tenantId, workerForm);
-
-      const response = await fetch("/api/scheduler/master/worker/upsert", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const data = (await response.json()) as UpsertApiResponse;
-
-      if (!response.ok || !data.ok) {
-        throw new Error(data.reason || t("scheduler.masterData.workers.errors.save"));
-      }
-
-      const savedWorker = normalizeWorkerFromApiItem(
-        data.item,
-        fallbackWorker
-      );
-
-      setSelectedWorker(null);
-      setWorkerAvailability(null);
-
-      setIsWorkerModalOpen(false);
-      setWorkerForm(EMPTY_WORKER_FORM);
-
-      await reloadWorkers();
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : t("scheduler.masterData.workers.errors.save");
-      setErrorMessage(message);
-      window.alert(message);
-    } finally {
-      setIsSavingWorker(false);
-    }
-  }
-
-  async function handleConfirmDisable(): Promise<void> {
-    if (!workerToDisable) return;
-
-    setErrorMessage("");
-    setIsDisablingWorker(true);
-
-    const worker = workerToDisable;
-
-    try {
-      const payload: WorkerDeleteRequest = {
-        tenant_id: tenantId,
-        worker_id: worker.workerId,
-      };
-
-      const response = await fetch("/api/scheduler/master/worker/delete", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const data = (await response.json()) as DeleteApiResponse;
-
-      if (!response.ok || !data.ok) {
-        throw new Error(data.reason || t("scheduler.masterData.workers.errors.disable"));
-      }
-
-      setWorkerToDisable(null);
-      await reloadWorkers();
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : t("scheduler.masterData.workers.errors.disable");
-      setErrorMessage(message);
-      window.alert(message);
-    } finally {
-      setIsDisablingWorker(false);
-    }
-  }
   async function handleQuickUpdateWorkerFields(
     worker: SchedulerWorkerRow,
     patch: Partial<Pick<
@@ -2745,95 +2583,6 @@ export function SchedulerWorkersTab({
 
       setErrorMessage(message);
       window.alert(message);
-    }
-  }
-  async function handleToggleWorkerStatus(
-    worker: SchedulerWorkerRow,
-    nextStatus: "active" | "inactive"
-  ): Promise<void> {
-    setErrorMessage("");
-    setIsDisablingWorker(true);
-
-    const fallbackWorker: SchedulerWorkerRow = {
-      ...worker,
-      status: nextStatus,
-      reliability: buildReliabilityFromStatus(nextStatus),
-    };
-
-    const nextPreferredLocations =
-      worker.preferredLocations && worker.preferredLocations.length > 0
-        ? worker.preferredLocations.join(", ")
-        : worker.preferredLocation || "";
-
-    const formState: WorkerFormState = {
-      workerId: worker.workerId,
-      workerCode: worker.workerCode || worker.workerId,
-      workerName: worker.workerName,
-      employmentType:
-        worker.employmentType?.toLowerCase().includes("full")
-          ? "full-time"
-          : "part-time",
-      assignmentMode: (worker.assignmentMode || "FIXED") as "FIXED" | "FLOATER",
-      workingPackage: (worker.workingPackage || "5_DAY") as "4_DAY" | "5_DAY" | "6_DAY",
-      status: nextStatus,
-      phone: worker.phone || "",
-      employer: worker.employer || "",
-      permitType: worker.permitType || "",
-      paymentType: worker.paymentType || "",
-      preferredLocation: worker.preferredLocation || "",
-      preferredLocationsInput: nextPreferredLocations,
-      preferredLanguage: worker.preferredLanguage || "",
-      school: worker.school || "",
-      skillsInput: (worker.skills || []).join(", "),
-      joinDate: worker.joinDate || "",
-      endDate: worker.endDate || "",
-      gender: worker.gender || "",
-      remarks: worker.remarks || "",
-      fixedAssignmentSlots:
-        worker.fixedAssignmentSlots ?? [],
-    };
-
-    try {
-      const payload = buildLegacyWorkerUpsertRequest(tenantId, formState);
-
-      const response = await fetch("/api/scheduler/master/worker/upsert", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const data = (await response.json()) as UpsertApiResponse;
-
-      if (!response.ok || !data.ok) {
-        throw new Error(
-          data.reason ||
-          (nextStatus === "active"
-            ? "Failed to enable worker"
-            : t("scheduler.masterData.workers.errors.disable"))
-        );
-      }
-
-      const savedWorker = normalizeWorkerFromApiItem(data.item, fallbackWorker);
-
-      setSelectedWorker((prev) =>
-        prev?.workerId === worker.workerId ? savedWorker : prev
-      );
-
-      await reloadWorkers();
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : nextStatus === "active"
-            ? "Failed to enable worker"
-            : t("scheduler.masterData.workers.errors.disable");
-
-      setErrorMessage(message);
-      window.alert(message);
-    } finally {
-      setIsDisablingWorker(false);
     }
   }
 
@@ -3069,7 +2818,7 @@ export function SchedulerWorkersTab({
           <EmptyWorkersState
             hasWorkers={localWorkers.length > 0}
             hasActiveFilters={hasActiveFilters}
-            onAddWorker={openAddWorkerModal}
+            onAddWorker={workerActionController.openAddWorkerModal}
             onClearFilters={clearAllFilters}
           />
         ) : (
@@ -3088,7 +2837,7 @@ export function SchedulerWorkersTab({
 
                 <button
                   type="button"
-                  onClick={openAddWorkerModal}
+                  onClick={workerActionController.openAddWorkerModal}
                   className="inline-flex h-9 items-center gap-2 rounded-xl bg-blue-600 px-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
                 >
                   {t("scheduler.masterData.workers.addWorker")}
@@ -3111,14 +2860,14 @@ export function SchedulerWorkersTab({
                     setSelectedWorker(worker);
                     void loadWorkerAvailability(worker.workerId);
                   }}
-                  onEdit={openEditWorkerModal}
+                  onEdit={workerActionController.openEditWorkerModal}
                   onDisable={async (worker) => {
                     if (worker.status.toLowerCase() === "active") {
-                      setWorkerToDisable(worker);
+                      workerActionController.openDisableWorkerDialog(worker);
                       return;
                     }
 
-                    await handleToggleWorkerStatus(worker, "active");
+                    await workerActionController.enableWorker(worker);
                   }}
                 />
               </div>
@@ -3128,6 +2877,7 @@ export function SchedulerWorkersTab({
                 workers={visibleWorkers}
                 selectedWorkerId={selectedWorker?.workerId}
                 isDisablingWorker={isDisablingWorker}
+                workerActions={workerActions}
                 onSelectWorker={(worker) => {
                   setSelectedWorker(worker);
                   void loadWorkerAvailability(worker.workerId);
@@ -3135,11 +2885,9 @@ export function SchedulerWorkersTab({
                 onViewProfileWorker={(worker) => {
                   onViewWorkerProfile?.(worker.workerId);
                 }}
-                onEditWorker={openEditWorkerModal}
-                onDisableWorker={(worker) => setWorkerToDisable(worker)}
-                onEnableWorker={async (worker) => {
-                  await handleToggleWorkerStatus(worker, "active");
-                }}
+                onEditWorker={workerActionController.openEditWorkerModal}
+                onDisableWorker={workerActionController.openDisableWorkerDialog}
+                onEnableWorker={workerActionController.enableWorker}
                 onUpdateWorkerFields={handleQuickUpdateWorkerFields}
                 outletOptions={outletOptions}
               />
@@ -3188,37 +2936,17 @@ export function SchedulerWorkersTab({
         worker={selectedWorker}
         availability={workerAvailability}
         isLoadingAvailability={isLoadingAvailability}
-        isDisabling={isDisablingWorker}
+        isDisabling={workerActionController.isDisablingWorker}
         onClose={() => setSelectedWorker(null)}
-        onEdit={openEditWorkerModal}
+        onEdit={workerActionController.openEditWorkerModal}
         onDisable={(worker) => {
           if (worker.status.toLowerCase() === "active") {
-            setWorkerToDisable(worker);
+            workerActionController.openDisableWorkerDialog(worker);
             return;
           }
 
-          void handleToggleWorkerStatus(worker, "active");
+          void workerActionController.enableWorker(worker);
         }}
-      />
-
-      <WorkerFormModal
-        isOpen={isWorkerModalOpen}
-        mode={workerFormMode}
-        form={workerForm}
-        isSaving={isSavingWorker}
-        onClose={closeWorkerModal}
-        onChange={handleFormChange}
-        onSave={handleSaveWorker}
-        outletOptions={outletOptions}
-      />
-
-      <DisableWorkerDialog
-        worker={workerToDisable}
-        onCancel={() => {
-          if (isDisablingWorker) return;
-          setWorkerToDisable(null);
-        }}
-        onConfirm={handleConfirmDisable}
       />
     </>
   );

@@ -17,15 +17,13 @@ import { useEffect, useState } from "react";
 import {
   Ban,
   Pencil,
-  RotateCcw,
-  CalendarCheck2,
   Link2,
   Check,
   MessageCircle,
-  MoreVertical,
   UserRound,
 } from "lucide-react";
 import type { SchedulerWorkerRow } from "./WorkerFormModal";
+import type { WorkerMasterActionConfig } from "@/components/scheduler/workspace/utils/workerMasterActions";
 
 type TranslateFn = (key: string) => string;
 type OutletOption = {
@@ -37,6 +35,7 @@ type Props = {
   workers: SchedulerWorkerRow[];
   selectedWorkerId?: string;
   isDisablingWorker: boolean;
+  workerActions: WorkerMasterActionConfig[];
   onSelectWorker: (worker: SchedulerWorkerRow) => void;
   onViewProfileWorker: (worker: SchedulerWorkerRow) => void;
   onEditWorker: (worker: SchedulerWorkerRow) => void;
@@ -287,6 +286,7 @@ export function WorkerMdmDesktopTable({
   workers,
   selectedWorkerId,
   isDisablingWorker,
+  workerActions,
   onSelectWorker,
   onViewProfileWorker,
   onEditWorker,
@@ -352,6 +352,72 @@ export function WorkerMdmDesktopTable({
       setActionError(null);
     }, 2500);
   }
+
+  function flashCopied(workerId: string): void {
+    setCopiedWorkerId(workerId);
+
+    setTimeout(() => {
+      setCopiedWorkerId(null);
+    }, 1500);
+  }
+
+  function flashRequested(workerId: string): void {
+    setSentWorkerId(workerId);
+
+    setTimeout(() => {
+      setSentWorkerId(null);
+    }, 1500);
+  }
+
+  function renderWorkerActionIcon(actionKey: WorkerMasterActionConfig["key"], worker: SchedulerWorkerRow) {
+    if (actionKey === "viewProfile") return <UserRound className="h-3.5 w-3.5" />;
+    if (actionKey === "copyAvailabilityLink") {
+      return copiedWorkerId === worker.workerId ? (
+        <Check className="h-3.5 w-3.5" />
+      ) : (
+        <Link2 className="h-3.5 w-3.5" />
+      );
+    }
+    if (actionKey === "requestAvailability") {
+      return sentWorkerId === worker.workerId ? (
+        <Check className="h-3.5 w-3.5" />
+      ) : (
+        <MessageCircle className="h-3.5 w-3.5" />
+      );
+    }
+    if (actionKey === "edit") return <Pencil className="h-3.5 w-3.5" />;
+    return <Ban className="h-3.5 w-3.5" />;
+  }
+
+  function getWorkerActionButtonClass(action: WorkerMasterActionConfig, worker: SchedulerWorkerRow): string {
+    if (action.key === "viewProfile") {
+      return "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 shadow-sm hover:bg-violet-100";
+    }
+
+    if (action.key === "copyAvailabilityLink") {
+      return "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600 shadow-sm hover:bg-indigo-100";
+    }
+
+    if (action.key === "requestAvailability") {
+      return [
+        "inline-flex h-8 w-8 items-center justify-center rounded-lg border shadow-sm transition",
+        sentWorkerId === worker.workerId
+          ? "border-emerald-200 bg-emerald-50 text-emerald-600"
+          : "border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100",
+      ].join(" ");
+    }
+
+    if (action.key === "edit") {
+      return "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-100";
+    }
+
+    if (action.key === "enable") {
+      return "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 shadow-sm hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50";
+    }
+
+    return "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 shadow-sm hover:bg-red-100 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50";
+  }
+
   const effectiveOutletOptions = outletOptions ?? [];
 
   const filteredLocations = effectiveOutletOptions.filter((location) => {
@@ -398,104 +464,7 @@ export function WorkerMdmDesktopTable({
       localNumber: raw.slice(matchedCountry.dialCode.length).replace(/\D/g, ""),
     };
   }
-  async function handleAvailabilityRequest(worker: SchedulerWorkerRow) {
-    if (!worker.phone?.trim()) {
-      showActionError("Worker phone number is missing");
-      return;
-    }
-    const response = await fetch("/api/workforce/availability/request", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        worker_id: worker.workerId,
-        worker_name: worker.workerName,
-        phone: worker.phone,
-        preferred_language: worker.preferredLanguage,
-        employment_type: worker.employmentType,
-      }),
-    });
 
-    if (!response.ok) {
-      showActionError("Failed to create availability request");
-      return;
-    }
-
-    const result = (await response.json()) as {
-      ok?: boolean;
-      backend_send?: boolean;
-      phone: string;
-      message: string;
-      cru_response?: unknown;
-    };
-
-    if (result.ok) {
-      setSentWorkerId(worker.workerId);
-
-      setTimeout(() => {
-        setSentWorkerId(null);
-      }, 1500);
-    }
-
-    if (result.ok && result.backend_send) {
-      return;
-    }
-
-    // KEEP: backward-compatible fallback for old/manual WhatsApp flow
-    if (result.phone && result.message) {
-      const phone = result.phone.replace(/\D/g, "");
-
-      const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(
-        result.message,
-      )}`;
-
-      window.open(whatsappUrl, "_blank", "noopener,noreferrer");
-      return;
-    }
-
-    showActionError("Failed to send availability request");
-  }
-
-  async function handleCopyAvailabilityLink(worker: SchedulerWorkerRow) {
-
-    const response = await fetch("/api/workforce/availability/request", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        mode: "copy_link",
-        worker_id: worker.workerId,
-        worker_name: worker.workerName,
-        phone: worker.phone,
-        preferred_language: worker.preferredLanguage,
-        employment_type: worker.employmentType,
-      }),
-    });
-
-    if (!response.ok) {
-      showActionError("Failed to create availability link");
-      return;
-    }
-
-    const result = (await response.json()) as {
-      url?: string;
-    };
-
-    if (!result.url) {
-      showActionError("Availability link missing");
-      return;
-    }
-
-    await navigator.clipboard.writeText(result.url);
-
-    setCopiedWorkerId(worker.workerId);
-
-    setTimeout(() => {
-      setCopiedWorkerId(null);
-    }, 1500);
-  }
   return (
     <div className="hidden w-full md:block">
       {actionError ? (
@@ -1266,81 +1235,36 @@ export function WorkerMdmDesktopTable({
                 {/* ACTIONS */}
                 <td className={cellCls("align-top text-left")}>
                   <div className="flex justify-start gap-2">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onViewProfileWorker(w);
-                      }}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600 shadow-sm hover:bg-violet-100"
-                      title="View profile"
-                    >
-                      <UserRound className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleCopyAvailabilityLink(w);
-                      }}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600 shadow-sm hover:bg-indigo-100"
-                      title="Copy availability link"
-                    >
-                      {copiedWorkerId === w.workerId ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : (
-                        <Link2 className="h-3.5 w-3.5" />
-                      )}
-                    </button>
+                    {workerActions
+                      .filter((action) => action.visible(w))
+                      .map((action) => (
+                        <button
+                          key={action.key}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleAvailabilityRequest(w);
-                      }}
-                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border shadow-sm transition ${sentWorkerId === w.workerId
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-600"
-                        : "border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100"
-                        }`}
-                      title="Request availability"
-                    >
-                      {sentWorkerId === w.workerId ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : (
-                        <MessageCircle className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onEditWorker(w);
-                      }}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-100"
-                      title="Edit worker"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-
-                        if (isActive) {
-                          onDisableWorker(w);
-                          return;
-                        }
-
-                        void onEnableWorker(w);
-                      }}
-                      disabled={isDisablingWorker}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 shadow-sm hover:bg-red-100 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Ban className="h-3.5 w-3.5" />
-                    </button>
+                            void action.execute(w, {
+                              onViewProfile: onViewProfileWorker,
+                              onEdit: onEditWorker,
+                              onDisable: onDisableWorker,
+                              onEnable: onEnableWorker,
+                              onCopied: flashCopied,
+                              onRequested: flashRequested,
+                              onError: showActionError,
+                            });
+                          }}
+                          disabled={
+                            isDisablingWorker &&
+                            (action.key === "disable" || action.key === "enable")
+                          }
+                          className={getWorkerActionButtonClass(action, w)}
+                          title={action.title}
+                          aria-label={action.label}
+                        >
+                          {renderWorkerActionIcon(action.key, w)}
+                        </button>
+                      ))}
                   </div>
                 </td>
               </tr>

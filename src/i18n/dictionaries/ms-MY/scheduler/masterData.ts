@@ -134,6 +134,10 @@ const masterData = {
       save: "Gagal menyimpan pekerja.",
       disable: "Gagal menyahaktifkan pekerja.",
       requiredNameAndId: "Nama Pekerja dan ID Pekerja diperlukan.",
+      createAvailabilityLinkFailed: "Gagal mencipta pautan ketersediaan.",
+      availabilityLinkMissing: "Pautan ketersediaan tidak ditemui.",
+      sendAvailabilityRequestFailed: "Gagal menghantar permintaan ketersediaan.",
+      phoneMissing: "Nombor telefon belum diisi",
     },
     drawer: {
       profile: "Profil Pekerja",
@@ -164,6 +168,7 @@ const masterData = {
       gender: "Jantina",
       schedulingStatus: "Status Penjadualan",
       reliabilityDiscipline: "Kebolehpercayaan & Disiplin",
+      reliabilityScore:"Skor Kebolehpercayaan",
       reliabilityDisciplineSubtitle:
         "Ringkasan tadbir urus untuk kawalan dan semakan tenaga kerja.",
       complaints: "Aduan",

@@ -134,6 +134,10 @@ const masterData = {
       save: "従業員の保存に失敗しました。",
       disable: "従業員の無効化に失敗しました。",
       requiredNameAndId: "従業員名と従業員IDは必須です。",
+      createAvailabilityLinkFailed: "勤務可能時間リンクの作成に失敗しました。",
+      availabilityLinkMissing: "勤務可能時間リンクが見つかりません。",
+      sendAvailabilityRequestFailed: "勤務可能時間リクエストの送信に失敗しました。",
+      phoneMissing: "電話番号が未登録です",
     },
     drawer: {
       profile: "従業員プロフィール",
@@ -164,6 +168,7 @@ const masterData = {
       gender: "性別",
       schedulingStatus: "スケジュール状態",
       reliabilityDiscipline: "信頼性・規律",
+      reliabilityScore:"信頼性スコア",
       reliabilityDisciplineSubtitle:
         "人員管理と確認のための管理サマリー。",
       complaints: "苦情",

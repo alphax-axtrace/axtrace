@@ -134,6 +134,10 @@ const masterData = {
       save: "Failed to save worker.",
       disable: "Failed to disable worker.",
       requiredNameAndId: "Worker Name and Worker ID are required.",
+      createAvailabilityLinkFailed: "Failed to create availability link.",
+      availabilityLinkMissing: "Availability link not found.",
+      sendAvailabilityRequestFailed: "Failed to send availability request.",
+      phoneMissing: "Phone Number Missing",
     },
     drawer: {
       profile: "Worker Profile",
@@ -164,6 +168,7 @@ const masterData = {
       gender: "Gender",
       schedulingStatus: "Scheduling Status",
       reliabilityDiscipline: "Reliability & Discipline",
+      reliabilityScore:"Reliability Score",
       reliabilityDisciplineSubtitle:
         "Governance summary for workforce control and review.",
       complaints: "Complaints",
