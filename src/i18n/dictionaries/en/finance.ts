@@ -22,10 +22,10 @@ const finance = {
     documents: "Documents",
     timeline: "Approval Timeline",
     createFields: "Invoice Fields",
-invoiceBasics: "Invoice Basics",
-datesAndAmounts: "Dates & Amounts",
-accounting: "Accounting",
-notes: "Notes",
+    invoiceBasics: "Invoice Basics",
+    datesAndAmounts: "Dates & Amounts",
+    accounting: "Accounting",
+    notes: "Notes",
   },
 
   fields: {
@@ -50,11 +50,24 @@ notes: "Notes",
     updatedBy: "Updated By",
     submittedAt: "Submitted At",
     updatedAt: "Updated At",
-entity: "Entity",
-subtotal: "Subtotal",
-tax: "Tax",
-totalAmount: "Total Amount",
-gstClaimable: "GST Claimable",
+    entity: "Entity",
+    subtotal: "Subtotal",
+    tax: "Tax",
+    totalAmount: "Total Amount",
+    gstClaimable: "GST Claimable",
+    project: "Project",
+    itemisationMode: "Itemisation Mode",
+    taxAmount: "Tax Amount",
+  },
+
+  itemisation: {
+    simple: "Simple Invoice",
+    multiLine: "Multi Line Invoice",
+    multiLineEnabled:
+    "Multi-line itemisation enabled. Line entry table will appear here.",
+    lineItems: "Line Items",
+    description: "Description",
+    category: "Category",
   },
 
   actions: {
@@ -102,6 +115,30 @@ uploadInvoiceDocuments: "Upload invoice documents",
 
 uploadInvoiceDocumentsHelp:
   "Drag and drop files here, or select them manually.",
+
+workflowStages: {
+  HOD: "HOD Approval",
+  EXECUTIVE: "Executive Approval",
+  COMMITTEE_CALL: "Committee Call",
+  FINANCE_REVIEW: "Finance Review",
+  FINANCE_AUTHORISATION: "Finance Authorisation",
+},
+
+validation: {
+  invoiceDocumentRequired:
+    "Invoice document required",
+
+  invoiceDocumentRequiredHelp:
+    "Upload the invoice document before submitting this invoice.",
+
+  missingRequiredDocuments:
+    "Missing required documents",
+
+  uploadRequiredDocuments:
+    "Please upload all required documents before submission.",
+requiredBeforeSubmission:
+  "Required before submission",    
+},
 };
 
 export default finance;

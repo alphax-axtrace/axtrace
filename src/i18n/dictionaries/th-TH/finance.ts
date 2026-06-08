@@ -57,8 +57,19 @@ notes: "หมายเหตุ",
     totalAmount: "ยอดรวมทั้งหมด",
     gstClaimable:
       "สามารถเคลม GST ได้",
+    project: "โครงการ",
+    itemisationMode: "รูปแบบรายการ",
+    taxAmount: "จำนวนภาษี",
   },
-
+  itemisation: {
+    simple: "ใบแจ้งหนี้แบบทั่วไป",
+    multiLine: "ใบแจ้งหนี้หลายรายการ",
+    multiLineEnabled:
+  "เปิดใช้งานรายการหลายบรรทัดแล้ว ตารางรายการจะแสดงที่นี่",
+  lineItems: "รายการย่อย",
+description: "รายละเอียด",
+category: "หมวดหมู่",
+  },
   actions: {
     submit: "ส่ง",
     approve: "อนุมัติ",
@@ -114,6 +125,30 @@ notes: "หมายเหตุ",
 loadingPreview: "กำลังโหลดตัวอย่าง...",
 uploadInvoiceDocuments: "อัปโหลดเอกสารใบแจ้งหนี้",
 uploadInvoiceDocumentsHelp: "อัปโหลดใบแจ้งหนี้ ใบสั่งซื้อ ใบส่งสินค้า หรือเอกสารประกอบอื่น ๆ",
+
+workflowStages: {
+  HOD: "อนุมัติหัวหน้าแผนก",
+  EXECUTIVE: "อนุมัติผู้บริหาร",
+  COMMITTEE_CALL: "การพิจารณาของคณะกรรมการ",
+  FINANCE_REVIEW: "ตรวจสอบโดยฝ่ายการเงิน",
+  FINANCE_AUTHORISATION: "อนุมัติโดยฝ่ายการเงิน",
+},
+
+validation: {
+  invoiceDocumentRequired:
+    "ต้องแนบเอกสารใบแจ้งหนี้",
+
+  invoiceDocumentRequiredHelp:
+    "กรุณาอัปโหลดเอกสารใบแจ้งหนี้ก่อนส่งใบแจ้งหนี้นี้",
+
+  missingRequiredDocuments:
+    "เอกสารที่จำเป็นไม่ครบถ้วน",
+
+  uploadRequiredDocuments:
+    "กรุณาอัปโหลดเอกสารที่จำเป็นทั้งหมดก่อนส่ง",
+requiredBeforeSubmission:
+  "จำเป็นก่อนส่ง",
+},
 };
 
 export default finance;

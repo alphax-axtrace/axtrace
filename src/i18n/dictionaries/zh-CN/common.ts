@@ -43,6 +43,7 @@ const common = {
   edit: "编辑",
   update: "更新",
   delete: "删除",
+  add: "新增",
   
   /* ===== STATUS ===== */
   ready: "就绪",

@@ -1335,15 +1335,17 @@ export function QuickLoadRoot({
                 ]) {
                   const record = row as Record<string, unknown>;
 
-                  const key = String(
-                    record.slot_id ??
-                    record.slotId ??
-                    record.id ??
-                    record.sk ??
-                    JSON.stringify(record)
-                  ).trim();
+                  const rowKey =
+                    String(record.sk ?? "").trim() ||
+                    String(record.source_sk ?? "").trim() ||
+                    String(record.id ?? "").trim() ||
+                    String(record.slot_id ?? "").trim();
 
-                  rowMap.set(key, row);
+                  if (!rowKey) {
+                    continue;
+                  }
+
+                  rowMap.set(rowKey, row);
                 }
 
                 const nextRows = Array.from(rowMap.values());
@@ -1358,10 +1360,11 @@ export function QuickLoadRoot({
                 ];
               });
 
-              console.info("[QuickLoadRoot] quick add optimistic patch applied", {
+
+              await refreshWorkerDateProjection({
                 workerId: quickCreateTarget.workerId,
                 date: quickCreateTarget.date,
-                item: result.item,
+                patchAvailability: false,
               });
 
               setQuickCreateOpen(false);

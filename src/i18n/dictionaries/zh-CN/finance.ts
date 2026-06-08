@@ -55,8 +55,19 @@ notes: "备注",
     tax: "税额",
     totalAmount: "总金额",
     gstClaimable: "可申报 GST",
+    project: "项目",
+    itemisationMode: "明细模式",
+    taxAmount: "税额", 
   },
-
+  itemisation: {
+    simple: "普通发票",
+    multiLine: "多行明细发票",
+    multiLineEnabled:
+  "已启用多行明细。明细输入表将在此处显示。",
+  lineItems: "明细行",
+description: "描述",
+category: "类别",
+  },
   actions: {
     submit: "提交",
     approve: "批准",
@@ -97,12 +108,30 @@ notes: "备注",
   },
 
   processing: "处理中...",
-loadingPreview: "Loading preview...",
 
-uploadInvoiceDocuments: "Upload invoice documents",
+workflowStages: {
+  HOD: "部门主管审批",
+  EXECUTIVE: "高层审批",
+  COMMITTEE_CALL: "委员会审议",
+  FINANCE_REVIEW: "财务审核",
+  FINANCE_AUTHORISATION: "财务批准",
+},
 
-uploadInvoiceDocumentsHelp:
-  "Drag and drop files here, or select them manually.",
+validation: {
+  invoiceDocumentRequired:
+    "需要上传发票文件",
+
+  invoiceDocumentRequiredHelp:
+    "请先上传发票文件，然后再提交此发票。",
+
+  missingRequiredDocuments:
+    "缺少必需文件",
+
+  uploadRequiredDocuments:
+    "请在提交前上传所有必需文件。",
+requiredBeforeSubmission:
+  "提交前必需",
+},
 };
 
 export default finance;

@@ -135,7 +135,8 @@ export type MesProductRow = {
   okQty: number;
   ngQty: number;
   ngRatePct: number;
-  poCount?: number;
+  poCount: number;
+  moList: string[];
   latestReportTime?: string;
 };
 

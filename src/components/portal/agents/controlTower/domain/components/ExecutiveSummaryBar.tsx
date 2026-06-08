@@ -5,6 +5,7 @@ import type {
 } from "@/lib/controlTower/types";
 import type { PlantFilter } from "./PlantFilterTabs";
 import { axPanelClass } from "@/components/shared/ui/axResponsive";
+import { formatNumber, formatPercent } from "@/lib/utils/number";
 
 export type OeeLens = "quality" | "availability" | "performance" | "fullOee";
 
@@ -20,10 +21,6 @@ type Props = {
 };
 
 const MIN_PRODUCT_OUTPUT_QTY = 50;
-
-function formatPct(value: number): string {
-  return Number.isFinite(value) ? `${value.toFixed(2)}%` : "-";
-}
 
 function qualityPct(product: MesProductRow): number {
   return product.outputQty > 0
@@ -80,11 +77,11 @@ const selectedPlant =
         topProductRisk.wc.workCenterCode
       } · ${topProductRisk.product.mitemCode} —${t(
         "controlTower.qualityPct"
-      )} ${formatPct(qualityPct(topProductRisk.product))} · ${t(
+      )} ${formatPercent(qualityPct(topProductRisk.product))} · ${t(
         "controlTower.ngPct"
-      )} ${formatPct(topProductRisk.product.ngRatePct)}`
+      )} ${formatPercent(topProductRisk.product.ngRatePct)}`
     : topRisk
-      ? `⚠️ ${topRisk.plantId} · ${topRisk.workCenterCode} — ${formatPct(
+      ? `⚠️ ${topRisk.plantId} · ${topRisk.workCenterCode} — ${formatPercent(
           topRisk.ngRatePct
         )} ${t("controlTower.actions.ngRate")}`
       : t("controlTower.title");
@@ -127,11 +124,11 @@ const selectedPlant =
             <p className="mt-1 text-[10px] leading-4 text-slate-500 sm:text-sm">
               {topProductRisk.product.mitemName ?? "-"} ·{" "}
               {t("controlTower.oeeQualityComponent")}:{" "}
-              {formatPct(qualityPct(topProductRisk.product))} ·{" "}
+              {formatPercent(qualityPct(topProductRisk.product))} ·{" "}
               {t("controlTower.table.output")}:{" "}
-              {topProductRisk.product.outputQty.toLocaleString()} ·{" "}
+              {formatNumber(topProductRisk.product.outputQty, 0)} ·{" "}
               {t("controlTower.actions.ngQty")}:{" "}
-              {topProductRisk.product.ngQty.toLocaleString()}
+              {formatNumber(topProductRisk.product.ngQty, 0)}
             </p>
           ) : (
             <p className="mt-1 text-[10px] leading-4 text-slate-500 sm:text-sm">
@@ -203,7 +200,7 @@ const selectedPlant =
           }
           value={
             oeeLens === "quality"
-              ? formatPct(kpis?.qualityRatePct ?? 0)
+              ? formatPercent(kpis?.qualityRatePct ?? 0)
               : oeeLens === "availability"
                 ? t("controlTower.oeePartial")
                 : oeeLens === "performance"

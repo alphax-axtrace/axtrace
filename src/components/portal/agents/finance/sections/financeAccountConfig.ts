@@ -11,7 +11,57 @@ export type FinanceTenantAccountConfig = {
   defaultAccountCategory: string;
   accounts: FinanceAccountOption[];
 };
+export type FinanceEntityOption = {
+  value: string;
+  label: string;
+  currency: string;
+};
 
+export const DEFAULT_FINANCE_ENTITIES: FinanceEntityOption[] = [
+  {
+    value: "SG",
+    label: "Singapore",
+    currency: "SGD",
+  },
+  {
+    value: "MY",
+    label: "Malaysia",
+    currency: "MYR",
+  },
+  {
+    value: "CN",
+    label: "China",
+    currency: "CNY",
+  },
+  {
+    value: "US",
+    label: "United States",
+    currency: "USD",
+  },
+];
+export type FinanceCurrencyOption = {
+  value: string;
+  label: string;
+};
+
+export const DEFAULT_FINANCE_CURRENCIES: FinanceCurrencyOption[] = [
+  {
+    value: "SGD",
+    label: "SGD",
+  },
+  {
+    value: "MYR",
+    label: "MYR",
+  },
+  {
+    value: "CNY",
+    label: "CNY",
+  },
+  {
+    value: "USD",
+    label: "USD",
+  },
+];
 export const DEFAULT_FINANCE_ACCOUNTS: FinanceAccountOption[] = [
   { accountCategory: "Revenue", accountCode: "Sales - Software" },
   { accountCategory: "Revenue", accountCode: "Sales - Hardware" },
@@ -424,4 +474,10 @@ export function getFinanceAccountCodesForAccountCategory(
     .map(
       (item) => item.accountCode,
     );
+}
+export function getFinanceEntities(): FinanceEntityOption[] {
+  return DEFAULT_FINANCE_ENTITIES;
+}
+export function getFinanceCurrencies(): FinanceCurrencyOption[] {
+  return DEFAULT_FINANCE_CURRENCIES;
 }

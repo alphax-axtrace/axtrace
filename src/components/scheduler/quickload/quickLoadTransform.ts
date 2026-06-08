@@ -436,19 +436,19 @@ function normalizeShifts(
       const shiftLabel = text(slot.shift);
       const remarks = text(slot.remarks);
 
-return {
-  id,
-  original_slot_id: originalSlotId,
+      return {
+        id,
+        original_slot_id: originalSlotId,
 
-  pk: text(slot.pk),
-  sk: text(slot.sk),
-  source_pk: text(slot.source_pk),
-  source_sk: text(slot.source_sk),
+        pk: text(slot.pk),
+        sk: text(slot.sk),
+        source_pk: text(slot.source_pk),
+        source_sk: text(slot.source_sk),
 
-confirmation_status: normalizeConfirmationStatus(slot.confirmation_status),
-  updated_by: text(slot.updated_by),
+        confirmation_status: normalizeConfirmationStatus(slot.confirmation_status),
+        updated_by: text(slot.updated_by),
 
-  date,
+        date,
         outletId,
         outletName,
         outletShortCode:
@@ -621,10 +621,8 @@ export function buildWorkerWeekRows(params: {
     .map((worker) => {
       const workerKey = normalizeWorkerKey(worker.id);
 
-const days = weekDates.map((date) => ({
-  date,
-  availability: [] as QuickLoadAvailabilityOverlay[],
-  shifts: quickLoadState.shifts
+      const days = weekDates.map((date) => {
+        const matchedShifts = quickLoadState.shifts
           .filter((shift) => {
             return (
               normalizeWorkerKey(shift.workerId) === workerKey &&
@@ -632,8 +630,14 @@ const days = weekDates.map((date) => ({
               isVisibleShift(shift, outletIds)
             );
           })
-          .sort(compareQuickLoadShifts),
-      }));
+          .sort(compareQuickLoadShifts);
+
+        return {
+          date,
+          availability: [] as QuickLoadAvailabilityOverlay[],
+          shifts: matchedShifts,
+        };
+      });
 
       const summary = summarizeShifts(days);
 
@@ -674,10 +678,10 @@ export function buildWorkerMonthRows(params: {
         const dayNumber = index + 1;
         const date = `${monthPrefix}-${String(dayNumber).padStart(2, "0")}`;
 
-return {
-  date,
-  availability: [] as QuickLoadAvailabilityOverlay[],
-  shifts: quickLoadState.shifts
+        return {
+          date,
+          availability: [] as QuickLoadAvailabilityOverlay[],
+          shifts: quickLoadState.shifts
             .filter((shift) => {
               return (
                 normalizeWorkerKey(shift.workerId) === workerKey &&

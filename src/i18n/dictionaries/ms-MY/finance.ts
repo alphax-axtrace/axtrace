@@ -55,8 +55,19 @@ notes: "Catatan",
     tax: "Cukai",
     totalAmount: "Jumlah Keseluruhan",
     gstClaimable: "GST Boleh Dituntut",
+    project: "Projek",
+    itemisationMode: "Mod Pecahan",
+    taxAmount: "Amaun Cukai",
   },
-
+  itemisation: {
+    simple: "Invois Ringkas",
+    multiLine: "Invois Berbilang Baris",
+    multiLineEnabled:
+  "Pecahan berbilang baris diaktifkan. Jadual baris akan dipaparkan di sini.",
+  lineItems: "Baris Item",
+description: "Penerangan",
+category: "Kategori",
+  },
   actions: {
     submit: "Hantar",
     approve: "Luluskan",
@@ -111,6 +122,30 @@ notes: "Catatan",
 loadingPreview: "Memuat pratonton...",
 uploadInvoiceDocuments: "Muat Naik Dokumen Invois",
 uploadInvoiceDocumentsHelp: "Muat naik invois, pesanan belian, nota penghantaran atau dokumen sokongan lain.",
+
+workflowStages: {
+  HOD: "Kelulusan Ketua Jabatan",
+  EXECUTIVE: "Kelulusan Eksekutif",
+  COMMITTEE_CALL: "Semakan Jawatankuasa",
+  FINANCE_REVIEW: "Semakan Kewangan",
+  FINANCE_AUTHORISATION: "Kelulusan Kewangan",
+},
+
+validation: {
+  invoiceDocumentRequired:
+    "Dokumen invois diperlukan",
+
+  invoiceDocumentRequiredHelp:
+    "Sila muat naik dokumen invois sebelum menghantar invois ini.",
+
+  missingRequiredDocuments:
+    "Dokumen wajib tidak lengkap",
+
+  uploadRequiredDocuments:
+    "Sila muat naik semua dokumen wajib sebelum penghantaran.",
+requiredBeforeSubmission:
+  "Diperlukan sebelum penghantaran",
+},
 };
 
 export default finance;

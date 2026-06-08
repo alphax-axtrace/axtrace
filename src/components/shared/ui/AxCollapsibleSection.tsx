@@ -12,6 +12,7 @@ type Props = {
   children: ReactNode;
   defaultOpen?: boolean;
   badge?: string | number | null;
+  headerRight?: ReactNode;
 };
 
 export default function AxCollapsibleSection({
@@ -19,6 +20,7 @@ export default function AxCollapsibleSection({
   children,
   defaultOpen = true,
   badge,
+  headerRight,
 }: Props) {
   const [open, setOpen] = useState(defaultOpen);
 
@@ -41,9 +43,13 @@ export default function AxCollapsibleSection({
           ) : null}
         </div>
 
-        <span className="text-sm text-slate-400">
-          {open ? "−" : "+"}
-        </span>
+        <div className="flex items-center gap-3">
+          {headerRight}
+
+          <span className="text-sm text-slate-400">
+            {open ? "−" : "+"}
+          </span>
+        </div>
       </button>
 
       {open ? (

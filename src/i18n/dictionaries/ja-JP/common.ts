@@ -20,6 +20,7 @@ const common = {
   edit: "編集",
   update: "更新",
   delete: "削除",
+  add: "追加",
 
   /* ===== STATUS ===== */
   ready: "準備完了",
