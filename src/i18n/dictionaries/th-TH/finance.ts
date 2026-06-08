@@ -125,6 +125,30 @@ category: "หมวดหมู่",
 loadingPreview: "กำลังโหลดตัวอย่าง...",
 uploadInvoiceDocuments: "อัปโหลดเอกสารใบแจ้งหนี้",
 uploadInvoiceDocumentsHelp: "อัปโหลดใบแจ้งหนี้ ใบสั่งซื้อ ใบส่งสินค้า หรือเอกสารประกอบอื่น ๆ",
+
+workflowStages: {
+  HOD: "อนุมัติหัวหน้าแผนก",
+  EXECUTIVE: "อนุมัติผู้บริหาร",
+  COMMITTEE_CALL: "การพิจารณาของคณะกรรมการ",
+  FINANCE_REVIEW: "ตรวจสอบโดยฝ่ายการเงิน",
+  FINANCE_AUTHORISATION: "อนุมัติโดยฝ่ายการเงิน",
+},
+
+validation: {
+  invoiceDocumentRequired:
+    "ต้องแนบเอกสารใบแจ้งหนี้",
+
+  invoiceDocumentRequiredHelp:
+    "กรุณาอัปโหลดเอกสารใบแจ้งหนี้ก่อนส่งใบแจ้งหนี้นี้",
+
+  missingRequiredDocuments:
+    "เอกสารที่จำเป็นไม่ครบถ้วน",
+
+  uploadRequiredDocuments:
+    "กรุณาอัปโหลดเอกสารที่จำเป็นทั้งหมดก่อนส่ง",
+requiredBeforeSubmission:
+  "จำเป็นก่อนส่ง",
+},
 };
 
 export default finance;

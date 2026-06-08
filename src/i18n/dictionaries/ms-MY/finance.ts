@@ -122,6 +122,30 @@ category: "Kategori",
 loadingPreview: "Memuat pratonton...",
 uploadInvoiceDocuments: "Muat Naik Dokumen Invois",
 uploadInvoiceDocumentsHelp: "Muat naik invois, pesanan belian, nota penghantaran atau dokumen sokongan lain.",
+
+workflowStages: {
+  HOD: "Kelulusan Ketua Jabatan",
+  EXECUTIVE: "Kelulusan Eksekutif",
+  COMMITTEE_CALL: "Semakan Jawatankuasa",
+  FINANCE_REVIEW: "Semakan Kewangan",
+  FINANCE_AUTHORISATION: "Kelulusan Kewangan",
+},
+
+validation: {
+  invoiceDocumentRequired:
+    "Dokumen invois diperlukan",
+
+  invoiceDocumentRequiredHelp:
+    "Sila muat naik dokumen invois sebelum menghantar invois ini.",
+
+  missingRequiredDocuments:
+    "Dokumen wajib tidak lengkap",
+
+  uploadRequiredDocuments:
+    "Sila muat naik semua dokumen wajib sebelum penghantaran.",
+requiredBeforeSubmission:
+  "Diperlukan sebelum penghantaran",
+},
 };
 
 export default finance;

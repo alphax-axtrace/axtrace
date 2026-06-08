@@ -109,6 +109,29 @@ category: "类别",
 
   processing: "处理中...",
 
+workflowStages: {
+  HOD: "部门主管审批",
+  EXECUTIVE: "高层审批",
+  COMMITTEE_CALL: "委员会审议",
+  FINANCE_REVIEW: "财务审核",
+  FINANCE_AUTHORISATION: "财务批准",
+},
+
+validation: {
+  invoiceDocumentRequired:
+    "需要上传发票文件",
+
+  invoiceDocumentRequiredHelp:
+    "请先上传发票文件，然后再提交此发票。",
+
+  missingRequiredDocuments:
+    "缺少必需文件",
+
+  uploadRequiredDocuments:
+    "请在提交前上传所有必需文件。",
+requiredBeforeSubmission:
+  "提交前必需",
+},
 };
 
 export default finance;
