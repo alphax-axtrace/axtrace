@@ -15,7 +15,7 @@ export const TENANT_AUTH_PROVIDERS: Readonly<
   infinix: "local",
   app: "local",
 };
-
+//added
 const TENANT_COGNITO_ENABLED: Readonly<
   Record<string, boolean>
 > = {
