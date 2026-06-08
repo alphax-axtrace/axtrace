@@ -1327,10 +1327,28 @@ export function QuickLoadRoot({
                     )
                 );
 
-                const rowMap = new Map<string, SchedulerBoardRow>(); const nextRows = [
+                const rowMap = new Map<string, SchedulerBoardRow>();
+
+                for (const row of [
                   ...(existingSlice?.rows ?? []),
                   ...optimisticRows,
-                ];
+                ]) {
+                  const record = row as Record<string, unknown>;
+
+                  const rowKey =
+                    String(record.sk ?? "").trim() ||
+                    String(record.source_sk ?? "").trim() ||
+                    String(record.id ?? "").trim() ||
+                    String(record.slot_id ?? "").trim();
+
+                  if (!rowKey) {
+                    continue;
+                  }
+
+                  rowMap.set(rowKey, row);
+                }
+
+                const nextRows = Array.from(rowMap.values());
 
                 return [
                   ...otherSlices,
@@ -1342,11 +1360,6 @@ export function QuickLoadRoot({
                 ];
               });
 
-              console.info("[QuickLoadRoot] quick add optimistic patch applied", {
-                workerId: quickCreateTarget.workerId,
-                date: quickCreateTarget.date,
-                item: result.item,
-              });
 
               await refreshWorkerDateProjection({
                 workerId: quickCreateTarget.workerId,
