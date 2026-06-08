@@ -386,7 +386,11 @@ export default function LoginPageClient({
   const canShowCognitoOption = policy.requireLogin;
 
   useEffect(() => {
-    if (policy.authProvider !== "cognito") return;
+    if (
+      policy.authProvider !== "cognito" ||
+      selectedProvider !== "cognito"
+    )
+      return;
 
     const target = new URL("/api/auth/cognito/login", window.location.origin);
 
@@ -409,6 +413,7 @@ export default function LoginPageClient({
     searchParams,
     explicitTenantForLogin,
     effectiveTenant,
+    selectedProvider,
   ]);
 
 
