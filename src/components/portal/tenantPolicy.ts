@@ -54,6 +54,7 @@ export const TENANT_POLICY: Record<string, AppKey[]> = {
 
   armstrong: [
     "control_tower",
+    "opsIntake",
     "support_hub",
     "tracey",
 //    "asset",

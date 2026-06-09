@@ -163,7 +163,8 @@ export function PerformanceValidationPanel({
       {!loading && !error ? (
         <>
           <PerformanceOverviewCards overview={overviewRow} t={t} />
-
+<div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_800px] xl:items-start">
+  <div className="min-w-0">
           <section className={`${axPanelClass} p-3 sm:p-4`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-[16px] font-black text-slate-950">
@@ -198,16 +199,20 @@ export function PerformanceValidationPanel({
                 </div>
               </>
             )}
-          </section>
+    </section>
+  </div>
 
-          <PerformanceTracePanel
+  <aside className="hidden min-w-0 xl:block">
+    <PerformanceTracePanel
             trace={trace}
             loading={traceLoading}
             error={traceError}
             selectedMoCode={selectedRow?.moCode ?? null}
             onClearSelected={handleClearSelected}
-            t={t}
-          />
+      t={t}
+    />
+  </aside>
+</div>
         </>
       ) : null}
     </div>

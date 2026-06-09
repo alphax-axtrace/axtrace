@@ -7,6 +7,8 @@ export type CruDocumentInput = {
   document_type: string;
   content_type: string;
 
+  business_document_type?: string;
+
   uploaded_at?: string;
   uploaded_by?: string;
 
@@ -22,6 +24,8 @@ export type CruSelectedDocument = {
   filename: string;
   document_type: string;
   content_type: string;
+
+  business_document_type?: string;
 
   size_bytes: number;
 
