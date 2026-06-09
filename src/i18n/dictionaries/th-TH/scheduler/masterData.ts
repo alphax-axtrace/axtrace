@@ -381,6 +381,12 @@ const masterData = {
     generated: "สร้างแล้ว",
     fixedWorkerAssignments: "การมอบหมายพนักงานประจำ",
     miscCrewAssignments: "การมอบหมาย Misc Crew",
+    undo: "ยกเลิก",
+    undoLoading: "กำลังยกเลิก...",
+    undoConfirm: "ยกเลิกตารางงานที่สร้างโดย Auto Assign ล่าสุดหรือไม่?",
+    undoSuccess: "ยกเลิก Auto Assign สำเร็จ",
+    undoFailed: "ไม่สามารถยกเลิก Auto Assign ได้",
+    skipped: "ข้าม",
   },
 };
 

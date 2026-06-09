@@ -290,6 +290,12 @@ export default function SchedulerWeeklyBoard(props: {
     rows: SchedulerBoardRow[];
   }) => void;
   showFilters?: boolean;
+  autoAssignFeedbackMessage?: string;
+  autoAssignFeedbackTone?: "success" | "warning" | "error";
+  autoAssignUndoVisible?: boolean;
+  autoAssignUndoLoading?: boolean;
+  onUndoLastAutoAssign?: () => Promise<void>;
+  onDismissAutoAssignFeedback?: () => void;
 }) {
   const {
     state,
@@ -319,6 +325,12 @@ export default function SchedulerWeeklyBoard(props: {
     onRefreshResults,
     onRuntimeRowsPatched,
     showFilters = false,
+    autoAssignFeedbackMessage = "",
+    autoAssignFeedbackTone = "success",
+    autoAssignUndoVisible = false,
+    autoAssignUndoLoading = false,
+    onUndoLastAutoAssign,
+    onDismissAutoAssignFeedback,
   } = props;
 
   const displayState = useMemo<SchedulerState>(() => {
@@ -1274,6 +1286,12 @@ export default function SchedulerWeeklyBoard(props: {
             boardScrollRef={boardScrollRef}
             days={days}
             weekStartIso={weekStartIso}
+            autoAssignFeedbackMessage={autoAssignFeedbackMessage}
+            autoAssignFeedbackTone={autoAssignFeedbackTone}
+            autoAssignUndoVisible={autoAssignUndoVisible}
+            autoAssignUndoLoading={autoAssignUndoLoading}
+            onUndoLastAutoAssign={onUndoLastAutoAssign}
+            onDismissAutoAssignFeedback={onDismissAutoAssignFeedback}
             onInjectQuickCreatedSlot={(slot) => {
               const record = slot as unknown as Record<string, unknown>;
 

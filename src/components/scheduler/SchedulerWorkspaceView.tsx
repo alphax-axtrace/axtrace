@@ -179,7 +179,10 @@ import {
   addShiftRuntimeAction,
   moveShiftRuntimeAction,
 } from "@/components/scheduler/shared/runtimeActions";
-import { prepopulateWeekScheduleApi } from "./workspace/api/schedulerWorkspaceApi";
+import {
+  prepopulateWeekScheduleApi,
+  undoPrepopulateWeekScheduleApi,
+} from "./workspace/api/schedulerWorkspaceApi";
 import {
   buildQuickLoadState,
   buildWorkerWeekRows,
@@ -502,7 +505,15 @@ function SchedulerWorkspaceViewContent(props: {
   const [rightCollapsed, setRightCollapsed] = useState<boolean>(true);
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [autoAssignLoading, setAutoAssignLoading] = useState<boolean>(false);
+  const [undoAutoAssignLoading, setUndoAutoAssignLoading] = useState<boolean>(false);
+  const [lastGenerationRunId, setLastGenerationRunId] = useState<string>("");
+  const [autoAssignUndoVisible, setAutoAssignUndoVisible] = useState<boolean>(false);
+  const [autoAssignFeedbackMessage, setAutoAssignFeedbackMessage] = useState<string>("");
+  const [autoAssignFeedbackTone, setAutoAssignFeedbackTone] = useState<
+    "success" | "warning" | "error"
+  >("success");
   const [publishLoading, setPublishLoading] = useState<boolean>(false);
+
   const [rerunLoading, setRerunLoading] = useState<boolean>(false);
   const [publishMessage, setPublishMessage] = useState<string>("");
   const [publishError, setPublishError] = useState<string>("");
@@ -568,6 +579,11 @@ function SchedulerWorkspaceViewContent(props: {
     setWorkflowDirty(false);
     setBoardWorkerSearch("");
     setAutoAssignLoading(false);
+    setUndoAutoAssignLoading(false);
+    setLastGenerationRunId("");
+    setAutoAssignUndoVisible(false);
+    setAutoAssignFeedbackMessage("");
+    setAutoAssignFeedbackTone("success");
     notifyBatchInFlightRef.current.clear();
     respondBatchInFlightRef.current.clear();
     singleNotifyInFlightRef.current.clear();
@@ -2619,15 +2635,22 @@ function SchedulerWorkspaceViewContent(props: {
       const fixedWorkerAssignments = result.fixed_worker_assignments ?? 0;
       const miscCrewAssignments = result.misc_crew_assignments ?? 0;
 
+      const successMessage = `${t(
+        "scheduler.masterData.scheduleGeneration.generated"
+      )}: ${generated} • ${t(
+        "scheduler.masterData.scheduleGeneration.fixedWorkerAssignments"
+      )}: ${fixedWorkerAssignments} • ${t(
+        "scheduler.masterData.scheduleGeneration.miscCrewAssignments"
+      )}: ${miscCrewAssignments}`;
+
+      setLastGenerationRunId("");
+      setAutoAssignUndoVisible(false);
+      setAutoAssignFeedbackMessage("");
+      setAutoAssignFeedbackTone("success");
+
       toast.success({
         title: t("scheduler.masterData.scheduleGeneration.successTitle"),
-        description: `${t(
-          "scheduler.masterData.scheduleGeneration.generated"
-        )}: ${generated} • ${t(
-          "scheduler.masterData.scheduleGeneration.fixedWorkerAssignments"
-        )}: ${fixedWorkerAssignments} • ${t(
-          "scheduler.masterData.scheduleGeneration.miscCrewAssignments"
-        )}: ${miscCrewAssignments}`,
+        description: successMessage,
       });
 
       appendAuditItem({
@@ -2641,8 +2664,12 @@ function SchedulerWorkspaceViewContent(props: {
         )}: ${miscCrewAssignments}`,
       });
 
-      await Promise.resolve(onRefresh?.());
-      await refreshDispatchStatuses("manual");
+      const generationRunId = result.generation_run_id || "";
+
+      setLastGenerationRunId(generationRunId);
+      setAutoAssignFeedbackMessage(successMessage);
+      setAutoAssignFeedbackTone("success");
+      setAutoAssignUndoVisible(Boolean(generationRunId));
     } catch (error: unknown) {
       toast.error({
         title: t("scheduler.masterData.scheduleGeneration.failedTitle"),
@@ -2653,6 +2680,61 @@ function SchedulerWorkspaceViewContent(props: {
       });
     } finally {
       setAutoAssignLoading(false);
+    }
+  }
+
+  async function handleUndoLastAutoAssign() {
+    if (undoAutoAssignLoading) return;
+    if (!tenantId || !lastGenerationRunId) return;
+
+    const confirmed = window.confirm(
+      t("scheduler.masterData.scheduleGeneration.undoConfirm")
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setUndoAutoAssignLoading(true);
+
+      const result = await undoPrepopulateWeekScheduleApi({
+        tenant_id: tenantId,
+        generation_run_id: lastGenerationRunId,
+      });
+
+      if (!result.ok) {
+        throw new Error(
+          result.reason || t("scheduler.masterData.scheduleGeneration.undoFailed")
+        );
+      }
+
+      const rollbackCount = result.rollback_count ?? 0;
+      const skippedCount = result.skipped_count ?? 0;
+
+      setLastGenerationRunId("");
+      setAutoAssignUndoVisible(false);
+      setAutoAssignFeedbackMessage(
+        `${t("scheduler.masterData.scheduleGeneration.undoSuccess")} • ${rollbackCount} • ${t(
+          "scheduler.masterData.scheduleGeneration.skipped"
+        )}: ${skippedCount}`
+      );
+      setAutoAssignFeedbackTone("success");
+
+      appendAuditItem({
+        title: t("scheduler.masterData.scheduleGeneration.undoSuccess"),
+        detail: `${tenantId} • ${scheduleStartDate} → ${scheduleEndDate} • rollback: ${rollbackCount} • skipped: ${skippedCount}`,
+      });
+
+      await Promise.resolve(onRefresh?.());
+      await refreshDispatchStatuses("manual");
+    } catch (error: unknown) {
+      setAutoAssignFeedbackMessage(
+        error instanceof Error
+          ? error.message
+          : t("scheduler.masterData.scheduleGeneration.undoFailed")
+      );
+      setAutoAssignFeedbackTone("error");
+    } finally {
+      setUndoAutoAssignLoading(false);
     }
   }
 
@@ -3235,7 +3317,6 @@ function SchedulerWorkspaceViewContent(props: {
   return (
     <div className="h-full flex flex-col">
       {desktopHeaderActions}
-
       <div className="hidden lg:block sticky top-0 z-20 bg-white/95 dark:bg-slate-950/95 backdrop-blur px-3 border-b border-slate-200/60 dark:border-slate-800/60">
         <div className="space-y-2">
           {workspaceUiVariant.showStorySwitcher ? (
@@ -3484,6 +3565,16 @@ function SchedulerWorkspaceViewContent(props: {
               startDate={scheduleStartDate}
               endDate={scheduleEndDate}
               refreshLoading={refreshLoading}
+              autoAssignFeedbackMessage={autoAssignFeedbackMessage}
+              autoAssignFeedbackTone={autoAssignFeedbackTone}
+              autoAssignUndoVisible={autoAssignUndoVisible}
+              autoAssignUndoLoading={undoAutoAssignLoading}
+              onUndoLastAutoAssign={handleUndoLastAutoAssign}
+              onDismissAutoAssignFeedback={() => {
+                setAutoAssignFeedbackMessage("");
+                setLastGenerationRunId("");
+                setAutoAssignUndoVisible(false);
+              }}
               onDateRangeChange={handleDateRangeChange}
               onRefreshResults={refreshDispatchStatuses}
               onPreviewNotifySlot={
@@ -3577,6 +3668,16 @@ function SchedulerWorkspaceViewContent(props: {
                     state={runtimeState}
                     dispatchOverlayByKey={{}}
                     policy={policy}
+                    autoAssignFeedbackMessage={autoAssignFeedbackMessage}
+                    autoAssignFeedbackTone={autoAssignFeedbackTone}
+                    autoAssignUndoVisible={autoAssignUndoVisible}
+                    autoAssignUndoLoading={undoAutoAssignLoading}
+                    onUndoLastAutoAssign={handleUndoLastAutoAssign}
+                    onDismissAutoAssignFeedback={() => {
+                      setAutoAssignFeedbackMessage("");
+                      setLastGenerationRunId("");
+                      setAutoAssignUndoVisible(false);
+                    }}
                     onQuickAddRuntime={handleQuickAddRuntime}
                     showFilters={showBoardFilters}
                     onManualAssign={onManualAssign}

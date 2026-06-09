@@ -381,6 +381,12 @@ const masterData = {
     generated: "Generated",
     fixedWorkerAssignments: "Fixed Worker Assignments",
     miscCrewAssignments: "Misc Crew Assignments",
+    undo: "Undo",
+    undoLoading: "Undoing...",
+    undoConfirm: "Undo the last Auto Assign generated schedule?",
+    undoSuccess: "Auto Assign undone",
+    undoFailed: "Failed to undo Auto Assign",
+    skipped: "Skipped",
   }
 };
 
