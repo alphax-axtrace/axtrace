@@ -10,10 +10,10 @@ const masterData = {
     addOutlet: "+ 新增门店",
     searchPlaceholder: "搜索门店名称或ID...",
   },
-    requirements: {
+  requirements: {
     title: "需求配置",
     recordsLoaded: "已加载 {{count}} 条需求记录",
-    },
+  },
   badges: {
     masterData: "主数据",
     requiresReview: "需要审核",
@@ -97,9 +97,10 @@ const masterData = {
       fullTime: "全职",
       partTime: "兼职",
 
-      allStatuses: "所有状态",
-      allSignals: "所有信号",
-      allLocations: "所有地点",
+      allStatuses: "全部状态",
+      allSignals: "全部信号",
+      allLocations: "全部地点",
+      all: "全部"
     },
 
     quickFilters: {
@@ -133,6 +134,10 @@ const masterData = {
       save: "保存员工失败。",
       disable: "停用员工失败。",
       requiredNameAndId: "员工姓名和员工ID为必填项。",
+      createAvailabilityLinkFailed: "创建可排班时间链接失败。",
+      availabilityLinkMissing: "找不到可排班时间链接。",
+      sendAvailabilityRequestFailed: "发送可排班时间请求失败。",
+      phoneMissing: "未填写电话号码",
     },
     drawer: {
       profile: "员工档案",
@@ -163,6 +168,7 @@ const masterData = {
       gender: "性别",
       schedulingStatus: "排班状态",
       reliabilityDiscipline: "可靠性与纪律",
+      reliabilityScore:"可靠性评分",
       reliabilityDisciplineSubtitle:
         "用于人力管控和审核的治理摘要。",
       complaints: "投诉",
@@ -293,6 +299,10 @@ const masterData = {
         saveChanges: "保存更改",
         addShift: "新增班次",
         removeShift: "移除班次",
+        viewProfile: "查看",
+        copyAvailabilityLink: "复制可排班链接",
+        requestAvailability: "发送可排班请求",
+        enable: "启用",
       },
 
       footer: {
@@ -321,6 +331,43 @@ const masterData = {
         "技能可提升员工与班次匹配质量及未来推荐准确度。",
       removeItemAria: "移除 {{item}}",
     },
+    profile: {
+      actions: {
+        backToWorkers: "返回员工列表",
+        more: "更多",
+      },
+      tabs: {
+        overview: "概览",
+        availability: "可排班时间",
+        employment: "雇佣信息",
+        assignments: "排班分配",
+        payroll: "薪资",
+        auditLog: "审计日志",
+        documents: "文件",
+        notes: "备注",
+      },
+      sections: {
+        latestAvailability: "最近可排班时间（未来7天）",
+        fixedAssignment: "固定分配",
+        timeline: "时间线（最近活动）",
+      },
+      fields: {
+        workerType: "员工类型",
+        assignmentMode: "分配模式",
+        workingPackage: "工作套餐",
+        phoneNumber: "电话号码",
+        primaryOutlet: "主要门店",
+        fixedShifts: "固定班次",
+      },
+      status: {
+        goodReliability: "可靠性良好",
+        canBeScheduled: "可排班",
+        cannotBeScheduled: "不可排班",
+        noFixedShifts: "未配置固定班次。",
+        noSupervisorNotes: "暂无主管备注。",
+        mvpPlaceholder: "MVP 占位内容",
+      },
+    }
   },
 };
 

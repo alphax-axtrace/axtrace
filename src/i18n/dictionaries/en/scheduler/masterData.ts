@@ -100,6 +100,7 @@ const masterData = {
       allStatuses: "All Statuses",
       allSignals: "All Signals",
       allLocations: "All Locations",
+      all: "All"
     },
 
     quickFilters: {
@@ -133,6 +134,10 @@ const masterData = {
       save: "Failed to save worker.",
       disable: "Failed to disable worker.",
       requiredNameAndId: "Worker Name and Worker ID are required.",
+      createAvailabilityLinkFailed: "Failed to create availability link.",
+      availabilityLinkMissing: "Availability link not found.",
+      sendAvailabilityRequestFailed: "Failed to send availability request.",
+      phoneMissing: "Phone Number Missing",
     },
     drawer: {
       profile: "Worker Profile",
@@ -163,6 +168,7 @@ const masterData = {
       gender: "Gender",
       schedulingStatus: "Scheduling Status",
       reliabilityDiscipline: "Reliability & Discipline",
+      reliabilityScore:"Reliability Score",
       reliabilityDisciplineSubtitle:
         "Governance summary for workforce control and review.",
       complaints: "Complaints",
@@ -293,6 +299,10 @@ const masterData = {
         saveChanges: "Save Changes",
         addShift: "Add Shift",
         removeShift: "Remove shift",
+        viewProfile: "View Profile",
+        copyAvailabilityLink: "Copy Availability Link",
+        requestAvailability: "Request Availability",
+        enable: "Enable",
       },
 
       footer: {
@@ -321,6 +331,43 @@ const masterData = {
         "Skills improve worker-to-shift matching quality and future recommendation accuracy.",
       removeItemAria: "Remove {{item}}",
     },
+    profile: {
+      actions: {
+        backToWorkers: "Back to Workers",
+        more: "More",
+      },
+      tabs: {
+        overview: "Overview",
+        availability: "Availability",
+        employment: "Employment",
+        assignments: "Assignments",
+        payroll: "Payroll",
+        auditLog: "Audit Log",
+        documents: "Documents",
+        notes: "Notes",
+      },
+      sections: {
+        latestAvailability: "Latest Availability (Next 7 Days)",
+        fixedAssignment: "Fixed Assignment",
+        timeline: "Timeline (Latest Events)",
+      },
+      fields: {
+        workerType: "Worker Type",
+        assignmentMode: "Assignment Mode",
+        workingPackage: "Working Package",
+        phoneNumber: "Phone Number",
+        primaryOutlet: "Primary Outlet",
+        fixedShifts: "Fixed Shifts",
+      },
+      status: {
+        goodReliability: "Good Reliability",
+        canBeScheduled: "Can be scheduled",
+        cannotBeScheduled: "Cannot be scheduled",
+        noFixedShifts: "No fixed shifts configured.",
+        noSupervisorNotes: "No supervisor notes.",
+        mvpPlaceholder: "MVP placeholder",
+      },
+    }
   },
 };
 

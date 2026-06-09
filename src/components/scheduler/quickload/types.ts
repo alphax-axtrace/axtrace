@@ -86,7 +86,7 @@ export type QuickLoadEmploymentFilter =
   | "all"
   | "full_time"
   | "part_time";
-  
+
 export type QuickLoadFilters = {
   periodMode: QuickLoadPeriodMode;
   groupBy: QuickLoadGroupBy;
@@ -98,10 +98,10 @@ export type QuickLoadFilters = {
   year: number;
   month: number;
   weekStartDate: string;
-showMisc?: boolean;
-showAvailability?: boolean;
-responseFilter?: "all" | "responded" | "no_response";
-employmentFilter?: QuickLoadEmploymentFilter;
+  showMisc?: boolean;
+  showAvailability?: boolean;
+  responseFilter?: "all" | "responded" | "no_response";
+  employmentFilter?: QuickLoadEmploymentFilter;
 };
 
 export type MoveRecommendationTier =
@@ -125,6 +125,8 @@ export type MoveRecommendation = {
   isFloater?: boolean;
 
   isAvailable?: boolean;
+
+  isSameOutletSameDay?: boolean;
 };
 
 export type MoveRecommendationMap = Record<

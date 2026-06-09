@@ -9,10 +9,13 @@ import type {
 } from "@/components/scheduler/quickload/types";
 import type { QuickLoadAvailabilityOverlay } from "@/components/scheduler/quickload/availabilityTypes";
 
+type TranslateFn = (key: string) => string;
+
 type ScoreMoveTargetsInput = {
   selectedShift: QuickLoadShift;
   rows: QuickLoadWorkerWeekRow[];
   targetDate: string;
+  t: TranslateFn;
 };
 
 function normalize(value?: string): string {
@@ -134,15 +137,15 @@ function isPartialAvailability(input: {
   shiftStart?: string;
   shiftEnd?: string;
 }): boolean {
-if (
-  isConflictAvailability({
-    overlay: input.overlay,
-    shiftStart: input.shiftStart,
-    shiftEnd: input.shiftEnd,
-  })
-) {
-  return false;
-}
+  if (
+    isConflictAvailability({
+      overlay: input.overlay,
+      shiftStart: input.shiftStart,
+      shiftEnd: input.shiftEnd,
+    })
+  ) {
+    return false;
+  }
 
   const shiftStart = toMinutes(input.shiftStart);
   const shiftEnd = toMinutes(input.shiftEnd);
@@ -159,6 +162,32 @@ if (
   }
 
   return shiftStart < overlayEnd && overlayStart < shiftEnd;
+}
+
+function hasSameOutletSameDayAssignment(input: {
+  selectedShift: QuickLoadShift;
+  shifts: QuickLoadShift[];
+}): boolean {
+  const selectedOutletId = normalize(input.selectedShift.outletId);
+  const selectedOutletName = normalize(input.selectedShift.outletName);
+
+  if (!selectedOutletId && !selectedOutletName) {
+    return false;
+  }
+
+  return input.shifts.some((shift) => {
+    if (shift.id === input.selectedShift.id) {
+      return false;
+    }
+
+    const shiftOutletId = normalize(shift.outletId);
+    const shiftOutletName = normalize(shift.outletName);
+
+    return (
+      (!!selectedOutletId && shiftOutletId === selectedOutletId) ||
+      (!!selectedOutletName && shiftOutletName === selectedOutletName)
+    );
+  });
 }
 
 function isFloaterWorker(row: QuickLoadWorkerWeekRow): boolean {
@@ -207,13 +236,13 @@ export function scoreMoveTargets(
     const availability = day.availability ?? [];
     const shifts = day.shifts ?? [];
 
-const hasBlockingAvailability = availability.some((overlay) =>
-  isConflictAvailability({
-    overlay,
-    shiftStart: input.selectedShift.start,
-    shiftEnd: input.selectedShift.end,
-  })
-);
+    const hasBlockingAvailability = availability.some((overlay) =>
+      isConflictAvailability({
+        overlay,
+        shiftStart: input.selectedShift.start,
+        shiftEnd: input.selectedShift.end,
+      })
+    );
 
     const hasOverlappingShift = shifts.some((shift) => {
       if (shift.id === input.selectedShift.id) {
@@ -244,42 +273,70 @@ const hasBlockingAvailability = availability.some((overlay) =>
       })
     );
 
+    const hasSameOutletSameDay = hasSameOutletSameDayAssignment({
+      selectedShift: input.selectedShift,
+      shifts,
+    });
+
     const isFloater = isFloaterWorker(row);
     const isFullTime = row.worker.workerType === "full_time";
     const isPartTime = row.worker.workerType === "part_time";
 
     if (hasExactAvailability) {
       score += 40;
-      reasons.push("Available for shift window");
+      reasons.push(
+        input.t("scheduler.runtime.recommendationEngine.availableForShiftWindow")
+      );
     } else if (hasPartialAvailability) {
       score += 20;
-      reasons.push("Partially available");
+      reasons.push(
+        input.t("scheduler.runtime.recommendationEngine.partiallyAvailable")
+      );
     }
 
     if (shifts.length === 0) {
       score += 30;
-      reasons.push("No existing shift on this date");
+      reasons.push(
+        input.t("scheduler.runtime.recommendationEngine.noExistingShiftOnDate")
+      );
+    }
+
+    if (hasSameOutletSameDay) {
+      score += 25;
+      reasons.push(
+        input.t("scheduler.runtime.recommendationEngine.sameOutletSameDate")
+      );
     }
 
     if (isFloater) {
       score += 20;
-      reasons.push("Floater / flexible worker");
+      reasons.push(
+        input.t("scheduler.runtime.recommendationEngine.floaterFlexibleWorker")
+      );
     } else if (isFullTime) {
       score += 12;
-      reasons.push("Full-time worker");
+      reasons.push(
+        input.t("scheduler.runtime.recommendationEngine.fullTimeWorker")
+      );
     } else if (isPartTime) {
       score += 8;
-      reasons.push("Part-time worker");
+      reasons.push(
+        input.t("scheduler.runtime.recommendationEngine.partTimeWorker")
+      );
     }
 
     if (hasOverlappingShift) {
       score -= 60;
-      reasons.push("Overlapping existing shift");
+      reasons.push(
+        input.t("scheduler.runtime.recommendationEngine.overlappingExistingShift")
+      );
     }
 
     if (hasBlockingAvailability) {
       score -= 100;
-      reasons.push("Availability conflict");
+      reasons.push(
+        input.t("scheduler.runtime.recommendationEngine.availabilityConflict")
+      );
     }
 
     const hasConflict = hasOverlappingShift || hasBlockingAvailability;
@@ -300,6 +357,7 @@ const hasBlockingAvailability = availability.some((overlay) =>
       hasConflict,
       isFloater,
       isAvailable: hasExactAvailability,
+      isSameOutletSameDay: hasSameOutletSameDay,
     };
   });
 

@@ -10,10 +10,10 @@ const masterData = {
     addOutlet: "+ Tambah Outlet",
     searchPlaceholder: "Cari nama atau ID outlet...",
   },
-    requirements: {
+  requirements: {
     title: "Keperluan",
     recordsLoaded: "{{count}} rekod KEPERLUAN dimuatkan",
-    },
+  },
   badges: {
     masterData: "Data Induk",
     requiresReview: "Perlu Semakan",
@@ -100,6 +100,7 @@ const masterData = {
       allStatuses: "Semua Status",
       allSignals: "Semua Isyarat",
       allLocations: "Semua Lokasi",
+      all: "Semua"
     },
 
     quickFilters: {
@@ -133,6 +134,10 @@ const masterData = {
       save: "Gagal menyimpan pekerja.",
       disable: "Gagal menyahaktifkan pekerja.",
       requiredNameAndId: "Nama Pekerja dan ID Pekerja diperlukan.",
+      createAvailabilityLinkFailed: "Gagal mencipta pautan ketersediaan.",
+      availabilityLinkMissing: "Pautan ketersediaan tidak ditemui.",
+      sendAvailabilityRequestFailed: "Gagal menghantar permintaan ketersediaan.",
+      phoneMissing: "Nombor telefon belum diisi",
     },
     drawer: {
       profile: "Profil Pekerja",
@@ -163,6 +168,7 @@ const masterData = {
       gender: "Jantina",
       schedulingStatus: "Status Penjadualan",
       reliabilityDiscipline: "Kebolehpercayaan & Disiplin",
+      reliabilityScore:"Skor Kebolehpercayaan",
       reliabilityDisciplineSubtitle:
         "Ringkasan tadbir urus untuk kawalan dan semakan tenaga kerja.",
       complaints: "Aduan",
@@ -293,6 +299,10 @@ const masterData = {
         saveChanges: "Simpan Perubahan",
         addShift: "Tambah Syif",
         removeShift: "Buang syif",
+        viewProfile: "Lihat Profil",
+        copyAvailabilityLink: "Salin Pautan Ketersediaan",
+        requestAvailability: "Minta Ketersediaan",
+        enable: "Aktifkan",
       },
 
       footer: {
@@ -321,6 +331,43 @@ const masterData = {
         "Kemahiran meningkatkan kualiti padanan pekerja-ke-syif dan ketepatan cadangan masa depan.",
       removeItemAria: "Buang {{item}}",
     },
+    profile: {
+      actions: {
+        backToWorkers: "Kembali ke Pekerja",
+        more: "Lagi",
+      },
+      tabs: {
+        overview: "Gambaran Keseluruhan",
+        availability: "Ketersediaan",
+        employment: "Pekerjaan",
+        assignments: "Penugasan",
+        payroll: "Gaji",
+        auditLog: "Log Audit",
+        documents: "Dokumen",
+        notes: "Nota",
+      },
+      sections: {
+        latestAvailability: "Ketersediaan Terkini (7 Hari Akan Datang)",
+        fixedAssignment: "Penugasan Tetap",
+        timeline: "Garis Masa (Aktiviti Terkini)",
+      },
+      fields: {
+        workerType: "Jenis Pekerja",
+        assignmentMode: "Mod Penugasan",
+        workingPackage: "Pakej Kerja",
+        phoneNumber: "Nombor Telefon",
+        primaryOutlet: "Outlet Utama",
+        fixedShifts: "Syif Tetap",
+      },
+      status: {
+        goodReliability: "Kebolehpercayaan Baik",
+        canBeScheduled: "Boleh Dijadualkan",
+        cannotBeScheduled: "Tidak Boleh Dijadualkan",
+        noFixedShifts: "Tiada syif tetap ditetapkan.",
+        noSupervisorNotes: "Tiada nota penyelia.",
+        mvpPlaceholder: "Tempat letak MVP",
+      },
+    }
   },
 };
 

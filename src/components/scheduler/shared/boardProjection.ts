@@ -366,6 +366,18 @@ export function sortRuntimeWorkerRows(
     ];
   };
 
+  const isSameOutletSameDayRecommendation = (
+    row: QuickLoadWorkerWeekRow
+  ): boolean => {
+    const recommendation = getRecommendation(row) as
+      | (ReturnType<typeof getRecommendation> & {
+        isSameOutletSameDay?: boolean;
+      })
+      | undefined;
+
+    return recommendation?.isSameOutletSameDay === true;
+  };
+
   const anchorRows = normalRows.filter(
     (row) => row.worker.id === options.anchorWorkerId
   );
@@ -379,6 +391,7 @@ export function sortRuntimeWorkerRows(
       const recommendation = getRecommendation(row);
 
       return (
+        isSameOutletSameDayRecommendation(row) ||
         recommendation?.tier === "best" ||
         recommendation?.tier === "possible"
       );
@@ -387,11 +400,31 @@ export function sortRuntimeWorkerRows(
       const aRecommendation = getRecommendation(a);
       const bRecommendation = getRecommendation(b);
 
+      const aSameOutletSameDay =
+        isSameOutletSameDayRecommendation(a);
+      const bSameOutletSameDay =
+        isSameOutletSameDayRecommendation(b);
+
+      if (aSameOutletSameDay && !bSameOutletSameDay) {
+        return -1;
+      }
+
+      if (!aSameOutletSameDay && bSameOutletSameDay) {
+        return 1;
+      }
+
       const aTier = tierPriority[aRecommendation?.tier ?? "neutral"];
       const bTier = tierPriority[bRecommendation?.tier ?? "neutral"];
 
       if (aTier !== bTier) {
         return aTier - bTier;
+      }
+
+      const aScore = aRecommendation?.score ?? 0;
+      const bScore = bRecommendation?.score ?? 0;
+
+      if (aScore !== bScore) {
+        return bScore - aScore;
       }
 
       if (aRecommendation?.isFloater && !bRecommendation?.isFloater) {
@@ -413,6 +446,7 @@ export function sortRuntimeWorkerRows(
     const recommendation = getRecommendation(row);
 
     return !(
+      isSameOutletSameDayRecommendation(row) ||
       recommendation?.tier === "best" ||
       recommendation?.tier === "possible"
     );

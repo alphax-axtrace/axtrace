@@ -54,6 +54,18 @@ const runtime = {
     workPermit: "WP",
     relief: "RF",
   },
+  
+  recommendationEngine: {
+    availableForShiftWindow: "符合班次时间",
+    partiallyAvailable: "部分可上班",
+    noExistingShiftOnDate: "当天暂无已安排班次",
+    sameOutletSameDate: "当天已安排至相同门店",
+    floaterFlexibleWorker: "机动／灵活员工",
+    fullTimeWorker: "全职员工",
+    partTimeWorker: "兼职员工",
+    overlappingExistingShift: "与现有班次重叠",
+    availabilityConflict: "可上班时间冲突",
+  },
 };
 
 export default runtime;

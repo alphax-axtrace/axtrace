@@ -54,6 +54,18 @@ const runtime = {
     workPermit: "WP",
     relief: "RF",
   },
+  
+  recommendationEngine: {
+    availableForShiftWindow: "Available for shift window",
+    partiallyAvailable: "Partially available",
+    noExistingShiftOnDate: "No existing shift on this date",
+    sameOutletSameDate: "Already assigned to same outlet on this date",
+    floaterFlexibleWorker: "Floater / flexible worker",
+    fullTimeWorker: "Full-time worker",
+    partTimeWorker: "Part-time worker",
+    overlappingExistingShift: "Overlapping existing shift",
+    availabilityConflict: "Availability conflict",
+  },
 };
 
 export default runtime;
