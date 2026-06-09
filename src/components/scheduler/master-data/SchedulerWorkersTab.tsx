@@ -2166,7 +2166,11 @@ export function SchedulerWorkersTab({
       );
   }, [loadedRestaurants]);
   const workerActions = useMemo(
-    () => buildWorkerMasterActions(t),
+    () =>
+      buildWorkerMasterActions(t).filter(
+        (action) =>
+          action.key !== "viewProfile"
+      ),
     [t]
   );
   const totalWorkers = localWorkers.length;
