@@ -265,7 +265,7 @@ filters: {
 
 {oeeLens === "quality" ? (
   <>
-    <section className="grid grid-cols-1 gap-3">
+    <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_800px] xl:items-start">
       <div className="rounded-[20px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.06)] sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-[16px] font-bold">
@@ -288,12 +288,14 @@ filters: {
           t={t}
         />
 
-        <WorkCenterRiskTable
-          rows={sortedWorkCenters}
-          selected={selected}
-          onSelect={setSelected}
-          t={t}
-        />
+<div className="min-w-0">
+  <WorkCenterRiskTable
+    rows={sortedWorkCenters}
+    selected={selected}
+    onSelect={setSelected}
+    t={t}
+  />
+</div>
       </div>
 
       <div className="space-y-3">
