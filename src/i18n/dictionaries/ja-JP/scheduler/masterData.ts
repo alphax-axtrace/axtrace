@@ -10,10 +10,10 @@ const masterData = {
     addOutlet: "+ 拠点追加",
     searchPlaceholder: "拠点名またはIDで検索...",
   },
-    requirements: {
+  requirements: {
     title: "要件",
     recordsLoaded: "{{count}} 件の要件レコードを読み込みました",
-    },
+  },
   badges: {
     masterData: "マスターデータ",
     requiresReview: "要確認",
@@ -100,6 +100,7 @@ const masterData = {
       allStatuses: "すべての状態",
       allSignals: "すべてのシグナル",
       allLocations: "すべての拠点",
+      all: "すべて"
     },
 
     quickFilters: {
@@ -133,6 +134,10 @@ const masterData = {
       save: "従業員の保存に失敗しました。",
       disable: "従業員の無効化に失敗しました。",
       requiredNameAndId: "従業員名と従業員IDは必須です。",
+      createAvailabilityLinkFailed: "勤務可能時間リンクの作成に失敗しました。",
+      availabilityLinkMissing: "勤務可能時間リンクが見つかりません。",
+      sendAvailabilityRequestFailed: "勤務可能時間リクエストの送信に失敗しました。",
+      phoneMissing: "電話番号が未登録です",
     },
     drawer: {
       profile: "従業員プロフィール",
@@ -163,6 +168,7 @@ const masterData = {
       gender: "性別",
       schedulingStatus: "スケジュール状態",
       reliabilityDiscipline: "信頼性・規律",
+      reliabilityScore:"信頼性スコア",
       reliabilityDisciplineSubtitle:
         "人員管理と確認のための管理サマリー。",
       complaints: "苦情",
@@ -292,6 +298,10 @@ const masterData = {
         saveChanges: "変更を保存",
         addShift: "シフト追加",
         removeShift: "シフト削除",
+        viewProfile: "プロフィール表示",
+        copyAvailabilityLink: "勤務可能時間リンクをコピー",
+        requestAvailability: "勤務可能時間を依頼",
+        enable: "有効化",
       },
 
       footer: {
@@ -320,6 +330,43 @@ const masterData = {
         "スキルは従業員とシフトのマッチング品質、および将来の推奨精度を向上させます。",
       removeItemAria: "{{item}} を削除",
     },
+    profile: {
+      actions: {
+        backToWorkers: "従業員一覧へ戻る",
+        more: "その他",
+      },
+      tabs: {
+        overview: "概要",
+        availability: "勤務可能時間",
+        employment: "雇用情報",
+        assignments: "割り当て",
+        payroll: "給与",
+        auditLog: "監査ログ",
+        documents: "書類",
+        notes: "メモ",
+      },
+      sections: {
+        latestAvailability: "最新の勤務可能時間（今後7日間）",
+        fixedAssignment: "固定割り当て",
+        timeline: "タイムライン（最新イベント）",
+      },
+      fields: {
+        workerType: "従業員タイプ",
+        assignmentMode: "割り当てモード",
+        workingPackage: "勤務パッケージ",
+        phoneNumber: "電話番号",
+        primaryOutlet: "主店舗",
+        fixedShifts: "固定シフト",
+      },
+      status: {
+        goodReliability: "信頼性良好",
+        canBeScheduled: "勤務割り当て可能",
+        cannotBeScheduled: "勤務割り当て不可",
+        noFixedShifts: "固定シフトは設定されていません。",
+        noSupervisorNotes: "管理者メモはありません。",
+        mvpPlaceholder: "MVPプレースホルダー",
+      },
+    }
   },
 };
 
