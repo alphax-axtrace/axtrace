@@ -851,12 +851,12 @@ export function getOpsProjectionDemoDataByTenant(
 export type AiReviewQueueStatTone =
   | "blue"
   | "red"
-  | "orange"
   | "amber"
   | "green"
   | "slate";
 
 export type AiReviewQueueStat = {
+  key: string;
   label: string;
   value: string;
   tone: AiReviewQueueStatTone;
@@ -865,14 +865,45 @@ export type AiReviewQueueStat = {
 };
 
 export const aiReviewQueueStats: AiReviewQueueStat[] = [
-  { label: "All", value: "28", tone: "blue", active: true },
-  { label: "Critical", value: "1", tone: "red" },
-  { label: "High", value: "5", tone: "orange" },
-  { label: "Medium", value: "12", tone: "amber" },
-  { label: "Low", value: "10", tone: "green" },
-  { label: "Reviewed", value: "56", tone: "slate", reviewed: true },
+  {
+    key: "all",   // ❗ REQUIRED (this is what you're missing)
+    label: "All",
+    value: "28",
+    tone: "blue",
+    active: true,
+  },
+  {
+    key: "critical",
+    label: "Critical",
+    value: "1",
+    tone: "red",
+  },
+  {
+    key: "high",
+    label: "High",
+    value: "5",
+    tone: "amber",
+  },
+  {
+    key: "medium",
+    label: "Medium",
+    value: "12",
+    tone: "amber",
+  },
+  {
+    key: "low",
+    label: "Low",
+    value: "10",
+    tone: "green",
+  },
+  {
+    key: "reviewed",
+    label: "Reviewed",
+    value: "56",
+    tone: "slate",
+    reviewed: true,
+  },
 ];
-
 export type AiReviewTableRow = {
   id: string;
   priority: "critical" | "high" | "medium" | "low";

@@ -159,7 +159,19 @@ cruDocuments: {
 select: "请选择",
 expandAll: "全部展开",
 collapseAll: "全部收起",
+axQueue: {
+  reviewQueueTitle: "AI审核队列",
 
+  filters: {
+    intentAll: "意图：全部",
+    outletAll: "门店：全部",
+    workerAll: "员工：全部",
+    sourceAll: "来源：全部",
+  },
+
+activeFilters: "当前筛选",
+clearFilters: "清除筛选",
+},
 };
 
 export default common;

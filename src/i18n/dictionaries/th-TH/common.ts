@@ -149,6 +149,19 @@ cruDocuments: {
 select: "เลือก",
 expandAll: "ขยายทั้งหมด",
 collapseAll: "ยุบทั้งหมด",
+axQueue: {
+  reviewQueueTitle: "คิวตรวจสอบ AI",
+
+  filters: {
+    intentAll: "เจตนา: ทั้งหมด",
+    outletAll: "สาขา: ทั้งหมด",
+    workerAll: "พนักงาน: ทั้งหมด",
+    sourceAll: "แหล่งที่มา: ทั้งหมด",
+  },
+
+activeFilters: "ตัวกรองที่ใช้งานอยู่",
+clearFilters: "ล้างตัวกรอง",
+},
 };
 
 export default common;

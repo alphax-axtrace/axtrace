@@ -15,6 +15,7 @@ import salesTraction  from "./salesTraction";
 import workforceAvailability  from "./workforceAvailability";
 import supportHub from "./supportHub";
 import finance from "./finance";
+import opsIntake from "./opsIntake";
 
 const en = {
   common,
@@ -34,6 +35,7 @@ const en = {
   workforceAvailability,
   supportHub,
   finance,
+  opsIntake,
 };
 
 export default en;

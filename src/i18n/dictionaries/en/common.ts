@@ -163,7 +163,20 @@ const common = {
 select: "Select",
 expandAll: "Expand all",
 collapseAll: "Collapse all",
+  /* ===== AXQUEUE (SHARED UI MODULE) ===== */
+  axQueue: {
+    reviewQueueTitle: "AI Review Queue",
 
+    filters: {
+      intentAll: "Intent: All",
+      outletAll: "Outlet: All",
+      workerAll: "Worker: All",
+      sourceAll: "Source: All",
+    },
+
+    clearFilters: "Clear filters",
+activeFilters: "Active filters",
+  },
 
 };
 

@@ -20,13 +20,12 @@ export interface AxCruCursor {
   sk: string;
 }
 
-export interface AxCruRunPayload {
+export type AxCruRunPayload = {
   limit?: number;
   view?: string;
   cursor?: AxCruCursor;
-
   input?: unknown;
-}
+} & Record<string, unknown>;
 
 export interface AxCruRunInput {
   agent: string;

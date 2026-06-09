@@ -137,6 +137,19 @@ const common = {
   select: "選択",
   expandAll: "すべて展開",
   collapseAll: "すべて閉じる",
+axQueue: {
+  reviewQueueTitle: "AIレビューキュー",
+
+  filters: {
+    intentAll: "意図: すべて",
+    outletAll: "拠点: すべて",
+    workerAll: "作業者: すべて",
+    sourceAll: "ソース: すべて",
+  },
+
+activeFilters: "アクティブフィルター",
+clearFilters: "フィルターをクリア",
+},
 };
 
 export default common;

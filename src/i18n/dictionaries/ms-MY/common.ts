@@ -148,6 +148,19 @@ cruDocuments: {
 select: "Pilih",
 expandAll: "Kembangkan Semua",
 collapseAll: "Tutup Semua",
+axQueue: {
+  reviewQueueTitle: "Baris Semakan AI",
+
+  filters: {
+    intentAll: "Tujuan: Semua",
+    outletAll: "Outlet: Semua",
+    workerAll: "Pekerja: Semua",
+    sourceAll: "Sumber: Semua",
+  },
+
+activeFilters: "Penapis aktif",
+clearFilters: "Kosongkan penapis",
+},
 };
 
 export default common;

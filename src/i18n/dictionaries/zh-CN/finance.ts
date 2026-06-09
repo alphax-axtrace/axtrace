@@ -132,6 +132,12 @@ validation: {
 requiredBeforeSubmission:
   "提交前必需",
 },
+loadingPreview: "正在加载预览...",
+
+uploadInvoiceDocuments: "上传发票文件",
+
+uploadInvoiceDocumentsHelp:
+  "支持 PDF、PNG、JPG 和 JPEG 文件。",
 };
 
 export default finance;

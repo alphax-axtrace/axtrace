@@ -313,6 +313,100 @@ export type ControlTowerResponse =
   | MoPerformanceRiskResponse
   | PerformanceTraceResponse;
 
+// =============================
+// VALIDATION MVP2
+// =============================
+
+export type ValidationDomain =
+  | "quality"
+  | "performance";
+
+export type ValidationStatus =
+  | "open"
+  | "in_review"
+  | "resolved"
+  | "rejected";
+
+export type ValidationSeverity =
+  | "low"
+  | "medium"
+  | "high"
+  | "critical";
+
+export type ValidationCursor = {
+  pk: string;
+  sk: string;
+};
+
+export type ValidationCase = {
+  case_id: string;
+  domain: ValidationDomain;
+  component: string;
+  plant: string;
+  status: ValidationStatus;
+  severity: ValidationSeverity;
+  issue_type: string;
+
+  source_entity: string;
+  source_pk: string;
+  source_sk: string;
+
+  evidence_snapshot: Record<string, unknown>;
+  correction_payload: Record<string, unknown>;
+
+  validation_notes: string;
+  resolution_summary: string;
+
+  assigned_to: string;
+  assigned_group: string;
+
+  created_at: string;
+  created_by: string;
+  updated_at: string;
+  updated_by: string;
+  resolved_at: string;
+  resolved_by: string;
+};
+
+export type ValidationCaseUpdate = Partial<
+  Pick<
+    ValidationCase,
+    | "status"
+    | "severity"
+    | "assigned_to"
+    | "assigned_group"
+    | "resolution_summary"
+    | "correction_payload"
+    | "validation_notes"
+    | "evidence_snapshot"
+  >
+>;
+
+export type ValidationCaseListResponse = {
+  items: ValidationCase[];
+  count: number;
+  next_cursor?: ValidationCursor;
+};
+
+export type ValidationCaseGetResponse = {
+  item: ValidationCase;
+};
+
+export type ValidationGenerationDomain =
+  | "all"
+  | ValidationDomain;
+
+export type ValidationGenerationResponse = {
+  ok: boolean;
+  domain: ValidationGenerationDomain;
+  plant: string;
+  created: number;
+  skipped_existing: number;
+  total_candidates: number;
+  quality_candidates?: number;
+  performance_candidates?: number;
+};
+
 export type ControlTowerTraceParams = {
   plantId: string;
   workCenterCode: string;

@@ -15,6 +15,7 @@ import salesTraction from "./salesTraction";
 import workforceAvailability from "./workforceAvailability";
 import supportHub from "./supportHub";
 import finance from "./finance";
+import opsIntake from "./opsIntake";
 
 const jaJP = {
   common,
@@ -34,6 +35,7 @@ const jaJP = {
   workforceAvailability,
   supportHub,
   finance,
+  opsIntake,
 };
 
 export default jaJP;
