@@ -435,7 +435,7 @@ export function OutletFormModal({
                 <SectionHeader title={t("scheduler.mdm.outlets.sections.basic")} />
 
                 <div className="grid gap-4 md:grid-cols-2">
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.outletName")}>
+                  <FieldShell label={t("scheduler.mdm.outlets.basic.outletName")}>
                     <input
                       className={inputClassName}
                       value={form.location_label}
@@ -445,7 +445,7 @@ export function OutletFormModal({
                     />
                   </FieldShell>
 
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.outletId")}>
+                  <FieldShell label={t("scheduler.mdm.outlets.basic.outletId")}>
                     <input
                       className={inputClassName}
                       value={form.location_id}
@@ -456,7 +456,7 @@ export function OutletFormModal({
                     />
                   </FieldShell>
 
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.status")}>
+                  <FieldShell label={t("scheduler.mdm.outlets.basic.status")}>
                     <select
                       className={inputClassName}
                       value={form.record_status}
@@ -475,7 +475,7 @@ export function OutletFormModal({
                     </select>
                   </FieldShell>
 
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.rawName")}>
+                  <FieldShell label={t("scheduler.mdm.outlets.basic.rawName")}>
                     <input
                       className={inputClassName}
                       value={form.location_name_raw ?? ""}
@@ -491,7 +491,7 @@ export function OutletFormModal({
                 <SectionHeader title={t("scheduler.mdm.outlets.sections.location")} />
 
                 <div className="grid gap-4 md:grid-cols-2">
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.country")}>
+                  <FieldShell label={t("scheduler.mdm.outlets.basic.country")}>
                     <select
                       className={inputClassName}
                       value={form.country_code}
@@ -507,7 +507,7 @@ export function OutletFormModal({
                     </select>
                   </FieldShell>
 
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.timeZone")}>
+                  <FieldShell label={t("scheduler.mdm.outlets.basic.timeZone")}>
                     <select
                       className={inputClassName}
                       value={form.time_zone}
@@ -523,7 +523,7 @@ export function OutletFormModal({
                     </select>
                   </FieldShell>
                   <div className="md:col-span-2">
-                    <FieldShell label={t("scheduler.mdm.outlets.fields.address")}>
+                    <FieldShell label={t("scheduler.mdm.outlets.basic.address")}>
                       <textarea
                         className={`${textareaClassName} min-h-24`}
                         value={form.address ?? ""}
@@ -532,7 +532,7 @@ export function OutletFormModal({
                       />
                     </FieldShell>
                   </div>
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.postalCode")}>
+                  <FieldShell label={t("scheduler.mdm.outlets.basic.postalCode")}>
                     <input
                       className={inputClassName}
                       value={form.postal_district_code ?? ""}
@@ -542,7 +542,7 @@ export function OutletFormModal({
                     />
                   </FieldShell>
 
-                  <FieldShell label={t("scheduler.mdm.outlets.fields.postalLabel")}>
+                  <FieldShell label={t("scheduler.mdm.outlets.basic.postalLabel")}>
                     <input
                       className={inputClassName}
                       value={form.postal_district_label ?? ""}
@@ -556,7 +556,7 @@ export function OutletFormModal({
               <section className={sectionCardClassName}>
                 <SectionHeader title={t("scheduler.mdm.outlets.sections.alias")} />
 
-                <FieldShell label={t("scheduler.mdm.outlets.fields.searchAliases")}>
+                <FieldShell label={t("scheduler.mdm.outlets.basic.searchAliases")}>
                   <TagInput
                     value={aliasText}
                     onChange={setAliasText}

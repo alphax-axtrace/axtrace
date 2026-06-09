@@ -28,17 +28,17 @@ export const COUNTRY_OPTIONS: I18nOption<CountryCode>[] = [
   {
     code: "SG",
     label: "Singapore",
-    labelKey: "scheduler.mdm.country.sg",
+    labelKey: "scheduler.mdm.outlets.country.sg",
   },
   {
     code: "MY",
     label: "Malaysia",
-    labelKey: "scheduler.mdm.country.my",
+    labelKey: "scheduler.mdm.outlets.country.my",
   },
   {
     code: "CN",
     label: "China",
-    labelKey: "scheduler.mdm.country.cn",
+    labelKey: "scheduler.mdm.outlets.country.cn",
   },
 ];
 
@@ -46,17 +46,17 @@ export const TIMEZONE_OPTIONS: I18nOption<TimeZoneCode>[] = [
   {
     code: "Asia/Singapore",
     label: "Asia/Singapore",
-    labelKey: "scheduler.mdm.timezone.sg",
+    labelKey: "scheduler.mdm.outlets.timezone.sg",
   },
   {
     code: "Asia/Kuala_Lumpur",
     label: "Asia/Kuala_Lumpur",
-    labelKey: "scheduler.mdm.timezone.my",
+    labelKey: "scheduler.mdm.outlets.timezone.my",
   },
   {
     code: "Asia/Shanghai",
     label: "Asia/Shanghai",
-    labelKey: "scheduler.mdm.timezone.cn",
+    labelKey: "scheduler.mdm.outlets.timezone.cn",
   },
 ];
 
