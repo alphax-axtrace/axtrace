@@ -377,12 +377,16 @@ const [selectedProvider, setSelectedProvider] = useState<"local" | "cognito">(
   const canUseLocalPassword = useMemo(() => {
     return policy.requireLogin;
   }, [policy.requireLogin]);
-
+/*
 const canShowCognitoOption = useMemo(() => {
   const tenant = explicitTenantForLogin || policy.tenantId || effectiveTenant;
   return tenantSupportsCognito(tenant);
 }, [explicitTenantForLogin, policy.tenantId, effectiveTenant]);
-  
+*/
+const canShowCognitoOption = useMemo(() => {
+  return policy.authProvider === "local";
+}, [policy.authProvider]);
+
 useEffect(() => {
   if (policy.authProvider !== "cognito") return;
 
