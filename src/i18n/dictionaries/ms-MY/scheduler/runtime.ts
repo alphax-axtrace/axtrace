@@ -54,6 +54,18 @@ const runtime = {
     workPermit: "WP",
     relief: "RF",
   },
+
+  recommendationEngine: {
+    availableForShiftWindow: "Tersedia untuk tempoh syif",
+    partiallyAvailable: "Tersedia sebahagian",
+    noExistingShiftOnDate: "Tiada syif sedia ada pada tarikh ini",
+    sameOutletSameDate: "Sudah ditugaskan ke outlet yang sama pada tarikh ini",
+    floaterFlexibleWorker: "Pekerja floater / fleksibel",
+    fullTimeWorker: "Pekerja sepenuh masa",
+    partTimeWorker: "Pekerja separuh masa",
+    overlappingExistingShift: "Bertindih dengan syif sedia ada",
+    availabilityConflict: "Konflik ketersediaan",
+  },
 };
 
 export default runtime;

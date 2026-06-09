@@ -54,6 +54,18 @@ const runtime = {
     workPermit: "WP",
     relief: "RF",
   },
+  
+  recommendationEngine: {
+    availableForShiftWindow: "シフト時間帯に勤務可能",
+    partiallyAvailable: "一部の時間帯で勤務可能",
+    noExistingShiftOnDate: "当日の既存シフトなし",
+    sameOutletSameDate: "同日に同じ店舗へ割り当て済み",
+    floaterFlexibleWorker: "フレキシブルスタッフ",
+    fullTimeWorker: "フルタイムスタッフ",
+    partTimeWorker: "パートタイムスタッフ",
+    overlappingExistingShift: "既存シフトと重複",
+    availabilityConflict: "勤務可能時間の競合",
+  },
 };
 
 export default runtime;

@@ -858,8 +858,9 @@ export function QuickLoadRoot({
       selectedShift: cutShift.shift,
       rows: workerWeekRows,
       targetDate: cutShift.date,
+      t,
     });
-  }, [cutShift, workerWeekRows]);
+  }, [cutShift, workerWeekRows, t]);
 
   const visibleWorkerWeekRows = useMemo(() => {
     if (!cutShift) {

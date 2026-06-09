@@ -54,6 +54,18 @@ const runtime = {
     workPermit: "WP",
     relief: "RF",
   },
+  
+  recommendationEngine: {
+    availableForShiftWindow: "พร้อมทำงานตามช่วงเวลาของกะ",
+    partiallyAvailable: "พร้อมทำงานบางช่วงเวลา",
+    noExistingShiftOnDate: "ยังไม่มีกะงานในวันนี้",
+    sameOutletSameDate: "ได้รับมอบหมายสาขาเดียวกันในวันเดียวกันแล้ว",
+    floaterFlexibleWorker: "พนักงานลอยตัว / ยืดหยุ่น",
+    fullTimeWorker: "พนักงานประจำ",
+    partTimeWorker: "พนักงานพาร์ทไทม์",
+    overlappingExistingShift: "เวลาทับซ้อนกับกะงานเดิม",
+    availabilityConflict: "เวลาพร้อมทำงานขัดแย้ง",
+  },
 };
 
 export default runtime;
