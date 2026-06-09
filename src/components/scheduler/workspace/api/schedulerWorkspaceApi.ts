@@ -488,17 +488,17 @@ export async function fetchRuntimeRowsForWorkerDate(input: {
 
   return {
     ok: true,
-items: (json.data.items ?? []).map((item) => {
-  const obj = item as Record<string, unknown> & {
-    confirmation_status?: string;
-  };
+    items: (json.data.items ?? []).map((item) => {
+      const obj = item as Record<string, unknown> & {
+        confirmation_status?: string;
+      };
 
-  return {
-    ...obj,
-    confirmation_status:
-      obj.confirmation_status ?? "CONFIRMED",
-  };
-}),
+      return {
+        ...obj,
+        confirmation_status:
+          obj.confirmation_status ?? "CONFIRMED",
+      };
+    }),
     count: json.data.count,
     refreshed_at: json.data.refreshed_at,
   };
@@ -523,8 +523,8 @@ export async function updateRuntimeConfirmationStatus(input: {
   const requestUrl =
     isLocalhost && input.tenant_id
       ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
-          `${input.tenant_id}.axtrace.ai`
-        )}`
+        `${input.tenant_id}.axtrace.ai`
+      )}`
       : "/api/ax-cru/run";
 
   const response = await fetch(requestUrl, {
@@ -554,6 +554,166 @@ export async function updateRuntimeConfirmationStatus(input: {
 
     confirmation_status:
       json?.data?.confirmation_status,
+  };
+}
+
+
+
+export type PrepopulateWeekScheduleApiResponse = {
+  ok: boolean;
+  generated?: number;
+  fixed_worker_assignments?: number;
+  misc_crew_assignments?: number;
+  generation_run_id?: string;
+  reason?: string;
+};
+
+type PrepopulateWeekScheduleAxCruResponse = {
+  ok?: boolean;
+  data?: {
+    ok?: boolean;
+    generated_count?: number;
+    fixed_worker_count?: number;
+    misc_crew_count?: number;
+    generation_run_id?: string;
+    reason?: string;
+  };
+  error?: {
+    message?: string;
+  };
+};
+
+export async function prepopulateWeekScheduleApi(input: {
+  tenant_id: string;
+  target_week_start: string;
+}): Promise<PrepopulateWeekScheduleApiResponse> {
+  const isLocalhost =
+    typeof window !== "undefined" &&
+    (
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+    );
+
+  const requestUrl =
+    isLocalhost && input.tenant_id
+      ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
+        `${input.tenant_id}.axtrace.ai`
+      )}`
+      : "/api/ax-cru/run";
+
+  const response = await fetch(requestUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      agent: "scheduler",
+      entity: "schedule_generation",
+      action: "prepopulate.week",
+      payload: {
+        input: {
+          target_week_start: input.target_week_start,
+        },
+      },
+    }),
+  });
+
+  const json = (await response.json()) as PrepopulateWeekScheduleAxCruResponse;
+
+  if (!response.ok || json.ok !== true || json.data?.ok !== true) {
+    return {
+      ok: false,
+      reason:
+        json.data?.reason ||
+        json.error?.message ||
+        "Failed to prepopulate week schedule",
+    };
+  }
+
+  return {
+    ok: true,
+    generated: json.data.generated_count,
+    fixed_worker_assignments: json.data.fixed_worker_count,
+    misc_crew_assignments: json.data.misc_crew_count,
+    generation_run_id: json.data.generation_run_id,
+    reason: json.data.reason,
+  };
+}
+
+export async function undoPrepopulateWeekScheduleApi(input: {
+  tenant_id: string;
+  generation_run_id: string;
+}): Promise<{
+  ok: boolean;
+  rollback_count?: number;
+  skipped_count?: number;
+  generation_run_id?: string;
+  status?: string;
+  reason?: string;
+}> {
+  const isLocalhost =
+    typeof window !== "undefined" &&
+    (
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+    );
+
+  const requestUrl =
+    isLocalhost && input.tenant_id
+      ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
+        `${input.tenant_id}.axtrace.ai`
+      )}`
+      : "/api/ax-cru/run";
+
+  const response = await fetch(requestUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      agent: "scheduler",
+      entity: "schedule_generation",
+      action: "prepopulate.rollback",
+      payload: {
+        input: {
+          generation_run_id: input.generation_run_id,
+        },
+      },
+    }),
+  });
+
+  const json = (await response.json()) as {
+    ok?: boolean;
+    data?: {
+      ok?: boolean;
+      rollback_count?: number;
+      skipped_count?: number;
+      generation_run_id?: string;
+      status?: string;
+      reason?: string;
+    };
+    error?: {
+      message?: string;
+    };
+  };
+
+  if (!response.ok || json.ok !== true || json.data?.ok !== true) {
+    return {
+      ok: false,
+      reason:
+        json.data?.reason ||
+        json.error?.message ||
+        "Failed to undo auto assign schedule",
+    };
+  }
+
+  return {
+    ok: true,
+    rollback_count: json.data.rollback_count,
+    skipped_count: json.data.skipped_count,
+    generation_run_id: json.data.generation_run_id,
+    status: json.data.status,
+    reason: json.data.reason,
   };
 }
 

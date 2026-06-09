@@ -168,7 +168,7 @@ const masterData = {
       gender: "Jantina",
       schedulingStatus: "Status Penjadualan",
       reliabilityDiscipline: "Kebolehpercayaan & Disiplin",
-      reliabilityScore:"Skor Kebolehpercayaan",
+      reliabilityScore: "Skor Kebolehpercayaan",
       reliabilityDisciplineSubtitle:
         "Ringkasan tadbir urus untuk kawalan dan semakan tenaga kerja.",
       complaints: "Aduan",
@@ -368,6 +368,19 @@ const masterData = {
         mvpPlaceholder: "Tempat letak MVP",
       },
     }
+  },
+  scheduleGeneration: {
+    confirmTitle: "Jana Jadual Automatik",
+    confirmWeek: "Minggu",
+    confirmDescription:
+      "Jana jadual draf menggunakan Keperluan Liputan dan Tugasan Tetap?",
+    successTitle: "Jadual Berjaya Dijana",
+    failedTitle: "Penjanaan Jadual Gagal",
+    failedDescription: "Gagal menjana jadual.",
+    tenantOrDateMissing: "Tenant atau minggu jadual tidak ditetapkan.",
+    generated: "Dijana",
+    fixedWorkerAssignments: "Tugasan Pekerja Tetap",
+    miscCrewAssignments: "Tugasan Misc Crew",
   },
 };
 

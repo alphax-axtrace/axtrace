@@ -168,7 +168,7 @@ const masterData = {
       gender: "性别",
       schedulingStatus: "排班状态",
       reliabilityDiscipline: "可靠性与纪律",
-      reliabilityScore:"可靠性评分",
+      reliabilityScore: "可靠性评分",
       reliabilityDisciplineSubtitle:
         "用于人力管控和审核的治理摘要。",
       complaints: "投诉",
@@ -368,6 +368,19 @@ const masterData = {
         mvpPlaceholder: "MVP 占位内容",
       },
     }
+  },
+  scheduleGeneration: {
+    confirmTitle: "自动生成排班",
+    confirmWeek: "周次",
+    confirmDescription:
+      "根据覆盖需求和固定分配生成草稿排班？",
+    successTitle: "排班已生成",
+    failedTitle: "排班生成失败",
+    failedDescription: "生成排班失败。",
+    tenantOrDateMissing: "缺少租户或排班周次。",
+    generated: "已生成",
+    fixedWorkerAssignments: "固定员工分配",
+    miscCrewAssignments: "开放班次分配",
   },
 };
 

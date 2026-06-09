@@ -168,7 +168,7 @@ const masterData = {
       gender: "เพศ",
       schedulingStatus: "สถานะการจัดตาราง",
       reliabilityDiscipline: "ความน่าเชื่อถือและวินัย",
-      reliabilityScore:"คะแนนความน่าเชื่อถือ",
+      reliabilityScore: "คะแนนความน่าเชื่อถือ",
       reliabilityDisciplineSubtitle:
         "สรุปการกำกับดูแลสำหรับการควบคุมและตรวจสอบกำลังคน",
       complaints: "ข้อร้องเรียน",
@@ -368,6 +368,19 @@ const masterData = {
         mvpPlaceholder: "พื้นที่สำหรับ MVP",
       },
     }
+  },
+  scheduleGeneration: {
+    confirmTitle: "สร้างตารางงานอัตโนมัติ",
+    confirmWeek: "สัปดาห์",
+    confirmDescription:
+      "สร้างตารางงานฉบับร่างโดยใช้ความต้องการกำลังคนและการมอบหมายงานประจำหรือไม่?",
+    successTitle: "สร้างตารางงานสำเร็จ",
+    failedTitle: "สร้างตารางงานไม่สำเร็จ",
+    failedDescription: "ไม่สามารถสร้างตารางงานได้",
+    tenantOrDateMissing: "ไม่พบ Tenant หรือสัปดาห์ของตารางงาน",
+    generated: "สร้างแล้ว",
+    fixedWorkerAssignments: "การมอบหมายพนักงานประจำ",
+    miscCrewAssignments: "การมอบหมาย Misc Crew",
   },
 };
 

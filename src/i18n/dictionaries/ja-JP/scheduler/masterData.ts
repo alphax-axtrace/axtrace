@@ -168,7 +168,7 @@ const masterData = {
       gender: "性別",
       schedulingStatus: "スケジュール状態",
       reliabilityDiscipline: "信頼性・規律",
-      reliabilityScore:"信頼性スコア",
+      reliabilityScore: "信頼性スコア",
       reliabilityDisciplineSubtitle:
         "人員管理と確認のための管理サマリー。",
       complaints: "苦情",
@@ -367,6 +367,19 @@ const masterData = {
         mvpPlaceholder: "MVPプレースホルダー",
       },
     }
+  },
+  scheduleGeneration: {
+    confirmTitle: "スケジュール自動生成",
+    confirmWeek: "週",
+    confirmDescription:
+      "カバレッジ要件と固定割り当てを使用してドラフトスケジュールを生成しますか？",
+    successTitle: "スケジュールを生成しました",
+    failedTitle: "スケジュール生成失敗",
+    failedDescription: "スケジュールの生成に失敗しました。",
+    tenantOrDateMissing: "テナントまたは対象週が指定されていません。",
+    generated: "生成済み",
+    fixedWorkerAssignments: "固定スタッフ割り当て",
+    miscCrewAssignments: "Misc Crew 割り当て",
   },
 };
 

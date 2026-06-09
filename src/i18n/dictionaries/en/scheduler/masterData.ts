@@ -168,7 +168,7 @@ const masterData = {
       gender: "Gender",
       schedulingStatus: "Scheduling Status",
       reliabilityDiscipline: "Reliability & Discipline",
-      reliabilityScore:"Reliability Score",
+      reliabilityScore: "Reliability Score",
       reliabilityDisciplineSubtitle:
         "Governance summary for workforce control and review.",
       complaints: "Complaints",
@@ -369,6 +369,19 @@ const masterData = {
       },
     }
   },
+  scheduleGeneration: {
+    confirmTitle: "Auto Generate Schedule",
+    confirmWeek: "Week",
+    confirmDescription:
+      "Generate draft schedule using Coverage Requirements and Fixed Assignments?",
+    successTitle: "Schedule Generated",
+    failedTitle: "Schedule Generation Failed",
+    failedDescription: "Failed to generate schedule.",
+    tenantOrDateMissing: "Tenant or schedule week is missing.",
+    generated: "Generated",
+    fixedWorkerAssignments: "Fixed Worker Assignments",
+    miscCrewAssignments: "Misc Crew Assignments",
+  }
 };
 
 export default masterData;

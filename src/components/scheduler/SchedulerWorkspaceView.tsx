@@ -179,6 +179,7 @@ import {
   addShiftRuntimeAction,
   moveShiftRuntimeAction,
 } from "@/components/scheduler/shared/runtimeActions";
+import { prepopulateWeekScheduleApi } from "./workspace/api/schedulerWorkspaceApi";
 import {
   buildQuickLoadState,
   buildWorkerWeekRows,
@@ -198,7 +199,7 @@ type SchedulerCopilotIntentDetail = {
   intent: SchedulerCopilotIntent;
 };
 
-const DISABLE_AUTO_ASSIGN = true;
+// const DISABLE_AUTO_ASSIGN = true;
 const DISABLE_NOTIFY = true;
 
 const SCHEDULER_PENDING_INTENT_KEY = "ax:scheduler-copilot-pending-intent";
@@ -2419,7 +2420,7 @@ function SchedulerWorkspaceViewContent(props: {
   const filledSlots = Math.max(0, totalSlots - unassigned);
 
   const {
-    onAutoAssign,
+    onAutoAssign: onLegacyAutoAssign,
     // onPublish,
     onSendNotifications,
     handleOpenNotifyPreview,
@@ -2576,6 +2577,84 @@ function SchedulerWorkspaceViewContent(props: {
     }
   }
 
+  async function handlePrepopulateAutoAssign() {
+    if (autoAssignLoading) return;
+
+    if (!tenantId || !scheduleStartDate) {
+      toast.error({
+        title: t("scheduler.masterData.scheduleGeneration.failedTitle"),
+        description: t("scheduler.masterData.scheduleGeneration.tenantOrDateMissing"),
+      });
+      return;
+    }
+
+    const confirmed = window.confirm(
+      [
+        t("scheduler.masterData.scheduleGeneration.confirmTitle"),
+        "",
+        `${t("scheduler.masterData.scheduleGeneration.confirmWeek")}: ${scheduleStartDate} → ${scheduleEndDate}`,
+        t("scheduler.masterData.scheduleGeneration.confirmDescription"),
+      ].join("\n")
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setAutoAssignLoading(true);
+
+      const result = await prepopulateWeekScheduleApi({
+        tenant_id: tenantId,
+        target_week_start: scheduleStartDate,
+      });
+
+      if (!result.ok) {
+        throw new Error(
+          result.reason || t("scheduler.masterData.scheduleGeneration.failedDescription")
+        );
+      }
+
+      const generated = result.generated ?? 0;
+      const fixedWorkerAssignments = result.fixed_worker_assignments ?? 0;
+      const miscCrewAssignments = result.misc_crew_assignments ?? 0;
+
+      toast.success({
+        title: t("scheduler.masterData.scheduleGeneration.successTitle"),
+        description: `${t(
+          "scheduler.masterData.scheduleGeneration.generated"
+        )}: ${generated} • ${t(
+          "scheduler.masterData.scheduleGeneration.fixedWorkerAssignments"
+        )}: ${fixedWorkerAssignments} • ${t(
+          "scheduler.masterData.scheduleGeneration.miscCrewAssignments"
+        )}: ${miscCrewAssignments}`,
+      });
+
+      appendAuditItem({
+        title: t("scheduler.masterData.scheduleGeneration.successTitle"),
+        detail: `${tenantId} • ${scheduleStartDate} → ${scheduleEndDate} • ${t(
+          "scheduler.masterData.scheduleGeneration.generated"
+        )}: ${generated} • ${t(
+          "scheduler.masterData.scheduleGeneration.fixedWorkerAssignments"
+        )}: ${fixedWorkerAssignments} • ${t(
+          "scheduler.masterData.scheduleGeneration.miscCrewAssignments"
+        )}: ${miscCrewAssignments}`,
+      });
+
+      await Promise.resolve(onRefresh?.());
+      await refreshDispatchStatuses("manual");
+    } catch (error: unknown) {
+      toast.error({
+        title: t("scheduler.masterData.scheduleGeneration.failedTitle"),
+        description:
+          error instanceof Error
+            ? error.message
+            : t("scheduler.masterData.scheduleGeneration.failedDescription"),
+      });
+    } finally {
+      setAutoAssignLoading(false);
+    }
+  }
 
   async function reloadWorkspaceResults(reason: "manual" | "tab_return" = "manual") {
     if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
@@ -3110,7 +3189,7 @@ function SchedulerWorkspaceViewContent(props: {
           onOpenMasterData?.();
         }}
         onRerun={handleRerun}
-        onAutoAssign={onAutoAssign}
+        onAutoAssign={handlePrepopulateAutoAssign}
         onConfirmNotify={async () => {
           await refreshDispatchStatuses("publish");
           await handleOpenNotifyPreview();
@@ -3118,15 +3197,15 @@ function SchedulerWorkspaceViewContent(props: {
         rerunLoading={rerunLoading}
         autoAssignLoading={autoAssignLoading}
         confirmNotifyLoading={notifyPreviewLoading}
-        autoAssignDisabled={DISABLE_AUTO_ASSIGN}
+        autoAssignDisabled={!tenantId || autoAssignLoading || refreshLoading}
         confirmNotifyDisabled={DISABLE_NOTIFY || notifyPreviewLoading || sendLoading}
         notifyReadyCount={notifyReadyCount}
         labels={{
           runtime: t("scheduler.quickload.quickLoadView"),
           plan: t("scheduler.quickload.boardView"),
-          refresh: "Refresh",
-          filter: "Filter",
-          masterData: "Master Data",
+          refresh: t("scheduler.actions.refresh"),
+          filter: t("scheduler.actions.filter"),
+          masterData: t("scheduler.masterData.title"),
           rerun: t("scheduler.actions.rerun"),
           rerunning: t("scheduler.status.rerunning"),
           autoAssign: t("scheduler.autoAssign"),
@@ -3466,7 +3545,7 @@ function SchedulerWorkspaceViewContent(props: {
                       setPolicy={setPolicy}
                       onLoadDemo={() => { }}
                       onGenerateSlots={() => { }}
-                      onAutoAssign={onAutoAssign}
+                      onAutoAssign={onLegacyAutoAssign}
                       onRerun={handleRerun}
                       tenantId={tenantId}
                       tenantLocked={tenantLocked}
