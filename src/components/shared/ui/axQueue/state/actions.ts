@@ -61,9 +61,7 @@ export function axQueueReducer(
       return {
         ...state,
         filters: [
-          ...state.filters.filter(
-            (f) => f.key !== action.key,
-          ),
+          ...state.filters.filter((f) => f.key !== action.key),
           {
             key: action.key,
             value: action.value,
@@ -87,7 +85,9 @@ export function axQueueReducer(
       return {
         ...state,
         selection: {
+          ...state.selection,
           statKey: action.statKey,
+          itemId: undefined,
         },
       };
     }
@@ -96,6 +96,7 @@ export function axQueueReducer(
       return {
         ...state,
         selection: {
+          ...state.selection,
           itemId: action.itemId,
         },
       };

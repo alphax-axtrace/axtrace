@@ -76,6 +76,20 @@ const controlTowerValidationQueue = {
       loadMore: "さらに読み込む",
       clearFilters: "フィルターをクリア",
     },
+
+    performance: {
+      inlineFix: "パフォーマンス修正",
+      enterUph: "UPHを入力",
+      previewPerformance: "パフォーマンス予測",
+      applyScope: "適用範囲",
+      scopeGroup: "製品 + 工程 + 作業センター",
+      scopeMo: "このPOのみ",
+      affectedCases: "対象ケース",
+      apply: "確定して置換",
+      resolutionGroup:
+        "製品／工程／作業センターグループの標準UPHを確定しました。",
+      resolutionMo: "このPOの標準UPHを確定しました。",
+    },
   },
 };
 

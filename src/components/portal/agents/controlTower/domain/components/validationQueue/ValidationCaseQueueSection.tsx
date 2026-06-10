@@ -183,7 +183,7 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
         setSaving(false);
       }
     },
-    [adapter, refresh],
+    [adapter, refresh, t],
   );
 
   useEffect(() => {
@@ -259,17 +259,33 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
 
         {!loading && !error ? (
           <>
-            <AxQueueInbox t={t} />
+            <AxQueueInbox
+              t={t}
+              renderExpandedItem={(item) => {
+                const expandedCase =
+                  items.find((caseItem) => caseItem.case_id === item.id) ??
+                  null;
 
-            {selectedCase?.domain === "performance" ? (
-              <ValidationCasePerformanceInlineEditor
-                cases={items}
-                selectedCase={selectedCase}
-                saving={saving}
-                t={t}
-                onApply={applyPerformanceFix}
-              />
-            ) : null}
+                if (expandedCase?.domain !== "performance") {
+                  return null;
+                }
+
+                return (
+                  <ValidationCasePerformanceInlineEditor
+                    cases={items}
+                    selectedCase={expandedCase}
+                    saving={saving}
+                    t={t}
+                    onApply={applyPerformanceFix}
+                  />
+                );
+              }}
+            />
+
+            <div className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+              Selected Case: {selectedCase?.case_id ?? "-"} · Domain:{" "}
+              {selectedCase?.domain ?? "-"}
+            </div>
           </>
         ) : null}
 

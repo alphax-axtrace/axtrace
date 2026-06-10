@@ -76,6 +76,20 @@ const controlTowerValidationQueue = {
       loadMore: "Muat Lagi",
       clearFilters: "Kosongkan penapis",
     },
+
+    performance: {
+      inlineFix: "Pembetulan Prestasi",
+      enterUph: "Masukkan UPH",
+      previewPerformance: "Pratonton Prestasi",
+      applyScope: "Skop Aplikasi",
+      scopeGroup: "Produk + Proses + Pusat Kerja",
+      scopeMo: "PO Ini Sahaja",
+      affectedCases: "Kes Terlibat",
+      apply: "Sahkan & Gantikan",
+      resolutionGroup:
+        "UPH standard telah disahkan untuk kumpulan Produk / Proses / Pusat Kerja.",
+      resolutionMo: "UPH standard telah disahkan untuk PO ini sahaja.",
+    },
   },
 };
 

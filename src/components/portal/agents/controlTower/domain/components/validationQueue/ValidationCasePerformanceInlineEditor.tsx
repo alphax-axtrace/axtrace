@@ -134,7 +134,7 @@ export function ValidationCasePerformanceInlineEditor({
             <input
               type="number"
               min="0"
-              step="0.01"
+              step="10"
               value={uphInput}
               onChange={(event) => {
                 setUphInput(event.target.value);
