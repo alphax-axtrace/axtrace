@@ -1,0 +1,75 @@
+const controlTowerValidationQueue = {
+  validationQueue: {
+    title: "検証キュー",
+    subtitle: "人による確認が必要な検証ケースを確認します。",
+
+    queue: {
+      empty: "検証ケースが見つかりません。",
+      loading: "検証ケースを読み込み中...",
+      error: "検証ケースを読み込めません。",
+      allCases: "すべてのケース",
+      caseCount: "{count} 件",
+    },
+
+    stats: {
+      all: "すべて",
+      open: "未対応",
+      inReview: "レビュー中",
+      resolved: "解決済み",
+      closed: "クローズ済み",
+      critical: "重大",
+      high: "高",
+      medium: "中",
+      low: "低",
+    },
+
+    domain: {
+      quality: "品質",
+      performance: "性能",
+      availability: "可用性",
+    },
+
+    status: {
+      open: "未対応",
+      inReview: "レビュー中",
+      resolved: "解決済み",
+      closed: "クローズ済み",
+    },
+
+    severity: {
+      low: "低",
+      medium: "中",
+      high: "高",
+      critical: "重大",
+    },
+    issueType: {
+      MISSING_STANDARD_UPH: "標準UPH未設定",
+    },
+    type: {
+      control: "コントロールタワー",
+      system: "システム",
+      finance: "財務",
+      ops: "運用",
+    },
+
+    fields: {
+      status: "ステータス",
+      domain: "ドメイン",
+      severity: "重要度",
+      plant: "工場",
+      issueType: "問題タイプ",
+      component: "コンポーネント",
+      validationNotes: "検証メモ",
+      assignedTo: "担当者",
+      createdAt: "作成日時",
+    },
+
+    actions: {
+      refresh: "更新",
+      loadMore: "さらに読み込む",
+      clearFilters: "フィルターをクリア",
+    },
+  },
+};
+
+export default controlTowerValidationQueue;

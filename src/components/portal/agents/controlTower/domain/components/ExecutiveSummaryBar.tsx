@@ -7,7 +7,12 @@ import type { PlantFilter } from "./PlantFilterTabs";
 import { axPanelClass } from "@/components/shared/ui/axResponsive";
 import { formatNumber, formatPercent } from "@/lib/utils/number";
 
-export type OeeLens = "quality" | "availability" | "performance" | "fullOee";
+export type OeeLens =
+  | "quality"
+  | "availability"
+  | "performance"
+  | "validation"
+  | "fullOee";
 
 type Props = {
   plantFilter: PlantFilter;
@@ -28,9 +33,7 @@ function qualityPct(product: MesProductRow): number {
     : 0;
 }
 
-function findTopProductRisk(
-  workCenters: MesWorkCenterRow[]
-): {
+function findTopProductRisk(workCenters: MesWorkCenterRow[]): {
   wc: MesWorkCenterRow;
   product: MesProductRow;
 } | null {
@@ -40,7 +43,7 @@ function findTopProductRisk(
       .map((product) => ({
         wc,
         product,
-      }))
+      })),
   );
 
   if (candidates.length === 0) return null;
@@ -67,22 +70,20 @@ export function ExecutiveSummaryBar({
   const topProductRisk = findTopProductRisk(workCenters);
   const topRisk = workCenters[0] ?? null;
 
-const selectedPlant =
-  plantFilter === "all"
-    ? t("controlTower.plantFilterAll")
-    : plantFilter;
+  const selectedPlant =
+    plantFilter === "all" ? t("controlTower.plantFilterAll") : plantFilter;
 
   const qualityHeadline = topProductRisk
     ? `⚠️ ${topProductRisk.wc.plantId} · ${
         topProductRisk.wc.workCenterCode
       } · ${topProductRisk.product.mitemCode} —${t(
-        "controlTower.qualityPct"
+        "controlTower.qualityPct",
       )} ${formatPercent(qualityPct(topProductRisk.product))} · ${t(
-        "controlTower.ngPct"
+        "controlTower.ngPct",
       )} ${formatPercent(topProductRisk.product.ngRatePct)}`
     : topRisk
       ? `⚠️ ${topRisk.plantId} · ${topRisk.workCenterCode} — ${formatPercent(
-          topRisk.ngRatePct
+          topRisk.ngRatePct,
         )} ${t("controlTower.actions.ngRate")}`
       : t("controlTower.title");
 
@@ -91,15 +92,19 @@ const selectedPlant =
       ? qualityHeadline
       : oeeLens === "availability"
         ? `${t("controlTower.oeeAvailabilityComponent")} — ${t(
-            "controlTower.oeePartial"
+            "controlTower.oeePartial",
           )}`
         : oeeLens === "performance"
           ? `${t("controlTower.performance.performanceValidation")} — ${t(
-              "controlTower.performance.reviewRequired"
+              "controlTower.performance.reviewRequired",
             )}`
-          : `${t("controlTower.overallOee")} — ${t(
-              "controlTower.oeeNotReady"
-            )}`;
+          : oeeLens === "validation"
+            ? `${t("controlTower.validationQueue.title")} — ${t(
+                "controlTower.validationQueue.subtitle",
+              )}`
+            : `${t("controlTower.overallOee")} — ${t(
+                "controlTower.oeeNotReady",
+              )}`;
 
   return (
     <section className={`${axPanelClass} px-3 py-3 sm:px-4`}>
@@ -113,7 +118,9 @@ const selectedPlant =
                 ? t("controlTower.oeeLensAvailability")
                 : oeeLens === "performance"
                   ? t("controlTower.oeeLensPerformance")
-                  : t("controlTower.oeeLensFullOee")}
+                  : oeeLens === "validation"
+                    ? t("controlTower.validationQueue.title")
+                    : t("controlTower.oeeLensFullOee")}
           </div>
 
           <h1 className="mt-1 text-[15px] font-bold leading-snug text-slate-950 sm:text-[24px]">
@@ -135,36 +142,48 @@ const selectedPlant =
               {oeeLens === "quality"
                 ? t("controlTower.executiveSignalSubtitle")
                 : oeeLens === "performance"
-                  ? t("controlTower.performance.systemDefaultMappingDescription")
-                  : t("controlTower.oeeReadinessMessage")}
+                  ? t(
+                      "controlTower.performance.systemDefaultMappingDescription",
+                    )
+                  : oeeLens === "validation"
+                    ? t("controlTower.validationQueue.subtitle")
+                    : t("controlTower.oeeReadinessMessage")}
             </p>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1 text-[10px] sm:text-xs">
-            {(["quality", "performance", "availability", "fullOee"] as OeeLens[]).map(
-              (lens) => (
-                <button
-                  key={lens}
-                  type="button"
-                  onClick={() => onOeeLensChange(lens)}
-                  className={`rounded-lg px-2 py-1 text-[10px] font-semibold transition sm:text-xs ${
-                    oeeLens === lens
-                      ? "bg-white text-blue-700 shadow-sm"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  {lens === "quality"
-                    ? t("controlTower.oeeLensQuality")
-                    : lens === "availability"
-                      ? t("controlTower.oeeLensAvailability")
-                      : lens === "performance"
-                        ? t("controlTower.oeeLensPerformance")
+            {(
+              [
+                "quality",
+                "performance",
+                "availability",
+                "validation",
+                "fullOee",
+              ] as OeeLens[]
+            ).map((lens) => (
+              <button
+                key={lens}
+                type="button"
+                onClick={() => onOeeLensChange(lens)}
+                className={`rounded-lg px-2 py-1 text-[10px] font-semibold transition sm:text-xs ${
+                  oeeLens === lens
+                    ? "bg-white text-blue-700 shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {lens === "quality"
+                  ? t("controlTower.oeeLensQuality")
+                  : lens === "availability"
+                    ? t("controlTower.oeeLensAvailability")
+                    : lens === "performance"
+                      ? t("controlTower.oeeLensPerformance")
+                      : lens === "validation"
+                        ? t("controlTower.validationQueue.title")
                         : t("controlTower.oeeLensFullOee")}
-                </button>
-              )
-            )}
+              </button>
+            ))}
           </div>
 
           <button
@@ -196,7 +215,9 @@ const selectedPlant =
                 ? t("controlTower.oeeAvailabilityComponent")
                 : oeeLens === "performance"
                   ? t("controlTower.performance.performanceValidation")
-                  : t("controlTower.overallOee")
+                  : oeeLens === "validation"
+                    ? t("controlTower.validationQueue.title")
+                    : t("controlTower.overallOee")
           }
           value={
             oeeLens === "quality"
@@ -205,7 +226,9 @@ const selectedPlant =
                 ? t("controlTower.oeePartial")
                 : oeeLens === "performance"
                   ? t("controlTower.performance.reviewRequired")
-                  : t("controlTower.oeeNotReady")
+                  : oeeLens === "validation"
+                    ? t("controlTower.validationQueue.queue.allCases")
+                    : t("controlTower.oeeNotReady")
           }
         />
 

@@ -1,4 +1,5 @@
 const masterData = {
+  title: "Masterdata",
   tabs: {
     workers: "Workers",
     outlets: "Outlets",

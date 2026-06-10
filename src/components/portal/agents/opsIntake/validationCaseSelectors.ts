@@ -26,7 +26,7 @@ export const DEFAULT_VALIDATION_FILTERS: ValidationCaseFilters = {
   issueType: "all",
 };
 
-export function getValidationQueueCounts(
+export function buildValidationQueueCounts(
   cases: ValidationCase[],
 ): ValidationQueueCounts {
   return cases.reduce<ValidationQueueCounts>(
@@ -43,12 +43,13 @@ export function getValidationQueueCounts(
       byDomain: {
         quality: 0,
         performance: 0,
+        availability: 0,
       },
       byStatus: {
         open: 0,
         in_review: 0,
         resolved: 0,
-        rejected: 0,
+        closed: 0,
       },
       bySeverity: {
         low: 0,
@@ -60,9 +61,7 @@ export function getValidationQueueCounts(
   );
 }
 
-export function getValidationPlants(
-  cases: ValidationCase[],
-): string[] {
+export function getValidationPlants(cases: ValidationCase[]): string[] {
   return Array.from(
     new Set(
       cases
@@ -72,9 +71,7 @@ export function getValidationPlants(
   ).sort();
 }
 
-export function getValidationIssueTypes(
-  cases: ValidationCase[],
-): string[] {
+export function getValidationIssueTypes(cases: ValidationCase[]): string[] {
   return Array.from(
     new Set(
       cases
@@ -89,31 +86,19 @@ export function filterValidationCases(
   filters: ValidationCaseFilters,
 ): ValidationCase[] {
   return cases.filter((item) => {
-    if (
-      filters.plant !== "all" &&
-      item.plant !== filters.plant
-    ) {
+    if (filters.plant !== "all" && item.plant !== filters.plant) {
       return false;
     }
 
-    if (
-      filters.domain !== "all" &&
-      item.domain !== filters.domain
-    ) {
+    if (filters.domain !== "all" && item.domain !== filters.domain) {
       return false;
     }
 
-    if (
-      filters.status !== "all" &&
-      item.status !== filters.status
-    ) {
+    if (filters.status !== "all" && item.status !== filters.status) {
       return false;
     }
 
-    if (
-      filters.issueType !== "all" &&
-      item.issue_type !== filters.issueType
-    ) {
+    if (filters.issueType !== "all" && item.issue_type !== filters.issueType) {
       return false;
     }
 
@@ -121,9 +106,7 @@ export function filterValidationCases(
   });
 }
 
-export function sortValidationCases(
-  cases: ValidationCase[],
-): ValidationCase[] {
+export function sortValidationCases(cases: ValidationCase[]): ValidationCase[] {
   const severityRank: Record<ValidationSeverity, number> = {
     critical: 0,
     high: 1,
@@ -134,20 +117,18 @@ export function sortValidationCases(
   const statusRank: Record<ValidationStatus, number> = {
     open: 0,
     in_review: 1,
-    rejected: 2,
-    resolved: 3,
+    resolved: 2,
+    closed: 3,
   };
 
   return [...cases].sort((a, b) => {
-    const statusDiff =
-      statusRank[a.status] - statusRank[b.status];
+    const statusDiff = statusRank[a.status] - statusRank[b.status];
 
     if (statusDiff !== 0) {
       return statusDiff;
     }
 
-    const severityDiff =
-      severityRank[a.severity] - severityRank[b.severity];
+    const severityDiff = severityRank[a.severity] - severityRank[b.severity];
 
     if (severityDiff !== 0) {
       return severityDiff;

@@ -14,10 +14,7 @@ import {
   type PlantFilter,
 } from "./components/PlantFilterTabs";
 
-import {
-  TracePanel,
-  type SelectedWorkCenter,
-} from "./components/TracePanel";
+import { TracePanel, type SelectedWorkCenter } from "./components/TracePanel";
 import { WorkCenterRiskTable } from "./components/WorkCenterRiskTable";
 import { MobileWorkCenterCards } from "./components/MobileWorkCenterCards";
 import {
@@ -27,6 +24,7 @@ import {
 import { TraceValidationFilters } from "./components/TraceValidationFilters";
 import { ValidationGuideCard } from "./components/ValidationGuideCard";
 import { PerformanceValidationPanel } from "./components/performance/PerformanceValidationPanel";
+import { ValidationCaseQueuePanel } from "./components/validationQueue/ValidationCaseQueuePanel";
 
 type Props = {
   tenantId: string;
@@ -39,7 +37,9 @@ type TraceApiResponse = {
   error?: string;
 };
 
-function isMesOverview(data: ControlTowerResponse): data is MesOverviewResponse {
+function isMesOverview(
+  data: ControlTowerResponse,
+): data is MesOverviewResponse {
   return data.domain === "mes" && data.action === "overview";
 }
 
@@ -56,21 +56,20 @@ function formatNumber(value: number): string {
   return Number.isFinite(value) ? value.toLocaleString() : "0";
 }
 
-export function DomainControlTowerView({
-  tenantId,
-  domain = "mes",
-}: Props) {
+export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
   const { t } = useI18n();
 
-  const { data, loading, error, lastRefreshed, refresh } =
-    useControlTowerData({ tenantId, domain });
+  const { data, loading, error, lastRefreshed, refresh } = useControlTowerData({
+    tenantId,
+    domain,
+  });
 
   const [plantFilter, setPlantFilter] = useState<PlantFilter>("all");
   const [oeeLens, setOeeLens] = useState<OeeLens>("quality");
   const [selected, setSelected] = useState<SelectedWorkCenter | null>(null);
-const [traceDateFrom, setTraceDateFrom] = useState("");
-const [traceDateTo, setTraceDateTo] = useState("");
-const [tracePoSearch, setTracePoSearch] = useState("");
+  const [traceDateFrom, setTraceDateFrom] = useState("");
+  const [traceDateTo, setTraceDateTo] = useState("");
+  const [tracePoSearch, setTracePoSearch] = useState("");
   const [hasAutoSelected, setHasAutoSelected] = useState(false);
   const [traceData, setTraceData] = useState<MesTraceResponse | null>(null);
   const [traceLoading, setTraceLoading] = useState(false);
@@ -84,45 +83,45 @@ const [tracePoSearch, setTracePoSearch] = useState("");
       .sort((a, b) => b.ngRatePct - a.ngRatePct);
   }, [data, plantFilter]);
 
-const filteredKpis = useMemo(() => {
-  if (!data || !isMesOverview(data)) return null;
+  const filteredKpis = useMemo(() => {
+    if (!data || !isMesOverview(data)) return null;
 
-  if (plantFilter === "all") return data.kpis;
+    if (plantFilter === "all") return data.kpis;
 
-  const plantKpis = data.kpisByPlant[plantFilter];
+    const plantKpis = data.kpisByPlant[plantFilter];
 
-  const latestFromWorkCenters =
-    data.workCenters
-      .filter((row) => row.plantId === plantFilter)
-      .map((row) => row.latestReportTime)
-      .filter(Boolean)
-      .sort()
-      .at(-1) ?? "";
+    const latestFromWorkCenters =
+      data.workCenters
+        .filter((row) => row.plantId === plantFilter)
+        .map((row) => row.latestReportTime)
+        .filter(Boolean)
+        .sort()
+        .at(-1) ?? "";
 
-  return {
-    activePlants: plantKpis?.activePlants ?? 0,
-    reportCount: plantKpis?.reportCount ?? 0,
-    outputQty: plantKpis?.outputQty ?? 0,
-    okQty: plantKpis?.okQty ?? 0,
-    ngQty: plantKpis?.ngQty ?? 0,
-    qualityRatePct: plantKpis?.qualityRatePct ?? 0,
-    latestReportTime: plantKpis?.latestReportTime || latestFromWorkCenters,
-  };
-}, [data, plantFilter]);
+    return {
+      activePlants: plantKpis?.activePlants ?? 0,
+      reportCount: plantKpis?.reportCount ?? 0,
+      outputQty: plantKpis?.outputQty ?? 0,
+      okQty: plantKpis?.okQty ?? 0,
+      ngQty: plantKpis?.ngQty ?? 0,
+      qualityRatePct: plantKpis?.qualityRatePct ?? 0,
+      latestReportTime: plantKpis?.latestReportTime || latestFromWorkCenters,
+    };
+  }, [data, plantFilter]);
 
-useEffect(() => {
-  if (hasAutoSelected) return;
-  if (sortedWorkCenters.length === 0) return;
+  useEffect(() => {
+    if (hasAutoSelected) return;
+    if (sortedWorkCenters.length === 0) return;
 
-  const first = sortedWorkCenters[0];
+    const first = sortedWorkCenters[0];
 
-  setSelected({
-    plantId: first.plantId,
-    workCenterCode: first.workCenterCode,
-  });
+    setSelected({
+      plantId: first.plantId,
+      workCenterCode: first.workCenterCode,
+    });
 
-  setHasAutoSelected(true);
-}, [sortedWorkCenters, hasAutoSelected]);
+    setHasAutoSelected(true);
+  }, [sortedWorkCenters, hasAutoSelected]);
 
   useEffect(() => {
     if (!selected) return;
@@ -144,14 +143,14 @@ useEffect(() => {
             tenantId,
             domain,
             action: "trace",
-filters: {
-  plantId: selectedWorkCenter.plantId,
-  workCenterCode: selectedWorkCenter.workCenterCode,
-  mitemCode: selectedWorkCenter.mitemCode,
-  dateFrom: traceDateFrom || undefined,
-  dateTo: traceDateTo || undefined,
-  moCode: tracePoSearch.trim() || undefined,
-},
+            filters: {
+              plantId: selectedWorkCenter.plantId,
+              workCenterCode: selectedWorkCenter.workCenterCode,
+              mitemCode: selectedWorkCenter.mitemCode,
+              dateFrom: traceDateFrom || undefined,
+              dateTo: traceDateTo || undefined,
+              moCode: tracePoSearch.trim() || undefined,
+            },
           }),
         });
 
@@ -211,154 +210,152 @@ filters: {
     <div className="h-full min-h-0 w-full overflow-auto bg-gradient-to-br from-[#f8fbff] via-[#f3f7ff] to-[#eef4ff] text-[#0f172a]">
       <div className="mx-auto w-full max-w-[1920px] px-2 pb-2 pt-2 sm:px-3 md:px-4 xl:px-5">
         <div className="space-y-3">
-<section className="space-y-2">
-<ExecutiveSummaryBar
-  plantFilter={plantFilter}
-  kpis={filteredKpis}
-  workCenters={sortedWorkCenters}
-  lastRefreshed={lastRefreshed}
-  oeeLens={oeeLens}
-  onOeeLensChange={setOeeLens}
-  t={t}
-  onRefresh={refresh}
-/>
+          <section className="space-y-2">
+            <ExecutiveSummaryBar
+              plantFilter={plantFilter}
+              kpis={filteredKpis}
+              workCenters={sortedWorkCenters}
+              lastRefreshed={lastRefreshed}
+              oeeLens={oeeLens}
+              onOeeLensChange={setOeeLens}
+              t={t}
+              onRefresh={refresh}
+            />
 
-<div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-100 bg-white/80 px-3 py-2 text-[10px] leading-4 text-slate-600 shadow-sm sm:grid-cols-2 sm:text-[12px] xl:grid-cols-4">
-  <InfoLine
-    label={t("controlTower.dataCoverage")}
-    value={`${formatNumber(
-      filteredKpis?.reportCount ?? data.freshness.reportCount
-    )} ${t("controlTower.mesReports")}`}
-  />
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-100 bg-white/80 px-3 py-2 text-[10px] leading-4 text-slate-600 shadow-sm sm:grid-cols-2 sm:text-[12px] xl:grid-cols-4">
+              <InfoLine
+                label={t("controlTower.dataCoverage")}
+                value={`${formatNumber(
+                  filteredKpis?.reportCount ?? data.freshness.reportCount,
+                )} ${t("controlTower.mesReports")}`}
+              />
 
-  <InfoLine
-    label={t("controlTower.latestMesReport")}
-    value={
-      filteredKpis?.latestReportTime ||
-      sortedWorkCenters
-        .map((row) => row.latestReportTime)
-        .filter(Boolean)
-        .sort()
-        .at(-1) ||
-      data.freshness.latestReportTime ||
-      "-"
-    }
-  />
+              <InfoLine
+                label={t("controlTower.latestMesReport")}
+                value={
+                  filteredKpis?.latestReportTime ||
+                  sortedWorkCenters
+                    .map((row) => row.latestReportTime)
+                    .filter(Boolean)
+                    .sort()
+                    .at(-1) ||
+                  data.freshness.latestReportTime ||
+                  "-"
+                }
+              />
 
-<InfoLine
-  label={t("controlTower.selectedPlant")}
-  value={
-    plantFilter === "all"
-      ? t("controlTower.plantFilterAll")
-      : plantFilter
-  }
-/>
+              <InfoLine
+                label={t("controlTower.selectedPlant")}
+                value={
+                  plantFilter === "all"
+                    ? t("controlTower.plantFilterAll")
+                    : plantFilter
+                }
+              />
 
-  <InfoLine
-    label={t("controlTower.lastRefresh")}
-    value={lastRefreshed ?? "-"}
-  />
-</div>
-</section>
+              <InfoLine
+                label={t("controlTower.lastRefresh")}
+                value={lastRefreshed ?? "-"}
+              />
+            </div>
+          </section>
 
+          {oeeLens === "quality" ? (
+            <>
+              <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_800px] xl:items-start">
+                <div className="rounded-[20px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.06)] sm:p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-[16px] font-bold">
+                      {t("controlTower.table.title")}
+                    </h2>
+                    <PlantFilterTabs
+                      value={plantFilter}
+                      onChange={setPlantFilter}
+                      t={t}
+                    />
+                  </div>
 
+                  <MobileWorkCenterCards
+                    rows={sortedWorkCenters}
+                    selected={selected}
+                    traceData={traceData}
+                    traceLoading={traceLoading}
+                    traceError={traceError}
+                    onSelect={setSelected}
+                    t={t}
+                  />
 
-{oeeLens === "quality" ? (
-  <>
-    <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_800px] xl:items-start">
-      <div className="rounded-[20px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.06)] sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-[16px] font-bold">
-            {t("controlTower.table.title")}
-          </h2>
-          <PlantFilterTabs
-            value={plantFilter}
-            onChange={setPlantFilter}
-            t={t}
-          />
-        </div>
+                  <div className="min-w-0">
+                    <WorkCenterRiskTable
+                      rows={sortedWorkCenters}
+                      selected={selected}
+                      onSelect={setSelected}
+                      t={t}
+                    />
+                  </div>
+                </div>
 
-        <MobileWorkCenterCards
-          rows={sortedWorkCenters}
-          selected={selected}
-          traceData={traceData}
-          traceLoading={traceLoading}
-          traceError={traceError}
-          onSelect={setSelected}
-          t={t}
-        />
+                <div className="space-y-3">
+                  <div className="flex justify-end">
+                    <ValidationGuideCard t={t} />
+                  </div>
 
-<div className="min-w-0">
-  <WorkCenterRiskTable
-    rows={sortedWorkCenters}
-    selected={selected}
-    onSelect={setSelected}
-    t={t}
-  />
-</div>
-      </div>
+                  <TraceValidationFilters
+                    dateFrom={traceDateFrom}
+                    dateTo={traceDateTo}
+                    poSearch={tracePoSearch}
+                    onDateFromChange={setTraceDateFrom}
+                    onDateToChange={setTraceDateTo}
+                    onPoSearchChange={setTracePoSearch}
+                    onClear={() => {
+                      setTraceDateFrom("");
+                      setTraceDateTo("");
+                      setTracePoSearch("");
+                    }}
+                    t={t}
+                  />
 
-      <div className="space-y-3">
-        <div className="flex justify-end">
-          <ValidationGuideCard t={t} />
-        </div>
+                  <TracePanel
+                    traceData={traceData}
+                    traceLoading={traceLoading}
+                    traceError={traceError}
+                    selected={selected}
+                    traceDateFrom={traceDateFrom}
+                    traceDateTo={traceDateTo}
+                    tracePoSearch={tracePoSearch}
+                    onClearSelected={() => setSelected(null)}
+                    t={t}
+                  />
+                </div>
+              </section>
 
-        <TraceValidationFilters
-          dateFrom={traceDateFrom}
-          dateTo={traceDateTo}
-          poSearch={tracePoSearch}
-          onDateFromChange={setTraceDateFrom}
-          onDateToChange={setTraceDateTo}
-          onPoSearchChange={setTracePoSearch}
-          onClear={() => {
-            setTraceDateFrom("");
-            setTraceDateTo("");
-            setTracePoSearch("");
-          }}
-          t={t}
-        />
+              <OeeReadinessPanel t={t} />
+            </>
+          ) : null}
 
-        <TracePanel
-          traceData={traceData}
-          traceLoading={traceLoading}
-          traceError={traceError}
-          selected={selected}
-          traceDateFrom={traceDateFrom}
-          traceDateTo={traceDateTo}
-          tracePoSearch={tracePoSearch}
-          onClearSelected={() => setSelected(null)}
-          t={t}
-        />
-      </div>
-    </section>
+          {oeeLens === "performance" ? (
+            <PerformanceValidationPanel
+              tenantId={tenantId}
+              domain={domain}
+              plantFilter={plantFilter}
+              onPlantFilterChange={setPlantFilter}
+              t={t}
+            />
+          ) : null}
 
-    <OeeReadinessPanel t={t} />
-  </>
-) : null}
+          {oeeLens === "validation" ? (
+            <ValidationCaseQueuePanel tenantId={tenantId} />
+          ) : null}
 
-{oeeLens === "performance" ? (
-  <PerformanceValidationPanel
-    tenantId={tenantId}
-    domain={domain}
-    plantFilter={plantFilter}
-    onPlantFilterChange={setPlantFilter}
-    t={t}
-  />
-) : null}
-
-{oeeLens !== "quality" && oeeLens !== "performance" ? (
-  <OeeReadinessPanel t={t} />
-) : null}
+          {oeeLens !== "quality" && oeeLens !== "performance" ? (
+            <OeeReadinessPanel t={t} />
+          ) : null}
         </div>
       </div>
     </div>
   );
 }
-function OeeReadinessPanel({
-  t,
-}: {
-  t: (key: string) => string;
-}) {
+function OeeReadinessPanel({ t }: { t: (key: string) => string }) {
   const readiness = [
     {
       component: t("controlTower.mvp2.quality"),
@@ -473,4 +470,3 @@ function InfoLine({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
-

@@ -98,70 +98,59 @@ const common = {
   /* ===== GENERIC META ===== */
   by: "โดย",
 
-cruDocuments: {
-  attachments: "เอกสาร",
+  cruDocuments: {
+    attachments: "เอกสาร",
 
-  attachmentsHelp:
-    "แนบเอกสารใบแจ้งหนี้ก่อนบันทึกร่าง",
+    attachmentsHelp: "แนบเอกสารใบแจ้งหนี้ก่อนบันทึกร่าง",
 
-  addFiles: "เพิ่มไฟล์",
+    addFiles: "เพิ่มไฟล์",
 
-  dropzoneTitle:
-    "เลือกเอกสาร",
+    dropzoneTitle: "เลือกเอกสาร",
 
-  dropzoneHelp:
-    "เลือกหลายไฟล์และดูตัวอย่างขณะกรอกแบบฟอร์ม",
+    dropzoneHelp: "เลือกหลายไฟล์และดูตัวอย่างขณะกรอกแบบฟอร์ม",
 
-  preview: "ดูตัวอย่าง",
+    preview: "ดูตัวอย่าง",
 
-  previewPanel: "ตัวอย่าง",
+    previewPanel: "ตัวอย่าง",
 
-  noDocumentSelected:
-    "ยังไม่ได้เลือกเอกสาร",
+    noDocumentSelected: "ยังไม่ได้เลือกเอกสาร",
 
-  selectDocumentToPreview:
-    "เลือกเอกสารเพื่อดูตัวอย่างที่นี่",
+    selectDocumentToPreview: "เลือกเอกสารเพื่อดูตัวอย่างที่นี่",
 
-  document: "เอกสาร",
+    document: "เอกสาร",
 
-  open: "เปิด",
+    open: "เปิด",
 
-  openDocument: "เปิดเอกสาร",
+    openDocument: "เปิดเอกสาร",
 
-  previewUnavailable:
-    "ไม่สามารถแสดงตัวอย่างเอกสารได้",
+    previewUnavailable: "ไม่สามารถแสดงตัวอย่างเอกสารได้",
 
-  pdfPreviewUnavailable:
-    "ไม่สามารถแสดงตัวอย่าง PDF ได้",
+    pdfPreviewUnavailable: "ไม่สามารถแสดงตัวอย่าง PDF ได้",
 
-  previewNotSupported:
-    "ไม่รองรับการแสดงตัวอย่างไฟล์ประเภทนี้",
+    previewNotSupported: "ไม่รองรับการแสดงตัวอย่างไฟล์ประเภทนี้",
 
-  loadingPreview:
-    "กำลังโหลดตัวอย่าง...",
+    loadingPreview: "กำลังโหลดตัวอย่าง...",
 
-  uploadInvoiceDocuments:
-    "อัปโหลดเอกสารใบแจ้งหนี้",
+    uploadInvoiceDocuments: "อัปโหลดเอกสารใบแจ้งหนี้",
 
-  uploadInvoiceDocumentsHelp:
-    "ลากและวางไฟล์ที่นี่ หรือเลือกไฟล์ด้วยตนเอง",
-},
-select: "เลือก",
-expandAll: "ขยายทั้งหมด",
-collapseAll: "ยุบทั้งหมด",
-axQueue: {
-  reviewQueueTitle: "คิวตรวจสอบ AI",
-
-  filters: {
-    intentAll: "เจตนา: ทั้งหมด",
-    outletAll: "สาขา: ทั้งหมด",
-    workerAll: "พนักงาน: ทั้งหมด",
-    sourceAll: "แหล่งที่มา: ทั้งหมด",
+    uploadInvoiceDocumentsHelp: "ลากและวางไฟล์ที่นี่ หรือเลือกไฟล์ด้วยตนเอง",
   },
+  select: "เลือก",
+  expandAll: "ขยายทั้งหมด",
+  collapseAll: "ยุบทั้งหมด",
+  axQueue: {
+    reviewQueueTitle: "คิวตรวจสอบ AI",
+    filtersTitle: "ตัวกรอง",
+    filters: {
+      intentAll: "เจตนา: ทั้งหมด",
+      outletAll: "สาขา: ทั้งหมด",
+      workerAll: "พนักงาน: ทั้งหมด",
+      sourceAll: "แหล่งที่มา: ทั้งหมด",
+    },
 
-activeFilters: "ตัวกรองที่ใช้งานอยู่",
-clearFilters: "ล้างตัวกรอง",
-},
+    activeFilters: "ตัวกรองที่ใช้งานอยู่",
+    clearFilters: "ล้างตัวกรอง",
+  },
 };
 
 export default common;

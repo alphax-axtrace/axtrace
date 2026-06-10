@@ -1,4 +1,5 @@
 const masterData = {
+  title: "マスタデータ",
   tabs: {
     workers: "従業員",
     outlets: "拠点",

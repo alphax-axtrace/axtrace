@@ -13,9 +13,25 @@
 export { AxQueueSidebar } from "./AxQueueSidebar";
 export { AxQueueStatRow } from "./AxQueueStatRow";
 export { AxQueueFilterButton } from "./AxQueueFilterButton";
+export { AxQueueInbox } from "./AxQueueInbox";
+export { AxQueueItemRow } from "./AxQueueItemRow";
+
+// Provider / Hooks
+export {
+  AxQueueProvider,
+  useAxQueue,
+} from "./state/AxQueueProvider";
 
 // Types (ONLY from single source of truth)
 export type {
   AxQueueStat,
   AxQueueFilter,
 } from "./types";
+
+export type {
+  AxQueueInboxItem,
+  AxQueueState,
+  AxQueueFilterState,
+  AxQueueSelectionState,
+  AxQueueInboxState,
+} from "./state/types";

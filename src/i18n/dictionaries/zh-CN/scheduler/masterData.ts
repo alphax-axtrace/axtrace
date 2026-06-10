@@ -1,4 +1,5 @@
 const masterData = {
+  title: "主数据",
   tabs: {
     workers: "员工",
     outlets: "门店",

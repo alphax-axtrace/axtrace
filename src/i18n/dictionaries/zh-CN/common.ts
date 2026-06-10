@@ -44,7 +44,7 @@ const common = {
   update: "更新",
   delete: "删除",
   add: "新增",
-  
+
   /* ===== STATUS ===== */
   ready: "就绪",
   thinking: "思考中...",
@@ -108,70 +108,59 @@ const common = {
   /* ===== GENERIC META ===== */
   by: "操作人",
 
-cruDocuments: {
-  attachments: "文件",
+  cruDocuments: {
+    attachments: "文件",
 
-  attachmentsHelp:
-    "保存草稿前请上传发票相关文件。",
+    attachmentsHelp: "保存草稿前请上传发票相关文件。",
 
-  addFiles: "添加文件",
+    addFiles: "添加文件",
 
-  dropzoneTitle:
-    "选择文件",
+    dropzoneTitle: "选择文件",
 
-  dropzoneHelp:
-    "可选择多个文件，并在填写表单时预览。",
+    dropzoneHelp: "可选择多个文件，并在填写表单时预览。",
 
-  preview: "预览",
+    preview: "预览",
 
-  previewPanel: "预览",
+    previewPanel: "预览",
 
-  noDocumentSelected:
-    "未选择文件",
+    noDocumentSelected: "未选择文件",
 
-  selectDocumentToPreview:
-    "选择文件以在此处预览。",
+    selectDocumentToPreview: "选择文件以在此处预览。",
 
-  document: "文件",
+    document: "文件",
 
-  open: "打开",
+    open: "打开",
 
-  openDocument: "打开文件",
+    openDocument: "打开文件",
 
-  previewUnavailable:
-    "无法预览文件。",
+    previewUnavailable: "无法预览文件。",
 
-  pdfPreviewUnavailable:
-    "PDF 无法预览。",
+    pdfPreviewUnavailable: "PDF 无法预览。",
 
-  previewNotSupported:
-    "不支持预览此文件类型。",
+    previewNotSupported: "不支持预览此文件类型。",
 
-  loadingPreview:
-    "正在加载预览...",
+    loadingPreview: "正在加载预览...",
 
-  uploadInvoiceDocuments:
-    "上传发票文件",
+    uploadInvoiceDocuments: "上传发票文件",
 
-  uploadInvoiceDocumentsHelp:
-    "将文件拖放到此处，或手动选择文件上传。",
-},
-select: "请选择",
-expandAll: "全部展开",
-collapseAll: "全部收起",
-axQueue: {
-  reviewQueueTitle: "AI审核队列",
-
-  filters: {
-    intentAll: "意图：全部",
-    outletAll: "门店：全部",
-    workerAll: "员工：全部",
-    sourceAll: "来源：全部",
+    uploadInvoiceDocumentsHelp: "将文件拖放到此处，或手动选择文件上传。",
   },
+  select: "请选择",
+  expandAll: "全部展开",
+  collapseAll: "全部收起",
+  axQueue: {
+    reviewQueueTitle: "AI审核队列",
+    filtersTitle: "筛选",
+    filters: {
+      intentAll: "意图：全部",
+      outletAll: "门店：全部",
+      workerAll: "员工：全部",
+      sourceAll: "来源：全部",
+    },
 
-activeFilters: "当前筛选",
-clearFilters: "清除筛选",
-},
+    activeFilters: "当前筛选",
+    clearFilters: "清除筛选",
+  },
 };
 
 export default common;

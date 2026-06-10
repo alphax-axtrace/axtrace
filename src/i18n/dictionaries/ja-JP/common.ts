@@ -55,8 +55,7 @@ const common = {
   copyMessage: "コピー",
   copy: "コピー",
   executeTaskPlaceholder: "タスクを実行...",
-  sendHelperText:
-    "Enter送信 • Shift+Enter改行 • ↑前回タスク",
+  sendHelperText: "Enter送信 • Shift+Enter改行 • ↑前回タスク",
 
   /* ===== COMPOSER ===== */
   collapse: "閉じる",
@@ -70,8 +69,7 @@ const common = {
   rerunTask: "再実行",
   pin: "固定",
   pinTask: "タスク固定",
-  sharedTasksHint:
-    "共有タスク • タップで実行 • 固定で常時表示 • ↑呼出",
+  sharedTasksHint: "共有タスク • タップで実行 • 固定で常時表示 • ↑呼出",
   send: "送信",
 
   /* ===== INSPECTOR / PAGING ===== */
@@ -89,25 +87,21 @@ const common = {
   cruDocuments: {
     attachments: "ドキュメント",
 
-    attachmentsHelp:
-      "下書き保存前に請求書ファイルを添付してください。",
+    attachmentsHelp: "下書き保存前に請求書ファイルを添付してください。",
 
     addFiles: "ファイル追加",
 
     dropzoneTitle: "ドキュメント選択",
 
-    dropzoneHelp:
-      "複数ファイルを選択し、入力中にプレビューできます。",
+    dropzoneHelp: "複数ファイルを選択し、入力中にプレビューできます。",
 
     preview: "プレビュー",
 
     previewPanel: "プレビュー",
 
-    noDocumentSelected:
-      "ドキュメント未選択",
+    noDocumentSelected: "ドキュメント未選択",
 
-    selectDocumentToPreview:
-      "プレビューするドキュメントを選択してください。",
+    selectDocumentToPreview: "プレビューするドキュメントを選択してください。",
 
     document: "ドキュメント",
 
@@ -115,20 +109,15 @@ const common = {
 
     openDocument: "ドキュメントを開く",
 
-    previewUnavailable:
-      "プレビューできません。",
+    previewUnavailable: "プレビューできません。",
 
-    pdfPreviewUnavailable:
-      "PDFプレビューできません。",
+    pdfPreviewUnavailable: "PDFプレビューできません。",
 
-    previewNotSupported:
-      "プレビュー未対応",
+    previewNotSupported: "プレビュー未対応",
 
-    loadingPreview:
-      "プレビュー読込中...",
+    loadingPreview: "プレビュー読込中...",
 
-    uploadInvoiceDocuments:
-      "請求書アップロード",
+    uploadInvoiceDocuments: "請求書アップロード",
 
     uploadInvoiceDocumentsHelp:
       "ファイルをドラッグ＆ドロップするか選択してください。",
@@ -137,19 +126,19 @@ const common = {
   select: "選択",
   expandAll: "すべて展開",
   collapseAll: "すべて閉じる",
-axQueue: {
-  reviewQueueTitle: "AIレビューキュー",
+  axQueue: {
+    reviewQueueTitle: "AIレビューキュー",
+    filtersTitle: "フィルター",
+    filters: {
+      intentAll: "意図: すべて",
+      outletAll: "拠点: すべて",
+      workerAll: "作業者: すべて",
+      sourceAll: "ソース: すべて",
+    },
 
-  filters: {
-    intentAll: "意図: すべて",
-    outletAll: "拠点: すべて",
-    workerAll: "作業者: すべて",
-    sourceAll: "ソース: すべて",
+    activeFilters: "アクティブフィルター",
+    clearFilters: "フィルターをクリア",
   },
-
-activeFilters: "アクティブフィルター",
-clearFilters: "フィルターをクリア",
-},
 };
 
 export default common;

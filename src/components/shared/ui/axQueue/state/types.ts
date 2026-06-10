@@ -11,6 +11,8 @@ export type AxQueueSelectionState = {
 export type AxQueueInboxItem = {
   id: string;
   title: string;
+  subtitle?: string;
+  meta?: string;
   type: "finance" | "ops" | "control" | "system";
   status: "open" | "pending" | "resolved";
 };

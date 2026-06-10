@@ -58,7 +58,7 @@ const common = {
   update: "Update",
   delete: "Delete",
   add: "Add",
-  
+
   /* ===== STATUS ===== */
   ready: "Ready",
   thinking: "Thinking...",
@@ -123,49 +123,44 @@ const common = {
   by: "By",
 
   cruDocuments: {
-      attachments: "Documents",
+    attachments: "Documents",
 
-      attachmentsHelp:
-      "Attach invoice files before saving the draft.",
+    attachmentsHelp: "Attach invoice files before saving the draft.",
 
-      addFiles: "Add files",
+    addFiles: "Add files",
 
-      dropzoneTitle:
-      "Choose documents",
+    dropzoneTitle: "Choose documents",
 
-      dropzoneHelp:
+    dropzoneHelp:
       "Select multiple files and preview them while filling the form.",
 
-      preview: "Preview",
+    preview: "Preview",
 
-      previewPanel: "Preview",
+    previewPanel: "Preview",
 
-      noDocumentSelected:
-      "No document selected",
+    noDocumentSelected: "No document selected",
 
-      selectDocumentToPreview:
-      "Select a document to preview it here.",
-      document: "Document",
-      open: "Open",
-      openDocument: "Open Document",
-      previewUnavailable: "Preview unavailable.",
-      pdfPreviewUnavailable: "PDF preview unavailable.",
-      previewNotSupported: "Preview not supported",
-      loadingPreview:
-      "Loading preview...",
+    selectDocumentToPreview: "Select a document to preview it here.",
+    document: "Document",
+    open: "Open",
+    openDocument: "Open Document",
+    previewUnavailable: "Preview unavailable.",
+    pdfPreviewUnavailable: "PDF preview unavailable.",
+    previewNotSupported: "Preview not supported",
+    loadingPreview: "Loading preview...",
 
-      uploadInvoiceDocuments:
-      "Upload invoice documents",
+    uploadInvoiceDocuments: "Upload invoice documents",
 
-      uploadInvoiceDocumentsHelp:
+    uploadInvoiceDocumentsHelp:
       "Drag and drop files here, or select them manually.",
-    },
-select: "Select",
-expandAll: "Expand all",
-collapseAll: "Collapse all",
+  },
+  select: "Select",
+  expandAll: "Expand all",
+  collapseAll: "Collapse all",
   /* ===== AXQUEUE (SHARED UI MODULE) ===== */
   axQueue: {
     reviewQueueTitle: "AI Review Queue",
+    filtersTitle: "Filters",
 
     filters: {
       intentAll: "Intent: All",
@@ -175,9 +170,8 @@ collapseAll: "Collapse all",
     },
 
     clearFilters: "Clear filters",
-activeFilters: "Active filters",
+    activeFilters: "Active filters",
   },
-
 };
 
 export default common;

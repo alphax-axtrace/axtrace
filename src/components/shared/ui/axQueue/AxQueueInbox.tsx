@@ -4,41 +4,39 @@ import { useAxQueue } from "./state/AxQueueProvider";
 import type { AxQueueInboxItem } from "./state/types";
 
 type Props = {
+  t: (key: string) => string;
   onSelect?: (item: AxQueueInboxItem) => void;
 };
 
-const typeLabelMap: Record<AxQueueInboxItem["type"], string> = {
-  finance: "Finance",
-  ops: "Operations",
-  control: "Control Tower",
-  system: "System",
-};
-
-const statusLabelMap: Record<AxQueueInboxItem["status"], string> = {
-  open: "Open",
-  pending: "Pending",
-  resolved: "Resolved",
-};
-
-/* =========================
-   SAFE ACCESS HELPERS
-========================= */
-
-function safeTypeLabel(type: string): string {
-  if (type in typeLabelMap) {
-    return typeLabelMap[type as keyof typeof typeLabelMap];
+function typeLabelKey(type: AxQueueInboxItem["type"]): string {
+  switch (type) {
+    case "finance":
+      return "controlTower.validationQueue.type.finance";
+    case "ops":
+      return "controlTower.validationQueue.type.ops";
+    case "control":
+      return "controlTower.validationQueue.type.control";
+    case "system":
+      return "controlTower.validationQueue.type.system";
+    default:
+      return "controlTower.validationQueue.type.system";
   }
-  return "System";
 }
 
-function safeStatusLabel(status: string): string {
-  if (status in statusLabelMap) {
-    return statusLabelMap[status as keyof typeof statusLabelMap];
+function statusLabelKey(status: AxQueueInboxItem["status"]): string {
+  switch (status) {
+    case "open":
+      return "controlTower.validationQueue.status.open";
+    case "pending":
+      return "controlTower.validationQueue.status.inReview";
+    case "resolved":
+      return "controlTower.validationQueue.status.resolved";
+    default:
+      return "controlTower.validationQueue.status.open";
   }
-  return "Open";
 }
 
-export function AxQueueInbox({ onSelect }: Props) {
+export function AxQueueInbox({ t, onSelect }: Props) {
   const { state, dispatch } = useAxQueue();
 
   const items = state.inbox.items;
@@ -46,7 +44,7 @@ export function AxQueueInbox({ onSelect }: Props) {
   if (!items.length) {
     return (
       <div className="p-6 text-sm text-slate-500">
-        No items in queue.
+        {t("controlTower.validationQueue.queue.empty")}
       </div>
     );
   }
@@ -54,8 +52,7 @@ export function AxQueueInbox({ onSelect }: Props) {
   return (
     <div className="space-y-2 p-4">
       {items.map((item) => {
-        const isSelected =
-          state.selection?.itemId === item.id;
+        const isSelected = state.selection?.itemId === item.id;
 
         return (
           <button
@@ -76,20 +73,27 @@ export function AxQueueInbox({ onSelect }: Props) {
                 : "bg-white border-slate-200 hover:bg-slate-50",
             ].join(" ")}
           >
-            {/* HEADER */}
             <div className="flex items-center justify-between">
-              <div className="text-sm font-semibold text-slate-900">
-                {item.title}
+              <div>
+                <div className="text-sm font-semibold text-slate-900">
+                  {item.title}
+                </div>
+
+                {item.subtitle ? (
+                  <div className="mt-0.5 text-[10px] text-slate-400">
+                    {item.subtitle}
+                  </div>
+                ) : null}
               </div>
 
               <div className="text-[10px] text-slate-400 uppercase">
-                {safeTypeLabel(item.type)}
+                {t(typeLabelKey(item.type))}
               </div>
             </div>
 
-            {/* STATUS */}
             <div className="mt-1 text-xs text-slate-500">
-              Status: {safeStatusLabel(item.status)}
+              {t("controlTower.validationQueue.fields.status")}:{" "}
+              {t(statusLabelKey(item.status))}
             </div>
           </button>
         );

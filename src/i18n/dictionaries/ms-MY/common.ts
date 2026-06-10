@@ -31,7 +31,7 @@ const common = {
   edit: "Edit",
   update: "Kemas Kini",
   delete: "Padam",
-  add: "Tambah", 
+  add: "Tambah",
 
   /* ===== STATUS ===== */
   ready: "Sedia",
@@ -97,70 +97,60 @@ const common = {
   /* ===== GENERIC META ===== */
   by: "Oleh",
 
-cruDocuments: {
-  attachments: "Dokumen",
+  cruDocuments: {
+    attachments: "Dokumen",
 
-  attachmentsHelp:
-    "Lampirkan dokumen invois sebelum menyimpan draf.",
+    attachmentsHelp: "Lampirkan dokumen invois sebelum menyimpan draf.",
 
-  addFiles: "Tambah fail",
+    addFiles: "Tambah fail",
 
-  dropzoneTitle:
-    "Pilih dokumen",
+    dropzoneTitle: "Pilih dokumen",
 
-  dropzoneHelp:
-    "Pilih beberapa fail dan pratontonnya semasa mengisi borang.",
+    dropzoneHelp: "Pilih beberapa fail dan pratontonnya semasa mengisi borang.",
 
-  preview: "Pratonton",
+    preview: "Pratonton",
 
-  previewPanel: "Pratonton",
+    previewPanel: "Pratonton",
 
-  noDocumentSelected:
-    "Tiada dokumen dipilih",
+    noDocumentSelected: "Tiada dokumen dipilih",
 
-  selectDocumentToPreview:
-    "Pilih dokumen untuk pratonton di sini.",
+    selectDocumentToPreview: "Pilih dokumen untuk pratonton di sini.",
 
-  document: "Dokumen",
+    document: "Dokumen",
 
-  open: "Buka",
+    open: "Buka",
 
-  openDocument: "Buka Dokumen",
+    openDocument: "Buka Dokumen",
 
-  previewUnavailable:
-    "Pratonton tidak tersedia.",
+    previewUnavailable: "Pratonton tidak tersedia.",
 
-  pdfPreviewUnavailable:
-    "Pratonton PDF tidak tersedia.",
+    pdfPreviewUnavailable: "Pratonton PDF tidak tersedia.",
 
-  previewNotSupported:
-    "Jenis fail ini tidak disokong untuk pratonton.",
+    previewNotSupported: "Jenis fail ini tidak disokong untuk pratonton.",
 
-  loadingPreview:
-    "Memuatkan pratonton...",
+    loadingPreview: "Memuatkan pratonton...",
 
-  uploadInvoiceDocuments:
-    "Muat naik dokumen invois",
+    uploadInvoiceDocuments: "Muat naik dokumen invois",
 
-  uploadInvoiceDocumentsHelp:
-    "Seret dan lepaskan fail di sini, atau pilih fail secara manual.",
-},
-select: "Pilih",
-expandAll: "Kembangkan Semua",
-collapseAll: "Tutup Semua",
-axQueue: {
-  reviewQueueTitle: "Baris Semakan AI",
-
-  filters: {
-    intentAll: "Tujuan: Semua",
-    outletAll: "Outlet: Semua",
-    workerAll: "Pekerja: Semua",
-    sourceAll: "Sumber: Semua",
+    uploadInvoiceDocumentsHelp:
+      "Seret dan lepaskan fail di sini, atau pilih fail secara manual.",
   },
+  select: "Pilih",
+  expandAll: "Kembangkan Semua",
+  collapseAll: "Tutup Semua",
+  axQueue: {
+    reviewQueueTitle: "Baris Semakan AI",
+    filtersTitle: "Penapis",
+    filters: {
+      intentAll: "Tujuan: Semua",
+      outletAll: "Outlet: Semua",
+      workerAll: "Pekerja: Semua",
+      sourceAll: "Sumber: Semua",
+    },
 
-activeFilters: "Penapis aktif",
-clearFilters: "Kosongkan penapis",
-},
+    activeFilters: "Penapis aktif",
+    clearFilters: "Kosongkan penapis",
+  },
 };
 
 export default common;

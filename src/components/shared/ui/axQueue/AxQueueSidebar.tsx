@@ -43,7 +43,7 @@ export function AxQueueSidebar({
 
             return (
               <AxQueueStatRow
-                key={s.label}
+                key={s.key}
                 stat={{
                   ...s,
                   active: isActive,
@@ -70,7 +70,7 @@ export function AxQueueSidebar({
 
             return (
               <AxQueueFilterButton
-                key={f.label}
+                key={`${f.key}:${f.value}`}
                 filter={f}
                 active={isActive}   // ❗ pass separately, NOT inside object
                 t={t}

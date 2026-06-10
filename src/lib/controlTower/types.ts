@@ -319,13 +319,14 @@ export type ControlTowerResponse =
 
 export type ValidationDomain =
   | "quality"
-  | "performance";
+  | "performance"
+  | "availability";
 
 export type ValidationStatus =
   | "open"
   | "in_review"
   | "resolved"
-  | "rejected";
+  | "closed";
 
 export type ValidationSeverity =
   | "low"

@@ -1,4 +1,5 @@
 const masterData = {
+  title: "Data Induk",
   tabs: {
     workers: "Pekerja",
     outlets: "Outlet",

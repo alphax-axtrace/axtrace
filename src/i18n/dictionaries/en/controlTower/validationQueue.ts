@@ -1,0 +1,75 @@
+const controlTowerValidationQueue = {
+  validationQueue: {
+    title: "Validation Queue",
+    subtitle: "Review validation cases requiring human confirmation.",
+
+    queue: {
+      empty: "No validation cases found.",
+      loading: "Loading validation cases...",
+      error: "Unable to load validation cases.",
+      allCases: "All Cases",
+      caseCount: "{count} cases",
+    },
+
+    stats: {
+      all: "All",
+      open: "Open",
+      inReview: "In Review",
+      resolved: "Resolved",
+      closed: "Closed",
+      critical: "Critical",
+      high: "High",
+      medium: "Medium",
+      low: "Low",
+    },
+
+    domain: {
+      quality: "Quality",
+      performance: "Performance",
+      availability: "Availability",
+    },
+
+    status: {
+      open: "Open",
+      inReview: "In Review",
+      resolved: "Resolved",
+      closed: "Closed",
+    },
+
+    severity: {
+      low: "Low",
+      medium: "Medium",
+      high: "High",
+      critical: "Critical",
+    },
+    issueType: {
+      MISSING_STANDARD_UPH: "Missing Standard UPH",
+    },
+    type: {
+      control: "Control Tower",
+      system: "System",
+      finance: "Finance",
+      ops: "Operations",
+    },
+
+    fields: {
+      status: "Status",
+      domain: "Domain",
+      severity: "Severity",
+      plant: "Plant",
+      issueType: "Issue type",
+      component: "Component",
+      validationNotes: "Validation notes",
+      assignedTo: "Assigned to",
+      createdAt: "Created at",
+    },
+
+    actions: {
+      refresh: "Refresh",
+      loadMore: "Load more",
+      clearFilters: "Clear filters",
+    },
+  },
+};
+
+export default controlTowerValidationQueue;

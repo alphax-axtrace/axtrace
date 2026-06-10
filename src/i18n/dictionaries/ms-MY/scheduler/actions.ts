@@ -1,6 +1,8 @@
 const actions = {
-  assignOpenShift: "Tugaskan Syif",
+  assignOpenShift: "Tetapkan Syif",
   rerun: "Jalankan Semula",
+  refresh: "Muat Semula",
+  filter: "Penapis",
 };
 
 export default actions;
