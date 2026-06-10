@@ -47,6 +47,7 @@ const EXCEPTION_MODES: ExceptionMode[] = [
 const WORKER_VISIBLE_EXCEPTION_MODES: ExceptionMode[] = [
   "OFF",
   "AFTER",
+  "BETWEEN",
 ];
 
 const FULL_TIME_LEAVE_MODES: FullTimeLeaveMode[] = [
