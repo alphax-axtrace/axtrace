@@ -76,6 +76,20 @@ const controlTowerValidationQueue = {
       loadMore: "加载更多",
       clearFilters: "清除筛选",
     },
+
+    performance: {
+      inlineFix: "แก้ไขประสิทธิภาพ",
+      enterUph: "กรอก UPH",
+      previewPerformance: "ตัวอย่างประสิทธิภาพ",
+      applyScope: "ขอบเขตการใช้",
+      scopeGroup: "ผลิตภัณฑ์ + กระบวนการ + ศูนย์งาน",
+      scopeMo: "เฉพาะ PO นี้",
+      affectedCases: "กรณีที่ได้รับผล",
+      apply: "ยืนยันและแทนที่",
+      resolutionGroup:
+        "ยืนยันค่า UPH มาตรฐานสำหรับกลุ่มผลิตภัณฑ์ / กระบวนการ / ศูนย์งานแล้ว",
+      resolutionMo: "ยืนยันค่า UPH มาตรฐานสำหรับ PO นี้แล้ว",
+    },
   },
 };
 
