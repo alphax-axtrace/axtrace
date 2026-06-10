@@ -62,12 +62,33 @@ const controlTowerValidationQueue = {
       validationNotes: "Validation notes",
       assignedTo: "Assigned to",
       createdAt: "Created at",
+      mo: "MO",
+      product: "Product",
+      workCenter: "Work Center",
+      process: "Process",
+      output: "Output",
+      runtime: "Runtime",
+      uph: "UPH",
     },
 
     actions: {
       refresh: "Refresh",
       loadMore: "Load more",
       clearFilters: "Clear filters",
+    },
+
+    performance: {
+      inlineFix: "Performance Fix",
+      enterUph: "Enter UPH",
+      previewPerformance: "Preview Performance",
+      applyScope: "Apply scope",
+      scopeGroup: "Product + Process + Work Center",
+      scopeMo: "This MO only",
+      affectedCases: "Affected cases",
+      apply: "Apply",
+      resolutionGroup:
+        "Standard UPH confirmed for product/process/work center group.",
+      resolutionMo: "Standard UPH confirmed for this MO only.",
     },
   },
 };

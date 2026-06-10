@@ -13,6 +13,7 @@ export type AxQueueInboxItem = {
   title: string;
   subtitle?: string;
   meta?: string;
+  metaLines?: string[];
   type: "finance" | "ops" | "control" | "system";
   status: "open" | "pending" | "resolved";
 };

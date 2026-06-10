@@ -147,7 +147,20 @@ const common = {
       workerAll: "Pekerja: Semua",
       sourceAll: "Sumber: Semua",
     },
+    type: {
+      finance: "Kewangan",
+      ops: "Operasi",
+      control: "Menara Kawalan",
+      system: "Sistem",
+    },
 
+    status: {
+      open: "Belum Diproses",
+      pending: "Dalam Semakan",
+      resolved: "Selesai",
+    },
+
+    empty: "Tiada item dalam barisan.",
     activeFilters: "Penapis aktif",
     clearFilters: "Kosongkan penapis",
   },
