@@ -632,6 +632,12 @@ export default function SchedulerWeeklyBoardGrid(props: {
     reason?: string;
   }>;
   onInjectQuickCreatedSlot: (slot: JobSlot) => void;
+  autoAssignFeedbackMessage?: string;
+  autoAssignFeedbackTone?: "success" | "warning" | "error";
+  autoAssignUndoVisible?: boolean;
+  autoAssignUndoLoading?: boolean;
+  onUndoLastAutoAssign?: () => Promise<void>;
+  onDismissAutoAssignFeedback?: () => void;
 }) {
   const {
     showRemarks = false,
@@ -666,6 +672,12 @@ export default function SchedulerWeeklyBoardGrid(props: {
     weekStartIso,
     onQuickAddRuntime,
     onInjectQuickCreatedSlot,
+    autoAssignFeedbackMessage = "",
+    autoAssignFeedbackTone = "success",
+    autoAssignUndoVisible = false,
+    autoAssignUndoLoading = false,
+    onUndoLastAutoAssign,
+    onDismissAutoAssignFeedback,
   } = props;
 
   const { t } = useI18n();
@@ -2113,6 +2125,51 @@ export default function SchedulerWeeklyBoardGrid(props: {
             >
               Cancel
             </button>
+          </div>
+        </div>
+      ) : null}
+
+      {autoAssignUndoVisible &&
+        autoAssignFeedbackMessage ? (
+        <div
+          className={[
+            "shrink-0 border-b px-4 py-2 text-xs",
+            autoAssignFeedbackTone === "error"
+              ? "border-red-200 bg-red-50 text-red-700"
+              : autoAssignFeedbackTone === "warning"
+                ? "border-amber-200 bg-amber-50 text-amber-700"
+                : "border-emerald-200 bg-emerald-50 text-emerald-700",
+          ].join(" ")}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 truncate">
+              {autoAssignFeedbackMessage}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void onUndoLastAutoAssign?.();
+                }}
+                disabled={autoAssignUndoLoading}
+                className="rounded-full border px-2.5 py-1 text-[11px] font-semibold"
+              >
+                {autoAssignUndoLoading
+                  ? t("scheduler.autoAssign.undoLoading")
+                  : t("scheduler.autoAssign.undo")}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onDismissAutoAssignFeedback?.();
+                }}
+                className="rounded-full border px-2 py-1 text-[11px]"
+              >
+                ✕
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

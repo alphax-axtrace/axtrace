@@ -167,6 +167,13 @@ type QuickLoadRootProps = {
   onWorkerWeekRowsChange?: (
     rows: QuickLoadWorkerWeekRow[]
   ) => void;
+
+  autoAssignFeedbackMessage?: string;
+  autoAssignFeedbackTone?: "success" | "warning" | "error";
+  autoAssignUndoVisible?: boolean;
+  autoAssignUndoLoading?: boolean;
+  onUndoLastAutoAssign?: () => Promise<void>;
+  onDismissAutoAssignFeedback?: () => void;
 };
 
 function normalizeWorkerIdForAvailability(value: string): string {
@@ -319,6 +326,13 @@ export function QuickLoadRoot({
   onPreviewNotifySlot,
   onNotifyWorkerSlots,
   onWorkerWeekRowsChange,
+
+  autoAssignFeedbackMessage = "",
+  autoAssignFeedbackTone = "success",
+  autoAssignUndoVisible = false,
+  autoAssignUndoLoading = false,
+  onUndoLastAutoAssign,
+  onDismissAutoAssignFeedback,
 }: QuickLoadRootProps) {
   const { t } = useI18n();
 
@@ -1229,6 +1243,55 @@ export function QuickLoadRoot({
                 >
                   {t("common.cancel")}
                 </button>
+              </div>
+            ) : null}
+
+            {autoAssignFeedbackMessage ? (
+              <div
+                className={[
+                  "border-b px-3 py-2 text-xs font-semibold",
+                  autoAssignFeedbackTone === "error"
+                    ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300"
+                    : autoAssignFeedbackTone === "warning"
+                      ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-300",
+                ].join(" ")}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 truncate">
+                    {t("scheduler.masterData.scheduleGeneration.successTitle")}:{" "}
+                    {autoAssignFeedbackMessage}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    {autoAssignUndoVisible ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void onUndoLastAutoAssign?.();
+                        }}
+                        disabled={autoAssignUndoLoading}
+                        className="rounded-full border border-current bg-white/80 px-2.5 py-1 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-950/80"
+                      >
+                        {autoAssignUndoLoading
+                          ? t("scheduler.masterData.scheduleGeneration.undoLoading")
+                          : t("scheduler.masterData.scheduleGeneration.undo")}
+                      </button>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDismissAutoAssignFeedback?.();
+                      }}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/70 dark:hover:bg-slate-900/70"
+                      aria-label={t("scheduler.actions.dismiss")}
+                      title={t("scheduler.actions.dismiss")}
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
               </div>
             ) : null}
 

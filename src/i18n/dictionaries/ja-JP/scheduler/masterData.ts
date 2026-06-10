@@ -381,6 +381,12 @@ const masterData = {
     generated: "生成済み",
     fixedWorkerAssignments: "固定スタッフ割り当て",
     miscCrewAssignments: "Misc Crew 割り当て",
+    undo: "元に戻す",
+    undoLoading: "元に戻しています...",
+    undoConfirm: "最後に Auto Assign で生成したスケジュールを元に戻しますか？",
+    undoSuccess: "Auto Assign を元に戻しました",
+    undoFailed: "Auto Assign の取り消しに失敗しました",
+    skipped: "スキップ",
   },
 };
 

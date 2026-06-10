@@ -94,7 +94,14 @@ type Props = {
     ok: boolean;
     reason?: string;
   }>;
+  autoAssignFeedbackMessage?: string;
+  autoAssignFeedbackTone?: "success" | "warning" | "error";
+  autoAssignUndoVisible?: boolean;
+  autoAssignUndoLoading?: boolean;
+  onUndoLastAutoAssign?: () => Promise<void>;
+  onDismissAutoAssignFeedback?: () => void;
 };
+
 
 function isWorkspaceOffSlot(slotItem: JobSlot): boolean {
   const record = slotItem as unknown as Record<string, unknown>;
@@ -205,6 +212,13 @@ export function SchedulerQuickLoadRuntimeSection({
 
   onPreviewNotifySlot,
   onNotifyWorkerSlots,
+
+  autoAssignFeedbackMessage = "",
+  autoAssignFeedbackTone = "success",
+  autoAssignUndoVisible = false,
+  autoAssignUndoLoading = false,
+  onUndoLastAutoAssign,
+  onDismissAutoAssignFeedback,
 }: Props) {
   const [quickLoadLoading, setQuickLoadLoading] = useState(false);
   const [availabilityEntries, setAvailabilityEntries] = useState<
@@ -296,39 +310,39 @@ export function SchedulerQuickLoadRuntimeSection({
     };
   }, [schedulerState, availabilityEntries, startDate, endDate]);
 
-async function handleUpdateConfirmationStatus(input: {
-  shift: unknown;
-  workerId: string;
-  date: string;
-  confirmation_status: "CONFIRMED" | "NOT_CONFIRMED";
-}): Promise<{ ok: boolean }> {
-  if (!tenantId) {
-    return { ok: false };
+  async function handleUpdateConfirmationStatus(input: {
+    shift: unknown;
+    workerId: string;
+    date: string;
+    confirmation_status: "CONFIRMED" | "NOT_CONFIRMED";
+  }): Promise<{ ok: boolean }> {
+    if (!tenantId) {
+      return { ok: false };
+    }
+    const record = input.shift as unknown as Record<string, unknown>;
+
+    const pk =
+      getString(record["pk"]) ||
+      getString(record["source_pk"]);
+
+    const sk =
+      getString(record["sk"]) ||
+      getString(record["source_sk"]) ||
+      getString(record["id"]) ||
+      getString(record["slot_id"]);
+
+    if (!pk || !sk) {
+      console.error("[runtime] missing pk/sk on shift", input.shift);
+      return { ok: false };
+    }
+    return await updateRuntimeConfirmationStatus({
+      tenant_id: tenantId,
+      pk,
+      sk,
+      confirmation_status: input.confirmation_status,
+    });
   }
-const record = input.shift as unknown as Record<string, unknown>;
 
-const pk =
-  getString(record["pk"]) ||
-  getString(record["source_pk"]);
-
-const sk =
-  getString(record["sk"]) ||
-  getString(record["source_sk"]) ||
-  getString(record["id"]) ||
-  getString(record["slot_id"]);
-
-if (!pk || !sk) {
-  console.error("[runtime] missing pk/sk on shift", input.shift);
-  return { ok: false };
-}
-  return await updateRuntimeConfirmationStatus({
-    tenant_id: tenantId,
-    pk,
-    sk,
-    confirmation_status: input.confirmation_status,
-  });
-}
-  
   return (
     <QuickLoadRoot
       schedulerState={quickLoadSchedulerState}
@@ -343,6 +357,13 @@ if (!pk || !sk) {
 
       onPreviewNotifySlot={onPreviewNotifySlot}
       onNotifyWorkerSlots={onNotifyWorkerSlots}
+
+      autoAssignFeedbackMessage={autoAssignFeedbackMessage}
+      autoAssignFeedbackTone={autoAssignFeedbackTone}
+      autoAssignUndoVisible={autoAssignUndoVisible}
+      autoAssignUndoLoading={autoAssignUndoLoading}
+      onUndoLastAutoAssign={onUndoLastAutoAssign}
+      onDismissAutoAssignFeedback={onDismissAutoAssignFeedback}
     />
   );
 }

@@ -382,6 +382,12 @@ const masterData = {
     generated: "已生成",
     fixedWorkerAssignments: "固定员工分配",
     miscCrewAssignments: "开放班次分配",
+    undo: "撤销",
+    undoLoading: "撤销中...",
+    undoConfirm: "撤销上一次 Auto Assign 生成的排班？",
+    undoSuccess: "已撤销 Auto Assign",
+    undoFailed: "撤销 Auto Assign 失败",
+    skipped: "已跳过",
   },
 };
 
