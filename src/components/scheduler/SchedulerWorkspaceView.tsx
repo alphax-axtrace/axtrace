@@ -180,6 +180,7 @@ import {
   moveShiftRuntimeAction,
 } from "@/components/scheduler/shared/runtimeActions";
 import {
+  fetchRuntimeRowsForWorkerDate,
   prepopulateWeekScheduleApi,
   undoPrepopulateWeekScheduleApi,
 } from "./workspace/api/schedulerWorkspaceApi";
@@ -417,6 +418,36 @@ function normalizeWorkspaceRuntimeCategory(value: unknown): string {
   return "SHIFT";
 }
 
+function formatWorkspaceIsoDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function buildWorkspaceIsoDateRange(
+  startDate: string,
+  endDate: string
+): string[] {
+  const start = new Date(`${startDate}T00:00:00`);
+  const end = new Date(`${endDate}T00:00:00`);
+
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return [];
+  }
+
+  const dates: string[] = [];
+  const cursor = new Date(start);
+
+  while (cursor <= end) {
+    dates.push(formatWorkspaceIsoDate(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  return dates;
+}
+
 function resolveWorkspaceRuntimeWorkerId(
   record: Record<string, unknown>
 ): string {
@@ -426,6 +457,42 @@ function resolveWorkspaceRuntimeWorkerId(
     record["source_worker_id"] ??
     ""
   ).trim();
+}
+
+function normalizeRuntimeReplacementRows(
+  input: {
+    workerId: string;
+    date: string;
+    rows: SchedulerBoardRow[];
+  }
+): SchedulerBoardRow[] {
+  return input.rows.map((row) => {
+    const record = row as unknown as Record<string, unknown>;
+
+    const resolvedWorkerId =
+      getString(record["assigned_worker_id"]) ||
+      getString(record["worker_id"]) ||
+      input.workerId;
+
+    const resolvedWorkerName =
+      getString(record["assigned_worker_name"]) ||
+      getString(record["worker_name"]) ||
+      resolvedWorkerId;
+
+    return {
+      ...row,
+      worker_id: resolvedWorkerId,
+      worker_name: resolvedWorkerName,
+      assigned_worker_id: resolvedWorkerId,
+      assigned_worker_name: resolvedWorkerName,
+      assigned_worker_label:
+        getString(record["assigned_worker_label"]) ||
+        getString(record["worker_label"]) ||
+        resolvedWorkerId,
+      date: getString(record["date"]) || input.date,
+      schedule_date: getString(record["schedule_date"]) || input.date,
+    } as SchedulerBoardRow;
+  });
 }
 
 function SchedulerWorkspaceViewContent(props: {
@@ -476,6 +543,9 @@ function SchedulerWorkspaceViewContent(props: {
   const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
     RuntimeReplacementSlice[]
   >([]);
+
+  const [runtimeInitialHydrated, setRuntimeInitialHydrated] =
+    useState<boolean>(false);
 
   const [scheduleStartDate, setScheduleStartDate] = useState<string>(() => {
     return resolveInitialDateRange({
@@ -555,11 +625,15 @@ function SchedulerWorkspaceViewContent(props: {
   const manualPublishQueueRef = useRef<Promise<void>>(Promise.resolve());
   const initialDispatchRefreshKeyRef = useRef<string>("");
   const initialDispatchRefreshTimerRef = useRef<number | null>(null);
+  const pendingRuntimeRehydrateRef = useRef(false);
+  const runtimeRehydrateInFlightRef = useRef(false);
+  const initialRuntimeRehydrateKeyRef = useRef<string>("");
 
   useEffect(() => {
     setState(buildInitialWorkspaceState(outputJson));
     setDispatchOverlayByKey({});
-    setRuntimeReplacementSlices([]);
+    setRuntimeReplacementSlices((current) => current);
+    setRuntimeInitialHydrated(false);
     setPolicy(buildSafePolicy(outputJson.policy));
     setLastAutoSummary("");
     setPublishMessage("");
@@ -655,6 +729,199 @@ function SchedulerWorkspaceViewContent(props: {
 
   const tenantLocked = Boolean(tenantId);
 
+  const rehydrateRuntimeAssignments = useCallback(async () => {
+    if (runtimeRehydrateInFlightRef.current) {
+      return;
+    }
+
+    if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
+      return;
+    }
+
+    const workerIds = state.workers
+      .map((worker) =>
+        String(
+          (worker as unknown as Record<string, unknown>)["id"] ?? ""
+        ).trim()
+      )
+      .filter((workerId) => workerId.length > 0);
+
+    if (!workerIds.length) {
+      setRuntimeInitialHydrated(true);
+      return;
+    }
+
+    const dates = buildWorkspaceIsoDateRange(
+      scheduleStartDate,
+      scheduleEndDate
+    );
+
+     if (!dates.length) {
+      setRuntimeInitialHydrated(true);
+      return;
+    }
+
+    runtimeRehydrateInFlightRef.current = true;
+
+    try {
+      const requests = workerIds.flatMap((workerId) =>
+        dates.map((date) => ({
+          workerId,
+          date,
+        }))
+      );
+
+      const results = await Promise.all(
+        requests.map(async ({ workerId, date }) => {
+          const result = await fetchRuntimeRowsForWorkerDate({
+            tenant_id: tenantId,
+            worker_id: workerId,
+            date,
+          });
+
+          console.log("[TRACE][Runtime Fetch]", {
+            workerId,
+            date,
+            ok: result.ok,
+            itemCount: result.items.length,
+          });
+
+          if (!result.ok) {
+            return {
+              workerId,
+              date,
+              rows: [] as SchedulerBoardRow[],
+            };
+          }
+
+          const activeItems = result.items.filter((item) => {
+            const record = item as Record<string, unknown>;
+            const isDeleted =
+              record["is_deleted"] === true ||
+              String(record["is_deleted"] ?? "").toLowerCase() === "true";
+
+            const deletedAt = String(record["deleted_at"] ?? "").trim();
+
+            return !isDeleted && !deletedAt;
+          });
+
+          return {
+            workerId,
+            date,
+            rows: normalizeRuntimeReplacementRows({
+              workerId,
+              date,
+              rows: toBoardRows(
+                activeItems as unknown as SchedulerBoardRow[]
+              ),
+            }),
+          };
+        })
+      );
+
+      const slices = results.filter((slice) => slice.rows.length > 0);
+
+      console.log("[TRACE][Runtime Rehydrate Slices]", {
+        sliceCount: slices.length,
+        slices: slices.map((slice) => ({
+          workerId: slice.workerId,
+          date: slice.date,
+          rowCount: slice.rows.length,
+        })),
+      });
+
+      setRuntimeReplacementSlices((current) => {
+        const replacementKeys = new Set(
+          results.map((slice) => `${slice.workerId}#${slice.date}`)
+        );
+
+        const otherSlices = current.filter(
+          (slice) =>
+            !replacementKeys.has(`${slice.workerId}#${slice.date}`)
+        );
+
+        return [...otherSlices, ...slices];
+      });
+    } finally {
+      runtimeRehydrateInFlightRef.current = false;
+      setRuntimeInitialHydrated(true);
+    }
+  }, [tenantId, scheduleStartDate, scheduleEndDate, state.workers]);
+
+  const handleWorkspaceRefresh = useCallback(() => {
+    console.log("[TRACE][Refresh Clicked]", {
+      tenantId,
+      scheduleStartDate,
+      scheduleEndDate,
+    });
+
+    pendingRuntimeRehydrateRef.current = true;
+
+    void Promise.resolve(onRefresh?.()).catch(() => {
+      pendingRuntimeRehydrateRef.current = false;
+    });
+  }, [
+    onRefresh,
+    tenantId,
+    scheduleStartDate,
+    scheduleEndDate,
+  ]);
+
+  useEffect(() => {
+    console.log("[TRACE][Runtime Rehydrate Effect]", {
+      pending: pendingRuntimeRehydrateRef.current,
+    });
+
+    if (!pendingRuntimeRehydrateRef.current) {
+      return;
+    }
+
+    pendingRuntimeRehydrateRef.current = false;
+
+    console.log("[TRACE][Runtime Rehydrate Start]");
+
+    void rehydrateRuntimeAssignments();
+  }, [outputJson, rehydrateRuntimeAssignments]);
+
+  useEffect(() => {
+    if (!tenantId || !scheduleStartDate || !scheduleEndDate) {
+      setRuntimeInitialHydrated(true);
+      return;
+    }
+
+    if (!state.workers.length) {
+      return;
+    }
+
+    const rehydrateKey = [
+      tenantId,
+      scheduleStartDate,
+      scheduleEndDate,
+      state.workers.length,
+    ].join("|");
+
+    if (initialRuntimeRehydrateKeyRef.current === rehydrateKey) {
+      return;
+    }
+
+    initialRuntimeRehydrateKeyRef.current = rehydrateKey;
+
+    console.log("[TRACE][Runtime Initial Rehydrate Start]", {
+      tenantId,
+      scheduleStartDate,
+      scheduleEndDate,
+      workerCount: state.workers.length,
+    });
+
+    void rehydrateRuntimeAssignments();
+  }, [
+    tenantId,
+    scheduleStartDate,
+    scheduleEndDate,
+    state.workers.length,
+    rehydrateRuntimeAssignments,
+  ]);
+
   const [headerActionsTarget, setHeaderActionsTarget] =
     useState<HTMLElement | null>(null);
 
@@ -690,7 +957,11 @@ function SchedulerWorkspaceViewContent(props: {
         }),
       baseRows
     );
-
+    console.log("[TRACE][RuntimeSlots]", {
+      baseRows: baseRows.length,
+      replacementSlices: runtimeReplacementSlices.length,
+      projectedRows: projectedRows.length,
+    });
     return projectBoardRows({
       baseRows: projectedRows,
       injectedRows: [],
@@ -1247,32 +1518,10 @@ function SchedulerWorkspaceViewContent(props: {
         deleteReason: "plan_board_move",
         patch: {
           onRuntimeRowsPatched: ({ workerId, date, rows }) => {
-            const normalizedRows = rows.map((row) => {
-              const record = row as unknown as Record<string, unknown>;
-
-              const resolvedWorkerId =
-                getString(record["assigned_worker_id"]) ||
-                getString(record["worker_id"]) ||
-                workerId;
-
-              const resolvedWorkerName =
-                getString(record["assigned_worker_name"]) ||
-                getString(record["worker_name"]) ||
-                resolvedWorkerId;
-
-              return {
-                ...row,
-                worker_id: resolvedWorkerId,
-                worker_name: resolvedWorkerName,
-                assigned_worker_id: resolvedWorkerId,
-                assigned_worker_name: resolvedWorkerName,
-                assigned_worker_label:
-                  getString(record["assigned_worker_label"]) ||
-                  getString(record["worker_label"]) ||
-                  resolvedWorkerId,
-                date: getString(record["date"]) || date,
-                schedule_date: getString(record["schedule_date"]) || date,
-              } as SchedulerBoardRow;
+            const normalizedRows = normalizeRuntimeReplacementRows({
+              workerId,
+              date,
+              rows,
             });
 
             setRuntimeReplacementSlices((current) => {
@@ -1374,6 +1623,12 @@ function SchedulerWorkspaceViewContent(props: {
         remarks: payload.remarks,
         patch: {
           onRuntimeRowsPatched: ({ workerId, date, rows }) => {
+            const normalizedRows = normalizeRuntimeReplacementRows({
+              workerId,
+              date,
+              rows,
+            });
+
             setRuntimeReplacementSlices((current) => {
               const otherSlices = current.filter(
                 (slice) =>
@@ -1388,7 +1643,7 @@ function SchedulerWorkspaceViewContent(props: {
                 {
                   workerId,
                   date,
-                  rows,
+                  rows: normalizedRows,
                 },
               ];
             });
@@ -3262,9 +3517,7 @@ function SchedulerWorkspaceViewContent(props: {
             void reloadWorkspaceResults("tab_return");
           }
         }}
-        onRefresh={() => {
-          onRefresh?.();
-        }}
+        onRefresh={handleWorkspaceRefresh}
         refreshLoading={refreshLoading}
         onToggleFilter={() => setShowBoardFilters((v) => !v)}
         onOpenMasterData={() => {
@@ -3560,7 +3813,7 @@ function SchedulerWorkspaceViewContent(props: {
         {viewMode === "quickload" ? (
           <div className="hidden lg:flex h-full min-h-0 flex-col overflow-hidden px-2 pb-2">
             <SchedulerQuickLoadRuntimeSection
-              schedulerState={state}
+              schedulerState={runtimeState}
               tenantId={tenantId}
               startDate={scheduleStartDate}
               endDate={scheduleEndDate}
@@ -3584,6 +3837,12 @@ function SchedulerWorkspaceViewContent(props: {
                 handleNotifyMultipleSlots
               }
               onRuntimeRowsPatched={({ workerId, date, rows }) => {
+                const normalizedRows = normalizeRuntimeReplacementRows({
+                  workerId,
+                  date,
+                  rows,
+                });
+
                 setRuntimeReplacementSlices((current) => {
                   const otherSlices = current.filter(
                     (slice) =>
@@ -3598,7 +3857,7 @@ function SchedulerWorkspaceViewContent(props: {
                     {
                       workerId,
                       date,
-                      rows,
+                      rows: normalizedRows,
                     },
                   ];
                 });
@@ -3683,6 +3942,12 @@ function SchedulerWorkspaceViewContent(props: {
                     onManualAssign={onManualAssign}
                     onRefreshResults={() => refreshDispatchStatuses("manual")}
                     onRuntimeRowsPatched={({ workerId, date, rows }) => {
+                      const normalizedRows = normalizeRuntimeReplacementRows({
+                        workerId,
+                        date,
+                        rows,
+                      });
+
                       setRuntimeReplacementSlices((current) => {
                         const otherSlices = current.filter(
                           (slice) =>
@@ -3697,7 +3962,7 @@ function SchedulerWorkspaceViewContent(props: {
                           {
                             workerId,
                             date,
-                            rows,
+                            rows: normalizedRows,
                           },
                         ];
                       });

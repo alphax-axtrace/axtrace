@@ -117,8 +117,8 @@ import {
 } from "./quickLoadAvailabilityTransform";
 import {
   projectBoardRows,
+  removeBoardRowsById,
   toBoardRows,
-  replaceBoardRowsForWorkerDate,
   type SchedulerBoardRow,
   sortRuntimeWorkerRows,
 } from "@/components/scheduler/shared/boardProjection";
@@ -336,15 +336,15 @@ export function QuickLoadRoot({
 }: QuickLoadRootProps) {
   const { t } = useI18n();
 
-  type RuntimeReplacementSlice = {
-    workerId: string;
-    date: string;
-    rows: SchedulerBoardRow[];
-  };
+  // type RuntimeReplacementSlice = {
+  //   workerId: string;
+  //   date: string;
+  //   rows: SchedulerBoardRow[];
+  // };
 
-  const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
-    RuntimeReplacementSlice[]
-  >([]);
+  // const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
+  //   RuntimeReplacementSlice[]
+  // >([]);
 
   type AvailabilityReplacementSlice = {
     workerId: string;
@@ -357,7 +357,13 @@ export function QuickLoadRoot({
     setAvailabilityReplacementSlices,
   ] = useState<AvailabilityReplacementSlice[]>([]);
 
+  const [
+    optimisticDeletedRowIds,
+    setOptimisticDeletedRowIds,
+  ] = useState<string[]>([]);
+
   const quickLoadState = useMemo(() => {
+
     if (typeof schedulerState !== "object" || schedulerState === null) {
       return buildQuickLoadState({});
     }
@@ -374,30 +380,72 @@ export function QuickLoadRoot({
             : []
     );
 
-    const projectedRows = runtimeReplacementSlices.reduce(
-      (rows, slice) =>
-        replaceBoardRowsForWorkerDate({
-          currentRows: rows,
-          replacementRows: slice.rows,
-          workerId: slice.workerId,
-          date: slice.date,
-        }),
-      baseRows
-    );
-
     const normalizedSchedulerState = {
       ...record,
       slots: projectBoardRows({
-        baseRows: projectedRows,
+        baseRows,
         injectedRows: [],
-        optimisticDeletedRowIds: [],
+        optimisticDeletedRowIds,
       }),
     };
 
-    return buildQuickLoadState(
+    console.log("[TRACE][QuickLoadRoot raw slots][HUNNY_ERANGA]", {
+      slots: (normalizedSchedulerState.slots ?? [])
+        .filter((slot) => {
+          const record = slot as Record<string, unknown>;
+
+          return (
+            String(record["worker_id"] ?? "").includes("PT_FLOATER_HUNNY") ||
+            String(record["worker_name"] ?? "").includes("HUNNY") ||
+            String(record["worker_id"] ?? "").includes("PT_FLOATER_ERANGA") ||
+            String(record["worker_name"] ?? "").includes("ERANGA")
+          );
+        })
+        .map((slot) => {
+          const record = slot as Record<string, unknown>;
+
+          return {
+            id: record["id"],
+            pk: record["pk"],
+            sk: record["sk"],
+            slot_id: record["slot_id"],
+            date: record["date"],
+            schedule_date: record["schedule_date"],
+            worker_id: record["worker_id"],
+            assigned_worker_id: record["assigned_worker_id"],
+            worker_name: record["worker_name"],
+            outlet_id: record["outlet_id"],
+            restaurant_id: record["restaurant_id"],
+            outlet_name: record["outlet_name"],
+            restaurant_name: record["restaurant_name"],
+            start: record["start"],
+            end: record["end"],
+            shift: record["shift"],
+            status: record["status"],
+            remarks: record["remarks"],
+          };
+        }),
+    });
+
+    const nextQuickLoadState = buildQuickLoadState(
       normalizedSchedulerState as Parameters<typeof buildQuickLoadState>[0]
     );
-  }, [schedulerState, runtimeReplacementSlices]);
+
+    console.log("[TRACE][QuickLoadState][HUNNY]", {
+      count: nextQuickLoadState.shifts.filter(
+        (shift) =>
+          shift.workerId.includes("PT_FLOATER_HUNNY") ||
+          shift.workerName.includes("HUNNY")
+      ).length,
+      shifts: nextQuickLoadState.shifts.filter(
+        (shift) =>
+          shift.workerId.includes("PT_FLOATER_HUNNY") ||
+          shift.workerName.includes("HUNNY")
+      ),
+    });
+
+    return nextQuickLoadState;
+  }, [schedulerState, optimisticDeletedRowIds]);
 
   const availabilityOverlays = useMemo(() => {
     const record =
@@ -500,6 +548,7 @@ export function QuickLoadRoot({
     workerName: string;
     date: string;
   } | null>(null);
+
   const openQuickCreate = (input: {
     workerId: string;
     workerName: string;
@@ -607,25 +656,6 @@ export function QuickLoadRoot({
         result.items as SchedulerBoardRow[]
       );
 
-      setRuntimeReplacementSlices((current) => {
-        const otherSlices = current.filter(
-          (slice) =>
-            !(
-              slice.workerId === input.workerId &&
-              slice.date === input.date
-            )
-        );
-
-        return [
-          ...otherSlices,
-          {
-            workerId: input.workerId,
-            date: input.date,
-            rows: replacementRows,
-          },
-        ];
-      });
-
       onRuntimeRowsPatched?.({
         workerId: input.workerId,
         date: input.date,
@@ -701,6 +731,15 @@ export function QuickLoadRoot({
     }
 
     try {
+      console.log("[QuickLoadRoot][Delete API Request]", {
+        tenant_id: tenantId,
+        slot_id: input.shiftId,
+        actor: "runtime_workspace",
+        delete_reason: "runtime_quick_delete",
+        start_date: input.date,
+        end_date: input.date,
+      });
+
       const result = await deleteSlotSchedulerApi({
         tenant_id: tenantId,
         slot_id: input.shiftId,
@@ -710,13 +749,32 @@ export function QuickLoadRoot({
         end_date: input.date,
       });
 
+      console.log("[QuickLoadRoot][Delete API Response]", result);
+
       if (!result.ok) {
         return;
       }
-      await refreshWorkerDateProjection({
+
+      setOptimisticDeletedRowIds((current) => {
+        if (current.includes(input.shiftId)) {
+          return current;
+        }
+        console.log("[QuickLoadRoot][Optimistic Delete Added]", {
+          shiftId: input.shiftId,
+        });
+
+        return [...current, input.shiftId];
+      });
+
+      const refreshResult = await refreshWorkerDateProjection({
         workerId: input.workerId,
         date: input.date,
         patchAvailability: false,
+      });
+
+      console.log("[QuickLoadRoot][Refresh Result]", {
+        ok: refreshResult.ok,
+        rowCount: refreshResult.rows.length,
       });
     } catch (error) {
       console.error("[QuickLoadRoot] runtime quick delete crashed", error);
@@ -786,6 +844,21 @@ export function QuickLoadRoot({
     });
 
     const rowsWithAvailability = rows.map((row) => {
+      if (
+        row.worker.id.includes("PT_FLOATER_HUNNY") ||
+        row.worker.name.includes("HUNNY") ||
+        row.worker.id.includes("PT_FLOATER_ERANGA") ||
+        row.worker.name.includes("ERANGA")
+      ) {
+        console.log("[TRACE][WorkerWeekView row][HUNNY_ERANGA]", {
+          worker: row.worker,
+          days: row.days.map((day) => ({
+            date: day.date,
+            shiftCount: day.shifts.length,
+            shifts: day.shifts,
+          })),
+        });
+      }
       return {
         ...row,
         days: row.days.map((day) => ({
@@ -1367,63 +1440,14 @@ export function QuickLoadRoot({
                 return;
               }
 
-              const optimisticRowsFromItem = toBoardRows([
-                result.item as unknown as SchedulerBoardRow,
-              ]);
-
-              const optimisticRows =
-                optimisticRowsFromItem.length > 0
-                  ? optimisticRowsFromItem
-                  : [result.item as unknown as SchedulerBoardRow];
-
-              setRuntimeReplacementSlices((current) => {
-                const existingSlice = current.find(
-                  (slice) =>
-                    slice.workerId === quickCreateTarget.workerId &&
-                    slice.date === quickCreateTarget.date
-                );
-
-                const otherSlices = current.filter(
-                  (slice) =>
-                    !(
-                      slice.workerId === quickCreateTarget.workerId &&
-                      slice.date === quickCreateTarget.date
-                    )
-                );
-
-                const rowMap = new Map<string, SchedulerBoardRow>();
-
-                for (const row of [
-                  ...(existingSlice?.rows ?? []),
-                  ...optimisticRows,
-                ]) {
-                  const record = row as Record<string, unknown>;
-
-                  const rowKey =
-                    String(record.sk ?? "").trim() ||
-                    String(record.source_sk ?? "").trim() ||
-                    String(record.id ?? "").trim() ||
-                    String(record.slot_id ?? "").trim();
-
-                  if (!rowKey) {
-                    continue;
-                  }
-
-                  rowMap.set(rowKey, row);
-                }
-
-                const nextRows = Array.from(rowMap.values());
-
-                return [
-                  ...otherSlices,
-                  {
-                    workerId: quickCreateTarget.workerId,
-                    date: quickCreateTarget.date,
-                    rows: nextRows,
-                  },
-                ];
-              });
-
+              setOptimisticDeletedRowIds((current) =>
+                current.filter(
+                  (id) =>
+                    id !== result.item?.id &&
+                    id !== result.item?.sk &&
+                    id !== result.item?.slot_id
+                )
+              );
 
               await refreshWorkerDateProjection({
                 workerId: quickCreateTarget.workerId,
@@ -1497,7 +1521,5 @@ export function QuickLoadRoot({
         isResend={whatsappWorkerModal?.isResend === true}
       />
     </section>
-
-
   );
 }
