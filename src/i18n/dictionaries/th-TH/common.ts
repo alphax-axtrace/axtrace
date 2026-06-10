@@ -147,7 +147,20 @@ const common = {
       workerAll: "พนักงาน: ทั้งหมด",
       sourceAll: "แหล่งที่มา: ทั้งหมด",
     },
+    type: {
+      finance: "การเงิน",
+      ops: "ปฏิบัติการ",
+      control: "คอนโทรลทาวเวอร์",
+      system: "ระบบ",
+    },
 
+    status: {
+      open: "ยังไม่ได้ดำเนินการ",
+      pending: "กำลังตรวจสอบ",
+      resolved: "แก้ไขแล้ว",
+    },
+
+    empty: "ไม่มีรายการในคิว",
     activeFilters: "ตัวกรองที่ใช้งานอยู่",
     clearFilters: "ล้างตัวกรอง",
   },

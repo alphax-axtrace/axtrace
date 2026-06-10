@@ -62,6 +62,13 @@ const controlTowerValidationQueue = {
       validationNotes: "หมายเหตุการตรวจสอบ",
       assignedTo: "ผู้รับผิดชอบ",
       createdAt: "สร้างเมื่อ",
+      mo: "คำสั่งผลิต",
+      product: "ผลิตภัณฑ์",
+      workCenter: "ศูนย์งาน",
+      process: "กระบวนการ",
+      output: "ปริมาณผลผลิต",
+      runtime: "เวลาการทำงาน",
+      uph: "UPH",
     },
 
     actions: {

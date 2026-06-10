@@ -24,8 +24,9 @@ import type {
 import {
   toAxQueueInboxItems,
   toAxQueueStats,
-} from "@/components/shared/ui/axQueue/adapters/validationCaseAxQueueAdapter";
-
+} from "../../adapters/validationCaseAxQueueAdapter";
+import { ValidationCasePerformanceInlineEditor } from "./ValidationCasePerformanceInlineEditor";
+import type { PerformanceApplyScope } from "../../utils/validationCasePerformance";
 type Props = {
   tenantId: string;
 };
@@ -76,7 +77,7 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
   const [nextCursor, setNextCursor] = useState<ValidationCursor | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
+  const [saving, setSaving] = useState(false);
   const adapter = useMemo(
     () => createValidationCasesAdapter(tenantId),
     [tenantId],
@@ -134,6 +135,55 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
   const inboxItems = useMemo(
     () => toAxQueueInboxItems(visibleItems, t),
     [visibleItems, t],
+  );
+
+  const selectedCase = useMemo(() => {
+    const selectedItemId = state.selection?.itemId;
+
+    if (!selectedItemId) {
+      return null;
+    }
+
+    return items.find((item) => item.case_id === selectedItemId) ?? null;
+  }, [items, state.selection?.itemId]);
+
+  const applyPerformanceFix = useCallback(
+    async (
+      relatedCases: ValidationCase[],
+      standardUph: number,
+      scope: PerformanceApplyScope,
+    ) => {
+      setSaving(true);
+      setError("");
+
+      try {
+        await Promise.all(
+          relatedCases.map((item) =>
+            adapter.updateCase(item.case_id, {
+              correction_payload: {
+                ...item.correction_payload,
+                standard_output_per_hour: standardUph,
+                apply_scope: scope,
+              },
+              status: "resolved",
+              resolution_summary:
+                scope === "group"
+                  ? t(
+                      "controlTower.validationQueue.performance.resolutionGroup",
+                    )
+                  : t("controlTower.validationQueue.performance.resolutionMo"),
+            }),
+          ),
+        );
+
+        await refresh();
+      } catch (caught: unknown) {
+        setError(readErrorMessage(caught));
+      } finally {
+        setSaving(false);
+      }
+    },
+    [adapter, refresh],
   );
 
   useEffect(() => {
@@ -207,7 +257,21 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
           </div>
         ) : null}
 
-        {!loading && !error ? <AxQueueInbox t={t} /> : null}
+        {!loading && !error ? (
+          <>
+            <AxQueueInbox t={t} />
+
+            {selectedCase?.domain === "performance" ? (
+              <ValidationCasePerformanceInlineEditor
+                cases={items}
+                selectedCase={selectedCase}
+                saving={saving}
+                t={t}
+                onApply={applyPerformanceFix}
+              />
+            ) : null}
+          </>
+        ) : null}
 
         {nextCursor ? (
           <div className="border-t border-slate-200 p-4">

@@ -62,6 +62,13 @@ const controlTowerValidationQueue = {
       validationNotes: "Nota Pengesahan",
       assignedTo: "Ditugaskan Kepada",
       createdAt: "Dicipta Pada",
+      mo: "MO",
+      product: "Produk",
+      workCenter: "Pusat Kerja",
+      process: "Proses",
+      output: "Kuantiti Output",
+      runtime: "Masa Operasi",
+      uph: "UPH",
     },
 
     actions: {

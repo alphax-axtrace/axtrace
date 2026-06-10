@@ -66,7 +66,25 @@ function formatTitle(item: ValidationCase): string {
 
   return item.case_id;
 }
+function readEvidenceText(item: ValidationCase, keys: string[]): string {
+  for (const key of keys) {
+    const value = item.evidence_snapshot[key];
 
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return String(value);
+    }
+  }
+
+  return "";
+}
+
+function labelValue(label: string, value: string): string {
+  return value ? `${label}: ${value}` : "";
+}
 function getTimestampValue(value: string): number {
   const time = new Date(value).getTime();
 
@@ -148,11 +166,75 @@ export function toAxQueueInboxItems(
   cases: ValidationCase[],
   t: TFunction,
 ): AxQueueInboxItem[] {
-  return sortValidationCases(cases).map((item) => ({
-    id: item.case_id,
-    title: issueTypeLabel(item, t),
-    subtitle: formatTitle(item),
-    type: "control",
-    status: toAxQueueStatus(item.status),
-  }));
+  return sortValidationCases(cases).map((item) => {
+    const moCode = readEvidenceText(item, ["mo_code"]);
+    const productCode = readEvidenceText(item, ["mitem_code"]);
+    const productName = readEvidenceText(item, ["mitem_name"]);
+
+    const workCenter = readEvidenceText(item, [
+      "mes_workcenter_code",
+      "work_center_code",
+    ]);
+
+    const process = readEvidenceText(item, [
+      "mes_process_code",
+      "mes_process_name",
+    ]);
+
+    const actualOutputQty = readEvidenceText(item, ["actual_output_qty"]);
+    const runtimeHours = readEvidenceText(item, ["runtime_hours"]);
+    const standardUph = readEvidenceText(item, ["standard_output_per_hour"]);
+
+    const contextLine = [
+      item.plant,
+      t(`controlTower.validationQueue.domain.${item.domain}`),
+      t(`controlTower.validationQueue.severity.${item.severity}`),
+    ]
+      .filter((value) => value.trim().length > 0)
+      .join(" • ");
+
+    return {
+      id: item.case_id,
+      title: issueTypeLabel(item, t),
+      subtitle: [
+        labelValue(t("controlTower.validationQueue.fields.mo"), moCode),
+      ]
+        .filter(Boolean)
+        .join(" • "),
+      metaLines: [
+        labelValue(
+          t("controlTower.validationQueue.fields.product"),
+          productName || productCode,
+        ),
+
+        [
+          labelValue(
+            t("controlTower.validationQueue.fields.workCenter"),
+            workCenter,
+          ),
+          labelValue(t("controlTower.validationQueue.fields.process"), process),
+        ]
+          .filter(Boolean)
+          .join(" • "),
+
+        [
+          labelValue(
+            t("controlTower.validationQueue.fields.output"),
+            actualOutputQty,
+          ),
+          labelValue(
+            t("controlTower.validationQueue.fields.runtime"),
+            runtimeHours,
+          ),
+          labelValue(t("controlTower.validationQueue.fields.uph"), standardUph),
+        ]
+          .filter(Boolean)
+          .join(" • "),
+
+        contextLine,
+      ].filter((line) => line.trim().length > 0),
+      type: "control",
+      status: toAxQueueStatus(item.status),
+    };
+  });
 }

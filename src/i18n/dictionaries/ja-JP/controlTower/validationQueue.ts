@@ -62,6 +62,13 @@ const controlTowerValidationQueue = {
       validationNotes: "検証メモ",
       assignedTo: "担当者",
       createdAt: "作成日時",
+      mo: "製造オーダー",
+      product: "製品",
+      workCenter: "作業センター",
+      process: "工程",
+      output: "生産数量",
+      runtime: "稼働時間",
+      uph: "UPH",
     },
 
     actions: {

@@ -169,6 +169,20 @@ const common = {
       sourceAll: "Source: All",
     },
 
+    type: {
+      finance: "Finance",
+      ops: "Operations",
+      control: "Control Tower",
+      system: "System",
+    },
+
+    status: {
+      open: "Open",
+      pending: "In Review",
+      resolved: "Resolved",
+    },
+
+    empty: "No items in queue.",
     clearFilters: "Clear filters",
     activeFilters: "Active filters",
   },

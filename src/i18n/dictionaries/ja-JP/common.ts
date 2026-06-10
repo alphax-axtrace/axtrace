@@ -135,7 +135,20 @@ const common = {
       workerAll: "作業者: すべて",
       sourceAll: "ソース: すべて",
     },
+    type: {
+      finance: "財務",
+      ops: "運用",
+      control: "コントロールタワー",
+      system: "システム",
+    },
 
+    status: {
+      open: "未対応",
+      pending: "レビュー中",
+      resolved: "解決済み",
+    },
+
+    empty: "キューに項目がありません。",
     activeFilters: "アクティブフィルター",
     clearFilters: "フィルターをクリア",
   },
