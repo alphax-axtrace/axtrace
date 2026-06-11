@@ -178,9 +178,16 @@ function buildQuickLoadSchedulerStateWithOffFallback(
     slotMap.set(key, slotItem);
 
     if (isWorkspaceOffSlot(slotItem)) {
-      lastWorkspaceOffSlotMap.set(key, slotItem);
+      const slotRecord = slotItem as unknown as Record<string, unknown>;
+      const source = getString(slotRecord["source"])?.trim().toUpperCase() || "";
+
+      if (source !== "QUICK_ADD") {
+        lastWorkspaceOffSlotMap.set(key, slotItem);
+      }
     }
   }
+
+  const currentStateKeys = new Set(slotMap.keys());
 
   for (const [key, offSlot] of lastWorkspaceOffSlotMap.entries()) {
     if (!isSlotInsideDateRange(offSlot, startDate, endDate)) {
