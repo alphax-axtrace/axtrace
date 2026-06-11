@@ -5,7 +5,7 @@ import { AxQueueSidebar } from "@/components/shared/ui/axQueue";
 
 import type {
   AxQueueStat,
-  AxQueueFilter,
+  AxQueueFilterGroup,
 } from "@/components/shared/ui/axQueue/types";
 
 import type { AxTone } from "@/lib/axUi/axTone";
@@ -40,40 +40,64 @@ export default function ReviewQueueSidebar(
   /* =========================
      STATS (SAFE MAPPING)
   ========================= */
-const stats: AxQueueStat[] = aiReviewQueueStats.map((item) => ({
-  key: item.key ?? item.label, // ✅ ADD THIS (CRITICAL FIX)
+  const stats: AxQueueStat[] = aiReviewQueueStats.map((item) => ({
+    key: item.key ?? item.label, // ✅ ADD THIS (CRITICAL FIX)
 
-  label: item.label,
-  value: item.value,
-  tone: mapTone(item.tone),
+    label: item.label,
+    value: item.value,
+    tone: mapTone(item.tone),
 
-  active: item.active === true,
-  reviewed: item.reviewed === true,
-}));
+    active: item.active === true,
+    reviewed: item.reviewed === true,
+  }));
 
   /* =========================
      FILTERS (FIXED KEY ISSUE)
   ========================= */
-  const filters: AxQueueFilter[] = [
+  const filterGroups: AxQueueFilterGroup[] = [
     {
       key: "intent",
       label: "opsIntake.filters.intentAll",
-      value: "all",
+      options: [
+        {
+          key: "intent-all",
+          label: "opsIntake.filters.intentAll",
+          value: "all",
+        },
+      ],
     },
     {
       key: "outlet",
       label: "opsIntake.filters.outletAll",
-      value: "all",
+      options: [
+        {
+          key: "outlet-all",
+          label: "opsIntake.filters.outletAll",
+          value: "all",
+        },
+      ],
     },
     {
       key: "worker",
       label: "opsIntake.filters.workerAll",
-      value: "all",
+      options: [
+        {
+          key: "worker-all",
+          label: "opsIntake.filters.workerAll",
+          value: "all",
+        },
+      ],
     },
     {
       key: "source",
       label: "opsIntake.filters.sourceAll",
-      value: "all",
+      options: [
+        {
+          key: "source-all",
+          label: "opsIntake.filters.sourceAll",
+          value: "all",
+        },
+      ],
     },
   ];
 
@@ -82,7 +106,7 @@ const stats: AxQueueStat[] = aiReviewQueueStats.map((item) => ({
       titleKey="axQueue.reviewQueueTitle"
       t={t}
       stats={stats}
-      filters={filters}
+      filterGroups={filterGroups}
       onClearFilters={() => {
         // TODO: connect filter store later
       }}
