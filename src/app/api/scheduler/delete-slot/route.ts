@@ -30,14 +30,7 @@ export async function POST(req: Request) {
   try {
     const requestBody = await req.clone().json();
 
-    console.log("[delete-slot/route][request]", requestBody);
-
     const result = await deleteSlotScheduler(req);
-
-    console.log("[delete-slot/route][response]", {
-      status: result.status,
-      body: result.body,
-    });
 
     return NextResponse.json(result.body, {
       status: result.status,
@@ -45,10 +38,6 @@ export async function POST(req: Request) {
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Scheduler delete slot failed";
-
-    console.log("[delete-slot/route][error]", {
-      reason: message,
-    });
 
     return NextResponse.json(
       {

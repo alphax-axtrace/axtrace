@@ -72,8 +72,6 @@ export async function deleteSlotScheduler(
 
   const body = (await req.json()) as unknown;
 
-  console.log("[deleteSlotScheduler][body]", body);
-
   const attempts: Array<{ path: string }> = [
     { path: "/scheduler/delete-slot" },
     { path: "/delete-slot" },
@@ -88,11 +86,6 @@ export async function deleteSlotScheduler(
   for (const attempt of attempts) {
     const upstreamUrl = `${apiBase}${attempt.path}`;
 
-    console.log("[deleteSlotScheduler][upstreamRequest]", {
-      upstreamUrl,
-      body,
-    });
-
     const response = await fetch(upstreamUrl, {
       method: "POST",
       headers: {
@@ -104,13 +97,6 @@ export async function deleteSlotScheduler(
     });
 
     const data = await parseJsonSafe(response);
-
-    console.log("[deleteSlotScheduler][upstreamResponse]", {
-      upstreamUrl,
-      status: response.status,
-      ok: response.ok,
-      body: data,
-    });
 
     lastStatus = response.status;
     lastBody = data;

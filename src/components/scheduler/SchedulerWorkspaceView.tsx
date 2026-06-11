@@ -779,13 +779,6 @@ function SchedulerWorkspaceViewContent(props: {
             date,
           });
 
-          console.log("[TRACE][Runtime Fetch]", {
-            workerId,
-            date,
-            ok: result.ok,
-            itemCount: result.items.length,
-          });
-
           if (!result.ok) {
             return {
               workerId,
@@ -821,15 +814,6 @@ function SchedulerWorkspaceViewContent(props: {
 
       const slices = results.filter((slice) => slice.rows.length > 0);
 
-      console.log("[TRACE][Runtime Rehydrate Slices]", {
-        sliceCount: slices.length,
-        slices: slices.map((slice) => ({
-          workerId: slice.workerId,
-          date: slice.date,
-          rowCount: slice.rows.length,
-        })),
-      });
-
       setRuntimeReplacementSlices((current) => {
         const replacementKeys = new Set(
           results.map((slice) => `${slice.workerId}#${slice.date}`)
@@ -849,12 +833,6 @@ function SchedulerWorkspaceViewContent(props: {
   }, [tenantId, scheduleStartDate, scheduleEndDate, state.workers]);
 
   const handleWorkspaceRefresh = useCallback(() => {
-    console.log("[TRACE][Refresh Clicked]", {
-      tenantId,
-      scheduleStartDate,
-      scheduleEndDate,
-    });
-
     pendingRuntimeRehydrateRef.current = true;
 
     void Promise.resolve(onRefresh?.()).catch(() => {
@@ -868,17 +846,11 @@ function SchedulerWorkspaceViewContent(props: {
   ]);
 
   useEffect(() => {
-    console.log("[TRACE][Runtime Rehydrate Effect]", {
-      pending: pendingRuntimeRehydrateRef.current,
-    });
-
     if (!pendingRuntimeRehydrateRef.current) {
       return;
     }
 
     pendingRuntimeRehydrateRef.current = false;
-
-    console.log("[TRACE][Runtime Rehydrate Start]");
 
     void rehydrateRuntimeAssignments();
   }, [outputJson, rehydrateRuntimeAssignments]);
@@ -905,13 +877,6 @@ function SchedulerWorkspaceViewContent(props: {
     }
 
     initialRuntimeRehydrateKeyRef.current = rehydrateKey;
-
-    console.log("[TRACE][Runtime Initial Rehydrate Start]", {
-      tenantId,
-      scheduleStartDate,
-      scheduleEndDate,
-      workerCount: state.workers.length,
-    });
 
     void rehydrateRuntimeAssignments();
   }, [
@@ -957,11 +922,7 @@ function SchedulerWorkspaceViewContent(props: {
         }),
       baseRows
     );
-    console.log("[TRACE][RuntimeSlots]", {
-      baseRows: baseRows.length,
-      replacementSlices: runtimeReplacementSlices.length,
-      projectedRows: projectedRows.length,
-    });
+    
     return projectBoardRows({
       baseRows: projectedRows,
       injectedRows: [],
