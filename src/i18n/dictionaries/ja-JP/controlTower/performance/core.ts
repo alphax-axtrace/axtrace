@@ -1,5 +1,6 @@
 // ja-JP/controlTower/performance/core.ts
 const controlTowerPerformanceCore = {
+  performance: "パフォーマンス",
   performanceValidation: "パフォーマンス検証",
   systemDefaultMappingReviewRequired: "システム既定マッピング — レビュー要",
   systemDefaultMappingDescription:

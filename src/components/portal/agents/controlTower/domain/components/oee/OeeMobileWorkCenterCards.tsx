@@ -69,9 +69,9 @@ export function OeeMobileWorkCenterCards({
               </div>
             </button>
 
-            {row.children.length > 0 ? (
+            {(row.children ?? []).length > 0 ? (
               <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-2">
-                {row.children.slice(0, 5).map((child) => {
+                {(row.children ?? []).slice(0, 5).map((child) => {
                   const isChildSelected =
                     selectedId === row.id && selectedChildId === child.id;
 
@@ -103,8 +103,8 @@ export function OeeMobileWorkCenterCards({
                           <Metric
                             key={`${child.id}_${metric.label}`}
                             label={metric.label}
-                            value={metric.value}
-                            tone={metric.tone}
+                            value={metric.value ?? "-"}
+                            tone={metric.tone ?? "default"}
                           />
                         ))}
                       </div>

@@ -1,6 +1,7 @@
 // src/i18n/dictionaries/en/controlTower/performance/core.ts
 
 const controlTowerPerformanceCore = {
+  performance: "Performance",
   performanceValidation: "Performance Validation",
   systemDefaultMappingReviewRequired:
     "System Default Mapping — Review Required",

@@ -123,7 +123,9 @@ export function OeeWorkCenterTable({
                     onClick={() => onSelectWorkCenter(row)}
                     className="cursor-pointer py-2 pr-3"
                   >
-                    <div className="font-semibold">{row.workCenterCode}</div>
+                    <div className="font-semibold">
+                      {row.workCenterCode || "-"}
+                    </div>
                     <div className="text-slate-500">
                       {row.workCenterName ?? "-"}
                     </div>

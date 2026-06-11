@@ -1,5 +1,6 @@
 // th-TH/controlTower/performance/core.ts
 const controlTowerPerformanceCore = {
+  performance: "ประสิทธิภาพ",
   performanceValidation: "การตรวจสอบประสิทธิภาพ",
   systemDefaultMappingReviewRequired: "การแมประบบเริ่มต้น — ต้องตรวจสอบ",
   systemDefaultMappingDescription:

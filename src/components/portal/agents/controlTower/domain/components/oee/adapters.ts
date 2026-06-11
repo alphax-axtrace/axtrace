@@ -1,7 +1,10 @@
-import type { MesWorkCenterRow } from "@/lib/controlTower/types";
+import type {
+  MesWorkCenterRow,
+  MoPerformanceRiskRow,
+} from "@/lib/controlTower/types";
 import { formatInt, formatNumber, formatPercent } from "@/lib/utils/number";
 import type { OeeMetricWorkCenterRow } from "./types";
-
+import type { PerformanceTraceRow } from "@/lib/controlTower/types";
 function qualityRate(okQty: number, totalQty: number): number {
   return totalQty > 0 ? (okQty / totalQty) * 100 : 0;
 }
@@ -25,6 +28,15 @@ function ngTone(value: number): "default" | "warning" | "bad" {
   return "default";
 }
 
+function performanceTone(
+  value: number | undefined,
+): "default" | "good" | "warning" | "bad" {
+  if (value === undefined) return "default";
+  if (value >= 85) return "good";
+  if (value >= 60) return "warning";
+  return "bad";
+}
+
 export function qualityWorkCentersToOeeRows(
   rows: MesWorkCenterRow[],
   t: (key: string) => string,
@@ -35,6 +47,10 @@ export function qualityWorkCentersToOeeRows(
     workCenterCode: row.workCenterCode,
     workCenterName: row.workCenterName,
     latestActivityTime: row.latestReportTime,
+    source: {
+      plantId: row.plantId,
+      workCenterCode: row.workCenterCode,
+    },
     metrics: [
       {
         label: t("controlTower.totalQty"),
@@ -62,7 +78,12 @@ export function qualityWorkCentersToOeeRows(
       sublabel: product.mitemName,
       meta: `${formatInt(product.poCount)} ${t(
         "controlTower.productionOrdersShort",
-      )} • ${formatInt(product.outputQty)} pcs`,
+      )} • ${formatInt(product.outputQty)} ${t("controlTower.piecesShort")}`,
+      source: {
+        plantId: row.plantId,
+        workCenterCode: row.workCenterCode,
+        mitemCode: product.mitemCode,
+      },
       metrics: [
         {
           label: t("controlTower.totalQty"),
@@ -86,4 +107,162 @@ export function qualityWorkCentersToOeeRows(
       ],
     })),
   }));
+}
+
+export function performanceRiskRowsToOeeRows(
+  rows: MoPerformanceRiskRow[],
+  t: (key: string) => string,
+): OeeMetricWorkCenterRow[] {
+  const grouped = new Map<string, OeeMetricWorkCenterRow>();
+
+  for (const row of rows) {
+    const workCenterCode = row.workCenterCode || t("controlTower.unknown");
+    const groupId = `${row.plant}_${workCenterCode}`;
+
+    const child = {
+      id: `${groupId}_${row.moCode}_${row.mitemCode ?? ""}`,
+      label: row.moCode,
+      sublabel: row.mitemCode
+        ? `${row.mitemCode}${row.mitemName ? ` · ${row.mitemName}` : ""}`
+        : row.mitemName,
+      meta: `${t("controlTower.performance.mappingStatus")}: ${
+        row.mappingStatus
+      }`,
+      metrics: [
+        {
+          label: t("controlTower.performance.performance"),
+          value:
+            row.performancePct === undefined
+              ? "-"
+              : formatPercent(row.performancePct),
+          tone: performanceTone(row.performancePct),
+        },
+        {
+          label: t("controlTower.performance.runTime"),
+          value: formatNumber(row.runtimeHours),
+        },
+        {
+          label: t("controlTower.performance.idealProductionTime"),
+          value: formatNumber(row.idealProductionTimeHours ?? 0),
+        },
+        {
+          label: t("controlTower.table.output"),
+          value: formatNumber(row.actualOutputQty),
+        },
+      ],
+      source: {
+        plantId: row.plant,
+        workCenterCode,
+        moCode: row.moCode,
+        mitemCode: row.mitemCode ?? "",
+      },
+    };
+
+    const current = grouped.get(groupId);
+
+    if (!current) {
+      grouped.set(groupId, {
+        id: groupId,
+        plantId: row.plant,
+        workCenterCode,
+        workCenterName: row.workCenterName,
+        latestActivityTime: undefined,
+        metrics: [
+          {
+            label: t("controlTower.performance.performance"),
+            value:
+              row.performancePct === undefined
+                ? "-"
+                : formatPercent(row.performancePct),
+            tone: performanceTone(row.performancePct),
+          },
+          {
+            label: t("controlTower.performance.runTime"),
+            value: formatNumber(row.runtimeHours),
+          },
+          {
+            label: t("controlTower.performance.idealProductionTime"),
+            value: formatNumber(row.idealProductionTimeHours ?? 0),
+          },
+          {
+            label: t("controlTower.table.output"),
+            value: formatNumber(row.actualOutputQty),
+          },
+        ],
+        children: [child],
+        source: {
+          plantId: row.plant,
+          workCenterCode,
+        },
+      });
+
+      continue;
+    }
+
+    current.children.push(child);
+  }
+
+  return Array.from(grouped.values());
+}
+
+export function performanceTraceToOeeRows(
+  rows: PerformanceTraceRow[],
+  t: (key: string) => string,
+): OeeMetricWorkCenterRow[] {
+  const grouped = new Map<string, OeeMetricWorkCenterRow>();
+
+  for (const row of rows) {
+    const key = `${row.plant}_${row.moCode}_${row.mesWorkcenterCode ?? "na"}`;
+
+    const existing = grouped.get(key);
+
+    const child = {
+      id: `${key}_${row.mesWorkstationCode ?? "na"}`,
+      label: row.mesWorkstationCode ?? "-",
+      sublabel: row.mesWorkstationName ?? "-",
+      meta: `${t("controlTower.performance.mappingStatus")}: ${
+        row.mappingStatus ?? "-"
+      }`,
+      metrics: [
+        {
+          label: t("controlTower.performance.actualOutput"),
+          value: String(row.actualOutputQty ?? 0),
+        },
+        {
+          label: t("controlTower.performance.expectedOutput"),
+          value: String(row.expectedOutputQty ?? 0),
+        },
+        {
+          label: t("controlTower.performance.runtimeHours"),
+          value: String(row.runtimeHours ?? 0),
+        },
+      ],
+    };
+
+    if (!existing) {
+      grouped.set(key, {
+        id: key,
+        plantId: row.plant,
+        workCenterCode: row.mesWorkcenterCode ?? "-",
+        workCenterName: row.mesWorkcenterName,
+        latestActivityTime: undefined,
+        metrics: [
+          {
+            label: t("controlTower.performance.actualOutput"),
+            value: String(row.actualOutputQty ?? 0),
+          },
+          {
+            label: t("controlTower.performance.runtimeHours"),
+            value: String(row.runtimeHours ?? 0),
+          },
+        ],
+        children: [child],
+      });
+      continue;
+    }
+
+    existing.children.push(child);
+  }
+
+  return Array.from(grouped.values());
 }

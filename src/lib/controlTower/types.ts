@@ -260,6 +260,8 @@ export type PerformanceOverviewRow = {
 
 export type MoPerformanceRiskRow = {
   plant: string;
+  workCenterCode?: string;
+  workCenterName?: string;
   moCode: string;
   mitemCode?: string;
   mitemName?: string;

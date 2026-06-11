@@ -1,15 +1,20 @@
 export type OeeMetricLens = "quality" | "performance" | "availability";
 
+export type OeeMetricTone = "default" | "good" | "warning" | "bad";
+
+export type OeeMetric = {
+  label: string;
+  value: string;
+  tone?: OeeMetricTone;
+};
+
 export type OeeMetricChildRow = {
   id: string;
   label: string;
   sublabel?: string;
   meta?: string;
-  metrics: Array<{
-    label: string;
-    value: string;
-    tone?: "default" | "good" | "warning" | "bad";
-  }>;
+  metrics: OeeMetric[];
+  source?: Record<string, string>;
 };
 
 export type OeeMetricWorkCenterRow = {
@@ -18,10 +23,7 @@ export type OeeMetricWorkCenterRow = {
   workCenterCode: string;
   workCenterName?: string;
   latestActivityTime?: string;
-  metrics: Array<{
-    label: string;
-    value: string;
-    tone?: "default" | "good" | "warning" | "bad";
-  }>;
+  metrics: OeeMetric[];
   children: OeeMetricChildRow[];
+  source?: Record<string, string>;
 };

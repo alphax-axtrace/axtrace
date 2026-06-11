@@ -197,6 +197,17 @@ async function runPerformanceAction(
       cursor: result.cursor,
       items: result.rows.map((row) => ({
         plant: toStringValue(row.plant),
+        workCenterCode: toStringValue(
+          row.work_center_code ||
+            row.workcenter_code ||
+            row.mes_workcenter_code,
+        ),
+
+        workCenterName: toStringValue(
+          row.work_center_name ||
+            row.workcenter_name ||
+            row.mes_workcenter_name,
+        ),
         moCode: toStringValue(row.mo_code),
         mitemCode: toStringValue(row.mitem_code),
         mitemName: toStringValue(row.mitem_name),

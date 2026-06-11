@@ -22,9 +22,13 @@ import {
 import { TraceValidationFilters } from "./components/TraceValidationFilters";
 import { ValidationGuideCard } from "./components/ValidationGuideCard";
 import { ValidationCaseQueuePanel } from "./components/validationQueue/ValidationCaseQueuePanel";
-import { qualityWorkCentersToOeeRows } from "./components/oee/adapters";
+import {
+  performanceRiskRowsToOeeRows,
+  qualityWorkCentersToOeeRows,
+} from "./components/oee/adapters";
 import { OeeWorkCenterTable } from "./components/oee/OeeWorkCenterTable";
 import { OeeMobileWorkCenterCards } from "./components/oee/OeeMobileWorkCenterCards";
+import { usePerformanceValidationData } from "../hooks/usePerformanceValidationData";
 
 type Props = {
   tenantId: string;
@@ -74,7 +78,17 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
   const [traceData, setTraceData] = useState<MesTraceResponse | null>(null);
   const [traceLoading, setTraceLoading] = useState(false);
   const [traceError, setTraceError] = useState<string | null>(null);
-
+  const {
+    overview: performanceOverview,
+    risk: performanceRisk,
+    loading: performanceLoading,
+    error: performanceError,
+    refresh: refreshPerformance,
+  } = usePerformanceValidationData({
+    tenantId,
+    domain,
+    plantFilter,
+  });
   const sortedWorkCenters = useMemo(() => {
     if (!data || !isMesOverview(data)) return [];
 
@@ -83,7 +97,12 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
       .sort((a, b) => b.ngRatePct - a.ngRatePct);
   }, [data, plantFilter]);
 
-  const oeeWorkCenterRows = qualityWorkCentersToOeeRows(sortedWorkCenters, t);
+  const oeeWorkCenterRows =
+    oeeLens === "performance"
+      ? performanceRiskRowsToOeeRows(performanceRisk?.items ?? [], t)
+      : oeeLens === "quality"
+        ? qualityWorkCentersToOeeRows(sortedWorkCenters, t)
+        : [];
 
   const filteredKpis = useMemo(() => {
     if (!data || !isMesOverview(data)) return null;
@@ -270,7 +289,13 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
                 <div className="rounded-[20px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.06)] sm:p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-[16px] font-bold">
-                      {t("controlTower.table.title")}
+                      {oeeLens === "performance"
+                        ? t("controlTower.performance.performanceByWorkCenter")
+                        : oeeLens === "quality"
+                          ? t("controlTower.table.title")
+                          : t(
+                              "controlTower.availability.availabilityByWorkCenter",
+                            )}
                     </h2>
                     <PlantFilterTabs
                       value={plantFilter}

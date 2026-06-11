@@ -1,5 +1,6 @@
 // zh-CN/controlTower/performance/core.ts
 const controlTowerPerformanceCore = {
+  performance: "性能",
   performanceValidation: "性能验证",
   systemDefaultMappingReviewRequired: "系统默认映射 — 需要复核",
   systemDefaultMappingDescription:

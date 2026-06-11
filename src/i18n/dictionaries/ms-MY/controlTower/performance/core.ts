@@ -1,5 +1,6 @@
 // ms-MY/controlTower/performance/core.ts
 const controlTowerPerformanceCore = {
+  performance: "Prestasi",
   performanceValidation: "Pengesahan Prestasi",
   systemDefaultMappingReviewRequired: "Pemetaan Lalai Sistem — Perlu Semakan",
   systemDefaultMappingDescription:

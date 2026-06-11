@@ -2,10 +2,13 @@ import type {
   MesKpis,
   MesProductRow,
   MesWorkCenterRow,
+  MoPerformanceRiskRow,
+  PerformanceOverviewResponse,
 } from "@/lib/controlTower/types";
 import type { PlantFilter } from "./PlantFilterTabs";
 import { axPanelClass } from "@/components/shared/ui/axResponsive";
 import { formatNumber, formatPercent } from "@/lib/utils/number";
+import { performanceRiskRowsToOeeRows } from "../components/oee/adapters";
 
 export type OeeLens =
   | "quality"
@@ -18,6 +21,8 @@ type Props = {
   plantFilter: PlantFilter;
   kpis: MesKpis | null;
   workCenters: MesWorkCenterRow[];
+  performanceOverview?: PerformanceOverviewResponse;
+  performanceRiskRows?: MoPerformanceRiskRow[];
   lastRefreshed: string | null;
   oeeLens: OeeLens;
   onOeeLensChange: (value: OeeLens) => void;
@@ -61,14 +66,25 @@ export function ExecutiveSummaryBar({
   plantFilter,
   kpis,
   workCenters,
+  performanceRiskRows, // ✅ ADD THIS
+  performanceOverview, // (already in type, safe to include)
   lastRefreshed,
   oeeLens,
   onOeeLensChange,
   t,
   onRefresh,
 }: Props) {
-  const topProductRisk = findTopProductRisk(workCenters);
-  const topRisk = workCenters[0] ?? null;
+  const totalPerformancePct = performanceOverview?.items?.[0]?.performancePct;
+  const isPerformance = oeeLens === "performance";
+  const activeWorkCenters = isPerformance
+    ? performanceRiskRowsToOeeRows(performanceRiskRows ?? [], t)
+    : workCenters;
+
+  const topRisk = activeWorkCenters[0] ?? null;
+
+  const topProductRisk = isPerformance
+    ? null
+    : findTopProductRisk(activeWorkCenters as MesWorkCenterRow[]);
 
   const selectedPlant =
     plantFilter === "all" ? t("controlTower.plantFilterAll") : plantFilter;
@@ -95,9 +111,9 @@ export function ExecutiveSummaryBar({
             "controlTower.oeePartial",
           )}`
         : oeeLens === "performance"
-          ? `${t("controlTower.performance.performanceOverview")} — ${t(
-              "controlTower.performance.performanceByWorkCenter",
-            )}`
+          ? totalPerformancePct != null
+            ? `${t("controlTower.performance.performanceOverview")} — ${formatPercent(totalPerformancePct)}`
+            : `${t("controlTower.performance.performanceOverview")} — ${t("controlTower.performance.performanceByWorkCenter")}`
           : oeeLens === "validation"
             ? `${t("controlTower.validationQueue.title")} — ${t(
                 "controlTower.validationQueue.subtitle",
@@ -223,7 +239,7 @@ export function ExecutiveSummaryBar({
               : oeeLens === "availability"
                 ? t("controlTower.oeePartial")
                 : oeeLens === "performance"
-                  ? t("controlTower.performance.performanceByWorkCenter")
+                  ? formatPercent(totalPerformancePct ?? 0)
                   : oeeLens === "validation"
                     ? t("controlTower.validationQueue.queue.allCases")
                     : t("controlTower.oeeNotReady")
