@@ -7,6 +7,7 @@ import type {
   MoPerformanceRiskResponse,
   PerformanceOverviewResponse,
   PerformanceTraceResponse,
+  PerformanceWorkCenterResponse,
 } from "./types";
 
 type CruEnvelope = {
@@ -92,7 +93,11 @@ function cursorFromEnvelope(payload: CruEnvelope): string | undefined {
 
 async function runPerformanceCruList(
   tenantId: string,
-  entity: "performance_overview" | "mo_performance_risk" | "performance_trace",
+  entity:
+    | "performance_overview"
+    | "performance_work_center"
+    | "mo_performance_risk"
+    | "performance_trace",
   payload: Record<string, unknown>,
 ): Promise<{
   rows: CruRecord[];
@@ -180,6 +185,62 @@ async function runPerformanceAction(
     return { ok: true, data };
   }
 
+  if (action === "performance_work_center") {
+    const result = await runPerformanceCruList(
+      tenantId,
+      "performance_work_center",
+      {
+        plant,
+        limit: filters?.limit ?? 100,
+        cursor: filters?.cursor,
+      },
+    );
+
+    const data: PerformanceWorkCenterResponse = {
+      domain: "mes",
+      action: "performance_work_center",
+      cursor: result.cursor,
+      items: result.rows.map((row) => ({
+        plant: toStringValue(row.plant),
+        plantName: toStringValue(row.plant_name),
+
+        workCenterCode: toStringValue(row.work_center_code),
+        workCenterName: toStringValue(row.work_center_name),
+
+        actualOutputQty: toNumberValue(row.actual_output_qty),
+        runtimeHours: toNumberValue(row.runtime_hours),
+        expectedOutputQty: toNumberValue(row.expected_output_qty),
+
+        earnedStandardHours: toNumberValue(row.earned_standard_hours),
+        idealProductionTimeHours: toNumberValue(
+          row.ideal_production_time_hours,
+        ),
+
+        performancePct: toNumberValue(row.performance_pct),
+        performanceCappedPct: toNumberValue(row.performance_capped_pct),
+        performanceFormula: toStringValue(row.performance_formula),
+
+        reviewRequiredPct: toNumberValue(row.review_required_pct),
+        readyRows: toNumberValue(row.ready_rows),
+        rowCount: toNumberValue(row.row_count),
+
+        workstationCount: toNumberValue(row.workstation_count),
+        processCount: toNumberValue(row.process_count),
+
+        runtimeSource: toStringValue(row.runtime_source),
+        standardUphSource: toStringValue(row.standard_uph_source),
+
+        mappingStatus: toStringValue(row.mapping_status),
+        mappingConfidence: toStringValue(row.mapping_confidence),
+        performanceStatus: toStringValue(row.performance_status),
+
+        latestActivityTime: toStringValue(row.latest_activity_time),
+      })),
+    };
+
+    return { ok: true, data };
+  }
+
   if (action === "mo_performance_risk") {
     const result = await runPerformanceCruList(
       tenantId,
@@ -245,13 +306,14 @@ async function runPerformanceAction(
   }
 
   if (action === "performance_trace") {
-    if (!filters?.moCode) {
-      return { ok: false, error: "missing_mo_code" };
+    if (!filters?.moCode && !filters?.workCenterCode) {
+      return { ok: false, error: "missing_performance_trace_filter" };
     }
 
     const result = await runPerformanceCruList(tenantId, "performance_trace", {
       plant,
       mo_code: filters.moCode,
+      work_center_code: filters.workCenterCode,
       limit: filters?.limit ?? 50,
       cursor: filters?.cursor,
     });
@@ -347,6 +409,7 @@ export async function runControlTowerAction(
   try {
     if (
       action === "performance_overview" ||
+      action === "performance_work_center" ||
       action === "mo_performance_risk" ||
       action === "performance_trace"
     ) {

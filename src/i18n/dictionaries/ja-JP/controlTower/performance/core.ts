@@ -14,6 +14,9 @@ const controlTowerPerformanceCore = {
   performanceByWorkCenter: "作業中心別パフォーマンス",
   hmlvPerformanceDescription:
     "HMLV生産では、理想生産時間を実行時間で割ってパフォーマンスを計算します。",
+  workCenterSummary: "作業センター概要",
+  workstations: "作業ステーション",
+  processes: "工程",
 };
 
 export default controlTowerPerformanceCore;

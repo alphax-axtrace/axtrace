@@ -9,6 +9,7 @@ export type ControlTowerAction =
   | "trace"
   | "refresh"
   | "performance_overview"
+  | "performance_work_center"
   | "mo_performance_risk"
   | "performance_trace";
 
@@ -258,6 +259,49 @@ export type PerformanceOverviewRow = {
   latestActivityTime?: string;
 };
 
+export type PerformanceWorkCenterRow = {
+  plant: string;
+  plantName?: string;
+
+  workCenterCode: string;
+  workCenterName?: string;
+
+  actualOutputQty: number;
+  actualGoodQty?: number;
+  actualNgQty?: number;
+
+  runtimeHours: number;
+  actualWorkTime?: number;
+
+  expectedOutputQty: number;
+  earnedStandardHours?: number;
+  idealProductionTimeHours?: number;
+
+  actualOutputPerHour?: number;
+
+  performancePct: number;
+  performanceCappedPct?: number;
+  performanceFormula?: string;
+
+  reviewRequiredPct: number;
+  readyRows: number;
+  rowCount: number;
+
+  moCount?: number;
+  mitemCount?: number;
+  workstationCount?: number;
+  processCount?: number;
+
+  runtimeSource?: string;
+  standardUphSource?: string;
+
+  mappingStatus: PerformanceMappingStatus;
+  mappingConfidence?: string;
+  performanceStatus?: PerformanceRiskLevel;
+
+  latestActivityTime?: string;
+};
+
 export type MoPerformanceRiskRow = {
   plant: string;
   workCenterCode?: string;
@@ -334,6 +378,13 @@ export type PerformanceOverviewResponse = {
   cursor?: string;
 };
 
+export type PerformanceWorkCenterResponse = {
+  domain: "mes";
+  action: "performance_work_center";
+  items: PerformanceWorkCenterRow[];
+  cursor?: string;
+};
+
 export type MoPerformanceRiskResponse = {
   domain: "mes";
   action: "mo_performance_risk";
@@ -352,6 +403,7 @@ export type ControlTowerResponse =
   | MesOverviewResponse
   | MesTraceResponse
   | PerformanceOverviewResponse
+  | PerformanceWorkCenterResponse
   | MoPerformanceRiskResponse
   | PerformanceTraceResponse;
 

@@ -16,6 +16,9 @@ const controlTowerPerformanceCore = {
   performanceByWorkCenter: "Performance by Work Center",
   hmlvPerformanceDescription:
     "Performance is calculated using Ideal Production Time divided by Run Time for HMLV production.",
+  workCenterSummary: "Work Center Summary",
+  workstations: "Workstations",
+  processes: "Processes",
 };
 
 export default controlTowerPerformanceCore;

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 type Props = {
   dateFrom: string;
   dateTo: string;
@@ -8,6 +10,7 @@ type Props = {
   onDateToChange: (value: string) => void;
   onSearchValueChange: (value: string) => void;
   onClear: () => void;
+  helpAction?: ReactNode;
   t: (key: string) => string;
 };
 
@@ -21,12 +24,17 @@ export function OeeTraceFilters({
   onDateToChange,
   onSearchValueChange,
   onClear,
+  helpAction,
   t,
 }: Props) {
   return (
     <section className="mb-3 rounded-[18px] border border-blue-100 bg-white/95 p-3 shadow-sm">
-      <div className="text-[12px] font-black text-slate-900">
-        {t("controlTower.traceFilters")}
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[12px] font-black text-slate-900">
+          {t("controlTower.traceFilters")}
+        </div>
+
+        {helpAction ? <div className="shrink-0">{helpAction}</div> : null}
       </div>
 
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">

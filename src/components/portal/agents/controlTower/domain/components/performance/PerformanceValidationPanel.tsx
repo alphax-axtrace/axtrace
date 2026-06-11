@@ -1,7 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { ControlTowerDomain, MoPerformanceRiskRow } from "@/lib/controlTower/types";
+import type {
+  ControlTowerDomain,
+  MoPerformanceRiskRow,
+} from "@/lib/controlTower/types";
 import { axPanelClass } from "@/components/shared/ui/axResponsive";
 import type { PlantFilter } from "../PlantFilterTabs";
 import { PlantFilterTabs } from "../PlantFilterTabs";
@@ -27,21 +30,16 @@ export function PerformanceValidationPanel({
   onPlantFilterChange,
   t,
 }: Props) {
-  const [selectedRow, setSelectedRow] =
-    useState<MoPerformanceRiskRow | null>(null);
+  const [selectedRow, setSelectedRow] = useState<MoPerformanceRiskRow | null>(
+    null,
+  );
 
-  const {
-    overview,
-    risk,
-    loading,
-    error,
-    lastRefreshed,
-    refresh,
-  } = usePerformanceValidationData({
-    tenantId,
-    domain,
-    plantFilter,
-  });
+  const { overview, risk, loading, error, lastRefreshed, refresh } =
+    usePerformanceValidationData({
+      tenantId,
+      domain,
+      plantFilter,
+    });
 
   const {
     trace,
@@ -84,7 +82,10 @@ export function PerformanceValidationPanel({
 
   function handleSelect(row: MoPerformanceRiskRow) {
     setSelectedRow(row);
-    void loadTrace(row.moCode, row.plant);
+    void loadTrace({
+      moCode: row.moCode,
+      plantId: row.plant,
+    });
   }
 
   function handleClearSelected() {
@@ -142,9 +143,7 @@ export function PerformanceValidationPanel({
                 t("controlTower.performance.reviewRequired")}
             </span>
           </div>
-          <div>
-            {t("controlTower.performance.notOfficialOee")}
-          </div>
+          <div>{t("controlTower.performance.notOfficialOee")}</div>
         </div>
       </section>
 
@@ -163,56 +162,56 @@ export function PerformanceValidationPanel({
       {!loading && !error ? (
         <>
           <PerformanceOverviewCards overview={overviewRow} t={t} />
-<div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_800px] xl:items-start">
-  <div className="min-w-0">
-          <section className={`${axPanelClass} p-3 sm:p-4`}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-[16px] font-black text-slate-950">
-                {t("controlTower.performance.moRiskTable")}
-              </h2>
-              <div className="text-xs font-semibold text-slate-500">
-                {riskRows.length.toLocaleString()}{" "}
-                {t("controlTower.performance.mo")}
-              </div>
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_800px] xl:items-start">
+            <div className="min-w-0">
+              <section className={`${axPanelClass} p-3 sm:p-4`}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-[16px] font-black text-slate-950">
+                    {t("controlTower.performance.moRiskTable")}
+                  </h2>
+                  <div className="text-xs font-semibold text-slate-500">
+                    {riskRows.length.toLocaleString()}{" "}
+                    {t("controlTower.performance.mo")}
+                  </div>
+                </div>
+
+                {riskRows.length === 0 ? (
+                  <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 text-sm text-slate-500">
+                    {t("controlTower.performance.noPerformanceData")}
+                  </div>
+                ) : (
+                  <>
+                    <MobilePerformanceCards
+                      rows={riskRows}
+                      selectedMoCode={selectedRow?.moCode ?? null}
+                      onSelect={handleSelect}
+                      t={t}
+                    />
+
+                    <div className="mt-3">
+                      <MoPerformanceRiskTable
+                        rows={riskRows}
+                        selectedMoCode={selectedRow?.moCode ?? null}
+                        onSelect={handleSelect}
+                        t={t}
+                      />
+                    </div>
+                  </>
+                )}
+              </section>
             </div>
 
-            {riskRows.length === 0 ? (
-              <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 text-sm text-slate-500">
-                {t("controlTower.performance.noPerformanceData")}
-              </div>
-            ) : (
-              <>
-                <MobilePerformanceCards
-                  rows={riskRows}
-                  selectedMoCode={selectedRow?.moCode ?? null}
-                  onSelect={handleSelect}
-                  t={t}
-                />
-
-                <div className="mt-3">
-                  <MoPerformanceRiskTable
-                    rows={riskRows}
-                    selectedMoCode={selectedRow?.moCode ?? null}
-                    onSelect={handleSelect}
-                    t={t}
-                  />
-                </div>
-              </>
-            )}
-    </section>
-  </div>
-
-  <aside className="hidden min-w-0 xl:block">
-    <PerformanceTracePanel
-            trace={trace}
-            loading={traceLoading}
-            error={traceError}
-            selectedMoCode={selectedRow?.moCode ?? null}
-            onClearSelected={handleClearSelected}
-      t={t}
-    />
-  </aside>
-</div>
+            <aside className="hidden min-w-0 xl:block">
+              <PerformanceTracePanel
+                trace={trace}
+                loading={traceLoading}
+                error={traceError}
+                selectedMoCode={selectedRow?.moCode ?? null}
+                onClearSelected={handleClearSelected}
+                t={t}
+              />
+            </aside>
+          </div>
         </>
       ) : null}
     </div>

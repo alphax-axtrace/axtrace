@@ -5,6 +5,7 @@ import type {
   ControlTowerDomain,
   MoPerformanceRiskResponse,
   PerformanceOverviewResponse,
+  PerformanceWorkCenterResponse,
 } from "@/lib/controlTower/types";
 import type { PlantFilter } from "../domain/components/PlantFilterTabs";
 
@@ -16,6 +17,7 @@ type UsePerformanceValidationDataParams = {
 
 type UsePerformanceValidationDataResult = {
   overview: PerformanceOverviewResponse | null;
+  workCenters: PerformanceWorkCenterResponse | null;
   risk: MoPerformanceRiskResponse | null;
   loading: boolean;
   error: string | null;
@@ -24,7 +26,7 @@ type UsePerformanceValidationDataResult = {
 };
 
 function isPerformanceOverviewResponse(
-  data: unknown
+  data: unknown,
 ): data is PerformanceOverviewResponse {
   return (
     typeof data === "object" &&
@@ -33,8 +35,18 @@ function isPerformanceOverviewResponse(
   );
 }
 
+function isPerformanceWorkCenterResponse(
+  data: unknown,
+): data is PerformanceWorkCenterResponse {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as PerformanceWorkCenterResponse).action === "performance_work_center"
+  );
+}
+
 function isMoPerformanceRiskResponse(
-  data: unknown
+  data: unknown,
 ): data is MoPerformanceRiskResponse {
   return (
     typeof data === "object" &&
@@ -48,8 +60,11 @@ export function usePerformanceValidationData({
   domain = "mes",
   plantFilter,
 }: UsePerformanceValidationDataParams): UsePerformanceValidationDataResult {
-  const [overview, setOverview] =
-    useState<PerformanceOverviewResponse | null>(null);
+  const [overview, setOverview] = useState<PerformanceOverviewResponse | null>(
+    null,
+  );
+  const [workCenters, setWorkCenters] =
+    useState<PerformanceWorkCenterResponse | null>(null);
   const [risk, setRisk] = useState<MoPerformanceRiskResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +79,7 @@ export function usePerformanceValidationData({
         plantId: plantFilter,
       };
 
-      const [overviewRes, riskRes] = await Promise.all([
+      const [overviewRes, workCenterRes, riskRes] = await Promise.all([
         fetch("/api/control-tower/run", {
           method: "POST",
           headers: {
@@ -80,6 +95,23 @@ export function usePerformanceValidationData({
             },
           }),
         }),
+
+        fetch("/api/control-tower/run", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            tenantId,
+            domain,
+            action: "performance_work_center",
+            filters: {
+              ...baseFilters,
+              limit: 100,
+            },
+          }),
+        }),
+
         fetch("/api/control-tower/run", {
           method: "POST",
           headers: {
@@ -103,6 +135,12 @@ export function usePerformanceValidationData({
         error?: string;
       } = await overviewRes.json();
 
+      const workCenterJson: {
+        ok: boolean;
+        data?: unknown;
+        error?: string;
+      } = await workCenterRes.json();
+
       const riskJson: {
         ok: boolean;
         data?: unknown;
@@ -116,16 +154,27 @@ export function usePerformanceValidationData({
         throw new Error(overviewJson.error || "performance_overview_failed");
       }
 
+      if (
+        !workCenterJson.ok ||
+        !isPerformanceWorkCenterResponse(workCenterJson.data)
+      ) {
+        throw new Error(
+          workCenterJson.error || "performance_work_center_failed",
+        );
+      }
+
       if (!riskJson.ok || !isMoPerformanceRiskResponse(riskJson.data)) {
         throw new Error(riskJson.error || "mo_performance_risk_failed");
       }
 
       setOverview(overviewJson.data);
+      setWorkCenters(workCenterJson.data);
       setRisk(riskJson.data);
       setLastRefreshed(new Date().toISOString());
     } catch (err) {
       setError(err instanceof Error ? err.message : "performance_error");
       setOverview(null);
+      setWorkCenters(null);
       setRisk(null);
     } finally {
       setLoading(false);
@@ -138,6 +187,7 @@ export function usePerformanceValidationData({
 
   return {
     overview,
+    workCenters,
     risk,
     loading,
     error,
