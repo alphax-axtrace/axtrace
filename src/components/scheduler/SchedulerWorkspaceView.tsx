@@ -207,6 +207,7 @@ type SchedulerCopilotIntentDetail = {
 const DISABLE_NOTIFY = true;
 
 const SCHEDULER_PENDING_INTENT_KEY = "ax:scheduler-copilot-pending-intent";
+const RUNTIME_REHYDRATE_BATCH_SIZE = 12;
 
 const workspaceIconButtonClass =
   "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
@@ -729,7 +730,9 @@ function SchedulerWorkspaceViewContent(props: {
 
   const tenantLocked = Boolean(tenantId);
 
+
   const rehydrateRuntimeAssignments = useCallback(async () => {
+    console.count("[runtime_rehydrate][invoke]");
     if (runtimeRehydrateInFlightRef.current) {
       return;
     }
@@ -756,7 +759,7 @@ function SchedulerWorkspaceViewContent(props: {
       scheduleEndDate
     );
 
-     if (!dates.length) {
+    if (!dates.length) {
       setRuntimeInitialHydrated(true);
       return;
     }
@@ -771,46 +774,61 @@ function SchedulerWorkspaceViewContent(props: {
         }))
       );
 
-      const results = await Promise.all(
-        requests.map(async ({ workerId, date }) => {
-          const result = await fetchRuntimeRowsForWorkerDate({
-            tenant_id: tenantId,
-            worker_id: workerId,
-            date,
-          });
+      const results: RuntimeReplacementSlice[] = [];
 
-          if (!result.ok) {
+      for (
+        let index = 0;
+        index < requests.length;
+        index += RUNTIME_REHYDRATE_BATCH_SIZE
+      ) {
+        const batch = requests.slice(
+          index,
+          index + RUNTIME_REHYDRATE_BATCH_SIZE
+        );
+
+        const batchResults = await Promise.all(
+          batch.map(async ({ workerId, date }) => {
+            const result = await fetchRuntimeRowsForWorkerDate({
+              tenant_id: tenantId,
+              worker_id: workerId,
+              date,
+            });
+
+            if (!result.ok) {
+              return {
+                workerId,
+                date,
+                rows: [] as SchedulerBoardRow[],
+              };
+            }
+
+            const activeItems = result.items.filter((item) => {
+              const record = item as Record<string, unknown>;
+              const isDeleted =
+                record["is_deleted"] === true ||
+                String(record["is_deleted"] ?? "").toLowerCase() === "true";
+
+              const deletedAt = String(record["deleted_at"] ?? "").trim();
+
+              return !isDeleted && !deletedAt;
+            });
+
             return {
               workerId,
               date,
-              rows: [] as SchedulerBoardRow[],
+              rows: normalizeRuntimeReplacementRows({
+                workerId,
+                date,
+                rows: toBoardRows(
+                  activeItems as unknown as SchedulerBoardRow[]
+                ),
+              }),
             };
-          }
+          })
+        );
 
-          const activeItems = result.items.filter((item) => {
-            const record = item as Record<string, unknown>;
-            const isDeleted =
-              record["is_deleted"] === true ||
-              String(record["is_deleted"] ?? "").toLowerCase() === "true";
-
-            const deletedAt = String(record["deleted_at"] ?? "").trim();
-
-            return !isDeleted && !deletedAt;
-          });
-
-          return {
-            workerId,
-            date,
-            rows: normalizeRuntimeReplacementRows({
-              workerId,
-              date,
-              rows: toBoardRows(
-                activeItems as unknown as SchedulerBoardRow[]
-              ),
-            }),
-          };
-        })
-      );
+        results.push(...batchResults);
+      }
 
       const slices = results.filter((slice) => slice.rows.length > 0);
 
@@ -922,7 +940,7 @@ function SchedulerWorkspaceViewContent(props: {
         }),
       baseRows
     );
-    
+
     return projectBoardRows({
       baseRows: projectedRows,
       injectedRows: [],
