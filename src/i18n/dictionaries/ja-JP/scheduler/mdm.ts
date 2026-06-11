@@ -103,6 +103,30 @@ const mdm = {
     male: "男性",
     female: "女性",
   },
+
+  salary: {
+    sectionTitle: "給与情報",
+    sectionSubtitle: "給与マスターデータ用の従業員給与情報。",
+    payType: "給与形態",
+    hourly: "時給",
+    monthly: "月給",
+    daily: "日給",
+    hourlyRate: "時給",
+    dailySalary: "日給",
+    monthlySalary: "月給",
+    workDaysPerWeek: "週の勤務日数",
+    annualLeaveEntitlementDays: "年次有給休暇",
+    medicalLeaveEntitlementDays: "病気休暇",
+  },
+
+  salaryPlaceholders: {
+    hourlyRate: "例: 7.50",
+    dailySalary: "例: 100",
+    monthlySalary: "例: 2800",
+    workDaysPerWeek: "例: 6",
+    annualLeaveEntitlementDays: "例: 7",
+    medicalLeaveEntitlementDays: "例: 14",
+  },
 };
 
 export default mdm;

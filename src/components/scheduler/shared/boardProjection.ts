@@ -39,9 +39,22 @@ export type SchedulerBoardInput =
   | null
   | undefined;
 
+// const BOARD_ROW_ID_FIELDS = [
+//   "id",
+//   "sk",
+//   "slot_id",
+//   "slotId",
+//   "assignment_sk",
+//   "assignment_sk_v2",
+// ] as const;
+
 const BOARD_ROW_ID_FIELDS = [
-  "id",
   "sk",
+  "source_sk",
+  "id",
+] as const;
+
+const BOARD_ROW_LEGACY_MATCH_FIELDS = [
   "slot_id",
   "slotId",
   "assignment_sk",
@@ -107,7 +120,10 @@ function boardRowMatchesId(
   row: SchedulerBoardRow,
   targetId: string
 ): boolean {
-  return BOARD_ROW_ID_FIELDS.some(
+  return [
+    ...BOARD_ROW_ID_FIELDS,
+    ...BOARD_ROW_LEGACY_MATCH_FIELDS,
+  ].some(
     (field) => getBoardRowStringField(row, field) === targetId
   );
 }

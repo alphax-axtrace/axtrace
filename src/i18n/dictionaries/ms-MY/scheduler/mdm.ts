@@ -103,6 +103,30 @@ const mdm = {
     male: "Lelaki",
     female: "Perempuan",
   },
+
+  salary: {
+    sectionTitle: "Maklumat Gaji",
+    sectionSubtitle: "Profil gaji pekerja untuk data induk penggajian.",
+    payType: "Jenis Gaji",
+    hourly: "Setiap Jam",
+    monthly: "Bulanan",
+    daily: "Harian",
+    hourlyRate: "Kadar Setiap Jam",
+    dailySalary: "Gaji Harian",
+    monthlySalary: "Gaji Bulanan",
+    workDaysPerWeek: "Hari Bekerja / Minggu",
+    annualLeaveEntitlementDays: "Cuti Tahunan",
+    medicalLeaveEntitlementDays: "Cuti Sakit",
+  },
+
+  salaryPlaceholders: {
+    hourlyRate: "Contoh: 7.50",
+    dailySalary: "Contoh: 100",
+    monthlySalary: "Contoh: 2800",
+    workDaysPerWeek: "Contoh: 6",
+    annualLeaveEntitlementDays: "Contoh: 7",
+    medicalLeaveEntitlementDays: "Contoh: 14",
+  },
 };
 
 export default mdm;

@@ -380,6 +380,7 @@ export async function deleteSlotSchedulerApi(body: {
   start_date?: string;
   end_date?: string;
 }): Promise<DeleteSlotApiResponse> {
+
   const resp = await fetch("/api/scheduler/delete-slot", {
     method: "POST",
     headers: {
@@ -388,9 +389,11 @@ export async function deleteSlotSchedulerApi(body: {
     body: JSON.stringify(body),
   });
 
-  return parseJsonResponse<DeleteSlotApiResponse>(resp);
-}
+  const result =
+    await parseJsonResponse<DeleteSlotApiResponse>(resp);
 
+  return result;
+}
 /* =========================================================
    Runtime Shift Amend
    ========================================================= */

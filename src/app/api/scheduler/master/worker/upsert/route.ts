@@ -96,21 +96,28 @@ type LegacyWorker = {
   employer?: string;
   permit_type?: string;
   payment_type?: string;
+  pay_type?: string;
+  hourly_rate?: number;
+  daily_rate?: number;
+  monthly_salary?: number;
+  work_days_per_week?: number;
+  annual_leave_entitlement_days?: number;
+  medical_leave_entitlement_days?: number;
   preferred_location?: string;
   preferred_locations?: string[];
   remark?: string;
   school?: string;
   worker_display_label?: string;
-gender?: string;
-preferred_language?: string;
-join_date?: string;
-end_date?: string;
+  gender?: string;
+  preferred_language?: string;
+  join_date?: string;
+  end_date?: string;
   active?: boolean;
   skills?: string[];
-assignment_mode?: "FIXED" | "FLOATER";
-working_package?: "4_DAY" | "5_DAY" | "6_DAY";
-fixed_assignment_slots?: FixedAssignmentSlot[];
-fixedAssignmentSlots?: FixedAssignmentSlot[];
+  assignment_mode?: "FIXED" | "FLOATER";
+  working_package?: "4_DAY" | "5_DAY" | "6_DAY";
+  fixed_assignment_slots?: FixedAssignmentSlot[];
+  fixedAssignmentSlots?: FixedAssignmentSlot[];
 };
 
 type LegacyUpsertWorkerRequest = {
@@ -124,21 +131,28 @@ type GatewayUpsertWorkerRequest = {
   workerCode?: string;
   name: string;
   employmentType?: string;
-assignmentMode?: "FIXED" | "FLOATER";
-workingPackage?: "4_DAY" | "5_DAY" | "6_DAY";
+  assignmentMode?: "FIXED" | "FLOATER";
+  workingPackage?: "4_DAY" | "5_DAY" | "6_DAY";
   phone?: string;
   employer?: string;
   permitType?: string;
   paymentType?: string;
+  payType?: string;
+  hourlyRate?: number;
+  dailyRate?: number;
+  monthlySalary?: number;
+  workDaysPerWeek?: number;
+  annualLeaveEntitlementDays?: number;
+  medicalLeaveEntitlementDays?: number;
   preferredLocation?: string;
   preferredLocations?: string[];
   remark?: string;
   school?: string;
   label?: string;
-gender?: string;
-preferredLanguage?: string;
-joinDate?: string;
-endDate?: string;
+  gender?: string;
+  preferredLanguage?: string;
+  joinDate?: string;
+  endDate?: string;
   active?: boolean;
   skills?: string[];
   fixedAssignmentSlots?: FixedAssignmentSlot[];
@@ -211,22 +225,22 @@ function normalizeFixedAssignmentSlots(
           asOptionalString(slot.location_label) ??
           asOptionalString(slot.locationLabel),
 
-assignmentSource:
-  asOptionalString(slot.assignment_source) ??
-  asOptionalString(slot.assignmentSource),
+        assignmentSource:
+          asOptionalString(slot.assignment_source) ??
+          asOptionalString(slot.assignmentSource),
 
-requirementId:
-  asOptionalString(slot.requirement_id) ??
-  asOptionalString(slot.requirementId),
+        requirementId:
+          asOptionalString(slot.requirement_id) ??
+          asOptionalString(slot.requirementId),
 
         startTime,
         endTime,
 
         days: Array.isArray(slot.days)
           ? slot.days.filter(
-              (day): day is AssignmentDay =>
-                typeof day === "string"
-            ) as AssignmentDay[]
+            (day): day is AssignmentDay =>
+              typeof day === "string"
+          ) as AssignmentDay[]
           : [],
 
         skill: asOptionalString(slot.skill),
@@ -307,9 +321,9 @@ function mapLegacyToGatewayBody(
     worker.preferred_location,
     worker.preferred_locations
   );
-const fixedAssignmentSlots = normalizeFixedAssignmentSlots(
-  worker.fixed_assignment_slots ?? worker.fixedAssignmentSlots
-);
+  const fixedAssignmentSlots = normalizeFixedAssignmentSlots(
+    worker.fixed_assignment_slots ?? worker.fixedAssignmentSlots
+  );
 
   return {
     tenant,
@@ -317,27 +331,34 @@ const fixedAssignmentSlots = normalizeFixedAssignmentSlots(
     workerCode: asOptionalString(worker.worker_code),
     name: asString(worker.name),
     employmentType: asOptionalString(worker.worker_type),
-assignmentMode: worker.assignment_mode,
-workingPackage: worker.working_package,
+    assignmentMode: worker.assignment_mode,
+    workingPackage: worker.working_package,
     phone: asOptionalString(worker.phone),
     employer: asOptionalString(worker.employer),
     permitType: asOptionalString(worker.permit_type),
     paymentType: asOptionalString(worker.payment_type),
+    payType: asOptionalString(worker.pay_type),
+    hourlyRate: worker.hourly_rate,
+    dailyRate: worker.daily_rate,
+    monthlySalary: worker.monthly_salary,
+    workDaysPerWeek: worker.work_days_per_week,
+    annualLeaveEntitlementDays: worker.annual_leave_entitlement_days,
+    medicalLeaveEntitlementDays: worker.medical_leave_entitlement_days,
     preferredLocation: normalizedPreferred.preferredLocation,
     preferredLocations: normalizedPreferred.preferredLocations,
     remark: asOptionalString(worker.remark),
     school: asOptionalString(worker.school),
     label: asOptionalString(worker.worker_display_label),
-gender: asOptionalString(worker.gender),
-preferredLanguage: asOptionalString(worker.preferred_language),
-joinDate: asOptionalString(worker.join_date),
-endDate: asOptionalString(worker.end_date),
+    gender: asOptionalString(worker.gender),
+    preferredLanguage: asOptionalString(worker.preferred_language),
+    joinDate: asOptionalString(worker.join_date),
+    endDate: asOptionalString(worker.end_date),
     active: typeof worker.active === "boolean" ? worker.active : undefined,
     skills: asStringArray(worker.skills),
-fixedAssignmentSlots:
-  fixedAssignmentSlots.length > 0 ? fixedAssignmentSlots : undefined,
-fixed_assignment_slots:
-  fixedAssignmentSlots.length > 0 ? fixedAssignmentSlots : undefined,
+    fixedAssignmentSlots:
+      fixedAssignmentSlots.length > 0 ? fixedAssignmentSlots : undefined,
+    fixed_assignment_slots:
+      fixedAssignmentSlots.length > 0 ? fixedAssignmentSlots : undefined,
   };
 }
 

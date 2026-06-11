@@ -123,6 +123,15 @@ type LegacyWorkerUpsertRequest = {
     employer?: string;
     permit_type?: string;
     payment_type?: string;
+
+    pay_type?: string;
+    hourly_rate?: number;
+    daily_rate?: number;
+    monthly_salary?: number;
+    work_days_per_week?: number;
+    annual_leave_entitlement_days?: number;
+    medical_leave_entitlement_days?: number;
+
     gender?: string;
     preferred_language?: string;
     join_date?: string;
@@ -158,6 +167,23 @@ type WorkerListItem = {
   employer?: string;
   permit_type?: string;
   payment_type?: string;
+
+  pay_type?: string;
+  hourly_rate?: number;
+  daily_rate?: number;
+  monthly_salary?: number;
+  work_days_per_week?: number;
+  annual_leave_entitlement_days?: number;
+  medical_leave_entitlement_days?: number;
+
+  payType?: string;
+  hourlyRate?: number;
+  dailyRate?: number;
+  monthlySalary?: number;
+  workDaysPerWeek?: number;
+  annualLeaveEntitlementDays?: number;
+  medicalLeaveEntitlementDays?: number;
+
   remark?: string;
   school?: string;
   planning_label?: string;
@@ -207,6 +233,23 @@ type UpsertApiResponse = {
     employer?: string;
     permit_type?: string;
     payment_type?: string;
+
+    pay_type?: string;
+    hourly_rate?: number;
+    daily_rate?: number;
+    monthly_salary?: number;
+    work_days_per_week?: number;
+    annual_leave_entitlement_days?: number;
+    medical_leave_entitlement_days?: number;
+
+    payType?: string;
+    hourlyRate?: number;
+    dailyRate?: number;
+    monthlySalary?: number;
+    workDaysPerWeek?: number;
+    annualLeaveEntitlementDays?: number;
+    medicalLeaveEntitlementDays?: number;
+
     remark?: string;
     school?: string;
     planning_label?: string;
@@ -318,9 +361,37 @@ function parseCommaSeparatedList(input: string): string[] {
     .filter(Boolean);
 }
 
+function parseOptionalNumberInput(value: string): number | undefined {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const parsed = Number(trimmed);
+
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 function formatLabel(value?: string): string {
   if (!value) return "—";
   return value;
+}
+
+function formatMoneyValue(value?: number): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return "—";
+  }
+
+  return `$${value.toFixed(2)}`;
+}
+
+function formatNumberValue(value?: number): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return "—";
+  }
+
+  return String(value);
 }
 
 function formatAvailabilityDate(date: string): { weekday: string; dayMonth: string } {
@@ -494,6 +565,44 @@ function normalizeWorkerFromApiItem(
     employer: (item.employer || fallback.employer || "").trim(),
     permitType: (item.permit_type || fallback.permitType || "").trim(),
     paymentType: (item.payment_type || fallback.paymentType || "").trim(),
+
+    payType: (
+      item.payType ||
+      item.pay_type ||
+      fallback.payType ||
+      ""
+    ).trim(),
+
+    hourlyRate:
+      item.hourlyRate ??
+      item.hourly_rate ??
+      fallback.hourlyRate,
+
+    dailyRate:
+      item.dailyRate ??
+      item.daily_rate ??
+      fallback.dailyRate,
+
+    monthlySalary:
+      item.monthlySalary ??
+      item.monthly_salary ??
+      fallback.monthlySalary,
+
+    workDaysPerWeek:
+      item.workDaysPerWeek ??
+      item.work_days_per_week ??
+      fallback.workDaysPerWeek,
+
+    annualLeaveEntitlementDays:
+      item.annualLeaveEntitlementDays ??
+      item.annual_leave_entitlement_days ??
+      fallback.annualLeaveEntitlementDays,
+
+    medicalLeaveEntitlementDays:
+      item.medicalLeaveEntitlementDays ??
+      item.medical_leave_entitlement_days ??
+      fallback.medicalLeaveEntitlementDays,
+
     school: (item.school || fallback.school || "").trim(),
     planningLabel: (item.planning_label || fallback.planningLabel || "").trim(),
     workerDisplayLabel: (
@@ -556,6 +665,18 @@ function buildLegacyWorkerUpsertRequest(
       employer: form.employer.trim() || undefined,
       permit_type: form.permitType.trim() || undefined,
       payment_type: form.paymentType.trim() || undefined,
+
+      pay_type: form.payType.trim() || undefined,
+      hourly_rate: parseOptionalNumberInput(form.hourlyRate),
+      daily_rate: parseOptionalNumberInput(form.dailyRate),
+      monthly_salary: parseOptionalNumberInput(form.monthlySalary),
+      work_days_per_week: parseOptionalNumberInput(form.workDaysPerWeek),
+      annual_leave_entitlement_days: parseOptionalNumberInput(
+        form.annualLeaveEntitlementDays
+      ),
+      medical_leave_entitlement_days: parseOptionalNumberInput(
+        form.medicalLeaveEntitlementDays
+      ),
 
       gender: form.gender.trim() || undefined,
       preferred_language: form.preferredLanguage.trim() || undefined,
@@ -1176,7 +1297,72 @@ function WorkerDetailDrawer({
                 </div>
               </div>
             </section>
+            <section
+              className={`relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-sm before:absolute before:bottom-0 before:left-0 before:top-0 before:w-1.5 ${getDrawerSectionAccentClass(
+                "emerald"
+              )} dark:border-slate-800 dark:bg-slate-950`}
+            >
+              <div className="pl-3">
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {t("scheduler.mdm.salary.sectionTitle")}
+                </h4>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {t("scheduler.mdm.salary.sectionSubtitle")}
+                </p>
 
+                {worker.payType?.trim().toLowerCase() === "monthly" ||
+                  worker.employmentType.toLowerCase().includes("full") ? (
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        {t("scheduler.mdm.salary.monthlySalary")}
+                      </div>
+                      <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {formatMoneyValue(worker.monthlySalary)}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        {t("scheduler.mdm.salary.workDaysPerWeek")}
+                      </div>
+                      <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {formatNumberValue(worker.workDaysPerWeek)}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        {t("scheduler.mdm.salary.annualLeaveEntitlementDays")}
+                      </div>
+                      <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {formatNumberValue(worker.annualLeaveEntitlementDays)}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        {t("scheduler.mdm.salary.medicalLeaveEntitlementDays")}
+                      </div>
+                      <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {formatNumberValue(worker.medicalLeaveEntitlementDays)}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        {t("scheduler.mdm.salary.hourlyRate")}
+                      </div>
+                      <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {formatMoneyValue(worker.hourlyRate)} / hr
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
             <section
               className={`relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-sm before:absolute before:bottom-0 before:left-0 before:top-0 before:w-1.5 ${getDrawerSectionAccentClass(
                 "violet"
@@ -1869,7 +2055,7 @@ function MobileWorkerFilterSheet({
                       event.target.value as WorkerEmploymentFilter
                     )
                   }
-                  className="h-1 w-full rounded-2xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
+                  className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-800 dark:focus:ring-blue-950/40"
                 >
                   <option value="all">
                     {t("scheduler.masterData.workers.filters.allTypes")}
@@ -2363,6 +2549,15 @@ export function SchedulerWorkersTab({
           employer: "",
           permitType: "",
           paymentType: "",
+
+          payType: "",
+          hourlyRate: undefined,
+          dailyRate: undefined,
+          monthlySalary: undefined,
+          workDaysPerWeek: undefined,
+          annualLeaveEntitlementDays: undefined,
+          medicalLeaveEntitlementDays: undefined,
+
           school: "",
           planningLabel: "",
           workerDisplayLabel: "",
@@ -2514,6 +2709,33 @@ export function SchedulerWorkersTab({
       employer: nextWorker.employer || "",
       permitType: nextWorker.permitType || "",
       paymentType: nextWorker.paymentType || "",
+
+      payType: nextWorker.payType || "",
+      hourlyRate:
+        typeof nextWorker.hourlyRate === "number"
+          ? String(nextWorker.hourlyRate)
+          : "",
+      dailyRate:
+        typeof nextWorker.dailyRate === "number"
+          ? String(nextWorker.dailyRate)
+          : "",
+      monthlySalary:
+        typeof nextWorker.monthlySalary === "number"
+          ? String(nextWorker.monthlySalary)
+          : "",
+      workDaysPerWeek:
+        typeof nextWorker.workDaysPerWeek === "number"
+          ? String(nextWorker.workDaysPerWeek)
+          : "",
+      annualLeaveEntitlementDays:
+        typeof nextWorker.annualLeaveEntitlementDays === "number"
+          ? String(nextWorker.annualLeaveEntitlementDays)
+          : "",
+      medicalLeaveEntitlementDays:
+        typeof nextWorker.medicalLeaveEntitlementDays === "number"
+          ? String(nextWorker.medicalLeaveEntitlementDays)
+          : "",
+
       preferredLocation: nextWorker.preferredLocation || "",
       preferredLocationsInput: nextPreferredLocations,
       preferredLanguage: nextWorker.preferredLanguage || "",

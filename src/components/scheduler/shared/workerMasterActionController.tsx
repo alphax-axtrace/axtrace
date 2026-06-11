@@ -50,6 +50,13 @@ type LegacyWorkerUpsertRequest = {
         employer?: string;
         permit_type?: string;
         payment_type?: string;
+        pay_type?: string;
+        hourly_rate?: number;
+        daily_rate?: number;
+        monthly_salary?: number
+        work_days_per_week?: number;
+        annual_leave_entitlement_days?: number;
+        medical_leave_entitlement_days?: number;
         gender?: string;
         preferred_language?: string;
         join_date?: string;
@@ -78,6 +85,14 @@ type UpsertApiResponse = {
         worker_code?: string;
         name?: string;
         worker_type?: string;
+        pay_type?: string;
+        hourly_rate?: number;
+        daily_rate?: number;
+        dailyRate?: number;
+        monthly_salary?: number;
+        work_days_per_week?: number;
+        annual_leave_entitlement_days?: number;
+        medical_leave_entitlement_days?: number;
         preferred_location?: string;
         preferred_locations?: string[];
         preferred_language?: string;
@@ -119,6 +134,18 @@ function parseCommaSeparatedList(input: string): string[] {
         .split(",")
         .map((item) => item.trim())
         .filter(Boolean);
+}
+
+function parseOptionalNumberInput(value: string): number | undefined {
+    const trimmed = value.trim();
+
+    if (!trimmed) {
+        return undefined;
+    }
+
+    const parsed = Number(trimmed);
+
+    return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function normalizeEmploymentTypeForApi(value: string): string {
@@ -205,6 +232,42 @@ function normalizeWorkerFromApiItem(
         employer: (item.employer || fallback.employer || "").trim(),
         permitType: (item.permit_type || fallback.permitType || "").trim(),
         paymentType: (item.payment_type || fallback.paymentType || "").trim(),
+        payType: (
+            item.payType ||
+            item.pay_type ||
+            fallback.payType ||
+            ""
+        ).trim(),
+
+        hourlyRate:
+            item.hourlyRate ??
+            item.hourly_rate ??
+            fallback.hourlyRate,
+
+        dailyRate:
+            item.dailyRate ??
+            item.daily_rate ??
+            fallback.dailyRate,
+
+        monthlySalary:
+            item.monthlySalary ??
+            item.monthly_salary ??
+            fallback.monthlySalary,
+
+        workDaysPerWeek:
+            item.workDaysPerWeek ??
+            item.work_days_per_week ??
+            fallback.workDaysPerWeek,
+
+        annualLeaveEntitlementDays:
+            item.annualLeaveEntitlementDays ??
+            item.annual_leave_entitlement_days ??
+            fallback.annualLeaveEntitlementDays,
+
+        medicalLeaveEntitlementDays:
+            item.medicalLeaveEntitlementDays ??
+            item.medical_leave_entitlement_days ??
+            fallback.medicalLeaveEntitlementDays,
         school: (item.school || fallback.school || "").trim(),
         joinDate: (item.joinDate || item.join_date || fallback.joinDate || "").trim(),
         endDate: (item.endDate || item.end_date || fallback.endDate || "").trim(),
@@ -241,6 +304,17 @@ function buildLegacyWorkerUpsertRequest(
             employer: form.employer.trim() || undefined,
             permit_type: form.permitType.trim() || undefined,
             payment_type: form.paymentType.trim() || undefined,
+            pay_type: form.payType.trim() || undefined,
+            hourly_rate: parseOptionalNumberInput(form.hourlyRate),
+            daily_rate: parseOptionalNumberInput(form.dailyRate),
+            monthly_salary: parseOptionalNumberInput(form.monthlySalary),
+            work_days_per_week: parseOptionalNumberInput(form.workDaysPerWeek),
+            annual_leave_entitlement_days: parseOptionalNumberInput(
+                form.annualLeaveEntitlementDays
+            ),
+            medical_leave_entitlement_days: parseOptionalNumberInput(
+                form.medicalLeaveEntitlementDays
+            ),
             gender: form.gender.trim() || undefined,
             preferred_language: form.preferredLanguage.trim() || undefined,
             join_date: form.joinDate || undefined,
@@ -363,6 +437,11 @@ export function useWorkerMasterActionController({
             workerForm.preferredLocationsInput
         );
 
+        console.log(
+            "[Worker Save] Final WorkerFormState",
+            JSON.parse(JSON.stringify(workerForm))
+        );
+
         if (!workerId || !workerName) {
             window.alert(t("scheduler.masterData.workers.errors.requiredNameAndId"));
             return;
@@ -394,6 +473,17 @@ export function useWorkerMasterActionController({
             employer: workerForm.employer.trim(),
             permitType: workerForm.permitType.trim(),
             paymentType: workerForm.paymentType.trim(),
+            payType: workerForm.payType.trim(),
+            hourlyRate: parseOptionalNumberInput(workerForm.hourlyRate),
+            dailyRate: parseOptionalNumberInput(workerForm.dailyRate),
+            monthlySalary: parseOptionalNumberInput(workerForm.monthlySalary),
+            workDaysPerWeek: parseOptionalNumberInput(workerForm.workDaysPerWeek),
+            annualLeaveEntitlementDays: parseOptionalNumberInput(
+                workerForm.annualLeaveEntitlementDays
+            ),
+            medicalLeaveEntitlementDays: parseOptionalNumberInput(
+                workerForm.medicalLeaveEntitlementDays
+            ),
             school: workerForm.school.trim(),
             planningLabel: "",
             workerDisplayLabel: "",
@@ -404,8 +494,18 @@ export function useWorkerMasterActionController({
             fixedAssignmentSlots: workerForm.fixedAssignmentSlots,
         };
 
+        console.log(
+            "[Worker Save] fallbackWorker",
+            JSON.parse(JSON.stringify(fallbackWorker))
+        );
+
         try {
             const payload = buildLegacyWorkerUpsertRequest(tenantId, workerForm);
+
+            console.log(
+                "[Worker Save] API Payload",
+                JSON.parse(JSON.stringify(payload))
+            );
 
             const response = await fetch("/api/scheduler/master/worker/upsert", {
                 method: "POST",
@@ -416,6 +516,11 @@ export function useWorkerMasterActionController({
             });
 
             const data = (await response.json()) as UpsertApiResponse;
+
+            console.log(
+                "[Worker Save] API Response",
+                JSON.parse(JSON.stringify(data))
+            );
 
             if (!response.ok || !data.ok) {
                 throw new Error(
@@ -525,6 +630,31 @@ export function useWorkerMasterActionController({
                 employer: worker.employer || "",
                 permitType: worker.permitType || "",
                 paymentType: worker.paymentType || "",
+                payType: worker.payType || "",
+                hourlyRate:
+                    typeof worker.hourlyRate === "number"
+                        ? String(worker.hourlyRate)
+                        : "",
+                dailyRate:
+                    typeof worker.dailyRate === "number"
+                        ? String(worker.dailyRate)
+                        : "",
+                monthlySalary:
+                    typeof worker.monthlySalary === "number"
+                        ? String(worker.monthlySalary)
+                        : "",
+                workDaysPerWeek:
+                    typeof worker.workDaysPerWeek === "number"
+                        ? String(worker.workDaysPerWeek)
+                        : "",
+                annualLeaveEntitlementDays:
+                    typeof worker.annualLeaveEntitlementDays === "number"
+                        ? String(worker.annualLeaveEntitlementDays)
+                        : "",
+                medicalLeaveEntitlementDays:
+                    typeof worker.medicalLeaveEntitlementDays === "number"
+                        ? String(worker.medicalLeaveEntitlementDays)
+                        : "",
                 preferredLocation: worker.preferredLocation || "",
                 preferredLocationsInput: nextPreferredLocations,
                 preferredLanguage: worker.preferredLanguage || "",

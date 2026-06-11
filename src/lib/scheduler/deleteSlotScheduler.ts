@@ -31,9 +31,9 @@ function resolveApiBase(): string {
   return trimTrailingSlash(
     asString(
       process.env.AXTRACE_API_BASE ||
-        process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
-        process.env.AUTH_GATEWAY_BASE_URL ||
-        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL
+      process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+      process.env.AUTH_GATEWAY_BASE_URL ||
+      process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL
     )
   );
 }

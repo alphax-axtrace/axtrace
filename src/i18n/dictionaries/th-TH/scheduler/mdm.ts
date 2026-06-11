@@ -103,6 +103,30 @@ const mdm = {
     male: "ชาย",
     female: "หญิง",
   },
+
+  salary: {
+    sectionTitle: "ข้อมูลค่าตอบแทน",
+    sectionSubtitle: "ข้อมูลเงินเดือนพนักงานสำหรับระบบเงินเดือน",
+    payType: "ประเภทค่าจ้าง",
+    hourly: "รายชั่วโมง",
+    monthly: "รายเดือน",
+    daily: "รายวัน",
+    hourlyRate: "อัตราค่าจ้างต่อชั่วโมง",
+    dailySalary: "ค่าจ้างรายวัน",
+    monthlySalary: "เงินเดือน",
+    workDaysPerWeek: "วันทำงาน / สัปดาห์",
+    annualLeaveEntitlementDays: "วันลาพักร้อน",
+    medicalLeaveEntitlementDays: "วันลาป่วย",
+  },
+
+  salaryPlaceholders: {
+    hourlyRate: "ตัวอย่าง: 7.50",
+    dailySalary: "ตัวอย่าง: 100",
+    monthlySalary: "ตัวอย่าง: 2800",
+    workDaysPerWeek: "ตัวอย่าง: 6",
+    annualLeaveEntitlementDays: "ตัวอย่าง: 7",
+    medicalLeaveEntitlementDays: "ตัวอย่าง: 14",
+  },
 };
 
 export default mdm;
