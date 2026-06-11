@@ -86,11 +86,11 @@ type GatewayWorker = {
   employmentType?: string;
   employment_type?: string;
 
-assignment_mode?: string;
-working_package?: string;
+  assignment_mode?: string;
+  working_package?: string;
 
-assignmentMode?: string;
-workingPackage?: string;
+  assignmentMode?: string;
+  workingPackage?: string;
 
   preferred_location?: string;
   preferredLocation?: string;
@@ -107,26 +107,41 @@ workingPackage?: string;
   permit_type?: string;
   permitType?: string;
 
-payment_type?: string;
-paymentType?: string;
+  payment_type?: string;
+  paymentType?: string;
 
-gender?: string;
-preferred_language?: string;
-preferredLanguage?: string;
-join_date?: string;
-joinDate?: string;
-end_date?: string;
-endDate?: string;
+  gender?: string;
+  preferred_language?: string;
+  preferredLanguage?: string;
+  join_date?: string;
+  joinDate?: string;
+  end_date?: string;
+  endDate?: string;
 
-remark?: string;
+  remark?: string;
   school?: string;
 
   planning_label?: string;
   worker_display_label?: string;
   workerDisplayLabel?: string;
 
-fixed_assignment_slots?: FixedAssignmentSlot[];
-fixedAssignmentSlots?: FixedAssignmentSlot[];
+  fixed_assignment_slots?: FixedAssignmentSlot[];
+  fixedAssignmentSlots?: FixedAssignmentSlot[];
+
+  pay_type?: string;
+  payType?: string;
+  hourly_rate?: number;
+  hourlyRate?: number;
+  daily_rate?: number;
+  dailyRate?: number;
+  monthly_salary?: number;
+  monthlySalary?: number;
+  work_days_per_week?: number;
+  workDaysPerWeek?: number;
+  annual_leave_entitlement_days?: number;
+  annualLeaveEntitlementDays?: number;
+  medical_leave_entitlement_days?: number;
+  medicalLeaveEntitlementDays?: number;
 };
 
 type GatewayWorkerListResponse = {
@@ -158,17 +173,17 @@ export type WorkerListResponseItem = {
   active: boolean;
   employer: string;
   permit_type: string;
-payment_type: string;
+  payment_type: string;
 
-gender: string;
-preferred_language: string;
-preferredLanguage: string;
-join_date: string;
-joinDate: string;
-end_date: string;
-endDate: string;
+  gender: string;
+  preferred_language: string;
+  preferredLanguage: string;
+  join_date: string;
+  joinDate: string;
+  end_date: string;
+  endDate: string;
 
-remark: string;
+  remark: string;
   school: string;
   planning_label: string;
   worker_display_label: string;
@@ -176,17 +191,32 @@ remark: string;
   workerCode: string;
   workerName: string;
   employmentType: string;
-assignment_mode: string;
-working_package: string;
+  assignment_mode: string;
+  working_package: string;
 
-assignmentMode: string;
-workingPackage: string;
+  assignmentMode: string;
+  workingPackage: string;
   preferredLocation: string;
   preferredLocations: string[];
   workerDisplayLabel: string;
 
-fixed_assignment_slots: FixedAssignmentSlot[];
-fixedAssignmentSlots: FixedAssignmentSlot[];
+  fixed_assignment_slots: FixedAssignmentSlot[];
+  fixedAssignmentSlots: FixedAssignmentSlot[];
+
+  pay_type?: string;
+  payType?: string;
+  hourly_rate?: number;
+  hourlyRate?: number;
+  daily_rate?: number;
+  dailyRate?: number;
+  monthly_salary?: number;
+  monthlySalary?: number;
+  work_days_per_week?: number;
+  workDaysPerWeek?: number;
+  annual_leave_entitlement_days?: number;
+  annualLeaveEntitlementDays?: number;
+  medical_leave_entitlement_days?: number;
+  medicalLeaveEntitlementDays?: number;
 };
 
 export type WorkerListApiResponse = {
@@ -296,9 +326,9 @@ function resolveGatewayBaseFromRequest(req: Request): string {
   const envOverride = trimTrailingSlash(
     asString(
       process.env.AXTRACE_API_BASE ||
-        process.env.AUTH_GATEWAY_BASE_URL ||
-        process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
-        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL
+      process.env.AUTH_GATEWAY_BASE_URL ||
+      process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
+      process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL
     )
   );
 
@@ -524,25 +554,34 @@ function normalizeWorkerItem(
       ...(preferredLocation ? [preferredLocation] : []),
     ])
   );
-const fixedAssignmentSlots =
-  normalizeFixedAssignmentSlots(
-    item.fixed_assignment_slots ??
-    item.fixedAssignmentSlots
-  );
+  const fixedAssignmentSlots =
+    normalizeFixedAssignmentSlots(
+      item.fixed_assignment_slots ??
+      item.fixedAssignmentSlots
+    );
   const skills = toStringArray(item.skills);
   const active = normalizeBoolean(item.active, true);
 
   const employer = asString(item.employer);
   const permitType = asString(item.permit_type) || asString(item.permitType);
-const paymentType = asString(item.payment_type) || asString(item.paymentType);
+  const paymentType = asString(item.payment_type) || asString(item.paymentType);
+  const payType = asString(item.pay_type) || asString(item.payType);
 
-const gender = asString(item.gender);
-const preferredLanguage =
-  asString(item.preferred_language) || asString(item.preferredLanguage);
-const joinDate = asString(item.join_date) || asString(item.joinDate);
-const endDate = asString(item.end_date) || asString(item.endDate);
+  const hourlyRate = item.hourly_rate ?? item.hourlyRate;
+  const dailyRate = item.daily_rate ?? item.dailyRate;
+  const monthlySalary = item.monthly_salary ?? item.monthlySalary;
+  const workDaysPerWeek = item.work_days_per_week ?? item.workDaysPerWeek;
+  const annualLeaveEntitlementDays =
+    item.annual_leave_entitlement_days ?? item.annualLeaveEntitlementDays;
+  const medicalLeaveEntitlementDays =
+    item.medical_leave_entitlement_days ?? item.medicalLeaveEntitlementDays;
+  const gender = asString(item.gender);
+  const preferredLanguage =
+    asString(item.preferred_language) || asString(item.preferredLanguage);
+  const joinDate = asString(item.join_date) || asString(item.joinDate);
+  const endDate = asString(item.end_date) || asString(item.endDate);
 
-const remark = asString(item.remark);
+  const remark = asString(item.remark);
   const school = asString(item.school);
   const planningLabel = asString(item.planning_label);
 
@@ -561,25 +600,25 @@ const remark = asString(item.remark);
     name: workerName,
     worker_type: workerType,
 
-assignment_mode:
-  asString(item.assignment_mode) ||
-  asString(item.assignmentMode) ||
-  "FIXED",
+    assignment_mode:
+      asString(item.assignment_mode) ||
+      asString(item.assignmentMode) ||
+      "FIXED",
 
-working_package:
-  asString(item.working_package) ||
-  asString(item.workingPackage) ||
-  "5_DAY",
+    working_package:
+      asString(item.working_package) ||
+      asString(item.workingPackage) ||
+      "5_DAY",
 
-assignmentMode:
-  asString(item.assignmentMode) ||
-  asString(item.assignment_mode) ||
-  "FIXED",
+    assignmentMode:
+      asString(item.assignmentMode) ||
+      asString(item.assignment_mode) ||
+      "FIXED",
 
-workingPackage:
-  asString(item.workingPackage) ||
-  asString(item.working_package) ||
-  "5_DAY",
+    workingPackage:
+      asString(item.workingPackage) ||
+      asString(item.working_package) ||
+      "5_DAY",
     preferred_location: preferredLocation,
     preferred_locations: preferredLocations,
     skills,
@@ -587,17 +626,36 @@ workingPackage:
     active,
     employer,
     permit_type: permitType,
-payment_type: paymentType,
+    payment_type: paymentType,
+    pay_type: payType,
+    payType,
 
-gender,
-preferred_language: preferredLanguage,
-preferredLanguage,
-join_date: joinDate,
-joinDate,
-end_date: endDate,
-endDate,
+    hourly_rate: hourlyRate,
+    hourlyRate,
 
-remark,
+    daily_rate: dailyRate,
+    dailyRate,
+
+    monthly_salary: monthlySalary,
+    monthlySalary,
+
+    work_days_per_week: workDaysPerWeek,
+    workDaysPerWeek,
+
+    annual_leave_entitlement_days: annualLeaveEntitlementDays,
+    annualLeaveEntitlementDays,
+
+    medical_leave_entitlement_days: medicalLeaveEntitlementDays,
+    medicalLeaveEntitlementDays,
+    gender,
+    preferred_language: preferredLanguage,
+    preferredLanguage,
+    join_date: joinDate,
+    joinDate,
+    end_date: endDate,
+    endDate,
+
+    remark,
     school,
     planning_label: planningLabel,
     worker_display_label: workerDisplayLabel,
@@ -609,8 +667,8 @@ remark,
     preferredLocation: preferredLocation,
     preferredLocations: preferredLocations,
     workerDisplayLabel: workerDisplayLabel,
-fixed_assignment_slots: fixedAssignmentSlots,
-fixedAssignmentSlots,
+    fixed_assignment_slots: fixedAssignmentSlots,
+    fixedAssignmentSlots,
   };
 }
 
@@ -633,10 +691,10 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       worker_code: "W001",
       name: "John Demo",
       worker_type: "full_time",
-assignment_mode: "FIXED",
-working_package: "5_DAY",
-assignmentMode: "FIXED",
-workingPackage: "5_DAY",
+      assignment_mode: "FIXED",
+      working_package: "5_DAY",
+      assignmentMode: "FIXED",
+      workingPackage: "5_DAY",
       preferred_location: "TAMPINES",
       preferred_locations: ["TAMPINES"],
       skills: ["Cashier", "Service"],
@@ -645,13 +703,13 @@ workingPackage: "5_DAY",
       employer: "Demo Ops",
       permit_type: "Citizen",
       payment_type: "Monthly",
-    gender: "",
-    preferred_language: "",
-    preferredLanguage: "",
-    join_date: "",
-    joinDate: "",
-    end_date: "",
-    endDate: "",
+      gender: "",
+      preferred_language: "",
+      preferredLanguage: "",
+      join_date: "",
+      joinDate: "",
+      end_date: "",
+      endDate: "",
       remark: "",
       school: "",
       planning_label: "",
@@ -663,18 +721,18 @@ workingPackage: "5_DAY",
       preferredLocation: "TAMPINES",
       preferredLocations: ["TAMPINES"],
       workerDisplayLabel: "John Demo",
-  fixed_assignment_slots: [],
-  fixedAssignmentSlots: [],
+      fixed_assignment_slots: [],
+      fixedAssignmentSlots: [],
     },
     {
       worker_id: "w002",
       worker_code: "W002",
       name: "Mary Demo",
       worker_type: "part_time",
-assignment_mode: "FIXED",
-working_package: "5_DAY",
-assignmentMode: "FIXED",
-workingPackage: "5_DAY",
+      assignment_mode: "FIXED",
+      working_package: "5_DAY",
+      assignmentMode: "FIXED",
+      workingPackage: "5_DAY",
       preferred_location: "PASIR RIS",
       preferred_locations: ["PASIR RIS"],
       skills: ["Kitchen", "Service"],
@@ -683,13 +741,13 @@ workingPackage: "5_DAY",
       employer: "Demo Ops",
       permit_type: "Citizen",
       payment_type: "Hourly",
-    gender: "",
-    preferred_language: "",
-    preferredLanguage: "",
-    join_date: "",
-    joinDate: "",
-    end_date: "",
-    endDate: "",
+      gender: "",
+      preferred_language: "",
+      preferredLanguage: "",
+      join_date: "",
+      joinDate: "",
+      end_date: "",
+      endDate: "",
       remark: "",
       school: "",
       planning_label: "",
@@ -701,18 +759,18 @@ workingPackage: "5_DAY",
       preferredLocation: "PASIR RIS",
       preferredLocations: ["PASIR RIS"],
       workerDisplayLabel: "Mary Demo",
-  fixed_assignment_slots: [],
-  fixedAssignmentSlots: [],
+      fixed_assignment_slots: [],
+      fixedAssignmentSlots: [],
     },
     {
       worker_id: "w003",
       worker_code: "W003",
       name: "Ali Demo",
       worker_type: "part_time",
-assignment_mode: "FIXED",
-working_package: "5_DAY",
-assignmentMode: "FIXED",
-workingPackage: "5_DAY",
+      assignment_mode: "FIXED",
+      working_package: "5_DAY",
+      assignmentMode: "FIXED",
+      workingPackage: "5_DAY",
       preferred_location: "TAMPINES",
       preferred_locations: ["TAMPINES"],
       skills: ["Kitchen"],
@@ -721,13 +779,13 @@ workingPackage: "5_DAY",
       employer: "Demo Ops",
       permit_type: "Citizen",
       payment_type: "Hourly",
-    gender: "",
-    preferred_language: "",
-    preferredLanguage: "",
-    join_date: "",
-    joinDate: "",
-    end_date: "",
-    endDate: "",
+      gender: "",
+      preferred_language: "",
+      preferredLanguage: "",
+      join_date: "",
+      joinDate: "",
+      end_date: "",
+      endDate: "",
       remark: "",
       school: "",
       planning_label: "",
@@ -739,18 +797,18 @@ workingPackage: "5_DAY",
       preferredLocation: "TAMPINES",
       preferredLocations: ["TAMPINES"],
       workerDisplayLabel: "Ali Demo",
-  fixed_assignment_slots: [],
-  fixedAssignmentSlots: [],
+      fixed_assignment_slots: [],
+      fixedAssignmentSlots: [],
     },
     {
       worker_id: "w004",
       worker_code: "W004",
       name: "Siti Demo",
       worker_type: "full_time",
-assignment_mode: "FLOATER",
-working_package: "5_DAY",
-assignmentMode: "FLOATER",
-workingPackage: "5_DAY",
+      assignment_mode: "FLOATER",
+      working_package: "5_DAY",
+      assignmentMode: "FLOATER",
+      workingPackage: "5_DAY",
       preferred_location: "TAMPINES",
       preferred_locations: ["TAMPINES", "PASIR RIS"],
       skills: ["Service", "Supervisor"],
@@ -759,13 +817,13 @@ workingPackage: "5_DAY",
       employer: "Demo Ops",
       permit_type: "Citizen",
       payment_type: "Monthly",
-    gender: "",
-    preferred_language: "",
-    preferredLanguage: "",
-    join_date: "",
-    joinDate: "",
-    end_date: "",
-    endDate: "",
+      gender: "",
+      preferred_language: "",
+      preferredLanguage: "",
+      join_date: "",
+      joinDate: "",
+      end_date: "",
+      endDate: "",
       remark: "",
       school: "",
       planning_label: "",
@@ -777,8 +835,8 @@ workingPackage: "5_DAY",
       preferredLocation: "TAMPINES",
       preferredLocations: ["TAMPINES", "PASIR RIS"],
       workerDisplayLabel: "Siti Demo",
-  fixed_assignment_slots: [],
-  fixedAssignmentSlots: [],
+      fixed_assignment_slots: [],
+      fixedAssignmentSlots: [],
     },
   ].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -796,31 +854,31 @@ async function fetchGatewayWorkerList(
     path: string;
     params: URLSearchParams;
   }> = [
-    {
-      path: "/scheduler/workers",
-      params: new URLSearchParams({
-        tenant_id: tenantId,
-      }),
-    },
-    {
-      path: "/scheduler/workers",
-      params: new URLSearchParams({
-        tenant: tenantId,
-      }),
-    },
-    {
-      path: "/workers",
-      params: new URLSearchParams({
-        tenant_id: tenantId,
-      }),
-    },
-    {
-      path: "/workers",
-      params: new URLSearchParams({
-        tenant: tenantId,
-      }),
-    },
-  ];
+      {
+        path: "/scheduler/workers",
+        params: new URLSearchParams({
+          tenant_id: tenantId,
+        }),
+      },
+      {
+        path: "/scheduler/workers",
+        params: new URLSearchParams({
+          tenant: tenantId,
+        }),
+      },
+      {
+        path: "/workers",
+        params: new URLSearchParams({
+          tenant_id: tenantId,
+        }),
+      },
+      {
+        path: "/workers",
+        params: new URLSearchParams({
+          tenant: tenantId,
+        }),
+      },
+    ];
 
   let lastStatus = 500;
   let lastData: GatewayWorkerListResponse | null = null;

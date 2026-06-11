@@ -28,6 +28,8 @@ import { deleteSlotScheduler } from "@/lib/scheduler/deleteSlotScheduler";
 
 export async function POST(req: Request) {
   try {
+    const requestBody = await req.clone().json();
+
     const result = await deleteSlotScheduler(req);
 
     return NextResponse.json(result.body, {

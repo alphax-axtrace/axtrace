@@ -118,7 +118,6 @@ import {
 import {
   projectBoardRows,
   toBoardRows,
-  replaceBoardRowsForWorkerDate,
   type SchedulerBoardRow,
   sortRuntimeWorkerRows,
 } from "@/components/scheduler/shared/boardProjection";
@@ -336,15 +335,15 @@ export function QuickLoadRoot({
 }: QuickLoadRootProps) {
   const { t } = useI18n();
 
-  type RuntimeReplacementSlice = {
-    workerId: string;
-    date: string;
-    rows: SchedulerBoardRow[];
-  };
+  // type RuntimeReplacementSlice = {
+  //   workerId: string;
+  //   date: string;
+  //   rows: SchedulerBoardRow[];
+  // };
 
-  const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
-    RuntimeReplacementSlice[]
-  >([]);
+  // const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
+  //   RuntimeReplacementSlice[]
+  // >([]);
 
   type AvailabilityReplacementSlice = {
     workerId: string;
@@ -358,6 +357,7 @@ export function QuickLoadRoot({
   ] = useState<AvailabilityReplacementSlice[]>([]);
 
   const quickLoadState = useMemo(() => {
+
     if (typeof schedulerState !== "object" || schedulerState === null) {
       return buildQuickLoadState({});
     }
@@ -374,30 +374,21 @@ export function QuickLoadRoot({
             : []
     );
 
-    const projectedRows = runtimeReplacementSlices.reduce(
-      (rows, slice) =>
-        replaceBoardRowsForWorkerDate({
-          currentRows: rows,
-          replacementRows: slice.rows,
-          workerId: slice.workerId,
-          date: slice.date,
-        }),
-      baseRows
-    );
-
     const normalizedSchedulerState = {
       ...record,
       slots: projectBoardRows({
-        baseRows: projectedRows,
+        baseRows,
         injectedRows: [],
         optimisticDeletedRowIds: [],
       }),
     };
 
-    return buildQuickLoadState(
+    const nextQuickLoadState = buildQuickLoadState(
       normalizedSchedulerState as Parameters<typeof buildQuickLoadState>[0]
     );
-  }, [schedulerState, runtimeReplacementSlices]);
+
+    return nextQuickLoadState;
+  }, [schedulerState]);
 
   const availabilityOverlays = useMemo(() => {
     const record =
@@ -606,25 +597,6 @@ export function QuickLoadRoot({
       const replacementRows = toBoardRows(
         result.items as SchedulerBoardRow[]
       );
-
-      setRuntimeReplacementSlices((current) => {
-        const otherSlices = current.filter(
-          (slice) =>
-            !(
-              slice.workerId === input.workerId &&
-              slice.date === input.date
-            )
-        );
-
-        return [
-          ...otherSlices,
-          {
-            workerId: input.workerId,
-            date: input.date,
-            rows: replacementRows,
-          },
-        ];
-      });
 
       onRuntimeRowsPatched?.({
         workerId: input.workerId,
@@ -1366,64 +1338,6 @@ export function QuickLoadRoot({
                 console.error("[QuickLoadRoot] quick add save failed", result);
                 return;
               }
-
-              const optimisticRowsFromItem = toBoardRows([
-                result.item as unknown as SchedulerBoardRow,
-              ]);
-
-              const optimisticRows =
-                optimisticRowsFromItem.length > 0
-                  ? optimisticRowsFromItem
-                  : [result.item as unknown as SchedulerBoardRow];
-
-              setRuntimeReplacementSlices((current) => {
-                const existingSlice = current.find(
-                  (slice) =>
-                    slice.workerId === quickCreateTarget.workerId &&
-                    slice.date === quickCreateTarget.date
-                );
-
-                const otherSlices = current.filter(
-                  (slice) =>
-                    !(
-                      slice.workerId === quickCreateTarget.workerId &&
-                      slice.date === quickCreateTarget.date
-                    )
-                );
-
-                const rowMap = new Map<string, SchedulerBoardRow>();
-
-                for (const row of [
-                  ...(existingSlice?.rows ?? []),
-                  ...optimisticRows,
-                ]) {
-                  const record = row as Record<string, unknown>;
-
-                  const rowKey =
-                    String(record.sk ?? "").trim() ||
-                    String(record.source_sk ?? "").trim() ||
-                    String(record.id ?? "").trim() ||
-                    String(record.slot_id ?? "").trim();
-
-                  if (!rowKey) {
-                    continue;
-                  }
-
-                  rowMap.set(rowKey, row);
-                }
-
-                const nextRows = Array.from(rowMap.values());
-
-                return [
-                  ...otherSlices,
-                  {
-                    workerId: quickCreateTarget.workerId,
-                    date: quickCreateTarget.date,
-                    rows: nextRows,
-                  },
-                ];
-              });
-
 
               await refreshWorkerDateProjection({
                 workerId: quickCreateTarget.workerId,
