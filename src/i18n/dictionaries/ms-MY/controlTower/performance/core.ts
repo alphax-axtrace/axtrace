@@ -14,6 +14,9 @@ const controlTowerPerformanceCore = {
   performanceByWorkCenter: "Prestasi Mengikut Pusat Kerja",
   hmlvPerformanceDescription:
     "Prestasi dikira menggunakan Masa Pengeluaran Ideal dibahagi dengan Masa Operasi untuk pengeluaran HMLV.",
+  workCenterSummary: "Ringkasan Pusat Kerja",
+  workstations: "Stesen Kerja",
+  processes: "Proses",
 };
 
 export default controlTowerPerformanceCore;

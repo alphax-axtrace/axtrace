@@ -7,8 +7,7 @@ const controlTowerMesCore = {
 
   howComputed: "วิธีคำนวณ",
 
-  formulaQuality:
-    "คุณภาพ % = จำนวน OK / (จำนวน OK + จำนวน NG)",
+  formulaQuality: "คุณภาพ % = จำนวน OK / (จำนวน OK + จำนวน NG)",
 
   mesReportDate: "วันที่รายงาน MES",
 
@@ -61,7 +60,7 @@ const controlTowerMesCore = {
   poSearch: "ค้นหา PO",
 
   productionOrdersShort: "PO",
-
+  piecesShort: "ชิ้น",
   productionOrders: "ใบสั่งผลิต",
 
   validateInExcel: "ตรวจสอบใน Excel",

@@ -23,13 +23,11 @@ const controlTowerMesCore = {
 
   clearFilters: "清除筛选",
 
-  noEvidenceForFilter:
-    "所选产品 / PO / 日期范围未找到MES数据。",
+  noEvidenceForFilter: "所选产品 / PO / 日期范围未找到MES数据。",
 
   rawMesEvidence: "MES原始数据",
 
-  rawMesEvidenceDescription:
-    "用于审计和工程验证的MES原始记录。",
+  rawMesEvidenceDescription: "用于审计和工程验证的MES原始记录。",
 
   exportMesEvidence: "导出MES数据",
 
@@ -60,7 +58,7 @@ const controlTowerMesCore = {
   poSearch: "PO搜索",
 
   productionOrdersShort: "PO",
-
+  piecesShort: "件",
   productionOrders: "生产订单",
 
   validateInExcel: "Excel验证",

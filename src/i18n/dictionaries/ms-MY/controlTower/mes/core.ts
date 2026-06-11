@@ -7,8 +7,7 @@ const controlTowerMesCore = {
 
   howComputed: "Cara Pengiraan",
 
-  formulaQuality:
-    "Kualiti % = Kuantiti OK / (Kuantiti OK + Kuantiti NG)",
+  formulaQuality: "Kualiti % = Kuantiti OK / (Kuantiti OK + Kuantiti NG)",
 
   mesReportDate: "Tarikh Laporan MES",
 
@@ -61,7 +60,7 @@ const controlTowerMesCore = {
   poSearch: "Carian PO",
 
   productionOrdersShort: "PO",
-
+  piecesShort: "unit",
   productionOrders: "Pesanan Pengeluaran",
 
   validateInExcel: "Sahkan di Excel",

@@ -3,7 +3,6 @@ import core from "./core";
 import kpi from "./kpi";
 import table from "./table";
 import trace from "./trace";
-import validationGuide from "./validationGuide";
 
 const controlTowerPerformance = {
   performance: {
@@ -11,7 +10,6 @@ const controlTowerPerformance = {
     ...kpi,
     ...table,
     ...trace,
-    ...validationGuide,
   },
 };
 

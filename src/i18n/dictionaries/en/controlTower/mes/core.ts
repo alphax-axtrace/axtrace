@@ -32,6 +32,7 @@ const controlTowerMesCore = {
   dateTo: "Date To",
   poSearch: "PO Search",
   productionOrdersShort: "PO",
+  piecesShort: "pcs",
   productionOrders: "Production Orders",
   validateInExcel: "Validate in Excel",
   productsRequiringValidation: "Products Requiring Validation",

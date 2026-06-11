@@ -14,25 +14,33 @@ import {
   type PlantFilter,
 } from "./components/PlantFilterTabs";
 
-import { TracePanel, type SelectedWorkCenter } from "./components/TracePanel";
+import { TracePanel } from "./components/TracePanel";
+import { PerformanceTracePanel } from "./components/performance/PerformanceTracePanel";
+import { usePerformanceTrace } from "../hooks/usePerformanceTrace";
 import {
   ExecutiveSummaryBar,
   type OeeLens,
 } from "./components/ExecutiveSummaryBar";
-import { TraceValidationFilters } from "./components/TraceValidationFilters";
-import { ValidationGuideCard } from "./components/ValidationGuideCard";
+import { OeeTraceFilters } from "./components/oee/OeeTraceFilters";
 import { ValidationCaseQueuePanel } from "./components/validationQueue/ValidationCaseQueuePanel";
 import {
-  performanceRiskRowsToOeeRows,
+  performanceWorkCentersToOeeRows,
   qualityWorkCentersToOeeRows,
 } from "./components/oee/adapters";
 import { OeeWorkCenterTable } from "./components/oee/OeeWorkCenterTable";
 import { OeeMobileWorkCenterCards } from "./components/oee/OeeMobileWorkCenterCards";
 import { usePerformanceValidationData } from "../hooks/usePerformanceValidationData";
-
+import { OeeValidationGuideCard } from "./components/oee/OeeValidationGuideCard";
 type Props = {
   tenantId: string;
   domain?: ControlTowerDomain;
+};
+
+type SelectedOeeRow = {
+  plantId: string;
+  workCenterCode: string;
+  mitemCode?: string;
+  mitemName?: string;
 };
 
 type TraceApiResponse = {
@@ -70,7 +78,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
 
   const [plantFilter, setPlantFilter] = useState<PlantFilter>("all");
   const [oeeLens, setOeeLens] = useState<OeeLens>("quality");
-  const [selected, setSelected] = useState<SelectedWorkCenter | null>(null);
+  const [selected, setSelected] = useState<SelectedOeeRow | null>(null);
   const [traceDateFrom, setTraceDateFrom] = useState("");
   const [traceDateTo, setTraceDateTo] = useState("");
   const [tracePoSearch, setTracePoSearch] = useState("");
@@ -80,6 +88,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
   const [traceError, setTraceError] = useState<string | null>(null);
   const {
     overview: performanceOverview,
+    workCenters: performanceWorkCenters,
     risk: performanceRisk,
     loading: performanceLoading,
     error: performanceError,
@@ -88,6 +97,16 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     tenantId,
     domain,
     plantFilter,
+  });
+  const {
+    trace: performanceTrace,
+    loading: performanceTraceLoading,
+    error: performanceTraceError,
+    loadTrace: loadPerformanceTrace,
+    clear: clearPerformanceTrace,
+  } = usePerformanceTrace({
+    tenantId,
+    domain,
   });
   const sortedWorkCenters = useMemo(() => {
     if (!data || !isMesOverview(data)) return [];
@@ -99,7 +118,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
 
   const oeeWorkCenterRows =
     oeeLens === "performance"
-      ? performanceRiskRowsToOeeRows(performanceRisk?.items ?? [], t)
+      ? performanceWorkCentersToOeeRows(performanceWorkCenters?.items ?? [], t)
       : oeeLens === "quality"
         ? qualityWorkCentersToOeeRows(sortedWorkCenters, t)
         : [];
@@ -145,6 +164,7 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
   }, [sortedWorkCenters, hasAutoSelected]);
 
   useEffect(() => {
+    if (oeeLens !== "quality") return;
     if (!selected) return;
 
     const selectedWorkCenter = selected;
@@ -201,9 +221,44 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [selected, tenantId, domain, traceDateFrom, traceDateTo, tracePoSearch]);
+  }, [
+    oeeLens,
+    selected,
+    traceDateFrom,
+    traceDateTo,
+    tracePoSearch,
+    tenantId,
+    domain,
+  ]);
 
-  if (loading) {
+  useEffect(() => {
+    if (oeeLens !== "performance") return;
+
+    if (!selected) {
+      clearPerformanceTrace();
+      return;
+    }
+
+    void loadPerformanceTrace({
+      plantId: selected.plantId,
+      workCenterCode: selected.workCenterCode,
+      dateFrom: traceDateFrom || undefined,
+      dateTo: traceDateTo || undefined,
+      moCode: tracePoSearch.trim() || undefined,
+    });
+  }, [
+    oeeLens,
+    selected,
+    traceDateFrom,
+    traceDateTo,
+    tracePoSearch,
+    loadPerformanceTrace,
+    clearPerformanceTrace,
+  ]);
+
+  const isLoading = oeeLens === "performance" ? performanceLoading : loading;
+
+  if (isLoading) {
     return (
       <div className="p-4 text-sm text-slate-500">
         {t("controlTower.loading")}
@@ -211,10 +266,12 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
     );
   }
 
-  if (error) {
+  const currentError = oeeLens === "performance" ? performanceError : error;
+
+  if (currentError) {
     return (
       <div className="p-4 text-sm text-red-600">
-        {t("controlTower.error")}: {error}
+        {t("controlTower.error")}: {currentError}
       </div>
     );
   }
@@ -240,7 +297,9 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
               oeeLens={oeeLens}
               onOeeLensChange={setOeeLens}
               t={t}
-              onRefresh={refresh}
+              onRefresh={
+                oeeLens === "performance" ? refreshPerformance : refresh
+              }
             />
 
             <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-100 bg-white/80 px-3 py-2 text-[10px] leading-4 text-slate-600 shadow-sm sm:grid-cols-2 sm:text-[12px] xl:grid-cols-4">
@@ -365,36 +424,167 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
                 </div>
 
                 <div className="space-y-3">
-                  <div className="flex justify-end">
-                    <ValidationGuideCard t={t} />
-                  </div>
-
-                  <TraceValidationFilters
+                  <OeeTraceFilters
                     dateFrom={traceDateFrom}
                     dateTo={traceDateTo}
-                    poSearch={tracePoSearch}
+                    searchValue={tracePoSearch}
+                    searchLabel={
+                      oeeLens === "performance"
+                        ? t("controlTower.poSearch")
+                        : t("controlTower.poSearch")
+                    }
+                    searchPlaceholder={
+                      oeeLens === "performance"
+                        ? t("controlTower.poSearch")
+                        : t("controlTower.poSearch")
+                    }
                     onDateFromChange={setTraceDateFrom}
                     onDateToChange={setTraceDateTo}
-                    onPoSearchChange={setTracePoSearch}
+                    onSearchValueChange={setTracePoSearch}
                     onClear={() => {
                       setTraceDateFrom("");
                       setTraceDateTo("");
                       setTracePoSearch("");
                     }}
+                    helpAction={
+                      oeeLens === "quality" ? (
+                        <OeeValidationGuideCard
+                          buttonLabel={t("controlTower.qualityValidationGuide")}
+                          title={t("controlTower.qualityValidationGuide")}
+                          closeLabel={t("common.close")}
+                          steps={[
+                            {
+                              title: t(
+                                "controlTower.qualityValidationStep1Title",
+                              ),
+                              description: t(
+                                "controlTower.qualityValidationStep1Description",
+                              ),
+                            },
+                            {
+                              title: t(
+                                "controlTower.qualityValidationStep2Title",
+                              ),
+                              description: t(
+                                "controlTower.qualityValidationStep2Description",
+                              ),
+                            },
+                            {
+                              title: t(
+                                "controlTower.qualityValidationStep3Title",
+                              ),
+                              description: t(
+                                "controlTower.qualityValidationStep3Description",
+                              ),
+                            },
+                            {
+                              title: t(
+                                "controlTower.qualityValidationStep4Title",
+                              ),
+                              description: t(
+                                "controlTower.qualityValidationStep4Description",
+                              ),
+                            },
+                            {
+                              title: t(
+                                "controlTower.qualityValidationStep5Title",
+                              ),
+                              description: t(
+                                "controlTower.qualityValidationStep5Description",
+                              ),
+                            },
+                          ]}
+                          footerTitle={t("controlTower.qualityFormulaTitle")}
+                          footerDescription={t(
+                            "controlTower.qualityFormulaDescription",
+                          )}
+                        />
+                      ) : oeeLens === "performance" ? (
+                        <OeeValidationGuideCard
+                          buttonLabel={t(
+                            "controlTower.performanceValidationGuide",
+                          )}
+                          title={t("controlTower.performanceValidationGuide")}
+                          closeLabel={t("common.close")}
+                          steps={[
+                            {
+                              title: t(
+                                "controlTower.performanceValidationStep1Title",
+                              ),
+                              description: t(
+                                "controlTower.performanceValidationStep1Description",
+                              ),
+                            },
+                            {
+                              title: t(
+                                "controlTower.performanceValidationStep2Title",
+                              ),
+                              description: t(
+                                "controlTower.performanceValidationStep2Description",
+                              ),
+                            },
+                            {
+                              title: t(
+                                "controlTower.performanceValidationStep3Title",
+                              ),
+                              description: t(
+                                "controlTower.performanceValidationStep3Description",
+                              ),
+                            },
+                            {
+                              title: t(
+                                "controlTower.performanceValidationStep4Title",
+                              ),
+                              description: t(
+                                "controlTower.performanceValidationStep4Description",
+                              ),
+                            },
+                            {
+                              title: t(
+                                "controlTower.performanceValidationStep5Title",
+                              ),
+                              description: t(
+                                "controlTower.performanceValidationStep5Description",
+                              ),
+                            },
+                          ]}
+                          footerTitle={t(
+                            "controlTower.performanceFormulaTitle",
+                          )}
+                          footerDescription={t(
+                            "controlTower.performanceFormulaDescription",
+                          )}
+                        />
+                      ) : null
+                    }
                     t={t}
                   />
 
-                  <TracePanel
-                    traceData={traceData}
-                    traceLoading={traceLoading}
-                    traceError={traceError}
-                    selected={selected}
-                    traceDateFrom={traceDateFrom}
-                    traceDateTo={traceDateTo}
-                    tracePoSearch={tracePoSearch}
-                    onClearSelected={() => setSelected(null)}
-                    t={t}
-                  />
+                  {oeeLens === "performance" ? (
+                    <PerformanceTracePanel
+                      trace={performanceTrace}
+                      loading={performanceTraceLoading}
+                      error={performanceTraceError}
+                      selectedMoCode={selected?.workCenterCode ?? null}
+                      onClearSelected={() => {
+                        setSelected(null);
+                        clearPerformanceTrace();
+                      }}
+                      t={t}
+                    />
+                  ) : (
+                    <TracePanel
+                      traceData={traceData}
+                      traceLoading={traceLoading}
+                      traceError={traceError}
+                      selected={selected}
+                      traceDateFrom={traceDateFrom}
+                      traceDateTo={traceDateTo}
+                      tracePoSearch={tracePoSearch}
+                      onClearSelected={() => setSelected(null)}
+                      t={t}
+                    />
+                  )}
                 </div>
               </section>
             </>

@@ -13,6 +13,9 @@ const controlTowerPerformanceCore = {
   performanceOverview: "性能概览",
   performanceByWorkCenter: "按工作中心查看性能",
   hmlvPerformanceDescription: "HMLV生产的性能按理想生产时间除以运行时间计算。",
+  workCenterSummary: "工作中心摘要",
+  workstations: "工作站",
+  processes: "工序",
 };
 
 export default controlTowerPerformanceCore;

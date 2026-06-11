@@ -9,6 +9,7 @@ import type { PlantFilter } from "./PlantFilterTabs";
 import { axPanelClass } from "@/components/shared/ui/axResponsive";
 import { formatNumber, formatPercent } from "@/lib/utils/number";
 import { performanceRiskRowsToOeeRows } from "../components/oee/adapters";
+import type { OeeMetricWorkCenterRow } from "../components/oee/types";
 
 export type OeeLens =
   | "quality"
@@ -62,6 +63,12 @@ function findTopProductRisk(workCenters: MesWorkCenterRow[]): {
   })[0];
 }
 
+function hasNgRatePct(
+  row: MesWorkCenterRow | OeeMetricWorkCenterRow,
+): row is MesWorkCenterRow {
+  return "ngRatePct" in row;
+}
+
 export function ExecutiveSummaryBar({
   plantFilter,
   kpis,
@@ -97,7 +104,7 @@ export function ExecutiveSummaryBar({
       )} ${formatPercent(qualityPct(topProductRisk.product))} · ${t(
         "controlTower.ngPct",
       )} ${formatPercent(topProductRisk.product.ngRatePct)}`
-    : topRisk
+    : topRisk && hasNgRatePct(topRisk)
       ? `⚠️ ${topRisk.plantId} · ${topRisk.workCenterCode} — ${formatPercent(
           topRisk.ngRatePct,
         )} ${t("controlTower.actions.ngRate")}`

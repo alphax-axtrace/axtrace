@@ -7,8 +7,7 @@ const controlTowerMesCore = {
 
   howComputed: "計算方法",
 
-  formulaQuality:
-    "品質率 = OK数 / (OK数 + NG数)",
+  formulaQuality: "品質率 = OK数 / (OK数 + NG数)",
 
   mesReportDate: "MES日付",
 
@@ -24,13 +23,11 @@ const controlTowerMesCore = {
 
   clearFilters: "条件クリア",
 
-  noEvidenceForFilter:
-    "対象の製品 / PO / 期間にMESデータはありません。",
+  noEvidenceForFilter: "対象の製品 / PO / 期間にMESデータはありません。",
 
   rawMesEvidence: "MESデータ",
 
-  rawMesEvidenceDescription:
-    "監査・技術検証用のMES元データ。",
+  rawMesEvidenceDescription: "監査・技術検証用のMES元データ。",
 
   exportMesEvidence: "MES出力",
 
@@ -61,7 +58,7 @@ const controlTowerMesCore = {
   poSearch: "PO検索",
 
   productionOrdersShort: "PO",
-
+  piecesShort: "個",
   productionOrders: "製造指図",
 
   validateInExcel: "Excel検証",

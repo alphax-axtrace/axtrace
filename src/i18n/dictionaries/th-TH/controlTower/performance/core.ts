@@ -14,6 +14,9 @@ const controlTowerPerformanceCore = {
   performanceByWorkCenter: "ประสิทธิภาพตามศูนย์งาน",
   hmlvPerformanceDescription:
     "ประสิทธิภาพคำนวณจากเวลาการผลิตตามมาตรฐานหารด้วยเวลาทำงานสำหรับการผลิตแบบ HMLV",
+  workCenterSummary: "สรุปศูนย์งาน",
+  workstations: "สถานีงาน",
+  processes: "กระบวนการ",
 };
 
 export default controlTowerPerformanceCore;

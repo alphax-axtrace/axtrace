@@ -1,6 +1,7 @@
 import type {
   MesWorkCenterRow,
   MoPerformanceRiskRow,
+  PerformanceWorkCenterRow,
 } from "@/lib/controlTower/types";
 import { formatInt, formatNumber, formatPercent } from "@/lib/utils/number";
 import type { OeeMetricWorkCenterRow } from "./types";
@@ -109,6 +110,82 @@ export function qualityWorkCentersToOeeRows(
   }));
 }
 
+export function performanceWorkCentersToOeeRows(
+  rows: PerformanceWorkCenterRow[],
+  t: (key: string) => string,
+): OeeMetricWorkCenterRow[] {
+  return rows.map((row) => ({
+    id: `${row.plant}_${row.workCenterCode}`,
+    plantId: row.plant,
+    workCenterCode: row.workCenterCode,
+    workCenterName: row.workCenterName,
+    latestActivityTime: row.latestActivityTime,
+    source: {
+      plantId: row.plant,
+      workCenterCode: row.workCenterCode,
+    },
+    metrics: [
+      {
+        label: t("controlTower.performance.performance"),
+        value: formatPercent(row.performancePct),
+        tone: performanceTone(row.performancePct),
+      },
+      {
+        label: t("controlTower.performance.runTime"),
+        value: formatNumber(row.runtimeHours),
+      },
+      {
+        label: t("controlTower.performance.idealProductionTime"),
+        value: formatNumber(row.idealProductionTimeHours ?? 0),
+      },
+      {
+        label: t("controlTower.table.output"),
+        value: formatNumber(row.actualOutputQty),
+      },
+    ],
+    children: [
+      {
+        id: `${row.plant}_${row.workCenterCode}_summary`,
+        label: t("controlTower.performance.workCenterSummary"),
+        sublabel: row.mappingStatus,
+        meta: `${t("controlTower.performance.reviewRequired")}: ${formatPercent(
+          row.reviewRequiredPct,
+        )}`,
+        source: {
+          plantId: row.plant,
+          workCenterCode: row.workCenterCode,
+        },
+        metrics: [
+          {
+            label: t("controlTower.performance.readyRows"),
+            value: `${formatNumber(row.readyRows)} / ${formatNumber(
+              row.rowCount,
+            )}`,
+            tone: row.readyRows > 0 ? "good" : "warning",
+          },
+          {
+            label: t("controlTower.performance.workstations"),
+            value: formatNumber(row.workstationCount ?? 0),
+          },
+          {
+            label: t("controlTower.performance.processes"),
+            value: formatNumber(row.processCount ?? 0),
+          },
+          {
+            label: t("controlTower.performance.mappingStatus"),
+            value: row.mappingStatus,
+            tone:
+              row.mappingStatus === "READY" ||
+              row.mappingStatus === "READY_FOR_OEE_PERFORMANCE"
+                ? "good"
+                : "warning",
+          },
+        ],
+      },
+    ],
+  }));
+}
+
 export function performanceRiskRowsToOeeRows(
   rows: MoPerformanceRiskRow[],
   t: (key: string) => string,
@@ -211,13 +288,13 @@ export function performanceTraceToOeeRows(
 ): OeeMetricWorkCenterRow[] {
   const grouped = new Map<string, OeeMetricWorkCenterRow>();
 
-  for (const row of rows) {
+  rows.forEach((row, index) => {
     const key = `${row.plant}_${row.moCode}_${row.mesWorkcenterCode ?? "na"}`;
 
     const existing = grouped.get(key);
 
     const child = {
-      id: `${key}_${row.mesWorkstationCode ?? "na"}`,
+      id: `${key}_${row.mesWorkstationCode ?? "na"}_${index}`,
       label: row.mesWorkstationCode ?? "-",
       sublabel: row.mesWorkstationName ?? "-",
       meta: `${t("controlTower.performance.mappingStatus")}: ${
@@ -258,11 +335,12 @@ export function performanceTraceToOeeRows(
         ],
         children: [child],
       });
-      continue;
+
+      return;
     }
 
     existing.children.push(child);
-  }
+  });
 
   return Array.from(grouped.values());
 }
