@@ -1,7 +1,7 @@
 // zh-CN/controlTower/performance/table.ts
 const controlTowerPerformanceTable = {
-  moRiskTable: "MO 性能风险",
-  mo: "MO",
+  moRiskTable: "PO 性能风险",
+  mo: "PO",
   product: "产品",
   performanceStatus: "性能状态",
   mappingStatus: "映射状态",

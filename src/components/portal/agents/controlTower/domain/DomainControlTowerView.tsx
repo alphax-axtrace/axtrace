@@ -15,16 +15,16 @@ import {
 } from "./components/PlantFilterTabs";
 
 import { TracePanel, type SelectedWorkCenter } from "./components/TracePanel";
-import { WorkCenterRiskTable } from "./components/WorkCenterRiskTable";
-import { MobileWorkCenterCards } from "./components/MobileWorkCenterCards";
 import {
   ExecutiveSummaryBar,
   type OeeLens,
 } from "./components/ExecutiveSummaryBar";
 import { TraceValidationFilters } from "./components/TraceValidationFilters";
 import { ValidationGuideCard } from "./components/ValidationGuideCard";
-import { PerformanceValidationPanel } from "./components/performance/PerformanceValidationPanel";
 import { ValidationCaseQueuePanel } from "./components/validationQueue/ValidationCaseQueuePanel";
+import { qualityWorkCentersToOeeRows } from "./components/oee/adapters";
+import { OeeWorkCenterTable } from "./components/oee/OeeWorkCenterTable";
+import { OeeMobileWorkCenterCards } from "./components/oee/OeeMobileWorkCenterCards";
 
 type Props = {
   tenantId: string;
@@ -82,6 +82,8 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
       .filter((row) => plantFilter === "all" || row.plantId === plantFilter)
       .sort((a, b) => b.ngRatePct - a.ngRatePct);
   }, [data, plantFilter]);
+
+  const oeeWorkCenterRows = qualityWorkCentersToOeeRows(sortedWorkCenters, t);
 
   const filteredKpis = useMemo(() => {
     if (!data || !isMesOverview(data)) return null;
@@ -260,7 +262,9 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
             </div>
           </section>
 
-          {oeeLens === "quality" ? (
+          {oeeLens === "quality" ||
+          oeeLens === "performance" ||
+          oeeLens === "availability" ? (
             <>
               <section className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_800px] xl:items-start">
                 <div className="rounded-[20px] border border-[rgba(148,163,184,0.14)] bg-white/95 p-3 shadow-[0_12px_28px_rgba(15,23,42,0.06)] sm:p-4">
@@ -275,21 +279,61 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
                     />
                   </div>
 
-                  <MobileWorkCenterCards
-                    rows={sortedWorkCenters}
-                    selected={selected}
-                    traceData={traceData}
-                    traceLoading={traceLoading}
-                    traceError={traceError}
-                    onSelect={setSelected}
-                    t={t}
+                  <OeeMobileWorkCenterCards
+                    rows={oeeWorkCenterRows}
+                    selectedId={
+                      selected
+                        ? `${selected.plantId}_${selected.workCenterCode}`
+                        : null
+                    }
+                    selectedChildId={
+                      selected?.mitemCode
+                        ? `${selected.plantId}_${selected.workCenterCode}_${selected.mitemCode}`
+                        : null
+                    }
+                    onSelectWorkCenter={(row) =>
+                      setSelected({
+                        plantId: row.plantId,
+                        workCenterCode: row.workCenterCode,
+                      })
+                    }
+                    onSelectChild={(row, child) =>
+                      setSelected({
+                        plantId: row.plantId,
+                        workCenterCode: row.workCenterCode,
+                        mitemCode: child.label,
+                        mitemName: child.sublabel,
+                      })
+                    }
                   />
 
                   <div className="min-w-0">
-                    <WorkCenterRiskTable
-                      rows={sortedWorkCenters}
-                      selected={selected}
-                      onSelect={setSelected}
+                    <OeeWorkCenterTable
+                      rows={oeeWorkCenterRows}
+                      selectedId={
+                        selected
+                          ? `${selected.plantId}_${selected.workCenterCode}`
+                          : null
+                      }
+                      selectedChildId={
+                        selected?.mitemCode
+                          ? `${selected.plantId}_${selected.workCenterCode}_${selected.mitemCode}`
+                          : null
+                      }
+                      onSelectWorkCenter={(row) =>
+                        setSelected({
+                          plantId: row.plantId,
+                          workCenterCode: row.workCenterCode,
+                        })
+                      }
+                      onSelectChild={(row, child) =>
+                        setSelected({
+                          plantId: row.plantId,
+                          workCenterCode: row.workCenterCode,
+                          mitemCode: child.label,
+                          mitemName: child.sublabel,
+                        })
+                      }
                       t={t}
                     />
                   </div>
@@ -328,28 +372,14 @@ export function DomainControlTowerView({ tenantId, domain = "mes" }: Props) {
                   />
                 </div>
               </section>
-
-              <OeeReadinessPanel t={t} />
             </>
-          ) : null}
-
-          {oeeLens === "performance" ? (
-            <PerformanceValidationPanel
-              tenantId={tenantId}
-              domain={domain}
-              plantFilter={plantFilter}
-              onPlantFilterChange={setPlantFilter}
-              t={t}
-            />
           ) : null}
 
           {oeeLens === "validation" ? (
             <ValidationCaseQueuePanel tenantId={tenantId} />
           ) : null}
 
-          {oeeLens !== "quality" && oeeLens !== "performance" ? (
-            <OeeReadinessPanel t={t} />
-          ) : null}
+          {oeeLens === "fullOee" ? <OeeReadinessPanel t={t} /> : null}
         </div>
       </div>
     </div>

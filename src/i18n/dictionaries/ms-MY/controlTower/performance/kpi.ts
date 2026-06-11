@@ -1,11 +1,17 @@
-// ms-MY/controlTower/performance/kpi.ts
 const controlTowerPerformanceKpi = {
   actualOutput: "Output Sebenar",
+
   runtimeHours: "Jam Operasi",
-  expectedOutput: "Output Dijangka",
+  runTime: "Masa Operasi",
+
+  expectedOutput: "Output Jangkaan",
+  idealProductionTime: "Masa Pengeluaran Ideal",
+
   performancePct: "Prestasi %",
-  reviewRequiredPct: "Perlu Semakan %",
-  readyRows: "Baris Sedia",
+  reviewRequiredPct: "Peratus Semakan Diperlukan",
+  recordsRequiringValidation: "Rekod Memerlukan Pengesahan",
+
+  readyRows: "Rekod Sedia",
 };
 
 export default controlTowerPerformanceKpi;

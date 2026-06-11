@@ -1,8 +1,7 @@
 // ms-MY/controlTower/performance/core.ts
 const controlTowerPerformanceCore = {
   performanceValidation: "Pengesahan Prestasi",
-  systemDefaultMappingReviewRequired:
-    "Pemetaan Lalai Sistem — Perlu Semakan",
+  systemDefaultMappingReviewRequired: "Pemetaan Lalai Sistem — Perlu Semakan",
   systemDefaultMappingDescription:
     "Pengesahan Prestasi menggunakan pemetaan ERP/MES yang dipilih oleh sistem. Keputusan sesuai untuk semakan dan pengesahan, bukan OEE akhir yang diluluskan.",
   reviewRequired: "Perlu Semakan",
@@ -10,6 +9,10 @@ const controlTowerPerformanceCore = {
   loadMore: "Muat lagi",
   noPerformanceData: "Tiada data pengesahan prestasi ditemui.",
   refreshPerformance: "Segar semula Prestasi",
+  performanceOverview: "Gambaran Prestasi",
+  performanceByWorkCenter: "Prestasi Mengikut Pusat Kerja",
+  hmlvPerformanceDescription:
+    "Prestasi dikira menggunakan Masa Pengeluaran Ideal dibahagi dengan Masa Operasi untuk pengeluaran HMLV.",
 };
 
 export default controlTowerPerformanceCore;

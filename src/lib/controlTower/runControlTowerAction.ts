@@ -56,25 +56,17 @@ function flattenCruItems(items: unknown): CruRecord[] {
   if (Array.isArray(items)) {
     return items.filter(
       (item): item is CruRecord =>
-        typeof item === "object" &&
-        item !== null &&
-        !Array.isArray(item)
+        typeof item === "object" && item !== null && !Array.isArray(item),
     );
   }
 
-  if (
-    typeof items === "object" &&
-    items !== null &&
-    !Array.isArray(items)
-  ) {
+  if (typeof items === "object" && items !== null && !Array.isArray(items)) {
     return Object.values(items).flatMap((value) => {
       if (!Array.isArray(value)) return [];
 
       return value.filter(
         (item): item is CruRecord =>
-          typeof item === "object" &&
-          item !== null &&
-          !Array.isArray(item)
+          typeof item === "object" && item !== null && !Array.isArray(item),
       );
     });
   }
@@ -95,18 +87,13 @@ function getCruError(payload: CruEnvelope): string {
 
 function cursorFromEnvelope(payload: CruEnvelope): string | undefined {
   const cursor = payload.data?.data?.next_cursor;
-  return typeof cursor === "string" && cursor.length > 0
-    ? cursor
-    : undefined;
+  return typeof cursor === "string" && cursor.length > 0 ? cursor : undefined;
 }
 
 async function runPerformanceCruList(
   tenantId: string,
-  entity:
-    | "performance_overview"
-    | "mo_performance_risk"
-    | "performance_trace",
-  payload: Record<string, unknown>
+  entity: "performance_overview" | "mo_performance_risk" | "performance_trace",
+  payload: Record<string, unknown>,
 ): Promise<{
   rows: CruRecord[];
   cursor?: string;
@@ -135,14 +122,12 @@ async function runPerformanceCruList(
 }
 
 async function runPerformanceAction(
-  input: ControlTowerRunInput
+  input: ControlTowerRunInput,
 ): Promise<ControlTowerRunResult> {
   const { tenantId, action, filters } = input;
 
-const plant =
-  filters?.plantId && filters.plantId !== "all"
-    ? filters.plantId
-    : undefined;
+  const plant =
+    filters?.plantId && filters.plantId !== "all" ? filters.plantId : undefined;
 
   if (action === "performance_overview") {
     const result = await runPerformanceCruList(
@@ -152,7 +137,7 @@ const plant =
         plant,
         limit: filters?.limit ?? 20,
         cursor: filters?.cursor,
-      }
+      },
     );
 
     const data: PerformanceOverviewResponse = {
@@ -162,14 +147,32 @@ const plant =
       items: result.rows.map((row) => ({
         plant: toStringValue(row.plant),
         plantName: toStringValue(row.plant_name),
+
         actualOutputQty: toNumberValue(row.actual_output_qty),
         runtimeHours: toNumberValue(row.runtime_hours),
         expectedOutputQty: toNumberValue(row.expected_output_qty),
+
+        earnedStandardHours: toNumberValue(row.earned_standard_hours),
+        idealProductionTimeHours: toNumberValue(
+          row.ideal_production_time_hours,
+        ),
+
         performancePct: toNumberValue(row.performance_pct),
+        performanceCappedPct: toNumberValue(row.performance_capped_pct),
+        performanceFormula: toStringValue(row.performance_formula),
+
         reviewRequiredPct: toNumberValue(row.review_required_pct),
         readyRows: toNumberValue(row.ready_rows),
         rowCount: toNumberValue(row.row_count),
+
+        runtimeSource: toStringValue(row.runtime_source),
+        standardUphSource: toStringValue(row.standard_uph_source),
+        standardOutputPerHour: toNumberValue(row.standard_output_per_hour),
+
         mappingStatus: toStringValue(row.mapping_status),
+        mappingConfidence: toStringValue(row.mapping_confidence),
+        performanceStatus: toStringValue(row.performance_status),
+
         latestActivityTime: toStringValue(row.latest_activity_time),
       })),
     };
@@ -185,7 +188,7 @@ const plant =
         plant,
         limit: filters?.limit ?? 50,
         cursor: filters?.cursor,
-      }
+      },
     );
 
     const data: MoPerformanceRiskResponse = {
@@ -197,12 +200,31 @@ const plant =
         moCode: toStringValue(row.mo_code),
         mitemCode: toStringValue(row.mitem_code),
         mitemName: toStringValue(row.mitem_name),
+
         actualOutputQty: toNumberValue(row.actual_output_qty),
         expectedOutputQty: toNumberValue(row.expected_output_qty),
         runtimeHours: toNumberValue(row.runtime_hours),
+
+        earnedStandardHours: toNumberValue(row.earned_standard_hours),
+        idealProductionTimeHours: toNumberValue(
+          row.ideal_production_time_hours,
+        ),
+
+        performancePct: toNumberValue(row.performance_pct),
+        performanceCappedPct: toNumberValue(row.performance_capped_pct),
+        performanceFormula: toStringValue(row.performance_formula),
+
         riskLevel: toStringValue(row.risk_level),
         reviewRequiredPct: toNumberValue(row.review_required_pct),
+
         mappingStatus: toStringValue(row.mapping_status),
+        mappingConfidence: toStringValue(row.mapping_confidence),
+        performanceStatus: toStringValue(row.performance_status),
+
+        runtimeSource: toStringValue(row.runtime_source),
+        standardUphSource: toStringValue(row.standard_uph_source),
+        standardOutputPerHour: toNumberValue(row.standard_output_per_hour),
+
         readyRows: toNumberValue(row.ready_rows),
         rowCount: toNumberValue(row.row_count),
       })),
@@ -216,16 +238,12 @@ const plant =
       return { ok: false, error: "missing_mo_code" };
     }
 
-    const result = await runPerformanceCruList(
-      tenantId,
-      "performance_trace",
-      {
-        plant,
-        mo_code: filters.moCode,
-        limit: filters?.limit ?? 50,
-        cursor: filters?.cursor,
-      }
-    );
+    const result = await runPerformanceCruList(tenantId, "performance_trace", {
+      plant,
+      mo_code: filters.moCode,
+      limit: filters?.limit ?? 50,
+      cursor: filters?.cursor,
+    });
 
     const data: PerformanceTraceResponse = {
       domain: "mes",
@@ -246,14 +264,24 @@ const plant =
         erpWorkcenterCode: toStringValue(row.erp_workcenter_code),
         erpWorkcenterName: toStringValue(row.erp_workcenter_name),
 
-        standardOutputPerHour: toNumberValue(
-          row.standard_output_per_hour
-        ),
+        standardOutputPerHour: toNumberValue(row.standard_output_per_hour),
         runtimeHours: toNumberValue(row.runtime_hours),
         actualOutputQty: toNumberValue(row.actual_output_qty),
         expectedOutputQty: toNumberValue(row.expected_output_qty),
 
-        mappingConfidence: toNumberValue(row.mapping_confidence),
+        earnedStandardHours: toNumberValue(row.earned_standard_hours),
+        idealProductionTimeHours: toNumberValue(
+          row.ideal_production_time_hours,
+        ),
+
+        performancePct: toNumberValue(row.performance_pct),
+        performanceCappedPct: toNumberValue(row.performance_capped_pct),
+        performanceFormula: toStringValue(row.performance_formula),
+
+        runtimeSource: toStringValue(row.runtime_source),
+        standardUphSource: toStringValue(row.standard_uph_source),
+
+        mappingConfidence: toStringValue(row.mapping_confidence),
         mappingStatus: toStringValue(row.mapping_status),
         performanceStatus: toStringValue(row.performance_status),
       })),
@@ -267,7 +295,7 @@ const plant =
 
 async function runWithAdapter(
   adapter: ControlTowerAdapter,
-  input: ControlTowerRunInput
+  input: ControlTowerRunInput,
 ): Promise<ControlTowerRunResult> {
   const { action, filters } = input;
 
@@ -298,7 +326,7 @@ async function runWithAdapter(
 }
 
 export async function runControlTowerAction(
-  input: ControlTowerRunInput
+  input: ControlTowerRunInput,
 ): Promise<ControlTowerRunResult> {
   const { tenantId, domain, action } = input;
 
@@ -319,10 +347,7 @@ export async function runControlTowerAction(
   } catch (error) {
     return {
       ok: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : "control_tower_failed",
+      error: error instanceof Error ? error.message : "control_tower_failed",
     };
   }
 }

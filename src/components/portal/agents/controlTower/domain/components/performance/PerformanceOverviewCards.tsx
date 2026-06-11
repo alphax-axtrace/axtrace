@@ -25,25 +25,31 @@ export function PerformanceOverviewCards({ overview, t }: Props) {
       value: formatNumber(overview?.actualOutputQty ?? 0),
     },
     {
-      label: t("controlTower.performance.runtimeHours"),
+      label: t("controlTower.performance.idealProductionTime"),
+      value: formatHours(
+        overview?.idealProductionTimeHours ??
+          overview?.earnedStandardHours ??
+          0,
+      ),
+    },
+    {
+      label: t("controlTower.performance.runTime"),
       value: formatHours(overview?.runtimeHours ?? 0),
     },
     {
-      label: t("controlTower.performance.expectedOutput"),
-      value: formatNumber(overview?.expectedOutputQty ?? 0),
-    },
-    {
       label: t("controlTower.performance.performancePct"),
-      value: formatPct(overview?.performancePct ?? 0),
+      value: formatPct(
+        overview?.performanceCappedPct ?? overview?.performancePct ?? 0,
+      ),
     },
     {
-      label: t("controlTower.performance.reviewRequiredPct"),
+      label: t("controlTower.performance.recordsRequiringValidation"),
       value: formatPct(overview?.reviewRequiredPct ?? 0),
     },
     {
       label: t("controlTower.performance.readyRows"),
       value: `${formatNumber(overview?.readyRows ?? 0)} / ${formatNumber(
-        overview?.rowCount ?? 0
+        overview?.rowCount ?? 0,
       )}`,
     },
   ];
@@ -52,7 +58,7 @@ export function PerformanceOverviewCards({ overview, t }: Props) {
     <section className={`${axPanelClass} p-3 sm:p-4`}>
       <div className="mb-3">
         <h2 className="text-[16px] font-black text-slate-950">
-          {t("controlTower.performance.performanceValidation")}
+          {t("controlTower.performance.performanceOverview")}
         </h2>
         <p className="mt-1 text-xs leading-5 text-slate-500">
           {t("controlTower.performance.systemDefaultMappingReviewRequired")}

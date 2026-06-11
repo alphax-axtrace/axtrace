@@ -98,7 +98,7 @@ export function PerformanceTracePanel({
           />
           <Metric
             label={t("controlTower.performance.mappingConfidence")}
-            value={formatPct(first.mappingConfidence)}
+            value={first.mappingConfidence || "-"}
           />
         </div>
       ) : null}
@@ -188,9 +188,7 @@ function Metric({ label, value }: { label: string; value: string }) {
       <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
         {label}
       </div>
-      <div className="mt-1 text-sm font-black text-slate-950">
-        {value}
-      </div>
+      <div className="mt-1 text-sm font-black text-slate-950">{value}</div>
     </div>
   );
 }

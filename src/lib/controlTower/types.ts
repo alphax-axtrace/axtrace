@@ -26,10 +26,7 @@ export type ControlTowerTenantConfig = {
 
   snapshotPath?: string;
 
-  fallbackAdapter?: Exclude<
-    ControlTowerAdapterKey,
-    "control_tower_cru"
-  >;
+  fallbackAdapter?: Exclude<ControlTowerAdapterKey, "control_tower_cru">;
 };
 
 // =============================
@@ -234,14 +231,30 @@ export type PerformanceRiskLevel =
 export type PerformanceOverviewRow = {
   plant: string;
   plantName?: string;
+
   actualOutputQty: number;
   runtimeHours: number;
+
   expectedOutputQty: number;
+  earnedStandardHours?: number;
+  idealProductionTimeHours?: number;
+
   performancePct: number;
+  performanceCappedPct?: number;
+  performanceFormula?: string;
+
   reviewRequiredPct: number;
   readyRows: number;
   rowCount: number;
+
+  runtimeSource?: string;
+  standardUphSource?: string;
+  standardOutputPerHour?: number;
+
   mappingStatus?: PerformanceMappingStatus;
+  mappingConfidence?: string;
+  performanceStatus?: PerformanceRiskLevel;
+
   latestActivityTime?: string;
 };
 
@@ -250,12 +263,29 @@ export type MoPerformanceRiskRow = {
   moCode: string;
   mitemCode?: string;
   mitemName?: string;
+
   actualOutputQty: number;
   expectedOutputQty: number;
   runtimeHours: number;
+
+  earnedStandardHours?: number;
+  idealProductionTimeHours?: number;
+
+  performancePct?: number;
+  performanceCappedPct?: number;
+  performanceFormula?: string;
+
   riskLevel: PerformanceRiskLevel;
   reviewRequiredPct: number;
+
   mappingStatus: PerformanceMappingStatus;
+  mappingConfidence?: string;
+  performanceStatus?: PerformanceRiskLevel;
+
+  runtimeSource?: string;
+  standardUphSource?: string;
+  standardOutputPerHour?: number;
+
   readyRows: number;
   rowCount: number;
 };
@@ -280,7 +310,17 @@ export type PerformanceTraceRow = {
   actualOutputQty: number;
   expectedOutputQty: number;
 
-  mappingConfidence?: number;
+  earnedStandardHours?: number;
+  idealProductionTimeHours?: number;
+
+  performancePct?: number;
+  performanceCappedPct?: number;
+  performanceFormula?: string;
+
+  runtimeSource?: string;
+  standardUphSource?: string;
+
+  mappingConfidence?: string;
   mappingStatus?: PerformanceMappingStatus;
   performanceStatus?: PerformanceRiskLevel;
 };
@@ -317,22 +357,11 @@ export type ControlTowerResponse =
 // VALIDATION MVP2
 // =============================
 
-export type ValidationDomain =
-  | "quality"
-  | "performance"
-  | "availability";
+export type ValidationDomain = "quality" | "performance" | "availability";
 
-export type ValidationStatus =
-  | "open"
-  | "in_review"
-  | "resolved"
-  | "closed";
+export type ValidationStatus = "open" | "in_review" | "resolved" | "closed";
 
-export type ValidationSeverity =
-  | "low"
-  | "medium"
-  | "high"
-  | "critical";
+export type ValidationSeverity = "low" | "medium" | "high" | "critical";
 
 export type ValidationCursor = {
   pk: string;
@@ -393,9 +422,7 @@ export type ValidationCaseGetResponse = {
   item: ValidationCase;
 };
 
-export type ValidationGenerationDomain =
-  | "all"
-  | ValidationDomain;
+export type ValidationGenerationDomain = "all" | ValidationDomain;
 
 export type ValidationGenerationResponse = {
   ok: boolean;
@@ -421,7 +448,5 @@ export type ControlTowerTraceParams = {
 export type ControlTowerAdapter = {
   getOverview: () => Promise<MesOverviewResponse>;
 
-  getTrace: (
-    params: ControlTowerTraceParams
-  ) => Promise<MesTraceResponse>;
+  getTrace: (params: ControlTowerTraceParams) => Promise<MesTraceResponse>;
 };

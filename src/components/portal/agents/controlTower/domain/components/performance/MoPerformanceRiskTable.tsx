@@ -58,9 +58,7 @@ export function MoPerformanceRiskTable({
       <table className="w-full min-w-[980px] text-left text-xs">
         <thead className="text-slate-500">
           <tr>
-            <th className="py-2 pr-3">
-              {t("controlTower.performance.mo")}
-            </th>
+            <th className="py-2 pr-3">{t("controlTower.performance.mo")}</th>
             <th className="py-2 pr-3">
               {t("controlTower.performance.product")}
             </th>
@@ -68,16 +66,16 @@ export function MoPerformanceRiskTable({
               {t("controlTower.performance.actualOutput")}
             </th>
             <th className="py-2 pr-3">
-              {t("controlTower.performance.expectedOutput")}
+              {t("controlTower.performance.idealProductionTime")}
             </th>
             <th className="py-2 pr-3">
-              {t("controlTower.performance.runtimeHours")}
+              {t("controlTower.performance.runTime")}
             </th>
             <th className="py-2 pr-3">
               {t("controlTower.performance.performanceStatus")}
             </th>
             <th className="py-2 pr-3">
-              {t("controlTower.performance.reviewRequiredPct")}
+              {t("controlTower.performance.recordsRequiringValidation")}
             </th>
             <th className="py-2 pr-3">
               {t("controlTower.performance.mappingStatus")}
@@ -102,9 +100,7 @@ export function MoPerformanceRiskTable({
               >
                 <td
                   className={`py-2 pr-3 font-bold ${
-                    isSelected
-                      ? "border-l-4 border-blue-600 pl-2"
-                      : "pl-3"
+                    isSelected ? "border-l-4 border-blue-600 pl-2" : "pl-3"
                   }`}
                 >
                   <div>{row.moCode || "-"}</div>
@@ -114,12 +110,8 @@ export function MoPerformanceRiskTable({
                 </td>
 
                 <td className="py-2 pr-3">
-                  <div className="font-semibold">
-                    {row.mitemCode || "-"}
-                  </div>
-                  <div className="text-slate-500">
-                    {row.mitemName || "-"}
-                  </div>
+                  <div className="font-semibold">{row.mitemCode || "-"}</div>
+                  <div className="text-slate-500">{row.mitemName || "-"}</div>
                 </td>
 
                 <td className="py-2 pr-3">
@@ -127,20 +119,22 @@ export function MoPerformanceRiskTable({
                 </td>
 
                 <td className="py-2 pr-3">
-                  {formatNumber(row.expectedOutputQty)}
+                  {formatHours(
+                    row.idealProductionTimeHours ??
+                      row.earnedStandardHours ??
+                      0,
+                  )}
                 </td>
 
-                <td className="py-2 pr-3">
-                  {formatHours(row.runtimeHours)}
-                </td>
+                <td className="py-2 pr-3">{formatHours(row.runtimeHours)}</td>
 
                 <td className="py-2 pr-3">
                   <span
                     className={`rounded-full px-2 py-1 text-[11px] font-bold ${statusClass(
-                      row.riskLevel
+                      statusClass(row.performanceStatus || row.riskLevel),
                     )}`}
                   >
-                    {row.riskLevel || "-"}
+                    {row.performanceStatus || row.riskLevel || "-"}
                   </span>
                 </td>
 
@@ -151,7 +145,7 @@ export function MoPerformanceRiskTable({
                 <td className="py-2 pr-3">
                   <span
                     className={`rounded-full px-2 py-1 text-[11px] font-bold ${mappingClass(
-                      row.mappingStatus
+                      row.mappingStatus,
                     )}`}
                   >
                     {row.mappingStatus || "-"}
@@ -159,8 +153,7 @@ export function MoPerformanceRiskTable({
                 </td>
 
                 <td className="py-2 pr-3">
-                  {formatNumber(row.readyRows)} /{" "}
-                  {formatNumber(row.rowCount)}
+                  {formatNumber(row.readyRows)} / {formatNumber(row.rowCount)}
                 </td>
               </tr>
             );

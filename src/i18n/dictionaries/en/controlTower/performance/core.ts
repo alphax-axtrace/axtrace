@@ -11,6 +11,10 @@ const controlTowerPerformanceCore = {
   loadMore: "Load more",
   noPerformanceData: "No performance validation data found.",
   refreshPerformance: "Refresh Performance",
+  performanceOverview: "Performance Overview",
+  performanceByWorkCenter: "Performance by Work Center",
+  hmlvPerformanceDescription:
+    "Performance is calculated using Ideal Production Time divided by Run Time for HMLV production.",
 };
 
 export default controlTowerPerformanceCore;

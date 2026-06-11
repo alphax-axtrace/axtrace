@@ -1,7 +1,7 @@
 // en/controlTower/performance/table.ts
 const controlTowerPerformanceTable = {
-  moRiskTable: "MO Performance Risk",
-  mo: "MO",
+  moRiskTable: "PO Performance Risk",
+  mo: "PO",
   product: "Product",
   performanceStatus: "Performance Status",
   mappingStatus: "Mapping Status",

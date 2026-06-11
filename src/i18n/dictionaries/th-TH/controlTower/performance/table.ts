@@ -1,7 +1,7 @@
 // th-TH/controlTower/performance/table.ts
 const controlTowerPerformanceTable = {
-  moRiskTable: "ความเสี่ยงประสิทธิภาพ MO",
-  mo: "MO",
+  moRiskTable: "ความเสี่ยงประสิทธิภาพ PO",
+  mo: "PO",
   product: "สินค้า",
   performanceStatus: "สถานะประสิทธิภาพ",
   mappingStatus: "สถานะการแมป",

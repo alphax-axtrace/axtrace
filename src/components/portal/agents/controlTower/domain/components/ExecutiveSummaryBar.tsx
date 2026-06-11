@@ -95,8 +95,8 @@ export function ExecutiveSummaryBar({
             "controlTower.oeePartial",
           )}`
         : oeeLens === "performance"
-          ? `${t("controlTower.performance.performanceValidation")} — ${t(
-              "controlTower.performance.reviewRequired",
+          ? `${t("controlTower.performance.performanceOverview")} — ${t(
+              "controlTower.performance.performanceByWorkCenter",
             )}`
           : oeeLens === "validation"
             ? `${t("controlTower.validationQueue.title")} — ${t(
@@ -142,9 +142,7 @@ export function ExecutiveSummaryBar({
               {oeeLens === "quality"
                 ? t("controlTower.executiveSignalSubtitle")
                 : oeeLens === "performance"
-                  ? t(
-                      "controlTower.performance.systemDefaultMappingDescription",
-                    )
+                  ? t("controlTower.performance.hmlvPerformanceDescription")
                   : oeeLens === "validation"
                     ? t("controlTower.validationQueue.subtitle")
                     : t("controlTower.oeeReadinessMessage")}
@@ -214,7 +212,7 @@ export function ExecutiveSummaryBar({
               : oeeLens === "availability"
                 ? t("controlTower.oeeAvailabilityComponent")
                 : oeeLens === "performance"
-                  ? t("controlTower.performance.performanceValidation")
+                  ? t("controlTower.performance.performanceOverview")
                   : oeeLens === "validation"
                     ? t("controlTower.validationQueue.title")
                     : t("controlTower.overallOee")
@@ -225,7 +223,7 @@ export function ExecutiveSummaryBar({
               : oeeLens === "availability"
                 ? t("controlTower.oeePartial")
                 : oeeLens === "performance"
-                  ? t("controlTower.performance.reviewRequired")
+                  ? t("controlTower.performance.performanceByWorkCenter")
                   : oeeLens === "validation"
                     ? t("controlTower.validationQueue.queue.allCases")
                     : t("controlTower.oeeNotReady")
