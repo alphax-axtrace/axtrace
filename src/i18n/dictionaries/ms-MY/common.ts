@@ -139,14 +139,20 @@ const common = {
   expandAll: "Kembangkan Semua",
   collapseAll: "Tutup Semua",
   axQueue: {
-    reviewQueueTitle: "Baris Semakan AI",
+    reviewQueueTitle: "Barisan Semakan AI",
     filtersTitle: "Penapis",
+
+    expandAll: "Kembangkan Semua",
+    collapseAll: "Lipat Semua",
+    clearAll: "Kosongkan Semua",
+    statsTitle: "Statistik",
     filters: {
-      intentAll: "Tujuan: Semua",
+      intentAll: "Niat: Semua",
       outletAll: "Outlet: Semua",
       workerAll: "Pekerja: Semua",
       sourceAll: "Sumber: Semua",
     },
+
     type: {
       finance: "Kewangan",
       ops: "Operasi",
@@ -155,14 +161,14 @@ const common = {
     },
 
     status: {
-      open: "Belum Diproses",
+      open: "Terbuka",
       pending: "Dalam Semakan",
       resolved: "Selesai",
     },
 
     empty: "Tiada item dalam barisan.",
-    activeFilters: "Penapis aktif",
     clearFilters: "Kosongkan penapis",
+    activeFilters: "Penapis aktif",
   },
 };
 

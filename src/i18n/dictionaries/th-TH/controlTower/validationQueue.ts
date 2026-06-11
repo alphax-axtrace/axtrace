@@ -43,7 +43,10 @@ const controlTowerValidationQueue = {
       critical: "วิกฤต",
     },
     issueType: {
-      MISSING_STANDARD_UPH: "ไม่มีการกำหนดค่า UPH มาตรฐาน",
+      MISSING_STANDARD_UPH: "ไม่มีค่า UPH มาตรฐาน",
+      ERP_MAPPING_REVIEW_REQUIRED: "ต้องตรวจสอบการแมป ERP",
+      LOW_MAPPING_CONFIDENCE: "ความเชื่อมั่นในการแมปต่ำ",
+      QUALITY_REASON_REQUIRED: "ต้องระบุเหตุผลด้านคุณภาพ",
     },
     type: {
       control: "คอนโทรลทาวเวอร์",
@@ -69,6 +72,7 @@ const controlTowerValidationQueue = {
       output: "ปริมาณผลผลิต",
       runtime: "เวลาการทำงาน",
       uph: "UPH",
+      selectedCase: "กรณีที่เลือก",
     },
 
     actions: {

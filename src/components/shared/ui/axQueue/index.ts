@@ -17,15 +17,14 @@ export { AxQueueInbox } from "./AxQueueInbox";
 export { AxQueueItemRow } from "./AxQueueItemRow";
 
 // Provider / Hooks
-export {
-  AxQueueProvider,
-  useAxQueue,
-} from "./state/AxQueueProvider";
+export { AxQueueProvider, useAxQueue } from "./state/AxQueueProvider";
 
 // Types (ONLY from single source of truth)
 export type {
-  AxQueueStat,
   AxQueueFilter,
+  AxQueueFilterGroup,
+  AxQueueFilterOption,
+  AxQueueStat,
 } from "./types";
 
 export type {

@@ -10,15 +10,13 @@ import {
   useAxQueue,
 } from "@/components/shared/ui/axQueue";
 
-import type { AxQueueFilter } from "@/components/shared/ui/axQueue";
+import type { AxQueueFilterGroup } from "@/components/shared/ui/axQueue";
 
 import { createValidationCasesAdapter } from "@/lib/controlTower/adapters/validationCasesAdapter";
 
 import type {
   ValidationCase,
   ValidationCursor,
-  ValidationSeverity,
-  ValidationStatus,
 } from "@/lib/controlTower/types";
 
 import {
@@ -27,6 +25,7 @@ import {
 } from "../../adapters/validationCaseAxQueueAdapter";
 import { ValidationCasePerformanceInlineEditor } from "./ValidationCasePerformanceInlineEditor";
 import type { PerformanceApplyScope } from "../../utils/validationCasePerformance";
+
 type Props = {
   tenantId: string;
 };
@@ -39,34 +38,117 @@ function readErrorMessage(error: unknown): string {
     : "validation_queue_load_failed";
 }
 
-function filterCasesByStat(
+function countCases(
   items: ValidationCase[],
-  statKey?: string,
+  predicate: (item: ValidationCase) => boolean,
+): number {
+  return items.filter(predicate).length;
+}
+
+function uniqueSorted(values: string[]): string[] {
+  return [...new Set(values.filter((value) => value.trim().length > 0))].sort();
+}
+
+function buildValidationFilterGroups(
+  items: ValidationCase[],
+): AxQueueFilterGroup[] {
+  const plants = uniqueSorted(items.map((item) => item.plant));
+  const domains = uniqueSorted(items.map((item) => item.domain));
+  const statuses = uniqueSorted(items.map((item) => item.status));
+  const severities = uniqueSorted(items.map((item) => item.severity));
+  const issueTypes = uniqueSorted(items.map((item) => item.issue_type));
+
+  return [
+    {
+      key: "plant",
+      label: "controlTower.validationQueue.fields.plant",
+      options: plants.map((value) => ({
+        key: value,
+        label: value,
+        value,
+        count: countCases(items, (item) => item.plant === value),
+      })),
+    },
+    {
+      key: "domain",
+      label: "controlTower.validationQueue.fields.domain",
+      options: domains.map((value) => ({
+        key: value,
+        label: `controlTower.validationQueue.domain.${value}`,
+        value,
+        count: countCases(items, (item) => item.domain === value),
+      })),
+    },
+    {
+      key: "status",
+      label: "controlTower.validationQueue.fields.status",
+      options: statuses.map((value) => ({
+        key: value,
+        label: `controlTower.validationQueue.status.${value}`,
+        value,
+        count: countCases(items, (item) => item.status === value),
+      })),
+    },
+    {
+      key: "severity",
+      label: "controlTower.validationQueue.fields.severity",
+      options: severities.map((value) => ({
+        key: value,
+        label: `controlTower.validationQueue.severity.${value}`,
+        value,
+        count: countCases(items, (item) => item.severity === value),
+      })),
+    },
+    {
+      key: "issue_type",
+      label: "controlTower.validationQueue.fields.issueType",
+      options: issueTypes.map((value) => ({
+        key: value,
+        label: `controlTower.validationQueue.issueType.${value}`,
+        value,
+        count: countCases(items, (item) => item.issue_type === value),
+      })),
+    },
+  ];
+}
+
+function filterCasesByQueueFilters(
+  items: ValidationCase[],
+  filters: { key: string; values: string[] }[],
 ): ValidationCase[] {
-  if (!statKey || statKey === "all") {
+  if (!filters.length) {
     return items;
   }
 
-  if (statKey === "open" || statKey === "in_review" || statKey === "resolved") {
-    return items.filter((item) => item.status === statKey);
-  }
+  return items.filter((item) =>
+    filters.every((filter) => {
+      if (!filter.values.length) {
+        return true;
+      }
 
-  if (statKey === "closed") {
-    return items.filter((item) => item.status === "closed");
-  }
+      if (filter.key === "plant") {
+        return filter.values.includes(item.plant);
+      }
 
-  if (
-    statKey === "critical" ||
-    statKey === "high" ||
-    statKey === "medium" ||
-    statKey === "low"
-  ) {
-    const severity: ValidationSeverity = statKey;
+      if (filter.key === "domain") {
+        return filter.values.includes(item.domain);
+      }
 
-    return items.filter((item) => item.severity === severity);
-  }
+      if (filter.key === "status") {
+        return filter.values.includes(item.status);
+      }
 
-  return items;
+      if (filter.key === "severity") {
+        return filter.values.includes(item.severity);
+      }
+
+      if (filter.key === "issue_type") {
+        return filter.values.includes(item.issue_type);
+      }
+
+      return true;
+    }),
+  );
 }
 
 export function ValidationCaseQueueSection({ tenantId }: Props) {
@@ -78,6 +160,7 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+
   const adapter = useMemo(
     () => createValidationCasesAdapter(tenantId),
     [tenantId],
@@ -123,14 +206,39 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
     void refresh();
   }, [refresh]);
 
-  const selectedStatKey = state.selection?.statKey;
-
   const stats = useMemo(() => toAxQueueStats(items, t), [items, t]);
 
-  const visibleItems = useMemo(
-    () => filterCasesByStat(items, selectedStatKey),
-    [items, selectedStatKey],
+  const filterGroups = useMemo(
+    () => buildValidationFilterGroups(items),
+    [items],
   );
+
+  const visibleItems = useMemo(() => {
+    const filterResults = filterCasesByQueueFilters(items, state.filters);
+    const selectedStatKey = state.selection?.statKey;
+
+    if (!selectedStatKey || selectedStatKey === "all") {
+      return filterResults;
+    }
+
+    if (selectedStatKey === "open") {
+      return filterResults.filter((item) => item.status === "open");
+    }
+
+    if (selectedStatKey === "in_review") {
+      return filterResults.filter((item) => item.status === "in_review");
+    }
+
+    if (selectedStatKey === "resolved") {
+      return filterResults.filter((item) => item.status === "resolved");
+    }
+
+    if (selectedStatKey === "closed") {
+      return filterResults.filter((item) => item.status === "closed");
+    }
+
+    return filterResults;
+  }, [items, state.filters, state.selection?.statKey]);
 
   const inboxItems = useMemo(
     () => toAxQueueInboxItems(visibleItems, t),
@@ -193,34 +301,13 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
     });
   }, [dispatch, inboxItems]);
 
-  const filters = useMemo<AxQueueFilter[]>(
-    () => [
-      {
-        key: "domain",
-        label: "controlTower.validationQueue.fields.domain",
-        value: "all",
-      },
-      {
-        key: "status",
-        label: "controlTower.validationQueue.fields.status",
-        value: "all",
-      },
-      {
-        key: "plant",
-        label: "controlTower.validationQueue.fields.plant",
-        value: "all",
-      },
-    ],
-    [],
-  );
-
   return (
     <section className="grid min-h-[520px] overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm xl:grid-cols-[260px_minmax(0,1fr)]">
       <AxQueueSidebar
         titleKey="controlTower.validationQueue.title"
         t={t}
         stats={stats}
-        filters={filters}
+        filterGroups={filterGroups}
       />
 
       <div className="min-w-0">
@@ -283,7 +370,9 @@ export function ValidationCaseQueueSection({ tenantId }: Props) {
             />
 
             <div className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
-              Selected Case: {selectedCase?.case_id ?? "-"} · Domain:{" "}
+              {t("controlTower.validationQueue.fields.selectedCase")}:{" "}
+              {selectedCase?.case_id ?? "-"} ·{" "}
+              {t("controlTower.validationQueue.fields.domain")}:{" "}
               {selectedCase?.domain ?? "-"}
             </div>
           </>

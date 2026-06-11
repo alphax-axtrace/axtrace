@@ -10,8 +10,6 @@ import type { AxQueueInboxItem } from "@/components/shared/ui/axQueue/state/type
 
 type TFunction = (key: string) => string;
 
-type SeverityCountKey = "critical" | "high" | "medium" | "low";
-
 const severityWeight: Record<ValidationSeverity, number> = {
   critical: 4,
   high: 3,
@@ -31,19 +29,13 @@ function toAxQueueStatus(status: ValidationStatus): AxQueueInboxItem["status"] {
   return "open";
 }
 
-function countBySeverity(
-  cases: ValidationCase[],
-  severity: SeverityCountKey,
-): number {
-  return cases.filter((item) => item.severity === severity).length;
-}
-
 function countByStatus(
   cases: ValidationCase[],
   status: ValidationStatus,
 ): number {
   return cases.filter((item) => item.status === status).length;
 }
+
 function issueTypeLabel(item: ValidationCase, t: TFunction): string {
   const issueType = item.issue_type.trim();
 
@@ -57,15 +49,7 @@ function issueTypeLabel(item: ValidationCase, t: TFunction): string {
 
   return translated === key ? issueType : translated;
 }
-function formatTitle(item: ValidationCase): string {
-  const issueType = item.issue_type.trim();
 
-  if (issueType) {
-    return issueType;
-  }
-
-  return item.case_id;
-}
 function readEvidenceText(item: ValidationCase, keys: string[]): string {
   for (const key of keys) {
     const value = item.evidence_snapshot[key];
@@ -85,6 +69,7 @@ function readEvidenceText(item: ValidationCase, keys: string[]): string {
 function labelValue(label: string, value: string): string {
   return value ? `${label}: ${value}` : "";
 }
+
 function getTimestampValue(value: string): number {
   const time = new Date(value).getTime();
 
@@ -136,28 +121,11 @@ export function toAxQueueStats(
       reviewed: true,
     },
     {
-      key: "critical",
-      label: t("controlTower.validationQueue.stats.critical"),
-      value: countBySeverity(cases, "critical"),
-      tone: "danger",
-    },
-    {
-      key: "high",
-      label: t("controlTower.validationQueue.stats.high"),
-      value: countBySeverity(cases, "high"),
-      tone: "warning",
-    },
-    {
-      key: "medium",
-      label: t("controlTower.validationQueue.stats.medium"),
-      value: countBySeverity(cases, "medium"),
-      tone: "warning",
-    },
-    {
-      key: "low",
-      label: t("controlTower.validationQueue.stats.low"),
-      value: countBySeverity(cases, "low"),
-      tone: "success",
+      key: "closed",
+      label: t("controlTower.validationQueue.stats.closed"),
+      value: countByStatus(cases, "closed"),
+      tone: "neutral",
+      reviewed: true,
     },
   ];
 }

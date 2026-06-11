@@ -1,6 +1,6 @@
 export type AxQueueFilterState = {
   key: string;
-  value: string;
+  values: string[];
 };
 
 export type AxQueueSelectionState = {
@@ -24,6 +24,10 @@ export type AxQueueInboxState = {
 
 export type AxQueueState = {
   filters: AxQueueFilterState[];
+
+  collapsedFilterGroupKeys: string[];
+
   selection: AxQueueSelectionState | null;
+
   inbox: AxQueueInboxState;
 };

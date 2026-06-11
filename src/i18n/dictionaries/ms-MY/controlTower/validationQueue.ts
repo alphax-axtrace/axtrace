@@ -44,6 +44,9 @@ const controlTowerValidationQueue = {
     },
     issueType: {
       MISSING_STANDARD_UPH: "UPH Standard Tiada",
+      ERP_MAPPING_REVIEW_REQUIRED: "Semakan Pemetaan ERP Diperlukan",
+      LOW_MAPPING_CONFIDENCE: "Keyakinan Pemetaan Rendah",
+      QUALITY_REASON_REQUIRED: "Sebab Kualiti Diperlukan",
     },
     type: {
       control: "Menara Kawalan",
@@ -69,6 +72,7 @@ const controlTowerValidationQueue = {
       output: "Kuantiti Output",
       runtime: "Masa Operasi",
       uph: "UPH",
+      selectedCase: "Kes Dipilih",
     },
 
     actions: {

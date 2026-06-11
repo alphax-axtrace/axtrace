@@ -1,9 +1,6 @@
-import type {
-  AxQueueState,
-  AxQueueFilterState,
-  AxQueueInboxItem,
-} from "./types";
+import type { AxQueueState, AxQueueInboxItem } from "./types";
 import { normalizeInboxItems } from "./normalizeInboxItems";
+
 /* =========================
    ACTION TYPES
 ========================= */
@@ -14,7 +11,20 @@ export type AxQueueAction =
       value: string;
     }
   | {
+      type: "TOGGLE_FILTER_VALUE";
+      key: string;
+      value: string;
+    }
+  | {
       type: "CLEAR_FILTERS";
+    }
+  | {
+      type: "SET_COLLAPSED_FILTER_GROUPS";
+      keys: string[];
+    }
+  | {
+      type: "TOGGLE_FILTER_GROUP";
+      key: string;
     }
   | {
       type: "SELECT_STAT";
@@ -61,12 +71,37 @@ export function axQueueReducer(
       return {
         ...state,
         filters: [
-          ...state.filters.filter((f) => f.key !== action.key),
+          ...state.filters.filter((filter) => filter.key !== action.key),
           {
             key: action.key,
-            value: action.value,
+            values: [action.value],
           },
         ],
+      };
+    }
+
+    case "TOGGLE_FILTER_VALUE": {
+      const currentFilter = state.filters.find(
+        (filter) => filter.key === action.key,
+      );
+
+      const currentValues = currentFilter?.values ?? [];
+
+      const nextValues = currentValues.includes(action.value)
+        ? currentValues.filter((value) => value !== action.value)
+        : [...currentValues, action.value];
+
+      return {
+        ...state,
+        filters: nextValues.length
+          ? [
+              ...state.filters.filter((filter) => filter.key !== action.key),
+              {
+                key: action.key,
+                values: nextValues,
+              },
+            ]
+          : state.filters.filter((filter) => filter.key !== action.key),
       };
     }
 
@@ -74,6 +109,24 @@ export function axQueueReducer(
       return {
         ...state,
         filters: [],
+      };
+    }
+
+    case "SET_COLLAPSED_FILTER_GROUPS": {
+      return {
+        ...state,
+        collapsedFilterGroupKeys: action.keys,
+      };
+    }
+
+    case "TOGGLE_FILTER_GROUP": {
+      const isCollapsed = state.collapsedFilterGroupKeys.includes(action.key);
+
+      return {
+        ...state,
+        collapsedFilterGroupKeys: isCollapsed
+          ? state.collapsedFilterGroupKeys.filter((key) => key !== action.key)
+          : [...state.collapsedFilterGroupKeys, action.key],
       };
     }
 

@@ -150,13 +150,19 @@ const common = {
   collapseAll: "全部收起",
   axQueue: {
     reviewQueueTitle: "AI审核队列",
-    filtersTitle: "筛选",
+    filtersTitle: "筛选条件",
+
+    expandAll: "全部展开",
+    collapseAll: "全部折叠",
+    clearAll: "全部清除",
+    statsTitle: "统计",
     filters: {
       intentAll: "意图：全部",
       outletAll: "门店：全部",
       workerAll: "员工：全部",
       sourceAll: "来源：全部",
     },
+
     type: {
       finance: "财务",
       ops: "运营",
@@ -165,14 +171,14 @@ const common = {
     },
 
     status: {
-      open: "未处理",
+      open: "待处理",
       pending: "审核中",
       resolved: "已解决",
     },
 
     empty: "队列中没有项目。",
-    activeFilters: "当前筛选",
     clearFilters: "清除筛选",
+    activeFilters: "已启用筛选",
   },
 };
 
