@@ -44,6 +44,9 @@ const controlTowerValidationQueue = {
     },
     issueType: {
       MISSING_STANDARD_UPH: "標準UPH未設定",
+      ERP_MAPPING_REVIEW_REQUIRED: "ERPマッピング確認が必要",
+      LOW_MAPPING_CONFIDENCE: "マッピング信頼度が低い",
+      QUALITY_REASON_REQUIRED: "品質理由の入力が必要",
     },
     type: {
       control: "コントロールタワー",
@@ -69,6 +72,7 @@ const controlTowerValidationQueue = {
       output: "生産数量",
       runtime: "稼働時間",
       uph: "UPH",
+      selectedCase: "選択されたケース",
     },
 
     actions: {

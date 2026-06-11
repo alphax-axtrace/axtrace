@@ -6,7 +6,7 @@ import type { AxTone } from "@/lib/axUi/axTone";
  */
 
 export type AxQueueStat = {
-  key: string; // ✅ REQUIRED (THIS FIXES YOUR ERROR)
+  key: string;
   label: string;
   value: string | number;
 
@@ -20,7 +20,20 @@ export type AxQueueStat = {
 };
 
 export type AxQueueFilter = {
-  key: string;     // ✅ filter dimension (intent/outlet/source)
-  label: string;   // i18n key
-  value: string;   // selected value
+  key: string;
+  label: string;
+  value: string;
+};
+
+export type AxQueueFilterOption = {
+  key: string;
+  label: string;
+  value: string;
+  count?: number;
+};
+
+export type AxQueueFilterGroup = {
+  key: string;
+  label: string;
+  options: AxQueueFilterOption[];
 };

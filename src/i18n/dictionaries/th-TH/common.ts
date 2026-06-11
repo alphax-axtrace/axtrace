@@ -141,28 +141,34 @@ const common = {
   axQueue: {
     reviewQueueTitle: "คิวตรวจสอบ AI",
     filtersTitle: "ตัวกรอง",
+
+    expandAll: "ขยายทั้งหมด",
+    collapseAll: "ยุบทั้งหมด",
+    clearAll: "ล้างทั้งหมด",
+    statsTitle: "สถิติ",
     filters: {
-      intentAll: "เจตนา: ทั้งหมด",
+      intentAll: "ประเภท: ทั้งหมด",
       outletAll: "สาขา: ทั้งหมด",
       workerAll: "พนักงาน: ทั้งหมด",
-      sourceAll: "แหล่งที่มา: ทั้งหมด",
+      sourceAll: "แหล่งข้อมูล: ทั้งหมด",
     },
+
     type: {
       finance: "การเงิน",
       ops: "ปฏิบัติการ",
-      control: "คอนโทรลทาวเวอร์",
+      control: "ศูนย์ควบคุม",
       system: "ระบบ",
     },
 
     status: {
-      open: "ยังไม่ได้ดำเนินการ",
-      pending: "กำลังตรวจสอบ",
+      open: "เปิด",
+      pending: "อยู่ระหว่างตรวจสอบ",
       resolved: "แก้ไขแล้ว",
     },
 
     empty: "ไม่มีรายการในคิว",
-    activeFilters: "ตัวกรองที่ใช้งานอยู่",
     clearFilters: "ล้างตัวกรอง",
+    activeFilters: "ตัวกรองที่ใช้งานอยู่",
   },
 };
 

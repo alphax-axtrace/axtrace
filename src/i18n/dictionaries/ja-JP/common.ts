@@ -129,12 +129,18 @@ const common = {
   axQueue: {
     reviewQueueTitle: "AIレビューキュー",
     filtersTitle: "フィルター",
+
+    expandAll: "すべて展開",
+    collapseAll: "すべて折りたたむ",
+    clearAll: "すべてクリア",
+    statsTitle: "統計",
     filters: {
       intentAll: "意図: すべて",
       outletAll: "拠点: すべて",
       workerAll: "作業者: すべて",
       sourceAll: "ソース: すべて",
     },
+
     type: {
       finance: "財務",
       ops: "運用",
@@ -149,8 +155,8 @@ const common = {
     },
 
     empty: "キューに項目がありません。",
-    activeFilters: "アクティブフィルター",
     clearFilters: "フィルターをクリア",
+    activeFilters: "適用中のフィルター",
   },
 };
 

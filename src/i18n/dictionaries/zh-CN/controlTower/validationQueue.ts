@@ -44,6 +44,9 @@ const controlTowerValidationQueue = {
     },
     issueType: {
       MISSING_STANDARD_UPH: "缺少标准UPH",
+      ERP_MAPPING_REVIEW_REQUIRED: "需要审核ERP映射",
+      LOW_MAPPING_CONFIDENCE: "映射置信度低",
+      QUALITY_REASON_REQUIRED: "需要填写质量原因",
     },
     type: {
       control: "控制塔",
@@ -69,6 +72,7 @@ const controlTowerValidationQueue = {
       output: "产出数量",
       runtime: "运行时间",
       uph: "UPH",
+      selectedCase: "已选案例",
     },
 
     actions: {
@@ -78,17 +82,16 @@ const controlTowerValidationQueue = {
     },
 
     performance: {
-      inlineFix: "แก้ไขประสิทธิภาพ",
-      enterUph: "กรอก UPH",
-      previewPerformance: "ตัวอย่างประสิทธิภาพ",
-      applyScope: "ขอบเขตการใช้",
-      scopeGroup: "ผลิตภัณฑ์ + กระบวนการ + ศูนย์งาน",
-      scopeMo: "เฉพาะ PO นี้",
-      affectedCases: "กรณีที่ได้รับผล",
-      apply: "ยืนยันและแทนที่",
-      resolutionGroup:
-        "ยืนยันค่า UPH มาตรฐานสำหรับกลุ่มผลิตภัณฑ์ / กระบวนการ / ศูนย์งานแล้ว",
-      resolutionMo: "ยืนยันค่า UPH มาตรฐานสำหรับ PO นี้แล้ว",
+      inlineFix: "性能修正",
+      enterUph: "输入UPH",
+      previewPerformance: "性能预览",
+      applyScope: "应用范围",
+      scopeGroup: "产品 + 工序 + 工作中心",
+      scopeMo: "仅此生产订单（PO）",
+      affectedCases: "受影响案例",
+      apply: "确认并替换",
+      resolutionGroup: "已为产品 / 工序 / 工作中心组合确认标准UPH。",
+      resolutionMo: "已为此生产订单（PO）确认标准UPH。",
     },
   },
 };

@@ -44,6 +44,9 @@ const controlTowerValidationQueue = {
     },
     issueType: {
       MISSING_STANDARD_UPH: "Missing Standard UPH",
+      ERP_MAPPING_REVIEW_REQUIRED: "ERP Mapping Review",
+      LOW_MAPPING_CONFIDENCE: "Low Mapping Confidence",
+      QUALITY_REASON_REQUIRED: "Quality Reason Required",
     },
     type: {
       control: "Control Tower",
@@ -69,6 +72,7 @@ const controlTowerValidationQueue = {
       output: "Output",
       runtime: "Runtime",
       uph: "UPH",
+      selectedCase: "Selected Case",
     },
 
     actions: {

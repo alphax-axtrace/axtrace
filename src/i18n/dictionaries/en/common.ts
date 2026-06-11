@@ -162,6 +162,10 @@ const common = {
     reviewQueueTitle: "AI Review Queue",
     filtersTitle: "Filters",
 
+    expandAll: "Expand all",
+    collapseAll: "Collapse all",
+    clearAll: "Clear all",
+    statsTitle: "Stats",
     filters: {
       intentAll: "Intent: All",
       outletAll: "Outlet: All",

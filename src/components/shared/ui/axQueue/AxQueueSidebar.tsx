@@ -1,9 +1,8 @@
-import { ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { AxQueueStatRow } from "./AxQueueStatRow";
-import { AxQueueFilterButton } from "./AxQueueFilterButton";
 
-import type { AxQueueStat, AxQueueFilter } from "./types";
+import type { AxQueueFilterGroup, AxQueueStat } from "./types";
 import { useAxQueue } from "./state/AxQueueProvider";
 
 type Props = {
@@ -11,22 +10,43 @@ type Props = {
   t: (key: string) => string;
 
   stats: AxQueueStat[];
-  filters: AxQueueFilter[];
+  filterGroups?: AxQueueFilterGroup[];
 
   onClearFilters?: () => void;
 
   footer?: ReactNode;
 };
 
+const STATS_GROUP_KEY = "__stats__";
+
 export function AxQueueSidebar({
   titleKey,
   t,
   stats,
-  filters,
+  filterGroups = [],
   onClearFilters,
   footer,
 }: Props) {
   const { state, dispatch } = useAxQueue();
+
+  const collapsibleGroupKeys = [
+    STATS_GROUP_KEY,
+    ...filterGroups.map((group) => group.key),
+  ];
+
+  const allGroupsCollapsed =
+    collapsibleGroupKeys.length > 0 &&
+    collapsibleGroupKeys.every((key) =>
+      state.collapsedFilterGroupKeys.includes(key),
+    );
+
+  const statsCollapsed =
+    state.collapsedFilterGroupKeys.includes(STATS_GROUP_KEY);
+
+  const selectedValueCount = state.filters.reduce(
+    (total, filter) => total + filter.values.length,
+    0,
+  );
 
   return (
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto rounded-l-xl border-r border-slate-200 bg-white">
@@ -36,59 +56,145 @@ export function AxQueueSidebar({
           {t(titleKey)}
         </h3>
 
-        <div className="mt-4 space-y-2">
-{stats.map((s) => {
-  const isActive =
-    state.selection?.statKey === s.key;
+        {/* TOOLBAR */}
+        <div className="mt-2 flex items-center gap-2 text-[10px]">
+          <button
+            type="button"
+            onClick={() => {
+              dispatch({
+                type: "SET_COLLAPSED_FILTER_GROUPS",
+                keys: allGroupsCollapsed ? [] : collapsibleGroupKeys,
+              });
+            }}
+            className="font-medium text-slate-500 hover:text-slate-700"
+          >
+            {allGroupsCollapsed
+              ? t("common.axQueue.expandAll")
+              : t("common.axQueue.collapseAll")}
+          </button>
 
-            return (
-              <AxQueueStatRow
-                key={s.key}
-                stat={{
-                  ...s,
-                  active: isActive,
-                }}
-              />
-            );
-          })}
+          <span className="text-slate-300">•</span>
+
+          <button
+            type="button"
+            onClick={() => {
+              dispatch({ type: "CLEAR_FILTERS" });
+              onClearFilters?.();
+            }}
+            className="font-medium text-slate-500 hover:text-slate-700"
+          >
+            {t("common.axQueue.clearAll")}
+            {selectedValueCount > 0 ? ` (${selectedValueCount})` : ""}
+          </button>
         </div>
       </div>
 
-      {/* FILTERS */}
-      <div className="shrink-0 border-t border-slate-200 px-4 py-4">
-        <h4 className="text-xs font-semibold text-slate-900">
-          {t("common.axQueue.filtersTitle")}
-        </h4>
+      {/* GROUPS */}
+      <div className="min-h-0 flex-1 space-y-3 border-t border-slate-200 px-4 py-4">
+        {/* STATS GROUP */}
+        <div className="rounded-xl border border-slate-200 bg-white">
+          <button
+            type="button"
+            onClick={() => {
+              dispatch({
+                type: "TOGGLE_FILTER_GROUP",
+                key: STATS_GROUP_KEY,
+              });
+            }}
+            className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-bold text-slate-800"
+          >
+            <span>{t("common.axQueue.statsTitle")}</span>
+            <span className="text-slate-400">{statsCollapsed ? "▶" : "▼"}</span>
+          </button>
 
-        <div className="mt-3 space-y-2">
-          {filters.map((f) => {
-            const isActive = state.filters.some(
-              (sf) =>
-                sf.key === f.key &&
-                sf.value === f.value,
-            );
+          {!statsCollapsed ? (
+            <div className="space-y-2 border-t border-slate-100 px-2 py-2">
+              {stats.map((stat) => {
+                const isActive = state.selection?.statKey === stat.key;
 
-            return (
-              <AxQueueFilterButton
-                key={`${f.key}:${f.value}`}
-                filter={f}
-                active={isActive}   // ❗ pass separately, NOT inside object
-                t={t}
-              />
-            );
-          })}
+                return (
+                  <AxQueueStatRow
+                    key={stat.key}
+                    stat={{
+                      ...stat,
+                      active: isActive,
+                    }}
+                  />
+                );
+              })}
+            </div>
+          ) : null}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            dispatch({ type: "CLEAR_FILTERS" });
-            onClearFilters?.();
-          }}
-          className="mt-5 w-full text-center text-xs font-medium text-slate-500 hover:text-blue-600 transition"
-        >
-          {t("common.axQueue.clearFilters")}
-        </button>
+        {/* FILTER GROUPS */}
+        {filterGroups.map((group) => {
+          const isCollapsed = state.collapsedFilterGroupKeys.includes(
+            group.key,
+          );
+
+          const selectedValues =
+            state.filters.find((filter) => filter.key === group.key)?.values ??
+            [];
+
+          return (
+            <div
+              key={group.key}
+              className="rounded-xl border border-slate-200 bg-white"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  dispatch({
+                    type: "TOGGLE_FILTER_GROUP",
+                    key: group.key,
+                  });
+                }}
+                className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-bold text-slate-800"
+              >
+                <span>{t(group.label)}</span>
+                <span className="text-slate-400">
+                  {isCollapsed ? "▶" : "▼"}
+                </span>
+              </button>
+
+              {!isCollapsed ? (
+                <div className="space-y-1 border-t border-slate-100 px-2 py-2">
+                  {group.options.map((option) => {
+                    const active = selectedValues.includes(option.value);
+
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        onClick={() => {
+                          dispatch({
+                            type: "TOGGLE_FILTER_VALUE",
+                            key: group.key,
+                            value: option.value,
+                          });
+                        }}
+                        className={[
+                          "flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[11px] font-semibold transition",
+                          active
+                            ? "bg-blue-50 text-blue-700"
+                            : "text-slate-600 hover:bg-slate-50",
+                        ].join(" ")}
+                      >
+                        <span>{t(option.label)}</span>
+
+                        {typeof option.count === "number" ? (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500">
+                            {option.count}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
 
       {/* FOOTER */}
