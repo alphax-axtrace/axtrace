@@ -103,6 +103,30 @@ const mdm = {
     male: "Male",
     female: "Female",
   },
+
+  salary: {
+    sectionTitle: "Compensation",
+    sectionSubtitle: "Worker salary profile for payroll master data.",
+    payType: "Pay Type",
+    hourly: "Hourly",
+    monthly: "Monthly",
+    daily: "Daily",
+    hourlyRate: "Hourly Rate",
+    dailySalary: "Daily Salary",
+    monthlySalary: "Monthly Salary",
+    workDaysPerWeek: "Work Days / Week",
+    annualLeaveEntitlementDays: "Annual Leave",
+    medicalLeaveEntitlementDays: "Medical Leave",
+  },
+
+  salaryPlaceholders: {
+    hourlyRate: "Example: 7.50",
+     dailySalary: "Example: 100",
+    monthlySalary: "Example: 2800",
+    workDaysPerWeek: "Example: 6",
+    annualLeaveEntitlementDays: "Example: 7",
+    medicalLeaveEntitlementDays: "Example: 14",
+  },
 };
 
 export default mdm;
