@@ -180,7 +180,6 @@ type WorkerListItem = {
   hourlyRate?: number;
   dailyRate?: number;
   monthlySalary?: number;
-  workDaysPerWeek?: number;
   annualLeaveEntitlementDays?: number;
   medicalLeaveEntitlementDays?: number;
 
@@ -246,7 +245,6 @@ type UpsertApiResponse = {
     hourlyRate?: number;
     dailyRate?: number;
     monthlySalary?: number;
-    workDaysPerWeek?: number;
     annualLeaveEntitlementDays?: number;
     medicalLeaveEntitlementDays?: number;
 
@@ -588,11 +586,6 @@ function normalizeWorkerFromApiItem(
       item.monthly_salary ??
       fallback.monthlySalary,
 
-    workDaysPerWeek:
-      item.workDaysPerWeek ??
-      item.work_days_per_week ??
-      fallback.workDaysPerWeek,
-
     annualLeaveEntitlementDays:
       item.annualLeaveEntitlementDays ??
       item.annual_leave_entitlement_days ??
@@ -670,7 +663,6 @@ function buildLegacyWorkerUpsertRequest(
       hourly_rate: parseOptionalNumberInput(form.hourlyRate),
       daily_rate: parseOptionalNumberInput(form.dailyRate),
       monthly_salary: parseOptionalNumberInput(form.monthlySalary),
-      work_days_per_week: parseOptionalNumberInput(form.workDaysPerWeek),
       annual_leave_entitlement_days: parseOptionalNumberInput(
         form.annualLeaveEntitlementDays
       ),
@@ -1324,10 +1316,10 @@ function WorkerDetailDrawer({
 
                     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        {t("scheduler.mdm.salary.workDaysPerWeek")}
+                        {t("scheduler.masterData.workers.form.fields.workingPackage")}
                       </div>
                       <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {formatNumberValue(worker.workDaysPerWeek)}
+                        {formatLabel(worker.workingPackage)}
                       </div>
                     </div>
 
@@ -2554,7 +2546,6 @@ export function SchedulerWorkersTab({
           hourlyRate: undefined,
           dailyRate: undefined,
           monthlySalary: undefined,
-          workDaysPerWeek: undefined,
           annualLeaveEntitlementDays: undefined,
           medicalLeaveEntitlementDays: undefined,
 
@@ -2722,10 +2713,6 @@ export function SchedulerWorkersTab({
       monthlySalary:
         typeof nextWorker.monthlySalary === "number"
           ? String(nextWorker.monthlySalary)
-          : "",
-      workDaysPerWeek:
-        typeof nextWorker.workDaysPerWeek === "number"
-          ? String(nextWorker.workDaysPerWeek)
           : "",
       annualLeaveEntitlementDays:
         typeof nextWorker.annualLeaveEntitlementDays === "number"
