@@ -117,17 +117,15 @@ type GatewayWorker = {
   joinDate?: string;
   end_date?: string;
   endDate?: string;
-
   remark?: string;
   school?: string;
-
+  address?: string;
+  referral?: string;
   planning_label?: string;
   worker_display_label?: string;
   workerDisplayLabel?: string;
-
   fixed_assignment_slots?: FixedAssignmentSlot[];
   fixedAssignmentSlots?: FixedAssignmentSlot[];
-
   pay_type?: string;
   payType?: string;
   hourly_rate?: number;
@@ -140,6 +138,8 @@ type GatewayWorker = {
   annualLeaveEntitlementDays?: number;
   medical_leave_entitlement_days?: number;
   medicalLeaveEntitlementDays?: number;
+  salary_effective_date?: string;
+  salaryEffectiveDate?: string;
 };
 
 type GatewayWorkerListResponse = {
@@ -183,6 +183,8 @@ export type WorkerListResponseItem = {
 
   remark: string;
   school: string;
+  address: string;
+  referral: string;
   planning_label: string;
   worker_display_label: string;
   workerId: string;
@@ -191,7 +193,6 @@ export type WorkerListResponseItem = {
   employmentType: string;
   assignment_mode: string;
   working_package: string;
-
   assignmentMode: string;
   workingPackage: string;
   preferredLocation: string;
@@ -213,6 +214,8 @@ export type WorkerListResponseItem = {
   annualLeaveEntitlementDays?: number;
   medical_leave_entitlement_days?: number;
   medicalLeaveEntitlementDays?: number;
+  salary_effective_date?: string;
+  salaryEffectiveDate?: string;
 };
 
 export type WorkerListApiResponse = {
@@ -570,6 +573,8 @@ function normalizeWorkerItem(
     item.annual_leave_entitlement_days ?? item.annualLeaveEntitlementDays;
   const medicalLeaveEntitlementDays =
     item.medical_leave_entitlement_days ?? item.medicalLeaveEntitlementDays;
+  const salaryEffectiveDate =
+    asString(item.salary_effective_date) || asString(item.salaryEffectiveDate);
   const gender = asString(item.gender);
   const preferredLanguage =
     asString(item.preferred_language) || asString(item.preferredLanguage);
@@ -578,8 +583,9 @@ function normalizeWorkerItem(
 
   const remark = asString(item.remark);
   const school = asString(item.school);
+  const address = asString(item.address);
+  const referral = asString(item.referral);
   const planningLabel = asString(item.planning_label);
-
   const workerDisplayLabel =
     asString(item.worker_display_label) ||
     asString(item.workerDisplayLabel) ||
@@ -639,6 +645,10 @@ function normalizeWorkerItem(
 
     medical_leave_entitlement_days: medicalLeaveEntitlementDays,
     medicalLeaveEntitlementDays,
+
+    salary_effective_date: salaryEffectiveDate,
+    salaryEffectiveDate,
+
     gender,
     preferred_language: preferredLanguage,
     preferredLanguage,
@@ -646,9 +656,10 @@ function normalizeWorkerItem(
     joinDate,
     end_date: endDate,
     endDate,
-
     remark,
     school,
+    address,
+    referral,
     planning_label: planningLabel,
     worker_display_label: workerDisplayLabel,
 
@@ -704,6 +715,10 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       endDate: "",
       remark: "",
       school: "",
+      address: "",
+      referral: "",
+      salary_effective_date: "",
+      salaryEffectiveDate: "",
       planning_label: "",
       worker_display_label: "John Demo",
       workerId: "w001",
@@ -742,6 +757,10 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       endDate: "",
       remark: "",
       school: "",
+      address: "",
+      referral: "",
+      salary_effective_date: "",
+      salaryEffectiveDate: "",
       planning_label: "",
       worker_display_label: "Mary Demo",
       workerId: "w002",
@@ -780,6 +799,10 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       endDate: "",
       remark: "",
       school: "",
+      address: "",
+      referral: "",
+      salary_effective_date: "",
+      salaryEffectiveDate: "",
       planning_label: "",
       worker_display_label: "Ali Demo",
       workerId: "w003",
@@ -818,6 +841,10 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       endDate: "",
       remark: "",
       school: "",
+      address: "",
+      referral: "",
+      salary_effective_date: "",
+      salaryEffectiveDate: "",
       planning_label: "",
       worker_display_label: "Siti Demo",
       workerId: "w004",

@@ -95,9 +95,11 @@ const timeInputClassName =
 function SectionHeader({
   title,
   subtitle,
+  action,
 }: {
   title: string;
   subtitle?: string;
+  action?: ReactNode;
 }) {
   return (
     <div className="mb-3 flex items-start justify-between gap-3">
@@ -112,6 +114,12 @@ function SectionHeader({
           </p>
         ) : null}
       </div>
+
+      {action ? (
+        <div className="shrink-0">
+          {action}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -206,18 +214,17 @@ export function WorkerFixedAssignmentSection({
         subtitle={t(
           "scheduler.masterData.workers.form.fixedAssignments.subtitle"
         )}
+        action={
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={addSlot}
+            className="shrink-0 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
+          >
+            + {t("scheduler.masterData.workers.form.fixedAssignments.add")}
+          </button>
+        }
       />
-
-      <div className="mb-3 flex items-center justify-end">
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={addSlot}
-          className="shrink-0 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
-        >
-          + {t("scheduler.masterData.workers.form.fixedAssignments.add")}
-        </button>
-      </div>
 
       {form.fixedAssignmentSlots.length > 0 ? (
         <div className="space-y-2">

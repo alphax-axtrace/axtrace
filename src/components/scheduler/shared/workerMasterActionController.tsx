@@ -50,12 +50,15 @@ type LegacyWorkerUpsertRequest = {
         employer?: string;
         permit_type?: string;
         payment_type?: string;
+        address?: string;
+        referral?: string;
         pay_type?: string;
         hourly_rate?: number;
         daily_rate?: number;
-        monthly_salary?: number
+        monthly_salary?: number;
         annual_leave_entitlement_days?: number;
         medical_leave_entitlement_days?: number;
+        salary_effective_date?: string;
         gender?: string;
         preferred_language?: string;
         join_date?: string;
@@ -91,6 +94,8 @@ type UpsertApiResponse = {
         monthly_salary?: number;
         annual_leave_entitlement_days?: number;
         medical_leave_entitlement_days?: number;
+        salary_effective_date?: string;
+        salaryEffectiveDate?: string;
         preferred_location?: string;
         preferred_locations?: string[];
         preferred_language?: string;
@@ -98,6 +103,8 @@ type UpsertApiResponse = {
         end_date?: string;
         permit_type?: string;
         payment_type?: string;
+        address?: string;
+        referral?: string;
         remark?: string;
         active?: boolean;
         assignment_mode?: string;
@@ -230,6 +237,8 @@ function normalizeWorkerFromApiItem(
         employer: (item.employer || fallback.employer || "").trim(),
         permitType: (item.permit_type || fallback.permitType || "").trim(),
         paymentType: (item.payment_type || fallback.paymentType || "").trim(),
+        address: (item.address || fallback.address || "").trim(),
+        referral: (item.referral || fallback.referral || "").trim(),
         payType: (
             item.payType ||
             item.pay_type ||
@@ -261,6 +270,14 @@ function normalizeWorkerFromApiItem(
             item.medicalLeaveEntitlementDays ??
             item.medical_leave_entitlement_days ??
             fallback.medicalLeaveEntitlementDays,
+
+        salaryEffectiveDate: (
+            item.salaryEffectiveDate ||
+            item.salary_effective_date ||
+            fallback.salaryEffectiveDate ||
+            ""
+        ).trim(),
+
         school: (item.school || fallback.school || "").trim(),
         joinDate: (item.joinDate || item.join_date || fallback.joinDate || "").trim(),
         endDate: (item.endDate || item.end_date || fallback.endDate || "").trim(),
@@ -297,6 +314,8 @@ function buildLegacyWorkerUpsertRequest(
             employer: form.employer.trim() || undefined,
             permit_type: form.permitType.trim() || undefined,
             payment_type: form.paymentType.trim() || undefined,
+            address: form.address.trim() || undefined,
+            referral: form.referral.trim() || undefined,
             pay_type: form.payType.trim() || undefined,
             hourly_rate: parseOptionalNumberInput(form.hourlyRate),
             daily_rate: parseOptionalNumberInput(form.dailyRate),
@@ -307,6 +326,7 @@ function buildLegacyWorkerUpsertRequest(
             medical_leave_entitlement_days: parseOptionalNumberInput(
                 form.medicalLeaveEntitlementDays
             ),
+            salary_effective_date: form.salaryEffectiveDate.trim() || undefined,
             gender: form.gender.trim() || undefined,
             preferred_language: form.preferredLanguage.trim() || undefined,
             join_date: form.joinDate || undefined,
@@ -429,11 +449,6 @@ export function useWorkerMasterActionController({
             workerForm.preferredLocationsInput
         );
 
-        console.log(
-            "[Worker Save] Final WorkerFormState",
-            JSON.parse(JSON.stringify(workerForm))
-        );
-
         if (!workerId || !workerName) {
             window.alert(t("scheduler.masterData.workers.errors.requiredNameAndId"));
             return;
@@ -465,6 +480,8 @@ export function useWorkerMasterActionController({
             employer: workerForm.employer.trim(),
             permitType: workerForm.permitType.trim(),
             paymentType: workerForm.paymentType.trim(),
+            address: workerForm.address.trim(),
+            referral: workerForm.referral.trim(),
             payType: workerForm.payType.trim(),
             hourlyRate: parseOptionalNumberInput(workerForm.hourlyRate),
             dailyRate: parseOptionalNumberInput(workerForm.dailyRate),
@@ -475,6 +492,7 @@ export function useWorkerMasterActionController({
             medicalLeaveEntitlementDays: parseOptionalNumberInput(
                 workerForm.medicalLeaveEntitlementDays
             ),
+            salaryEffectiveDate: workerForm.salaryEffectiveDate,
             school: workerForm.school.trim(),
             planningLabel: "",
             workerDisplayLabel: "",
@@ -485,18 +503,8 @@ export function useWorkerMasterActionController({
             fixedAssignmentSlots: workerForm.fixedAssignmentSlots,
         };
 
-        console.log(
-            "[Worker Save] fallbackWorker",
-            JSON.parse(JSON.stringify(fallbackWorker))
-        );
-
         try {
             const payload = buildLegacyWorkerUpsertRequest(tenantId, workerForm);
-
-            console.log(
-                "[Worker Save] API Payload",
-                JSON.parse(JSON.stringify(payload))
-            );
 
             const response = await fetch("/api/scheduler/master/worker/upsert", {
                 method: "POST",
@@ -507,11 +515,6 @@ export function useWorkerMasterActionController({
             });
 
             const data = (await response.json()) as UpsertApiResponse;
-
-            console.log(
-                "[Worker Save] API Response",
-                JSON.parse(JSON.stringify(data))
-            );
 
             if (!response.ok || !data.ok) {
                 throw new Error(
@@ -621,6 +624,8 @@ export function useWorkerMasterActionController({
                 employer: worker.employer || "",
                 permitType: worker.permitType || "",
                 paymentType: worker.paymentType || "",
+                address: worker.address || "",
+                referral: worker.referral || "",
                 payType: worker.payType || "",
                 hourlyRate:
                     typeof worker.hourlyRate === "number"
@@ -642,6 +647,7 @@ export function useWorkerMasterActionController({
                     typeof worker.medicalLeaveEntitlementDays === "number"
                         ? String(worker.medicalLeaveEntitlementDays)
                         : "",
+                salaryEffectiveDate: worker.salaryEffectiveDate || "",
                 preferredLocation: worker.preferredLocation || "",
                 preferredLocationsInput: nextPreferredLocations,
                 preferredLanguage: worker.preferredLanguage || "",

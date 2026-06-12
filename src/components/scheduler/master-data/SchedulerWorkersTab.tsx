@@ -123,14 +123,15 @@ type LegacyWorkerUpsertRequest = {
     employer?: string;
     permit_type?: string;
     payment_type?: string;
-
+    address?: string;
+    referral?: string;
     pay_type?: string;
     hourly_rate?: number;
     daily_rate?: number;
     monthly_salary?: number;
     annual_leave_entitlement_days?: number;
     medical_leave_entitlement_days?: number;
-
+    salary_effective_date?: string;
     gender?: string;
     preferred_language?: string;
     join_date?: string;
@@ -166,21 +167,22 @@ type WorkerListItem = {
   employer?: string;
   permit_type?: string;
   payment_type?: string;
-
+  address?: string;
+  referral?: string;
   pay_type?: string;
   hourly_rate?: number;
   daily_rate?: number;
   monthly_salary?: number;
   annual_leave_entitlement_days?: number;
   medical_leave_entitlement_days?: number;
-
+  salary_effective_date?: string;
   payType?: string;
   hourlyRate?: number;
   dailyRate?: number;
   monthlySalary?: number;
   annualLeaveEntitlementDays?: number;
   medicalLeaveEntitlementDays?: number;
-
+  salaryEffectiveDate?: string;
   remark?: string;
   school?: string;
   planning_label?: string;
@@ -230,21 +232,22 @@ type UpsertApiResponse = {
     employer?: string;
     permit_type?: string;
     payment_type?: string;
-
+    address?: string;
+    referral?: string;
     pay_type?: string;
     hourly_rate?: number;
     daily_rate?: number;
     monthly_salary?: number;
     annual_leave_entitlement_days?: number;
     medical_leave_entitlement_days?: number;
-
+    salary_effective_date?: string;
     payType?: string;
     hourlyRate?: number;
     dailyRate?: number;
     monthlySalary?: number;
     annualLeaveEntitlementDays?: number;
     medicalLeaveEntitlementDays?: number;
-
+    salaryEffectiveDate?: string;
     remark?: string;
     school?: string;
     planning_label?: string;
@@ -560,7 +563,8 @@ function normalizeWorkerFromApiItem(
     employer: (item.employer || fallback.employer || "").trim(),
     permitType: (item.permit_type || fallback.permitType || "").trim(),
     paymentType: (item.payment_type || fallback.paymentType || "").trim(),
-
+    address: (item.address || fallback.address || "").trim(),
+    referral: (item.referral || fallback.referral || "").trim(),
     payType: (
       item.payType ||
       item.pay_type ||
@@ -592,6 +596,13 @@ function normalizeWorkerFromApiItem(
       item.medicalLeaveEntitlementDays ??
       item.medical_leave_entitlement_days ??
       fallback.medicalLeaveEntitlementDays,
+
+    salaryEffectiveDate: (
+      item.salaryEffectiveDate ||
+      item.salary_effective_date ||
+      fallback.salaryEffectiveDate ||
+      ""
+    ).trim(),
 
     school: (item.school || fallback.school || "").trim(),
     planningLabel: (item.planning_label || fallback.planningLabel || "").trim(),
@@ -655,7 +666,8 @@ function buildLegacyWorkerUpsertRequest(
       employer: form.employer.trim() || undefined,
       permit_type: form.permitType.trim() || undefined,
       payment_type: form.paymentType.trim() || undefined,
-
+      address: form.address.trim() || undefined,
+      referral: form.referral.trim() || undefined,
       pay_type: form.payType.trim() || undefined,
       hourly_rate: parseOptionalNumberInput(form.hourlyRate),
       daily_rate: parseOptionalNumberInput(form.dailyRate),
@@ -666,6 +678,7 @@ function buildLegacyWorkerUpsertRequest(
       medical_leave_entitlement_days: parseOptionalNumberInput(
         form.medicalLeaveEntitlementDays
       ),
+      salary_effective_date: form.salaryEffectiveDate.trim() || undefined,
 
       gender: form.gender.trim() || undefined,
       preferred_language: form.preferredLanguage.trim() || undefined,
@@ -933,6 +946,8 @@ function matchesWorkerSearch(worker: SchedulerWorkerRow, searchTerm: string): bo
     worker.employer,
     worker.permitType,
     worker.paymentType,
+    worker.address,
+    worker.referral,
     worker.school,
   ]
     .filter(Boolean)
@@ -2538,13 +2553,15 @@ export function SchedulerWorkersTab({
           employer: "",
           permitType: "",
           paymentType: "",
-
+          address: "",
+          referral: "",
           payType: "",
           hourlyRate: undefined,
           dailyRate: undefined,
           monthlySalary: undefined,
           annualLeaveEntitlementDays: undefined,
           medicalLeaveEntitlementDays: undefined,
+          salaryEffectiveDate: "",
 
           school: "",
           planningLabel: "",
@@ -2697,7 +2714,8 @@ export function SchedulerWorkersTab({
       employer: nextWorker.employer || "",
       permitType: nextWorker.permitType || "",
       paymentType: nextWorker.paymentType || "",
-
+      address: nextWorker.address || "",
+      referral: nextWorker.referral || "",
       payType: nextWorker.payType || "",
       hourlyRate:
         typeof nextWorker.hourlyRate === "number"
@@ -2719,6 +2737,7 @@ export function SchedulerWorkersTab({
         typeof nextWorker.medicalLeaveEntitlementDays === "number"
           ? String(nextWorker.medicalLeaveEntitlementDays)
           : "",
+      salaryEffectiveDate: nextWorker.salaryEffectiveDate || "",
 
       preferredLocation: nextWorker.preferredLocation || "",
       preferredLocationsInput: nextPreferredLocations,
