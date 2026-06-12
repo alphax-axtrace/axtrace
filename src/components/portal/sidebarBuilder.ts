@@ -1,19 +1,10 @@
 // src/components/portal/sidebarBuilder.ts
 
 import { AGENT_REGISTRY } from "./agentRegistry";
-import type {
-  AgentDefinition,
-  AgentGroup,
-} from "./agentRegistry";
-import {
-  TENANT_PINNED,
-  TENANT_POLICY,
-} from "./tenantPolicy";
+import type { AgentDefinition, AgentGroup } from "./agentRegistry";
+import { TENANT_PINNED, TENANT_POLICY } from "./tenantPolicy";
 import type { AppKey } from "./apps";
-import {
-  applySidebarRbac,
-  type SidebarRbacInput,
-} from "./sidebarRbac";
+import { applySidebarRbac, type SidebarRbacInput } from "./sidebarRbac";
 
 type TenantKey = keyof typeof TENANT_POLICY;
 
@@ -22,10 +13,7 @@ export type SidebarModel = {
   groups: Record<AgentGroup, AgentDefinition[]>;
 };
 
-function makeEmptyGroups(): Record<
-  AgentGroup,
-  AgentDefinition[]
-> {
+function makeEmptyGroups(): Record<AgentGroup, AgentDefinition[]> {
   return {
     home: [],
     monitor: [],
@@ -36,40 +24,39 @@ function makeEmptyGroups(): Record<
 }
 
 export function buildSidebar(
-  tenant: TenantKey,
+  tenant: TenantKey | null,
   pinnedOverride?: AppKey[],
-  rbac?: SidebarRbacInput
+  rbac?: SidebarRbacInput,
 ): SidebarModel {
-  const tenantAllowed =
-    TENANT_POLICY[tenant];
+  if (!tenant) {
+    return {
+      pinned: [],
+      groups: makeEmptyGroups(),
+    };
+  }
 
-  const allowed =
-    applySidebarRbac({
-      tenant,
-      tenantAllowed,
-      rbac,
-    });
+  const tenantAllowed = TENANT_POLICY[tenant];
 
-  const allowedSet =
-    new Set<AppKey>(allowed);
+  const allowed = applySidebarRbac({
+    tenant,
+    tenantAllowed,
+    rbac,
+  });
 
-  const pinnedKeys =
-    pinnedOverride ??
-    TENANT_PINNED[tenant] ??
-    [];
+  const allowedSet = new Set<AppKey>(allowed);
+
+  const pinnedKeys = pinnedOverride ?? TENANT_PINNED[tenant] ?? [];
 
   const pinned: AgentDefinition[] = [];
 
-  const groups =
-    makeEmptyGroups();
+  const groups = makeEmptyGroups();
 
   pinnedKeys.forEach((key) => {
     if (!allowedSet.has(key)) {
       return;
     }
 
-    const agent =
-      AGENT_REGISTRY[key];
+    const agent = AGENT_REGISTRY[key];
 
     if (!agent) {
       return;
@@ -79,8 +66,7 @@ export function buildSidebar(
   });
 
   allowed.forEach((key) => {
-    const agent =
-      AGENT_REGISTRY[key];
+    const agent = AGENT_REGISTRY[key];
 
     if (!agent) {
       return;

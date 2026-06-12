@@ -81,6 +81,7 @@ import { TENANT_POLICY, TENANT_PINNED } from "./tenantPolicy";
 import { tenantSupportsCognito } from "@/lib/auth/tenantAuthProviders";
 import type { SidebarRbacMode } from "./sidebarRbac";
 
+type KnownTenant = keyof typeof TENANT_POLICY;
 type Props = {
   selectedKey: AppKey;
   onSelect: (nextKey: AppKey) => void;
@@ -147,20 +148,15 @@ function buildLogoutHref(): string {
 
   const tenant = (currentUrl.searchParams.get("tenant") || "").trim();
 
-  const devHost =
-    (currentUrl.searchParams.get("dev_host") || "").trim();
+  const devHost = (currentUrl.searchParams.get("dev_host") || "").trim();
 
-  const locale =
-    (currentUrl.searchParams.get("locale") || "").trim() ||
-    "en";
+  const locale = (currentUrl.searchParams.get("locale") || "").trim() || "en";
 
   const isCognitoTenant = tenantSupportsCognito(tenant);
 
   const logoutUrl = new URL(
-    isCognitoTenant
-      ? "/api/auth/cognito/logout"
-      : "/api/auth/logout",
-    currentUrl.origin
+    isCognitoTenant ? "/api/auth/cognito/logout" : "/api/auth/logout",
+    currentUrl.origin,
   );
 
   logoutUrl.searchParams.set("tenant", tenant);
@@ -324,17 +320,7 @@ export default function Sidebar({
   const { t } = useI18n();
   const branding = getTenantBrandingFromBrowser();
 
-const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-  pinned: true,
-  home: true,
-  monitor: true,
-  investigate: true,
-  operate: true,
-  knowledge: true,
-});
-
-function expandAll() {
-  setOpenGroups({
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     pinned: true,
     home: true,
     monitor: true,
@@ -342,30 +328,40 @@ function expandAll() {
     operate: true,
     knowledge: true,
   });
-}
 
-function collapseAll() {
-  setOpenGroups({
-    pinned: true,
-    home: false,
-    monitor: false,
-    investigate: false,
-    operate: false,
-    knowledge: false,
-  });
-}
+  function expandAll() {
+    setOpenGroups({
+      pinned: true,
+      home: true,
+      monitor: true,
+      investigate: true,
+      operate: true,
+      knowledge: true,
+    });
+  }
 
-const allNonPinnedClosed =
-  !openGroups.home &&
-  !openGroups.monitor &&
-  !openGroups.investigate &&
-  !openGroups.operate &&
-  !openGroups.knowledge;
+  function collapseAll() {
+    setOpenGroups({
+      pinned: true,
+      home: false,
+      monitor: false,
+      investigate: false,
+      operate: false,
+      knowledge: false,
+    });
+  }
+
+  const allNonPinnedClosed =
+    !openGroups.home &&
+    !openGroups.monitor &&
+    !openGroups.investigate &&
+    !openGroups.operate &&
+    !openGroups.knowledge;
 
   function renderGroup(
     groupKey: string,
     title: string,
-    items: AgentDefinition[]
+    items: AgentDefinition[],
   ) {
     if (!items || items.length === 0) return null;
 
@@ -375,8 +371,7 @@ const allNonPinnedClosed =
       <div
         className={cx(
           "mb-2",
-          groupKey === "pinned" &&
-          "bg-[rgba(37,99,235,0.04)] rounded-xl py-1"
+          groupKey === "pinned" && "bg-[rgba(37,99,235,0.04)] rounded-xl py-1",
         )}
       >
         {/* HEADER */}
@@ -395,7 +390,8 @@ const allNonPinnedClosed =
               className={cx(
                 "flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em]",
                 "text-neutral-500 hover:text-neutral-900",
-                groupKey === "pinned" && "cursor-default hover:text-neutral-500"
+                groupKey === "pinned" &&
+                  "cursor-default hover:text-neutral-500",
               )}
             >
               <span>{title}</span>
@@ -404,7 +400,7 @@ const allNonPinnedClosed =
                 <span
                   className={cx(
                     "text-[10px] transition-transform",
-                    isOpen ? "rotate-90" : ""
+                    isOpen ? "rotate-90" : "",
                   )}
                 >
                   ▶
@@ -429,18 +425,20 @@ const allNonPinnedClosed =
         <div
           className={cx(
             "grid transition-[grid-template-rows,opacity] duration-200 ease-out",
-            isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+            isOpen
+              ? "grid-rows-[1fr] opacity-100"
+              : "grid-rows-[0fr] opacity-0",
           )}
         >
           <div className="overflow-hidden">
             {items.map((app) => {
               const Icon = iconFor(app.key);
-const active =
-  groupKey !== "pinned" &&
-  app.key === selectedKey;
+              const active = groupKey !== "pinned" && app.key === selectedKey;
               const appLabel = getAppLabel(app.key, t);
               const isPinned = pinnedKeys.includes(app.key);
-              const isDefaultPinned = (TENANT_PINNED[safeTenant] ?? []).includes(app.key);
+              const isDefaultPinned = (
+                safeTenant ? (TENANT_PINNED[safeTenant] ?? []) : []
+              ).includes(app.key);
               return (
                 <div key={app.key} className="group flex items-center gap-1">
                   <button
@@ -452,7 +450,7 @@ const active =
                         ? "h-10 flex items-center justify-center"
                         : "px-3 py-2.5 flex items-center gap-3",
                       "hover:bg-[var(--ax-hover)] hover:translate-x-[1px]",
-                      "focus:outline-none"
+                      "focus:outline-none",
                     )}
                   >
                     {active && (
@@ -483,22 +481,30 @@ const active =
                         "h-8 w-8 rounded-lg flex items-center justify-center",
                         "opacity-0 group-hover:opacity-100 transition-all duration-150 scale-90 group-hover:scale-100",
                         pinnedKeys.includes(app.key) && "opacity-100",
-                        "hover:bg-[var(--ax-hover)]"
+                        "hover:bg-[var(--ax-hover)]",
                       )}
-                      title={isPinned ? t("platform.actions.unpin") : t("platform.actions.pin")}
-                      aria-label={isPinned ? t("platform.actions.unpin") : t("platform.actions.pin")}
+                      title={
+                        isPinned
+                          ? t("platform.actions.unpin")
+                          : t("platform.actions.pin")
+                      }
+                      aria-label={
+                        isPinned
+                          ? t("platform.actions.unpin")
+                          : t("platform.actions.pin")
+                      }
                     >
                       <Star
                         size={15}
-className={cx(
-  groupKey === "pinned"
-    ? isDefaultPinned
-      ? "fill-current text-blue-500"
-      : "fill-current text-yellow-400"
-    : isPinned
-      ? "opacity-0 group-hover:opacity-40"
-      : "opacity-45"
-)}
+                        className={cx(
+                          groupKey === "pinned"
+                            ? isDefaultPinned
+                              ? "fill-current text-blue-500"
+                              : "fill-current text-yellow-400"
+                            : isPinned
+                              ? "opacity-0 group-hover:opacity-40"
+                              : "opacity-45",
+                        )}
                       />
                     </button>
                   )}
@@ -522,12 +528,14 @@ className={cx(
   const tenant = useMemo(() => getTenantFromBrowser(), []);
   const showLogout = useMemo(() => !isDemoPortalFromBrowser(), []);
 
-  const safeTenant: keyof typeof TENANT_POLICY =
+  const safeTenant: KnownTenant | null =
     tenant && Object.prototype.hasOwnProperty.call(TENANT_POLICY, tenant)
-      ? (tenant as keyof typeof TENANT_POLICY)
-      : "demo";
+      ? (tenant as KnownTenant)
+      : null;
 
-  const defaultPinnedKeys: AppKey[] = TENANT_PINNED[safeTenant] ?? [];
+  const defaultPinnedKeys: AppKey[] = safeTenant
+    ? (TENANT_PINNED[safeTenant] ?? [])
+    : [];
 
   const pinnedStorageKey = `axtrace:sidebar:pinned:${safeTenant}`;
 
@@ -541,7 +549,9 @@ className={cx(
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) return defaultPinnedKeys;
 
-      const allowedSet = new Set<AppKey>(TENANT_POLICY[safeTenant]);
+      const allowedSet = new Set<AppKey>(
+        safeTenant ? TENANT_POLICY[safeTenant] : [],
+      );
 
       const cleaned = parsed.filter((key): key is AppKey => {
         return typeof key === "string" && allowedSet.has(key as AppKey);
@@ -556,11 +566,11 @@ className={cx(
   useEffect(() => {
     try {
       window.localStorage.setItem(pinnedStorageKey, JSON.stringify(pinnedKeys));
-    } catch { }
+    } catch {}
   }, [pinnedStorageKey, pinnedKeys]);
 
   function resetPinned() {
-    setPinnedKeys(TENANT_PINNED[safeTenant] ?? []);
+    setPinnedKeys(safeTenant ? (TENANT_PINNED[safeTenant] ?? []) : []);
   }
 
   function togglePinned(appKey: AppKey) {
@@ -573,28 +583,24 @@ className={cx(
     });
   }
 
-const { pinned, groups } = buildSidebar(
-  safeTenant,
-  pinnedKeys,
-  {
+  const { pinned, groups } = buildSidebar(safeTenant, pinnedKeys, {
     mode: sidebarRbacMode,
     role: currentUserRole,
-  }
-);
+  });
 
   return (
     <aside className="h-full w-full flex flex-col bg-[var(--ax-panel)] text-[color:var(--ax-text)]">
       <div
         className={cx(
           "shrink-0 border-b",
-          isCollapsed ? "px-2 py-3" : "px-4 py-3"
+          isCollapsed ? "px-2 py-3" : "px-4 py-3",
         )}
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div
           className={cx(
             "flex items-center gap-2",
-            isCollapsed && "justify-center"
+            isCollapsed && "justify-center",
           )}
         >
           <div className="flex items-center justify-center h-10">
@@ -640,8 +646,6 @@ const { pinned, groups } = buildSidebar(
               </>
             )}
           </div>
-
-
         </div>
       </div>
 
@@ -700,29 +704,30 @@ const { pinned, groups } = buildSidebar(
           )}
           {renderGroup("pinned", `★ ${t("platform.group.pinned")}`, pinned)}
 
-{renderGroup("home", t("platform.group.home"), groups.home)}
-{renderGroup("monitor", t("platform.group.monitor"), groups.monitor)}
-{renderGroup(
-  "investigate",
-  t("platform.group.investigate"),
-  groups.investigate
-)}
-{renderGroup("operate", t("platform.group.operate"), groups.operate)}
-{renderGroup("knowledge", t("platform.group.knowledge"), groups.knowledge)}
+          {renderGroup("home", t("platform.group.home"), groups.home)}
+          {renderGroup("monitor", t("platform.group.monitor"), groups.monitor)}
+          {renderGroup(
+            "investigate",
+            t("platform.group.investigate"),
+            groups.investigate,
+          )}
+          {renderGroup("operate", t("platform.group.operate"), groups.operate)}
+          {renderGroup(
+            "knowledge",
+            t("platform.group.knowledge"),
+            groups.knowledge,
+          )}
         </div>
       </div>
 
       <div
-        className={cx(
-          "shrink-0 border-t",
-          isCollapsed ? "p-2" : "p-3"
-        )}
+        className={cx("shrink-0 border-t", isCollapsed ? "p-2" : "p-3")}
         style={{ borderColor: "var(--ax-border-active)" }}
       >
         <div
           className={cx(
             "flex items-center",
-            isCollapsed ? "justify-center" : "justify-between gap-2"
+            isCollapsed ? "justify-center" : "justify-between gap-2",
           )}
         >
           <SettingsButton

@@ -47,10 +47,7 @@ import {
   usePortalSession,
   type Mode,
 } from "@/components/portal/state/PortalSessionStore";
-import {
-  APP_MODE_SUPPORT,
-  type AppKey,
-} from "@/components/portal/apps";
+import { APP_MODE_SUPPORT, type AppKey } from "@/components/portal/apps";
 import { TENANT_PINNED, TENANT_POLICY } from "@/components/portal/tenantPolicy";
 import { isWeChatBrowser } from "@/lib/device/isWeChat";
 import { isDemoContext } from "@/lib/host/isDemoContext";
@@ -64,10 +61,7 @@ import { isEnabledLanguage } from "@/i18n/languages";
 export type UiVariant = "classic" | "workspace";
 export type InitialMode = "operational" | "conversation";
 
-type PortalSearchParams = Record<
-  string,
-  string | string[] | undefined
->;
+type PortalSearchParams = Record<string, string | string[] | undefined>;
 
 type Props = {
   initialMode: InitialMode;
@@ -132,21 +126,21 @@ function buildLoginHref(): string {
   const loginUrl = new URL(LOGIN_PATH, window.location.origin);
   loginUrl.searchParams.set("next", next);
 
-const devHost = (currentUrl.searchParams.get("dev_host") || "").trim();
-const tenant = (currentUrl.searchParams.get("tenant") || "").trim();
-const locale = (currentUrl.searchParams.get("locale") || "").trim();
+  const devHost = (currentUrl.searchParams.get("dev_host") || "").trim();
+  const tenant = (currentUrl.searchParams.get("tenant") || "").trim();
+  const locale = (currentUrl.searchParams.get("locale") || "").trim();
 
-if (devHost) {
-  loginUrl.searchParams.set("dev_host", devHost);
-}
+  if (devHost) {
+    loginUrl.searchParams.set("dev_host", devHost);
+  }
 
-if (tenant) {
-  loginUrl.searchParams.set("tenant", tenant);
-}
+  if (tenant) {
+    loginUrl.searchParams.set("tenant", tenant);
+  }
 
-if (locale) {
-  loginUrl.searchParams.set("locale", locale);
-}
+  if (locale) {
+    loginUrl.searchParams.set("locale", locale);
+  }
 
   return `${loginUrl.pathname}${loginUrl.search}`;
 }
@@ -174,9 +168,7 @@ function buildDebugContextUrl(): string {
 }
 
 function modeToUrlValue(m: Mode): string {
-  return m === "operational"
-    ? URL_MODE_OPERATIONAL
-    : URL_MODE_CONVERSATION;
+  return m === "operational" ? URL_MODE_OPERATIONAL : URL_MODE_CONVERSATION;
 }
 
 function variantFromMode(mode: Mode): UiVariant {
@@ -191,7 +183,7 @@ function buildUrl(pathname: string, params: URLSearchParams): string {
 type TenantEnv = "prod" | "staging" | "local";
 
 type TenantInfo = {
-  tenant: string;
+  tenant: string | null;
   env: TenantEnv;
 };
 
@@ -219,13 +211,9 @@ function parseTenantInfo(): TenantInfo {
   const host = normalizeHost(window.location.host);
   const url = new URL(window.location.href);
 
-  const qpTenant = (url.searchParams.get("tenant") || "")
-    .trim()
-    .toLowerCase();
+  const qpTenant = (url.searchParams.get("tenant") || "").trim().toLowerCase();
 
-  const devHost = (url.searchParams.get("dev_host") || "")
-    .trim()
-    .toLowerCase();
+  const devHost = (url.searchParams.get("dev_host") || "").trim().toLowerCase();
 
   const effectiveHost = normalizeHost(devHost || host);
 
@@ -239,55 +227,63 @@ function parseTenantInfo(): TenantInfo {
     };
   }
 
-if (
-  host === "localhost" ||
-  host === "127.0.0.1" ||
-  host.endsWith(".localhost")
-) {
-  if (devHost) {
-    if (effectiveHost.startsWith("staging-") && effectiveHost.endsWith(".axtrace.ai")) {
-      const first = effectiveHost.split(".")[0] || "";
-      const tenant = first.replace("staging-", "") || "multi";
-      return { tenant: qpTenant || tenant, env: "local" };
+  if (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host.endsWith(".localhost")
+  ) {
+    if (devHost) {
+      if (
+        effectiveHost.startsWith("staging-") &&
+        effectiveHost.endsWith(".axtrace.ai")
+      ) {
+        const first = effectiveHost.split(".")[0] || "";
+        const tenant = first.replace("staging-", "") || null;
+        return { tenant: qpTenant || tenant, env: "local" };
+      }
+
+      if (effectiveHost.endsWith(".axtrace.ai")) {
+        const tenant = effectiveHost.split(".")[0] || null;
+        return { tenant: qpTenant || tenant, env: "local" };
+      }
     }
 
-    if (effectiveHost.endsWith(".axtrace.ai")) {
-      const tenant = effectiveHost.split(".")[0] || "multi";
-      return { tenant: qpTenant || tenant, env: "local" };
-    }
+    return { tenant: qpTenant || "demo", env: "local" };
   }
-
-  return { tenant: qpTenant || "demo", env: "local" };
-}
 
   if (isEntryPortalHost(effectiveHost)) {
     const env: TenantEnv = effectiveHost.startsWith("staging-")
       ? "staging"
       : "prod";
 
-    return { tenant: qpTenant || "multi", env };
+    return { tenant: qpTenant || null, env };
   }
 
-  if (effectiveHost.startsWith("staging-") && effectiveHost.endsWith(".axtrace.ai")) {
+  if (
+    effectiveHost.startsWith("staging-") &&
+    effectiveHost.endsWith(".axtrace.ai")
+  ) {
     const first = effectiveHost.split(".")[0] || "";
-    const tenant = first.replace("staging-", "") || "multi";
+    const tenant = first.replace("staging-", "") || null;
 
     return { tenant, env: "staging" };
   }
 
   if (effectiveHost.endsWith(".axtrace.ai")) {
-    const tenant = effectiveHost.split(".")[0] || "multi";
+    const tenant = effectiveHost.split(".")[0] || null;
     return { tenant, env: "prod" };
   }
 
-  return { tenant: qpTenant || "multi", env: "prod" };
+  return { tenant: qpTenant || null, env: "prod" };
 }
-
 
 function getAllowedAppsForTenant(tenant?: string | null): AppKey[] {
   const key = (tenant || "").trim().toLowerCase();
 
-  // demo = unrestricted public experience
+  if (!key || key === "multi") {
+    return [];
+  }
+
   if (key === "demo") {
     return Object.keys(APP_MODE_SUPPORT) as AppKey[];
   }
@@ -298,7 +294,7 @@ function getAllowedAppsForTenant(tenant?: string | null): AppKey[] {
 function getDefaultAppForTenant(tenant?: string | null): AppKey | undefined {
   const key = tenant?.trim().toLowerCase();
 
-  if (!key) {
+  if (!key || key === "multi") {
     return undefined;
   }
 
@@ -309,14 +305,13 @@ function getDefaultAppForTenant(tenant?: string | null): AppKey | undefined {
   const allowedApps = TENANT_POLICY[key] ?? [];
   const pinnedApps = TENANT_PINNED[key] ?? [];
 
-  return (
-    pinnedApps.find((app) => allowedApps.includes(app)) ??
-    allowedApps[0]
-  );
+  return pinnedApps.find((app) => allowedApps.includes(app)) ?? allowedApps[0];
 }
 
 function tenantLabelFromInfo(info: TenantInfo): string {
-  return `${info.tenant} · ${envShort(info.env)}`;
+  return info.tenant
+    ? `${info.tenant} · ${envShort(info.env)}`
+    : `AxTrace · ${envShort(info.env)}`;
 }
 
 function formatAccessReason(reason?: string): string {
@@ -376,9 +371,7 @@ function WorkspaceAccessGate({
         const authOk = json.authorization?.ok === true;
         const host = json.context?.host || "";
         const tenant =
-          json.context?.resolvedTenantId ||
-          json.context?.hostTenantId ||
-          "";
+          json.context?.resolvedTenantId || json.context?.hostTenantId || "";
         const hostLabel = [host, tenant].filter(Boolean).join(" · ");
 
         setHostInfo(hostLabel);
@@ -418,20 +411,20 @@ function WorkspaceAccessGate({
     }
   }, [allowed, loading, reason, router, bypass]);
 
-// 🔑 unify render logic
-if (bypass) {
-  return <>{children}</>;
-}
+  // 🔑 unify render logic
+  if (bypass) {
+    return <>{children}</>;
+  }
 
-if (loading) {
-  return (
-    <div className="flex h-full w-full items-center justify-center">
-      <div className="rounded-xl border border-neutral-200 bg-white px-6 py-5 text-sm text-neutral-600 shadow-sm">
-        Checking workspace access...
+  if (loading) {
+    return (
+      <div className="flex h-full w-full items-center justify-center">
+        <div className="rounded-xl border border-neutral-200 bg-white px-6 py-5 text-sm text-neutral-600 shadow-sm">
+          Checking workspace access...
+        </div>
       </div>
-    </div>
-  );
-}
+    );
+  }
 
   if (!allowed) {
     return (
@@ -490,17 +483,17 @@ function InnerPortalRoot({
 
   const { setMode, hydrateChatFromLastExecution } = usePortalSession();
 
-const tenantInfo = useMemo(() => {
-  if (typeof window === "undefined") {
-    return { tenant: "multi", env: "prod" as const };
-  }
+  const tenantInfo = useMemo(() => {
+    if (typeof window === "undefined") {
+      return { tenant: null, env: "prod" as const };
+    }
 
-  try {
-    return parseTenantInfo();
-  } catch {
-    return { tenant: "multi", env: "prod" as const };
-  }
-}, []);
+    try {
+      return parseTenantInfo();
+    } catch {
+      return { tenant: null, env: "prod" as const };
+    }
+  }, []);
 
   const tenantLabel = useMemo(() => {
     return tenantLabelFromInfo(tenantInfo);
@@ -510,44 +503,42 @@ const tenantInfo = useMemo(() => {
     return getAllowedAppsForTenant(tenantInfo.tenant);
   }, [tenantInfo]);
 
-const routeState = useMemo(() => {
-  return resolveInitialPortalRoute({
-    sp,
-    allowedApps,
-    initialMode,
-    isDemoHost: tenantInfo.tenant === "demo" || isDemoContext(),
-    isDemoWechat,
-  });
-}, [sp, allowedApps, initialMode, isDemoWechat, tenantInfo.tenant]);
+  const routeState = useMemo(() => {
+    return resolveInitialPortalRoute({
+      sp,
+      allowedApps,
+      initialMode,
+      isDemoHost: tenantInfo.tenant === "demo" || isDemoContext(),
+      isDemoWechat,
+    });
+  }, [sp, allowedApps, initialMode, isDemoWechat, tenantInfo.tenant]);
 
-const tenantDefaultApp = getDefaultAppForTenant(tenantInfo.tenant);
+  const tenantDefaultApp = getDefaultAppForTenant(tenantInfo.tenant);
 
-const effectiveApp = useMemo(() => {
-  return routeState.effectiveApp && allowedApps.includes(routeState.effectiveApp)
-    ? routeState.effectiveApp
-    : tenantDefaultApp;
-}, [routeState.effectiveApp, allowedApps, tenantDefaultApp]);
+  const effectiveApp = useMemo(() => {
+    return routeState.effectiveApp &&
+      allowedApps.includes(routeState.effectiveApp)
+      ? routeState.effectiveApp
+      : tenantDefaultApp;
+  }, [routeState.effectiveApp, allowedApps, tenantDefaultApp]);
 
-const requestedMode = (sp?.get("mode") || routeState.effectiveMode) as Mode;
+  const requestedMode = (sp?.get("mode") || routeState.effectiveMode) as Mode;
 
-const supportedModes = effectiveApp ? APP_MODE_SUPPORT[effectiveApp] : [];
+  const supportedModes = effectiveApp ? APP_MODE_SUPPORT[effectiveApp] : [];
 
-const resolvedMode: Mode = supportedModes.includes(requestedMode)
-  ? requestedMode
-  : supportedModes[0] ?? initialMode;
+  const resolvedMode: Mode = supportedModes.includes(requestedMode)
+    ? requestedMode
+    : (supportedModes[0] ?? initialMode);
 
-const variant = useMemo(
-  () => variantFromMode(resolvedMode),
-  [resolvedMode]
-);
+  const variant = useMemo(() => variantFromMode(resolvedMode), [resolvedMode]);
 
-useEffect(() => {
-  setMode(resolvedMode);
+  useEffect(() => {
+    setMode(resolvedMode);
 
-  if (resolvedMode === "conversation") {
-    hydrateChatFromLastExecution();
-  }
-}, [resolvedMode, setMode, hydrateChatFromLastExecution]);
+    if (resolvedMode === "conversation") {
+      hydrateChatFromLastExecution();
+    }
+  }, [resolvedMode, setMode, hydrateChatFromLastExecution]);
 
   useEffect(() => {
     const w = window as WindowWithAx;
@@ -573,13 +564,13 @@ useEffect(() => {
     const nextUrl = buildUrl(pathname, params);
     const currentUrl = buildUrl(
       pathname,
-      new URLSearchParams(sp?.toString() ?? "")
+      new URLSearchParams(sp?.toString() ?? ""),
     );
 
     if (nextUrl !== currentUrl) {
       router.replace(nextUrl, { scroll: false });
     }
-}, [allowedApps, effectiveApp, pathname, router, sp]);
+  }, [allowedApps, effectiveApp, pathname, router, sp]);
 
   useEffect(() => {
     const w = window as WindowWithAx;
@@ -599,7 +590,7 @@ useEffect(() => {
 
       const currentUrl = buildUrl(
         pathname,
-        new URLSearchParams(sp?.toString() ?? "")
+        new URLSearchParams(sp?.toString() ?? ""),
       );
 
       if (nextUrl !== currentUrl) {
@@ -627,17 +618,11 @@ useEffect(() => {
   return (
     <div className="h-full w-full transition-all duration-200 ease-out">
       {variant === "workspace" ? (
-        <WorkspaceAccessGate bypass={tenantInfo.tenant === "demo" || isDemoContext()}>
-          <WorkspaceRoot
-  isMiniMode={isMiniMode}
-  forcedAppKey={effectiveApp}
-/>
+        <WorkspaceAccessGate bypass={tenantInfo.tenant === "demo"}>
+          <WorkspaceRoot isMiniMode={isMiniMode} forcedAppKey={effectiveApp} />
         </WorkspaceAccessGate>
       ) : (
-        <ClassicRoot
-  isMiniMode={isMiniMode}
-  forcedAppKey={effectiveApp}
-/>
+        <ClassicRoot isMiniMode={isMiniMode} forcedAppKey={effectiveApp} />
       )}
     </div>
   );
@@ -647,156 +632,156 @@ function PortalRootInner({ initialMode }: Props) {
   const sp = useSearchParams();
   const { setLang } = useI18n();
   const [toolsOpen, setToolsOpen] = useState(false);
-const mounted = useSyncExternalStore(
-  subscribeClientReady,
-  getClientReadySnapshot,
-  getClientReadyServerSnapshot
-);
+  const mounted = useSyncExternalStore(
+    subscribeClientReady,
+    getClientReadySnapshot,
+    getClientReadyServerSnapshot,
+  );
 
-const tenantInfo = useMemo(() => {
-  if (typeof window === "undefined") {
-    return { tenant: "multi", env: "prod" as const };
+  const tenantInfo = useMemo(() => {
+    if (typeof window === "undefined") {
+      return { tenant: null, env: "prod" as const };
+    }
+
+    try {
+      return parseTenantInfo();
+    } catch {
+      return { tenant: null, env: "prod" as const };
+    }
+  }, []);
+
+  const allowedApps = useMemo(() => {
+    return getAllowedAppsForTenant(tenantInfo.tenant);
+  }, [tenantInfo]);
+
+  const isTenantResolved =
+    tenantInfo.tenant !== null && tenantInfo.tenant.trim() !== "";
+
+  const isDemoWechat = useMemo(() => {
+    if (!mounted) {
+      return false;
+    }
+
+    return isDemoContext() && isWeChatBrowser();
+  }, [mounted]);
+
+  useEffect(() => {
+    if (!mounted) return;
+    if (!isDemoWechat) return;
+
+    const preferred = detectPreferredLanguage();
+    setLang(preferred);
+  }, [isDemoWechat, mounted, setLang]);
+
+  useEffect(() => {
+    if (!mounted) return;
+
+    const localeFromUrl = sp?.get("locale");
+
+    if (isEnabledLanguage(localeFromUrl)) {
+      setLang(localeFromUrl);
+      return;
+    }
+
+    const hasExplicitTenantContext =
+      Boolean((sp?.get("tenant") || "").trim()) ||
+      Boolean((sp?.get("dev_host") || "").trim());
+
+    if (hasExplicitTenantContext) {
+      setLang("en");
+    }
+  }, [mounted, sp, setLang]);
+
+  const isMiniMode = useMemo(() => {
+    return mounted && isDemoWechat;
+  }, [mounted, isDemoWechat]);
+
+  const routeState = useMemo(() => {
+    return resolveInitialPortalRoute({
+      sp,
+      allowedApps,
+      initialMode,
+      isDemoHost: tenantInfo.tenant === "demo" || isDemoContext(),
+      isDemoWechat,
+    });
+  }, [sp, allowedApps, initialMode, isDemoWechat, tenantInfo.tenant]);
+
+  const effectiveApp = routeState.effectiveApp;
+
+  if (!isTenantResolved) {
+    return null;
   }
 
-  try {
-    return parseTenantInfo();
-  } catch {
-    return { tenant: "multi", env: "prod" as const };
-  }
-}, []);
-
-const allowedApps = useMemo(() => {
-  return getAllowedAppsForTenant(tenantInfo.tenant);
-}, [tenantInfo]);
-
-const isDemoWechat = useMemo(() => {
   if (!mounted) {
-    return false;
+    return null;
   }
-
-  return isDemoContext() && isWeChatBrowser();
-}, [mounted]);
-
-useEffect(() => {
-  if (!mounted) return;
-  if (!isDemoWechat) return;
-
-  const preferred = detectPreferredLanguage();
-  setLang(preferred);
-}, [isDemoWechat, mounted, setLang]);
-
-useEffect(() => {
-  if (!mounted) return;
-
-  const localeFromUrl = sp?.get("locale");
-
-  if (isEnabledLanguage(localeFromUrl)) {
-    setLang(localeFromUrl);
-    return;
-  }
-
-  const hasExplicitTenantContext =
-    Boolean((sp?.get("tenant") || "").trim()) ||
-    Boolean((sp?.get("dev_host") || "").trim());
-
-  if (hasExplicitTenantContext) {
-    setLang("en");
-  }
-}, [mounted, sp, setLang]);
-
-const isMiniMode = useMemo(() => {
-  return mounted && isDemoWechat;
-}, [mounted, isDemoWechat]);
-
-const routeState = useMemo(() => {
-  return resolveInitialPortalRoute({
-    sp,
-    allowedApps,
-    initialMode,
-    isDemoHost: tenantInfo.tenant === "demo" || isDemoContext(),
-    isDemoWechat,
-  });
-}, [sp, allowedApps, initialMode, isDemoWechat, tenantInfo.tenant]);
-
-const effectiveApp = routeState.effectiveApp;
-
-if (!mounted) {
-  return null;
-}
 
   return (
     <PortalSessionProvider
       initialMode={initialMode}
       initialAppKey={effectiveApp}
     >
-    {isMiniMode ? (
-      <>
-        <SchedulerMiniShell
-          onBack={() => {
-            if (window.history.length > 1) {
-              window.history.back();
-            }
-          }}
-          onOpenTools={() => {
-            setToolsOpen(true);
-          }}
-        >
-<InnerPortalRoot
-  initialMode={initialMode}
-  isMiniMode={isMiniMode}
-  isDemoWechat={isDemoWechat}
-/>
-        </SchedulerMiniShell>
+      {isMiniMode ? (
+        <>
+          <SchedulerMiniShell
+            onBack={() => {
+              if (window.history.length > 1) {
+                window.history.back();
+              }
+            }}
+            onOpenTools={() => {
+              setToolsOpen(true);
+            }}
+          >
+            <InnerPortalRoot
+              initialMode={initialMode}
+              isMiniMode={isMiniMode}
+              isDemoWechat={isDemoWechat}
+            />
+          </SchedulerMiniShell>
 
-<SchedulerMiniToolsSheet
-  open={toolsOpen}
-  onClose={() => setToolsOpen(false)}
-  onOpenWeekPicker={() => {
-    setToolsOpen(false);
-    window.dispatchEvent(new CustomEvent("ax:scheduler-mini-open-week-picker"));
-  }}
-  onOpenFilters={() => {
-    setToolsOpen(false);
-  }}
-  onOpenMasterData={() => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("mode", "operational");
-    url.searchParams.set("app", "scheduler");
-    url.searchParams.set("ui", "master-data");
-    window.location.href = `${url.pathname}${url.search}`;
-  }}
-  onOpenInsights={() => {
-    setToolsOpen(false);
-  }}
-  onOpenConfig={() => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("mode", "operational");
-    url.searchParams.set("app", "scheduler");
-    window.location.href = `${url.pathname}${url.search}`;
-  }}
-  onRefresh={() => {
-    window.location.reload();
-  }}
-/>
-      </>
-    ) : (
-      <InnerPortalRoot
-        initialMode={initialMode}
-        isMiniMode={isMiniMode}
-      />
-    )}
+          <SchedulerMiniToolsSheet
+            open={toolsOpen}
+            onClose={() => setToolsOpen(false)}
+            onOpenWeekPicker={() => {
+              setToolsOpen(false);
+              window.dispatchEvent(
+                new CustomEvent("ax:scheduler-mini-open-week-picker"),
+              );
+            }}
+            onOpenFilters={() => {
+              setToolsOpen(false);
+            }}
+            onOpenMasterData={() => {
+              const url = new URL(window.location.href);
+              url.searchParams.set("mode", "operational");
+              url.searchParams.set("app", "scheduler");
+              url.searchParams.set("ui", "master-data");
+              window.location.href = `${url.pathname}${url.search}`;
+            }}
+            onOpenInsights={() => {
+              setToolsOpen(false);
+            }}
+            onOpenConfig={() => {
+              const url = new URL(window.location.href);
+              url.searchParams.set("mode", "operational");
+              url.searchParams.set("app", "scheduler");
+              window.location.href = `${url.pathname}${url.search}`;
+            }}
+            onRefresh={() => {
+              window.location.reload();
+            }}
+          />
+        </>
+      ) : (
+        <InnerPortalRoot initialMode={initialMode} isMiniMode={isMiniMode} />
+      )}
     </PortalSessionProvider>
   );
 }
 
-export default function PortalRoot({
-  initialMode,
-  searchParams,
-}: Props) {
+export default function PortalRoot({ initialMode, searchParams }: Props) {
   return (
-    <PortalRootInner
-      initialMode={initialMode}
-      searchParams={searchParams}
-    />
+    <PortalRootInner initialMode={initialMode} searchParams={searchParams} />
   );
 }

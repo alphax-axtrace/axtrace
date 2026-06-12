@@ -125,59 +125,41 @@ export default function WorkspaceRoot({
   isMiniMode = false,
   forcedAppKey = null,
 }: WorkspaceRootProps) {
-const { t } = useI18n();
-const router = useRouter();
-const pathname = usePathname();
-const searchParams = useSearchParams();
+  const { t } = useI18n();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
-const { selectedAppKey: rawSelectedAppKey, setSelectedAppKey } = usePortalSession();
+  const { selectedAppKey: rawSelectedAppKey, setSelectedAppKey } =
+    usePortalSession();
 
   const selectedAppKey: AppKey | null = forcedAppKey ?? rawSelectedAppKey;
 
-useEffect(() => {
-  if (rawSelectedAppKey) return;
-  if (typeof window === "undefined") return;
+  useEffect(() => {
+    if (rawSelectedAppKey) return;
 
-  const params = new URLSearchParams(window.location.search);
-  const app = (params.get("app") || "").trim().toLowerCase();
+    /**
+     * SECURITY:
+     * Do not trust ?app= until tenant policy has already resolved.
+     * App selection must come from tenant-authorized sidebar/session only.
+     */
+  }, [rawSelectedAppKey]);
 
-const validApps: AppKey[] = [
-  "tracey",
-  "asset",
-  "hr",
-  "finance_flow",
-  "seo_flow",
-  "scheduler",
-  "opsIntake",
-  "sales_traction",
-  "support_hub",
-  "claims",
-  "control_tower",
-  "room_control",
-  "workforce_insight",
-  "replay",
-];
+  const selectedApp = useMemo(() => {
+    if (!selectedAppKey) {
+      return null;
+    }
 
-  if (validApps.includes(app as AppKey)) {
-    setSelectedAppKey(app as AppKey);
-  }
-}, [rawSelectedAppKey, setSelectedAppKey]);
+    const app = APPS.find((a) => a.key === selectedAppKey);
 
-const selectedApp = useMemo(() => {
-  if (!selectedAppKey) {
-    return null;
-  }
+    if (!app) {
+      throw new Error(`[WorkspaceRoot] Unknown appKey=${selectedAppKey}`);
+    }
 
-  const app = APPS.find((a) => a.key === selectedAppKey);
+    return app;
+  }, [selectedAppKey]);
 
-  if (!app) {
-    throw new Error(`[WorkspaceRoot] Unknown appKey=${selectedAppKey}`);
-  }
-
-  return app;
-}, [selectedAppKey]);
-
-const activeAppKey: AppKey | null = selectedApp?.key ?? null;
+  const activeAppKey: AppKey | null = selectedApp?.key ?? null;
 
   const resolvedAppName = useMemo(() => {
     if (!selectedApp) return "AxTrace";
@@ -187,13 +169,14 @@ const activeAppKey: AppKey | null = selectedApp?.key ?? null;
   const [conversationId, setConversationId] = useState<string>("");
 
   const [inspectorCharts, setInspectorCharts] = useState<ChartSpec[]>([]);
-  const [inspectorChartJsonRaw, setInspectorChartJsonRaw] = useState<string>("");
+  const [inspectorChartJsonRaw, setInspectorChartJsonRaw] =
+    useState<string>("");
 
   const [audience, setAudience] = useState<AudienceMode>("employee");
   const [isSummarizing, setIsSummarizing] = useState(false);
 
   const reSummarizeRef = useRef<((next: AudienceMode) => Promise<void>) | null>(
-    null
+    null,
   );
 
   const [taskLogByApp, setTaskLogByApp] = useState<
@@ -211,14 +194,14 @@ const activeAppKey: AppKey | null = selectedApp?.key ?? null;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
 
-  const [lastAnswerByApp, setLastAnswerByApp] = useState<Record<string, string>>(
-    {}
-  );
+  const [lastAnswerByApp, setLastAnswerByApp] = useState<
+    Record<string, string>
+  >({});
   const [lastPrompt, setLastPrompt] = useState<string>("");
 
-  const [statusByApp, setStatusByApp] = useState<Record<string, WorkspaceStatus>>(
-    {}
-  );
+  const [statusByApp, setStatusByApp] = useState<
+    Record<string, WorkspaceStatus>
+  >({});
 
   const chatRef = useRef<ChatPanelHandle | null>(null);
 
@@ -240,7 +223,7 @@ const activeAppKey: AppKey | null = selectedApp?.key ?? null;
     try {
       localStorage.setItem(
         uiStorageKey("sidebarCollapsed"),
-        sidebarCollapsed ? "1" : "0"
+        sidebarCollapsed ? "1" : "0",
       );
     } catch {}
   }, [sidebarCollapsed]);
@@ -249,7 +232,7 @@ const activeAppKey: AppKey | null = selectedApp?.key ?? null;
     try {
       localStorage.setItem(
         uiStorageKey("inspectorCollapsed"),
-        inspectorCollapsed ? "1" : "0"
+        inspectorCollapsed ? "1" : "0",
       );
     } catch {}
   }, [inspectorCollapsed]);
@@ -289,46 +272,46 @@ const activeAppKey: AppKey | null = selectedApp?.key ?? null;
   }, [anyDrawerOpen]);
 
   // Load persisted audience
-useEffect(() => {
-  if (!activeAppKey) return;
+  useEffect(() => {
+    if (!activeAppKey) return;
 
-  try {
-    const key = audienceStorageKey(activeAppKey);
-    const saved = localStorage.getItem(key);
-    if (saved === "employee" || saved === "hr") setAudience(saved);
-    else setAudience("employee");
-  } catch {
-    setAudience("employee");
-  }
-}, [activeAppKey]);
+    try {
+      const key = audienceStorageKey(activeAppKey);
+      const saved = localStorage.getItem(key);
+      if (saved === "employee" || saved === "hr") setAudience(saved);
+      else setAudience("employee");
+    } catch {
+      setAudience("employee");
+    }
+  }, [activeAppKey]);
 
   // Persist audience
-useEffect(() => {
-  if (!activeAppKey) return;
+  useEffect(() => {
+    if (!activeAppKey) return;
 
-  try {
-    const key = audienceStorageKey(activeAppKey);
-    localStorage.setItem(key, audience);
-  } catch {}
-}, [activeAppKey, audience]);
+    try {
+      const key = audienceStorageKey(activeAppKey);
+      localStorage.setItem(key, audience);
+    } catch {}
+  }, [activeAppKey, audience]);
 
-function onSelectApp(nextKey: AppKey) {
-  setSelectedAppKey(nextKey);
+  function onSelectApp(nextKey: AppKey) {
+    setSelectedAppKey(nextKey);
 
-  const params = new URLSearchParams(searchParams?.toString() ?? "");
-  params.set("app", nextKey);
+    const params = new URLSearchParams(searchParams?.toString() ?? "");
+    params.set("app", nextKey);
 
-  const nextUrl = params.toString()
-    ? `${pathname}?${params.toString()}`
-    : pathname;
+    const nextUrl = params.toString()
+      ? `${pathname}?${params.toString()}`
+      : pathname;
 
-  router.replace(nextUrl, { scroll: false });
+    router.replace(nextUrl, { scroll: false });
 
-  setConversationId("");
-  setInspectorCharts([]);
-  setInspectorChartJsonRaw("");
-  setLastPrompt("");
-}
+    setConversationId("");
+    setInspectorCharts([]);
+    setInspectorChartJsonRaw("");
+    setLastPrompt("");
+  }
 
   async function onAudienceChange(next: AudienceMode) {
     setAudience(next);
@@ -378,65 +361,69 @@ function onSelectApp(nextKey: AppKey) {
 
   const lastAnswer = lastAnswerByApp[selectedApp.key] ?? "";
   const taskLog = taskLogByApp[selectedApp.key] ?? [];
-  const statusLabel = statusByApp[selectedApp.key]?.label ?? "Ready";
-const showChatPanel =
-  (selectedApp.key !== "scheduler" 
-    && selectedApp.key !== "opsIntake" 
-    && selectedApp.key !== "sales_traction" 
-    && selectedApp.key !== "support_hub"
-    && selectedApp.key !== "finance_flow"
-    && selectedApp.key !== "control_tower" 
-    && selectedApp.key !== "room_control"
-    && selectedApp.key !== "workforce_insight"
-    && selectedApp.key !== "replay"
-  ) ||
-  ENABLE_SCHEDULER_CHAT;
+  const statusLabel =
+    statusByApp[selectedApp.key]?.label ?? t("platform.ready");
+  const showChatPanel =
+    (selectedApp.key !== "scheduler" &&
+      selectedApp.key !== "opsIntake" &&
+      selectedApp.key !== "sales_traction" &&
+      selectedApp.key !== "support_hub" &&
+      selectedApp.key !== "finance_flow" &&
+      selectedApp.key !== "control_tower" &&
+      selectedApp.key !== "room_control" &&
+      selectedApp.key !== "workforce_insight" &&
+      selectedApp.key !== "replay") ||
+    ENABLE_SCHEDULER_CHAT;
 
-const isSchedulerApp = selectedApp.key === "scheduler";
+  const isSchedulerApp = selectedApp.key === "scheduler";
 
-const workspaceCanvasScrollClass = isSchedulerApp
-  ? "flex-1 min-h-0 min-w-0 overflow-hidden"
-  : "flex-1 min-h-0 min-w-0 overflow-y-auto";
+  const workspaceCanvasScrollClass = isSchedulerApp
+    ? "flex-1 min-h-0 min-w-0 overflow-hidden"
+    : "flex-1 min-h-0 min-w-0 overflow-y-auto";
 
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex bg-[var(--ax-bg)] text-[color:var(--ax-text)]">
-    {/* DESKTOP SIDEBAR */}
-    {!isMiniMode && (
-      <div
-        className={[
-          "hidden md:flex h-full shrink-0 border-r relative",
-          "transition-[width] duration-200 ease-out",
-          sidebarCollapsed ? "w-[64px]" : "w-[280px]",
-        ].join(" ")}
-        style={{ borderColor: "var(--ax-border-active)" }}
-      >
-        <div className="min-w-0 flex-1 h-full overflow-hidden">
-          <Sidebar
-            selectedKey={activeAppKey ?? "scheduler"}
-            onSelect={onSelectApp}
-            collapsed={sidebarCollapsed}
-            tenantLabel={tenantLabel}
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setSidebarCollapsed((v) => !v)}
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      {/* DESKTOP SIDEBAR */}
+      {!isMiniMode && (
+        <div
           className={[
-            "absolute -right-3 top-4 z-20",
-            "h-7 w-7 rounded-full border shadow-sm",
-            "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
-            "flex items-center justify-center",
+            "hidden md:flex h-full shrink-0 border-r relative",
+            "transition-[width] duration-200 ease-out",
+            sidebarCollapsed ? "w-[64px]" : "w-[280px]",
           ].join(" ")}
           style={{ borderColor: "var(--ax-border-active)" }}
         >
-          {sidebarCollapsed ? (
-            <PanelLeftOpen size={16} />
-          ) : (
-            <PanelLeftClose size={16} />
-          )}
-        </button>
+          <div className="min-w-0 flex-1 h-full overflow-hidden">
+            <Sidebar
+              selectedKey={activeAppKey ?? "scheduler"}
+              onSelect={onSelectApp}
+              collapsed={sidebarCollapsed}
+              tenantLabel={tenantLabel}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            aria-label={
+              sidebarCollapsed
+                ? t("platform.expandSidebar")
+                : t("platform.collapseSidebar")
+            }
+            className={[
+              "absolute -right-3 top-4 z-20",
+              "h-7 w-7 rounded-full border shadow-sm",
+              "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
+              "flex items-center justify-center",
+            ].join(" ")}
+            style={{ borderColor: "var(--ax-border-active)" }}
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen size={16} />
+            ) : (
+              <PanelLeftClose size={16} />
+            )}
+          </button>
         </div>
       )}
 
@@ -453,89 +440,94 @@ const workspaceCanvasScrollClass = isSchedulerApp
         ].join(" ")}
         style={{ background: isMiniMode ? "white" : "var(--ax-panel)" }}
       >
-      {/* Desktop top bar */}
-      {!isMiniMode && (
-        <div
-          className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
-          style={{ borderColor: "var(--ax-border-active)" }}
-        >
-          <div className="min-w-0 flex items-center gap-2">
-            <div className="text-sm font-semibold truncate">
-              {resolvedAppName}
+        {/* Desktop top bar */}
+        {!isMiniMode && (
+          <div
+            className="hidden md:flex h-14 shrink-0 border-b items-center justify-between px-3 sm:px-4"
+            style={{ borderColor: "var(--ax-border-active)" }}
+          >
+            <div className="min-w-0 flex items-center gap-2">
+              <div className="text-sm font-semibold truncate">
+                {resolvedAppName}
+              </div>
+              <div className="text-xs opacity-60">
+                • {t("platform.workspace")}
+              </div>
             </div>
-            <div className="text-xs opacity-60">• {t("platform.workspace")}</div>
-          </div>
 
-<InteractionModeSwitch
-  supportedModes={
-    selectedAppKey
-      ? APP_MODE_SUPPORT[selectedAppKey]
-      : ["operational"]
-  }
-/>
+            <InteractionModeSwitch
+              supportedModes={
+                selectedAppKey
+                  ? APP_MODE_SUPPORT[selectedAppKey]
+                  : ["operational"]
+              }
+            />
 
-          <div className="text-xs opacity-70" title={statusLabel}>
-            {statusLabel}
-          </div>
+            <div className="text-xs opacity-70" title={statusLabel}>
+              {statusLabel}
+            </div>
           </div>
         )}
 
-      {/* Mobile top bar */}
-      {!isMiniMode && (
-        <div
-          className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
-          style={{ borderColor: "var(--ax-border-active)" }}
-        >
-          <button
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Open apps"
-            type="button"
+        {/* Mobile top bar */}
+        {!isMiniMode && (
+          <div
+            className="md:hidden h-12 shrink-0 border-b flex items-center px-2 gap-2"
+            style={{ borderColor: "var(--ax-border-active)" }}
           >
-            <Menu size={18} />
-          </button>
+            <button
+              className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+              onClick={() => setSidebarOpen(true)}
+              aria-label={t("platform.openApps")}
+              type="button"
+            >
+              <Menu size={18} />
+            </button>
 
-          <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
-            {resolvedAppName}{" "}
-            <span className="opacity-60">• {t("platform.workspace")}</span>
-          </div>
+            <div className="flex-1 min-w-0 text-sm font-semibold truncate text-center">
+              {resolvedAppName}{" "}
+              <span className="opacity-60">• {t("platform.workspace")}</span>
+            </div>
 
-          <div className="shrink-0">
-<InteractionModeSwitch
-  compact
-  supportedModes={
-    selectedAppKey
-      ? APP_MODE_SUPPORT[selectedAppKey]
-      : ["operational"]
-  }
-/>
-          </div>
+            <div className="shrink-0">
+              <InteractionModeSwitch
+                compact
+                supportedModes={
+                  selectedAppKey
+                    ? APP_MODE_SUPPORT[selectedAppKey]
+                    : ["operational"]
+                }
+              />
+            </div>
 
-          <button
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
-            onClick={() => setInspectorOpen(true)}
-            aria-label="Open inspector"
-            type="button"
-          >
-            <Settings2 size={18} />
-          </button>
+            <button
+              className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)] shrink-0"
+              onClick={() => setInspectorOpen(true)}
+              aria-label={t("platform.openInspector")}
+              type="button"
+            >
+              <Settings2 size={18} />
+            </button>
           </div>
         )}
 
         {/* Canvas */}
-<div className={workspaceCanvasScrollClass}>
-  <WorkspaceCanvas
-    appKey={selectedApp.key}
-    appName={resolvedAppName}
-    lastAnswer={lastAnswer}
-    lastPrompt={lastPrompt}
-    statusLabel={statusLabel}
-  />
-</div>
+        <div className={workspaceCanvasScrollClass}>
+          <WorkspaceCanvas
+            appKey={selectedApp.key}
+            appName={resolvedAppName}
+            lastAnswer={lastAnswer}
+            lastPrompt={lastPrompt}
+            statusLabel={statusLabel}
+          />
+        </div>
 
         {/* Composer */}
         {showChatPanel ? (
-          <div className="shrink-0 border-t" style={{ borderColor: "var(--ax-border-active)" }}>
+          <div
+            className="shrink-0 border-t"
+            style={{ borderColor: "var(--ax-border-active)" }}
+          >
             <ChatPanel
               ref={chatRef}
               appKey={selectedApp.key}
@@ -565,65 +557,69 @@ const workspaceCanvasScrollClass = isSchedulerApp
         ) : null}
       </div>
 
-    {/* DESKTOP INSPECTOR */}
-    {!isMiniMode && (
-      <div
-        className={[
-          "hidden lg:flex h-full shrink-0 border-l relative",
-          "transition-[width] duration-200 ease-out",
-          inspectorCollapsed ? "w-[56px]" : "w-[360px]",
-        ].join(" ")}
-        style={{ borderColor: "var(--ax-border-active)" }}
-      >
-        <button
-          type="button"
-          onClick={() => setInspectorCollapsed((v) => !v)}
-          aria-label={inspectorCollapsed ? "Expand inspector" : "Collapse inspector"}
+      {/* DESKTOP INSPECTOR */}
+      {!isMiniMode && (
+        <div
           className={[
-            "absolute -left-3 top-4 z-20",
-            "h-7 w-7 rounded-full border shadow-sm",
-            "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
-            "flex items-center justify-center",
+            "hidden lg:flex h-full shrink-0 border-l relative",
+            "transition-[width] duration-200 ease-out",
+            inspectorCollapsed ? "w-[56px]" : "w-[360px]",
           ].join(" ")}
           style={{ borderColor: "var(--ax-border-active)" }}
         >
-          {inspectorCollapsed ? (
-            <PanelRightOpen size={16} />
-          ) : (
-            <PanelRightClose size={16} />
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={() => setInspectorCollapsed((v) => !v)}
+            aria-label={
+              inspectorCollapsed ? "Expand inspector" : "Collapse inspector"
+            }
+            className={[
+              "absolute -left-3 top-4 z-20",
+              "h-7 w-7 rounded-full border shadow-sm",
+              "bg-[var(--ax-panel)] text-[color:var(--ax-text)]",
+              "flex items-center justify-center",
+            ].join(" ")}
+            style={{ borderColor: "var(--ax-border-active)" }}
+          >
+            {inspectorCollapsed ? (
+              <PanelRightOpen size={16} />
+            ) : (
+              <PanelRightClose size={16} />
+            )}
+          </button>
 
-        {inspectorCollapsed ? (
-          <div className="w-full h-full flex flex-col items-center pt-14">
-            <button
-              type="button"
-              onClick={() => setInspectorCollapsed(false)}
-              aria-label="Open inspector"
-              title="Inspector"
-              className="h-10 w-10 rounded-xl flex items-center justify-center hover:bg-[var(--ax-hover)]"
-            >
-              <Settings2 size={18} className="opacity-80" />
-            </button>
-          </div>
-        ) : (
-          <div className="min-w-0 flex-1 h-full overflow-y-auto">
-            <InspectorPanel
-              appKey={selectedApp.key}
-              appName={resolvedAppName}
-              conversationId={conversationId}
-              charts={inspectorCharts}
-              chartJsonRaw={inspectorChartJsonRaw}
-              audience={selectedApp.key === "hr" ? audience : undefined}
-              onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
-              isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
-              taskLog={taskLog}
-              onInsertPrompt={(text) => {
-                chatRef.current?.setDraft(text, { focus: true });
-              }}
-            />
-          </div>
-        )}
+          {inspectorCollapsed ? (
+            <div className="w-full h-full flex flex-col items-center pt-14">
+              <button
+                type="button"
+                onClick={() => setInspectorCollapsed(false)}
+                aria-label="Open inspector"
+                title="Inspector"
+                className="h-10 w-10 rounded-xl flex items-center justify-center hover:bg-[var(--ax-hover)]"
+              >
+                <Settings2 size={18} className="opacity-80" />
+              </button>
+            </div>
+          ) : (
+            <div className="min-w-0 flex-1 h-full overflow-y-auto">
+              <InspectorPanel
+                appKey={selectedApp.key}
+                appName={resolvedAppName}
+                conversationId={conversationId}
+                charts={inspectorCharts}
+                chartJsonRaw={inspectorChartJsonRaw}
+                audience={selectedApp.key === "hr" ? audience : undefined}
+                onAudienceChange={
+                  selectedApp.key === "hr" ? onAudienceChange : undefined
+                }
+                isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
+                taskLog={taskLog}
+                onInsertPrompt={(text) => {
+                  chatRef.current?.setDraft(text, { focus: true });
+                }}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -661,11 +657,11 @@ const workspaceCanvasScrollClass = isSchedulerApp
               className="h-12 border-b flex items-center justify-between px-3"
               style={{ borderColor: "var(--ax-border-active)" }}
             >
-              <div className="text-sm font-semibold">Apps</div>
+              <div className="text-sm font-semibold">{t("platform.apps")}</div>
               <button
                 onClick={() => setSidebarOpen(false)}
                 className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
-                aria-label="Close"
+                aria-label={t("platform.close")}
                 type="button"
               >
                 <X size={18} />
@@ -721,7 +717,9 @@ const workspaceCanvasScrollClass = isSchedulerApp
               className="h-12 border-b flex items-center justify-between px-3"
               style={{ borderColor: "var(--ax-border-active)" }}
             >
-              <div className="text-sm font-semibold">Inspector</div>
+              <div className="text-sm font-semibold">
+                {t("platform.inspector")}
+              </div>
               <button
                 onClick={() => setInspectorOpen(false)}
                 className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--ax-hover)]"
@@ -740,7 +738,9 @@ const workspaceCanvasScrollClass = isSchedulerApp
                 charts={inspectorCharts}
                 chartJsonRaw={inspectorChartJsonRaw}
                 audience={selectedApp.key === "hr" ? audience : undefined}
-                onAudienceChange={selectedApp.key === "hr" ? onAudienceChange : undefined}
+                onAudienceChange={
+                  selectedApp.key === "hr" ? onAudienceChange : undefined
+                }
                 isSummarizing={selectedApp.key === "hr" ? isSummarizing : false}
                 taskLog={taskLog}
                 onInsertPrompt={(text) => {

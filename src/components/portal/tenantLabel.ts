@@ -61,9 +61,9 @@ import { useSyncExternalStore } from "react";
 export type TenantEnv = "prod" | "staging" | "local";
 
 export type TenantInfo = {
-  tenant: string; // "multi" allowed
+  tenant: string | null;
   env: TenantEnv;
-  host: string; // normalized effective host (no port)
+  host: string;
 };
 
 /* ----------------------------------------------------------------------
@@ -91,7 +91,9 @@ function normalizeHost(hostLike: string): string {
 }
 
 function isLocalHost(host: string): boolean {
-  return host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost");
+  return (
+    host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost")
+  );
 }
 
 function envShort(env: TenantEnv): "prod" | "stg" | "local" {
@@ -104,7 +106,7 @@ function envShort(env: TenantEnv): "prod" | "stg" | "local" {
    Shared parser helpers
 ------------------------------------------------------------------------ */
 
-function getTenantFromHost(host: string, qpTenant: string): string {
+function getTenantFromHost(host: string, qpTenant: string): string | null {
   // Demo environments (SPECIAL DEFAULT = "demo")
   if (host === "demo.axtrace.ai" || host === "staging-demo.axtrace.ai") {
     return qpTenant || "demo";
@@ -112,7 +114,7 @@ function getTenantFromHost(host: string, qpTenant: string): string {
 
   // Entry portals: tenant via ?tenant= (default multi)
   if (host === "app.axtrace.ai" || host === "staging-app.axtrace.ai") {
-    return qpTenant || "multi";
+    return qpTenant || null;
   }
 
   // staging-<tenant>.axtrace.ai
@@ -156,9 +158,7 @@ export function parseTenantInfoFromBrowser(): TenantInfo {
 
   if (local) {
     const tenant =
-      qpTenant ||
-      (qpDevHost ? getTenantFromHost(qpDevHost, "") : "") ||
-      "demo";
+      qpTenant || (qpDevHost ? getTenantFromHost(qpDevHost, "") : "") || "demo";
 
     return {
       tenant,
@@ -183,22 +183,27 @@ export function parseTenantInfoFromBrowser(): TenantInfo {
     return { tenant: qpTenant || "multi", env: "staging", host: effectiveHost };
   }
 
-  if (effectiveHost.startsWith("staging-") && effectiveHost.endsWith(".axtrace.ai")) {
+  if (
+    effectiveHost.startsWith("staging-") &&
+    effectiveHost.endsWith(".axtrace.ai")
+  ) {
     const first = effectiveHost.split(".")[0] || "";
-    const tenant = first.replace("staging-", "").trim() || "multi";
+    const tenant = first.replace("staging-", "").trim() || null;
     return { tenant, env: "staging", host: effectiveHost };
   }
 
   if (effectiveHost.endsWith(".axtrace.ai")) {
-    const tenant = (effectiveHost.split(".")[0] || "").trim() || "multi";
+    const tenant = (effectiveHost.split(".")[0] || "").trim() || null;
     return { tenant, env: "prod", host: effectiveHost };
   }
 
-  return { tenant: qpTenant || "multi", env: "prod", host: effectiveHost };
+  return { tenant: qpTenant || null, env: "prod", host: effectiveHost };
 }
 
 export function tenantLabelFromInfo(info: TenantInfo): string {
-  return `${info.tenant || "multi"} · ${envShort(info.env)}`;
+  return info.tenant
+    ? `${info.tenant} · ${envShort(info.env)}`
+    : `AxTrace · ${envShort(info.env)}`;
 }
 
 /**
@@ -215,9 +220,9 @@ export function useTenantLabel(): string {
       try {
         return tenantLabelFromInfo(parseTenantInfoFromBrowser());
       } catch {
-        return "multi · prod";
+        return "AxTrace · prod";
       }
     },
-    () => "multi · prod"
+    () => "AxTrace · prod",
   );
 }
