@@ -166,6 +166,12 @@ function getWorkspaceQuickLoadSlotKey(slotItem: JobSlot): string {
   );
 }
 
+function isRuntimeManagedOffSource(value: unknown): boolean {
+  const source = getString(value)?.trim().toUpperCase() || "";
+
+  return source === "QUICK_ADD" || source === "FT_OFF_AUTO_CREATE";
+}
+
 function buildQuickLoadSchedulerStateWithOffFallback(
   state: SchedulerState,
   startDate: string,
@@ -181,7 +187,7 @@ function buildQuickLoadSchedulerStateWithOffFallback(
       const slotRecord = slotItem as unknown as Record<string, unknown>;
       const source = getString(slotRecord["source"])?.trim().toUpperCase() || "";
 
-      if (source !== "QUICK_ADD") {
+      if (!isRuntimeManagedOffSource(source)) {
         lastWorkspaceOffSlotMap.set(key, slotItem);
       }
     }
@@ -196,6 +202,13 @@ function buildQuickLoadSchedulerStateWithOffFallback(
     }
 
     if (!slotMap.has(key)) {
+      const offRecord = offSlot as unknown as Record<string, unknown>;
+
+      if (isRuntimeManagedOffSource(offRecord["source"])) {
+        lastWorkspaceOffSlotMap.delete(key);
+        continue;
+      }
+
       slotMap.set(key, offSlot);
     }
   }
