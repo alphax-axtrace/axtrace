@@ -123,7 +123,8 @@ type LegacyWorkerUpsertRequest = {
     employer?: string;
     permit_type?: string;
     payment_type?: string;
-
+    address?: string;
+    referral?: string;
     pay_type?: string;
     hourly_rate?: number;
     daily_rate?: number;
@@ -166,7 +167,8 @@ type WorkerListItem = {
   employer?: string;
   permit_type?: string;
   payment_type?: string;
-
+  address?: string;
+  referral?: string;
   pay_type?: string;
   hourly_rate?: number;
   daily_rate?: number;
@@ -230,7 +232,8 @@ type UpsertApiResponse = {
     employer?: string;
     permit_type?: string;
     payment_type?: string;
-
+    address?: string;
+    referral?: string;
     pay_type?: string;
     hourly_rate?: number;
     daily_rate?: number;
@@ -560,7 +563,8 @@ function normalizeWorkerFromApiItem(
     employer: (item.employer || fallback.employer || "").trim(),
     permitType: (item.permit_type || fallback.permitType || "").trim(),
     paymentType: (item.payment_type || fallback.paymentType || "").trim(),
-
+    address: (item.address || fallback.address || "").trim(),
+    referral: (item.referral || fallback.referral || "").trim(),
     payType: (
       item.payType ||
       item.pay_type ||
@@ -655,7 +659,8 @@ function buildLegacyWorkerUpsertRequest(
       employer: form.employer.trim() || undefined,
       permit_type: form.permitType.trim() || undefined,
       payment_type: form.paymentType.trim() || undefined,
-
+      address: form.address.trim() || undefined,
+      referral: form.referral.trim() || undefined,
       pay_type: form.payType.trim() || undefined,
       hourly_rate: parseOptionalNumberInput(form.hourlyRate),
       daily_rate: parseOptionalNumberInput(form.dailyRate),
@@ -933,6 +938,8 @@ function matchesWorkerSearch(worker: SchedulerWorkerRow, searchTerm: string): bo
     worker.employer,
     worker.permitType,
     worker.paymentType,
+    worker.address,
+    worker.referral,
     worker.school,
   ]
     .filter(Boolean)
@@ -2538,7 +2545,8 @@ export function SchedulerWorkersTab({
           employer: "",
           permitType: "",
           paymentType: "",
-
+          address:"",
+          referral:"",
           payType: "",
           hourlyRate: undefined,
           dailyRate: undefined,
@@ -2697,7 +2705,8 @@ export function SchedulerWorkersTab({
       employer: nextWorker.employer || "",
       permitType: nextWorker.permitType || "",
       paymentType: nextWorker.paymentType || "",
-
+      address: nextWorker.address || "",
+      referral: nextWorker.referral || "",
       payType: nextWorker.payType || "",
       hourlyRate:
         typeof nextWorker.hourlyRate === "number"

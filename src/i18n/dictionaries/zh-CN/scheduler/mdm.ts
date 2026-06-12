@@ -103,30 +103,6 @@ const mdm = {
     male: "男",
     female: "女",
   },
-
-  salary: {
-    sectionTitle: "薪资信息",
-    sectionSubtitle: "用于薪资管理的员工薪资资料。",
-    payType: "薪资类型",
-    hourly: "时薪",
-    monthly: "月薪",
-    daily: "日薪",
-    hourlyRate: "时薪",
-    dailySalary: "日薪",
-    monthlySalary: "月薪",
-    workingPackage: "工作套餐",
-    annualLeaveEntitlementDays: "年假",
-    medicalLeaveEntitlementDays: "病假",
-  },
-
-  salaryPlaceholders: {
-    hourlyRate: "例如：7.50",
-    dailySalary: "例如：100",
-    monthlySalary: "例如：2800",
-    workingPackage: "例如：6天制",
-    annualLeaveEntitlementDays: "例如：7",
-    medicalLeaveEntitlementDays: "例如：14",
-  },
 };
 
 export default mdm;

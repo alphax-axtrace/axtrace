@@ -96,6 +96,8 @@ type LegacyWorker = {
   employer?: string;
   permit_type?: string;
   payment_type?: string;
+  address?: string;
+  referral?: string;
   pay_type?: string;
   hourly_rate?: number;
   daily_rate?: number;
@@ -137,6 +139,8 @@ type GatewayUpsertWorkerRequest = {
   permitType?: string;
   paymentType?: string;
   payType?: string;
+  address?: string;
+  referral?: string;
   hourlyRate?: number;
   dailyRate?: number;
   monthlySalary?: number;
@@ -335,6 +339,8 @@ function mapLegacyToGatewayBody(
     employer: asOptionalString(worker.employer),
     permitType: asOptionalString(worker.permit_type),
     paymentType: asOptionalString(worker.payment_type),
+    address: asOptionalString(worker.address),
+    referral: asOptionalString(worker.referral),
     payType: asOptionalString(worker.pay_type),
     hourlyRate: worker.hourly_rate,
     dailyRate: worker.daily_rate,

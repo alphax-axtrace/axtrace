@@ -40,8 +40,8 @@
    - ✅ ADD: i18n support via scheduler dictionary keys
    ====================================================================== */
 
-import { Check, ChevronDown } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Check, ChevronDown, Lock, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import type {
   FixedAssignmentSlot,
@@ -77,6 +77,8 @@ export type SchedulerWorkerRow = {
   employer?: string;
   permitType?: string;
   paymentType?: string;
+  address?: string;
+  referral?: string;
 
   payType?: string;
   hourlyRate?: number;
@@ -112,6 +114,8 @@ export type WorkerFormState = {
   employer: string;
   permitType: string;
   paymentType: string;
+  address: string;
+  referral: string;
 
   payType: string;
   hourlyRate: string;
@@ -144,12 +148,14 @@ export const EMPTY_WORKER_FORM: WorkerFormState = {
   employer: "",
   permitType: "",
   paymentType: "",
+  address: "",
+  referral: "",
   payType: "",
   hourlyRate: "",
   dailyRate: "",
   monthlySalary: "",
-  annualLeaveEntitlementDays: "",
-  medicalLeaveEntitlementDays: "",
+  annualLeaveEntitlementDays: "0",
+  medicalLeaveEntitlementDays: "0",
   school: "",
   joinDate: "",
   endDate: "",
@@ -231,6 +237,46 @@ function dedupeSkills(values: string[]): string[] {
   return result;
 }
 
+function normalizeWorkerIdSegment(value: string): string {
+  return value
+    .trim()
+    .replace(/[()]/g, " ")
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toUpperCase();
+}
+
+function getEmploymentShort(value: string): string {
+  const normalized = value.trim().toLowerCase();
+
+  if (normalized.includes("full")) return "FT";
+  if (normalized.includes("part")) return "PT";
+
+  return normalizeWorkerIdSegment(value);
+}
+
+function buildSuggestedWorkerId(form: WorkerFormState): string {
+  const assignmentSegment =
+    form.assignmentMode === "FLOATER"
+      ? form.assignmentMode
+      : "";
+
+  return [
+    form.employer,
+    getEmploymentShort(form.employmentType),
+    assignmentSegment,
+    form.permitType,
+    form.paymentType,
+    form.workerName,
+    form.address,
+    form.school,
+    form.referral,
+  ]
+    .map(normalizeWorkerIdSegment)
+    .filter(Boolean)
+    .join("_");
+}
+
 function formatFieldValue(value: string): string {
   const normalized = value.trim();
   return normalized || "—";
@@ -259,7 +305,27 @@ const PREFERRED_LOCATION_SUGGESTIONS: string[] = [
   "SOMERSET",
 ];
 
-const PERMIT_TYPE_SUGGESTIONS = ["WP", "SP", "EP", "TWP", "PR", "LTVP"];
+export const PERMIT_TYPE_SUGGESTIONS = [
+  "WP",
+  "SP",
+  "EP",
+  "TWP",
+  "PR",
+  "LOC",
+  "LTVP",
+  "HSS",
+] as const;
+
+export const PERMIT_TYPE_TITLES: Record<string, string> = {
+  WP: "Work Permit",
+  SP: "S Pass",
+  EP: "Employment Pass",
+  TWP: "Training Work Permit",
+  PR: "Permanent Resident",
+  LOC: "Letter of Consent",
+  LTVP: "Long-Term Visit Pass",
+  HSS: "Household Services Scheme",
+};
 const EMPLOYER_SUGGESTIONS = ["DA", "IFM", "IHM"];
 const PAYMENT_TYPE_SUGGESTIONS = [
   "Cash",
@@ -307,6 +373,8 @@ export function toFormState(worker: SchedulerWorkerRow): WorkerFormState {
     employer: worker.employer ?? "",
     permitType: worker.permitType ?? "",
     paymentType: worker.paymentType || "",
+    address: worker.address ?? "",
+    referral: worker.referral ?? "",
 
     // PAY-001 Worker Salary Profile MVP
     payType: worker.payType || "",
@@ -389,7 +457,8 @@ type SelectWithAddProps = {
   value: string;
   disabled?: boolean;
   placeholder: string;
-  suggestions: string[];
+  suggestions: readonly string[];
+  suggestionTitles?: Record<string, string>;
   addLabel: string;
   onChange: (nextValue: string) => void;
 };
@@ -402,15 +471,18 @@ function getStatusPillClass(status: string): string {
 
 function inputClassName(disabled = false): string {
   return [
-    "h-9 w-full rounded-xl border px-3 text-sm outline-none transition-all duration-150",
+    "h-9 w-full rounded-xl border px-3 text-[13px] outline-none transition-all duration-150",
     "focus:border-blue-500 focus:ring-2 focus:ring-blue-100",
     "hover:border-slate-300",
     "dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:ring-blue-950/40",
     disabled
       ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-      : "border-slate-200 bg-white",
+      : "border-slate-200 bg-white text-slate-900",
   ].join(" ");
 }
+
+const fieldStackClassName =
+  "flex flex-col gap-1.5";
 
 function textareaClassName(disabled = false): string {
   return [
@@ -460,7 +532,7 @@ function SectionHeader({
   subtitle: string;
 }) {
   return (
-    <div className="mb-4">
+    <div className="mb-2.5">
       <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
         {title}
       </h4>
@@ -477,7 +549,7 @@ function FieldShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl bg-slate-50/70 p-2.5 sm:p-3 dark:bg-slate-900/40">
+    <div className="rounded-xl bg-slate-50/70 p-2 dark:bg-slate-900/40">
       {children}
     </div>
   );
@@ -488,6 +560,7 @@ function SelectWithAdd({
   disabled = false,
   placeholder,
   suggestions,
+  suggestionTitles = {},
   addLabel,
   onChange,
 }: SelectWithAddProps) {
@@ -519,6 +592,7 @@ function SelectWithAdd({
       <div className="relative">
         <select
           value={selectValue}
+          title={suggestionTitles[selectValue] ?? (selectValue || placeholder)}
           disabled={disabled}
           onChange={(event) => {
             const nextValue = event.target.value;
@@ -531,16 +605,28 @@ function SelectWithAdd({
             setIsAddingCustom(false);
             onChange(nextValue);
           }}
-          className={`${inputClassName(disabled)} appearance-none pr-11`}
+          className={[
+            inputClassName(disabled),
+            "appearance-none pr-11 text-[10px]",
+          ].join(" ")}
         >
           <option value="">{placeholder}</option>
           {normalizedSuggestions.map((suggestion) => (
-            <option key={suggestion} value={suggestion}>
+            <option
+              key={suggestion}
+              value={suggestion}
+              title={suggestionTitles[suggestion] ?? suggestion}
+            >
               {suggestion}
             </option>
           ))}
           {customSelectedValue ? (
-            <option value={customSelectedValue}>{customSelectedValue}</option>
+            <option
+              value={customSelectedValue}
+              title={customSelectedValue}
+            >
+              {customSelectedValue}
+            </option>
           ) : null}
           <option value="__add_more__">{addLabel}</option>
         </select>
@@ -554,6 +640,7 @@ function SelectWithAdd({
             <input
               type="text"
               value={draft}
+              title={draft}
               disabled={disabled}
               onChange={(event) => {
                 setDraft(event.target.value);
@@ -664,7 +751,12 @@ function PreferredLocationsTagInput({
                 key={location}
                 className="inline-flex items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300"
               >
-                <span>{location}</span>
+                <span
+                  className="truncate"
+                  title={location}
+                >
+                  {location}
+                </span>
 
                 {index === 0 ? (
                   <span className="rounded-lg bg-white/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-slate-900/70 dark:text-blue-300">
@@ -689,6 +781,7 @@ function PreferredLocationsTagInput({
             <input
               type="text"
               value={draft}
+              title={draft}
               disabled={disabled}
               onFocus={() => setIsFocused(true)}
               onBlur={() => {
@@ -777,9 +870,9 @@ function PreferredLocationsTagInput({
         ) : null}
       </div>
 
-      <div className="text-xs text-slate-500 dark:text-slate-400">
+      {/* <div className="text-xs text-slate-500 dark:text-slate-400">
         {t("scheduler.masterData.workers.form.preferredLocationsHelp")}
-      </div>
+      </div> */}
     </div>
   );
 }
@@ -846,7 +939,12 @@ function SkillsTagInput({
                 key={skill}
                 className="inline-flex items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300"
               >
-                <span>{SKILL_MAP[skill as SkillCode] ?? skill}</span>
+                <span
+                  className="truncate"
+                  title={SKILL_MAP[skill as SkillCode] ?? skill}
+                >
+                  {SKILL_MAP[skill as SkillCode] ?? skill}
+                </span>
                 <button
                   type="button"
                   disabled={disabled}
@@ -864,6 +962,7 @@ function SkillsTagInput({
             <input
               type="text"
               value={draft}
+              title={draft}
               disabled={disabled}
               onFocus={() => setIsFocused(true)}
               onBlur={() => {
@@ -971,6 +1070,52 @@ export function WorkerFormModal({
 }: WorkerFormModalProps) {
   const { t } = useI18n();
 
+  const suggestedWorkerId = buildSuggestedWorkerId(form);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (mode !== "add") return;
+    if (!suggestedWorkerId) return;
+    if (
+      form.workerId === suggestedWorkerId &&
+      form.workerCode === suggestedWorkerId
+    ) {
+      return;
+    }
+
+    if (form.workerId !== suggestedWorkerId) {
+      onChange("workerId", suggestedWorkerId);
+    }
+
+    if (form.workerCode !== suggestedWorkerId) {
+      onChange("workerCode", suggestedWorkerId);
+    }
+  }, [
+    isOpen,
+    mode,
+    suggestedWorkerId,
+    form.workerId,
+    form.workerCode,
+    onChange,
+  ]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (form.payType) return;
+
+    onChange(
+      "payType",
+      form.employmentType === "Full-time"
+        ? "monthly"
+        : "hourly"
+    );
+  }, [
+    isOpen,
+    form.employmentType,
+    form.payType,
+    onChange,
+  ]);
+
   if (!isOpen) return null;
 
   const normalizedPayType = form.payType.trim().toLowerCase();
@@ -1060,15 +1205,16 @@ export function WorkerFormModal({
                   )}
                 />
 
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-3 md:grid-cols-2">
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
+                    <label className={fieldStackClassName}>
                       <FieldLabel>
                         {t("scheduler.masterData.workers.form.fields.workerName")}
                       </FieldLabel>
                       <input
                         type="text"
                         value={form.workerName}
+                        title={form.workerName}
                         onChange={(event) => onChange("workerName", event.target.value)}
                         className={inputClassName(isSaving)}
                         placeholder={t(
@@ -1080,33 +1226,55 @@ export function WorkerFormModal({
                   </FieldShell>
 
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
-                      <FieldLabel
-                        hint={
-                          mode === "edit"
-                            ? t(
-                              "scheduler.masterData.workers.form.hints.lockedInEditMode"
-                            )
-                            : undefined
-                        }
-                      >
-                        {t("scheduler.masterData.workers.form.fields.workerId")}
-                      </FieldLabel>
+                    <label className={fieldStackClassName}>
+                      <div className="flex items-center justify-between gap-2">
+                        <FieldLabel>
+                          {t("scheduler.masterData.workers.form.fields.workerId")}
+                        </FieldLabel>
+
+                        {mode === "edit" ? (
+                          <span
+                            title={t("scheduler.masterData.workers.form.hints.lockedInEditMode")}
+                            className="inline-flex"
+                          >
+                            <Lock
+                              className="h-3.5 w-3.5 text-red-500"
+                              aria-label={t(
+                                "scheduler.masterData.workers.form.hints.lockedInEditMode"
+                              )}
+                            />
+                          </span>
+                        ) : (
+                          <span
+                            title={t("scheduler.masterData.workers.form.hints.autoGenerated")}
+                            className="inline-flex"
+                          >
+                            <Sparkles
+                              className="h-3.5 w-3.5 text-blue-500"
+                              aria-label={t(
+                                "scheduler.masterData.workers.form.hints.autoGenerated"
+                              )}
+                            />
+                          </span>
+                        )}
+                      </div>
                       <input
                         type="text"
                         value={form.workerId}
-                        onChange={(event) => onChange("workerId", event.target.value)}
-                        disabled={mode === "edit" || isSaving}
-                        className={inputClassName(mode === "edit" || isSaving)}
+                        title={form.workerId}
+                        readOnly
+                        disabled
+                        className={inputClassName(true)}
                         placeholder={t(
                           "scheduler.masterData.workers.form.placeholders.workerId"
                         )}
                       />
                     </label>
                   </FieldShell>
-
+                </div>
+                <div className="grid gap-3 md:grid-cols-3">
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
+                    <label className={fieldStackClassName}>
                       <FieldLabel>
                         {t("scheduler.masterData.workers.form.fields.status")}
                       </FieldLabel>
@@ -1128,6 +1296,52 @@ export function WorkerFormModal({
                       </div>
                     </label>
                   </FieldShell>
+                  <FieldShell>
+                    <label className={fieldStackClassName}>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.gender")}
+                      </FieldLabel>
+                      <div className="relative">
+                        <select
+                          value={form.gender}
+                          onChange={(event) => onChange("gender", event.target.value)}
+                          className={`${inputClassName(isSaving)} appearance-none pr-11`}
+                          disabled={isSaving}
+                        >
+                          <option value="">
+                            {t(
+                              "scheduler.masterData.workers.form.placeholders.selectGender"
+                            )}
+                          </option>
+                          <option value="Male">
+                            {t("scheduler.masterData.workers.form.gender.male")}
+                          </option>
+                          <option value="Female">
+                            {t("scheduler.masterData.workers.form.gender.female")}
+                          </option>
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      </div>
+                    </label>
+                  </FieldShell>
+                  <FieldShell>
+                    <label className={fieldStackClassName}>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.phone")}
+                      </FieldLabel>
+                      <input
+                        type="text"
+                        value={form.phone}
+                        title={form.phone}
+                        onChange={(event) => onChange("phone", event.target.value)}
+                        className={inputClassName(isSaving)}
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.phone"
+                        )}
+                        disabled={isSaving}
+                      />
+                    </label>
+                  </FieldShell>
                 </div>
               </section>
 
@@ -1141,9 +1355,27 @@ export function WorkerFormModal({
                   )}
                 />
 
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-3">
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
+                    <div className={fieldStackClassName}>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.employer")}
+                      </FieldLabel>
+                      <SelectWithAdd
+                        value={form.employer}
+                        disabled={isSaving}
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.employer"
+                        )}
+                        suggestions={EMPLOYER_SUGGESTIONS}
+                        addLabel={t("scheduler.masterData.workers.form.addMore")}
+                        onChange={(nextValue) => onChange("employer", nextValue)}
+                      />
+                    </div>
+                  </FieldShell>
+
+                  <FieldShell>
+                    <label className={fieldStackClassName}>
                       <FieldLabel>
                         {t(
                           "scheduler.masterData.workers.form.fields.employmentType"
@@ -1171,7 +1403,38 @@ export function WorkerFormModal({
                   </FieldShell>
 
                   <FieldShell>
-                    <div className="flex flex-col gap-2">
+                    <label className={fieldStackClassName}>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.assignmentMode")}
+                      </FieldLabel>
+
+                      <div className="relative">
+                        <select
+                          value={form.assignmentMode}
+                          onChange={(event) =>
+                            onChange(
+                              "assignmentMode",
+                              event.target.value as WorkerFormState["assignmentMode"]
+                            )
+                          }
+                          className={`${inputClassName(isSaving)} appearance-none pr-11`}
+                          disabled={isSaving}
+                        >
+                          <option value="FIXED">
+                            {t("scheduler.masterData.workers.fixedOutlet")}
+                          </option>
+                          <option value="FLOATER">
+                            {t("scheduler.masterData.workers.floater")}
+                          </option>
+                        </select>
+
+                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      </div>
+                    </label>
+                  </FieldShell>
+
+                  <FieldShell>
+                    <div className={fieldStackClassName}>
                       <FieldLabel>
                         {t("scheduler.masterData.workers.form.fields.permitType")}
                       </FieldLabel>
@@ -1182,6 +1445,7 @@ export function WorkerFormModal({
                           "scheduler.masterData.workers.form.placeholders.permitType"
                         )}
                         suggestions={PERMIT_TYPE_SUGGESTIONS}
+                        suggestionTitles={PERMIT_TYPE_TITLES}
                         addLabel={t("scheduler.masterData.workers.form.addMore")}
                         onChange={(nextValue) => onChange("permitType", nextValue)}
                       />
@@ -1189,45 +1453,26 @@ export function WorkerFormModal({
                   </FieldShell>
 
                   <FieldShell>
-                    <div className="flex flex-col gap-2">
+                    <div className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.masterData.workers.form.fields.employer")}
+                        {t("scheduler.masterData.workers.form.fields.address")}
                       </FieldLabel>
+
                       <SelectWithAdd
-                        value={form.employer}
+                        value={form.address}
                         disabled={isSaving}
                         placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.employer"
+                          "scheduler.masterData.workers.form.placeholders.address"
                         )}
-                        suggestions={EMPLOYER_SUGGESTIONS}
+                        suggestions={PREFERRED_LOCATION_SUGGESTIONS}
                         addLabel={t("scheduler.masterData.workers.form.addMore")}
-                        onChange={(nextValue) => onChange("employer", nextValue)}
+                        onChange={(nextValue) => onChange("address", nextValue)}
                       />
                     </div>
                   </FieldShell>
 
                   <FieldShell>
-                    <div className="flex flex-col gap-2">
-                      <FieldLabel>
-                        {t("scheduler.masterData.workers.form.fields.paymentType")}
-                      </FieldLabel>
-                      <SelectWithAdd
-                        value={form.paymentType}
-                        disabled={isSaving}
-                        placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.paymentType"
-                        )}
-                        suggestions={PAYMENT_TYPE_SUGGESTIONS}
-                        addLabel={t("scheduler.masterData.workers.form.addMore")}
-                        onChange={(nextValue) => onChange("paymentType", nextValue)}
-                      />
-                    </div>
-                  </FieldShell>
-
-
-
-                  <FieldShell>
-                    <div className="flex flex-col gap-2">
+                    <div className={fieldStackClassName}>
                       <FieldLabel>
                         {t("scheduler.masterData.workers.form.fields.school")}
                       </FieldLabel>
@@ -1245,31 +1490,31 @@ export function WorkerFormModal({
                   </FieldShell>
 
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
+                    <label className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.masterData.workers.form.fields.phone")}
+                        {t("scheduler.masterData.workers.form.fields.referral")}
                       </FieldLabel>
                       <input
                         type="text"
-                        value={form.phone}
-                        onChange={(event) => onChange("phone", event.target.value)}
+                        value={form.referral}
+                        title={form.referral}
+                        onChange={(event) => onChange("referral", event.target.value)}
                         className={inputClassName(isSaving)}
-                        placeholder={t(
-                          "scheduler.masterData.workers.form.placeholders.phone"
-                        )}
+                        placeholder={t("scheduler.masterData.workers.form.placeholders.referral")}
                         disabled={isSaving}
                       />
                     </label>
                   </FieldShell>
 
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
+                    <label className={fieldStackClassName}>
                       <FieldLabel>
                         {t("scheduler.masterData.workers.form.fields.joinDate")}
                       </FieldLabel>
                       <input
                         type="date"
                         value={form.joinDate}
+                        title={form.joinDate}
                         onChange={(event) => onChange("joinDate", event.target.value)}
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
@@ -1278,13 +1523,14 @@ export function WorkerFormModal({
                   </FieldShell>
 
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
+                    <label className={fieldStackClassName}>
                       <FieldLabel>
                         {t("scheduler.masterData.workers.form.fields.endDate")}
                       </FieldLabel>
                       <input
                         type="date"
                         value={form.endDate}
+                        title={form.endDate}
                         onChange={(event) => onChange("endDate", event.target.value)}
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
@@ -1295,15 +1541,32 @@ export function WorkerFormModal({
               </section>
               <section className={sectionCardClassName()}>
                 <SectionHeader
-                  title={t("scheduler.mdm.salary.sectionTitle")}
-                  subtitle={t("scheduler.mdm.salary.sectionSubtitle")}
+                  title={t("scheduler.masterData.workers.form.sections.compensation.title")}
+                  subtitle={t("scheduler.masterData.workers.form.sections.compensation.subtitle")}
                 />
 
-                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
+                    <div className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.mdm.salary.payType")}
+                        {t("scheduler.masterData.workers.form.fields.paymentType")}
+                      </FieldLabel>
+                      <SelectWithAdd
+                        value={form.paymentType}
+                        disabled={isSaving}
+                        placeholder={t(
+                          "scheduler.masterData.workers.form.placeholders.paymentType"
+                        )}
+                        suggestions={PAYMENT_TYPE_SUGGESTIONS}
+                        addLabel={t("scheduler.masterData.workers.form.addMore")}
+                        onChange={(nextValue) => onChange("paymentType", nextValue)}
+                      />
+                    </div>
+                  </FieldShell>
+                  <FieldShell>
+                    <label className={fieldStackClassName}>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.payType")}
                       </FieldLabel>
 
                       <div className="relative">
@@ -1313,16 +1576,12 @@ export function WorkerFormModal({
                           className={`${inputClassName(isSaving)} appearance-none pr-11`}
                           disabled={isSaving}
                         >
-                          <option value="monthly">
-                            {t("scheduler.mdm.salary.monthly")}
+                          <option value="">
+                            {t("scheduler.masterData.workers.form.placeholders.selectPayType")}
                           </option>
-                          <option value="hourly">
-                            {t("scheduler.mdm.salary.hourly")}
-                          </option>
-                          <option value="daily">
-                            {t("scheduler.mdm.salary.daily")}
-                          </option>
-
+                          <option value="monthly"> {t("scheduler.masterData.workers.form.fields.monthly")}</option>
+                          <option value="hourly">{t("scheduler.masterData.workers.form.fields.hourly")}</option>
+                          <option value="daily"> {t("scheduler.masterData.workers.form.fields.daily")}</option>
                         </select>
 
                         <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1332,15 +1591,16 @@ export function WorkerFormModal({
 
                   {effectivePayType === "hourly" ? (
                     <FieldShell>
-                      <label className="flex flex-col gap-2">
-                        <FieldLabel>{t("scheduler.mdm.salary.hourlyRate")}</FieldLabel>
+                      <label className={fieldStackClassName}>
+                        <FieldLabel>{t("scheduler.masterData.workers.form.fields.hourlyRate")}</FieldLabel>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={form.hourlyRate}
+                          title={form.hourlyRate}
                           onChange={(event) => onChange("hourlyRate", event.target.value)}
-                          placeholder={t("scheduler.mdm.salaryPlaceholders.hourlyRate")}
+                          placeholder={t("scheduler.masterData.workers.form.placeholders.hourlyRate")}
                           className={inputClassName(isSaving)}
                           disabled={isSaving}
                         />
@@ -1350,20 +1610,21 @@ export function WorkerFormModal({
 
                   {effectivePayType === "daily" ? (
                     <FieldShell>
-                      <label className="flex flex-col gap-2">
+                      <label className={fieldStackClassName}>
                         <FieldLabel>
-                          {t("scheduler.mdm.salary.dailySalary")}
+                          {t("scheduler.masterData.workers.form.fields.dailySalary")}
                         </FieldLabel>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={form.dailyRate}
+                          title={form.dailyRate}
                           onChange={(event) =>
                             onChange("dailyRate", event.target.value)
                           }
                           placeholder={t(
-                            "scheduler.mdm.salaryPlaceholders.dailySalary"
+                            "scheduler.masterData.workers.form.placeholders.dailySalary"
                           )}
                           className={inputClassName(isSaving)}
                           disabled={isSaving}
@@ -1375,15 +1636,16 @@ export function WorkerFormModal({
                   {effectivePayType === "monthly" ? (
                     <>
                       <FieldShell>
-                        <label className="flex flex-col gap-2">
-                          <FieldLabel>{t("scheduler.mdm.salary.monthlySalary")}</FieldLabel>
+                        <label className={fieldStackClassName}>
+                          <FieldLabel>{t("scheduler.masterData.workers.form.fields.monthlySalary")}</FieldLabel>
                           <input
                             type="number"
                             step="0.01"
                             min="0"
                             value={form.monthlySalary}
+                            title={form.monthlySalary}
                             onChange={(event) => onChange("monthlySalary", event.target.value)}
-                            placeholder={t("scheduler.mdm.salaryPlaceholders.monthlySalary")}
+                            placeholder={t("scheduler.masterData.workers.form.placeholders.monthlySalary")}
                             className={inputClassName(isSaving)}
                             disabled={isSaving}
                           />
@@ -1392,9 +1654,9 @@ export function WorkerFormModal({
                     </>
                   ) : null}
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
+                    <label className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.mdm.salary.workingPackage")}
+                        {t("scheduler.masterData.workers.form.fields.workingPackage")}
                       </FieldLabel>
                       <select
                         value={form.workingPackage}
@@ -1415,20 +1677,21 @@ export function WorkerFormModal({
                   </FieldShell>
 
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
+                    <label className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.mdm.salary.annualLeaveEntitlementDays")}
+                        {t("scheduler.masterData.workers.form.fields.annualLeaveEntitlementDays")}
                       </FieldLabel>
                       <input
                         type="number"
                         step="1"
                         min="0"
                         value={form.annualLeaveEntitlementDays}
+                        title={form.annualLeaveEntitlementDays}
                         onChange={(event) =>
                           onChange("annualLeaveEntitlementDays", event.target.value)
                         }
                         placeholder={t(
-                          "scheduler.mdm.salaryPlaceholders.annualLeaveEntitlementDays"
+                          "scheduler.masterData.workers.form.placeholders.annualLeaveEntitlementDays"
                         )}
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
@@ -1437,20 +1700,21 @@ export function WorkerFormModal({
                   </FieldShell>
 
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
+                    <label className={fieldStackClassName}>
                       <FieldLabel>
-                        {t("scheduler.mdm.salary.medicalLeaveEntitlementDays")}
+                        {t("scheduler.masterData.workers.form.fields.medicalLeaveEntitlementDays")}
                       </FieldLabel>
                       <input
                         type="number"
                         step="1"
                         min="0"
                         value={form.medicalLeaveEntitlementDays}
+                        title={form.medicalLeaveEntitlementDays}
                         onChange={(event) =>
                           onChange("medicalLeaveEntitlementDays", event.target.value)
                         }
                         placeholder={t(
-                          "scheduler.mdm.salaryPlaceholders.medicalLeaveEntitlementDays"
+                          "scheduler.masterData.workers.form.placeholders.medicalLeaveEntitlementDays"
                         )}
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
@@ -1464,15 +1728,15 @@ export function WorkerFormModal({
             <div className="space-y-3">
               <section className={sectionCardClassName()}>
                 <SectionHeader
-                  title={t("scheduler.masterData.workers.form.sections.matching.title")}
+                  title={t("scheduler.masterData.workers.form.sections.preferences.title")}
                   subtitle={t(
-                    "scheduler.masterData.workers.form.sections.matching.subtitle"
+                    "scheduler.masterData.workers.form.sections.preferences.subtitle"
                   )}
                 />
 
                 <div className="space-y-4">
                   <FieldShell>
-                    <div className="flex flex-col gap-2">
+                    <div className={fieldStackClassName}>
                       <FieldLabel
                         hint={t(
                           "scheduler.masterData.workers.form.hints.skillsImproveMatching"
@@ -1491,7 +1755,7 @@ export function WorkerFormModal({
                   </FieldShell>
 
                   <FieldShell>
-                    <div className="flex flex-col gap-2">
+                    <div className={fieldStackClassName}>
                       <FieldLabel
                         hint={t(
                           "scheduler.masterData.workers.form.hints.firstTagPrimary"
@@ -1513,22 +1777,8 @@ export function WorkerFormModal({
                       />
                     </div>
                   </FieldShell>
-                </div>
-              </section>
-
-              <section className={sectionCardClassName()}>
-                <SectionHeader
-                  title={t(
-                    "scheduler.masterData.workers.form.sections.preferences.title"
-                  )}
-                  subtitle={t(
-                    "scheduler.masterData.workers.form.sections.preferences.subtitle"
-                  )}
-                />
-
-                <div className="grid gap-4">
                   <FieldShell>
-                    <label className="flex flex-col gap-2">
+                    <label className={fieldStackClassName}>
                       <FieldLabel>
                         {t(
                           "scheduler.masterData.workers.form.fields.preferredLanguage"
@@ -1565,35 +1815,21 @@ export function WorkerFormModal({
                       </div>
                     </label>
                   </FieldShell>
+                </div>
+              </section>
 
-                  <FieldShell>
-                    <label className="flex flex-col gap-2">
-                      <FieldLabel>
-                        {t("scheduler.masterData.workers.form.fields.gender")}
-                      </FieldLabel>
-                      <div className="relative">
-                        <select
-                          value={form.gender}
-                          onChange={(event) => onChange("gender", event.target.value)}
-                          className={`${inputClassName(isSaving)} appearance-none pr-11`}
-                          disabled={isSaving}
-                        >
-                          <option value="">
-                            {t(
-                              "scheduler.masterData.workers.form.placeholders.selectGender"
-                            )}
-                          </option>
-                          <option value="Male">
-                            {t("scheduler.masterData.workers.form.gender.male")}
-                          </option>
-                          <option value="Female">
-                            {t("scheduler.masterData.workers.form.gender.female")}
-                          </option>
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      </div>
-                    </label>
-                  </FieldShell>
+              {/* <section className={sectionCardClassName()}>
+                <SectionHeader
+                  title={t(
+                    "scheduler.masterData.workers.form.sections.preferences.title"
+                  )}
+                  subtitle={t(
+                    "scheduler.masterData.workers.form.sections.preferences.subtitle"
+                  )}
+                />
+
+                <div className="grid gap-4">
+
 
                   <FieldShell>
                     <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 dark:border-slate-700 dark:bg-slate-900">
@@ -1613,7 +1849,7 @@ export function WorkerFormModal({
                     </div>
                   </FieldShell>
                 </div>
-              </section>
+              </section> */}
               <section className={sectionCardClassName()}>
                 <SectionHeader
                   title={t("scheduler.masterData.workers.form.sections.notes.title")}
@@ -1622,7 +1858,7 @@ export function WorkerFormModal({
                   )}
                 />
 
-                <label className="flex flex-col gap-2">
+                <label className={fieldStackClassName}>
                   <FieldLabel
                     hint={t("scheduler.masterData.workers.form.hints.adminOnly")}
                   >

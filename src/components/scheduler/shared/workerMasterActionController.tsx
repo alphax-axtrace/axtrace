@@ -50,6 +50,8 @@ type LegacyWorkerUpsertRequest = {
         employer?: string;
         permit_type?: string;
         payment_type?: string;
+        address?: string;
+        referral?: string;
         pay_type?: string;
         hourly_rate?: number;
         daily_rate?: number;
@@ -98,6 +100,8 @@ type UpsertApiResponse = {
         end_date?: string;
         permit_type?: string;
         payment_type?: string;
+        address?: string;
+        referral?: string;
         remark?: string;
         active?: boolean;
         assignment_mode?: string;
@@ -230,6 +234,8 @@ function normalizeWorkerFromApiItem(
         employer: (item.employer || fallback.employer || "").trim(),
         permitType: (item.permit_type || fallback.permitType || "").trim(),
         paymentType: (item.payment_type || fallback.paymentType || "").trim(),
+        address: (item.address || fallback.address || "").trim(),
+        referral: (item.referral || fallback.referral || "").trim(),
         payType: (
             item.payType ||
             item.pay_type ||
@@ -297,6 +303,8 @@ function buildLegacyWorkerUpsertRequest(
             employer: form.employer.trim() || undefined,
             permit_type: form.permitType.trim() || undefined,
             payment_type: form.paymentType.trim() || undefined,
+            address: form.address.trim() || undefined,
+            referral: form.referral.trim() || undefined,
             pay_type: form.payType.trim() || undefined,
             hourly_rate: parseOptionalNumberInput(form.hourlyRate),
             daily_rate: parseOptionalNumberInput(form.dailyRate),
@@ -465,6 +473,8 @@ export function useWorkerMasterActionController({
             employer: workerForm.employer.trim(),
             permitType: workerForm.permitType.trim(),
             paymentType: workerForm.paymentType.trim(),
+            address: workerForm.address.trim(),
+            referral: workerForm.referral.trim(),
             payType: workerForm.payType.trim(),
             hourlyRate: parseOptionalNumberInput(workerForm.hourlyRate),
             dailyRate: parseOptionalNumberInput(workerForm.dailyRate),
@@ -621,6 +631,8 @@ export function useWorkerMasterActionController({
                 employer: worker.employer || "",
                 permitType: worker.permitType || "",
                 paymentType: worker.paymentType || "",
+                address: worker.address || "",
+                referral: worker.referral || "",
                 payType: worker.payType || "",
                 hourlyRate:
                     typeof worker.hourlyRate === "number"
