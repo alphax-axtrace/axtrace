@@ -3,6 +3,7 @@ const platform = {
   dashboard: "แดชบอร์ด",
   workspace: "พื้นที่ทำงาน",
   settings: "การตั้งค่า",
+  ready: "แพลตฟอร์มพร้อมใช้งาน",
   logout: "ออกจากระบบ",
 
   /* ===== NAV ===== */
@@ -59,8 +60,7 @@ const platform = {
     reset: "รีเซ็ต",
     pin: "ปักหมุด",
     unpin: "เลิกปักหมุด",
-    resetPinnedConfirm:
-      "รีเซ็ตแอปที่ปักหมุดไว้หรือไม่?",
+    resetPinnedConfirm: "รีเซ็ตแอปที่ปักหมุดไว้หรือไม่?",
     expandAll: "ขยายทั้งหมด",
     collapseAll: "ย่อทั้งหมด",
   },

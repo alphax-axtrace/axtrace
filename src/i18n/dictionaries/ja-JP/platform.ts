@@ -2,6 +2,7 @@ const platform = {
   dashboard: "ダッシュボード",
   workspace: "ワークスペース",
   settings: "設定",
+  ready: "プラットフォーム準備完了",
   logout: "ログアウト",
 
   apps: "アプリ",

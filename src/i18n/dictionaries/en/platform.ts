@@ -26,6 +26,7 @@ const platform = {
   dashboard: "Dashboard",
   workspace: "Workspace",
   settings: "Settings",
+  ready: "Platform Ready",
   logout: "Log out",
 
   /* ===== NAV ===== */
@@ -64,7 +65,7 @@ const platform = {
   salesTractionAgent: "Sales Traction",
   supportHubAgent: "Support Hub",
   claimsAgent: "Claims Review",
-  controlTowerAgent: "Control Tower", 
+  controlTowerAgent: "Control Tower",
   replayAgent: "Replay", // ✅ ADD
   roomControlAgent: "Room Operations",
   workforceInsightAgent: "Workforce Insight",
@@ -79,9 +80,9 @@ const platform = {
   },
 
   actions: {
-    reset: "Reset",              // ✅ ADD
-    pin: "Pin",                 // ✅ ADD
-    unpin: "Unpin",             // ✅ ADD
+    reset: "Reset", // ✅ ADD
+    pin: "Pin", // ✅ ADD
+    unpin: "Unpin", // ✅ ADD
     resetPinnedConfirm: "Reset pinned apps?", // optional
     expandAll: "Expand all",
     collapseAll: "Collapse all",

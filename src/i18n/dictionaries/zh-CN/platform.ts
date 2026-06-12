@@ -3,6 +3,7 @@ const platform = {
   dashboard: "仪表板",
   workspace: "工作区",
   settings: "设置",
+  ready: "平台已就绪",
   logout: "退出登录",
 
   /* ===== NAV ===== */

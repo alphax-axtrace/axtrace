@@ -3,6 +3,7 @@ const platform = {
   dashboard: "Papan Pemuka",
   workspace: "Ruang Kerja",
   settings: "Tetapan",
+  ready: "Platform Sedia",
   logout: "Log keluar",
 
   /* ===== NAV ===== */
@@ -59,8 +60,7 @@ const platform = {
     reset: "Tetapkan Semula",
     pin: "Semat",
     unpin: "Nyahsemat",
-    resetPinnedConfirm:
-      "Tetapkan semula aplikasi yang disemat?",
+    resetPinnedConfirm: "Tetapkan semula aplikasi yang disemat?",
     expandAll: "Kembangkan semua",
     collapseAll: "Runtuhkan semua",
   },
