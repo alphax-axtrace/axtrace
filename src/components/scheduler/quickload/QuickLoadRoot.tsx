@@ -76,10 +76,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Copy, Filter, X } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
-import {
-  buildQuickLoadState,
-  buildWorkerWeekRows,
-} from "./quickLoadTransform";
+import { buildQuickLoadState, buildWorkerWeekRows } from "./quickLoadTransform";
 import { QuickLoadToolbar } from "./QuickLoadToolbar";
 import { WorkerWeekView } from "./WorkerWeekView";
 import SchedulerQuickAddModal, {
@@ -101,6 +98,7 @@ import {
   deleteSlotSchedulerApi,
   fetchRuntimeRowsForWorkerDate,
   fetchAvailabilityRowsForWorkerDate,
+  updateRuntimeDeleteStatus,
 } from "../workspace/api/schedulerWorkspaceApi";
 import {
   getSchedulerWeekStartDate,
@@ -140,18 +138,16 @@ type QuickLoadRootProps = {
     rows: SchedulerBoardRow[];
   }) => void;
 
-  onUpdateConfirmationStatus?: (
-    input: {
-      shift: QuickLoadShift;
-      workerId: string;
-      date: string;
-      confirmation_status: "CONFIRMED" | "NOT_CONFIRMED";
-    }
-  ) => Promise<{ ok: boolean }>;
+  onUpdateConfirmationStatus?: (input: {
+    shift: QuickLoadShift;
+    workerId: string;
+    date: string;
+    confirmation_status: "CONFIRMED" | "NOT_CONFIRMED";
+  }) => Promise<{ ok: boolean }>;
 
   onPreviewNotifySlot?: (
     slotId: string,
-    options?: { phoneOverride?: string }
+    options?: { phoneOverride?: string },
   ) => Promise<FrontendDispatchPreview>;
 
   onNotifyWorkerSlots?: (
@@ -160,12 +156,10 @@ type QuickLoadRootProps = {
       phoneOverride?: string;
       mode?: "worker_weekly" | "generic_batch";
       workerId?: string;
-    }
+    },
   ) => Promise<{ ok: boolean; reason?: string }>;
 
-  onWorkerWeekRowsChange?: (
-    rows: QuickLoadWorkerWeekRow[]
-  ) => void;
+  onWorkerWeekRowsChange?: (rows: QuickLoadWorkerWeekRow[]) => void;
 
   autoAssignFeedbackMessage?: string;
   autoAssignFeedbackTone?: "success" | "warning" | "error";
@@ -185,7 +179,7 @@ function normalizeWorkerIdForAvailability(value: string): string {
 }
 
 function normalizeQuickLoadPreviewDispatchItems(
-  value: unknown
+  value: unknown,
 ): FrontendDispatchItem[] {
   if (!Array.isArray(value)) {
     return [];
@@ -209,7 +203,9 @@ function normalizeQuickLoadPreviewDispatchItems(
 }
 
 function normalizeAvailabilityMode(value: unknown): string {
-  const rawMode = String(value ?? "").trim().toUpperCase();
+  const rawMode = String(value ?? "")
+    .trim()
+    .toUpperCase();
 
   if (rawMode === "NO_PAY_LEAVE") return "LEAVE";
   if (rawMode === "FULL_DAY" || rawMode === "AVAILABLE") return "ALL_DAY";
@@ -219,7 +215,7 @@ function normalizeAvailabilityMode(value: unknown): string {
 
 function extractAvailabilityEntriesForWorkerDate(
   rows: unknown[],
-  date: string
+  date: string,
 ): RawAvailabilityEntry[] {
   const entries: RawAvailabilityEntry[] = [];
 
@@ -228,20 +224,18 @@ function extractAvailabilityEntriesForWorkerDate(
 
     const record = row as Record<string, unknown>;
 
-    const workerId = String(
-      record.worker_id ?? record.workerId ?? ""
-    ).trim();
+    const workerId = String(record.worker_id ?? record.workerId ?? "").trim();
 
     const workerName = String(
-      record.worker_name ?? record.workerName ?? ""
+      record.worker_name ?? record.workerName ?? "",
     ).trim();
 
     const employmentType = String(
-      record.employment_type ?? record.employmentType ?? ""
+      record.employment_type ?? record.employmentType ?? "",
     ).trim();
 
     const weekStart = String(
-      record.week_start ?? record.weekStart ?? ""
+      record.week_start ?? record.weekStart ?? "",
     ).trim();
 
     const rawEntries = Array.isArray(record.entries)
@@ -264,23 +258,23 @@ function extractAvailabilityEntriesForWorkerDate(
         entries.push({
           ...entry,
           worker_id: String(
-            entry.worker_id ?? entry.workerId ?? workerId
+            entry.worker_id ?? entry.workerId ?? workerId,
           ).trim(),
           workerId: String(
-            entry.workerId ?? entry.worker_id ?? workerId
+            entry.workerId ?? entry.worker_id ?? workerId,
           ).trim(),
           worker_name: String(
-            entry.worker_name ?? entry.workerName ?? workerName
+            entry.worker_name ?? entry.workerName ?? workerName,
           ).trim(),
           employment_type: String(
-            entry.employment_type ?? entry.employmentType ?? employmentType
+            entry.employment_type ?? entry.employmentType ?? employmentType,
           ).trim(),
           week_start: String(
-            entry.week_start ?? entry.weekStart ?? weekStart
+            entry.week_start ?? entry.weekStart ?? weekStart,
           ).trim(),
           date: entryDate,
           availability_mode: normalizeAvailabilityMode(
-            entry.availability_mode ?? entry.mode
+            entry.availability_mode ?? entry.mode,
           ),
           start: entry.start ?? entry.start_time,
           end: entry.end ?? entry.end_time,
@@ -302,7 +296,7 @@ function extractAvailabilityEntriesForWorkerDate(
         week_start: weekStart,
         date: rowDate,
         availability_mode: normalizeAvailabilityMode(
-          record.availability_mode ?? record.mode
+          record.availability_mode ?? record.mode,
         ),
         start: record.start ?? record.start_time,
         end: record.end ?? record.end_time,
@@ -351,13 +345,10 @@ export function QuickLoadRoot({
     rows: RawAvailabilityEntry[];
   };
 
-  const [
-    availabilityReplacementSlices,
-    setAvailabilityReplacementSlices,
-  ] = useState<AvailabilityReplacementSlice[]>([]);
+  const [availabilityReplacementSlices, setAvailabilityReplacementSlices] =
+    useState<AvailabilityReplacementSlice[]>([]);
 
   const quickLoadState = useMemo(() => {
-
     if (typeof schedulerState !== "object" || schedulerState === null) {
       return buildQuickLoadState({});
     }
@@ -371,7 +362,7 @@ export function QuickLoadRoot({
           ? record.schedule_rows
           : Array.isArray(record.rows)
             ? record.rows
-            : []
+            : [],
     );
 
     const normalizedSchedulerState = {
@@ -384,7 +375,7 @@ export function QuickLoadRoot({
     };
 
     const nextQuickLoadState = buildQuickLoadState(
-      normalizedSchedulerState as Parameters<typeof buildQuickLoadState>[0]
+      normalizedSchedulerState as Parameters<typeof buildQuickLoadState>[0],
     );
 
     return nextQuickLoadState;
@@ -406,18 +397,15 @@ export function QuickLoadRoot({
 
     const rawAvailability = [
       ...baseAvailability,
-      ...availabilityReplacementSlices.flatMap(
-        (slice) => slice.rows
-      ),
+      ...availabilityReplacementSlices.flatMap((slice) => slice.rows),
     ];
 
     return rawAvailability
       .map((entry) => buildAvailabilityOverlay(entry as RawAvailabilityEntry))
-      .filter((overlay): overlay is NonNullable<typeof overlay> => overlay !== null);
-  }, [
-    schedulerState,
-    availabilityReplacementSlices,
-  ]);
+      .filter(
+        (overlay): overlay is NonNullable<typeof overlay> => overlay !== null,
+      );
+  }, [schedulerState, availabilityReplacementSlices]);
 
   const schedulerLoadedWeekStartDate = useMemo(() => {
     const firstShiftDate = quickLoadState.shifts
@@ -430,25 +418,26 @@ export function QuickLoadRoot({
       : getSchedulerWeekStartDate();
   }, [quickLoadState.shifts]);
 
-  const [whatsappCopyState, setWhatsappCopyState] = useState<
-    "idle" | "copied"
-  >("idle");
-  const [copiedAvailabilityWorkerId, setCopiedAvailabilityWorkerId] =
-    useState<string | null>(null);
-  const [sendingWhatsappWorkerId, setSendingWhatsappWorkerId] =
-    useState<string | null>(null);
-  const [whatsappWorkerModal, setWhatsappWorkerModal] =
-    useState<{
-      workerId: string;
-      workerName: string;
-      workerType?: string;
-      slots: JobSlot[];
-      sendableSlots: JobSlot[];
-      weeklyVisibleSlots: JobSlot[];
-      previewItems?: FrontendDispatchItem[];
-      skippedItems?: FrontendDispatchItem[];
-      isResend?: boolean;
-    } | null>(null);
+  const [whatsappCopyState, setWhatsappCopyState] = useState<"idle" | "copied">(
+    "idle",
+  );
+  const [copiedAvailabilityWorkerId, setCopiedAvailabilityWorkerId] = useState<
+    string | null
+  >(null);
+  const [sendingWhatsappWorkerId, setSendingWhatsappWorkerId] = useState<
+    string | null
+  >(null);
+  const [whatsappWorkerModal, setWhatsappWorkerModal] = useState<{
+    workerId: string;
+    workerName: string;
+    workerType?: string;
+    slots: JobSlot[];
+    sendableSlots: JobSlot[];
+    weeklyVisibleSlots: JobSlot[];
+    previewItems?: FrontendDispatchItem[];
+    skippedItems?: FrontendDispatchItem[];
+    isResend?: boolean;
+  } | null>(null);
 
   const [filters, setFilters] = useState<QuickLoadFilters>(() => ({
     periodMode: "week",
@@ -482,8 +471,7 @@ export function QuickLoadRoot({
 
   const [quickCreateSaving, setQuickCreateSaving] = useState(false);
   const [quickCreateOutletQuery, setQuickCreateOutletQuery] = useState("");
-  const [editingShift, setEditingShift] =
-    useState<QuickLoadShift | null>(null);
+  const [editingShift, setEditingShift] = useState<QuickLoadShift | null>(null);
 
   const [cutShift, setCutShift] = useState<{
     shift: QuickLoadShift;
@@ -519,12 +507,12 @@ export function QuickLoadRoot({
 
   const controlButtonClass =
     "inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed " +
-    "h-8 sm:h-9 " +                                // ✅ responsive height
+    "h-8 sm:h-9 " + // ✅ responsive height
     "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 " +
     "dark:bg-slate-900 dark:text-slate-200 dark:border-slate-700";
 
   function normalizeQuickAddCategory(
-    value: unknown
+    value: unknown,
   ): QuickAddDraft["category"] {
     const normalized =
       typeof value === "string" ? value.trim().toUpperCase() : "";
@@ -561,12 +549,9 @@ export function QuickLoadRoot({
       mode: "shift",
       category: normalizeQuickAddCategory(shift.shift),
       locationId: shift.outletId || "",
-      startTime:
-        typeof shift.start === "string" ? shift.start : "",
-      endTime:
-        typeof shift.end === "string" ? shift.end : "",
-      remarks:
-        typeof shift.remarks === "string" ? shift.remarks : "",
+      startTime: typeof shift.start === "string" ? shift.start : "",
+      endTime: typeof shift.end === "string" ? shift.end : "",
+      remarks: typeof shift.remarks === "string" ? shift.remarks : "",
     });
 
     setQuickCreateOpen(true);
@@ -594,9 +579,7 @@ export function QuickLoadRoot({
         };
       }
 
-      const replacementRows = toBoardRows(
-        result.items as SchedulerBoardRow[]
-      );
+      const replacementRows = toBoardRows(result.items as SchedulerBoardRow[]);
 
       onRuntimeRowsPatched?.({
         workerId: input.workerId,
@@ -613,18 +596,17 @@ export function QuickLoadRoot({
 
       if (shouldPatchAvailability) {
         try {
-          const availabilityResult =
-            await fetchAvailabilityRowsForWorkerDate({
-              tenant_id: tenantId,
-              worker_id: input.workerId,
-              date: input.date,
-            });
+          const availabilityResult = await fetchAvailabilityRowsForWorkerDate({
+            tenant_id: tenantId,
+            worker_id: input.workerId,
+            date: input.date,
+          });
 
           if (availabilityResult.ok) {
             const replacementAvailability =
               extractAvailabilityEntriesForWorkerDate(
                 availabilityResult.items ?? [],
-                input.date
+                input.date,
               );
 
             setAvailabilityReplacementSlices((current) => {
@@ -633,7 +615,7 @@ export function QuickLoadRoot({
                   !(
                     slice.workerId === input.workerId &&
                     slice.date === input.date
-                  )
+                  ),
               );
 
               return [
@@ -649,7 +631,7 @@ export function QuickLoadRoot({
         } catch (error) {
           console.warn(
             "[QuickLoadRoot] availability patch skipped after runtime refresh",
-            error
+            error,
           );
         }
       }
@@ -659,11 +641,13 @@ export function QuickLoadRoot({
         rows: replacementRows,
       };
     },
-    [tenantId, onRuntimeRowsPatched]
+    [tenantId, onRuntimeRowsPatched],
   );
 
   const handleQuickDelete = async (input: {
     shiftId: string;
+    pk?: string;
+    sk?: string;
     workerId: string;
     workerName: string;
     date: string;
@@ -671,15 +655,17 @@ export function QuickLoadRoot({
     if (!tenantId) {
       return;
     }
-
+    if (!input.pk || !input.sk) {
+      console.error("[QuickLoadRoot] missing pk/sk for runtime delete", input);
+      return;
+    }
     try {
-      const result = await deleteSlotSchedulerApi({
+      const result = await updateRuntimeDeleteStatus({
         tenant_id: tenantId,
-        slot_id: input.shiftId,
-        actor: "runtime_workspace",
+        pk: input.pk,
+        sk: input.sk,
+        is_deleted: true,
         delete_reason: "runtime_quick_delete",
-        start_date: input.date,
-        end_date: input.date,
       });
 
       if (!result.ok) {
@@ -715,8 +701,7 @@ export function QuickLoadRoot({
       outlet_name: shift.outletName || "",
       start: typeof shift.start === "string" ? shift.start : "",
       end: typeof shift.end === "string" ? shift.end : "",
-      remarks:
-        typeof shift.remarks === "string" ? shift.remarks : undefined,
+      remarks: typeof shift.remarks === "string" ? shift.remarks : undefined,
     });
 
     if (!result.ok) return;
@@ -746,7 +731,7 @@ export function QuickLoadRoot({
     setCutShift(null);
   };
   const effectiveWeekStartDate = normalizeToSchedulerWeekStart(
-    filters.weekStartDate || startDate || schedulerLoadedWeekStartDate
+    filters.weekStartDate || startDate || schedulerLoadedWeekStartDate,
   );
 
   const workerWeekRows = useMemo(() => {
@@ -765,21 +750,19 @@ export function QuickLoadRoot({
           availability: availabilityOverlays.filter(
             (overlay) =>
               normalizeWorkerIdForAvailability(overlay.workerId) ===
-              normalizeWorkerIdForAvailability(row.worker.id) &&
-              overlay.date === day.date
+                normalizeWorkerIdForAvailability(row.worker.id) &&
+              overlay.date === day.date,
           ),
         })),
       };
     });
 
     const filteredRows = rowsWithAvailability.filter((row) => {
-
       const isMiscCrew =
-        row.worker.id === "MISC_CREW" ||
-        row.worker.name === "MISC_CREW";
+        row.worker.id === "MISC_CREW" || row.worker.name === "MISC_CREW";
 
       const hasAvailabilityResponse = row.days.some(
-        (day) => (day.availability ?? []).length > 0
+        (day) => (day.availability ?? []).length > 0,
       );
 
       const matchesEmployment =
@@ -792,15 +775,15 @@ export function QuickLoadRoot({
       }
 
       const selectedOutletIds = filters.outletIds.filter(
-        (outletId) => outletId !== "all"
+        (outletId) => outletId !== "all",
       );
 
       const matchesOutlet =
         selectedOutletIds.length === 0 ||
         row.days.some((day) =>
           day.shifts.some((shift) =>
-            selectedOutletIds.includes(shift.outletId)
-          )
+            selectedOutletIds.includes(shift.outletId),
+          ),
         );
 
       if (!isMiscCrew && !matchesOutlet) {
@@ -853,19 +836,11 @@ export function QuickLoadRoot({
       return sortRuntimeWorkerRows(workerWeekRows);
     }
 
-    return sortRuntimeWorkerRows(
-      workerWeekRows,
-      moveRecommendations,
-      {
-        anchorWorkerId: cutShift.workerId,
-        targetDate: cutShift.date,
-      }
-    );
-  }, [
-    cutShift,
-    workerWeekRows,
-    moveRecommendations,
-  ]);
+    return sortRuntimeWorkerRows(workerWeekRows, moveRecommendations, {
+      anchorWorkerId: cutShift.workerId,
+      targetDate: cutShift.date,
+    });
+  }, [cutShift, workerWeekRows, moveRecommendations]);
 
   const hasWorkers = quickLoadState.workers.length > 0;
 
@@ -894,12 +869,12 @@ export function QuickLoadRoot({
   const resolveQuickCreateOutletName = useCallback(
     (outletId: string): string => {
       const outlet = quickCreateOutletOptions.find(
-        (item) => item.id === outletId
+        (item) => item.id === outletId,
       );
 
       return outlet?.name || outletId;
     },
-    [quickCreateOutletOptions]
+    [quickCreateOutletOptions],
   );
 
   const handleExportWhatsapp = useCallback(async () => {
@@ -910,33 +885,19 @@ export function QuickLoadRoot({
         channel: "whatsapp",
 
         labels: {
-          fullDay: t(
-            "scheduler.quickload.availabilityExport.fullDay"
-          ),
+          fullDay: t("scheduler.quickload.availabilityExport.fullDay"),
 
-          after: t(
-            "scheduler.quickload.availabilityExport.after"
-          ),
+          after: t("scheduler.quickload.availabilityExport.after"),
 
-          before: t(
-            "scheduler.quickload.availabilityExport.before"
-          ),
+          before: t("scheduler.quickload.availabilityExport.before"),
 
-          off: t(
-            "scheduler.quickload.availabilityExport.off"
-          ),
+          off: t("scheduler.quickload.availabilityExport.off"),
 
-          leave: t(
-            "scheduler.quickload.availabilityExport.leave"
-          ),
+          leave: t("scheduler.quickload.availabilityExport.leave"),
 
-          school: t(
-            "scheduler.quickload.availabilityExport.school"
-          ),
+          school: t("scheduler.quickload.availabilityExport.school"),
 
-          needHelp: t(
-            "scheduler.quickload.availabilityExport.needHelp"
-          ),
+          needHelp: t("scheduler.quickload.availabilityExport.needHelp"),
         },
       });
 
@@ -950,7 +911,7 @@ export function QuickLoadRoot({
     } catch (error) {
       console.error(
         "[QuickLoadRoot] failed to export WhatsApp availability",
-        error
+        error,
       );
     }
   }, [visibleWorkerWeekRows, t]);
@@ -960,7 +921,6 @@ export function QuickLoadRoot({
     employmentType?: string;
     preferredLanguage?: string;
   }): Promise<void> {
-
     const response = await fetch("/api/workforce/availability/request", {
       method: "POST",
       headers: {
@@ -988,7 +948,7 @@ export function QuickLoadRoot({
 
     window.setTimeout(() => {
       setCopiedAvailabilityWorkerId((current) =>
-        current === input.workerId ? null : current
+        current === input.workerId ? null : current,
       );
     }, 2000);
   }
@@ -1002,12 +962,12 @@ export function QuickLoadRoot({
 
     window.setTimeout(() => {
       setSendingWhatsappWorkerId((current) =>
-        current === input.workerId ? null : current
+        current === input.workerId ? null : current,
       );
     }, 3000);
 
     const row = visibleWorkerWeekRows.find(
-      (item) => item.worker.id === input.workerId
+      (item) => item.worker.id === input.workerId,
     );
 
     const schedulerRecord =
@@ -1020,9 +980,7 @@ export function QuickLoadRoot({
       : [];
 
     const rowSlotIds = new Set(
-      row?.days.flatMap((day) =>
-        day.shifts.map((shift) => shift.id)
-      ) ?? []
+      row?.days.flatMap((day) => day.shifts.map((shift) => shift.id)) ?? [],
     );
 
     const weeklyVisibleSlots = runtimeSlots.filter((slot: JobSlot) => {
@@ -1031,19 +989,13 @@ export function QuickLoadRoot({
       const slotId = String(record["id"] ?? "").trim();
 
       const slotWorkerId = String(
-        record["assigned_worker_id"] ??
-        record["worker_id"] ??
-        ""
+        record["assigned_worker_id"] ?? record["worker_id"] ?? "",
       ).trim();
 
-      return (
-        rowSlotIds.has(slotId) ||
-        slotWorkerId === input.workerId
-      );
+      return rowSlotIds.has(slotId) || slotWorkerId === input.workerId;
     });
 
-    const notifySummary =
-      buildWorkerWeekNotifySummary(weeklyVisibleSlots);
+    const notifySummary = buildWorkerWeekNotifySummary(weeklyVisibleSlots);
 
     const sendableSlots = notifySummary.sendableSlots;
 
@@ -1057,11 +1009,11 @@ export function QuickLoadRoot({
         const previewResult = await onPreviewNotifySlot(firstSlot.id);
 
         previewItems = normalizeQuickLoadPreviewDispatchItems(
-          previewResult.preview_items ?? previewResult.items
+          previewResult.preview_items ?? previewResult.items,
         );
 
         skippedItems = normalizeQuickLoadPreviewDispatchItems(
-          previewResult.skipped_items
+          previewResult.skipped_items,
         );
       } catch {
         previewItems = [];
@@ -1072,10 +1024,7 @@ export function QuickLoadRoot({
     setWhatsappWorkerModal({
       workerId: input.workerId,
       workerName: input.workerName,
-      workerType:
-        input.workerType ||
-        row?.worker.workerType ||
-        "",
+      workerType: input.workerType || row?.worker.workerType || "",
       slots: weeklyVisibleSlots,
       sendableSlots,
       weeklyVisibleSlots,
@@ -1087,7 +1036,7 @@ export function QuickLoadRoot({
 
   async function handleConfirmSendWorkerWhatsapp(
     selectedSlots?: JobSlot[],
-    phoneOverride?: string
+    phoneOverride?: string,
   ): Promise<void> {
     if (!whatsappWorkerModal) return;
 
@@ -1098,14 +1047,11 @@ export function QuickLoadRoot({
         return;
       }
 
-      const runtimeNotifySlots =
-        selectedSlots?.length
-          ? selectedSlots
-          : whatsappWorkerModal.sendableSlots;
+      const runtimeNotifySlots = selectedSlots?.length
+        ? selectedSlots
+        : whatsappWorkerModal.sendableSlots;
 
-      const slotIds = runtimeNotifySlots
-        .map((slot) => slot.id)
-        .filter(Boolean);
+      const slotIds = runtimeNotifySlots.map((slot) => slot.id).filter(Boolean);
 
       if (!slotIds.length) {
         return;
@@ -1131,13 +1077,13 @@ export function QuickLoadRoot({
     <section className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
       <div className="relative shrink-0 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-950">
         <div
-          className={`relative transition-all duration-300 ease-in-out ${showFilters
-            ? "max-h-[520px] overflow-visible opacity-100 py-1 sm:max-h-[360px] lg:max-h-[220px]"
-            : "max-h-0 overflow-hidden opacity-0"
-            }`}
+          className={`relative transition-all duration-300 ease-in-out ${
+            showFilters
+              ? "max-h-[520px] overflow-visible opacity-100 py-1 sm:max-h-[360px] lg:max-h-[220px]"
+              : "max-h-0 overflow-hidden opacity-0"
+          }`}
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
-
             <div className="relative min-w-[280px] flex-1 overflow-visible">
               <QuickLoadToolbar
                 filters={{
@@ -1160,12 +1106,15 @@ export function QuickLoadRoot({
               disabled={visibleWorkerWeekRows.length === 0}
               className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
             >
-              {whatsappCopyState === "copied" ? <Check size={13} /> : <Copy size={13} />}
+              {whatsappCopyState === "copied" ? (
+                <Check size={13} />
+              ) : (
+                <Copy size={13} />
+              )}
               {whatsappCopyState === "copied"
                 ? t("scheduler.quickload.exportWhatsappCopied")
                 : t("scheduler.quickload.exportWhatsapp")}
             </button>
-
           </div>
         </div>
       </div>
@@ -1207,7 +1156,6 @@ export function QuickLoadRoot({
                   cutShift.shift.outletId ||
                   cutShift.shift.shift ||
                   "-"}
-
                 <button
                   type="button"
                   onClick={() => setCutShift(null)}
@@ -1246,7 +1194,9 @@ export function QuickLoadRoot({
                         className="rounded-full border border-current bg-white/80 px-2.5 py-1 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-950/80"
                       >
                         {autoAssignUndoLoading
-                          ? t("scheduler.masterData.scheduleGeneration.undoLoading")
+                          ? t(
+                              "scheduler.masterData.scheduleGeneration.undoLoading",
+                            )
                           : t("scheduler.masterData.scheduleGeneration.undo")}
                       </button>
                     ) : null}
@@ -1289,7 +1239,6 @@ export function QuickLoadRoot({
               onQuickEdit={openQuickEdit}
               onUpdateConfirmationStatus={onUpdateConfirmationStatus}
               onRefreshWorkerDate={refreshWorkerDateProjection}
-
               onCopyAvailabilityLink={handleCopyAvailabilityLink}
               copiedAvailabilityWorkerId={copiedAvailabilityWorkerId}
               onSendWorkerWhatsapp={(input) => {
@@ -1327,7 +1276,7 @@ export function QuickLoadRoot({
                 category: quickCreateDraft.category,
                 outlet_id: quickCreateDraft.locationId,
                 outlet_name: resolveQuickCreateOutletName(
-                  quickCreateDraft.locationId
+                  quickCreateDraft.locationId,
                 ),
                 start: quickCreateDraft.startTime,
                 end: quickCreateDraft.endTime,
@@ -1365,7 +1314,7 @@ export function QuickLoadRoot({
           applyDuration={(durationHours) => {
             const nextEnd = addHoursToTimeOption(
               quickCreateDraft.startTime,
-              durationHours
+              durationHours,
             );
 
             if (!nextEnd) return;
@@ -1391,14 +1340,11 @@ export function QuickLoadRoot({
         }}
         onConfirm={async (
           phoneOverride?: string,
-          selectedSlots?: JobSlot[]
+          selectedSlots?: JobSlot[],
         ) => {
           if (!whatsappWorkerModal) return;
 
-          await handleConfirmSendWorkerWhatsapp(
-            selectedSlots,
-            phoneOverride
-          );
+          await handleConfirmSendWorkerWhatsapp(selectedSlots, phoneOverride);
         }}
         workerId={whatsappWorkerModal?.workerId || ""}
         workerName={whatsappWorkerModal?.workerName || ""}
@@ -1411,7 +1357,5 @@ export function QuickLoadRoot({
         isResend={whatsappWorkerModal?.isResend === true}
       />
     </section>
-
-
   );
 }

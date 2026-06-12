@@ -41,6 +41,8 @@ type WorkerWeekViewProps = {
   }) => void;
   onQuickDelete?: (input: {
     shiftId: string;
+    pk?: string;
+    sk?: string;
     workerId: string;
     workerName: string;
     date: string;
@@ -51,14 +53,12 @@ type WorkerWeekViewProps = {
     workerName: string;
     date: string;
   }) => void;
-  onUpdateConfirmationStatus?: (
-    input: {
-      shift: QuickLoadShift;
-      workerId: string;
-      date: string;
-      confirmation_status: "CONFIRMED" | "NOT_CONFIRMED";
-    }
-  ) => Promise<{ ok: boolean }>;
+  onUpdateConfirmationStatus?: (input: {
+    shift: QuickLoadShift;
+    workerId: string;
+    date: string;
+    confirmation_status: "CONFIRMED" | "NOT_CONFIRMED";
+  }) => Promise<{ ok: boolean }>;
 
   onRefreshWorkerDate: (input: {
     workerId: string;
@@ -177,8 +177,7 @@ function ShiftCard({
       : shift.outletName || shift.shift || "-";
   const shiftColor = getShiftBgColor(shift);
 
-  const isNotConfirmed =
-    shift.confirmation_status === "NOT_CONFIRMED";
+  const isNotConfirmed = shift.confirmation_status === "NOT_CONFIRMED";
 
   const isConfirmed = !isNotConfirmed;
 
@@ -197,22 +196,16 @@ function ShiftCard({
       className={[
         "min-h-[38px] rounded-sm px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]",
 
-        isNotConfirmed
-          ? "border-2 border-dashed"
-          : "border",
+        isNotConfirmed ? "border-2 border-dashed" : "border",
 
         isCut ? "opacity-50 ring-2 ring-blue-400 border-dashed" : "",
       ].join(" ")}
       style={{
-        backgroundColor: isConfirmed
-          ? shiftColor
-          : "#ffffff",
+        backgroundColor: isConfirmed ? shiftColor : "#ffffff",
 
         borderColor: shiftColor,
 
-        color: isConfirmed
-          ? getShiftTextColor(shift)
-          : shiftColor,
+        color: isConfirmed ? getShiftTextColor(shift) : shiftColor,
 
         borderWidth: isConfirmed ? 1 : 2,
         borderStyle: isNotConfirmed ? "dashed" : "solid",
@@ -240,8 +233,9 @@ function AvailabilityCard({
 
   const timeLabel =
     overlay.start && overlay.end
-      ? `${overlay.start} - ${overlay.end}${durationLabel !== "-" ? ` • ${durationLabel}` : ""
-      }`
+      ? `${overlay.start} - ${overlay.end}${
+          durationLabel !== "-" ? ` • ${durationLabel}` : ""
+        }`
       : overlay.label;
 
   return (
@@ -354,7 +348,7 @@ export function WorkerWeekView({
         >
           {rows.map((row) => {
             const hasAvailabilityResponse = row.days.some(
-              (day) => (day.availability ?? []).length > 0
+              (day) => (day.availability ?? []).length > 0,
             );
 
             return (
@@ -362,20 +356,22 @@ export function WorkerWeekView({
                 <div className="sticky left-0 z-30 border-b border-slate-100 bg-white px-2 py-1.5 shadow-[2px_0_6px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-950">
                   <div className="flex items-center gap-1.5">
                     <span
-                      className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${row.worker.workerType === "full_time"
-                        ? "bg-emerald-100 text-emerald-700"
-                        : "bg-blue-100 text-blue-700"
-                        }`}
+                      className={`rounded px-1 py-[1px] text-[9px] font-bold uppercase tracking-wide ${
+                        row.worker.workerType === "full_time"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : "bg-blue-100 text-blue-700"
+                      }`}
                     >
                       {row.worker.workerType === "full_time" ? "FT" : "PT"}
                     </span>
 
                     <div className="flex min-w-0 items-center gap-1">
                       <span
-                        className={`h-2 w-2 flex-shrink-0 rounded-full ${hasAvailabilityResponse
-                          ? "bg-emerald-500"
-                          : "bg-slate-300 dark:bg-slate-600"
-                          }`}
+                        className={`h-2 w-2 flex-shrink-0 rounded-full ${
+                          hasAvailabilityResponse
+                            ? "bg-emerald-500"
+                            : "bg-slate-300 dark:bg-slate-600"
+                        }`}
                       />
 
                       <span
@@ -401,20 +397,24 @@ export function WorkerWeekView({
                             workerName: row.worker.name,
                             employmentType: row.worker.workerType,
                             preferredLanguage:
-                              (row.worker as {
-                                preferredLanguage?: string;
-                                preferred_language?: string;
-                              }).preferredLanguage ||
-                              (row.worker as {
-                                preferredLanguage?: string;
-                                preferred_language?: string;
-                              }).preferred_language,
+                              (
+                                row.worker as {
+                                  preferredLanguage?: string;
+                                  preferred_language?: string;
+                                }
+                              ).preferredLanguage ||
+                              (
+                                row.worker as {
+                                  preferredLanguage?: string;
+                                  preferred_language?: string;
+                                }
+                              ).preferred_language,
                           });
                         }}
                         className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                         title={t("scheduler.quickload.copyAvailabilityLink")}
                         aria-label={t(
-                          "scheduler.quickload.copyAvailabilityLink"
+                          "scheduler.quickload.copyAvailabilityLink",
                         )}
                       >
                         {copiedAvailabilityWorkerId === row.worker.id ? (
@@ -474,33 +474,30 @@ export function WorkerWeekView({
                   const recommendation =
                     moveRecommendations?.[`${row.worker.id}#${day.date}`];
 
-                  const recommendationTier =
-                    recommendation?.tier ?? "neutral";
+                  const recommendationTier = recommendation?.tier ?? "neutral";
 
                   return (
                     <div
                       key={`${row.worker.id}-${day.date.slice(5)}`}
-                      title={
-                        recommendation?.reasons?.join(" • ") || undefined
-                      }
+                      title={recommendation?.reasons?.join(" • ") || undefined}
                       className={[
                         "group relative min-h-[44px] overflow-hidden border-b p-0.5 transition-all duration-150",
 
                         recommendationTier === "best" &&
-                          cutShiftId &&
-                          isMoveTargetDate
+                        cutShiftId &&
+                        isMoveTargetDate
                           ? "border-l-4 border-l-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-200 dark:bg-emerald-950/20"
                           : "",
 
                         recommendationTier === "possible" &&
-                          cutShiftId &&
-                          isMoveTargetDate
+                        cutShiftId &&
+                        isMoveTargetDate
                           ? "border-l-4 border-l-amber-300"
                           : "",
 
                         recommendationTier === "conflict" &&
-                          cutShiftId &&
-                          isMoveTargetDate
+                        cutShiftId &&
+                        isMoveTargetDate
                           ? "opacity-45 bg-slate-100 dark:bg-slate-900"
                           : "",
 
@@ -524,7 +521,10 @@ export function WorkerWeekView({
                             "CONFIRMED";
 
                           return (
-                            <div key={shift.id} className="group/shift relative">
+                            <div
+                              key={shift.id}
+                              className="group/shift relative"
+                            >
                               <ShiftCard
                                 shift={shift}
                                 isCut={cutShiftId === shift.id}
@@ -555,9 +555,12 @@ export function WorkerWeekView({
                                     if (!onUpdateConfirmationStatus) return;
 
                                     const isConfirmed =
-                                      (shift.confirmation_status ?? "CONFIRMED") === "CONFIRMED";
+                                      (shift.confirmation_status ??
+                                        "CONFIRMED") === "CONFIRMED";
 
-                                    const nextStatus = isConfirmed ? "NOT_CONFIRMED" : "CONFIRMED";
+                                    const nextStatus = isConfirmed
+                                      ? "NOT_CONFIRMED"
+                                      : "CONFIRMED";
 
                                     await onUpdateConfirmationStatus({
                                       shift,
@@ -613,6 +616,8 @@ export function WorkerWeekView({
                                   onClick={() => {
                                     onQuickDelete?.({
                                       shiftId: shift.id,
+                                      pk: shift.pk,
+                                      sk: shift.sk,
                                       workerId: row.worker.id,
                                       workerName: row.worker.name,
                                       date: day.date,
