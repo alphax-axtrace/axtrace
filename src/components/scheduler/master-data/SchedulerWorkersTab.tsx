@@ -128,7 +128,6 @@ type LegacyWorkerUpsertRequest = {
     hourly_rate?: number;
     daily_rate?: number;
     monthly_salary?: number;
-    work_days_per_week?: number;
     annual_leave_entitlement_days?: number;
     medical_leave_entitlement_days?: number;
 
@@ -172,7 +171,6 @@ type WorkerListItem = {
   hourly_rate?: number;
   daily_rate?: number;
   monthly_salary?: number;
-  work_days_per_week?: number;
   annual_leave_entitlement_days?: number;
   medical_leave_entitlement_days?: number;
 
@@ -237,7 +235,6 @@ type UpsertApiResponse = {
     hourly_rate?: number;
     daily_rate?: number;
     monthly_salary?: number;
-    work_days_per_week?: number;
     annual_leave_entitlement_days?: number;
     medical_leave_entitlement_days?: number;
 
