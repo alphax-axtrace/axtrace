@@ -73,9 +73,7 @@ import {
   deleteSlotSchedulerApi,
 } from "../workspace/api/schedulerWorkspaceApi";
 
-import {
-  deleteShiftRuntimeAction,
-} from "@/components/scheduler/shared/runtimeActions";
+import { deleteShiftRuntimeAction } from "@/components/scheduler/shared/runtimeActions";
 import {
   addDaysUtc,
   formatShortDateUtc,
@@ -152,42 +150,37 @@ function buildBoardDispatchOverlayKeys(slot: JobSlot): string[] {
   const sk = (getString(record["sk"]) || "").trim();
   const id = (getString(record["id"]) || slot.id || "").trim();
 
-  const slotId =
-    (
-      getString(record["slot_id"]) ||
-      getString(record["slotId"]) ||
-      getString(record["assignment_slot_id"]) ||
-      getString(record["job_slot_id"]) ||
-      ""
-    ).trim();
+  const slotId = (
+    getString(record["slot_id"]) ||
+    getString(record["slotId"]) ||
+    getString(record["assignment_slot_id"]) ||
+    getString(record["job_slot_id"]) ||
+    ""
+  ).trim();
 
-  const workerId =
-    (
-      getString(record["worker_id"]) ||
-      getString(record["assigned_worker_id"]) ||
-      ""
-    ).trim();
+  const workerId = (
+    getString(record["worker_id"]) ||
+    getString(record["assigned_worker_id"]) ||
+    ""
+  ).trim();
 
-  const outletId =
-    (
-      getString(record["outlet_id"]) ||
-      getString(record["restaurant_id"]) ||
-      ""
-    ).trim();
+  const outletId = (
+    getString(record["outlet_id"]) ||
+    getString(record["restaurant_id"]) ||
+    ""
+  ).trim();
 
-  const start =
-    (
-      getString(record["start"]) ||
-      getString(record["start_time"]) ||
-      ""
-    ).trim();
+  const start = (
+    getString(record["start"]) ||
+    getString(record["start_time"]) ||
+    ""
+  ).trim();
 
-  const end =
-    (
-      getString(record["end"]) ||
-      getString(record["end_time"]) ||
-      ""
-    ).trim();
+  const end = (
+    getString(record["end"]) ||
+    getString(record["end_time"]) ||
+    ""
+  ).trim();
 
   if (sourceSk) keys.add(`source_sk:${sourceSk}`);
   if (sk) keys.add(`sk:${sk}`);
@@ -210,7 +203,7 @@ function buildBoardDispatchOverlayKeys(slot: JobSlot): string[] {
 
 function applyDispatchOverlayToBoardSlot(
   slot: JobSlot,
-  dispatchOverlayByKey: DispatchOverlayByKey
+  dispatchOverlayByKey: DispatchOverlayByKey,
 ): JobSlot {
   for (const key of buildBoardDispatchOverlayKeys(slot)) {
     const overlay = dispatchOverlayByKey[key];
@@ -250,24 +243,24 @@ export default function SchedulerWeeklyBoard(props: {
   onBoardMoveOrSwap: (
     sourceSlot: JobSlot,
     targetWorkerId: string,
-    targetDate: string
+    targetDate: string,
   ) => void | Promise<void>;
   onNotifySlot: (
     slotId: string,
-    options?: { phoneOverride?: string }
+    options?: { phoneOverride?: string },
   ) => Promise<{ ok: boolean; reason?: string }>;
 
   onPreviewNotifySlot?: (
     slotId: string,
-    options?: { phoneOverride?: string }
+    options?: { phoneOverride?: string },
   ) => Promise<FrontendDispatchPreview>;
   onNotifyWorkerSlots: (
     slotIds: string[],
-    options?: { phoneOverride?: string }
+    options?: { phoneOverride?: string },
   ) => Promise<{ ok: boolean; reason?: string }>;
   onRespondWorkerSlots: (
     slotIds: string[],
-    action: "accepted" | "rejected"
+    action: "accepted" | "rejected",
   ) => Promise<{ ok: boolean; reason?: string }>;
   notifyingSlotIds: string[];
   openShiftsPortalTargetId?: string;
@@ -337,7 +330,7 @@ export default function SchedulerWeeklyBoard(props: {
     return {
       ...state,
       slots: state.slots.map((slot) =>
-        applyDispatchOverlayToBoardSlot(slot, dispatchOverlayByKey)
+        applyDispatchOverlayToBoardSlot(slot, dispatchOverlayByKey),
       ),
     };
   }, [state, dispatchOverlayByKey]);
@@ -347,7 +340,9 @@ export default function SchedulerWeeklyBoard(props: {
   const deferredBoardWorkerSearch = useDeferredValue(boardWorkerSearch || "");
 
   const [quickCreatedSlots, setQuickCreatedSlots] = useState<JobSlot[]>([]);
-  const [hiddenDeletedSlotIds, setHiddenDeletedSlotIds] = useState<string[]>([]);
+  const [hiddenDeletedSlotIds, setHiddenDeletedSlotIds] = useState<string[]>(
+    [],
+  );
   const [deletingSlotIds, setDeletingSlotIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -383,7 +378,7 @@ export default function SchedulerWeeklyBoard(props: {
           .filter(Boolean);
 
         return !injectedKeys.some((key) => liveKeys.has(key));
-      })
+      }),
     );
   }, [state.slots, quickCreatedSlots.length]);
 
@@ -435,7 +430,7 @@ export default function SchedulerWeeklyBoard(props: {
   const days = useMemo<WeeklyBoardDay[]>(() => {
     const fullWeek: DayOfWeek[] = [0, 1, 2, 3, 4, 5, 6];
     const weekStartRaw = getString(
-      (state.week as unknown as Record<string, unknown>)["week_start"]
+      (state.week as unknown as Record<string, unknown>)["week_start"],
     );
     const weekStartDate = parseIsoDateAsUtc(weekStartRaw);
 
@@ -467,7 +462,7 @@ export default function SchedulerWeeklyBoard(props: {
 
   const weekStartIso = useMemo(() => {
     return getString(
-      (state.week as unknown as Record<string, unknown>)["week_start"]
+      (state.week as unknown as Record<string, unknown>)["week_start"],
     );
   }, [state.week]);
 
@@ -547,7 +542,7 @@ export default function SchedulerWeeklyBoard(props: {
   function showCopyFeedback(
     message: string,
     tone: "success" | "warning" | "error" = "success",
-    kind: "copy" | "delete" | "undo" | "other" = "other"
+    kind: "copy" | "delete" | "undo" | "other" = "other",
   ) {
     setCopyWeekMessage(message);
     setCopyWeekMessageTone(tone);
@@ -558,10 +553,13 @@ export default function SchedulerWeeklyBoard(props: {
     if (!copyWeekMessage) return;
     if (copyWeekMessageTone === "error") return;
 
-    const timer = window.setTimeout(() => {
-      setCopyWeekMessage("");
-      setCopyWeekMessageKind("other");
-    }, copyWeekMessageTone === "warning" ? 8000 : 5000);
+    const timer = window.setTimeout(
+      () => {
+        setCopyWeekMessage("");
+        setCopyWeekMessageKind("other");
+      },
+      copyWeekMessageTone === "warning" ? 8000 : 5000,
+    );
 
     return () => window.clearTimeout(timer);
   }, [copyWeekMessage, copyWeekMessageTone]);
@@ -579,7 +577,7 @@ export default function SchedulerWeeklyBoard(props: {
     }
 
     setHiddenDeletedSlotIds((current) =>
-      current.filter((id) => !restoredIds.has(id))
+      current.filter((id) => !restoredIds.has(id)),
     );
 
     setQuickCreatedSlots((current) => [...current, ...slots]);
@@ -618,7 +616,7 @@ export default function SchedulerWeeklyBoard(props: {
   }
 
   async function handleCopyPreviousWeek(
-    worker: SchedulerState["workers"][number]
+    worker: SchedulerState["workers"][number],
   ) {
     try {
       setCopyingWorkerId(worker.id);
@@ -651,15 +649,14 @@ export default function SchedulerWeeklyBoard(props: {
       if (result.copied > 0) {
         showCopyFeedback(
           `${getWorkerDisplayLabel(worker)} • ${result.copied} ${t(
-            "scheduler.copyWorkerSuccess"
-          )}${result.skipped > 0
-            ? ` • ${result.skipped} ${t(
-              "scheduler.copyWorkerSkippedCount"
-            )}`
-            : ""
+            "scheduler.copyWorkerSuccess",
+          )}${
+            result.skipped > 0
+              ? ` • ${result.skipped} ${t("scheduler.copyWorkerSkippedCount")}`
+              : ""
           }`,
           "success",
-          "copy"
+          "copy",
         );
         return;
       }
@@ -667,20 +664,20 @@ export default function SchedulerWeeklyBoard(props: {
       if (result.skipped > 0) {
         showCopyFeedback(
           `${getWorkerDisplayLabel(worker)} • ${t(
-            "scheduler.copyWorkerSkipped"
+            "scheduler.copyWorkerSkipped",
           )} (${result.skipped})`,
           "warning",
-          "copy"
+          "copy",
         );
         return;
       }
 
       showCopyFeedback(
         `${getWorkerDisplayLabel(worker)} • ${t(
-          "scheduler.copyWorkerNothing"
+          "scheduler.copyWorkerNothing",
         )}`,
         "warning",
-        "copy"
+        "copy",
       );
     } catch (error) {
       console.error("[scheduler][copy-previous-week] request error", error);
@@ -744,10 +741,11 @@ export default function SchedulerWeeklyBoard(props: {
 
       if (copied > 0) {
         showCopyFeedback(
-          `${t("scheduler.copyAllSuccess")} • ${copied} • ${skipped}${failed > 0 ? ` • ${failed}` : ""
+          `${t("scheduler.copyAllSuccess")} • ${copied} • ${skipped}${
+            failed > 0 ? ` • ${failed}` : ""
           }`,
           failed > 0 ? "warning" : "success",
-          "copy"
+          "copy",
         );
         return;
       }
@@ -756,7 +754,7 @@ export default function SchedulerWeeklyBoard(props: {
         showCopyFeedback(
           `${t("scheduler.copyAllSkipped")} • ${skipped}`,
           "warning",
-          "copy"
+          "copy",
         );
         return;
       }
@@ -765,7 +763,7 @@ export default function SchedulerWeeklyBoard(props: {
         showCopyFeedback(
           `${t("scheduler.copyAllPartial")} • ${failed}`,
           "error",
-          "copy"
+          "copy",
         );
         return;
       }
@@ -838,12 +836,12 @@ export default function SchedulerWeeklyBoard(props: {
             const id = getString(record["id"]);
 
             return !nextHiddenIds.has(id);
-          })
+          }),
         );
       }
 
       const failedIds = lastCopiedSlotIds.filter(
-        (slotId) => !nextHiddenIds.has(slotId)
+        (slotId) => !nextHiddenIds.has(slotId),
       );
 
       if (nextHiddenIds.size > 0 && failedIds.length === 0) {
@@ -852,7 +850,7 @@ export default function SchedulerWeeklyBoard(props: {
         showCopyFeedback(
           `${t("scheduler.undoPartial")} • ${nextHiddenIds.size} • ${failedIds.length}`,
           "warning",
-          "undo"
+          "undo",
         );
       } else {
         showCopyFeedback(t("scheduler.undoFailed"), "error", "undo");
@@ -877,7 +875,8 @@ export default function SchedulerWeeklyBoard(props: {
       getString(record["slot_id"]) ||
       getString(record["id"]) ||
       slot.id;
-
+    const pk = getString(record["pk"]);
+    const sk = getString(record["source_sk"]) || getString(record["sk"]);
     const workerId =
       getString(record["worker_id"]) ||
       getString(record["assigned_worker_id"]) ||
@@ -899,12 +898,14 @@ export default function SchedulerWeeklyBoard(props: {
 
     try {
       setDeletingSlotIds((current) =>
-        current.includes(slotId) ? current : [...current, slotId]
+        current.includes(slotId) ? current : [...current, slotId],
       );
 
       const result = await deleteShiftRuntimeAction({
         tenantId: getTenantId(state),
         shiftId: slotId,
+        pk,
+        sk,
         workerId,
         date: slotDate,
         actor: "plan_board_delete",
@@ -931,7 +932,7 @@ export default function SchedulerWeeklyBoard(props: {
           const id = getString(record["id"]);
 
           return id !== slotId;
-        })
+        }),
       );
 
       showCopyFeedback(t("scheduler.deleteSlotSuccess"), "success", "delete");
@@ -1029,9 +1030,7 @@ export default function SchedulerWeeklyBoard(props: {
         return {
           id: worker.id,
           name:
-            workerName && workerName !== worker.id
-              ? workerName
-              : workerLabel,
+            workerName && workerName !== worker.id ? workerName : workerLabel,
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -1058,10 +1057,11 @@ export default function SchedulerWeeklyBoard(props: {
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
       <div
-        className={`shrink-0 transition-all duration-300 ease-in-out ${showFilters
-          ? "mb-2 max-h-[420px] overflow-visible opacity-100"
-          : "mb-0 max-h-0 overflow-hidden opacity-0"
-          }`}
+        className={`shrink-0 transition-all duration-300 ease-in-out ${
+          showFilters
+            ? "mb-2 max-h-[420px] overflow-visible opacity-100"
+            : "mb-0 max-h-0 overflow-hidden opacity-0"
+        }`}
       >
         <div className="relative z-[40] px-2 py-0">
           <QuickLoadToolbar
@@ -1071,20 +1071,14 @@ export default function SchedulerWeeklyBoard(props: {
             outlets={planToolbarOutlets}
             onChange={(nextFilters) => {
               setPlanSelectedWorkerIds(
-                nextFilters.workerIds?.length
-                  ? nextFilters.workerIds
-                  : ["all"]
+                nextFilters.workerIds?.length ? nextFilters.workerIds : ["all"],
               );
 
               setPlanSelectedOutletIds(
-                nextFilters.outletIds?.length
-                  ? nextFilters.outletIds
-                  : ["all"]
+                nextFilters.outletIds?.length ? nextFilters.outletIds : ["all"],
               );
 
-              setPlanShowAvailability(
-                nextFilters.showAvailability ?? false
-              );
+              setPlanShowAvailability(nextFilters.showAvailability ?? false);
             }}
             startDate={startDate}
             endDate={endDate}
@@ -1093,12 +1087,17 @@ export default function SchedulerWeeklyBoard(props: {
             onToggleShowRemarks={() => setShowRemarks((current) => !current)}
             onCopyPreviousWeekAll={handleCopyAllWorkers}
             copyPreviousWeekAllLoading={bulkCopying}
-            copyPreviousWeekAllDisabled={bulkCopying || copyingWorkerId !== null}
+            copyPreviousWeekAllDisabled={
+              bulkCopying || copyingWorkerId !== null
+            }
           />
         </div>
       </div>
 
-      {(copyWeekMessage || bulkCopyProgress || workerCopyProgress || undoProgress) ? (
+      {copyWeekMessage ||
+      bulkCopyProgress ||
+      workerCopyProgress ||
+      undoProgress ? (
         <div className="shrink-0 mb-3 px-4 py-3 flex flex-col gap-3 rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white/85 dark:bg-slate-950/80 backdrop-blur-2xl shadow-[0_12px_40px_rgba(15,23,42,0.12)] supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-950/70">
           {copyWeekMessage ? (
             <div
@@ -1116,17 +1115,21 @@ export default function SchedulerWeeklyBoard(props: {
 
                 <div className="flex items-center gap-2">
                   {lastCopiedSlotIds.length > 0 &&
-                    copyWeekMessage !== "" &&
-                    copyWeekMessageKind === "copy" ? (
+                  copyWeekMessage !== "" &&
+                  copyWeekMessageKind === "copy" ? (
                     <button
                       type="button"
                       onClick={handleUndoLastCopy}
                       disabled={
-                        undoCopyLoading || bulkCopying || copyingWorkerId !== null
+                        undoCopyLoading ||
+                        bulkCopying ||
+                        copyingWorkerId !== null
                       }
                       className={[
                         "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150",
-                        undoCopyLoading || bulkCopying || copyingWorkerId !== null
+                        undoCopyLoading ||
+                        bulkCopying ||
+                        copyingWorkerId !== null
                           ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
                           : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
                       ].join(" ")}
@@ -1153,7 +1156,6 @@ export default function SchedulerWeeklyBoard(props: {
               </div>
             </div>
           ) : null}
-
 
           {bulkCopyProgress ? (
             <div className="mt-2 space-y-1">
@@ -1226,91 +1228,88 @@ export default function SchedulerWeeklyBoard(props: {
             </div>
           ) : null}
         </div>
-      ) : null
-      }
+      ) : null}
 
-      {
-        !boardUiReady ? (
-          <>
-            {!openShiftsPortalTargetId ? (
-              <div className="mb-3 flex flex-1 min-h-0 flex-col border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/30 p-3">
-                <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
-                  {t("scheduler.boardUI.openShifts")}
-                </div>
-                <div className="space-y-2">
-                  <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
-                  <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
-                  <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
-                </div>
+      {!boardUiReady ? (
+        <>
+          {!openShiftsPortalTargetId ? (
+            <div className="mb-3 flex flex-1 min-h-0 flex-col border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/30 p-3">
+              <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
+                {t("scheduler.boardUI.openShifts")}
               </div>
-            ) : null}
+              <div className="space-y-2">
+                <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
+                <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
+                <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-900" />
+              </div>
+            </div>
+          ) : null}
 
-            {selectedStatus === "all" || selectedStatus === "assigned"
-              ? boardLoadingContent
-              : null}
-          </>
-        ) : (
-          <SchedulerWeeklyBoardGrid
-            showRemarks={showRemarks}
-            selectedWorkerIds={planSelectedWorkerIds}
-            selectedOutletIds={planSelectedOutletIds}
-            state={displayState}
-            policy={policy}
-            onManualAssign={onManualAssign}
-            onQuickAddRuntime={onQuickAddRuntime}
-            onBoardMoveOrSwap={onBoardMoveOrSwap}
-            onNotifySlot={onNotifySlot}
-            onPreviewNotifySlot={onPreviewNotifySlot}
-            onNotifyWorkerSlots={onNotifyWorkerSlots}
-            onRespondWorkerSlots={onRespondWorkerSlots}
-            notifyingSlotIds={notifyingSlotIds}
-            openShiftsPortalTargetId={openShiftsPortalTargetId}
-            boardWorkerSearch={boardWorkerSearch}
-            selectedWorkerType={selectedWorkerType}
-            selectedZone={selectedZone}
-            selectedOutlet={selectedOutlet}
-            selectedStatus={selectedStatus}
-            highlightedDayKey={highlightedDayKey}
-            focusedSlotId={focusedSlotId}
-            onOpenShiftFocus={onOpenShiftFocus}
-            startDate={startDate}
-            endDate={endDate}
-            onDateRangeChange={onDateRangeChange}
-            injectedSlots={quickCreatedSlots}
-            hiddenDeletedSlotIds={hiddenDeletedSlotIds}
-            deletingSlotIds={deletingSlotIds}
-            onDeleteSlot={handleDeleteSlot}
-            onCopyPreviousWeek={handleCopyPreviousWeek}
-            copyingWorkerId={copyingWorkerId}
-            bulkCopying={bulkCopying}
-            boardScrollRef={boardScrollRef}
-            days={days}
-            weekStartIso={weekStartIso}
-            autoAssignFeedbackMessage={autoAssignFeedbackMessage}
-            autoAssignFeedbackTone={autoAssignFeedbackTone}
-            autoAssignUndoVisible={autoAssignUndoVisible}
-            autoAssignUndoLoading={autoAssignUndoLoading}
-            onUndoLastAutoAssign={onUndoLastAutoAssign}
-            onDismissAutoAssignFeedback={onDismissAutoAssignFeedback}
-            onInjectQuickCreatedSlot={(slot) => {
-              const record = slot as unknown as Record<string, unknown>;
+          {selectedStatus === "all" || selectedStatus === "assigned"
+            ? boardLoadingContent
+            : null}
+        </>
+      ) : (
+        <SchedulerWeeklyBoardGrid
+          showRemarks={showRemarks}
+          selectedWorkerIds={planSelectedWorkerIds}
+          selectedOutletIds={planSelectedOutletIds}
+          state={displayState}
+          policy={policy}
+          onManualAssign={onManualAssign}
+          onQuickAddRuntime={onQuickAddRuntime}
+          onBoardMoveOrSwap={onBoardMoveOrSwap}
+          onNotifySlot={onNotifySlot}
+          onPreviewNotifySlot={onPreviewNotifySlot}
+          onNotifyWorkerSlots={onNotifyWorkerSlots}
+          onRespondWorkerSlots={onRespondWorkerSlots}
+          notifyingSlotIds={notifyingSlotIds}
+          openShiftsPortalTargetId={openShiftsPortalTargetId}
+          boardWorkerSearch={boardWorkerSearch}
+          selectedWorkerType={selectedWorkerType}
+          selectedZone={selectedZone}
+          selectedOutlet={selectedOutlet}
+          selectedStatus={selectedStatus}
+          highlightedDayKey={highlightedDayKey}
+          focusedSlotId={focusedSlotId}
+          onOpenShiftFocus={onOpenShiftFocus}
+          startDate={startDate}
+          endDate={endDate}
+          onDateRangeChange={onDateRangeChange}
+          injectedSlots={quickCreatedSlots}
+          hiddenDeletedSlotIds={hiddenDeletedSlotIds}
+          deletingSlotIds={deletingSlotIds}
+          onDeleteSlot={handleDeleteSlot}
+          onCopyPreviousWeek={handleCopyPreviousWeek}
+          copyingWorkerId={copyingWorkerId}
+          bulkCopying={bulkCopying}
+          boardScrollRef={boardScrollRef}
+          days={days}
+          weekStartIso={weekStartIso}
+          autoAssignFeedbackMessage={autoAssignFeedbackMessage}
+          autoAssignFeedbackTone={autoAssignFeedbackTone}
+          autoAssignUndoVisible={autoAssignUndoVisible}
+          autoAssignUndoLoading={autoAssignUndoLoading}
+          onUndoLastAutoAssign={onUndoLastAutoAssign}
+          onDismissAutoAssignFeedback={onDismissAutoAssignFeedback}
+          onInjectQuickCreatedSlot={(slot) => {
+            const record = slot as unknown as Record<string, unknown>;
 
-              const idsToRestore = [
-                getString(record["id"]),
-                getString(record["slot_id"]),
-                getString(record["sk"]),
-                getString(record["source_sk"]),
-              ].filter(Boolean);
+            const idsToRestore = [
+              getString(record["id"]),
+              getString(record["slot_id"]),
+              getString(record["sk"]),
+              getString(record["source_sk"]),
+            ].filter(Boolean);
 
-              setHiddenDeletedSlotIds((current) =>
-                current.filter((id) => !idsToRestore.includes(id))
-              );
+            setHiddenDeletedSlotIds((current) =>
+              current.filter((id) => !idsToRestore.includes(id)),
+            );
 
-              setQuickCreatedSlots((current) => [...current, slot]);
-            }}
-          />
-        )
-      }
-    </div >
+            setQuickCreatedSlots((current) => [...current, slot]);
+          }}
+        />
+      )}
+    </div>
   );
 }

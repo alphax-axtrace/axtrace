@@ -190,12 +190,7 @@ export type SchedulerQuickAddResponse = {
 };
 
 export type SchedulerRecommendationItem = {
-  pattern_type:
-  | "shift"
-  | "standby"
-  | "off"
-  | "school"
-  | "discipline_issue";
+  pattern_type: "shift" | "standby" | "off" | "school" | "discipline_issue";
   outlet_id: string;
   outlet_name: string;
   start: string;
@@ -262,7 +257,6 @@ export async function runSchedulerApi(body: {
 }
 
 export async function publishSchedulerApi(body: {
-
   appKey: "scheduler";
   tenant_id: string;
   tenant: string;
@@ -317,7 +311,7 @@ export async function sendDispatchApi(body: {
 }
 
 export async function quickAddSchedulerApi(
-  body: SchedulerQuickAddRequest
+  body: SchedulerQuickAddRequest,
 ): Promise<SchedulerQuickAddResponse> {
   const resp = await fetch("/api/scheduler/quick-add", {
     method: "POST",
@@ -339,12 +333,15 @@ export async function getSchedulerRecommendationsApi(params: {
     worker_id: params.worker_id,
   });
 
-  const resp = await fetch(`/api/scheduler/recommendations?${query.toString()}`, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
+  const resp = await fetch(
+    `/api/scheduler/recommendations?${query.toString()}`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
     },
-  });
+  );
 
   return parseJsonResponse<SchedulerRecommendationsResponse>(resp);
 }
@@ -372,6 +369,11 @@ export type DeleteSlotApiResponse = {
   reason?: string;
 };
 
+export type RuntimeDeleteStatusResponse = {
+  ok: boolean;
+  is_deleted?: boolean;
+};
+
 export async function deleteSlotSchedulerApi(body: {
   tenant_id: string;
   slot_id: string;
@@ -380,7 +382,6 @@ export async function deleteSlotSchedulerApi(body: {
   start_date?: string;
   end_date?: string;
 }): Promise<DeleteSlotApiResponse> {
-
   const resp = await fetch("/api/scheduler/delete-slot", {
     method: "POST",
     headers: {
@@ -389,10 +390,55 @@ export async function deleteSlotSchedulerApi(body: {
     body: JSON.stringify(body),
   });
 
-  const result =
-    await parseJsonResponse<DeleteSlotApiResponse>(resp);
+  const result = await parseJsonResponse<DeleteSlotApiResponse>(resp);
 
   return result;
+}
+
+export async function updateRuntimeDeleteStatus(input: {
+  tenant_id: string;
+  pk: string;
+  sk: string;
+  is_deleted: true;
+  delete_reason?: string;
+}): Promise<RuntimeDeleteStatusResponse> {
+  const isLocalhost =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
+
+  const requestUrl =
+    isLocalhost && input.tenant_id
+      ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
+          `${input.tenant_id}.axtrace.ai`,
+        )}`
+      : "/api/ax-cru/run";
+
+  const response = await fetch(requestUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      agent: "scheduler",
+      entity: "runtime_assignment",
+      action: "update_delete_status",
+      payload: {
+        pk: input.pk,
+        sk: input.sk,
+        is_deleted: true,
+        delete_reason: input.delete_reason ?? "runtime_quick_delete",
+      },
+    }),
+  });
+
+  const json = await response.json();
+
+  return {
+    ok: response.ok && json?.ok === true && json?.data?.ok === true,
+
+    is_deleted: json?.data?.is_deleted,
+  };
 }
 /* =========================================================
    Runtime Shift Amend
@@ -420,8 +466,7 @@ export async function amendRuntimeShift(args: {
   if (!deleteResult.ok) {
     return {
       ok: false,
-      reason:
-        deleteResult.reason || "Failed to remove old runtime shift",
+      reason: deleteResult.reason || "Failed to remove old runtime shift",
     };
   }
 
@@ -440,16 +485,14 @@ export async function fetchRuntimeRowsForWorkerDate(input: {
 }> {
   const isLocalhost =
     typeof window !== "undefined" &&
-    (
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1"
-    );
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
 
   const requestUrl =
     isLocalhost && input.tenant_id
       ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
-        `${input.tenant_id}.axtrace.ai`
-      )}`
+          `${input.tenant_id}.axtrace.ai`,
+        )}`
       : "/api/ax-cru/run";
 
   const response = await fetch(requestUrl, {
@@ -498,8 +541,7 @@ export async function fetchRuntimeRowsForWorkerDate(input: {
 
       return {
         ...obj,
-        confirmation_status:
-          obj.confirmation_status ?? "CONFIRMED",
+        confirmation_status: obj.confirmation_status ?? "CONFIRMED",
       };
     }),
     count: json.data.count,
@@ -518,16 +560,14 @@ export async function updateRuntimeConfirmationStatus(input: {
 }> {
   const isLocalhost =
     typeof window !== "undefined" &&
-    (
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1"
-    );
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
 
   const requestUrl =
     isLocalhost && input.tenant_id
       ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
-        `${input.tenant_id}.axtrace.ai`
-      )}`
+          `${input.tenant_id}.axtrace.ai`,
+        )}`
       : "/api/ax-cru/run";
 
   const response = await fetch(requestUrl, {
@@ -550,17 +590,11 @@ export async function updateRuntimeConfirmationStatus(input: {
   const json = await response.json();
 
   return {
-    ok:
-      response.ok &&
-      json?.ok === true &&
-      json?.data?.ok === true,
+    ok: response.ok && json?.ok === true && json?.data?.ok === true,
 
-    confirmation_status:
-      json?.data?.confirmation_status,
+    confirmation_status: json?.data?.confirmation_status,
   };
 }
-
-
 
 export type PrepopulateWeekScheduleApiResponse = {
   ok: boolean;
@@ -592,16 +626,14 @@ export async function prepopulateWeekScheduleApi(input: {
 }): Promise<PrepopulateWeekScheduleApiResponse> {
   const isLocalhost =
     typeof window !== "undefined" &&
-    (
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1"
-    );
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
 
   const requestUrl =
     isLocalhost && input.tenant_id
       ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
-        `${input.tenant_id}.axtrace.ai`
-      )}`
+          `${input.tenant_id}.axtrace.ai`,
+        )}`
       : "/api/ax-cru/run";
 
   const response = await fetch(requestUrl, {
@@ -656,16 +688,14 @@ export async function undoPrepopulateWeekScheduleApi(input: {
 }> {
   const isLocalhost =
     typeof window !== "undefined" &&
-    (
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1"
-    );
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
 
   const requestUrl =
     isLocalhost && input.tenant_id
       ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
-        `${input.tenant_id}.axtrace.ai`
-      )}`
+          `${input.tenant_id}.axtrace.ai`,
+        )}`
       : "/api/ax-cru/run";
 
   const response = await fetch(requestUrl, {
@@ -747,16 +777,14 @@ export async function fetchAvailabilityRowsForWorkerDate(input: {
 }> {
   const isLocalhost =
     typeof window !== "undefined" &&
-    (
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1"
-    );
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
 
   const requestUrl =
     isLocalhost && input.tenant_id
       ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
-        `${input.tenant_id}.axtrace.ai`
-      )}`
+          `${input.tenant_id}.axtrace.ai`,
+        )}`
       : "/api/ax-cru/run";
 
   const response = await fetch(requestUrl, {
@@ -770,9 +798,7 @@ export async function fetchAvailabilityRowsForWorkerDate(input: {
       action: "view_by_worker",
       payload: {
         worker_id: input.worker_id,
-        week_start: getSchedulerWeekStartFromDate(
-          input.date
-        ),
+        week_start: getSchedulerWeekStartFromDate(input.date),
       },
     }),
   });
@@ -788,9 +814,7 @@ export async function fetchAvailabilityRowsForWorkerDate(input: {
 
   return {
     ok: true,
-    items: json?.data?.item
-      ? [json.data.item]
-      : [],
+    items: json?.data?.item ? [json.data.item] : [],
     count: json?.data?.count,
     refreshed_at: json?.data?.refreshed_at,
   };
