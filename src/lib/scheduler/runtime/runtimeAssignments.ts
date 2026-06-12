@@ -113,55 +113,60 @@ type RuntimeAssignmentApiResponse = {
 };
 
 function getRuntimeAssignmentErrorMessage(
-  response: RuntimeAssignmentApiResponse
+  response: RuntimeAssignmentApiResponse,
 ): string {
-  return (
-    response.error?.message ||
-    "Unable to refresh runtime assignments."
-  );
+  return response.error?.message || "Unable to refresh runtime assignments.";
 }
 
 export async function fetchRuntimeAssignmentsByWorkerDate(
-  input: FetchRuntimeAssignmentsByWorkerDateInput
+  input: FetchRuntimeAssignmentsByWorkerDateInput,
 ): Promise<FetchRuntimeAssignmentsByWorkerDateResult> {
-  const response = await fetch(
-    "/api/ax-cru/run",
-    {
-      method: "POST",
+  const workerId = String(input.workerId || "").trim();
+  const date = String(input.date || "").trim();
 
-      headers: {
-        "Content-Type": "application/json",
+  console.log("[fetchRuntimeAssignmentsByWorkerDate] request", {
+    workerId,
+    date,
+  });
+
+  console.trace("[fetchRuntimeAssignmentsByWorkerDate] caller");
+
+  if (!workerId) {
+    throw new Error("workerId is required for list_by_worker_date");
+  }
+
+  if (!date) {
+    throw new Error("date is required for list_by_worker_date");
+  }
+
+  const response = await fetch("/api/ax-cru/run", {
+    method: "POST",
+
+    headers: {
+      "Content-Type": "application/json",
+    },
+
+    body: JSON.stringify({
+      agent: "scheduler",
+
+      entity: "runtime_assignment",
+
+      action: "list_by_worker_date",
+
+      payload: {
+        worker_id: workerId,
+
+        start_date: date,
+
+        end_date: date,
       },
+    }),
+  });
 
-      body: JSON.stringify({
-        agent: "scheduler",
+  const json = (await response.json()) as RuntimeAssignmentApiResponse;
 
-        entity: "runtime_assignment",
-
-        action: "list_by_worker_date",
-
-        payload: {
-          worker_id: input.workerId,
-
-          start_date: input.date,
-
-          end_date: input.date,
-        },
-      }),
-    }
-  );
-
-  const json =
-    (await response.json()) as RuntimeAssignmentApiResponse;
-
-  if (
-    !response.ok ||
-    !json.ok ||
-    !json.data?.ok
-  ) {
-    throw new Error(
-      getRuntimeAssignmentErrorMessage(json)
-    );
+  if (!response.ok || !json.ok || !json.data?.ok) {
+    throw new Error(getRuntimeAssignmentErrorMessage(json));
   }
 
   return {

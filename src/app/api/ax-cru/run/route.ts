@@ -15,19 +15,12 @@ import type { AxCruRunInput } from "@/lib/axCru/types";
 export const runtime = "nodejs";
 
 const DEV_FALLBACK_ACTOR =
-  process.env.AX_CRU_DEV_ACTOR?.trim() ||
-  "danny.kwok@alphaxtec.com";
+  process.env.AX_CRU_DEV_ACTOR?.trim() || "danny.kwok@alphaxtec.com";
 
 const RUNTIME_READ_ACTOR =
-  process.env.AX_RUNTIME_READ_ACTOR?.trim() ||
-  "runtime_workspace";
+  process.env.AX_RUNTIME_READ_ACTOR?.trim() || "runtime_workspace";
 
-const READ_ONLY_ACTIONS = new Set([
-  "list",
-  "get",
-  "view",
-  "search",
-]);
+const READ_ONLY_ACTIONS = new Set(["list", "get", "view", "search"]);
 
 function normalize(value?: string | null): string {
   return String(value || "").trim();
@@ -47,7 +40,7 @@ function resolveCookieActor(req: NextRequest): string {
 }
 
 function resolveContextActor(
-  context: CruTenantContext["requestContext"]
+  context: CruTenantContext["requestContext"],
 ): string {
   return normalize(context.sessionUser?.email);
 }
@@ -112,7 +105,7 @@ export async function POST(req: NextRequest) {
           error:
             "Invalid Ax CRU request. agent, entity and action are required.",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -125,16 +118,13 @@ export async function POST(req: NextRequest) {
     const cookieActor = resolveCookieActor(req);
     const devActor = resolveDevActor(req);
 
-    const isDemoRead =
-      tenant === "demo" && isReadOnlyAction(body.action);
+    const isDemoRead = tenant === "demo" && isReadOnlyAction(body.action);
 
     const actor =
       contextActor ||
       cookieActor ||
       devActor ||
-      (isSchedulerRuntimeRead(body) || isDemoRead
-        ? RUNTIME_READ_ACTOR
-        : "");
+      (isSchedulerRuntimeRead(body) || isDemoRead ? RUNTIME_READ_ACTOR : "");
 
     console.log("[ax-cru/run] tenant + actor resolution", {
       tenant,
@@ -163,13 +153,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error:
-            "Authenticated user is required for Ax CRU request.",
+          error: "Authenticated user is required for Ax CRU request.",
         },
-        { status: 401 }
+        { status: 401 },
       );
     }
-
+    console.log("[ax-cru/run] final body before CRU", {
+      tenant,
+      actor,
+      agent: body.agent,
+      entity: body.entity,
+      action: body.action,
+      payload: body.payload,
+    });
     const result = await runAxCruAction({
       body,
       tenant,
@@ -177,18 +173,15 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json(result, {
-      status: result.ok ? 200 : result.status ?? 400,
+      status: result.ok ? 200 : (result.status ?? 400),
     });
   } catch (error) {
     return NextResponse.json(
       {
         ok: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Ax CRU request failed",
+        error: error instanceof Error ? error.message : "Ax CRU request failed",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
