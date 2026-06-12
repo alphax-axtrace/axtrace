@@ -115,6 +115,7 @@ import {
 } from "./quickLoadAvailabilityTransform";
 import {
   projectBoardRows,
+  replaceBoardRowsForWorkerDate,
   toBoardRows,
   type SchedulerBoardRow,
   sortRuntimeWorkerRows,
@@ -329,15 +330,15 @@ export function QuickLoadRoot({
 }: QuickLoadRootProps) {
   const { t } = useI18n();
 
-  // type RuntimeReplacementSlice = {
-  //   workerId: string;
-  //   date: string;
-  //   rows: SchedulerBoardRow[];
-  // };
+  type RuntimeReplacementSlice = {
+    workerId: string;
+    date: string;
+    rows: SchedulerBoardRow[];
+  };
 
-  // const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
-  //   RuntimeReplacementSlice[]
-  // >([]);
+  const [runtimeReplacementSlices, setRuntimeReplacementSlices] = useState<
+    RuntimeReplacementSlice[]
+  >([]);
 
   type AvailabilityReplacementSlice = {
     workerId: string;
@@ -365,10 +366,21 @@ export function QuickLoadRoot({
             : [],
     );
 
+    const projectedRows = runtimeReplacementSlices.reduce(
+      (rows, slice) =>
+        replaceBoardRowsForWorkerDate({
+          currentRows: rows,
+          replacementRows: slice.rows,
+          workerId: slice.workerId,
+          date: slice.date,
+        }),
+      baseRows,
+    );
+
     const normalizedSchedulerState = {
       ...record,
       slots: projectBoardRows({
-        baseRows,
+        baseRows: projectedRows,
         injectedRows: [],
         optimisticDeletedRowIds: [],
       }),
@@ -379,7 +391,7 @@ export function QuickLoadRoot({
     );
 
     return nextQuickLoadState;
-  }, [schedulerState]);
+  }, [schedulerState, runtimeReplacementSlices]);
 
   const availabilityOverlays = useMemo(() => {
     const record =
@@ -581,10 +593,20 @@ export function QuickLoadRoot({
 
       const replacementRows = toBoardRows(result.items as SchedulerBoardRow[]);
 
-      onRuntimeRowsPatched?.({
-        workerId: input.workerId,
-        date: input.date,
-        rows: replacementRows,
+      setRuntimeReplacementSlices((current) => {
+        const otherSlices = current.filter(
+          (slice) =>
+            !(slice.workerId === input.workerId && slice.date === input.date),
+        );
+
+        return [
+          ...otherSlices,
+          {
+            workerId: input.workerId,
+            date: input.date,
+            rows: replacementRows,
+          },
+        ];
       });
 
       const shouldPatchAvailability =
