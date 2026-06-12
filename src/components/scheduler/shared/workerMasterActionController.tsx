@@ -449,11 +449,6 @@ export function useWorkerMasterActionController({
             workerForm.preferredLocationsInput
         );
 
-        console.log(
-            "[Worker Save] Final WorkerFormState",
-            JSON.parse(JSON.stringify(workerForm))
-        );
-
         if (!workerId || !workerName) {
             window.alert(t("scheduler.masterData.workers.errors.requiredNameAndId"));
             return;
@@ -508,18 +503,8 @@ export function useWorkerMasterActionController({
             fixedAssignmentSlots: workerForm.fixedAssignmentSlots,
         };
 
-        console.log(
-            "[Worker Save] fallbackWorker",
-            JSON.parse(JSON.stringify(fallbackWorker))
-        );
-
         try {
             const payload = buildLegacyWorkerUpsertRequest(tenantId, workerForm);
-
-            console.log(
-                "[Worker Save] API Payload",
-                JSON.parse(JSON.stringify(payload))
-            );
 
             const response = await fetch("/api/scheduler/master/worker/upsert", {
                 method: "POST",
@@ -530,11 +515,6 @@ export function useWorkerMasterActionController({
             });
 
             const data = (await response.json()) as UpsertApiResponse;
-
-            console.log(
-                "[Worker Save] API Response",
-                JSON.parse(JSON.stringify(data))
-            );
 
             if (!response.ok || !data.ok) {
                 throw new Error(
