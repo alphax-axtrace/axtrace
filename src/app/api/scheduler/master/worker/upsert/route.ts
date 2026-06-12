@@ -104,6 +104,7 @@ type LegacyWorker = {
   monthly_salary?: number;
   annual_leave_entitlement_days?: number;
   medical_leave_entitlement_days?: number;
+  salary_effective_date?: string;
   preferred_location?: string;
   preferred_locations?: string[];
   remark?: string;
@@ -146,6 +147,7 @@ type GatewayUpsertWorkerRequest = {
   monthlySalary?: number;
   annualLeaveEntitlementDays?: number;
   medicalLeaveEntitlementDays?: number;
+  salaryEffectiveDate?: string;
   preferredLocation?: string;
   preferredLocations?: string[];
   remark?: string;
@@ -347,6 +349,7 @@ function mapLegacyToGatewayBody(
     monthlySalary: worker.monthly_salary,
     annualLeaveEntitlementDays: worker.annual_leave_entitlement_days,
     medicalLeaveEntitlementDays: worker.medical_leave_entitlement_days,
+    salaryEffectiveDate: asOptionalString(worker.salary_effective_date),
     preferredLocation: normalizedPreferred.preferredLocation,
     preferredLocations: normalizedPreferred.preferredLocations,
     remark: asOptionalString(worker.remark),

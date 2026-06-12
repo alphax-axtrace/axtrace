@@ -285,6 +285,7 @@ const masterData = {
         workingPackage: "Pakej Kerja",
         annualLeaveEntitlementDays: "Cuti Tahunan",
         medicalLeaveEntitlementDays: "Cuti Sakit",
+        
       },
 
       hints: {

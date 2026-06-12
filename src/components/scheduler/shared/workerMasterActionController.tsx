@@ -55,9 +55,10 @@ type LegacyWorkerUpsertRequest = {
         pay_type?: string;
         hourly_rate?: number;
         daily_rate?: number;
-        monthly_salary?: number
+        monthly_salary?: number;
         annual_leave_entitlement_days?: number;
         medical_leave_entitlement_days?: number;
+        salary_effective_date?: string;
         gender?: string;
         preferred_language?: string;
         join_date?: string;
@@ -93,6 +94,8 @@ type UpsertApiResponse = {
         monthly_salary?: number;
         annual_leave_entitlement_days?: number;
         medical_leave_entitlement_days?: number;
+        salary_effective_date?: string;
+        salaryEffectiveDate?: string;
         preferred_location?: string;
         preferred_locations?: string[];
         preferred_language?: string;
@@ -267,6 +270,14 @@ function normalizeWorkerFromApiItem(
             item.medicalLeaveEntitlementDays ??
             item.medical_leave_entitlement_days ??
             fallback.medicalLeaveEntitlementDays,
+
+        salaryEffectiveDate: (
+            item.salaryEffectiveDate ||
+            item.salary_effective_date ||
+            fallback.salaryEffectiveDate ||
+            ""
+        ).trim(),
+
         school: (item.school || fallback.school || "").trim(),
         joinDate: (item.joinDate || item.join_date || fallback.joinDate || "").trim(),
         endDate: (item.endDate || item.end_date || fallback.endDate || "").trim(),
@@ -315,6 +326,7 @@ function buildLegacyWorkerUpsertRequest(
             medical_leave_entitlement_days: parseOptionalNumberInput(
                 form.medicalLeaveEntitlementDays
             ),
+            salary_effective_date: form.salaryEffectiveDate.trim() || undefined,
             gender: form.gender.trim() || undefined,
             preferred_language: form.preferredLanguage.trim() || undefined,
             join_date: form.joinDate || undefined,
@@ -485,6 +497,7 @@ export function useWorkerMasterActionController({
             medicalLeaveEntitlementDays: parseOptionalNumberInput(
                 workerForm.medicalLeaveEntitlementDays
             ),
+            salaryEffectiveDate: workerForm.salaryEffectiveDate,
             school: workerForm.school.trim(),
             planningLabel: "",
             workerDisplayLabel: "",
@@ -654,6 +667,7 @@ export function useWorkerMasterActionController({
                     typeof worker.medicalLeaveEntitlementDays === "number"
                         ? String(worker.medicalLeaveEntitlementDays)
                         : "",
+                salaryEffectiveDate: worker.salaryEffectiveDate || "",
                 preferredLocation: worker.preferredLocation || "",
                 preferredLocationsInput: nextPreferredLocations,
                 preferredLanguage: worker.preferredLanguage || "",

@@ -131,7 +131,7 @@ type LegacyWorkerUpsertRequest = {
     monthly_salary?: number;
     annual_leave_entitlement_days?: number;
     medical_leave_entitlement_days?: number;
-
+    salary_effective_date?: string;
     gender?: string;
     preferred_language?: string;
     join_date?: string;
@@ -175,14 +175,14 @@ type WorkerListItem = {
   monthly_salary?: number;
   annual_leave_entitlement_days?: number;
   medical_leave_entitlement_days?: number;
-
+  salary_effective_date?: string;
   payType?: string;
   hourlyRate?: number;
   dailyRate?: number;
   monthlySalary?: number;
   annualLeaveEntitlementDays?: number;
   medicalLeaveEntitlementDays?: number;
-
+  salaryEffectiveDate?: string;
   remark?: string;
   school?: string;
   planning_label?: string;
@@ -240,14 +240,14 @@ type UpsertApiResponse = {
     monthly_salary?: number;
     annual_leave_entitlement_days?: number;
     medical_leave_entitlement_days?: number;
-
+    salary_effective_date?: string;
     payType?: string;
     hourlyRate?: number;
     dailyRate?: number;
     monthlySalary?: number;
     annualLeaveEntitlementDays?: number;
     medicalLeaveEntitlementDays?: number;
-
+    salaryEffectiveDate?: string;
     remark?: string;
     school?: string;
     planning_label?: string;
@@ -597,6 +597,13 @@ function normalizeWorkerFromApiItem(
       item.medical_leave_entitlement_days ??
       fallback.medicalLeaveEntitlementDays,
 
+    salaryEffectiveDate: (
+      item.salaryEffectiveDate ||
+      item.salary_effective_date ||
+      fallback.salaryEffectiveDate ||
+      ""
+    ).trim(),
+
     school: (item.school || fallback.school || "").trim(),
     planningLabel: (item.planning_label || fallback.planningLabel || "").trim(),
     workerDisplayLabel: (
@@ -671,6 +678,7 @@ function buildLegacyWorkerUpsertRequest(
       medical_leave_entitlement_days: parseOptionalNumberInput(
         form.medicalLeaveEntitlementDays
       ),
+      salary_effective_date: form.salaryEffectiveDate.trim() || undefined,
 
       gender: form.gender.trim() || undefined,
       preferred_language: form.preferredLanguage.trim() || undefined,
@@ -2545,14 +2553,15 @@ export function SchedulerWorkersTab({
           employer: "",
           permitType: "",
           paymentType: "",
-          address:"",
-          referral:"",
+          address: "",
+          referral: "",
           payType: "",
           hourlyRate: undefined,
           dailyRate: undefined,
           monthlySalary: undefined,
           annualLeaveEntitlementDays: undefined,
           medicalLeaveEntitlementDays: undefined,
+          salaryEffectiveDate: "",
 
           school: "",
           planningLabel: "",
@@ -2728,6 +2737,7 @@ export function SchedulerWorkersTab({
         typeof nextWorker.medicalLeaveEntitlementDays === "number"
           ? String(nextWorker.medicalLeaveEntitlementDays)
           : "",
+      salaryEffectiveDate: nextWorker.salaryEffectiveDate || "",
 
       preferredLocation: nextWorker.preferredLocation || "",
       preferredLocationsInput: nextPreferredLocations,

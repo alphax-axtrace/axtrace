@@ -285,6 +285,7 @@ const masterData = {
         workingPackage: "勤務パッケージ",
         annualLeaveEntitlementDays: "年次有給休暇",
         medicalLeaveEntitlementDays: "病気休暇",
+        salaryEffectiveDate: "給与適用開始日",
       },
 
       hints: {

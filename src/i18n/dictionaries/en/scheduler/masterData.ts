@@ -287,6 +287,7 @@ const masterData = {
         workingPackage: "Working Package",
         annualLeaveEntitlementDays: "Annual Leave",
         medicalLeaveEntitlementDays: "Medical Leave",
+        salaryEffectiveDate: "Salary Effective Date",
       },
 
       hints: {
@@ -318,7 +319,7 @@ const masterData = {
         hourlyRate: "Example: 7.50",
         dailySalary: "Example: 100",
         monthlySalary: "Example: 2800",
-        workingPackage: "Example: 6 day",
+        workingPackage: "Example: 6 Day",
         annualLeaveEntitlementDays: "Example: 7",
         medicalLeaveEntitlementDays: "Example: 14",
       },

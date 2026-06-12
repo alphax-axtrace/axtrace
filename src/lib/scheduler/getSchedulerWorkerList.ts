@@ -138,6 +138,8 @@ type GatewayWorker = {
   annualLeaveEntitlementDays?: number;
   medical_leave_entitlement_days?: number;
   medicalLeaveEntitlementDays?: number;
+  salary_effective_date?: string;
+  salaryEffectiveDate?: string;
 };
 
 type GatewayWorkerListResponse = {
@@ -212,6 +214,8 @@ export type WorkerListResponseItem = {
   annualLeaveEntitlementDays?: number;
   medical_leave_entitlement_days?: number;
   medicalLeaveEntitlementDays?: number;
+  salary_effective_date?: string;
+  salaryEffectiveDate?: string;
 };
 
 export type WorkerListApiResponse = {
@@ -569,6 +573,8 @@ function normalizeWorkerItem(
     item.annual_leave_entitlement_days ?? item.annualLeaveEntitlementDays;
   const medicalLeaveEntitlementDays =
     item.medical_leave_entitlement_days ?? item.medicalLeaveEntitlementDays;
+  const salaryEffectiveDate =
+    asString(item.salary_effective_date) || asString(item.salaryEffectiveDate);
   const gender = asString(item.gender);
   const preferredLanguage =
     asString(item.preferred_language) || asString(item.preferredLanguage);
@@ -639,6 +645,10 @@ function normalizeWorkerItem(
 
     medical_leave_entitlement_days: medicalLeaveEntitlementDays,
     medicalLeaveEntitlementDays,
+
+    salary_effective_date: salaryEffectiveDate,
+    salaryEffectiveDate,
+
     gender,
     preferred_language: preferredLanguage,
     preferredLanguage,
@@ -707,6 +717,8 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       school: "",
       address: "",
       referral: "",
+      salary_effective_date: "",
+      salaryEffectiveDate: "",
       planning_label: "",
       worker_display_label: "John Demo",
       workerId: "w001",
@@ -747,6 +759,8 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       school: "",
       address: "",
       referral: "",
+      salary_effective_date: "",
+      salaryEffectiveDate: "",
       planning_label: "",
       worker_display_label: "Mary Demo",
       workerId: "w002",
@@ -787,6 +801,8 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       school: "",
       address: "",
       referral: "",
+      salary_effective_date: "",
+      salaryEffectiveDate: "",
       planning_label: "",
       worker_display_label: "Ali Demo",
       workerId: "w003",
@@ -827,6 +843,8 @@ function buildDemoWorkerItems(): WorkerListResponseItem[] {
       school: "",
       address: "",
       referral: "",
+      salary_effective_date: "",
+      salaryEffectiveDate: "",
       planning_label: "",
       worker_display_label: "Siti Demo",
       workerId: "w004",

@@ -285,6 +285,7 @@ const masterData = {
         workingPackage: "รูปแบบการทำงาน",
         annualLeaveEntitlementDays: "วันลาพักร้อน",
         medicalLeaveEntitlementDays: "วันลาป่วย",
+        salaryEffectiveDate: "วันที่มีผลของเงินเดือน",
       },
 
       hints: {

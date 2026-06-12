@@ -86,7 +86,7 @@ export type SchedulerWorkerRow = {
   monthlySalary?: number;
   annualLeaveEntitlementDays?: number;
   medicalLeaveEntitlementDays?: number;
-
+  salaryEffectiveDate?: string;
   school?: string;
   planningLabel?: string;
   workerDisplayLabel?: string;
@@ -116,14 +116,13 @@ export type WorkerFormState = {
   paymentType: string;
   address: string;
   referral: string;
-
   payType: string;
   hourlyRate: string;
   dailyRate: string;
   monthlySalary: string;
   annualLeaveEntitlementDays: string;
   medicalLeaveEntitlementDays: string;
-
+  salaryEffectiveDate: string;
   school: string;
   joinDate: string;
   endDate: string;
@@ -154,6 +153,7 @@ export const EMPTY_WORKER_FORM: WorkerFormState = {
   hourlyRate: "",
   dailyRate: "",
   monthlySalary: "",
+  salaryEffectiveDate: "",
   annualLeaveEntitlementDays: "0",
   medicalLeaveEntitlementDays: "0",
   school: "",
@@ -398,7 +398,7 @@ export function toFormState(worker: SchedulerWorkerRow): WorkerFormState {
       typeof worker.medicalLeaveEntitlementDays === "number"
         ? String(worker.medicalLeaveEntitlementDays)
         : "",
-
+    salaryEffectiveDate: worker.salaryEffectiveDate ?? "",
     school: worker.school || "",
     joinDate: worker.joinDate ?? "",
     endDate: worker.endDate ?? "",
@@ -508,17 +508,24 @@ function sectionCardClassName(): string {
 function FieldLabel({
   children,
   hint,
+  required = false,
 }: {
   children: React.ReactNode;
   hint?: string;
+  required?: boolean;
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+      <span className="text-[12px] font-semibold text-slate-500 dark:text-slate-600">
         {children}
+        {required && (
+          <span className="ml-1 text-red-500">*</span>
+        )}
       </span>
       {hint ? (
-        <span className="text-xs text-slate-400 dark:text-slate-500">{hint}</span>
+        <span className="text-[10px] text-slate-400 dark:text-slate-500">
+          {hint}
+        </span>
       ) : null}
     </div>
   );
@@ -1208,7 +1215,7 @@ export function WorkerFormModal({
                 <div className="grid gap-3 md:grid-cols-2">
                   <FieldShell>
                     <label className={fieldStackClassName}>
-                      <FieldLabel>
+                      <FieldLabel required>
                         {t("scheduler.masterData.workers.form.fields.workerName")}
                       </FieldLabel>
                       <input
@@ -1653,6 +1660,8 @@ export function WorkerFormModal({
                       </FieldShell>
                     </>
                   ) : null}
+                </div>
+                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                   <FieldShell>
                     <label className={fieldStackClassName}>
                       <FieldLabel>
@@ -1669,10 +1678,28 @@ export function WorkerFormModal({
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
                       >
-                        <option value="4_DAY">4 day</option>
-                        <option value="5_DAY">5 day</option>
-                        <option value="6_DAY">6 day</option>
+                        <option value="4_DAY">4 {t("scheduler.masterData.workers.form.fixedAssignments.fields.day")}</option>
+                        <option value="5_DAY">5 {t("scheduler.masterData.workers.form.fixedAssignments.fields.day")}</option>
+                        <option value="6_DAY">6 {t("scheduler.masterData.workers.form.fixedAssignments.fields.day")}</option>
                       </select>
+                    </label>
+                  </FieldShell>
+
+                  <FieldShell>
+                    <label className={fieldStackClassName}>
+                      <FieldLabel>
+                        {t("scheduler.masterData.workers.form.fields.salaryEffectiveDate")}
+                      </FieldLabel>
+                      <input
+                        type="date"
+                        value={form.salaryEffectiveDate}
+                        title={form.salaryEffectiveDate}
+                        onChange={(event) =>
+                          onChange("salaryEffectiveDate", event.target.value)
+                        }
+                        className={inputClassName(isSaving)}
+                        disabled={isSaving}
+                      />
                     </label>
                   </FieldShell>
 

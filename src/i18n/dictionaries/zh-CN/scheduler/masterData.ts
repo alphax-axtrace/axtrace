@@ -285,6 +285,7 @@ const masterData = {
         workingPackage: "工作套餐",
         annualLeaveEntitlementDays: "年假",
         medicalLeaveEntitlementDays: "病假",
+        salaryEffectiveDate: "薪资生效日期",
       },
 
       hints: {
