@@ -31,6 +31,8 @@ frontend:
         # ✅ Cognito for SSR auth
         - env | grep -e '^COGNITO_' >> .env.production || true
 
+        - env | grep -e '^NEXT_PUBLIC_' >> .env.production || true
+
         # Build Next.js
         - npm run build
 
