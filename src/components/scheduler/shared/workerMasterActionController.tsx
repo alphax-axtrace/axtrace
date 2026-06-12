@@ -54,7 +54,6 @@ type LegacyWorkerUpsertRequest = {
         hourly_rate?: number;
         daily_rate?: number;
         monthly_salary?: number
-        work_days_per_week?: number;
         annual_leave_entitlement_days?: number;
         medical_leave_entitlement_days?: number;
         gender?: string;
@@ -90,7 +89,6 @@ type UpsertApiResponse = {
         daily_rate?: number;
         dailyRate?: number;
         monthly_salary?: number;
-        work_days_per_week?: number;
         annual_leave_entitlement_days?: number;
         medical_leave_entitlement_days?: number;
         preferred_location?: string;
@@ -254,11 +252,6 @@ function normalizeWorkerFromApiItem(
             item.monthly_salary ??
             fallback.monthlySalary,
 
-        workDaysPerWeek:
-            item.workDaysPerWeek ??
-            item.work_days_per_week ??
-            fallback.workDaysPerWeek,
-
         annualLeaveEntitlementDays:
             item.annualLeaveEntitlementDays ??
             item.annual_leave_entitlement_days ??
@@ -308,7 +301,6 @@ function buildLegacyWorkerUpsertRequest(
             hourly_rate: parseOptionalNumberInput(form.hourlyRate),
             daily_rate: parseOptionalNumberInput(form.dailyRate),
             monthly_salary: parseOptionalNumberInput(form.monthlySalary),
-            work_days_per_week: parseOptionalNumberInput(form.workDaysPerWeek),
             annual_leave_entitlement_days: parseOptionalNumberInput(
                 form.annualLeaveEntitlementDays
             ),
@@ -477,7 +469,6 @@ export function useWorkerMasterActionController({
             hourlyRate: parseOptionalNumberInput(workerForm.hourlyRate),
             dailyRate: parseOptionalNumberInput(workerForm.dailyRate),
             monthlySalary: parseOptionalNumberInput(workerForm.monthlySalary),
-            workDaysPerWeek: parseOptionalNumberInput(workerForm.workDaysPerWeek),
             annualLeaveEntitlementDays: parseOptionalNumberInput(
                 workerForm.annualLeaveEntitlementDays
             ),
@@ -642,10 +633,6 @@ export function useWorkerMasterActionController({
                 monthlySalary:
                     typeof worker.monthlySalary === "number"
                         ? String(worker.monthlySalary)
-                        : "",
-                workDaysPerWeek:
-                    typeof worker.workDaysPerWeek === "number"
-                        ? String(worker.workDaysPerWeek)
                         : "",
                 annualLeaveEntitlementDays:
                     typeof worker.annualLeaveEntitlementDays === "number"

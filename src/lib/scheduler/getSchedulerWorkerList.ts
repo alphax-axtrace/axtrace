@@ -136,8 +136,6 @@ type GatewayWorker = {
   dailyRate?: number;
   monthly_salary?: number;
   monthlySalary?: number;
-  work_days_per_week?: number;
-  workDaysPerWeek?: number;
   annual_leave_entitlement_days?: number;
   annualLeaveEntitlementDays?: number;
   medical_leave_entitlement_days?: number;
@@ -211,8 +209,6 @@ export type WorkerListResponseItem = {
   dailyRate?: number;
   monthly_salary?: number;
   monthlySalary?: number;
-  work_days_per_week?: number;
-  workDaysPerWeek?: number;
   annual_leave_entitlement_days?: number;
   annualLeaveEntitlementDays?: number;
   medical_leave_entitlement_days?: number;
@@ -570,7 +566,6 @@ function normalizeWorkerItem(
   const hourlyRate = item.hourly_rate ?? item.hourlyRate;
   const dailyRate = item.daily_rate ?? item.dailyRate;
   const monthlySalary = item.monthly_salary ?? item.monthlySalary;
-  const workDaysPerWeek = item.work_days_per_week ?? item.workDaysPerWeek;
   const annualLeaveEntitlementDays =
     item.annual_leave_entitlement_days ?? item.annualLeaveEntitlementDays;
   const medicalLeaveEntitlementDays =
@@ -638,9 +633,6 @@ function normalizeWorkerItem(
 
     monthly_salary: monthlySalary,
     monthlySalary,
-
-    work_days_per_week: workDaysPerWeek,
-    workDaysPerWeek,
 
     annual_leave_entitlement_days: annualLeaveEntitlementDays,
     annualLeaveEntitlementDays,

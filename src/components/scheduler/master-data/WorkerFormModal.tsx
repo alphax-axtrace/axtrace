@@ -82,7 +82,6 @@ export type SchedulerWorkerRow = {
   hourlyRate?: number;
   dailyRate?: number;
   monthlySalary?: number;
-  workDaysPerWeek?: number;
   annualLeaveEntitlementDays?: number;
   medicalLeaveEntitlementDays?: number;
 
@@ -118,7 +117,6 @@ export type WorkerFormState = {
   hourlyRate: string;
   dailyRate: string;
   monthlySalary: string;
-  workDaysPerWeek: string;
   annualLeaveEntitlementDays: string;
   medicalLeaveEntitlementDays: string;
 
@@ -150,7 +148,6 @@ export const EMPTY_WORKER_FORM: WorkerFormState = {
   hourlyRate: "",
   dailyRate: "",
   monthlySalary: "",
-  workDaysPerWeek: "",
   annualLeaveEntitlementDays: "",
   medicalLeaveEntitlementDays: "",
   school: "",
@@ -324,10 +321,6 @@ export function toFormState(worker: SchedulerWorkerRow): WorkerFormState {
     monthlySalary:
       typeof worker.monthlySalary === "number"
         ? String(worker.monthlySalary)
-        : "",
-    workDaysPerWeek:
-      typeof worker.workDaysPerWeek === "number"
-        ? String(worker.workDaysPerWeek)
         : "",
     annualLeaveEntitlementDays:
       typeof worker.annualLeaveEntitlementDays === "number"
@@ -1400,17 +1393,24 @@ export function WorkerFormModal({
                   ) : null}
                   <FieldShell>
                     <label className="flex flex-col gap-2">
-                      <FieldLabel>{t("scheduler.mdm.salary.workDaysPerWeek")}</FieldLabel>
-                      <input
-                        type="number"
-                        step="1"
-                        min="0"
-                        value={form.workDaysPerWeek}
-                        onChange={(event) => onChange("workDaysPerWeek", event.target.value)}
-                        placeholder={t("scheduler.mdm.salaryPlaceholders.workDaysPerWeek")}
+                      <FieldLabel>
+                        {t("scheduler.mdm.salary.workingPackage")}
+                      </FieldLabel>
+                      <select
+                        value={form.workingPackage}
+                        onChange={(event) => {
+                          const nextWorkingPackage =
+                            event.target.value as WorkerFormState["workingPackage"];
+
+                          onChange("workingPackage", nextWorkingPackage);
+                        }}
                         className={inputClassName(isSaving)}
                         disabled={isSaving}
-                      />
+                      >
+                        <option value="4_DAY">4 day</option>
+                        <option value="5_DAY">5 day</option>
+                        <option value="6_DAY">6 day</option>
+                      </select>
                     </label>
                   </FieldShell>
 
