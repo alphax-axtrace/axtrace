@@ -39,18 +39,12 @@ const quickAdd = {
   saveButton: "保存",
   savingButton: "保存中...",
 
-  validationRequiredSummary:
-    "请完成必填字段。",
-  validationStartRequired:
-    "开始时间不能为空。",
-  validationEndRequired:
-    "结束时间不能为空。",
-  validationEndAfterStart:
-    "结束时间必须晚于开始时间。",
-  validationOutletRequiredForShift:
-    "班次必须选择门店。",
-  validationSaveFailed:
-    "暂时无法保存，请稍后重试。",
+  validationRequiredSummary: "请完成必填字段。",
+  validationStartRequired: "开始时间不能为空。",
+  validationEndRequired: "结束时间不能为空。",
+  validationEndAfterStart: "结束时间必须晚于开始时间。",
+  validationOutletRequiredForShift: "班次必须选择门店。",
+  validationSaveFailed: "暂时无法保存，请稍后重试。",
 
   quickBadge: "快速",
   recentLabel: "最近",
@@ -65,6 +59,8 @@ const quickAdd = {
   categoryOff: "OFF",
   categoryDiscipline: "纪律",
   recentUsage: "已使用 {count}×",
+  payRateLabel: "时薪",
+  payRatePlaceholder: "7.50",
 };
 
 export default quickAdd;

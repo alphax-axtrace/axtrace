@@ -178,7 +178,9 @@ const AUTH_BYPASS_ENABLED =
   process.env.AUTH_BYPASS_ENABLED === "true";
 
 function normalizeHost(host: string): string {
-  const s = String(host || "").toLowerCase().trim();
+  const s = String(host || "")
+    .toLowerCase()
+    .trim();
   return s
     .replace(/^https?:\/\//, "")
     .split("/")[0]
@@ -188,7 +190,9 @@ function normalizeHost(host: string): string {
 }
 
 function normalizeTenant(value?: string | null): string | null {
-  const normalized = String(value || "").trim().toLowerCase();
+  const normalized = String(value || "")
+    .trim()
+    .toLowerCase();
   return normalized || null;
 }
 
@@ -204,7 +208,7 @@ function getSearchParamValue(
     | URLSearchParams
     | null
     | undefined,
-  key: string
+  key: string,
 ): string | null {
   if (!searchParams) return null;
 
@@ -222,7 +226,7 @@ function getSearchParamValue(
 }
 
 function buildDevBypassSessionUser(
-  resolvedTenantId: string | null
+  resolvedTenantId: string | null,
 ): SessionUser {
   return {
     userId: process.env.AUTH_BYPASS_USER_ID?.trim() || "dev-bypass-user",
@@ -237,7 +241,7 @@ function buildDevBypassSessionUser(
 }
 
 export async function resolveRequestContext(
-  input?: Request | ResolveRequestContextInput
+  input?: Request | ResolveRequestContextInput,
 ): Promise<ResolvedRequestContext> {
   const h = await headers();
   const cookieStore = await cookies();
@@ -246,8 +250,8 @@ export async function resolveRequestContext(
     input instanceof Request
       ? input
       : input && "req" in input
-      ? input.req
-      : undefined;
+        ? input.req
+        : undefined;
 
   const explicitSearchParams =
     input && !(input instanceof Request) && "searchParams" in input
@@ -261,7 +265,7 @@ export async function resolveRequestContext(
     normalizeHost(
       getSearchParamValue(explicitSearchParams, "dev_host") ||
         getSearchParamValue(urlSearchParams, "dev_host") ||
-        ""
+        "",
     ) || "";
 
   const axHost = normalizeHost(h.get("x-ax-host") || "");
@@ -299,18 +303,18 @@ export async function resolveRequestContext(
     getSearchParamValue(explicitSearchParams, "tenant") ||
       getSearchParamValue(explicitSearchParams, "tenantId") ||
       getSearchParamValue(urlSearchParams, "tenant") ||
-      getSearchParamValue(urlSearchParams, "tenantId")
+      getSearchParamValue(urlSearchParams, "tenantId"),
   );
 
-const shouldUseCookieDevTenant =
-  Boolean(cookieDevTenant) &&
-  Boolean(cookieDevHost) &&
-  !explicitQueryTenantId &&
-  !explicitDevHost;
+  const shouldUseCookieDevTenant =
+    Boolean(cookieDevTenant) &&
+    Boolean(cookieDevHost) &&
+    !explicitQueryTenantId &&
+    !explicitDevHost;
 
-const queryTenantId = shouldUseCookieDevTenant
-  ? cookieDevTenant
-  : explicitQueryTenantId;
+  const queryTenantId = shouldUseCookieDevTenant
+    ? cookieDevTenant
+    : explicitQueryTenantId;
 
   const hostTenantHeader = normalizeTenant(h.get("x-ax-tenant"));
   const uiTenantHint = hostTenantHeader;
@@ -356,35 +360,32 @@ const queryTenantId = shouldUseCookieDevTenant
     resolvedTenantId = null;
   }
 
-const rawSessionUser = AUTH_BYPASS_ENABLED
-  ? buildDevBypassSessionUser(resolvedTenantId)
-  : realSessionUser;
+  const rawSessionUser = AUTH_BYPASS_ENABLED
+    ? buildDevBypassSessionUser(resolvedTenantId)
+    : realSessionUser;
 
-const rawSessionTenantId = normalizeTenant(rawSessionUser?.tenantId);
+  const rawSessionTenantId = normalizeTenant(rawSessionUser?.tenantId);
 
-const isSessionTenantMismatch =
-  Boolean(rawSessionTenantId) &&
-  Boolean(resolvedTenantId) &&
-  rawSessionTenantId !== resolvedTenantId;
+  const isSessionTenantMismatch =
+    Boolean(rawSessionTenantId) &&
+    Boolean(resolvedTenantId) &&
+    rawSessionTenantId !== resolvedTenantId;
 
-const isPublicDemoContext =
-  resolvedTenantId === "demo" &&
-  hostPolicy.requireLogin === false;
+  const isPublicDemoContext =
+    resolvedTenantId === "demo" && hostPolicy.requireLogin === false;
 
-const hasExplicitTenantContext =
-  Boolean(explicitQueryTenantId) ||
-  Boolean(hostTenantId) ||
-  Boolean(uiTenantHint);
+  const hasExplicitTenantContext =
+    Boolean(explicitQueryTenantId) ||
+    Boolean(hostTenantId) ||
+    Boolean(uiTenantHint);
 
-const shouldInvalidateSession =
-  isSessionTenantMismatch &&
-  (
-    isPublicDemoContext ||
-    hasExplicitTenantContext ||
-    !hostPolicy.sharedPortal
-  );
+  const shouldInvalidateSession =
+    isSessionTenantMismatch &&
+    (isPublicDemoContext ||
+      hasExplicitTenantContext ||
+      !hostPolicy.sharedPortal);
 
-const sessionUser = shouldInvalidateSession ? null : rawSessionUser;
+  const sessionUser = shouldInvalidateSession ? null : rawSessionUser;
 
   const isGenericSharedPortalWithoutTenant =
     hostPolicy.sharedPortal === true &&
@@ -396,16 +397,17 @@ const sessionUser = shouldInvalidateSession ? null : rawSessionUser;
   const effectiveAuthProvider: AuthProvider = AUTH_BYPASS_ENABLED
     ? "none"
     : isGenericSharedPortalWithoutTenant
-    ? "local"
-    : hostPolicy.authProvider;
+      ? "local"
+      : hostPolicy.authProvider;
 
   const allowLocalPasswordLogin =
     AUTH_BYPASS_ENABLED ||
     isGenericSharedPortalWithoutTenant ||
     effectiveAuthProvider === "local";
 
-  const loginTenantRequired =
-    AUTH_BYPASS_ENABLED ? false : !allowLocalPasswordLogin;
+  const loginTenantRequired = AUTH_BYPASS_ENABLED
+    ? false
+    : !allowLocalPasswordLogin;
 
   const context: ResolvedRequestContext = {
     host: hostPolicy.host,
@@ -423,58 +425,14 @@ const sessionUser = shouldInvalidateSession ? null : rawSessionUser;
     loginEnabled: AUTH_BYPASS_ENABLED
       ? false
       : typeof hostPolicy.loginEnabled === "boolean"
-      ? hostPolicy.loginEnabled
-      : hostPolicy.requireLogin,
+        ? hostPolicy.loginEnabled
+        : hostPolicy.requireLogin,
     loginPath: normalizeLoginPath(hostPolicy.loginPath),
 
     effectiveAuthProvider,
     allowLocalPasswordLogin,
     loginTenantRequired,
   };
-
-  console.log("[resolveRequestContext] resolving", {
-    requestedHost,
-    devHost: devHost || null,
-    cookieDevHost: cookieDevHost || null,
-    cookieDevTenant: cookieDevTenant || null,
-    effectiveHost: hostPolicy.host,
-    headerHost: headerHost || null,
-    forwardedHost: forwardedHost || null,
-    axHost: axHost || null,
-    queryTenantId,
-    shouldUseCookieDevTenant,
-    hostTenantHeader,
-    authBypassEnabled: AUTH_BYPASS_ENABLED,
-    isPlainLocalhost,
-    hasExplicitSimulationContext,
-  });
-
-  console.log("[resolveRequestContext] resolved", {
-    host: context.host,
-    env: context.env,
-    hostTenantId: context.hostTenantId,
-    uiTenantHint: context.uiTenantHint,
-    queryTenantId,
-    sessionTenantId,
-    rawSessionTenantId,
-    isSessionTenantMismatch,
-    isPublicDemoContext,
-    shouldInvalidateSession,
-    resolvedTenantId: context.resolvedTenantId,
-    sharedPortal: context.sharedPortal,
-    requireLogin: context.requireLogin,
-    authProvider: context.authProvider,
-    effectiveAuthProvider: context.effectiveAuthProvider,
-    allowLocalPasswordLogin: context.allowLocalPasswordLogin,
-    loginTenantRequired: context.loginTenantRequired,
-    useGatewayAuth: context.useGatewayAuth,
-    loginEnabled: context.loginEnabled,
-    loginPath: context.loginPath,
-    hasSessionUser: Boolean(context.sessionUser),
-    sessionEmail: context.sessionUser?.email ?? null,
-    authBypassEnabled: AUTH_BYPASS_ENABLED,
-    isGenericSharedPortalWithoutTenant,
-  });
 
   return context;
 }

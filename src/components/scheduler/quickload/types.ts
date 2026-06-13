@@ -44,7 +44,12 @@ export type QuickLoadShift = {
   end: string;
   durationHours: number;
   status: QuickLoadShiftStatus;
+
   remarks?: string;
+
+  payRate?: number;
+  payRateSource?: string;
+
   isOff: boolean;
   isClosed: boolean;
 };
@@ -76,16 +81,13 @@ export type QuickLoadState = {
   outletGroups: QuickLoadOutletGroup[];
 };
 export type QuickLoadOutletGroup = {
-  company: string;        // IFM
+  company: string; // IFM
   brands: {
-    brand: string;        // KATSUAN
+    brand: string; // KATSUAN
     outletIds: string[];
   }[];
 };
-export type QuickLoadEmploymentFilter =
-  | "all"
-  | "full_time"
-  | "part_time";
+export type QuickLoadEmploymentFilter = "all" | "full_time" | "part_time";
 
 export type QuickLoadFilters = {
   periodMode: QuickLoadPeriodMode;
@@ -129,7 +131,4 @@ export type MoveRecommendation = {
   isSameOutletSameDay?: boolean;
 };
 
-export type MoveRecommendationMap = Record<
-  string,
-  MoveRecommendation
->;
+export type MoveRecommendationMap = Record<string, MoveRecommendation>;

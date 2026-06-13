@@ -46,17 +46,7 @@ export async function runAxCruAction({
       error: "Invalid CRU gateway response",
     };
   }
-  console.log("[runAxCruAction] upstream response", {
-    status: response.status,
-    ok: response.ok,
-    tenant,
-    actor,
-    agent: body.agent,
-    entity: body.entity,
-    action: body.action,
-    payload: body.payload,
-    data,
-  });
+
   if (!response.ok) {
     return {
       ok: false,

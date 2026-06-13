@@ -236,7 +236,7 @@ function addDays(dateText: string, days: number): string {
   date.setUTCDate(date.getUTCDate() + days);
 
   return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(
-    date.getUTCDate()
+    date.getUTCDate(),
   )}`;
 }
 
@@ -303,7 +303,7 @@ function isTenantStagingHost(host: string): boolean {
 function getDevHostFromRequest(req: Request): string {
   const requestUrl = new URL(req.url);
   const directDevHost = normalizeHost(
-    asString(requestUrl.searchParams.get("dev_host"))
+    asString(requestUrl.searchParams.get("dev_host")),
   );
 
   if (directDevHost) {
@@ -338,8 +338,7 @@ function isDemoHost(host: string): boolean {
   const normalized = normalizeHost(host);
 
   return (
-    normalized === "staging-demo.axtrace.ai" ||
-    normalized === "demo.axtrace.ai"
+    normalized === "staging-demo.axtrace.ai" || normalized === "demo.axtrace.ai"
   );
 }
 
@@ -365,7 +364,7 @@ function shouldBlockDemoLiveData(req: Request): boolean {
 
 function runSchedulerDemo(
   _mode: string,
-  scheduleDate: string
+  scheduleDate: string,
 ): SchedulerDemoRunResult {
   const baseDate = isIsoDate(scheduleDate) ? scheduleDate : "2026-03-16";
 
@@ -383,7 +382,7 @@ function runSchedulerDemo(
   ];
 
   const dates = Array.from({ length: 7 }, (_, index) =>
-    addDays(baseDate, index)
+    addDays(baseDate, index),
   );
 
   const slots: DemoSlot[] = [
@@ -478,7 +477,7 @@ function runSchedulerDemo(
   ];
 
   const assignedSlots = slots.filter(
-    (slot) => asString(slot.assigned_worker_id) && slot.status !== "open"
+    (slot) => asString(slot.assigned_worker_id) && slot.status !== "open",
   ).length;
 
   return {
@@ -500,7 +499,12 @@ function runSchedulerDemo(
 }
 
 function buildNotificationCandidates(args: {
-  workers: Array<{ id?: string; workerId?: string; name?: string; phone?: string }>;
+  workers: Array<{
+    id?: string;
+    workerId?: string;
+    name?: string;
+    phone?: string;
+  }>;
   slots: Array<{
     id: string;
     status?: string;
@@ -572,14 +576,14 @@ function buildNotificationCandidates(args: {
 function buildDemoRunResponse(
   tenantId: string,
   scheduleDate: string,
-  weekLabel: string
+  weekLabel: string,
 ): SchedulerPublishApiResponse {
   const demo = runSchedulerDemo("init", scheduleDate);
   const slots = demo.outputs.output_json.state.slots;
   const workers = demo.outputs.output_json.state.workers;
 
   const assignedSlots = slots.filter(
-    (s) => s.assigned_worker_id && s.status !== "open"
+    (s) => s.assigned_worker_id && s.status !== "open",
   );
 
   const notificationCandidates = buildNotificationCandidates({
@@ -607,7 +611,7 @@ function buildGatewayRequestBody(
   body: SchedulerRunRequest,
   tenantId: string,
   scheduleDate: string,
-  weekLabel: string
+  weekLabel: string,
 ): SchedulerRunRequest {
   return {
     ...body,
@@ -623,19 +627,19 @@ function buildGatewayRequestBody(
 function mapGatewayPublishResponse(
   data: GatewayRunResponse | null,
   tenantId: string,
-  weekLabel: string
+  weekLabel: string,
 ): SchedulerPublishApiResponse {
   if (data?.published && data.summary) {
     return {
       ok: true,
       published: true,
-      tenantId:
-        asString(data.tenantId) || asString(data.tenant_id) || tenantId,
+      tenantId: asString(data.tenantId) || asString(data.tenant_id) || tenantId,
       weekLabel:
         asString(data.weekLabel) || asString(data.week_label) || weekLabel,
       summary: {
-        totalAssignments:
-          Number(data.summary.totalAssignments ?? data.summary.totalSlots ?? 0),
+        totalAssignments: Number(
+          data.summary.totalAssignments ?? data.summary.totalSlots ?? 0,
+        ),
         assignedSlots: Number(data.summary.assignedSlots ?? 0),
         unassignedSlots: Number(data.summary.unassignedSlots ?? 0),
       },
@@ -674,12 +678,10 @@ function mapGatewayPublishResponse(
     ? payload.state.workers
     : [];
 
-  const slots = Array.isArray(payload?.state?.slots)
-    ? payload.state.slots
-    : [];
+  const slots = Array.isArray(payload?.state?.slots) ? payload.state.slots : [];
 
   const assignedSlots = slots.filter(
-    (s) => s.assigned_worker_id && asString(s.status).toLowerCase() !== "open"
+    (s) => s.assigned_worker_id && asString(s.status).toLowerCase() !== "open",
   );
 
   const notificationCandidates = buildNotificationCandidates({
@@ -706,7 +708,7 @@ function mapGatewayPublishResponse(
 function buildDemoBlockedRunResponse(
   tenantId: string,
   scheduleDate: string,
-  weekLabel: string
+  weekLabel: string,
 ): SchedulerPublishApiResponse {
   return {
     ok: true,
@@ -744,7 +746,7 @@ export async function POST(req: Request) {
           ok: false,
           reason: "schedule_date is required",
         } satisfies SchedulerPublishApiResponse,
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -755,12 +757,15 @@ export async function POST(req: Request) {
     if (tenantId === "demo") {
       return NextResponse.json(
         buildDemoRunResponse(tenantId, scheduleDate, weekLabel),
-        { status: 200 }
+        { status: 200 },
       );
     }
 
     if (shouldBlockDemoLiveData(req)) {
-      console.log("[scheduler/publish proxy] demo host blocked =", effectiveHost);
+      console.log(
+        "[scheduler/publish proxy] demo host blocked =",
+        effectiveHost,
+      );
       console.log("[scheduler/publish proxy] raw request host =", requestHost);
       console.log("[scheduler/publish proxy] dev_host =", devHost);
       console.log("[scheduler/publish proxy] tenantId =", tenantId);
@@ -769,13 +774,16 @@ export async function POST(req: Request) {
 
       return NextResponse.json(
         buildDemoBlockedRunResponse(tenantId, scheduleDate, weekLabel),
-        { status: 200 }
+        { status: 200 },
       );
     }
-    console.log("[publish route] AXTRACE_API_BASE =", process.env.AXTRACE_API_BASE);
+    console.log(
+      "[publish route] AXTRACE_API_BASE =",
+      process.env.AXTRACE_API_BASE,
+    );
     console.log(
       "[publish route] NEXT_PUBLIC_AXTRACE_API_BASE =",
-      process.env.NEXT_PUBLIC_AXTRACE_API_BASE
+      process.env.NEXT_PUBLIC_AXTRACE_API_BASE,
     );
     const gatewayBase = getGatewayBase();
 
@@ -785,7 +793,7 @@ export async function POST(req: Request) {
           ok: false,
           reason: "AXTRACE API base is not configured",
         } satisfies SchedulerPublishApiResponse,
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -796,19 +804,7 @@ export async function POST(req: Request) {
       body,
       tenantId,
       scheduleDate,
-      weekLabel
-    );
-
-    console.log("[scheduler/publish proxy] raw request host =", requestHost);
-    console.log("[scheduler/publish proxy] dev_host =", devHost);
-    console.log("[scheduler/publish proxy] effective host =", effectiveHost);
-    console.log("[scheduler/publish proxy] tenantId =", tenantId);
-    console.log("[scheduler/publish proxy] scheduleDate =", scheduleDate);
-    console.log("[scheduler/publish proxy] weekLabel =", weekLabel);
-    console.log("[scheduler/publish proxy] upstreamUrl =", upstreamUrl);
-    console.log(
-      "[scheduler/publish proxy] upstreamBody =",
-      JSON.stringify(upstreamBody)
+      weekLabel,
     );
 
     const res = await fetch(upstreamUrl, {
@@ -824,29 +820,19 @@ export async function POST(req: Request) {
     const parsed = await parseJsonSafe(res);
     const data = parsed as GatewayRunResponse | null;
 
-    console.log("[scheduler/publish proxy] upstream status =", res.status);
-    console.log(
-      "[scheduler/publish proxy] upstream keys =",
-      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
-    );
-    console.log(
-      "[scheduler/publish proxy] upstream body =",
-      JSON.stringify(data, null, 2)
-    );
-
     if (!res.ok) {
       return NextResponse.json(
         {
           ok: false,
           reason: extractErrorMessage(data, "Scheduler publish failed"),
         } satisfies SchedulerPublishApiResponse,
-        { status: res.status }
+        { status: res.status },
       );
     }
 
     return NextResponse.json(
       mapGatewayPublishResponse(data, tenantId, weekLabel),
-      { status: 200 }
+      { status: 200 },
     );
   } catch (err: unknown) {
     const message =
@@ -857,7 +843,7 @@ export async function POST(req: Request) {
         ok: false,
         reason: message,
       } satisfies SchedulerPublishApiResponse,
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

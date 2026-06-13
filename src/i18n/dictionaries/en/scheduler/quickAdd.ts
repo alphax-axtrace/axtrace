@@ -58,7 +58,9 @@ const quickAdd = {
   categorySchool: "School",
   categoryOff: "OFF",
   categoryDiscipline: "Discipline",
-    recentUsage: "Used {count}×",
+  recentUsage: "Used {count}×",
+  payRateLabel: "Pay Rate",
+  payRatePlaceholder: "7.50",
 };
 
 export default quickAdd;

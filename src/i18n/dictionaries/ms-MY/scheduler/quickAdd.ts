@@ -39,18 +39,12 @@ const quickAdd = {
   saveButton: "Simpan",
   savingButton: "Menyimpan...",
 
-  validationRequiredSummary:
-    "Sila lengkapkan medan wajib.",
-  validationStartRequired:
-    "Masa mula diperlukan.",
-  validationEndRequired:
-    "Masa tamat diperlukan.",
-  validationEndAfterStart:
-    "Masa tamat mesti selepas masa mula.",
-  validationOutletRequiredForShift:
-    "Outlet diperlukan untuk syif.",
-  validationSaveFailed:
-    "Tidak dapat menyimpan. Sila cuba lagi.",
+  validationRequiredSummary: "Sila lengkapkan medan wajib.",
+  validationStartRequired: "Masa mula diperlukan.",
+  validationEndRequired: "Masa tamat diperlukan.",
+  validationEndAfterStart: "Masa tamat mesti selepas masa mula.",
+  validationOutletRequiredForShift: "Outlet diperlukan untuk syif.",
+  validationSaveFailed: "Tidak dapat menyimpan. Sila cuba lagi.",
 
   quickBadge: "Pantas",
   recentLabel: "Terkini",
@@ -65,6 +59,8 @@ const quickAdd = {
   categoryOff: "OFF",
   categoryDiscipline: "Disiplin",
   recentUsage: "Digunakan {count}×",
+  payRateLabel: "Kadar Gaji",
+  payRatePlaceholder: "7.50",
 };
 
 export default quickAdd;

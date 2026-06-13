@@ -73,6 +73,8 @@ type RawSlot = Record<string, unknown> & {
   worker_name?: string;
 
   remarks?: string;
+  pay_rate?: string;
+  pay_rate_source?: string;
   confirmation_status?: string;
   updated_by?: string;
 };
@@ -216,7 +218,7 @@ function addDaysIsoDate(isoDate: string, days: number): string {
 
 function buildWeekDates(startDate: string): string[] {
   return Array.from({ length: 7 }, (_, index) =>
-    addDaysIsoDate(startDate, index)
+    addDaysIsoDate(startDate, index),
   );
 }
 
@@ -269,7 +271,7 @@ function parseOutletHierarchy(name: string): {
 function calculateDurationHours(
   start: string,
   end: string,
-  fallback: number
+  fallback: number,
 ): number {
   if (fallback > 0) return fallback;
 
@@ -343,13 +345,10 @@ function normalizeWorkers(rawWorkers: RawWorker[]): QuickLoadWorker[] {
           text(worker.display_label) ||
           name,
 
-        workerType:
-          text(worker.worker_type) ||
-          text(worker.type),
+        workerType: text(worker.worker_type) || text(worker.type),
 
         preferredLanguage:
-          text(worker.preferredLanguage) ||
-          text(worker.preferred_language),
+          text(worker.preferredLanguage) || text(worker.preferred_language),
 
         active: worker.active !== false,
       };
@@ -365,7 +364,7 @@ function normalizeOutletLookupKey(value: unknown): string {
 }
 
 function buildOutletAliasMap(
-  outlets: QuickLoadOutlet[]
+  outlets: QuickLoadOutlet[],
 ): Map<string, QuickLoadOutlet> {
   const map = new Map<string, QuickLoadOutlet>();
 
@@ -391,7 +390,7 @@ function getOperationalStatus(slot: RawSlot): string {
 }
 
 function normalizeConfirmationStatus(
-  value: unknown
+  value: unknown,
 ): "CONFIRMED" | "NOT_CONFIRMED" | undefined {
   if (value === "CONFIRMED") return "CONFIRMED";
   if (value === "NOT_CONFIRMED") return "NOT_CONFIRMED";
@@ -400,7 +399,7 @@ function normalizeConfirmationStatus(
 
 function normalizeShifts(
   rawSlots: RawSlot[],
-  outletByAlias: Map<string, QuickLoadOutlet>
+  outletByAlias: Map<string, QuickLoadOutlet>,
 ): QuickLoadShift[] {
   return rawSlots
     .filter((slot) => !isSoftDeleted(slot))
@@ -425,7 +424,9 @@ function normalizeShifts(
         outletByAlias.get(normalizeOutletLookupKey(rawOutletName));
 
       const outletId = isOff ? "OFF" : outlet?.id || rawOutletId;
-      const outletName = isOff ? "OFF" : outlet?.name || rawOutletName || outletId;
+      const outletName = isOff
+        ? "OFF"
+        : outlet?.name || rawOutletName || outletId;
 
       const workerId = getRawWorkerId(slot);
       const workerName = getRawWorkerName(slot, workerId);
@@ -435,6 +436,18 @@ function normalizeShifts(
       const status = getOperationalStatus(slot);
       const shiftLabel = text(slot.shift);
       const remarks = text(slot.remarks);
+      const payRateRaw = slot.pay_rate;
+      const payRate =
+        payRateRaw === undefined ||
+        payRateRaw === null ||
+        String(payRateRaw).trim() === ""
+          ? undefined
+          : Number(payRateRaw);
+
+      const payRateSource =
+        typeof slot.pay_rate_source === "string"
+          ? slot.pay_rate_source.trim()
+          : "";
 
       return {
         id,
@@ -445,7 +458,9 @@ function normalizeShifts(
         source_pk: text(slot.source_pk),
         source_sk: text(slot.source_sk),
 
-        confirmation_status: normalizeConfirmationStatus(slot.confirmation_status),
+        confirmation_status: normalizeConfirmationStatus(
+          slot.confirmation_status,
+        ),
         updated_by: text(slot.updated_by),
 
         date,
@@ -461,16 +476,24 @@ function normalizeShifts(
         durationHours: calculateDurationHours(
           start,
           end,
-          slot.duration_hours ?? 0
+          slot.duration_hours ?? 0,
         ),
         status,
         remarks,
+
+        payRate,
+        payRateSource,
+
         isOff,
         isClosed: normalizeWorkerKey(workerId) === "RESTAURANT_CLOSED",
       };
     })
     .filter(
-      (shift) => shift.id && shift.date && shift.workerId && (shift.outletId || shift.isOff)
+      (shift) =>
+        shift.id &&
+        shift.date &&
+        shift.workerId &&
+        (shift.outletId || shift.isOff),
     );
 }
 
@@ -516,10 +539,7 @@ function isHiddenOperationalStatus(status: string): boolean {
   );
 }
 
-function isVisibleShift(
-  shift: QuickLoadShift,
-  outletIds: string[]
-): boolean {
+function isVisibleShift(shift: QuickLoadShift, outletIds: string[]): boolean {
   if (isHiddenOperationalStatus(shift.status)) {
     return false;
   }
@@ -543,10 +563,7 @@ function isVisibleShift(
   );
 }
 
-function compareQuickLoadShifts(
-  a: QuickLoadShift,
-  b: QuickLoadShift
-): number {
+function compareQuickLoadShifts(a: QuickLoadShift, b: QuickLoadShift): number {
   if (a.isOff && !b.isOff) return 1;
   if (!a.isOff && b.isOff) return -1;
 

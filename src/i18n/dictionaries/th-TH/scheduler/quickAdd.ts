@@ -39,18 +39,12 @@ const quickAdd = {
   saveButton: "บันทึก",
   savingButton: "กำลังบันทึก...",
 
-  validationRequiredSummary:
-    "กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน",
-  validationStartRequired:
-    "กรุณาระบุเวลาเริ่ม",
-  validationEndRequired:
-    "กรุณาระบุเวลาสิ้นสุด",
-  validationEndAfterStart:
-    "เวลาสิ้นสุดต้องหลังเวลาเริ่ม",
-  validationOutletRequiredForShift:
-    "กะต้องระบุสาขา",
-  validationSaveFailed:
-    "ไม่สามารถบันทึกได้ กรุณาลองอีกครั้ง",
+  validationRequiredSummary: "กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน",
+  validationStartRequired: "กรุณาระบุเวลาเริ่ม",
+  validationEndRequired: "กรุณาระบุเวลาสิ้นสุด",
+  validationEndAfterStart: "เวลาสิ้นสุดต้องหลังเวลาเริ่ม",
+  validationOutletRequiredForShift: "กะต้องระบุสาขา",
+  validationSaveFailed: "ไม่สามารถบันทึกได้ กรุณาลองอีกครั้ง",
 
   quickBadge: "ด่วน",
   recentLabel: "ล่าสุด",
@@ -65,6 +59,8 @@ const quickAdd = {
   categoryOff: "OFF",
   categoryDiscipline: "วินัย",
   recentUsage: "ใช้แล้ว {count}×",
+  payRateLabel: "อัตราค่าจ้าง",
+  payRatePlaceholder: "7.50",
 };
 
 export default quickAdd;

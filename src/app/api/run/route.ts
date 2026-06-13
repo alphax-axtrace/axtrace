@@ -208,7 +208,9 @@ function normalizeHost(h: string): string {
 }
 
 function inferEnvFromRequest(req: Request): AxEnv {
-  const forwardedHost = normalizeHost(req.headers.get("x-forwarded-host") || "");
+  const forwardedHost = normalizeHost(
+    req.headers.get("x-forwarded-host") || "",
+  );
   const host = normalizeHost(req.headers.get("host") || "");
 
   const hdr = (req.headers.get("x-ax-env") || "").toLowerCase().trim();
@@ -223,7 +225,7 @@ function inferEnvFromRequest(req: Request): AxEnv {
 
 function readTenantHints(
   req: Request,
-  raw?: RunReqRaw
+  raw?: RunReqRaw,
 ): {
   headerTenant?: string;
   queryTenant?: string;
@@ -304,7 +306,9 @@ function pickDemoRaw(v: unknown): Record<string, unknown> | undefined {
  * Scheduler FULL workspace expects:
  * { state: {...}, policy: {...}, meta: {...} }
  */
-function looksLikeSchedulerFullPayload(x: unknown): x is Record<string, unknown> {
+function looksLikeSchedulerFullPayload(
+  x: unknown,
+): x is Record<string, unknown> {
   if (!isRecord(x)) return false;
   return isRecord(x["state"]) && isRecord(x["policy"]) && isRecord(x["meta"]);
 }
@@ -333,19 +337,26 @@ function pickSchedulerStructuredPayload(v: unknown): unknown | null {
   if (raw) {
     candidates.push(raw);
 
-    const rawOut = isRecord(raw["outputs"]) ? (raw["outputs"] as Record<string, unknown>) : null;
+    const rawOut = isRecord(raw["outputs"])
+      ? (raw["outputs"] as Record<string, unknown>)
+      : null;
     if (rawOut) {
       candidates.push(rawOut["output_json"], rawOut["structured_output"]);
     }
 
-    const rawData = isRecord(raw["data"]) ? (raw["data"] as Record<string, unknown>) : null;
+    const rawData = isRecord(raw["data"])
+      ? (raw["data"] as Record<string, unknown>)
+      : null;
     const rawDataOut =
       rawData && isRecord(rawData["outputs"])
         ? (rawData["outputs"] as Record<string, unknown>)
         : null;
 
     if (rawDataOut) {
-      candidates.push(rawDataOut["output_json"], rawDataOut["structured_output"]);
+      candidates.push(
+        rawDataOut["output_json"],
+        rawDataOut["structured_output"],
+      );
     }
   }
 
@@ -371,7 +382,11 @@ function jsonStringifySafe(payload: unknown): string {
   }
 }
 
-function demoPayload(appKey: AppKey, message: string, mode: Mode): CachedPayload {
+function demoPayload(
+  appKey: AppKey,
+  message: string,
+  mode: Mode,
+): CachedPayload {
   if (appKey === "scheduler") {
     const resultUnknown: unknown = runSchedulerDemo(message);
 
@@ -416,7 +431,8 @@ function demoPayload(appKey: AppKey, message: string, mode: Mode): CachedPayload
   const fallback = {
     mode: "demo",
     title: `${appKey} — Demo Mode`,
-    summary: "Demo mode is enabled for this app, but no demo handler is configured.",
+    summary:
+      "Demo mode is enabled for this app, but no demo handler is configured.",
   };
 
   return {
@@ -458,7 +474,7 @@ export async function POST(req: Request) {
             resolvedTenantId: auth.resolvedTenantId,
           },
         } satisfies ApiRunResponse,
-        { status }
+        { status },
       );
     }
 
@@ -473,8 +489,11 @@ export async function POST(req: Request) {
 
     if (!raw?.appKey || !isAppKey(raw.appKey)) {
       return NextResponse.json(
-        { answer: "", error: `Invalid appKey: ${raw?.appKey}` } satisfies ApiRunResponse,
-        { status: 400 }
+        {
+          answer: "",
+          error: `Invalid appKey: ${raw?.appKey}`,
+        } satisfies ApiRunResponse,
+        { status: 400 },
       );
     }
 
@@ -482,7 +501,9 @@ export async function POST(req: Request) {
       appKey: raw.appKey,
       message: String(raw.message ?? ""),
       conversationId: raw.conversationId ? String(raw.conversationId) : "",
-      userId: auth.context.sessionUser?.email || (raw.userId ? String(raw.userId) : "axtrace-mvp-user"),
+      userId:
+        auth.context.sessionUser?.email ||
+        (raw.userId ? String(raw.userId) : "axtrace-mvp-user"),
       audience: isAudience(raw.audience) ? raw.audience : undefined,
       promptId:
         typeof raw.promptId === "string" && raw.promptId.trim()
@@ -493,59 +514,16 @@ export async function POST(req: Request) {
 
     const app = getAppDef(body.appKey);
 
-    console.log("[/api/run]", {
-      appKey: app.key,
-      type: app.type,
-      mode: body.mode,
-      conversationId: body.conversationId ? "(present)" : "(empty)",
-      promptId: body.promptId ? "(present)" : "(empty)",
-      trustedTenantId: auth.resolvedTenantId,
-    });
-
     // 3) Trusted tenant comes ONLY from auth result
     const tenantId = auth.resolvedTenantId || "demo";
-const runtimePrompt = buildAxTraceInjectedPrompt(body);
-console.log("[/api/run] PROMPT_INJECTION", {
-  appKey: body.appKey,
-  injected: body.appKey === "tracey",
-  originalChars: body.message.length,
-  runtimeChars: runtimePrompt.length,
-  prefixApplied: runtimePrompt.startsWith("AxTrace "),
-});
+    const runtimePrompt = buildAxTraceInjectedPrompt(body);
+
     const axEnv: AxEnv = inferEnvFromRequest(req);
-    const policyVersion = (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
-
-    console.log("[/api/run] TENANT_CTX", {
-      trustedTenantId: tenantId,
-      env: axEnv,
-      host: normalizeHost(req.headers.get("host") || ""),
-      forwardedHost: normalizeHost(req.headers.get("x-forwarded-host") || ""),
-      tenantHints,
-    });
-
-    if (tenantHints.headerTenant || tenantHints.queryTenant || tenantHints.bodyTenant) {
-      console.log("[/api/run] TENANT_HINT_IGNORED", {
-        trustedTenantId: tenantId,
-        headerTenant: tenantHints.headerTenant ?? "(missing)",
-        queryTenant: tenantHints.queryTenant ?? "(missing)",
-        bodyTenant: tenantHints.bodyTenant ?? "(missing)",
-      });
-    }
+    const policyVersion =
+      (process.env.AX_HR_POLICY_VERSION || "default").trim() || "default";
 
     // 4) Cache decision
     const useCache = shouldUseCache(body);
-
-    console.log("[cache] decision", {
-      enabled: (process.env.AX_CACHE_ENABLED || "0") === "1",
-      appKey: body.appKey,
-      useCache,
-      isStateless: !body.conversationId,
-      hasPromptId: Boolean(body.promptId),
-      tenantId,
-      policyVersion,
-      mode: body.mode,
-      allowlist: (process.env.AX_CACHE_APP_ALLOWLIST || "").trim() || "(all)",
-    });
 
     // ======================================================
     // DEMO APPS
@@ -560,7 +538,7 @@ console.log("[/api/run] PROMPT_INJECTION", {
             audience: safeCacheAudience(body.audience),
             policyVersion,
           },
-          { promptId: body.promptId, message: body.message }
+          { promptId: body.promptId, message: body.message },
         );
 
         if (cached?.answer) {
@@ -599,7 +577,7 @@ console.log("[/api/run] PROMPT_INJECTION", {
             policyVersion,
           },
           { promptId: body.promptId, message: body.message },
-          payload
+          payload,
         );
 
         if (stored) {
@@ -630,8 +608,11 @@ console.log("[/api/run] PROMPT_INJECTION", {
 
     if (!DIFY_BASE_URL || !DIFY_API_KEY) {
       return NextResponse.json(
-        { answer: "", error: "Missing Dify configuration" } satisfies ApiRunResponse,
-        { status: 500 }
+        {
+          answer: "",
+          error: "Missing Dify configuration",
+        } satisfies ApiRunResponse,
+        { status: 500 },
       );
     }
 
@@ -649,7 +630,7 @@ console.log("[/api/run] PROMPT_INJECTION", {
           audience: safeCacheAudience(body.audience),
           policyVersion,
         },
-        { promptId: body.promptId, message: body.message }
+        { promptId: body.promptId, message: body.message },
       );
 
       if (cached?.answer) {
@@ -697,7 +678,9 @@ console.log("[/api/run] PROMPT_INJECTION", {
 
       const json = (await resp.json()) as WorkflowRunResponse;
       const outputsRaw = json?.data?.outputs;
-      const outputs: Record<string, unknown> = isRecord(outputsRaw) ? outputsRaw : {};
+      const outputs: Record<string, unknown> = isRecord(outputsRaw)
+        ? outputsRaw
+        : {};
       const text = extractWorkflowText(outputs);
 
       const payload: CachedPayload = {
@@ -720,7 +703,7 @@ console.log("[/api/run] PROMPT_INJECTION", {
             policyVersion,
           },
           { promptId: body.promptId, message: body.message },
-          payload
+          payload,
         );
 
         if (stored) {
@@ -765,7 +748,8 @@ console.log("[/api/run] PROMPT_INJECTION", {
 
     const payload: CachedPayload = {
       answer: typeof json.answer === "string" ? json.answer : "",
-      conversationId: typeof json.conversation_id === "string" ? json.conversation_id : "",
+      conversationId:
+        typeof json.conversation_id === "string" ? json.conversation_id : "",
       messageId: typeof json.message_id === "string" ? json.message_id : "",
       usage: "metadata" in json ? json.metadata : null,
       raw: json,
@@ -788,7 +772,7 @@ console.log("[/api/run] PROMPT_INJECTION", {
           policyVersion,
         },
         { promptId: body.promptId, message: body.message },
-        payload
+        payload,
       );
 
       if (stored) {
@@ -813,7 +797,7 @@ console.log("[/api/run] PROMPT_INJECTION", {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
       { answer: "", error: msg } satisfies ApiRunResponse,
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

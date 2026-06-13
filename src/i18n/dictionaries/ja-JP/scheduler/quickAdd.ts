@@ -59,6 +59,8 @@ const quickAdd = {
   categoryOff: "OFF",
   categoryDiscipline: "規律",
   recentUsage: "{count}回使用",
+  payRateLabel: "時給",
+  payRatePlaceholder: "7.50",
 };
 
 export default quickAdd;

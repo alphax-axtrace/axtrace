@@ -126,29 +126,6 @@ export async function POST(req: NextRequest) {
       devActor ||
       (isSchedulerRuntimeRead(body) || isDemoRead ? RUNTIME_READ_ACTOR : "");
 
-    console.log("[ax-cru/run] tenant + actor resolution", {
-      tenant,
-      tenantSource: cruTenantContext.source,
-      tenantDebug: cruTenantContext.debug,
-      contextTenant: context.resolvedTenantId,
-      hasSessionUser: Boolean(context.sessionUser),
-      sessionEmail: context.sessionUser?.email ?? null,
-      contextActor: contextActor || null,
-      cookieActor: cookieActor || null,
-      devActor: devActor || null,
-      fallbackActorUsed:
-        !contextActor && !cookieActor && !devActor && Boolean(actor),
-      action: body.action,
-      isDemoRead,
-      isSchedulerRuntimeRead: isSchedulerRuntimeRead(body),
-      cookieAxEmail: req.cookies.get("ax_email")?.value ?? null,
-      cookieAxUser: req.cookies.get("ax_user")?.value ?? null,
-      cookieAxUserId: req.cookies.get("ax_user_id")?.value ?? null,
-      cookieAxTenant: req.cookies.get("ax_tenant")?.value ?? null,
-      cookieDevTenant: req.cookies.get("ax_dev_tenant")?.value ?? null,
-      cookieDevHost: req.cookies.get("ax_dev_host")?.value ?? null,
-    });
-
     if (!actor) {
       return NextResponse.json(
         {
@@ -158,14 +135,6 @@ export async function POST(req: NextRequest) {
         { status: 401 },
       );
     }
-    console.log("[ax-cru/run] final body before CRU", {
-      tenant,
-      actor,
-      agent: body.agent,
-      entity: body.entity,
-      action: body.action,
-      payload: body.payload,
-    });
     const result = await runAxCruAction({
       body,
       tenant,

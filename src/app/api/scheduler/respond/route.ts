@@ -78,16 +78,12 @@ export async function POST(req: NextRequest) {
           ok: false,
           error: "Missing AXTRACE_API_BASE",
         },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
     const body = await req.json();
     const upstreamUrl = `${apiBase}/scheduler/dispatch/respond`;
-
-    console.log("[scheduler/respond proxy] apiBase =", apiBase);
-    console.log("[scheduler/respond proxy] upstreamUrl =", upstreamUrl);
-    console.log("[scheduler/respond proxy] body keys =", Object.keys(body || {}));
 
     const response = await fetch(upstreamUrl, {
       method: "POST",
@@ -100,19 +96,13 @@ export async function POST(req: NextRequest) {
 
     const data = await response.json().catch(() => null);
 
-    console.log("[scheduler/respond proxy] upstream status =", response.status);
-    console.log(
-      "[scheduler/respond proxy] upstream keys =",
-      data && typeof data === "object" ? Object.keys(data) : "(non-object)"
-    );
-
     return NextResponse.json(
       data ?? {
         ok: response.ok,
       },
       {
         status: response.status,
-      }
+      },
     );
   } catch (error) {
     console.error("[scheduler/respond proxy] request failed", error);
@@ -125,7 +115,7 @@ export async function POST(req: NextRequest) {
             ? error.message
             : "Unknown scheduler respond error",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

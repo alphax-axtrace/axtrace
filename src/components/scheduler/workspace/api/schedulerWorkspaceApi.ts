@@ -159,6 +159,8 @@ export type SchedulerQuickAddRequest = {
   start: string;
   end: string;
   remarks?: string;
+  pay_rate?: number;
+  pay_rate_source?: "worker_mdm" | "manual";
 };
 
 export type SchedulerQuickAddResponseItem = {
@@ -179,6 +181,8 @@ export type SchedulerQuickAddResponseItem = {
   outlet_id: string;
   outlet_name: string;
   remarks?: string;
+  pay_rate?: string | number;
+  pay_rate_source?: string;
   source?: string;
   category?: string;
 };

@@ -35,7 +35,7 @@ import {
    - REFINE: keep premium compact suggestion pills and pulse highlight
    - KEEP: save, autofill, recommendation rendering, and backend logic unchanged
    ====================================================================== */
-
+import { AxTagInput } from "@/components/shared/ui/AxTagInput";
 type RecentQuickAddItem = {
   workerId: string;
   outletId: string;
@@ -43,12 +43,7 @@ type RecentQuickAddItem = {
   startTime: string;
   endTime: string;
   mode: SchedulerQuickAddMode;
-  patternType?:
-  | "shift"
-  | "standby"
-  | "off"
-  | "school"
-  | "discipline_issue";
+  patternType?: "shift" | "standby" | "off" | "school" | "discipline_issue";
   usageCount?: number;
 };
 type RecommendationCacheEntry = {
@@ -59,16 +54,13 @@ type RecommendationCacheEntry = {
 const RECOMMENDATION_CACHE_TTL_MS = 60_000;
 const recommendationCache = new Map<string, RecommendationCacheEntry>();
 
-function getRecommendationCacheKey(
-  tenantId: string,
-  workerId: string
-): string {
+function getRecommendationCacheKey(tenantId: string, workerId: string): string {
   return `${tenantId}::${workerId}`;
 }
 
 function getCachedRecommendations(
   tenantId: string,
-  workerId: string
+  workerId: string,
 ): RecentQuickAddItem[] | null {
   const key = getRecommendationCacheKey(tenantId, workerId);
   const entry = recommendationCache.get(key);
@@ -86,7 +78,7 @@ function getCachedRecommendations(
 function setCachedRecommendations(
   tenantId: string,
   workerId: string,
-  items: RecentQuickAddItem[]
+  items: RecentQuickAddItem[],
 ): void {
   const key = getRecommendationCacheKey(tenantId, workerId);
   recommendationCache.set(key, {
@@ -97,7 +89,7 @@ function setCachedRecommendations(
 
 function invalidateCachedRecommendations(
   tenantId: string,
-  workerId: string
+  workerId: string,
 ): void {
   const key = getRecommendationCacheKey(tenantId, workerId);
   recommendationCache.delete(key);
@@ -110,6 +102,8 @@ export type QuickAddDraft = {
   startTime: string;
   endTime: string;
   remarks: string;
+
+  payRate: string;
 };
 
 export type QuickAddFieldErrors = {
@@ -121,6 +115,11 @@ export type QuickAddFieldErrors = {
 export type SchedulerQuickAddOutletOption = {
   id: string;
   name: string;
+};
+
+export type SchedulerQuickAddPayRateOption = {
+  value: string;
+  label: string;
 };
 
 type SchedulerQuickAddModalProps = {
@@ -143,6 +142,9 @@ type SchedulerQuickAddModalProps = {
   workerLabel: string;
   workerId: string;
   dateLabel: string;
+
+  payRateOptions: SchedulerQuickAddPayRateOption[];
+  remarkOptions: SchedulerQuickAddPayRateOption[];
 };
 
 function getTenantId(): string {
@@ -160,7 +162,7 @@ function getTenantId(): string {
 
 function mapRecommendationToRecentItem(
   workerId: string,
-  item: SchedulerRecommendationItem
+  item: SchedulerRecommendationItem,
 ): RecentQuickAddItem {
   return {
     workerId,
@@ -225,7 +227,7 @@ function getRecentModeBadgeTone(mode: SchedulerQuickAddMode): string {
 
 function getRecentModeLabel(
   t: (key: string) => string,
-  mode: SchedulerQuickAddMode
+  mode: SchedulerQuickAddMode,
 ): string {
   if (mode === "off") return t("scheduler.quickAdd.modeOff");
   if (mode === "discipline_issue") {
@@ -235,7 +237,7 @@ function getRecentModeLabel(
 }
 
 export default function SchedulerQuickAddModal(
-  props: SchedulerQuickAddModalProps
+  props: SchedulerQuickAddModalProps,
 ) {
   const {
     mode = "create",
@@ -257,6 +259,8 @@ export default function SchedulerQuickAddModal(
     workerLabel,
     workerId,
     dateLabel,
+    payRateOptions,
+    remarkOptions,
   } = props;
 
   const { t } = useI18n();
@@ -270,7 +274,7 @@ export default function SchedulerQuickAddModal(
   >([]);
   const [recentQuickAddLoading, setRecentQuickAddLoading] = useState(false);
   const [pulseTopRecent, setPulseTopRecent] = useState(false);
-const [selectedRecentKey, setSelectedRecentKey] = useState<string>("");
+  const [selectedRecentKey, setSelectedRecentKey] = useState<string>("");
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const safeWorkerId = typeof workerId === "string" ? workerId.trim() : "";
@@ -281,30 +285,60 @@ const [selectedRecentKey, setSelectedRecentKey] = useState<string>("");
     );
   }, [allOutletOptions, draft.locationId]);
 
-const selectedCategory = useMemo(() => {
-  return getQuickAddCategoryConfig(draft.category);
-}, [draft.category]);
+  const selectedCategory = useMemo(() => {
+    return getQuickAddCategoryConfig(draft.category);
+  }, [draft.category]);
 
-const isSystemCategory =
-  selectedCategory.locationId.trim().length > 0;
+  const isSystemCategory = selectedCategory.locationId.trim().length > 0;
 
-useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-  async function loadRecentQuickAdd() {
-    if (!open || !safeWorkerId) {
-      setRecentQuickAddItems([]);
-      setRecentQuickAddLoading(false);
-      return;
-    }
+    async function loadRecentQuickAdd() {
+      if (!open || !safeWorkerId) {
+        setRecentQuickAddItems([]);
+        setRecentQuickAddLoading(false);
+        return;
+      }
 
-    const cached = getCachedRecommendations(tenantId, safeWorkerId);
+      const cached = getCachedRecommendations(tenantId, safeWorkerId);
 
-    if (cached) {
-      setRecentQuickAddItems(cached);
-      setRecentQuickAddLoading(false);
+      if (cached) {
+        setRecentQuickAddItems(cached);
+        setRecentQuickAddLoading(false);
+
+        try {
+          const result = await getSchedulerRecommendationsApi({
+            tenant_id: tenantId,
+            worker_id: safeWorkerId,
+          });
+
+          if (cancelled) return;
+
+          if (!result.ok) {
+            return;
+          }
+
+          const mappedItems = result.items.map((item) =>
+            mapRecommendationToRecentItem(safeWorkerId, item),
+          );
+
+          setRecentQuickAddItems(mappedItems);
+          setCachedRecommendations(tenantId, safeWorkerId, mappedItems);
+        } catch (loadError) {
+          if (cancelled) return;
+          console.error(
+            "[scheduler][recent-quick-add] background refresh failed",
+            loadError,
+          );
+        }
+
+        return;
+      }
 
       try {
+        setRecentQuickAddLoading(true);
+
         const result = await getSchedulerRecommendationsApi({
           tenant_id: tenantId,
           worker_id: safeWorkerId,
@@ -313,64 +347,33 @@ useEffect(() => {
         if (cancelled) return;
 
         if (!result.ok) {
+          setRecentQuickAddItems([]);
           return;
         }
 
         const mappedItems = result.items.map((item) =>
-          mapRecommendationToRecentItem(safeWorkerId, item)
+          mapRecommendationToRecentItem(safeWorkerId, item),
         );
 
         setRecentQuickAddItems(mappedItems);
         setCachedRecommendations(tenantId, safeWorkerId, mappedItems);
       } catch (loadError) {
         if (cancelled) return;
-        console.error(
-          "[scheduler][recent-quick-add] background refresh failed",
-          loadError
-        );
-      }
-
-      return;
-    }
-
-    try {
-      setRecentQuickAddLoading(true);
-
-      const result = await getSchedulerRecommendationsApi({
-        tenant_id: tenantId,
-        worker_id: safeWorkerId,
-      });
-
-      if (cancelled) return;
-
-      if (!result.ok) {
+        console.error("[scheduler][recent-quick-add] load failed", loadError);
         setRecentQuickAddItems([]);
-        return;
-      }
-
-      const mappedItems = result.items.map((item) =>
-        mapRecommendationToRecentItem(safeWorkerId, item)
-      );
-
-      setRecentQuickAddItems(mappedItems);
-      setCachedRecommendations(tenantId, safeWorkerId, mappedItems);
-    } catch (loadError) {
-      if (cancelled) return;
-      console.error("[scheduler][recent-quick-add] load failed", loadError);
-      setRecentQuickAddItems([]);
-    } finally {
-      if (!cancelled) {
-        setRecentQuickAddLoading(false);
+      } finally {
+        if (!cancelled) {
+          setRecentQuickAddLoading(false);
+        }
       }
     }
-  }
 
-  void loadRecentQuickAdd();
+    void loadRecentQuickAdd();
 
-  return () => {
-    cancelled = true;
-  };
-}, [open, safeWorkerId, recentVersion, tenantId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, safeWorkerId, recentVersion, tenantId]);
 
   const recentQuickAddOptions = useMemo(() => {
     return recentQuickAddItems.slice(0, 5);
@@ -399,12 +402,9 @@ useEffect(() => {
   const isValid = useMemo(() => {
     if (!draft.startTime || !draft.endTime) return false;
     if (draft.startTime >= draft.endTime) return false;
-if (
-  selectedCategory.requireOutlet &&
-  !draft.locationId.trim()
-) {
-  return false;
-}
+    if (selectedCategory.requireOutlet && !draft.locationId.trim()) {
+      return false;
+    }
     return true;
   }, [draft, selectedCategory.requireOutlet]);
 
@@ -437,58 +437,58 @@ if (
     setHighlightIndex(0);
   }
 
-function applyRecentQuickAddItem(item: RecentQuickAddItem) {
-  setPulseTopRecent(true);
+  function applyRecentQuickAddItem(item: RecentQuickAddItem) {
+    setPulseTopRecent(true);
 
-  window.setTimeout(() => {
-    setPulseTopRecent(false);
-  }, 300);
+    window.setTimeout(() => {
+      setPulseTopRecent(false);
+    }, 300);
 
-  setSelectedRecentKey(getRecentQuickAddItemKey(item));
+    setSelectedRecentKey(getRecentQuickAddItemKey(item));
 
-  setDraft((prev) => ({
-    ...prev,
+    setDraft((prev) => ({
+      ...prev,
 
-    mode: item.mode,
+      mode: item.mode,
 
-    category:
-      item.patternType === "school"
-        ? "SCHOOL"
-        : item.patternType === "off"
-          ? "OFF"
-          : item.patternType === "discipline_issue"
-            ? "DISCIPLINE_ISSUE"
-            : item.patternType === "standby"
-              ? "STANDBY"
-              : item.outletId === "IHM_STANDBY"
+      category:
+        item.patternType === "school"
+          ? "SCHOOL"
+          : item.patternType === "off"
+            ? "OFF"
+            : item.patternType === "discipline_issue"
+              ? "DISCIPLINE_ISSUE"
+              : item.patternType === "standby"
                 ? "STANDBY"
-                : "SHIFT",
+                : item.outletId === "IHM_STANDBY"
+                  ? "STANDBY"
+                  : "SHIFT",
 
-    locationId: item.outletId,
-    startTime: item.startTime,
-    endTime: item.endTime,
-  }));
+      locationId: item.outletId,
+      startTime: item.startTime,
+      endTime: item.endTime,
+    }));
 
-  setOutletQuery(item.outletName);
-  setIsOutletOpen(false);
-  setIsOutletFocused(false);
-  setHighlightIndex(0);
-}
-
-async function handleSave() {
-  const result = await Promise.resolve(onSave());
-
-  if (safeWorkerId) {
-    invalidateCachedRecommendations(tenantId, safeWorkerId);
+    setOutletQuery(item.outletName);
+    setIsOutletOpen(false);
+    setIsOutletFocused(false);
+    setHighlightIndex(0);
   }
 
-  setRecentVersion((prev) => prev + 1);
-  setIsOutletOpen(false);
-  setIsOutletFocused(false);
-  setHighlightIndex(0);
+  async function handleSave() {
+    const result = await Promise.resolve(onSave());
 
-  return result;
-}
+    if (safeWorkerId) {
+      invalidateCachedRecommendations(tenantId, safeWorkerId);
+    }
+
+    setRecentVersion((prev) => prev + 1);
+    setIsOutletOpen(false);
+    setIsOutletFocused(false);
+    setHighlightIndex(0);
+
+    return result;
+  }
 
   if (!open) return null;
 
@@ -499,25 +499,25 @@ async function handleSave() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[880px] overflow-hidden rounded-[26px] border border-slate-200/90 bg-white shadow-[0_28px_90px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-950"
+        className="flex max-h-[92vh] w-full max-w-[880px] flex-col overflow-visible rounded-[26px] border border-slate-200/90 bg-white shadow-[0_28px_90px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-950"
       >
         <div className="border-b border-slate-200/90 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <div className="text-[22px] font-semibold leading-none text-slate-900 dark:text-slate-100">
-{mode === "edit"
-  ? t("scheduler.quickAdd.editTitle")
-  : t("scheduler.quickAdd.title")}
+                  {mode === "edit"
+                    ? t("scheduler.quickAdd.editTitle")
+                    : t("scheduler.quickAdd.title")}
                 </div>
                 <div className="hidden rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                   {t("scheduler.quickAdd.quickBadge")}
                 </div>
               </div>
               <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-{mode === "edit"
-  ? t("scheduler.quickAdd.editSubtitle")
-  : t("scheduler.quickAdd.subtitle")}
+                {mode === "edit"
+                  ? t("scheduler.quickAdd.editSubtitle")
+                  : t("scheduler.quickAdd.subtitle")}
               </div>
             </div>
 
@@ -538,49 +538,47 @@ async function handleSave() {
           • {dateLabel}
         </div>
 
-        <div className="px-4 py-3.5">
+        <div className="min-h-0 flex-1 overflow-visible px-4 py-3">
           <div className="space-y-3">
             <div className="space-y-1.5">
-<div className="space-y-1.5">
-  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-    {QUICK_ADD_CATEGORY_OPTIONS.map((item) => {
-      const active = draft.category === item.key;
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {QUICK_ADD_CATEGORY_OPTIONS.map((item) => {
+                    const active = draft.category === item.key;
 
-      return (
-        <button
-          key={item.key}
-          type="button"
-          onClick={() => {
-            setSelectedRecentKey("");
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          setSelectedRecentKey("");
 
-            setDraft((prev) => ({
-              ...prev,
-              category: item.key,
-              mode: item.mode,
-              locationId: item.locationId,
-            }));
+                          setDraft((prev) => ({
+                            ...prev,
+                            category: item.key,
+                            mode: item.mode,
+                            locationId: item.locationId,
+                          }));
 
-            setOutletQuery(item.locationLabel);
+                          setOutletQuery(item.locationLabel);
 
-            setIsOutletOpen(false);
-            setIsOutletFocused(false);
-            setHighlightIndex(0);
-          }}
-          className={[
-            "flex h-10 items-center justify-center rounded-2xl border text-sm font-semibold transition-all duration-150",
-            active
-              ? "border-slate-900 bg-slate-900 text-white shadow-[0_8px_24px_rgba(15,23,42,0.16)] dark:border-white dark:bg-white dark:text-slate-900"
-              : "border-slate-200 bg-white text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
-          ].join(" ")}
-        >
-          {t(item.labelKey)}
-        </button>
-      );
-    })}
-  </div>
-</div>
-
-
+                          setIsOutletOpen(false);
+                          setIsOutletFocused(false);
+                          setHighlightIndex(0);
+                        }}
+                        className={[
+                          "flex h-10 items-center justify-center rounded-2xl border text-sm font-semibold transition-all duration-150",
+                          active
+                            ? "border-slate-900 bg-slate-900 text-white shadow-[0_8px_24px_rgba(15,23,42,0.16)] dark:border-white dark:bg-white dark:text-slate-900"
+                            : "border-slate-200 bg-white text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900",
+                        ].join(" ")}
+                      >
+                        {t(item.labelKey)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {!isSystemCategory ? (
@@ -610,16 +608,16 @@ async function handleSave() {
                         key={getRecentQuickAddItemKey(item)}
                         type="button"
                         onClick={() => applyRecentQuickAddItem(item)}
-className={[
-  "group inline-flex max-w-full items-center gap-2 rounded-full border px-2.5 py-1.5 text-left transition-all duration-150",
-  "hover:-translate-y-0.5 hover:shadow-[0_10px_22px_rgba(15,23,42,0.08)]",
-  selectedRecentKey === getRecentQuickAddItemKey(item)
-    ? "ring-2 ring-slate-900 shadow-[0_0_0_6px_rgba(15,23,42,0.08)] dark:ring-white dark:shadow-[0_0_0_6px_rgba(255,255,255,0.08)]"
-    : index === 0 && pulseTopRecent
-      ? "ring-2 ring-slate-300 shadow-[0_0_0_6px_rgba(148,163,184,0.12)] dark:ring-slate-600 dark:shadow-[0_0_0_6px_rgba(71,85,105,0.18)] animate-pulse"
-      : "",
-  getRecentChipTone(item.mode),
-].join(" ")}
+                        className={[
+                          "group inline-flex max-w-full items-center gap-2 rounded-full border px-2.5 py-1.5 text-left transition-all duration-150",
+                          "hover:-translate-y-0.5 hover:shadow-[0_10px_22px_rgba(15,23,42,0.08)]",
+                          selectedRecentKey === getRecentQuickAddItemKey(item)
+                            ? "ring-2 ring-slate-900 shadow-[0_0_0_6px_rgba(15,23,42,0.08)] dark:ring-white dark:shadow-[0_0_0_6px_rgba(255,255,255,0.08)]"
+                            : index === 0 && pulseTopRecent
+                              ? "ring-2 ring-slate-300 shadow-[0_0_0_6px_rgba(148,163,184,0.12)] dark:ring-slate-600 dark:shadow-[0_0_0_6px_rgba(71,85,105,0.18)] animate-pulse"
+                              : "",
+                          getRecentChipTone(item.mode),
+                        ].join(" ")}
                       >
                         <span
                           className={[
@@ -640,7 +638,7 @@ className={[
                           <span className="shrink-0 rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-950/70 dark:text-slate-300">
                             {t("scheduler.quickAdd.recentUsage").replace(
                               "{count}",
-                              String(item.usageCount)
+                              String(item.usageCount),
                             )}
                           </span>
                         ) : null}
@@ -657,7 +655,7 @@ className={[
               </div>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {!isSystemCategory ? (
                 <div className="space-y-1.5 md:col-span-2">
                   <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
@@ -683,28 +681,28 @@ className={[
 
                       <input
                         value={outletQuery}
-onFocus={() => {
-  setIsOutletFocused(true);
-  setIsOutletOpen(true);
-}}
-onChange={(e) => {
-  const value = e.target.value;
+                        onFocus={() => {
+                          setIsOutletFocused(true);
+                          setIsOutletOpen(true);
+                        }}
+                        onChange={(e) => {
+                          const value = e.target.value;
 
-  // 🔥 clear selected chip when user types
-  setSelectedRecentKey("");
+                          // 🔥 clear selected chip when user types
+                          setSelectedRecentKey("");
 
-  setOutletQuery(value);
-  setHighlightIndex(0);
+                          setOutletQuery(value);
+                          setHighlightIndex(0);
 
-  if (draft.locationId) {
-    setDraft((prev) => ({
-      ...prev,
-      locationId: "",
-    }));
-  }
+                          if (draft.locationId) {
+                            setDraft((prev) => ({
+                              ...prev,
+                              locationId: "",
+                            }));
+                          }
 
-  setIsOutletOpen(true);
-}}
+                          setIsOutletOpen(true);
+                        }}
                         onKeyDown={(e) => {
                           if (!filteredOutletOptions.length) return;
 
@@ -713,7 +711,7 @@ onChange={(e) => {
                             setHighlightIndex((prev) =>
                               prev + 1 >= filteredOutletOptions.length
                                 ? 0
-                                : prev + 1
+                                : prev + 1,
                             );
                           }
 
@@ -722,7 +720,7 @@ onChange={(e) => {
                             setHighlightIndex((prev) =>
                               prev - 1 < 0
                                 ? filteredOutletOptions.length - 1
-                                : prev - 1
+                                : prev - 1,
                             );
                           }
 
@@ -742,13 +740,13 @@ onChange={(e) => {
                           }
                         }}
                         placeholder={t(
-                          "scheduler.quickAdd.outletSearchPlaceholder"
+                          "scheduler.quickAdd.outletSearchPlaceholder",
                         )}
                         className="h-10 w-full bg-transparent pl-10 pr-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
                       />
                     </div>
 
-{isOutletOpen && filteredOutletOptions.length > 0 ? (
+                    {isOutletOpen && filteredOutletOptions.length > 0 ? (
                       <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.14)] dark:border-slate-800 dark:bg-slate-950">
                         <div className="border-b border-slate-100 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400 dark:border-slate-900 dark:text-slate-500">
                           {t("scheduler.quickAdd.bestMatches")}
@@ -843,13 +841,13 @@ onChange={(e) => {
 
                 <select
                   value={draft.startTime}
-onChange={(e) => {
-  setSelectedRecentKey("");
-  setDraft((prev) => ({
-    ...prev,
-    startTime: e.target.value,
-  }));
-}}
+                  onChange={(e) => {
+                    setSelectedRecentKey("");
+                    setDraft((prev) => ({
+                      ...prev,
+                      startTime: e.target.value,
+                    }));
+                  }}
                   className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-200/60 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-slate-600 dark:focus:ring-slate-800"
                 >
                   <option value="">{t("scheduler.quickAdd.startLabel")}</option>
@@ -874,13 +872,13 @@ onChange={(e) => {
 
                 <select
                   value={draft.endTime}
-onChange={(e) => {
-  setSelectedRecentKey("");
-  setDraft((prev) => ({
-    ...prev,
-    endTime: e.target.value,
-  }));
-}}
+                  onChange={(e) => {
+                    setSelectedRecentKey("");
+                    setDraft((prev) => ({
+                      ...prev,
+                      endTime: e.target.value,
+                    }));
+                  }}
                   className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-200/60 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-slate-600 dark:focus:ring-slate-800"
                 >
                   <option value="">{t("scheduler.quickAdd.endLabel")}</option>
@@ -898,7 +896,7 @@ onChange={(e) => {
                 ) : null}
               </div>
 
-              <div className="space-y-1.5 md:col-span-2">
+              <div className="space-y-1.5">
                 <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
                   {t("scheduler.quickAdd.durationLabel")}
                 </label>
@@ -925,23 +923,48 @@ onChange={(e) => {
                   ))}
                 </div>
               </div>
+              <div className="space-y-1.5 md:col-span-1">
+                <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+                  {t("scheduler.quickAdd.payRateLabel")}
+                </label>
 
+                <AxTagInput
+                  value={draft.payRate ? [draft.payRate] : []}
+                  options={payRateOptions}
+                  placeholder={t("scheduler.quickAdd.payRatePlaceholder")}
+                  addLabel={t("common.add")}
+                  singleSelect
+                  allowCustom
+                  onChange={(nextValue) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      payRate: nextValue[0] ?? "",
+                    }))
+                  }
+                />
+              </div>
               <div className="space-y-1.5 md:col-span-2">
                 <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
                   {t("scheduler.quickAdd.remarksLabel")}
                 </label>
 
-                <textarea
-                  value={draft.remarks}
-                  onChange={(e) =>
+                <AxTagInput
+                  value={draft.remarks
+                    .split(",")
+                    .map((item) => item.trim())
+                    .filter(Boolean)}
+                  options={remarkOptions}
+                  placeholder={t("scheduler.quickAdd.remarksPlaceholder")}
+                  addLabel={t("common.add")}
+                  allowCustom
+                  dropdownPlacement="top"
+                  dropdownClassName="max-h-72"
+                  onChange={(nextValue) =>
                     setDraft((prev) => ({
                       ...prev,
-                      remarks: e.target.value,
+                      remarks: nextValue.join(", "),
                     }))
                   }
-                  placeholder={t("scheduler.quickAdd.remarksPlaceholder")}
-                  rows={2}
-                  className="min-h-[78px] w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-4 focus:ring-slate-200/60 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-slate-600 dark:focus:ring-slate-800"
                 />
               </div>
             </div>
@@ -991,6 +1014,6 @@ onChange={(e) => {
         </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

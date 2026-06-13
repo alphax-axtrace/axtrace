@@ -147,7 +147,8 @@ function getRuntime(): CacheRuntime {
     apiKeyPresent: Boolean(apiKey),
     table,
     region,
-    ttlSeconds: Number.isFinite(ttlSeconds) && ttlSeconds > 0 ? ttlSeconds : 604800,
+    ttlSeconds:
+      Number.isFinite(ttlSeconds) && ttlSeconds > 0 ? ttlSeconds : 604800,
     allowlist,
   };
 }
@@ -197,19 +198,6 @@ function bootLogOnce(rt: CacheRuntime) {
   printedBoot = true;
 
   const backend = selectBackend(rt);
-
-  console.log("[cache/lib] VERSION", "sharedCache@2026-03-03T16:10+08");
-  console.log("[cache/lib] boot", {
-    enabled: rt.enabled,
-    backend,
-    allowlist: rt.allowlist.length ? rt.allowlist : "(all)",
-    apiBase: rt.apiBase ? "(present)" : "(missing)",
-    apiKey: rt.apiKeyPresent ? "(present)" : "(missing)",
-    table: rt.table || "(empty)",
-    region: rt.region || "(sdk default)",
-    ttlSeconds: rt.ttlSeconds,
-    ddbReady: backend === "ddb" ? Boolean(getDdbDoc(rt)) : false,
-  });
 }
 
 /* =========================
@@ -289,7 +277,7 @@ export function buildCacheSk(input: CacheKeyInput): string {
 function buildCachePkForRequest(
   ctx: CacheCtx,
   input: CacheKeyInput,
-  modeOverride?: Mode | LegacyMode
+  modeOverride?: Mode | LegacyMode,
 ): string {
   const tenant = safeTrim(ctx.tenantId) || "demo";
   const appKey = safeTrim(ctx.appKey) || "unknown";
@@ -333,7 +321,7 @@ function buildCompatBody(
   ctx: CacheCtx,
   input: CacheKeyInput,
   payload?: Omit<CachedPayload, "cachedAt">,
-  extra?: Record<string, unknown>
+  extra?: Record<string, unknown>,
 ): Record<string, unknown> {
   const tenantId = ctx.tenantId;
   const appKey = ctx.appKey;
@@ -395,7 +383,7 @@ function buildCompatBody(
 async function apiPostJson<T>(
   rt: CacheRuntime,
   path: string,
-  body: unknown
+  body: unknown,
 ): Promise<T | null> {
   const base = rt.apiBase;
   const key = envStr("AX_CACHE_API_KEY"); // read at call time (avoid stale)
@@ -437,8 +425,10 @@ function skipReason(rt: CacheRuntime, ctx: CacheCtx): string | null {
   const backend = selectBackend(rt);
 
   if (backend === "off") return "backend=off (missing env)";
-  if (backend === "api" && (!rt.apiBase || !rt.apiKeyPresent)) return "api not ready";
-  if (backend === "ddb" && (!rt.table || !getDdbDoc(rt))) return "ddb not ready";
+  if (backend === "api" && (!rt.apiBase || !rt.apiKeyPresent))
+    return "api not ready";
+  if (backend === "ddb" && (!rt.table || !getDdbDoc(rt)))
+    return "ddb not ready";
 
   return null;
 }
@@ -451,7 +441,7 @@ async function ddbGetOnce(
   rt: CacheRuntime,
   cache_pk: string,
   cache_sk: string,
-  hasPromptId: boolean
+  hasPromptId: boolean,
 ): Promise<CachedPayload | null> {
   if (rt.debug) {
     console.log("[cache/lib] DDB GET", {
@@ -471,7 +461,7 @@ async function ddbGetOnce(
         TableName: rt.table,
         Key: { cache_pk, cache_sk },
         ConsistentRead: false,
-      })
+      }),
     );
 
     const itemUnknown: unknown = resp.Item;
@@ -507,10 +497,14 @@ async function ddbPutOnce(
   rt: CacheRuntime,
   cache_pk: string,
   cache_sk: string,
-  item: Record<string, unknown>
+  item: Record<string, unknown>,
 ): Promise<boolean> {
   if (rt.debug) {
-    console.log("[cache/lib] DDB PUT", { table: rt.table, pk: cache_pk, sk: cache_sk });
+    console.log("[cache/lib] DDB PUT", {
+      table: rt.table,
+      pk: cache_pk,
+      sk: cache_sk,
+    });
   }
 
   const ddbDoc = getDdbDoc(rt);
@@ -521,7 +515,7 @@ async function ddbPutOnce(
       new PutCommand({
         TableName: rt.table,
         Item: item,
-      })
+      }),
     );
 
     if (rt.debug) console.log("[cache/lib] DDB PUT ok");
@@ -539,7 +533,7 @@ async function ddbPutOnce(
 
 export async function cacheGet(
   ctx: CacheCtx,
-  input: CacheKeyInput
+  input: CacheKeyInput,
 ): Promise<CachedPayload | null> {
   const rt = getRuntime();
   bootLogOnce(rt);
@@ -563,7 +557,7 @@ export async function cacheGet(
     const res1 = await apiPostJson<ApiGetResponse>(
       rt,
       "/cache/get",
-      buildCompatBody(ctx, input, undefined, { legacyModeFallback: false })
+      buildCompatBody(ctx, input, undefined, { legacyModeFallback: false }),
     );
 
     const p1 = res1?.payload ?? null;
@@ -580,7 +574,7 @@ export async function cacheGet(
       "/cache/get",
       buildCompatBody({ ...ctx, mode: "conversation" }, input, undefined, {
         legacyModeFallback: true,
-      })
+      }),
     );
 
     const p2 = res2?.payload ?? null;
@@ -598,7 +592,12 @@ export async function cacheGet(
 
     // 1) Canonical read
     const pkCanonical = buildCachePkForRequest(ctx, input);
-    const canonicalHit = await ddbGetOnce(rt, pkCanonical, cache_sk, hasPromptId);
+    const canonicalHit = await ddbGetOnce(
+      rt,
+      pkCanonical,
+      cache_sk,
+      hasPromptId,
+    );
     if (canonicalHit) return canonicalHit;
 
     // 2) Legacy fallback read (ONLY for conversation mode)
@@ -614,7 +613,7 @@ export async function cacheGet(
 export async function cachePut(
   ctx: CacheCtx,
   input: CacheKeyInput,
-  payload: Omit<CachedPayload, "cachedAt">
+  payload: Omit<CachedPayload, "cachedAt">,
 ): Promise<boolean> {
   const rt = getRuntime();
   bootLogOnce(rt);
@@ -638,7 +637,7 @@ export async function cachePut(
     const res = await apiPostJson<ApiPutResponse>(
       rt,
       "/cache/put",
-      buildCompatBody(ctx, input, payload)
+      buildCompatBody(ctx, input, payload),
     );
 
     const stored = Boolean(res?.stored);

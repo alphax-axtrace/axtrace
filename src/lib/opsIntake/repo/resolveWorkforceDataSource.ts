@@ -25,18 +25,12 @@ export type WorkforceDataSourceRepo = {
 };
 
 export function resolveWorkforceDataSource(
-  tenantLabel?: string | null
+  tenantLabel?: string | null,
 ): WorkforceDataSourceRepo {
   const tenant = (tenantLabel ?? "").trim().toLowerCase();
 
-  console.log("[workforceInsight] tenantLabel =", tenantLabel);
-  console.log("[workforceInsight] tenant =", tenant);
-
   if (!tenant || tenant === "demo") {
-    console.log("[workforceInsight] using workforceDemoRepo");
     return workforceDemoRepo as WorkforceDataSourceRepo;
   }
-
-  console.log("[workforceInsight] using workforceScheduleRepo");
   return workforceScheduleRepo;
 }

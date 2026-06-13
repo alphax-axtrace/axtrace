@@ -123,6 +123,8 @@ import {
 import { scoreMoveTargets } from "@/components/scheduler/shared/recommendationEngine";
 import { buildAvailabilityCommunicationText } from "@/components/scheduler/shared/availabilityCommunication";
 import { buildWorkerWeekNotifySummary } from "../workspace/utils/notifyHelper";
+import { getQuickLoadPayRateOptions } from "./quickLoadPayRateConfig";
+import { getQuickLoadRemarkOptions } from "./quickLoadRemarksConfig";
 
 type QuickLoadRootProps = {
   schedulerState: unknown;
@@ -329,7 +331,12 @@ export function QuickLoadRoot({
   onDismissAutoAssignFeedback,
 }: QuickLoadRootProps) {
   const { t } = useI18n();
-
+  const payRateOptions = useMemo(() => {
+    return getQuickLoadPayRateOptions(tenantId);
+  }, [tenantId]);
+  const remarkOptions = useMemo(() => {
+    return getQuickLoadRemarkOptions(tenantId);
+  }, [tenantId]);
   type RuntimeReplacementSlice = {
     workerId: string;
     date: string;
@@ -479,6 +486,7 @@ export function QuickLoadRoot({
     startTime: "",
     endTime: "",
     remarks: "",
+    payRate: "",
   });
 
   const [quickCreateSaving, setQuickCreateSaving] = useState(false);
@@ -512,6 +520,7 @@ export function QuickLoadRoot({
       startTime: "09:00",
       endTime: "18:00",
       remarks: "",
+      payRate: "",
     });
 
     setQuickCreateOpen(true);
@@ -564,6 +573,12 @@ export function QuickLoadRoot({
       startTime: typeof shift.start === "string" ? shift.start : "",
       endTime: typeof shift.end === "string" ? shift.end : "",
       remarks: typeof shift.remarks === "string" ? shift.remarks : "",
+      payRate:
+        typeof shift.payRate === "number"
+          ? String(shift.payRate)
+          : typeof shift.payRate === "string"
+            ? shift.payRate
+            : "",
     });
 
     setQuickCreateOpen(true);
@@ -1274,6 +1289,8 @@ export function QuickLoadRoot({
 
       {quickCreateTarget ? (
         <SchedulerQuickAddModal
+          payRateOptions={payRateOptions}
+          remarkOptions={remarkOptions}
           open={quickCreateOpen}
           onClose={() => {
             setQuickCreateOpen(false);
@@ -1303,6 +1320,14 @@ export function QuickLoadRoot({
                 start: quickCreateDraft.startTime,
                 end: quickCreateDraft.endTime,
                 remarks: quickCreateDraft.remarks || undefined,
+
+                pay_rate:
+                  quickCreateDraft.payRate.trim() === ""
+                    ? undefined
+                    : Number(quickCreateDraft.payRate),
+
+                pay_rate_source:
+                  quickCreateDraft.payRate.trim() === "" ? undefined : "manual",
               });
 
               if (!result.ok || !result.item) {
