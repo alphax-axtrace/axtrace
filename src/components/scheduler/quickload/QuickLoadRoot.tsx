@@ -1255,6 +1255,7 @@ export function QuickLoadRoot({
             ) : null}
 
             <WorkerWeekView
+              tenantId={tenantId}
               startDate={effectiveWeekStartDate}
               rows={visibleWorkerWeekRows}
               filters={filters}

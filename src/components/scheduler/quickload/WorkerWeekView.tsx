@@ -15,8 +15,10 @@ import { QUICK_LOAD_POSITION_COLOR_MAP } from "./quickLoadPositionColorMap";
 import { WorkerWeekSnapshot } from "./WorkerWeekSnapshot";
 import { useWorkerSnapshotCapture } from "../workspace/utils/useWorkerSnapshotCapture";
 import type { SchedulerBoardRow } from "@/components/scheduler/shared/boardProjection";
+import { getQuickLoadPayRateColor } from "./quickLoadPayRateConfig";
 
 type WorkerWeekViewProps = {
+  tenantId: string;
   startDate: string;
   rows: QuickLoadWorkerWeekRow[];
   filters: QuickLoadFilters;
@@ -101,11 +103,65 @@ function formatDuration(hours: number | null | undefined): string {
   return `${wholeHours}h ${minutes}min`;
 }
 
+function normalizePayRate(value: number | undefined): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+
+  return value;
+}
+
+function formatMoney(value: number): string {
+  return `$${value.toFixed(2)}`;
+}
+
+function formatPayRate(value: number | undefined): string | null {
+  const payRate = normalizePayRate(value);
+
+  if (payRate === null) {
+    return null;
+  }
+
+  return formatMoney(payRate);
+}
+
+function getPayRateColor(
+  tenantId: string,
+  value: number | undefined,
+): string | null {
+  return getQuickLoadPayRateColor(tenantId, value);
+}
+
+function calculateWorkerTotalPay(row: QuickLoadWorkerWeekRow): number {
+  return row.days.reduce((workerTotal, day) => {
+    return (
+      workerTotal +
+      day.shifts.reduce((dayTotal, shift) => {
+        const payRate = normalizePayRate(shift.payRate);
+
+        if (shift.isOff || payRate === null) {
+          return dayTotal;
+        }
+
+        if (
+          typeof shift.durationHours !== "number" ||
+          !Number.isFinite(shift.durationHours) ||
+          shift.durationHours <= 0
+        ) {
+          return dayTotal;
+        }
+
+        return dayTotal + shift.durationHours * payRate;
+      }, 0)
+    );
+  }, 0);
+}
+
 function normalize(value?: string): string {
   return (value || "").trim().toUpperCase();
 }
 
-function getShiftBgColor(shift: QuickLoadShift): string {
+function getShiftBgColor(tenantId: string, shift: QuickLoadShift): string {
   const shiftKey = normalize(shift.shift);
   const outletKey = normalize(shift.outletName);
   const combinedKey = `${shiftKey} ${outletKey}`;
@@ -140,6 +196,12 @@ function getShiftBgColor(shift: QuickLoadShift): string {
   if (map[shiftKey]) return map[shiftKey];
   if (map[outletKey]) return map[outletKey];
 
+  const payRateColor = getPayRateColor(tenantId, shift.payRate);
+
+  if (payRateColor) {
+    return payRateColor;
+  }
+
   return workerId === "MISC_CREW" ? map.MISC_CREW : map.ASSIGNED;
 }
 
@@ -153,10 +215,12 @@ function getAvailabilityBgColor(overlay: QuickLoadAvailabilityOverlay): string {
 }
 
 function ShiftCard({
+  tenantId,
   shift,
   isCut,
   onClick,
 }: {
+  tenantId: string;
   shift: QuickLoadShift;
   isCut?: boolean;
   onClick?: () => void;
@@ -175,7 +239,8 @@ function ShiftCard({
     : shift.status === "UNASSIGNED"
       ? t("scheduler.quickload.unassigned")
       : shift.outletName || shift.shift || "-";
-  const shiftColor = getShiftBgColor(shift);
+  const shiftColor = getShiftBgColor(tenantId, shift);
+  const payRateLabel = isOff ? null : formatPayRate(shift.payRate);
 
   const isNotConfirmed = shift.confirmation_status === "NOT_CONFIRMED";
 
@@ -192,7 +257,14 @@ function ShiftCard({
           onClick?.();
         }
       }}
-      title={`${timeLabel} • ${bodyLabel}${shift.remarks ? ` • ${shift.remarks}` : ""}`}
+      title={[
+        timeLabel,
+        bodyLabel,
+        shift.remarks,
+        payRateLabel ? `Pay Rate: ${payRateLabel}` : "",
+      ]
+        .filter(Boolean)
+        .join(" • ")}
       className={[
         "min-h-[38px] rounded-sm px-1.5 py-0.5 pr-12 text-[10px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.04)]",
 
@@ -218,7 +290,11 @@ function ShiftCard({
       </div>
 
       <div className="truncate text-[9px] font-medium opacity-90">
-        {shift.remarks ? `📝 ${shift.remarks}` : "\u00A0"}
+        {shift.remarks || payRateLabel
+          ? `${shift.remarks ? `📝 ${shift.remarks}` : ""}${
+              shift.remarks && payRateLabel ? " · " : ""
+            }${payRateLabel ? payRateLabel.replace("$", "") : ""}`
+          : "\u00A0"}
       </div>
     </div>
   );
@@ -274,6 +350,7 @@ function AvailabilityCard({
 }
 
 export function WorkerWeekView({
+  tenantId,
   startDate,
   rows,
   filters,
@@ -526,6 +603,7 @@ export function WorkerWeekView({
                               className="group/shift relative"
                             >
                               <ShiftCard
+                                tenantId={tenantId}
                                 shift={shift}
                                 isCut={cutShiftId === shift.id}
                                 onClick={() => {
