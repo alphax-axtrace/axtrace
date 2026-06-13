@@ -40,7 +40,8 @@ function hasPositionStatusColor(
 ): QuickLoadShiftColorConfig | null {
   const shiftKey = normalize(shift.shift);
   const outletKey = normalize(shift.outletName);
-  const combinedKey = `${shiftKey} ${outletKey}`;
+  const remarksKey = normalize(shift.remarks);
+  const combinedKey = `${shiftKey} ${outletKey} ${remarksKey}`;
 
   if (shift.isOff || combinedKey.includes("OFF")) {
     return toInlineColor(
@@ -72,7 +73,8 @@ function hasPositionStatusColor(
 
   const positionColor =
     QUICK_LOAD_POSITION_COLOR_MAP[shiftKey] ??
-    QUICK_LOAD_POSITION_COLOR_MAP[outletKey];
+    QUICK_LOAD_POSITION_COLOR_MAP[outletKey] ??
+    QUICK_LOAD_POSITION_COLOR_MAP[remarksKey];
 
   return positionColor
     ? {
