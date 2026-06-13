@@ -12,6 +12,7 @@ type RuntimeFilter = "pt" | "ft" | "floater";
 type FilterPanel = "outlet" | "type" | "workers" | null;
 
 type Props = {
+  tenantId: string;
   rows: QuickLoadWorkerWeekRow[];
   startDate: string;
 };
@@ -51,14 +52,12 @@ function getWorkerSearchText(row: QuickLoadWorkerWeekRow): string {
 }
 
 function getWorkerTypeText(row: QuickLoadWorkerWeekRow): string {
-  return [row.worker.workerType, row.worker.label]
-    .join(" ")
-    .toLowerCase();
+  return [row.worker.workerType, row.worker.label].join(" ").toLowerCase();
 }
 
 function matchesWorkerType(
   row: QuickLoadWorkerWeekRow,
-  filters: RuntimeFilter[]
+  filters: RuntimeFilter[],
 ): boolean {
   if (filters.length === 0) return true;
 
@@ -109,6 +108,7 @@ function getOutletOptions(rows: QuickLoadWorkerWeekRow[]): string[] {
 }
 
 export default function SchedulerMobileRuntimeView({
+  tenantId,
   rows,
   startDate,
 }: Props) {
@@ -122,27 +122,24 @@ export default function SchedulerMobileRuntimeView({
   const [selectedOutlets, setSelectedOutlets] = useState<string[]>([]);
   const [selectedBrand, setSelectedBrand] = useState("All");
 
-const filteredRows = useMemo(() => {
-  const keyword = search.trim().toLowerCase();
+  const filteredRows = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
 
-  const nextRows = rows.filter((row) => {
+    const nextRows = rows.filter((row) => {
       const matchesSearch = keyword
         ? getWorkerSearchText(row).includes(keyword)
         : true;
 
       const matchesWorker =
-        selectedWorkers.length === 0 ||
-        selectedWorkers.includes(row.worker.id);
+        selectedWorkers.length === 0 || selectedWorkers.includes(row.worker.id);
 
-    return (
-      matchesSearch &&
-      matchesWorker &&
-      matchesWorkerType(row, selectedTypes)
-    );
-  });
+      return (
+        matchesSearch && matchesWorker && matchesWorkerType(row, selectedTypes)
+      );
+    });
 
-  return nextRows;
-}, [rows, search, selectedTypes, selectedWorkers]);
+    return nextRows;
+  }, [rows, search, selectedTypes, selectedWorkers]);
 
   const workerOptions = useMemo(() => {
     return rows
@@ -163,7 +160,7 @@ const filteredRows = useMemo(() => {
     if (selectedBrand === "All") return outletOptions;
 
     return outletOptions.filter(
-      (outlet) => getOutletBrand(outlet) === selectedBrand
+      (outlet) => getOutletBrand(outlet) === selectedBrand,
     );
   }, [outletOptions, selectedBrand]);
 
@@ -177,7 +174,7 @@ const filteredRows = useMemo(() => {
     setSelectedTypes((current) =>
       current.includes(value)
         ? current.filter((item) => item !== value)
-        : [...current, value]
+        : [...current, value],
     );
   }
 
@@ -185,7 +182,7 @@ const filteredRows = useMemo(() => {
     setSelectedWorkers((current) =>
       current.includes(value)
         ? current.filter((item) => item !== value)
-        : [...current, value]
+        : [...current, value],
     );
   }
 
@@ -193,7 +190,7 @@ const filteredRows = useMemo(() => {
     setSelectedOutlets((current) =>
       current.includes(value)
         ? current.filter((item) => item !== value)
-        : [...current, value]
+        : [...current, value],
     );
   }
 
@@ -226,13 +223,13 @@ const filteredRows = useMemo(() => {
           </div>
 
           <div className="flex items-center gap-2">
-<button
-  type="button"
-  onClick={() => setShowFilters((value) => !value)}
-  className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-600"
->
-  {showFilters ? "Hide" : "Filter"}
-</button>
+            <button
+              type="button"
+              onClick={() => setShowFilters((value) => !value)}
+              className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-600"
+            >
+              {showFilters ? "Hide" : "Filter"}
+            </button>
             {hasFilter ? (
               <button
                 type="button"
@@ -257,225 +254,231 @@ const filteredRows = useMemo(() => {
             className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[16px] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
           />
         </div>
-{showFilters ? (
-  <>
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={() => setOpenPanel(openPanel === "outlet" ? null : "outlet")}
-            className="rounded-2xl border border-slate-200 bg-white px-2.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-          >
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-              {t("scheduler.runtime.filterLabels.outlet")}
-            </div>
-            <div className="mt-1 truncate text-xs font-extrabold text-slate-950">
-              {selectedOutlets.length === 0
-                ? t("scheduler.runtime.filters.all")
-                : `${selectedOutlets.length} ${t("scheduler.runtime.selected")}`}
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOpenPanel(openPanel === "type" ? null : "type")}
-            className="rounded-2xl border border-slate-200 bg-white px-2.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-          >
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-              {t("scheduler.runtime.filterLabels.type")}
-            </div>
-            <div className="mt-1 truncate text-xs font-extrabold text-slate-950">
-              {selectedTypes.length === 0
-                ? t("scheduler.runtime.filters.all")
-                : `${selectedTypes.length} ${t("scheduler.runtime.selected")}`}
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setOpenPanel(openPanel === "workers" ? null : "workers")
-            }
-            className="rounded-2xl border border-slate-200 bg-white px-2.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-          >
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-              {t("scheduler.runtime.filterLabels.workers")}
-            </div>
-            <div className="mt-1 truncate text-xs font-extrabold text-slate-950">
-              {selectedWorkers.length === 0
-                ? t("scheduler.runtime.filters.all")
-                : `${selectedWorkers.length} ${t("scheduler.runtime.selected")}`}
-            </div>
-          </button>
-        </div>
-
-        {hasFilter ? (
-          <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
-            {selectedTypes.map((type) => (
-              <div
-                key={type}
-                className="shrink-0 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700"
-              >
-                {type.toUpperCase()}
-              </div>
-            ))}
-
-            {selectedOutlets.slice(0, 3).map((outlet) => (
-              <div
-                key={outlet}
-                className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700"
-              >
-                {compactOutlet(outlet)}
-              </div>
-            ))}
-
-            {selectedWorkers.slice(0, 3).map((workerId) => (
-              <div
-                key={workerId}
-                className="shrink-0 rounded-full bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-700"
-              >
-                {workerOptions.find((item) => item.value === workerId)?.label ||
-                  workerId}
-              </div>
-            ))}
-          </div>
-        ) : null}
-
-        {openPanel === "outlet" ? (
-          <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
-            <div className="flex gap-1 overflow-x-auto pb-1">
-              {brandOptions.map((brand) => (
-                <button
-                  key={brand}
-                  type="button"
-                  onClick={() => {
-                    setSelectedBrand(brand);
-                    setSelectedOutlets([]);
-                  }}
-                  className={[
-                    "whitespace-nowrap rounded-full border px-3 py-1 text-[11px] font-bold",
-                    selectedBrand === brand
-                      ? "border-emerald-500 bg-emerald-500 text-white"
-                      : "border-slate-200 bg-white text-slate-700",
-                  ].join(" ")}
-                >
-                  {brand}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-2 max-h-44 overflow-y-auto">
-              {visibleOutletOptions.map((outlet) => (
-                <button
-                  key={outlet}
-                  type="button"
-                  onClick={() => toggleOutlet(outlet)}
-                  className="flex w-full items-center justify-between border-b border-slate-100 px-2 py-2 text-left text-xs font-bold text-slate-800 last:border-b-0"
-                >
-                  <span className="min-w-0 truncate">{compactOutlet(outlet)}</span>
-                  <span
-                    className={
-                      selectedOutlets.includes(outlet)
-                        ? "text-emerald-600"
-                        : "text-slate-300"
-                    }
-                  >
-                    ✓
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            {selectedOutlets.length > 0 ? (
+        {showFilters ? (
+          <>
+            <div className="mt-2 grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setSelectedOutlets([])}
-                className="mt-2 w-full rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-600"
+                onClick={() =>
+                  setOpenPanel(openPanel === "outlet" ? null : "outlet")
+                }
+                className="rounded-2xl border border-slate-200 bg-white px-2.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
               >
-                {t("scheduler.runtime.clear")}
+                <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  {t("scheduler.runtime.filterLabels.outlet")}
+                </div>
+                <div className="mt-1 truncate text-xs font-extrabold text-slate-950">
+                  {selectedOutlets.length === 0
+                    ? t("scheduler.runtime.filters.all")
+                    : `${selectedOutlets.length} ${t("scheduler.runtime.selected")}`}
+                </div>
               </button>
-            ) : null}
-          </div>
-        ) : null}
 
-        {openPanel === "type" ? (
-          <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
-            <div className="grid grid-cols-3 gap-2">
-              {typeOptions.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  onClick={() => toggleType(item.value)}
-                  className={[
-                    "rounded-xl border px-3 py-2 text-xs font-bold",
-                    selectedTypes.includes(item.value)
-                      ? "border-emerald-500 bg-emerald-500 text-white"
-                      : "border-slate-200 bg-white text-slate-700",
-                  ].join(" ")}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            {selectedTypes.length > 0 ? (
               <button
                 type="button"
-                onClick={() => setSelectedTypes([])}
-                className="mt-2 w-full rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-600"
+                onClick={() =>
+                  setOpenPanel(openPanel === "type" ? null : "type")
+                }
+                className="rounded-2xl border border-slate-200 bg-white px-2.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
               >
-                {t("scheduler.runtime.clear")}
+                <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  {t("scheduler.runtime.filterLabels.type")}
+                </div>
+                <div className="mt-1 truncate text-xs font-extrabold text-slate-950">
+                  {selectedTypes.length === 0
+                    ? t("scheduler.runtime.filters.all")
+                    : `${selectedTypes.length} ${t("scheduler.runtime.selected")}`}
+                </div>
               </button>
-            ) : null}
-          </div>
-        ) : null}
 
-        {openPanel === "workers" ? (
-          <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
-            <div className="max-h-44 overflow-y-auto">
-              {workerOptions
-                .filter((worker) =>
-                  search.trim()
-                    ? worker.label.toLowerCase().includes(search.toLowerCase())
-                    : true
-                )
-                .slice(0, 40)
-                .map((worker) => (
-                  <button
-                    key={worker.value}
-                    type="button"
-                    onClick={() => toggleWorker(worker.value)}
-                    className="flex w-full items-center justify-between border-b border-slate-100 px-2 py-2 text-left text-xs font-bold text-slate-800 last:border-b-0"
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenPanel(openPanel === "workers" ? null : "workers")
+                }
+                className="rounded-2xl border border-slate-200 bg-white px-2.5 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+              >
+                <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  {t("scheduler.runtime.filterLabels.workers")}
+                </div>
+                <div className="mt-1 truncate text-xs font-extrabold text-slate-950">
+                  {selectedWorkers.length === 0
+                    ? t("scheduler.runtime.filters.all")
+                    : `${selectedWorkers.length} ${t("scheduler.runtime.selected")}`}
+                </div>
+              </button>
+            </div>
+
+            {hasFilter ? (
+              <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
+                {selectedTypes.map((type) => (
+                  <div
+                    key={type}
+                    className="shrink-0 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700"
                   >
-                    <span className="min-w-0 truncate">
-                      {worker.label}
-                    </span>
-
-                    <span
-                      className={
-                        selectedWorkers.includes(worker.value)
-                          ? "text-emerald-600"
-                          : "text-slate-300"
-                      }
-                    >
-                      ✓
-                    </span>
-                  </button>
+                    {type.toUpperCase()}
+                  </div>
                 ))}
-            </div>
 
-            {selectedWorkers.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setSelectedWorkers([])}
-                className="mt-2 w-full rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-600"
-              >
-                {t("scheduler.runtime.clear")}
-              </button>
+                {selectedOutlets.slice(0, 3).map((outlet) => (
+                  <div
+                    key={outlet}
+                    className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700"
+                  >
+                    {compactOutlet(outlet)}
+                  </div>
+                ))}
+
+                {selectedWorkers.slice(0, 3).map((workerId) => (
+                  <div
+                    key={workerId}
+                    className="shrink-0 rounded-full bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-700"
+                  >
+                    {workerOptions.find((item) => item.value === workerId)
+                      ?.label || workerId}
+                  </div>
+                ))}
+              </div>
             ) : null}
-          </div>
+
+            {openPanel === "outlet" ? (
+              <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+                <div className="flex gap-1 overflow-x-auto pb-1">
+                  {brandOptions.map((brand) => (
+                    <button
+                      key={brand}
+                      type="button"
+                      onClick={() => {
+                        setSelectedBrand(brand);
+                        setSelectedOutlets([]);
+                      }}
+                      className={[
+                        "whitespace-nowrap rounded-full border px-3 py-1 text-[11px] font-bold",
+                        selectedBrand === brand
+                          ? "border-emerald-500 bg-emerald-500 text-white"
+                          : "border-slate-200 bg-white text-slate-700",
+                      ].join(" ")}
+                    >
+                      {brand}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-2 max-h-44 overflow-y-auto">
+                  {visibleOutletOptions.map((outlet) => (
+                    <button
+                      key={outlet}
+                      type="button"
+                      onClick={() => toggleOutlet(outlet)}
+                      className="flex w-full items-center justify-between border-b border-slate-100 px-2 py-2 text-left text-xs font-bold text-slate-800 last:border-b-0"
+                    >
+                      <span className="min-w-0 truncate">
+                        {compactOutlet(outlet)}
+                      </span>
+                      <span
+                        className={
+                          selectedOutlets.includes(outlet)
+                            ? "text-emerald-600"
+                            : "text-slate-300"
+                        }
+                      >
+                        ✓
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {selectedOutlets.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOutlets([])}
+                    className="mt-2 w-full rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-600"
+                  >
+                    {t("scheduler.runtime.clear")}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {openPanel === "type" ? (
+              <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+                <div className="grid grid-cols-3 gap-2">
+                  {typeOptions.map((item) => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      onClick={() => toggleType(item.value)}
+                      className={[
+                        "rounded-xl border px-3 py-2 text-xs font-bold",
+                        selectedTypes.includes(item.value)
+                          ? "border-emerald-500 bg-emerald-500 text-white"
+                          : "border-slate-200 bg-white text-slate-700",
+                      ].join(" ")}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                {selectedTypes.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTypes([])}
+                    className="mt-2 w-full rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-600"
+                  >
+                    {t("scheduler.runtime.clear")}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {openPanel === "workers" ? (
+              <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+                <div className="max-h-44 overflow-y-auto">
+                  {workerOptions
+                    .filter((worker) =>
+                      search.trim()
+                        ? worker.label
+                            .toLowerCase()
+                            .includes(search.toLowerCase())
+                        : true,
+                    )
+                    .slice(0, 40)
+                    .map((worker) => (
+                      <button
+                        key={worker.value}
+                        type="button"
+                        onClick={() => toggleWorker(worker.value)}
+                        className="flex w-full items-center justify-between border-b border-slate-100 px-2 py-2 text-left text-xs font-bold text-slate-800 last:border-b-0"
+                      >
+                        <span className="min-w-0 truncate">{worker.label}</span>
+
+                        <span
+                          className={
+                            selectedWorkers.includes(worker.value)
+                              ? "text-emerald-600"
+                              : "text-slate-300"
+                          }
+                        >
+                          ✓
+                        </span>
+                      </button>
+                    ))}
+                </div>
+
+                {selectedWorkers.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedWorkers([])}
+                    className="mt-2 w-full rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-600"
+                  >
+                    {t("scheduler.runtime.clear")}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </>
         ) : null}
-      </>
-    ) : null}
       </div>
 
       {filteredRows.length === 0 ? (
@@ -484,6 +487,7 @@ const filteredRows = useMemo(() => {
         </div>
       ) : (
         <RuntimeWorkerWeekMatrix
+          tenantId={tenantId}
           rows={filteredRows}
           startDate={startDate}
           selectedOutlets={selectedOutlets}

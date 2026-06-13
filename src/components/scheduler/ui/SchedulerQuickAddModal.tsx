@@ -290,7 +290,7 @@ export default function SchedulerQuickAddModal(
   }, [draft.category]);
 
   const isSystemCategory = selectedCategory.locationId.trim().length > 0;
-
+  const shouldShowPayRate = draft.category === "SHIFT";
   useEffect(() => {
     let cancelled = false;
 
@@ -558,6 +558,7 @@ export default function SchedulerQuickAddModal(
                             category: item.key,
                             mode: item.mode,
                             locationId: item.locationId,
+                            payRate: item.key === "SHIFT" ? prev.payRate : "",
                           }));
 
                           setOutletQuery(item.locationLabel);
@@ -923,26 +924,28 @@ export default function SchedulerQuickAddModal(
                   ))}
                 </div>
               </div>
-              <div className="space-y-1.5 md:col-span-1">
-                <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-                  {t("scheduler.quickAdd.payRateLabel")}
-                </label>
+              {shouldShowPayRate ? (
+                <div className="space-y-1.5 md:col-span-1">
+                  <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+                    {t("scheduler.quickAdd.payRateLabel")}
+                  </label>
 
-                <AxTagInput
-                  value={draft.payRate ? [draft.payRate] : []}
-                  options={payRateOptions}
-                  placeholder={t("scheduler.quickAdd.payRatePlaceholder")}
-                  addLabel={t("common.add")}
-                  singleSelect
-                  allowCustom
-                  onChange={(nextValue) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      payRate: nextValue[0] ?? "",
-                    }))
-                  }
-                />
-              </div>
+                  <AxTagInput
+                    value={draft.payRate ? [draft.payRate] : []}
+                    options={payRateOptions}
+                    placeholder={t("scheduler.quickAdd.payRatePlaceholder")}
+                    addLabel={t("common.add")}
+                    singleSelect
+                    allowCustom
+                    onChange={(nextValue) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        payRate: nextValue[0] ?? "",
+                      }))
+                    }
+                  />
+                </div>
+              ) : null}
               <div className="space-y-1.5 md:col-span-2">
                 <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
                   {t("scheduler.quickAdd.remarksLabel")}

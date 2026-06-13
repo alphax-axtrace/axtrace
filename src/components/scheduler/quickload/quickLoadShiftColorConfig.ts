@@ -1,48 +1,110 @@
-// src/components/scheduler/quickload/quickLoadShiftColorConfig.ts
-
 import type { QuickLoadShift } from "./types";
+import { getQuickLoadPayRateColor } from "./quickLoadPayRateConfig";
 import { QUICK_LOAD_POSITION_COLOR_MAP } from "./quickLoadPositionColorMap";
 
-export const QUICK_LOAD_SHIFT_CARD_BASE_CLASS =
-  "rounded-sm px-2 py-1 text-[11px] leading-tight shadow-[0_0_0_1px_rgba(0,0,0,0.05)]";
+export type QuickLoadShiftColorConfig = {
+  bg: string;
+  text: string;
+};
+
+const DEFAULT_ASSIGNED_COLOR: QuickLoadShiftColorConfig = {
+  bg: "#3f9442",
+  text: "#ffffff",
+};
+
+const DEFAULT_OFF_COLOR: QuickLoadShiftColorConfig = {
+  bg: "#8fa9a0",
+  text: "#ffffff",
+};
+
+const DEFAULT_MISC_COLOR: QuickLoadShiftColorConfig = {
+  bg: "#2563eb",
+  text: "#ffffff",
+};
 
 function normalize(value?: string): string {
   return (value || "").trim().toUpperCase();
 }
 
-function isStandbyShift(shift: QuickLoadShift): boolean {
-  return (
-    normalize(shift.status) === "STANDBY" ||
-    normalize(shift.shift).includes("STANDBY") ||
-    normalize(shift.outletName).includes("STANDBY") ||
-    normalize(shift.outletShortCode).includes("STANDBY")
-  );
+function toInlineColor(
+  config: QuickLoadShiftColorConfig,
+): QuickLoadShiftColorConfig {
+  return {
+    bg: config.bg,
+    text: "#ffffff",
+  };
 }
 
-export function getQuickLoadShiftColorClass(
-  shift: QuickLoadShift
-): string {
-  const key = normalize(shift.shift);
+function hasPositionStatusColor(
+  shift: QuickLoadShift,
+): QuickLoadShiftColorConfig | null {
+  const shiftKey = normalize(shift.shift);
+  const outletKey = normalize(shift.outletName);
+  const combinedKey = `${shiftKey} ${outletKey}`;
 
-  if (isStandbyShift(shift)) {
-    return [
-      "bg-[#5b57d6]",
-      "border",
-      "border-[#5b57d6]",
-      "text-white",
-    ].join(" ");
+  if (shift.isOff || combinedKey.includes("OFF")) {
+    return toInlineColor(
+      QUICK_LOAD_POSITION_COLOR_MAP.OFF ?? DEFAULT_OFF_COLOR,
+    );
   }
 
-  const config =
-    QUICK_LOAD_POSITION_COLOR_MAP[key] ||
-    (shift.isOff
-      ? { bg: "#8fa9a0", text: "text-slate-800" }
-      : { bg: "#3f9442", text: "text-white" });
+  if (combinedKey.includes("STANDBY")) {
+    return toInlineColor(
+      QUICK_LOAD_POSITION_COLOR_MAP.STANDBY ?? DEFAULT_ASSIGNED_COLOR,
+    );
+  }
 
-  return [
-    `bg-[${config.bg}]`,
-    `border`,
-    `border-[${config.bg}]`,
-    config.text,
-  ].join(" ");
+  if (combinedKey.includes("SCHOOL")) {
+    return toInlineColor(
+      QUICK_LOAD_POSITION_COLOR_MAP.SCHOOL ?? DEFAULT_ASSIGNED_COLOR,
+    );
+  }
+
+  if (combinedKey.includes("TRAINING")) {
+    return toInlineColor(
+      QUICK_LOAD_POSITION_COLOR_MAP.TRAINING ?? DEFAULT_ASSIGNED_COLOR,
+    );
+  }
+
+  if (combinedKey.includes("DISCIPLINE")) {
+    return { bg: "#ef4444", text: "#ffffff" };
+  }
+
+  const positionColor =
+    QUICK_LOAD_POSITION_COLOR_MAP[shiftKey] ??
+    QUICK_LOAD_POSITION_COLOR_MAP[outletKey];
+
+  return positionColor
+    ? {
+        bg: positionColor.bg,
+        text: "#ffffff",
+      }
+    : null;
+}
+
+export function getQuickLoadShiftColorConfig(input: {
+  tenantId: string;
+  shift: QuickLoadShift;
+}): QuickLoadShiftColorConfig {
+  const payRateColor = getQuickLoadPayRateColor(
+    input.tenantId,
+    input.shift.payRate,
+  );
+
+  if (payRateColor) {
+    return {
+      bg: payRateColor,
+      text: "#ffffff",
+    };
+  }
+
+  const positionStatusColor = hasPositionStatusColor(input.shift);
+
+  if (positionStatusColor) {
+    return positionStatusColor;
+  }
+
+  return normalize(input.shift.workerId) === "MISC_CREW"
+    ? DEFAULT_MISC_COLOR
+    : DEFAULT_ASSIGNED_COLOR;
 }

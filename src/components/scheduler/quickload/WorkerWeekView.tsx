@@ -11,11 +11,10 @@ import type {
   QuickLoadFilters,
 } from "./types";
 import type { QuickLoadAvailabilityOverlay } from "./availabilityTypes";
-import { QUICK_LOAD_POSITION_COLOR_MAP } from "./quickLoadPositionColorMap";
 import { WorkerWeekSnapshot } from "./WorkerWeekSnapshot";
 import { useWorkerSnapshotCapture } from "../workspace/utils/useWorkerSnapshotCapture";
 import type { SchedulerBoardRow } from "@/components/scheduler/shared/boardProjection";
-import { getQuickLoadPayRateColor } from "./quickLoadPayRateConfig";
+import { getQuickLoadShiftColorConfig } from "./quickLoadShiftColorConfig";
 
 type WorkerWeekViewProps = {
   tenantId: string;
@@ -125,13 +124,6 @@ function formatPayRate(value: number | undefined): string | null {
   return formatMoney(payRate);
 }
 
-function getPayRateColor(
-  tenantId: string,
-  value: number | undefined,
-): string | null {
-  return getQuickLoadPayRateColor(tenantId, value);
-}
-
 function calculateWorkerTotalPay(row: QuickLoadWorkerWeekRow): number {
   return row.days.reduce((workerTotal, day) => {
     return (
@@ -155,63 +147,6 @@ function calculateWorkerTotalPay(row: QuickLoadWorkerWeekRow): number {
       }, 0)
     );
   }, 0);
-}
-
-function normalize(value?: string): string {
-  return (value || "").trim().toUpperCase();
-}
-
-function getShiftBgColor(tenantId: string, shift: QuickLoadShift): string {
-  const shiftKey = normalize(shift.shift);
-  const outletKey = normalize(shift.outletName);
-  const combinedKey = `${shiftKey} ${outletKey}`;
-  const workerId = normalize(shift.workerId);
-
-  const map: Record<string, string> = {
-    ASSIGNED: "#3f9442",
-    MISC_CREW: "#2563eb",
-    OFF: "#8fa9a0",
-    SCHOOL: "#f28c48",
-    STANDBY: "#5b5bd6",
-    TRAINING: "#9b8f86",
-    DISCIPLINE: "#ef4444",
-    "FT - AL - PAID ANNUAL LEAVE": "#6f63c6",
-    "FT - ML - PAID MEDICAL LEAVE": "#9b59b6",
-    "FT - NO PAY LEAVE ( DEDUCT SALARY )": "#ef5a5a",
-    COMPLAINTS: "#ef4444",
-    "LAST MIN ISSUES": "#ef4444",
-    "FT - FIRST DAY": "#c89b5b",
-    OVERTIME: "#3fa34d",
-    "FT - ML - HALF DAY PAID MEDICAL LEAVE": "#14b8a6",
-    "LAST WORKING DAY WITH COMPANY": "#4a67c2",
-    "PH OIL": "#5aa7c7",
-  };
-
-  if (shift.isOff || combinedKey.includes("OFF")) return map.OFF;
-  if (combinedKey.includes("STANDBY")) return map.STANDBY;
-  if (combinedKey.includes("SCHOOL")) return map.SCHOOL;
-  if (combinedKey.includes("DISCIPLINE")) return map.DISCIPLINE;
-  if (combinedKey.includes("TRAINING")) return map.TRAINING;
-
-  if (map[shiftKey]) return map[shiftKey];
-  if (map[outletKey]) return map[outletKey];
-
-  const payRateColor = getPayRateColor(tenantId, shift.payRate);
-
-  if (payRateColor) {
-    return payRateColor;
-  }
-
-  return workerId === "MISC_CREW" ? map.MISC_CREW : map.ASSIGNED;
-}
-
-function getShiftTextColor(_shift: QuickLoadShift): string {
-  return "#ffffff";
-}
-
-function getAvailabilityBgColor(overlay: QuickLoadAvailabilityOverlay): string {
-  const key = normalize(overlay.label);
-  return QUICK_LOAD_POSITION_COLOR_MAP[key]?.bg || "#64748b";
 }
 
 function ShiftCard({
@@ -239,7 +174,10 @@ function ShiftCard({
     : shift.status === "UNASSIGNED"
       ? t("scheduler.quickload.unassigned")
       : shift.outletName || shift.shift || "-";
-  const shiftColor = getShiftBgColor(tenantId, shift);
+  const shiftColor = getQuickLoadShiftColorConfig({
+    tenantId,
+    shift,
+  });
   const payRateLabel = isOff ? null : formatPayRate(shift.payRate);
 
   const isNotConfirmed = shift.confirmation_status === "NOT_CONFIRMED";
@@ -273,12 +211,9 @@ function ShiftCard({
         isCut ? "opacity-50 ring-2 ring-blue-400 border-dashed" : "",
       ].join(" ")}
       style={{
-        backgroundColor: isConfirmed ? shiftColor : "#ffffff",
-
-        borderColor: shiftColor,
-
-        color: isConfirmed ? getShiftTextColor(shift) : shiftColor,
-
+        backgroundColor: isConfirmed ? shiftColor.bg : "#ffffff",
+        borderColor: shiftColor.bg,
+        color: isConfirmed ? shiftColor.text : shiftColor.bg,
         borderWidth: isConfirmed ? 1 : 2,
         borderStyle: isNotConfirmed ? "dashed" : "solid",
       }}

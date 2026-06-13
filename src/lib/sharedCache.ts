@@ -196,8 +196,6 @@ function bootLogOnce(rt: CacheRuntime) {
   if (!rt.debug) return;
   if (printedBoot) return;
   printedBoot = true;
-
-  const backend = selectBackend(rt);
 }
 
 /* =========================

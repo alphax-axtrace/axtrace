@@ -6,13 +6,14 @@ import type {
   QuickLoadShift,
   QuickLoadWorkerWeekRow,
 } from "@/components/scheduler/quickload/types";
-import { getQuickLoadShiftColorClass } from "@/components/scheduler/quickload/quickLoadShiftColorConfig";
+import { getQuickLoadShiftColorConfig } from "@/components/scheduler/quickload/quickLoadShiftColorConfig";
 import {
   RUNTIME_STATUS_CONFIG,
   normalizeRuntimeStatus,
 } from "./runtimeStatusConfig";
 
 type Props = {
+  tenantId: string;
   rows: QuickLoadWorkerWeekRow[];
   startDate: string;
   selectedOutlets: string[];
@@ -103,10 +104,24 @@ function getTimeLabel(shift: QuickLoadShift): string {
   return `${shift.start.slice(0, 5)}-${shift.end.slice(0, 5)}`;
 }
 
-function getShiftTone(shift: QuickLoadShift | null): string {
-  if (!shift) return "bg-slate-50 text-slate-400";
+function getShiftTone(input: {
+  tenantId: string;
+  shift: QuickLoadShift | null;
+}): {
+  bg: string;
+  text: string;
+} {
+  if (!input.shift) {
+    return {
+      bg: "#f8fafc",
+      text: "#94a3b8",
+    };
+  }
 
-  return getQuickLoadShiftColorClass(shift);
+  return getQuickLoadShiftColorConfig({
+    tenantId: input.tenantId,
+    shift: input.shift,
+  });
 }
 
 function getWorkerTypeLabelKey(row: QuickLoadWorkerWeekRow): string {
@@ -136,7 +151,7 @@ function getWorkerTypeLabelKey(row: QuickLoadWorkerWeekRow): string {
 
 function getVisibleRows(
   rows: QuickLoadWorkerWeekRow[],
-  selectedOutlets: string[]
+  selectedOutlets: string[],
 ): QuickLoadWorkerWeekRow[] {
   if (selectedOutlets.length === 0) return rows;
 
@@ -146,15 +161,15 @@ function getVisibleRows(
         if (shift.isOff || isSchoolShift(shift)) return true;
 
         return selectedOutlets.includes(getShiftLabel(shift));
-      })
-    )
+      }),
+    ),
   );
 }
 
 function getShiftsForDay(
   row: QuickLoadWorkerWeekRow,
   dateKey: string,
-  selectedOutlets: string[]
+  selectedOutlets: string[],
 ): QuickLoadShift[] {
   const day = row.days.find((item) => item.date === dateKey);
   const shifts = day?.shifts ?? [];
@@ -182,27 +197,28 @@ function getRuntimeTheme(shift: QuickLoadShift) {
       (shift as unknown as Record<string, unknown>)["display_state"] ||
       (shift as unknown as Record<string, unknown>)["runtime_status"] ||
       (shift as unknown as Record<string, unknown>)["response_status"] ||
-      ""
+      "",
   );
 
   return runtimeStatus ? RUNTIME_STATUS_CONFIG[runtimeStatus] : null;
 }
 
 export default function RuntimeWorkerWeekMatrix({
+  tenantId,
   rows,
   startDate,
   selectedOutlets,
 }: Props) {
   const { t } = useI18n();
   const [selectedShift, setSelectedShift] = useState<QuickLoadShift | null>(
-    null
+    null,
   );
 
   const days = useMemo(() => buildDays(startDate), [startDate]);
 
   const visibleRows = useMemo(
     () => getVisibleRows(rows, selectedOutlets),
-    [rows, selectedOutlets]
+    [rows, selectedOutlets],
   );
 
   return (
@@ -281,7 +297,7 @@ export default function RuntimeWorkerWeekMatrix({
                 const dayShifts = getShiftsForDay(
                   row,
                   day.dateKey,
-                  selectedOutlets
+                  selectedOutlets,
                 );
 
                 return (
@@ -300,6 +316,10 @@ export default function RuntimeWorkerWeekMatrix({
                       <div className="space-y-0.5">
                         {dayShifts.map((shift, index) => {
                           const runtimeTheme = getRuntimeTheme(shift);
+                          const shiftTone = getShiftTone({
+                            tenantId,
+                            shift,
+                          });
 
                           return (
                             <button
@@ -308,14 +328,18 @@ export default function RuntimeWorkerWeekMatrix({
                               onClick={() => setSelectedShift(shift)}
                               className={[
                                 "block min-h-[36px] w-full rounded-md px-0.5 py-1 text-center text-[8px] font-medium leading-tight",
-                                getShiftTone(shift),
                                 runtimeTheme?.borderClass || "",
                                 selectedShift?.id === shift.id
                                   ? "ring-2 ring-slate-900"
                                   : "",
                               ].join(" ")}
+                              style={{
+                                backgroundColor: shiftTone.bg,
+                                color: shiftTone.text,
+                                borderColor: shiftTone.bg,
+                              }}
                               title={`${getShiftLabel(shift)} ${getTimeLabel(
-                                shift
+                                shift,
                               )}`.trim()}
                             >
                               <div className="line-clamp-2 whitespace-pre-line break-words">
