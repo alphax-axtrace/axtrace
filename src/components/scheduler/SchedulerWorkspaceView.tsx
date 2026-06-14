@@ -218,7 +218,7 @@ type SchedulerCopilotIntentDetail = {
 const DISABLE_NOTIFY = true;
 
 const SCHEDULER_PENDING_INTENT_KEY = "ax:scheduler-copilot-pending-intent";
-const RUNTIME_REHYDRATE_BATCH_SIZE = 12;
+const RUNTIME_REHYDRATE_BATCH_SIZE = 4;
 
 const workspaceIconButtonClass =
   "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/30";
