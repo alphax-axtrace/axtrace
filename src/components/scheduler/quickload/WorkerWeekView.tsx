@@ -114,7 +114,10 @@ function formatMoney(value: number): string {
   return `$${value.toFixed(2)}`;
 }
 function formatCompactMoney(value: number): string {
-  return `$${Math.round(value).toLocaleString("en-US")}`;
+  return `$${value.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 function formatPayRate(value: number | undefined): string | null {
   const payRate = normalizePayRate(value);
