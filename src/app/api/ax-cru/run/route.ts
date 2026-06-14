@@ -135,27 +135,10 @@ export async function POST(req: NextRequest) {
         { status: 401 },
       );
     }
-    console.log("[AX-CRU][request]", {
-      tenant,
-      actor,
-      agent: body.agent,
-      entity: body.entity,
-      action: body.action,
-      payload: body.payload,
-    });
-
     const result = await runAxCruAction({
       body,
       tenant,
       actor,
-    });
-    console.log("[AX-CRU][request]", {
-      tenant,
-      actor,
-      agent: body.agent,
-      entity: body.entity,
-      action: body.action,
-      payload: body.payload,
     });
     return NextResponse.json(result, {
       status: result.ok ? 200 : (result.status ?? 400),
