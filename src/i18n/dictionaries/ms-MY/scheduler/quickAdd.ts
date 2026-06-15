@@ -4,7 +4,12 @@ const quickAdd = {
   editTitle: "Edit Syif",
   editSubtitle: "Kemaskini syif, OFF atau isu disiplin",
   workerSummaryMode: "Mod Daftar Pantas",
-
+  workerLabel: "Pekerja",
+  workerSearchPlaceholder: "Cari pekerja...",
+  workerRequiredSuffix: "*",
+  workerBestMatches: "Padanan Terbaik",
+  workerCurrentBadge: "Semasa",
+  workerSelectedBadge: "Dipilih",
   modeLabel: "Kategori",
   modeShift: "Syif",
   modeOff: "OFF",

@@ -4,7 +4,12 @@ const quickAdd = {
   editTitle: "编辑班次",
   editSubtitle: "快速更新班次、OFF或纪律问题",
   workerSummaryMode: "快速新增模式",
-
+  workerLabel: "员工",
+  workerSearchPlaceholder: "搜索员工...",
+  workerRequiredSuffix: "*",
+  workerBestMatches: "最佳匹配",
+  workerCurrentBadge: "当前",
+  workerSelectedBadge: "已选择",
   modeLabel: "类别",
   modeShift: "班次",
   modeOff: "OFF",

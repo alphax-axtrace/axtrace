@@ -446,6 +446,11 @@ export async function updateRuntimeDeleteStatus(input: {
 }
 
 export type RuntimeUpdateAssignmentResponse = {
+  assignment_update_mode?: "in_place" | "move_create";
+  previous_worker_id?: string;
+  new_worker_id?: string;
+  previous_sk?: string;
+
   ok: boolean;
   mode?: "in_place" | "move_create";
   pk?: string;
@@ -523,6 +528,10 @@ export async function updateRuntimeAssignment(input: {
     old_sk: json.data.old_sk,
     new_pk: json.data.new_pk,
     new_sk: json.data.new_sk,
+    assignment_update_mode: json.data.assignment_update_mode,
+    previous_worker_id: json.data.previous_worker_id,
+    new_worker_id: json.data.new_worker_id,
+    previous_sk: json.data.previous_sk,
   };
 }
 /* =========================================================

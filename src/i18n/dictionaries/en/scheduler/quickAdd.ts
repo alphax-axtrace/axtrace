@@ -4,7 +4,12 @@ const quickAdd = {
   editTitle: "Edit Shift",
   editSubtitle: "Update shift, off, or discipline issue quickly",
   workerSummaryMode: "Fast add mode",
-
+  workerLabel: "Worker",
+  workerSearchPlaceholder: "Search worker...",
+  workerRequiredSuffix: "*",
+  workerBestMatches: "Best matches",
+  workerCurrentBadge: "Current",
+  workerSelectedBadge: "Selected",
   modeLabel: "Type",
   modeShift: "Shift",
   modeOff: "OFF",

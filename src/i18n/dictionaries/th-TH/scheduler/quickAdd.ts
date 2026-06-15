@@ -4,7 +4,12 @@ const quickAdd = {
   editTitle: "แก้ไขกะ",
   editSubtitle: "อัปเดตกะ, OFF หรือปัญหาด้านวินัย",
   workerSummaryMode: "โหมดเพิ่มด่วน",
-
+  workerLabel: "พนักงาน",
+  workerSearchPlaceholder: "ค้นหาพนักงาน...",
+  workerRequiredSuffix: "*",
+  workerBestMatches: "รายการที่ตรงที่สุด",
+  workerCurrentBadge: "ปัจจุบัน",
+  workerSelectedBadge: "เลือกแล้ว",
   modeLabel: "ประเภท",
   modeShift: "กะ",
   modeOff: "OFF",

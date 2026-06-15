@@ -4,7 +4,12 @@ const quickAdd = {
   editTitle: "シフト編集",
   editSubtitle: "シフト・OFF・規律事項を更新",
   workerSummaryMode: "簡易登録モード",
-
+  workerLabel: "従業員",
+  workerSearchPlaceholder: "従業員を検索...",
+  workerRequiredSuffix: "*",
+  workerBestMatches: "候補",
+  workerCurrentBadge: "現在",
+  workerSelectedBadge: "選択済み",
   modeLabel: "区分",
   modeShift: "シフト",
   modeOff: "OFF",

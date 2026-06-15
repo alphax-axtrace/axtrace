@@ -117,6 +117,13 @@ export type SchedulerQuickAddOutletOption = {
   name: string;
 };
 
+export type SchedulerQuickAddWorkerOption = {
+  id: string;
+  name: string;
+  label: string;
+  workerType: string;
+};
+
 export type SchedulerQuickAddPayRateOption = {
   value: string;
   label: string;
@@ -142,6 +149,11 @@ type SchedulerQuickAddModalProps = {
   workerLabel: string;
   workerId: string;
   dateLabel: string;
+
+  workerOptions: SchedulerQuickAddWorkerOption[];
+  selectedWorkerId: string;
+  selectedWorkerName: string;
+  onWorkerChange: (worker: SchedulerQuickAddWorkerOption) => void;
 
   payRateOptions: SchedulerQuickAddPayRateOption[];
   remarkOptions: SchedulerQuickAddPayRateOption[];
@@ -259,12 +271,27 @@ export default function SchedulerQuickAddModal(
     workerLabel,
     workerId,
     dateLabel,
+    workerOptions = [],
+    selectedWorkerId,
+    selectedWorkerName,
+    onWorkerChange,
     payRateOptions,
     remarkOptions,
   } = props;
 
   const { t } = useI18n();
   const tenantId = getTenantId();
+  const safeWorkerId =
+    typeof selectedWorkerId === "string" && selectedWorkerId.trim()
+      ? selectedWorkerId.trim()
+      : typeof workerId === "string"
+        ? workerId.trim()
+        : "";
+  const [isWorkerOpen, setIsWorkerOpen] = useState(false);
+  const [workerQuery, setWorkerQuery] = useState("");
+  const [workerHighlightIndex, setWorkerHighlightIndex] = useState(0);
+  const [isWorkerFocused, setIsWorkerFocused] = useState(false);
+
   const [isOutletOpen, setIsOutletOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(0);
   const [isOutletFocused, setIsOutletFocused] = useState(false);
@@ -275,9 +302,40 @@ export default function SchedulerQuickAddModal(
   const [recentQuickAddLoading, setRecentQuickAddLoading] = useState(false);
   const [pulseTopRecent, setPulseTopRecent] = useState(false);
   const [selectedRecentKey, setSelectedRecentKey] = useState<string>("");
+  const workerContainerRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const safeWorkerId = typeof workerId === "string" ? workerId.trim() : "";
+  const selectedWorker = useMemo(() => {
+    return (
+      workerOptions.find((item) => item.id === selectedWorkerId) ??
+      workerOptions.find((item) => item.name === selectedWorkerName) ??
+      null
+    );
+  }, [workerOptions, selectedWorkerId, selectedWorkerName]);
+
+  const filteredWorkerOptions = useMemo(() => {
+    const keyword = workerQuery.trim().toLowerCase();
+
+    const sortedWorkers = [...workerOptions].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+
+    if (!keyword) {
+      return sortedWorkers;
+    }
+
+    return sortedWorkers.filter((worker) => {
+      return (
+        worker.id.toLowerCase().includes(keyword) ||
+        worker.name.toLowerCase().includes(keyword) ||
+        worker.label.toLowerCase().includes(keyword) ||
+        worker.workerType.toLowerCase().includes(keyword)
+      );
+    });
+  }, [workerOptions, workerQuery]);
+
+  const workerPickerLabel =
+    selectedWorker?.name || selectedWorkerName || workerLabel;
 
   const selectedOutlet = useMemo(() => {
     return (
@@ -380,7 +438,11 @@ export default function SchedulerQuickAddModal(
   }, [recentQuickAddItems]);
 
   const showRecentQuickAddOptions = recentQuickAddOptions.length > 0;
-  const isSearchActive = isOutletOpen || outletQuery.trim().length > 0;
+  const isSearchActive =
+    isOutletOpen ||
+    outletQuery.trim().length > 0 ||
+    isWorkerOpen ||
+    workerQuery.trim().length > 0;
 
   useEffect(() => {
     if (!open || recentQuickAddOptions.length === 0) {
@@ -410,9 +472,18 @@ export default function SchedulerQuickAddModal(
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (!containerRef.current) return;
+      if (
+        workerContainerRef.current &&
+        !workerContainerRef.current.contains(event.target as Node)
+      ) {
+        setIsWorkerOpen(false);
+        setIsWorkerFocused(false);
+      }
 
-      if (!containerRef.current.contains(event.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
         setIsOutletOpen(false);
         setIsOutletFocused(false);
       }
@@ -424,6 +495,14 @@ export default function SchedulerQuickAddModal(
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
+
+  function commitWorkerSelection(item: SchedulerQuickAddWorkerOption) {
+    onWorkerChange(item);
+    setWorkerQuery("");
+    setIsWorkerOpen(false);
+    setIsWorkerFocused(false);
+    setWorkerHighlightIndex(0);
+  }
 
   function commitOutletSelection(item: SchedulerQuickAddOutletOption) {
     setSelectedRecentKey("");
@@ -533,13 +612,165 @@ export default function SchedulerQuickAddModal(
 
         <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-2 text-[11px] text-slate-500 dark:border-slate-900 dark:bg-slate-900/45 dark:text-slate-400">
           <span className="font-medium text-slate-700 dark:text-slate-300">
-            {workerLabel}
+            {workerPickerLabel}
           </span>{" "}
           • {dateLabel}
         </div>
 
         <div className="min-h-0 flex-1 overflow-visible px-4 py-3">
           <div className="space-y-3">
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+                {t("scheduler.quickAdd.workerLabel")}{" "}
+                {t("scheduler.quickAdd.workerRequiredSuffix")}
+              </label>
+
+              <div ref={workerContainerRef} className="relative">
+                <div
+                  className={[
+                    "relative overflow-hidden rounded-2xl border bg-white transition-all duration-200",
+                    isWorkerFocused
+                      ? "border-slate-400 shadow-[0_10px_26px_rgba(15,23,42,0.10)] ring-4 ring-slate-200/60 dark:border-slate-600 dark:ring-slate-800"
+                      : "border-slate-200 dark:border-slate-800",
+                    "dark:bg-slate-950",
+                  ].join(" ")}
+                >
+                  <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                    ⌕
+                  </div>
+
+                  <input
+                    value={
+                      isWorkerFocused || workerQuery
+                        ? workerQuery
+                        : workerPickerLabel
+                    }
+                    onFocus={() => {
+                      setWorkerQuery("");
+                      setIsWorkerFocused(true);
+                      setIsWorkerOpen(true);
+                    }}
+                    onChange={(event) => {
+                      setWorkerQuery(event.target.value);
+                      setWorkerHighlightIndex(0);
+                      setIsWorkerOpen(true);
+                    }}
+                    onKeyDown={(event) => {
+                      if (!filteredWorkerOptions.length) return;
+
+                      if (event.key === "ArrowDown") {
+                        event.preventDefault();
+                        setWorkerHighlightIndex((prev) =>
+                          prev + 1 >= filteredWorkerOptions.length
+                            ? 0
+                            : prev + 1,
+                        );
+                      }
+
+                      if (event.key === "ArrowUp") {
+                        event.preventDefault();
+                        setWorkerHighlightIndex((prev) =>
+                          prev - 1 < 0
+                            ? filteredWorkerOptions.length - 1
+                            : prev - 1,
+                        );
+                      }
+
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+
+                        const selected =
+                          filteredWorkerOptions[workerHighlightIndex];
+                        if (!selected) return;
+
+                        commitWorkerSelection(selected);
+                      }
+
+                      if (event.key === "Escape") {
+                        setIsWorkerOpen(false);
+                        setIsWorkerFocused(false);
+                      }
+                    }}
+                    placeholder={t(
+                      "scheduler.quickAdd.workerSearchPlaceholder",
+                    )}
+                    className="h-10 w-full bg-transparent pl-10 pr-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
+                  />
+                </div>
+
+                {isWorkerOpen && filteredWorkerOptions.length > 0 ? (
+                  <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-30 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.14)] dark:border-slate-800 dark:bg-slate-950">
+                    <div className="border-b border-slate-100 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400 dark:border-slate-900 dark:text-slate-500">
+                      {t("scheduler.quickAdd.workerBestMatches")}
+                    </div>
+
+                    <div className="max-h-56 overflow-auto py-1">
+                      {filteredWorkerOptions.slice(0, 8).map((item, index) => {
+                        const highlighted = index === workerHighlightIndex;
+                        const selected = item.id === selectedWorkerId;
+
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => commitWorkerSelection(item)}
+                            className={[
+                              "block w-full px-3 py-2.5 text-left transition",
+                              highlighted
+                                ? "bg-slate-100 dark:bg-slate-900"
+                                : "hover:bg-slate-50 dark:hover:bg-slate-900/70",
+                            ].join(" ")}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <div
+                                  className={[
+                                    "truncate text-sm",
+                                    highlighted
+                                      ? "font-semibold text-slate-900 dark:text-slate-100"
+                                      : "font-medium text-slate-800 dark:text-slate-200",
+                                  ].join(" ")}
+                                >
+                                  {item.name}
+                                </div>
+
+                                <div className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                                  {item.id}
+                                  {item.label ? ` • ${item.label}` : ""}
+                                </div>
+                              </div>
+
+                              {selected ? (
+                                <div className="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white dark:bg-white dark:text-slate-900">
+                                  {t("scheduler.quickAdd.workerSelectedBadge")}
+                                </div>
+                              ) : highlighted ? (
+                                <div className="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white dark:bg-white dark:text-slate-900">
+                                  {t("scheduler.quickAdd.enterBadge")}
+                                </div>
+                              ) : null}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              {selectedWorker ? (
+                <div className="mt-1">
+                  <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
+                    <span className="max-w-[280px] truncate">
+                      {selectedWorker.name}
+                    </span>
+                    <span className="shrink-0 text-[10px] uppercase tracking-wide text-slate-400">
+                      {selectedWorker.workerType}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
+            </div>
             <div className="space-y-1.5">
               <div className="space-y-1.5">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">

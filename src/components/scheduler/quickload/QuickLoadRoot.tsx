@@ -81,6 +81,7 @@ import { QuickLoadToolbar } from "./QuickLoadToolbar";
 import { WorkerWeekView } from "./WorkerWeekView";
 import SchedulerQuickAddModal, {
   type QuickAddDraft,
+  type SchedulerQuickAddWorkerOption,
 } from "../ui/SchedulerQuickAddModal";
 import SchedulerSingleNotifyConfirmModal from "@/components/scheduler/workspace/sections/SchedulerSingleNotifyConfirmModal";
 import type { JobSlot } from "../types";
@@ -893,6 +894,17 @@ export function QuickLoadRoot({
 
   const hasWorkers = quickLoadState.workers.length > 0;
 
+  const quickCreateWorkerOptions = useMemo<
+    SchedulerQuickAddWorkerOption[]
+  >(() => {
+    return quickLoadState.workers.map((worker) => ({
+      id: worker.id,
+      name: worker.name,
+      label: worker.label,
+      workerType: worker.workerType,
+    }));
+  }, [quickLoadState.workers]);
+
   const quickCreateOutletOptions = useMemo(() => {
     return quickLoadState.outlets.map((outlet) => ({
       id: outlet.id,
@@ -1322,6 +1334,12 @@ export function QuickLoadRoot({
 
             try {
               if (editingShift) {
+                const target = quickCreateTarget;
+                const shiftToEdit = editingShift;
+
+                if (!target || !shiftToEdit) {
+                  return;
+                }
                 const pk = editingShift.pk || editingShift.source_pk || "";
                 const sk = editingShift.sk || editingShift.source_sk || "";
 
@@ -1344,10 +1362,10 @@ export function QuickLoadRoot({
                   tenant_id: tenantId,
                   pk,
                   sk,
-                  worker_id: quickCreateTarget.workerId,
-                  worker_name: quickCreateTarget.workerName,
-                  worker_label: `${quickCreateTarget.workerId} — ${quickCreateTarget.workerName}`,
-                  remarks: quickCreateDraft.remarks.trim(),
+                  worker_id: target.workerId,
+                  worker_name: target.workerName,
+                  worker_label: `${target.workerId} — ${target.workerName}`,
+                  remarks: quickCreateDraft.remarks || undefined,
                   pay_rate: payRate,
                   pay_rate_source: payRate === undefined ? undefined : "MANUAL",
                 });
@@ -1355,16 +1373,42 @@ export function QuickLoadRoot({
                 if (!result.ok) {
                   console.error(
                     "[QuickLoadRoot] runtime edit save failed",
-                    result,
+                    JSON.stringify(result, null, 2),
                   );
                   return;
                 }
 
-                await refreshWorkerDateProjection({
-                  workerId: quickCreateTarget.workerId,
-                  date: quickCreateTarget.date,
-                  patchAvailability: false,
-                });
+                const previousWorkerId =
+                  result.previous_worker_id || editingShift.workerId;
+
+                const newWorkerId =
+                  result.new_worker_id || quickCreateTarget.workerId;
+
+                if (previousWorkerId && previousWorkerId !== newWorkerId) {
+                  await Promise.all([
+                    refreshWorkerDateProjection({
+                      workerId: previousWorkerId,
+                      date: quickCreateTarget.date,
+                      patchAvailability: false,
+                    }),
+                    refreshWorkerDateProjection({
+                      workerId: newWorkerId,
+                      date: quickCreateTarget.date,
+                      patchAvailability: false,
+                    }),
+                  ]);
+
+                  setLastPasteTarget({
+                    workerId: newWorkerId,
+                    date: quickCreateTarget.date,
+                  });
+                } else {
+                  await refreshWorkerDateProjection({
+                    workerId: newWorkerId,
+                    date: quickCreateTarget.date,
+                    patchAvailability: false,
+                  });
+                }
 
                 setQuickCreateOpen(false);
                 setQuickCreateTarget(null);
@@ -1385,7 +1429,7 @@ export function QuickLoadRoot({
                 ),
                 start: quickCreateDraft.startTime,
                 end: quickCreateDraft.endTime,
-                remarks: quickCreateDraft.remarks,
+                remarks: quickCreateDraft.remarks || undefined,
 
                 pay_rate:
                   quickCreateDraft.payRate.trim() === ""
@@ -1442,6 +1486,20 @@ export function QuickLoadRoot({
           workerLabel={quickCreateTarget.workerName}
           workerId={quickCreateTarget.workerId}
           dateLabel={quickCreateTarget.date}
+          workerOptions={quickCreateWorkerOptions}
+          selectedWorkerId={quickCreateTarget.workerId}
+          selectedWorkerName={quickCreateTarget.workerName}
+          onWorkerChange={(worker) => {
+            setQuickCreateTarget((current) => {
+              if (!current) return current;
+
+              return {
+                ...current,
+                workerId: worker.id,
+                workerName: worker.name,
+              };
+            });
+          }}
         />
       ) : null}
       <SchedulerSingleNotifyConfirmModal
