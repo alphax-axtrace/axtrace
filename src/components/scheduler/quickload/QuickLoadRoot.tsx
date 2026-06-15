@@ -99,6 +99,7 @@ import {
   fetchRuntimeRowsForWorkerDate,
   fetchAvailabilityRowsForWorkerDate,
   updateRuntimeDeleteStatus,
+  updateRuntimeAssignment,
 } from "../workspace/api/schedulerWorkspaceApi";
 import {
   getSchedulerWeekStartDate,
@@ -1309,6 +1310,7 @@ export function QuickLoadRoot({
           onClose={() => {
             setQuickCreateOpen(false);
             setQuickCreateTarget(null);
+            setEditingShift(null);
           }}
           mode={editingShift ? "edit" : "create"}
           onSave={async () => {
@@ -1319,6 +1321,56 @@ export function QuickLoadRoot({
             setQuickCreateSaving(true);
 
             try {
+              if (editingShift) {
+                const pk = editingShift.pk || editingShift.source_pk || "";
+                const sk = editingShift.sk || editingShift.source_sk || "";
+
+                if (!pk || !sk) {
+                  console.error(
+                    "[QuickLoadRoot] missing pk/sk for runtime edit",
+                    {
+                      editingShift,
+                    },
+                  );
+                  return;
+                }
+
+                const payRate =
+                  quickCreateDraft.payRate.trim() === ""
+                    ? undefined
+                    : Number(quickCreateDraft.payRate);
+
+                const result = await updateRuntimeAssignment({
+                  tenant_id: tenantId,
+                  pk,
+                  sk,
+                  worker_id: quickCreateTarget.workerId,
+                  worker_name: quickCreateTarget.workerName,
+                  worker_label: `${quickCreateTarget.workerId} — ${quickCreateTarget.workerName}`,
+                  remarks: quickCreateDraft.remarks || undefined,
+                  pay_rate: payRate,
+                  pay_rate_source: payRate === undefined ? undefined : "MANUAL",
+                });
+
+                if (!result.ok) {
+                  console.error(
+                    "[QuickLoadRoot] runtime edit save failed",
+                    result,
+                  );
+                  return;
+                }
+
+                await refreshWorkerDateProjection({
+                  workerId: quickCreateTarget.workerId,
+                  date: quickCreateTarget.date,
+                  patchAvailability: false,
+                });
+
+                setQuickCreateOpen(false);
+                setQuickCreateTarget(null);
+                setEditingShift(null);
+                return;
+              }
               const result = await quickAddSchedulerApi({
                 tenant_id: tenantId,
                 date: quickCreateTarget.date,

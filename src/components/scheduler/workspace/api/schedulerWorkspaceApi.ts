@@ -444,6 +444,87 @@ export async function updateRuntimeDeleteStatus(input: {
     is_deleted: json?.data?.is_deleted,
   };
 }
+
+export type RuntimeUpdateAssignmentResponse = {
+  ok: boolean;
+  mode?: "in_place" | "move_create";
+  pk?: string;
+  sk?: string;
+  old_pk?: string;
+  old_sk?: string;
+  new_pk?: string;
+  new_sk?: string;
+  reason?: string;
+};
+
+export async function updateRuntimeAssignment(input: {
+  tenant_id: string;
+  pk: string;
+  sk: string;
+  worker_id: string;
+  worker_name: string;
+  worker_label: string;
+  remarks?: string;
+  pay_rate?: number;
+  pay_rate_source?: "MDM" | "MANUAL";
+}): Promise<RuntimeUpdateAssignmentResponse> {
+  const isLocalhost =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
+
+  const requestUrl =
+    isLocalhost && input.tenant_id
+      ? `/api/ax-cru/run?dev_host=${encodeURIComponent(
+          `${input.tenant_id}.axtrace.ai`,
+        )}`
+      : "/api/ax-cru/run";
+
+  const response = await fetch(requestUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      agent: "scheduler",
+      entity: "runtime_assignment",
+      action: "update_assignment",
+      payload: {
+        pk: input.pk,
+        sk: input.sk,
+        worker_id: input.worker_id,
+        worker_name: input.worker_name,
+        worker_label: input.worker_label,
+        remarks: input.remarks,
+        pay_rate: input.pay_rate,
+        pay_rate_source: input.pay_rate_source,
+      },
+    }),
+  });
+
+  const json = await response.json();
+
+  if (!response.ok || json?.ok !== true || json?.data?.ok !== true) {
+    return {
+      ok: false,
+      reason:
+        json?.data?.reason ||
+        json?.error?.message ||
+        "Failed to update runtime assignment",
+    };
+  }
+
+  return {
+    ok: true,
+    mode: json.data.mode,
+    pk: json.data.pk,
+    sk: json.data.sk,
+    old_pk: json.data.old_pk,
+    old_sk: json.data.old_sk,
+    new_pk: json.data.new_pk,
+    new_sk: json.data.new_sk,
+  };
+}
 /* =========================================================
    Runtime Shift Amend
    ========================================================= */
