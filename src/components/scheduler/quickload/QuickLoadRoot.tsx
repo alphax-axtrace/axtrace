@@ -499,6 +499,12 @@ export function QuickLoadRoot({
     workerName: string;
     date: string;
   } | null>(null);
+
+  const [lastPasteTarget, setLastPasteTarget] = useState<{
+    workerId: string;
+    date: string;
+  } | null>(null);
+
   const openQuickCreate = (input: {
     workerId: string;
     workerName: string;
@@ -764,6 +770,11 @@ export function QuickLoadRoot({
         patchAvailability: false,
       }),
     ]);
+
+    setLastPasteTarget({
+      workerId: input.workerId,
+      date: input.date,
+    });
 
     setCutShift(null);
   };
@@ -1258,6 +1269,8 @@ export function QuickLoadRoot({
               tenantId={tenantId}
               startDate={effectiveWeekStartDate}
               rows={visibleWorkerWeekRows}
+              lastPasteTarget={lastPasteTarget}
+              onLastPasteTargetConsumed={() => setLastPasteTarget(null)}
               filters={filters}
               moveRecommendations={moveRecommendations}
               cutShiftId={cutShift?.shift.id ?? null}

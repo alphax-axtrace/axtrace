@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Camera, Check, Copy, Send } from "lucide-react";
 import { useI18n } from "@/i18n/LanguageProvider";
 import { buildWeekIsoDates } from "./quickLoadDateUtils";
@@ -21,6 +21,11 @@ type WorkerWeekViewProps = {
   startDate: string;
   rows: QuickLoadWorkerWeekRow[];
   filters: QuickLoadFilters;
+  lastPasteTarget?: {
+    workerId: string;
+    date: string;
+  } | null;
+  onLastPasteTargetConsumed?: () => void;
   moveRecommendations?: MoveRecommendationMap;
   cutShiftId?: string | null;
   cutShiftDate?: string | null;
@@ -294,6 +299,8 @@ export function WorkerWeekView({
   startDate,
   rows,
   filters,
+  lastPasteTarget,
+  onLastPasteTargetConsumed,
   moveRecommendations,
   cutShiftId,
   cutShiftDate,
@@ -310,7 +317,7 @@ export function WorkerWeekView({
   sendingWhatsappWorkerId,
 }: WorkerWeekViewProps) {
   const { t } = useI18n();
-
+  const cellRefs = useRef(new Map<string, HTMLDivElement>());
   const {
     registerSnapshotRef,
     handleCaptureWorkerSchedule,
@@ -327,6 +334,29 @@ export function WorkerWeekView({
       };
     });
   }, [startDate]);
+
+  useEffect(() => {
+    if (!lastPasteTarget) {
+      return;
+    }
+
+    const cellKey = `${lastPasteTarget.workerId}#${lastPasteTarget.date}`;
+    const cell = cellRefs.current.get(cellKey);
+
+    if (!cell) {
+      return;
+    }
+
+    window.requestAnimationFrame(() => {
+      cell.scrollIntoView({
+        block: "center",
+        inline: "nearest",
+        behavior: "smooth",
+      });
+
+      onLastPasteTargetConsumed?.();
+    });
+  }, [lastPasteTarget, onLastPasteTargetConsumed]);
 
   if (rows.length === 0) {
     return (
@@ -512,6 +542,16 @@ export function WorkerWeekView({
                   return (
                     <div
                       key={`${row.worker.id}-${day.date.slice(5)}`}
+                      ref={(element) => {
+                        const cellKey = `${row.worker.id}#${day.date}`;
+
+                        if (element) {
+                          cellRefs.current.set(cellKey, element);
+                          return;
+                        }
+
+                        cellRefs.current.delete(cellKey);
+                      }}
                       title={recommendation?.reasons?.join(" • ") || undefined}
                       className={[
                         "group relative min-h-[44px] overflow-hidden border-b p-0.5 transition-all duration-150",
