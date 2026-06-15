@@ -1347,7 +1347,7 @@ export function QuickLoadRoot({
                   worker_id: quickCreateTarget.workerId,
                   worker_name: quickCreateTarget.workerName,
                   worker_label: `${quickCreateTarget.workerId} — ${quickCreateTarget.workerName}`,
-                  remarks: quickCreateDraft.remarks || undefined,
+                  remarks: quickCreateDraft.remarks.trim(),
                   pay_rate: payRate,
                   pay_rate_source: payRate === undefined ? undefined : "MANUAL",
                 });
@@ -1385,7 +1385,7 @@ export function QuickLoadRoot({
                 ),
                 start: quickCreateDraft.startTime,
                 end: quickCreateDraft.endTime,
-                remarks: quickCreateDraft.remarks || undefined,
+                remarks: quickCreateDraft.remarks,
 
                 pay_rate:
                   quickCreateDraft.payRate.trim() === ""
