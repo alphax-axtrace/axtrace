@@ -486,6 +486,20 @@ export function WorkerWeekView({
                 {weekDays.map((day) => {
                   const dayData = row.days.find((d) => d.date === day.date);
                   const shifts = dayData?.shifts ?? [];
+
+                  const isSelectedWorkerRow =
+                    cutShiftId !== null &&
+                    cutShiftId !== undefined &&
+                    row.days.some((workerDay) =>
+                      workerDay.shifts.some(
+                        (workerShift) => workerShift.id === cutShiftId,
+                      ),
+                    );
+
+                  const visibleShifts = isSelectedWorkerRow
+                    ? shifts.filter((shift) => shift.id === cutShiftId)
+                    : shifts;
+
                   const availability = dayData?.availability ?? [];
                   const isMoveTargetDate =
                     !cutShiftId || cutShiftDate === day.date;
@@ -534,7 +548,7 @@ export function WorkerWeekView({
                             />
                           ))}
 
-                        {shifts.map((shift) => {
+                        {visibleShifts.map((shift) => {
                           const isConfirmed =
                             (shift.confirmation_status ?? "CONFIRMED") ===
                             "CONFIRMED";
@@ -684,7 +698,7 @@ export function WorkerWeekView({
                           );
                         })}
 
-                        {shifts.length === 0 ? (
+                        {visibleShifts.length === 0 ? (
                           <button
                             type="button"
                             onClick={() => {
