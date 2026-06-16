@@ -2823,7 +2823,7 @@ function SchedulerWorkspaceViewContent(props: {
 
     if (runtimeRehydrateInFlightRef.current) {
       toast.info({
-        title: t("scheduler.status.refreshing"),
+        title: t("scheduler.masterData.scheduleGeneration.refreshing"),
         description: t(
           "scheduler.masterData.scheduleGeneration.waitForRefresh",
         ),
@@ -2929,7 +2929,7 @@ function SchedulerWorkspaceViewContent(props: {
 
     if (runtimeRehydrateInFlightRef.current) {
       toast.info({
-        title: t("scheduler.status.refreshing"),
+        title: t("scheduler.masterData.scheduleGeneration.refreshing"),
         description: t(
           "scheduler.masterData.scheduleGeneration.waitForRefresh",
         ),
