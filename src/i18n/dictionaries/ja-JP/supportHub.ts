@@ -131,6 +131,8 @@ const supportHub = {
     controlTower: "統合監視",
     productionOrder: "製造指図",
     reporting: "レポート",
+    mes: "MES",
+    axtrace: "AxTrace",
   },
 
   ticketActions: "チケット操作",
