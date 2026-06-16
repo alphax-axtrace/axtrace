@@ -7,6 +7,7 @@ const supportHub = {
   allStatuses: "全ステータス",
   allPriorities: "全優先度",
   allTypes: "全タイプ",
+  allCategories: "すべてのカテゴリ",
 
   ticket: "チケット",
   ticketRef: "チケット番号",
@@ -111,7 +112,7 @@ const supportHub = {
     "解決前に、修正内容、確認内容、完了内容を記載してください。",
 
   categories: {
-    generalSupport: "一般サポート",
+    general_support: "一般サポート",
     application: "アプリ",
     mesReporting: "MESレポート",
     integration: "連携",
@@ -123,12 +124,12 @@ const supportHub = {
     whatsapp: "WhatsApp",
     payroll: "給与",
 
-    salesTraction: "営業管理",
-    supportHub: "サポート",
+    sales_traction: "営業管理",
+    support_hub: "サポート",
     platform: "プラットフォーム",
 
-    qualityValidation: "品質検証",
-    controlTower: "統合監視",
+    quality_validation: "品質検証",
+    control_tower: "統合監視",
     productionOrder: "製造指図",
     reporting: "レポート",
     mes: "MES",

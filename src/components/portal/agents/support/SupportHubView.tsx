@@ -162,6 +162,9 @@ export default function SupportHubView() {
             onPriorityFilterChange={support.setPriorityFilter}
             typeFilter={support.typeFilter}
             onTypeFilterChange={support.setTypeFilter}
+            categoryFilter={support.categoryFilter}
+            onCategoryFilterChange={support.setCategoryFilter}
+            categoryOptions={supportTenantConfig.categories}
             sortMode={support.sortMode}
             onSortModeChange={support.setSortMode}
             t={t}

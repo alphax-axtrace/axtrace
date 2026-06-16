@@ -7,6 +7,7 @@ const supportHub = {
   allStatuses: "Semua status",
   allPriorities: "Semua keutamaan",
   allTypes: "Semua jenis",
+  allCategories: "Semua Kategori",
 
   ticket: "Tiket",
   ticketRef: "Rujukan Tiket",
@@ -111,7 +112,7 @@ const supportHub = {
   resolutionPlaceholder:
     "Terangkan pembaikan, pengesahan atau tindakan yang telah diselesaikan.",
   categories: {
-    generalSupport: "Sokongan Umum",
+    general_support: "Sokongan Umum",
     application: "Aplikasi",
     mesReporting: "Laporan MES",
     integration: "Integrasi",
@@ -123,12 +124,12 @@ const supportHub = {
     whatsapp: "WhatsApp",
     payroll: "Gaji",
 
-    salesTraction: "Jualan",
-    supportHub: "Pusat Sokongan",
+    sales_traction: "Jualan",
+    support_hub: "Pusat Sokongan",
     platform: "Platform",
 
-    qualityValidation: "Pengesahan Kualiti",
-    controlTower: "Menara Kawalan",
+    quality_validation: "Pengesahan Kualiti",
+    control_tower: "Menara Kawalan",
     productionOrder: "Pesanan Pengeluaran",
     reporting: "Pelaporan",
     mes: "MES",

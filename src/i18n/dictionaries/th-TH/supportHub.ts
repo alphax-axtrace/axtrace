@@ -7,6 +7,7 @@ const supportHub = {
   allStatuses: "ทุกสถานะ",
   allPriorities: "ทุกระดับความสำคัญ",
   allTypes: "ทุกประเภท",
+  allCategories: "ทุกหมวดหมู่",
 
   ticket: "ทิกเก็ต",
   ticketRef: "เลขที่ทิกเก็ต",
@@ -111,7 +112,7 @@ const supportHub = {
   resolutionPlaceholder:
     "อธิบายสิ่งที่ได้รับการแก้ไข ตรวจสอบ หรือดำเนินการเสร็จสิ้นแล้ว",
   categories: {
-    generalSupport: "การสนับสนุนทั่วไป",
+    general_support: "การสนับสนุนทั่วไป",
     application: "แอปพลิเคชัน",
     mesReporting: "รายงาน MES",
     integration: "การเชื่อมต่อระบบ",
@@ -123,11 +124,11 @@ const supportHub = {
     whatsapp: "WhatsApp",
     payroll: "เงินเดือน",
 
-    salesTraction: "การขาย",
-    supportHub: "ศูนย์ช่วยเหลือ",
+    sales_traction: "การขาย",
+    support_hub: "ศูนย์ช่วยเหลือ",
     platform: "แพลตฟอร์ม",
 
-    qualityValidation: "การตรวจสอบคุณภาพ",
+    quality_validation: "การตรวจสอบคุณภาพ",
     controlTower: "ศูนย์ควบคุม",
     productionOrder: "คำสั่งผลิต",
     reporting: "รายงาน",

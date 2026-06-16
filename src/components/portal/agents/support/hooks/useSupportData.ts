@@ -100,6 +100,9 @@ type UseSupportDataResult = {
   typeFilter: SupportFilterValue;
   setTypeFilter: (value: SupportFilterValue) => void;
 
+  categoryFilter: SupportFilterValue;
+  setCategoryFilter: (value: SupportFilterValue) => void;
+
   loading: boolean;
   detailLoading: boolean;
   saving: boolean;
@@ -291,6 +294,8 @@ export function useSupportData(): UseSupportDataResult {
   const [priorityFilter, setPriorityFilter] =
     useState<SupportFilterValue>("all");
   const [typeFilter, setTypeFilter] = useState<SupportFilterValue>("all");
+  const [categoryFilter, setCategoryFilter] =
+    useState<SupportFilterValue>("all");
   const [sortMode, setSortMode] = useState<SupportTicketSortMode>("newest");
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -317,6 +322,9 @@ export function useSupportData(): UseSupportDataResult {
       if (typeFilter !== "all" && ticket.ticket_type !== typeFilter) {
         return false;
       }
+      if (categoryFilter !== "all" && ticket.category !== categoryFilter) {
+        return false;
+      }
 
       return matchesSearch(ticket, searchQuery);
     });
@@ -329,6 +337,7 @@ export function useSupportData(): UseSupportDataResult {
     priorityFilter,
     typeFilter,
     sortMode,
+    categoryFilter,
   ]);
 
   const loadTickets = useCallback(
@@ -734,6 +743,9 @@ export function useSupportData(): UseSupportDataResult {
 
     typeFilter,
     setTypeFilter,
+
+    categoryFilter,
+    setCategoryFilter,
 
     sortMode,
     setSortMode,

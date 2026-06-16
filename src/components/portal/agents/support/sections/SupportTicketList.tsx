@@ -96,7 +96,7 @@ export default function SupportTicketList({
 
                       <div className="mt-1 line-clamp-2 break-words text-xs text-slate-500 sm:truncate">
                         {ticket.location || "-"} ·{" "}
-                        {ticket.assigned_group || "-"}
+                        {t(getTypeLabelKey(ticket.ticket_type)) || "-"}
                       </div>
                     </div>
 
@@ -114,10 +114,12 @@ export default function SupportTicketList({
                       label={t(getPriorityLabelKey(ticket.priority))}
                       className={getPriorityClass(ticket.priority)}
                     />
-                    <Chip
-                      label={t(getTypeLabelKey(ticket.ticket_type))}
-                      className="bg-slate-50 text-slate-700 ring-slate-100"
-                    />
+                    {ticket.category ? (
+                      <Chip
+                        label={t(`supportHub.categories.${ticket.category}`)}
+                        className="bg-slate-50 text-slate-700 ring-slate-100"
+                      />
+                    ) : null}
                   </div>
                 </button>
               );
