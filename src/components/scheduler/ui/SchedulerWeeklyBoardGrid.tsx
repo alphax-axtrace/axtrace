@@ -199,6 +199,7 @@ import SchedulerQuickAddModal from "./SchedulerQuickAddModal";
 import type {
   QuickAddDraft,
   QuickAddFieldErrors,
+  SchedulerQuickAddWorkerOption,
 } from "./SchedulerQuickAddModal";
 import SchedulerSingleNotifyConfirmModal from "@/components/scheduler/workspace/sections/SchedulerSingleNotifyConfirmModal";
 import { buildWorkerWeekNotifySummary } from "@/components/scheduler/workspace/utils/notifyHelper";
@@ -694,10 +695,10 @@ export default function SchedulerWeeklyBoardGrid(props: {
     open: boolean;
     payload?: {
       type:
-        | "replace_assign"
-        | "open_shift_assign"
-        | "drag_open_shift"
-        | "drag_assigned_swap";
+      | "replace_assign"
+      | "open_shift_assign"
+      | "drag_open_shift"
+      | "drag_assigned_swap";
       slotId: string;
       workerId: string | null;
       targetDayKey?: string;
@@ -871,11 +872,11 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
         return (
           getString(existingRecord["slot_id"]) ===
-            getString(record["slot_id"]) &&
+          getString(record["slot_id"]) &&
           getString(existingRecord["start"]) === getString(record["start"]) &&
           getString(existingRecord["end"]) === getString(record["end"]) &&
           getString(existingRecord["category"]) ===
-            getString(record["category"])
+          getString(record["category"])
         );
       });
 
@@ -1641,6 +1642,19 @@ export default function SchedulerWeeklyBoardGrid(props: {
     setQuickAddFieldErrors({});
     setQuickCreateOpen(true);
   }
+
+  function handleQuickCreateWorkerChange(worker: SchedulerQuickAddWorkerOption) {
+    setQuickCreateTarget((prev) => {
+      if (!prev) return prev;
+
+      return {
+        ...prev,
+        workerId: worker.id,
+        workerName: worker.name || worker.label || worker.id,
+      };
+    });
+  }
+
   function validateQuickCreateDraft(draft: QuickAddDraft): {
     valid: boolean;
     fieldErrors: QuickAddFieldErrors;
@@ -1755,7 +1769,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
         if (!runtimeResult.ok) {
           setQuickAddError(
             runtimeResult.reason ||
-              t("scheduler.quickAdd.validationSaveFailed"),
+            t("scheduler.quickAdd.validationSaveFailed"),
           );
           return;
         }
@@ -1883,6 +1897,17 @@ export default function SchedulerWeeklyBoardGrid(props: {
       return text.includes(keyword);
     });
   }, [quickCreateOutletOptions, quickAddOutletQuery]);
+
+  const workerOptions = useMemo<SchedulerQuickAddWorkerOption[]>(
+    () =>
+      state.workers.map((worker) => ({
+        id: worker.id,
+        name: getWorkerPersonName(worker),
+        label: getWorkerDisplayLabel(worker),
+        workerType: normalizeWorkerType(getWorkerType(worker)),
+      })),
+    [state.workers],
+  );
 
   function normalizePreviewDispatchItems(
     value: unknown,
@@ -2105,7 +2130,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
               •{" "}
               {getString(
                 (selectedMoveSlot as unknown as Record<string, unknown>)[
-                  "start"
+                "start"
                 ],
               )}
               -
@@ -2197,7 +2222,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
                 const isExternalFocusedDay = highlightedDayKey === day.key;
                 const weekStartRaw = getString(
                   (state.week as unknown as Record<string, unknown>)[
-                    "week_start"
+                  "week_start"
                   ],
                 );
                 const isTodayColumn = isTodayBoardDay(day, weekStartRaw);
@@ -2299,7 +2324,7 @@ export default function SchedulerWeeklyBoardGrid(props: {
                               <div className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                                 {formatHoursLabel(
                                   workerHoursMap.get(getWorkerKey(worker.id)) ??
-                                    0,
+                                  0,
                                 )}{" "}
                                 {t("scheduler.boardUI.assigned").toLowerCase()}
                               </div>
@@ -2430,8 +2455,8 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
                     const cellSlots = cellDayKey
                       ? (assignedSlotsIndex.get(
-                          `${workerKey}__${cellDayKey}`,
-                        ) ?? [])
+                        `${workerKey}__${cellDayKey}`,
+                      ) ?? [])
                       : [];
                     const totalHoursForDay = cellSlots.reduce(
                       (sum, slot) => sum + getSlotDurationHours(slot),
@@ -2621,18 +2646,18 @@ export default function SchedulerWeeklyBoardGrid(props: {
         subtitle={
           pickerSlot
             ? (() => {
-                const view = getSlotDispatchViewFromBoard(pickerSlot);
-                const base = getDispatchDrawerSubtitle(view.display_state);
+              const view = getSlotDispatchViewFromBoard(pickerSlot);
+              const base = getDispatchDrawerSubtitle(view.display_state);
 
-                if (view.attempt_count && view.latest_attempt_no) {
-                  return `${base} • ${t("scheduler.shiftAction.attemptOf", {
-                    current: view.latest_attempt_no,
-                    total: view.attempt_count,
-                  })}`;
-                }
+              if (view.attempt_count && view.latest_attempt_no) {
+                return `${base} • ${t("scheduler.shiftAction.attemptOf", {
+                  current: view.latest_attempt_no,
+                  total: view.attempt_count,
+                })}`;
+              }
 
-                return base;
-              })()
+              return base;
+            })()
             : t("scheduler.shiftAction.subtitle")
         }
         onClose={() => {
@@ -2795,19 +2820,18 @@ export default function SchedulerWeeklyBoardGrid(props: {
 
       {openShiftsPortalTargetId
         ? (() => {
-            const el =
-              typeof document !== "undefined"
-                ? document.getElementById(openShiftsPortalTargetId)
-                : null;
+          const el =
+            typeof document !== "undefined"
+              ? document.getElementById(openShiftsPortalTargetId)
+              : null;
 
-            return el ? createPortal(openShiftsPanelContent, el) : null;
-          })()
+          return el ? createPortal(openShiftsPanelContent, el) : null;
+        })()
         : null}
 
       <SchedulerQuickAddModal
-        key={`${quickCreateTarget?.workerId || "no-worker"}-${
-          quickCreateDateIso || "no-date"
-        }`}
+        key={`${quickCreateTarget?.workerId || "no-worker"}-${quickCreateDateIso || "no-date"
+          }`}
         open={quickCreateOpen}
         onClose={() => {
           setQuickCreateOpen(false);
@@ -2865,6 +2889,11 @@ export default function SchedulerWeeklyBoardGrid(props: {
         fieldErrors={quickAddFieldErrors}
         payRateOptions={payRateOptions}
         remarkOptions={remarkOptions}
+        workerOptions={workerOptions}
+        selectedWorkerId={quickCreateTarget?.workerId || ""}
+        selectedWorkerName={quickCreateTarget?.workerName || ""}
+        onWorkerChange={handleQuickCreateWorkerChange}
+
         workerLabel={quickCreateTarget?.workerName || ""}
         workerId={quickCreateTarget?.workerId || ""}
         dateLabel={quickCreateDateIso || ""}
@@ -2917,11 +2946,11 @@ export default function SchedulerWeeklyBoardGrid(props: {
             setConfirmWorkerNotify((current) =>
               current
                 ? {
-                    ...current,
-                    phone: nextPhone,
-                    phoneOverride: normalizedPhoneOverride || undefined,
-                    selectedSlots,
-                  }
+                  ...current,
+                  phone: nextPhone,
+                  phoneOverride: normalizedPhoneOverride || undefined,
+                  selectedSlots,
+                }
                 : current,
             );
 
