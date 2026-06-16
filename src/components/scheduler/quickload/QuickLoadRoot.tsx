@@ -1353,12 +1353,13 @@ export function QuickLoadRoot({
                   return;
                 }
 
-                const payRate =
-                  quickCreateDraft.payRate.trim() === ""
-                    ? undefined
-                    : Number(quickCreateDraft.payRate);
-                const shouldClearPayRate =
-                  quickCreateDraft.payRate.trim() === "";
+                const trimmedPayRate = quickCreateDraft.payRate.trim();
+
+                const shouldClearPayRate = trimmedPayRate === "";
+
+                const payRate = shouldClearPayRate
+                  ? undefined
+                  : Number(trimmedPayRate);
 
                 const result = await updateRuntimeAssignment({
                   tenant_id: tenantId,
@@ -1368,6 +1369,13 @@ export function QuickLoadRoot({
                   worker_name: target.workerName,
                   worker_label: `${target.workerId} — ${target.workerName}`,
                   remarks: quickCreateDraft.remarks || undefined,
+                  start: quickCreateDraft.startTime,
+                  end: quickCreateDraft.endTime,
+                  shift: `${quickCreateDraft.startTime}-${quickCreateDraft.endTime}`,
+                  outlet_id: quickCreateDraft.locationId,
+                  outlet_name: resolveQuickCreateOutletName(
+                    quickCreateDraft.locationId,
+                  ),
                   pay_rate: payRate,
                   pay_rate_source: payRate === undefined ? undefined : "MANUAL",
                   clear_pay_rate: shouldClearPayRate,

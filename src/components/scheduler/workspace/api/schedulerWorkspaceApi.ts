@@ -470,6 +470,11 @@ export async function updateRuntimeAssignment(input: {
   worker_name: string;
   worker_label: string;
   remarks?: string;
+  start?: string;
+  end?: string;
+  shift?: string;
+  outlet_id?: string;
+  outlet_name?: string;
   pay_rate?: number;
   pay_rate_source?: "MDM" | "MANUAL";
   clear_pay_rate?: boolean;
@@ -502,6 +507,11 @@ export async function updateRuntimeAssignment(input: {
         worker_name: input.worker_name,
         worker_label: input.worker_label,
         remarks: input.remarks,
+        start: input.start,
+        end: input.end,
+        shift: input.shift,
+        outlet_id: input.outlet_id,
+        outlet_name: input.outlet_name,
         pay_rate: input.pay_rate,
         pay_rate_source: input.pay_rate_source,
         clear_pay_rate: input.clear_pay_rate,
