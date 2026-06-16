@@ -89,11 +89,16 @@ export const SUPPORT_TENANT_CONFIG: Partial<
 
   armstrong: {
     defaultCategory: "quality_validation",
-    locations: [
-      "AEM (JB)",
-      "AOC (Chang Chun)",
-    ],
+    locations: ["AEM (JB)", "AOC (Chang Chun)"],
     categories: [
+      {
+        value: "MES",
+        labelKey: "supportHub.categories.mes",
+      },
+      {
+        value: "integration",
+        labelKey: "supportHub.categories.integration",
+      },
       {
         value: "quality_validation",
         labelKey: "supportHub.categories.qualityValidation",
@@ -103,12 +108,12 @@ export const SUPPORT_TENANT_CONFIG: Partial<
         labelKey: "supportHub.categories.controlTower",
       },
       {
-        value: "production_order",
-        labelKey: "supportHub.categories.productionOrder",
+        value: "axtrace",
+        labelKey: "supportHub.categories.axtrace",
       },
       {
-        value: "reporting",
-        labelKey: "supportHub.categories.reporting",
+        value: "support_hub",
+        labelKey: "supportHub.categories.supportHub",
       },
     ],
   },
@@ -121,8 +126,5 @@ export function getSupportTenantConfig(
     .trim()
     .toLowerCase();
 
-  return (
-    SUPPORT_TENANT_CONFIG[key] ??
-    DEFAULT_SUPPORT_TENANT_CONFIG
-  );
+  return SUPPORT_TENANT_CONFIG[key] ?? DEFAULT_SUPPORT_TENANT_CONFIG;
 }
