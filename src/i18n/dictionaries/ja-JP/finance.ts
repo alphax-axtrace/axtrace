@@ -1,10 +1,8 @@
 const finance = {
   title: "財務業務",
-  subtitle:
-    "買掛金請求書、承認状況、関連書類、および支払状況を確認します。",
+  subtitle: "買掛金請求書、承認状況、関連書類、および支払状況を確認します。",
 
-  searchPlaceholder:
-    "請求書、ベンダー、支払先、部門を検索",
+  searchPlaceholder: "請求書、ベンダー、支払先、部門を検索",
 
   invoice: "請求書",
   invoices: "請求書一覧",
@@ -64,10 +62,10 @@ const finance = {
     simple: "単一請求書",
     multiLine: "複数明細請求書",
     multiLineEnabled:
-  "複数明細が有効です。明細入力テーブルはここに表示されます。",
-  lineItems: "明細行",
-description: "説明",
-category: "カテゴリ",
+      "複数明細が有効です。明細入力テーブルはここに表示されます。",
+    lineItems: "明細行",
+    description: "説明",
+    category: "カテゴリ",
   },
   actions: {
     submit: "提出",
@@ -88,16 +86,14 @@ category: "カテゴリ",
     PENDING_EXECUTIVE: "経営陣承認待ち",
     PENDING_COMMITTEE_CALL: "委員会確認待ち",
     PENDING_FINANCE_REVIEW: "財務レビュー待ち",
-    PENDING_FINANCE_AUTHORISATION:
-      "財務承認待ち",
+    PENDING_FINANCE_AUTHORISATION: "財務承認待ち",
     unknown: "不明",
   },
 
   documents: {
     upload: "ドキュメントをアップロード",
     noDocuments: "ドキュメントはありません。",
-    previewEnabled:
-      "ドキュメントをクリックしてプレビューしてください。",
+    previewEnabled: "ドキュメントをクリックしてプレビューしてください。",
   },
 
   timeline: {
@@ -110,37 +106,34 @@ category: "カテゴリ",
   },
 
   processing: "リクエストを処理中...",
-loadingPreview: "読込中...",
+  loadingPreview: "読込中...",
 
-uploadInvoiceDocuments:
-  "請求書添付",
+  uploadInvoiceDocuments: "請求書添付",
 
-uploadInvoiceDocumentsHelp:
-  "ファイルを追加してください。",
+  uploadInvoiceDocumentsHelp: "ファイルを追加してください。",
 
-workflowStages: {
-  HOD: "部門長承認",
-  EXECUTIVE: "役員承認",
-  COMMITTEE_CALL: "委員会審査",
-  FINANCE_REVIEW: "財務レビュー",
-  FINANCE_AUTHORISATION: "財務承認",
-},
+  workflowStages: {
+    DRAFT: "下書き",
+    HOD: "部門責任者承認",
+    EXECUTIVE: "経営承認",
+    COMMITTEE_CALL: "委員会審査",
+    FINANCE_REVIEW: "財務レビュー",
+    FINANCE_AUTHORISATION: "財務承認",
+    PAID: "支払済み",
+  },
 
-validation: {
-  invoiceDocumentRequired:
-    "請求書類が必要です",
+  validation: {
+    invoiceDocumentRequired: "請求書類が必要です",
 
-  invoiceDocumentRequiredHelp:
-    "請求書を提出する前に、請求書類をアップロードしてください。",
+    invoiceDocumentRequiredHelp:
+      "請求書を提出する前に、請求書類をアップロードしてください。",
 
-  missingRequiredDocuments:
-    "必須書類が不足しています",
+    missingRequiredDocuments: "必須書類が不足しています",
 
-  uploadRequiredDocuments:
-    "提出前に必須書類をすべてアップロードしてください。",
-requiredBeforeSubmission:
-  "提出前に必要です",
-},
+    uploadRequiredDocuments:
+      "提出前に必須書類をすべてアップロードしてください。",
+    requiredBeforeSubmission: "提出前に必要です",
+  },
 };
 
 export default finance;

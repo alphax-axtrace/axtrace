@@ -1,4 +1,5 @@
 import type {
+  AxStatusColorKey,
   AxStatusFlowStep,
   AxStatusFlowStepState,
 } from "@/components/shared/ui/AxStatusFlow";
@@ -30,7 +31,9 @@ function translateOrRaw(
 }
 
 function normalizeStage(value?: string | null): string {
-  return String(value || "").trim().toUpperCase();
+  return String(value || "")
+    .trim()
+    .toUpperCase();
 }
 
 function parseAmount(value?: string | null): number {
@@ -39,12 +42,8 @@ function parseAmount(value?: string | null): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function buildFallbackApprovalRoute(
-  invoice: ApInvoiceDetail,
-): string[] {
-  const amount = parseAmount(
-    invoice.total_amount_base ?? invoice.total_amount,
-  );
+function buildFallbackApprovalRoute(invoice: ApInvoiceDetail): string[] {
+  const amount = parseAmount(invoice.total_amount_base ?? invoice.total_amount);
 
   if (amount <= LOW_AMOUNT_LIMIT) {
     return ["HOD", "FINANCE_AUTHORISATION"];
@@ -54,12 +53,7 @@ function buildFallbackApprovalRoute(
     return ["HOD", "EXECUTIVE", "FINANCE_AUTHORISATION"];
   }
 
-  return [
-    "FINANCE_REVIEW",
-    "COMMITTEE_CALL",
-    "HOD",
-    "FINANCE_AUTHORISATION",
-  ];
+  return ["FINANCE_REVIEW", "COMMITTEE_CALL", "HOD", "FINANCE_AUTHORISATION"];
 }
 
 function getApInvoiceStepState(input: {
@@ -89,15 +83,32 @@ function getApInvoiceStepState(input: {
   return "idle";
 }
 
-function getApInvoiceStageLabel(
-  stage: string,
-  t: TranslationFn,
-): string {
+function getApInvoiceStageLabel(stage: string, t: TranslationFn): string {
   return translateOrRaw(
     `finance.workflowStages.${stage}`,
     formatFinanceRaw(stage),
     t,
   );
+}
+
+function getApInvoiceStageColorKey(stage: string): AxStatusColorKey {
+  switch (stage) {
+    case DRAFT_STAGE:
+      return "slate";
+    case "HOD":
+      return "amber";
+    case "EXECUTIVE":
+      return "orange";
+    case "COMMITTEE_CALL":
+      return "purple";
+    case "FINANCE_REVIEW":
+      return "blue";
+    case "FINANCE_AUTHORISATION":
+    case PAID_STAGE:
+      return "green";
+    default:
+      return "blue";
+  }
 }
 
 function buildLifecycleStages(invoice: ApInvoiceDetail): string[] {
@@ -110,11 +121,7 @@ function buildLifecycleStages(invoice: ApInvoiceDetail): string[] {
       ? backendRoute
       : buildFallbackApprovalRoute(invoice);
 
-  return [
-    DRAFT_STAGE,
-    ...route,
-    PAID_STAGE,
-  ];
+  return [DRAFT_STAGE, ...route, PAID_STAGE];
 }
 
 export function buildApInvoiceStatusFlow(
@@ -133,5 +140,6 @@ export function buildApInvoiceStatusFlow(
       invoice,
       completedStages,
     }),
+    colorKey: getApInvoiceStageColorKey(stage),
   }));
 }

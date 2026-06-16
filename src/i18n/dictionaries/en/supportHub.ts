@@ -36,6 +36,11 @@ const supportHub = {
   resolution: "Resolution",
   customerFeedback: "Customer Feedback",
 
+  workflow: "Workflow",
+  conversation: "Conversation",
+  customerRequest: "Customer Request",
+  supportReply: "Support Reply",
+
   createTicket: "Create Ticket",
   updateTicket: "Update Ticket",
   selectTicket: "Select a ticket",
@@ -43,22 +48,23 @@ const supportHub = {
   loadingTickets: "Loading support tickets…",
   loadingTicket: "Loading ticket detail…",
 
-  documentMetadataOnly: "Document metadata only. Upload and preview are not enabled in this MVP.",
+  documentMetadataOnly:
+    "Document metadata only. Upload and preview are not enabled in this MVP.",
   noDocuments: "No documents.",
 
-preview: "Preview",
-previewDocument: "Preview Document",
-documentPreview: "Document Preview",
-loadingPreview: "Loading preview…",
-previewUnavailable: "Preview unavailable.",
-pdfPreviewUnavailable: "PDF preview unavailable.",
-previewNotSupported: "Preview not supported",
-openDocument: "Open Document",
-failedToLoadPreview: "Failed to load preview.",
-missingDocumentReference: "Missing document reference.",
-documentPreviewEnabled:
-  "Preview available. Upload additional documents to this ticket.",
-  
+  preview: "Preview",
+  previewDocument: "Preview Document",
+  documentPreview: "Document Preview",
+  loadingPreview: "Loading preview…",
+  previewUnavailable: "Preview unavailable.",
+  pdfPreviewUnavailable: "PDF preview unavailable.",
+  previewNotSupported: "Preview not supported",
+  openDocument: "Open Document",
+  failedToLoadPreview: "Failed to load preview.",
+  missingDocumentReference: "Missing document reference.",
+  documentPreviewEnabled:
+    "Preview available. Upload additional documents to this ticket.",
+
   noTimeline: "No timeline events.",
   noComments: "No comments.",
 
@@ -90,76 +96,78 @@ documentPreviewEnabled:
   groupServiceDelivery: "Service Delivery",
   groupServiceManager: "Service Manager",
 
-attachments: "Attachments",
-attachmentsHelp: "Select one or more files. Upload starts after the ticket is created.",
-addFiles: "Add Files",
-details: "Details",
+  attachments: "Attachments",
+  attachmentsHelp:
+    "Select one or more files. Upload starts after the ticket is created.",
+  addFiles: "Add Files",
+  details: "Details",
 
-addComment: "Add Comment",
-commentPlaceholder:
-  "Write an update, investigation note, customer communication, or support activity...",
+  addComment: "Add Comment",
+  commentPlaceholder:
+    "Write an update, investigation note, customer communication, or support activity...",
 
-resolutionSummary: "Resolution Summary",
-resolutionPlaceholder:
-  "Describe what was fixed, verified, or completed before resolving this ticket.",
-categories: {
-generalSupport: "General Support",
-  application: "Application",
-  mesReporting: "MES Reporting",
-  integration: "Integration",
-  dataSync: "Data Sync",
-  access: "Access / Login",
+  resolutionSummary: "Resolution Summary",
+  resolutionPlaceholder:
+    "Describe what was fixed, verified, or completed before resolving this ticket.",
+  categories: {
+    generalSupport: "General Support",
+    application: "Application",
+    mesReporting: "MES Reporting",
+    integration: "Integration",
+    dataSync: "Data Sync",
+    access: "Access / Login",
 
-  scheduler: "Scheduler",
-  availability: "Availability",
-  whatsapp: "WhatsApp",
-  payroll: "Payroll",
+    scheduler: "Scheduler",
+    availability: "Availability",
+    whatsapp: "WhatsApp",
+    payroll: "Payroll",
 
-  salesTraction: "Sales Traction",
-  supportHub: "Support Hub",
-  platform: "Platform",
+    salesTraction: "Sales Traction",
+    supportHub: "Support Hub",
+    platform: "Platform",
 
-  qualityValidation: "Quality Validation",
-  controlTower: "Control Tower",
-  productionOrder: "Production Order",
-  reporting: "Reporting",
-},
-ticketActions: "Ticket Actions",
+    qualityValidation: "Quality Validation",
+    controlTower: "Control Tower",
+    productionOrder: "Production Order",
+    reporting: "Reporting",
+  },
+  ticketActions: "Ticket Actions",
 
-startWork: "Start Work",
-waitingRequester: "Waiting Requester",
-resumeWork: "Resume Work",
-resolveTicket: "Resolve",
-closeTicket: "Close",
-timelineStatusChanged: "Status changed",
-timelineCommentAdded: "Comment added",
-timelineTicketResolved: "Ticket resolved",
-timelineTicketClosed: "Ticket closed",
-timelineWaitingRequester: "Waiting for requester response",
-timelineWorkStarted: "Work started",
-timelineWorkResumed: "Work resumed",
+  startWork: "Start Work",
+  waitingRequester: "Waiting Requester",
+  resumeWork: "Resume Work",
+  resolveTicket: "Resolve",
+  closeTicket: "Close",
+  timelineStatusChanged: "Status changed",
+  timelineCommentAdded: "Comment added",
+  timelineTicketResolved: "Ticket resolved",
+  timelineTicketClosed: "Ticket closed",
+  timelineWaitingRequester: "Waiting for requester response",
+  timelineWorkStarted: "Work started",
+  timelineWorkResumed: "Work resumed",
 
-cruDocuments: {
-  attachments: "Documents",
-  attachmentsHelp: "Attach invoices, quotations, screenshots, or supporting documents.",
-  addFiles: "Add files",
-  dropzoneTitle: "Choose documents",
-  dropzoneHelp: "Select multiple files and preview them while filling the form.",
-  preview: "Preview",
-  previewPanel: "Preview",
-  noDocumentSelected: "No document selected",
-  selectDocumentToPreview: "Select a document to preview it here.",
-  uploading: "Uploading documents...",
-  refreshingInspector:
-    "Refreshing document list...",
-},
-profilePending: "Pending profile",
-raiseOnBehalf: "Raise on behalf of another user",
-onBehalfRequesterName: "Requestor name",
-onBehalfRequesterEmail: "Requestor email",
-raiseOnBehalfHelp:
-  "The ticket will be submitted by you, but the requestor will be the person entered above.",
-selectLocation: "Select location",
+  cruDocuments: {
+    attachments: "Documents",
+    attachmentsHelp:
+      "Attach invoices, quotations, screenshots, or supporting documents.",
+    addFiles: "Add files",
+    dropzoneTitle: "Choose documents",
+    dropzoneHelp:
+      "Select multiple files and preview them while filling the form.",
+    preview: "Preview",
+    previewPanel: "Preview",
+    noDocumentSelected: "No document selected",
+    selectDocumentToPreview: "Select a document to preview it here.",
+    uploading: "Uploading documents...",
+    refreshingInspector: "Refreshing document list...",
+  },
+  profilePending: "Pending profile",
+  raiseOnBehalf: "Raise on behalf of another user",
+  onBehalfRequesterName: "Requestor name",
+  onBehalfRequesterEmail: "Requestor email",
+  raiseOnBehalfHelp:
+    "The ticket will be submitted by you, but the requestor will be the person entered above.",
+  selectLocation: "Select location",
 };
 
 export default supportHub;

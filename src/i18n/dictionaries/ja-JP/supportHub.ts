@@ -36,6 +36,11 @@ const supportHub = {
   resolution: "解決内容",
   customerFeedback: "顧客フィードバック",
 
+  workflow: "ワークフロー",
+  conversation: "会話",
+  customerRequest: "顧客リクエスト",
+  supportReply: "サポート返信",
+
   createTicket: "チケット作成",
   updateTicket: "チケット更新",
   selectTicket: "チケットを選択",
@@ -149,13 +154,11 @@ const supportHub = {
       "請求書、見積書、スクリーンショット、関連資料を添付してください。",
     addFiles: "ファイル追加",
     dropzoneTitle: "ドキュメント選択",
-    dropzoneHelp:
-      "複数ファイルを選択し、入力中にプレビューできます。",
+    dropzoneHelp: "複数ファイルを選択し、入力中にプレビューできます。",
     preview: "プレビュー",
     previewPanel: "プレビュー",
     noDocumentSelected: "ドキュメント未選択",
-    selectDocumentToPreview:
-      "プレビューするドキュメントを選択してください。",
+    selectDocumentToPreview: "プレビューするドキュメントを選択してください。",
     uploading: "ドキュメントアップロード中...",
     refreshingInspector: "ドキュメント一覧更新中...",
   },

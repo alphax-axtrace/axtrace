@@ -18,34 +18,22 @@ export type SupportStats = {
   closed: number;
 };
 
-export function buildSupportStats(
-  items: SupportTicketCompact[],
-): SupportStats {
+export function buildSupportStats(items: SupportTicketCompact[]): SupportStats {
   return {
     total: items.length,
     open: items.filter(
-      (item) =>
-        item.status === "new" ||
-        item.status === "in_progress",
+      (item) => item.status === "new" || item.status === "in_progress",
     ).length,
-    critical: items.filter(
-      (item) => item.priority === "critical",
-    ).length,
+    critical: items.filter((item) => item.priority === "critical").length,
     waitingRequester: items.filter(
       (item) => item.status === "waiting_requester",
     ).length,
-    resolved: items.filter(
-      (item) => item.status === "resolved",
-    ).length,
-    closed: items.filter(
-      (item) => item.status === "closed",
-    ).length,
+    resolved: items.filter((item) => item.status === "resolved").length,
+    closed: items.filter((item) => item.status === "closed").length,
   };
 }
 
-export function getStatusLabelKey(
-  status?: string,
-): string {
+export function getStatusLabelKey(status?: string): string {
   if (status === "new") {
     return "supportHub.statusNew";
   }
@@ -69,9 +57,7 @@ export function getStatusLabelKey(
   return "supportHub.status";
 }
 
-export function getPriorityLabelKey(
-  priority?: string,
-): string {
+export function getPriorityLabelKey(priority?: string): string {
   if (priority === "critical") {
     return "supportHub.priorityCritical";
   }
@@ -91,9 +77,7 @@ export function getPriorityLabelKey(
   return "supportHub.priority";
 }
 
-export function getTypeLabelKey(
-  type?: string,
-): string {
+export function getTypeLabelKey(type?: string): string {
   if (type === "issue") {
     return "supportHub.typeIssue";
   }
@@ -113,9 +97,7 @@ export function getTypeLabelKey(
   return "supportHub.type";
 }
 
-export function getSupportLevelLabelKey(
-  level?: string,
-): string {
+export function getSupportLevelLabelKey(level?: string): string {
   if (level === "l1") {
     return "supportHub.levelL1";
   }
@@ -131,11 +113,9 @@ export function getSupportLevelLabelKey(
   return "supportHub.supportLevel";
 }
 
-export function getStatusClass(
-  status?: string,
-): string {
+export function getStatusClass(status?: string): string {
   if (status === "new") {
-    return "bg-blue-50 text-blue-700 ring-blue-100";
+    return "bg-emerald-50 text-emerald-700 ring-emerald-100";
   }
 
   if (status === "in_progress") {
@@ -157,9 +137,7 @@ export function getStatusClass(
   return "bg-slate-50 text-slate-700 ring-slate-100";
 }
 
-export function getPriorityClass(
-  priority?: string,
-): string {
+export function getPriorityClass(priority?: string): string {
   if (priority === "critical") {
     return "bg-red-50 text-red-700 ring-red-100";
   }
@@ -179,9 +157,7 @@ export function getPriorityClass(
   return "bg-slate-50 text-slate-700 ring-slate-100";
 }
 
-function getStatusPriority(
-  status?: string,
-): number {
+function getStatusPriority(status?: string): number {
   if (status === "new") return 0;
   if (status === "in_progress") return 1;
   if (status === "waiting_requester") return 2;
@@ -191,9 +167,7 @@ function getStatusPriority(
   return 5;
 }
 
-function getPriorityWeight(
-  priority?: string,
-): number {
+function getPriorityWeight(priority?: string): number {
   if (priority === "critical") return 0;
   if (priority === "high") return 1;
   if (priority === "medium") return 2;
@@ -202,18 +176,14 @@ function getPriorityWeight(
   return 4;
 }
 
-function dateMs(
-  value?: string,
-): number {
+function dateMs(value?: string): number {
   if (!value) {
     return 0;
   }
 
   const parsed = new Date(value).getTime();
 
-  return Number.isNaN(parsed)
-    ? 0
-    : parsed;
+  return Number.isNaN(parsed) ? 0 : parsed;
 }
 
 export function sortSupportTickets(
@@ -221,32 +191,26 @@ export function sortSupportTickets(
 ): SupportTicketCompact[] {
   return [...items].sort((a, b) => {
     const statusDiff =
-      getStatusPriority(a.status) -
-      getStatusPriority(b.status);
+      getStatusPriority(a.status) - getStatusPriority(b.status);
 
     if (statusDiff !== 0) {
       return statusDiff;
     }
 
     const priorityDiff =
-      getPriorityWeight(a.priority) -
-      getPriorityWeight(b.priority);
+      getPriorityWeight(a.priority) - getPriorityWeight(b.priority);
 
     if (priorityDiff !== 0) {
       return priorityDiff;
     }
 
-    const updatedDiff =
-      dateMs(b.updated_at) -
-      dateMs(a.updated_at);
+    const updatedDiff = dateMs(b.updated_at) - dateMs(a.updated_at);
 
     if (updatedDiff !== 0) {
       return updatedDiff;
     }
 
-    return a.ticket_ref.localeCompare(
-      b.ticket_ref,
-    );
+    return a.ticket_ref.localeCompare(b.ticket_ref);
   });
 }
 
@@ -272,18 +236,16 @@ export const SUPPORT_TYPE_OPTIONS: SupportTicketType[] = [
   "question",
 ];
 
-export const SUPPORT_LEVEL_OPTIONS = [
-  "l1",
-  "l2",
-  "l3",
-] as const;
+export const SUPPORT_LEVEL_OPTIONS = ["l1", "l2", "l3"] as const;
 
 export function getGroupLabelKey(value?: string): string {
   if (value === "l1_support") return "supportHub.groupL1Support";
   if (value === "l2_support") return "supportHub.groupL2Support";
-  if (value === "application_support") return "supportHub.groupApplicationSupport";
+  if (value === "application_support")
+    return "supportHub.groupApplicationSupport";
   if (value === "mes_support") return "supportHub.groupMesSupport";
-  if (value === "integration_support") return "supportHub.groupIntegrationSupport";
+  if (value === "integration_support")
+    return "supportHub.groupIntegrationSupport";
   if (value === "service_delivery") return "supportHub.groupServiceDelivery";
   if (value === "service_manager") return "supportHub.groupServiceManager";
 

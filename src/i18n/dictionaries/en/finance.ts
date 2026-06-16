@@ -1,10 +1,8 @@
 const finance = {
   title: "Finance Operations",
-  subtitle:
-    "Review AP invoices, approvals, documents, and payment status.",
+  subtitle: "Review AP invoices, approvals, documents, and payment status.",
 
-  searchPlaceholder:
-    "Search invoice, vendor, payee, department",
+  searchPlaceholder: "Search invoice, vendor, payee, department",
 
   invoice: "Invoice",
   invoices: "Invoices",
@@ -64,7 +62,7 @@ const finance = {
     simple: "Simple Invoice",
     multiLine: "Multi Line Invoice",
     multiLineEnabled:
-    "Multi-line itemisation enabled. Line entry table will appear here.",
+      "Multi-line itemisation enabled. Line entry table will appear here.",
     lineItems: "Line Items",
     description: "Description",
     category: "Category",
@@ -89,8 +87,7 @@ const finance = {
     PENDING_EXECUTIVE: "Pending Executive",
     PENDING_COMMITTEE_CALL: "Pending Committee Call",
     PENDING_FINANCE_REVIEW: "Pending Finance Review",
-    PENDING_FINANCE_AUTHORISATION:
-      "Pending Finance Authorisation",
+    PENDING_FINANCE_AUTHORISATION: "Pending Finance Authorisation",
     unknown: "Unknown",
   },
 
@@ -109,36 +106,35 @@ const finance = {
     selectInvoice: "Select an invoice.",
   },
   processing: "Processing request...",
-loadingPreview: "Loading preview...",
+  loadingPreview: "Loading preview...",
 
-uploadInvoiceDocuments: "Upload invoice documents",
+  uploadInvoiceDocuments: "Upload invoice documents",
 
-uploadInvoiceDocumentsHelp:
-  "Drag and drop files here, or select them manually.",
+  uploadInvoiceDocumentsHelp:
+    "Drag and drop files here, or select them manually.",
 
-workflowStages: {
-  HOD: "HOD Approval",
-  EXECUTIVE: "Executive Approval",
-  COMMITTEE_CALL: "Committee Call",
-  FINANCE_REVIEW: "Finance Review",
-  FINANCE_AUTHORISATION: "Finance Authorisation",
-},
+  workflowStages: {
+    DRAFT: "Draft",
+    HOD: "HOD Approval",
+    EXECUTIVE: "Executive Approval",
+    COMMITTEE_CALL: "Committee Call",
+    FINANCE_REVIEW: "Finance Review",
+    FINANCE_AUTHORISATION: "Finance Authorisation",
+    PAID: "Paid",
+  },
 
-validation: {
-  invoiceDocumentRequired:
-    "Invoice document required",
+  validation: {
+    invoiceDocumentRequired: "Invoice document required",
 
-  invoiceDocumentRequiredHelp:
-    "Upload the invoice document before submitting this invoice.",
+    invoiceDocumentRequiredHelp:
+      "Upload the invoice document before submitting this invoice.",
 
-  missingRequiredDocuments:
-    "Missing required documents",
+    missingRequiredDocuments: "Missing required documents",
 
-  uploadRequiredDocuments:
-    "Please upload all required documents before submission.",
-requiredBeforeSubmission:
-  "Required before submission",    
-},
+    uploadRequiredDocuments:
+      "Please upload all required documents before submission.",
+    requiredBeforeSubmission: "Required before submission",
+  },
 };
 
 export default finance;

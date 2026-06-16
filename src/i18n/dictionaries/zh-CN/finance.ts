@@ -1,10 +1,8 @@
 const finance = {
   title: "财务运营",
-  subtitle:
-    "查看应付账款发票、审批、文件及付款状态。",
+  subtitle: "查看应付账款发票、审批、文件及付款状态。",
 
-  searchPlaceholder:
-    "搜索发票、供应商、收款方、部门",
+  searchPlaceholder: "搜索发票、供应商、收款方、部门",
 
   invoice: "发票",
   invoices: "发票",
@@ -22,10 +20,10 @@ const finance = {
     documents: "文件",
     timeline: "审批记录",
     createFields: "发票资料",
-invoiceBasics: "发票资料",
-datesAndAmounts: "日期与金额",
-accounting: "会计分类",
-notes: "备注",
+    invoiceBasics: "发票资料",
+    datesAndAmounts: "日期与金额",
+    accounting: "会计分类",
+    notes: "备注",
   },
 
   fields: {
@@ -57,16 +55,15 @@ notes: "备注",
     gstClaimable: "可申报 GST",
     project: "项目",
     itemisationMode: "明细模式",
-    taxAmount: "税额", 
+    taxAmount: "税额",
   },
   itemisation: {
     simple: "普通发票",
     multiLine: "多行明细发票",
-    multiLineEnabled:
-  "已启用多行明细。明细输入表将在此处显示。",
-  lineItems: "明细行",
-description: "描述",
-category: "类别",
+    multiLineEnabled: "已启用多行明细。明细输入表将在此处显示。",
+    lineItems: "明细行",
+    description: "描述",
+    category: "类别",
   },
   actions: {
     submit: "提交",
@@ -87,8 +84,7 @@ category: "类别",
     PENDING_EXECUTIVE: "等待管理层审批",
     PENDING_COMMITTEE_CALL: "等待委员会审批",
     PENDING_FINANCE_REVIEW: "等待财务审核",
-    PENDING_FINANCE_AUTHORISATION:
-      "等待财务授权",
+    PENDING_FINANCE_AUTHORISATION: "等待财务授权",
     unknown: "未知",
   },
 
@@ -109,35 +105,31 @@ category: "类别",
 
   processing: "处理中...",
 
-workflowStages: {
-  HOD: "部门主管审批",
-  EXECUTIVE: "高层审批",
-  COMMITTEE_CALL: "委员会审议",
-  FINANCE_REVIEW: "财务审核",
-  FINANCE_AUTHORISATION: "财务批准",
-},
+  workflowStages: {
+    DRAFT: "草稿",
+    HOD: "部门主管审批",
+    EXECUTIVE: "管理层审批",
+    COMMITTEE_CALL: "委员会审核",
+    FINANCE_REVIEW: "财务审核",
+    FINANCE_AUTHORISATION: "财务批准",
+    PAID: "已付款",
+  },
 
-validation: {
-  invoiceDocumentRequired:
-    "需要上传发票文件",
+  validation: {
+    invoiceDocumentRequired: "需要上传发票文件",
 
-  invoiceDocumentRequiredHelp:
-    "请先上传发票文件，然后再提交此发票。",
+    invoiceDocumentRequiredHelp: "请先上传发票文件，然后再提交此发票。",
 
-  missingRequiredDocuments:
-    "缺少必需文件",
+    missingRequiredDocuments: "缺少必需文件",
 
-  uploadRequiredDocuments:
-    "请在提交前上传所有必需文件。",
-requiredBeforeSubmission:
-  "提交前必需",
-},
-loadingPreview: "正在加载预览...",
+    uploadRequiredDocuments: "请在提交前上传所有必需文件。",
+    requiredBeforeSubmission: "提交前必需",
+  },
+  loadingPreview: "正在加载预览...",
 
-uploadInvoiceDocuments: "上传发票文件",
+  uploadInvoiceDocuments: "上传发票文件",
 
-uploadInvoiceDocumentsHelp:
-  "支持 PDF、PNG、JPG 和 JPEG 文件。",
+  uploadInvoiceDocumentsHelp: "支持 PDF、PNG、JPG 和 JPEG 文件。",
 };
 
 export default finance;

@@ -4,11 +4,21 @@ import React from "react";
 
 export type AxStatusFlowStepState = "done" | "current" | "idle" | "error";
 
+export type AxStatusColorKey =
+  | "green"
+  | "amber"
+  | "purple"
+  | "orange"
+  | "blue"
+  | "slate"
+  | "red";
+
 export type AxStatusFlowStep = {
   id: string;
   label: React.ReactNode;
   subLabel?: React.ReactNode;
   state: AxStatusFlowStepState;
+  colorKey?: AxStatusColorKey;
   tooltip?: React.ReactNode;
 };
 
@@ -18,7 +28,33 @@ type AxStatusFlowProps = {
   className?: string;
 };
 
-function getStepClassName(state: AxStatusFlowStepState): string {
+function getColorKeyClassName(colorKey: AxStatusColorKey): string {
+  switch (colorKey) {
+    case "green":
+      return "border-emerald-600 bg-emerald-600 text-white";
+    case "amber":
+      return "border-amber-500 bg-amber-500 text-white";
+    case "purple":
+      return "border-purple-600 bg-purple-600 text-white";
+    case "orange":
+      return "border-orange-500 bg-orange-500 text-white";
+    case "blue":
+      return "border-blue-600 bg-blue-600 text-white";
+    case "slate":
+      return "border-slate-500 bg-slate-500 text-white";
+    case "red":
+      return "border-red-600 bg-red-600 text-white";
+  }
+}
+
+function getStepClassName(
+  state: AxStatusFlowStepState,
+  colorKey?: AxStatusColorKey,
+): string {
+  if (colorKey && state !== "idle") {
+    return getColorKeyClassName(colorKey);
+  }
+
   switch (state) {
     case "done":
       return "border-emerald-600 bg-emerald-600 text-white";
@@ -72,10 +108,7 @@ export default function AxStatusFlow({
 
   return (
     <div className={["relative w-full", className].filter(Boolean).join(" ")}>
-      <div
-        className="relative grid gap-2"
-        style={gridTemplateColumns}
-      >
+      <div className="relative grid gap-2" style={gridTemplateColumns}>
         {steps.length > 1 ? (
           <div className="absolute left-[8%] right-[8%] top-[14px] h-px bg-slate-200 dark:bg-slate-800" />
         ) : null}
@@ -87,7 +120,7 @@ export default function AxStatusFlow({
                 className={[
                   "flex items-center justify-center rounded-full border-2 font-bold",
                   compact ? "h-6 w-6 text-[10px]" : "h-7 w-7 text-[11px]",
-                  getStepClassName(step.state),
+                  getStepClassName(step.state, step.colorKey),
                 ].join(" ")}
               >
                 {getStepSymbol(step.state)}

@@ -1,10 +1,8 @@
 const finance = {
   title: "Operasi Kewangan",
-  subtitle:
-    "Semak invois AP, kelulusan, dokumen dan status pembayaran.",
+  subtitle: "Semak invois AP, kelulusan, dokumen dan status pembayaran.",
 
-  searchPlaceholder:
-    "Cari invois, vendor, penerima bayaran, jabatan",
+  searchPlaceholder: "Cari invois, vendor, penerima bayaran, jabatan",
 
   invoice: "Invois",
   invoices: "Invois",
@@ -22,10 +20,10 @@ const finance = {
     documents: "Dokumen",
     timeline: "Sejarah Kelulusan",
     createFields: "Maklumat Invois",
-invoiceBasics: "Maklumat Invois",
-datesAndAmounts: "Tarikh & Jumlah",
-accounting: "Perakaunan",
-notes: "Catatan",
+    invoiceBasics: "Maklumat Invois",
+    datesAndAmounts: "Tarikh & Jumlah",
+    accounting: "Perakaunan",
+    notes: "Catatan",
   },
 
   fields: {
@@ -63,10 +61,10 @@ notes: "Catatan",
     simple: "Invois Ringkas",
     multiLine: "Invois Berbilang Baris",
     multiLineEnabled:
-  "Pecahan berbilang baris diaktifkan. Jadual baris akan dipaparkan di sini.",
-  lineItems: "Baris Item",
-description: "Penerangan",
-category: "Kategori",
+      "Pecahan berbilang baris diaktifkan. Jadual baris akan dipaparkan di sini.",
+    lineItems: "Baris Item",
+    description: "Penerangan",
+    category: "Kategori",
   },
   actions: {
     submit: "Hantar",
@@ -74,8 +72,7 @@ category: "Kategori",
     reject: "Tolak",
     clarify: "Minta Penjelasan",
     mark_paid: "Tandakan Dibayar",
-    noActions:
-      "Tiada tindakan tersedia untuk peranan anda.",
+    noActions: "Tiada tindakan tersedia untuk peranan anda.",
   },
 
   status: {
@@ -83,69 +80,58 @@ category: "Kategori",
     APPROVED: "Diluluskan",
     PAID: "Dibayar",
     REJECTED: "Ditolak",
-    CLARIFICATION_REQUIRED:
-      "Penjelasan Diperlukan",
-    PENDING_HOD:
-      "Menunggu Kelulusan Ketua Jabatan",
-    PENDING_EXECUTIVE:
-      "Menunggu Kelulusan Pengurusan",
-    PENDING_COMMITTEE_CALL:
-      "Menunggu Kelulusan Jawatankuasa",
-    PENDING_FINANCE_REVIEW:
-      "Menunggu Semakan Kewangan",
-    PENDING_FINANCE_AUTHORISATION:
-      "Menunggu Kebenaran Kewangan",
+    CLARIFICATION_REQUIRED: "Penjelasan Diperlukan",
+    PENDING_HOD: "Menunggu Kelulusan Ketua Jabatan",
+    PENDING_EXECUTIVE: "Menunggu Kelulusan Pengurusan",
+    PENDING_COMMITTEE_CALL: "Menunggu Kelulusan Jawatankuasa",
+    PENDING_FINANCE_REVIEW: "Menunggu Semakan Kewangan",
+    PENDING_FINANCE_AUTHORISATION: "Menunggu Kebenaran Kewangan",
     unknown: "Tidak Diketahui",
   },
 
   documents: {
     upload: "Muat Naik Dokumen",
     noDocuments: "Tiada dokumen.",
-    previewEnabled:
-      "Klik dokumen untuk pratonton.",
+    previewEnabled: "Klik dokumen untuk pratonton.",
   },
 
   timeline: {
-    noEvents:
-      "Tiada rekod kelulusan.",
+    noEvents: "Tiada rekod kelulusan.",
   },
 
   empty: {
-    noInvoices:
-      "Tiada invois ditemui.",
-    selectInvoice:
-      "Pilih satu invois.",
+    noInvoices: "Tiada invois ditemui.",
+    selectInvoice: "Pilih satu invois.",
   },
 
-  processing:
-    "Sedang diproses...",
-loadingPreview: "Memuat pratonton...",
-uploadInvoiceDocuments: "Muat Naik Dokumen Invois",
-uploadInvoiceDocumentsHelp: "Muat naik invois, pesanan belian, nota penghantaran atau dokumen sokongan lain.",
+  processing: "Sedang diproses...",
+  loadingPreview: "Memuat pratonton...",
+  uploadInvoiceDocuments: "Muat Naik Dokumen Invois",
+  uploadInvoiceDocumentsHelp:
+    "Muat naik invois, pesanan belian, nota penghantaran atau dokumen sokongan lain.",
 
-workflowStages: {
-  HOD: "Kelulusan Ketua Jabatan",
-  EXECUTIVE: "Kelulusan Eksekutif",
-  COMMITTEE_CALL: "Semakan Jawatankuasa",
-  FINANCE_REVIEW: "Semakan Kewangan",
-  FINANCE_AUTHORISATION: "Kelulusan Kewangan",
-},
+  workflowStages: {
+    DRAFT: "Draf",
+    HOD: "Kelulusan Ketua Jabatan",
+    EXECUTIVE: "Kelulusan Eksekutif",
+    COMMITTEE_CALL: "Semakan Jawatankuasa",
+    FINANCE_REVIEW: "Semakan Kewangan",
+    FINANCE_AUTHORISATION: "Kelulusan Kewangan",
+    PAID: "Dibayar",
+  },
 
-validation: {
-  invoiceDocumentRequired:
-    "Dokumen invois diperlukan",
+  validation: {
+    invoiceDocumentRequired: "Dokumen invois diperlukan",
 
-  invoiceDocumentRequiredHelp:
-    "Sila muat naik dokumen invois sebelum menghantar invois ini.",
+    invoiceDocumentRequiredHelp:
+      "Sila muat naik dokumen invois sebelum menghantar invois ini.",
 
-  missingRequiredDocuments:
-    "Dokumen wajib tidak lengkap",
+    missingRequiredDocuments: "Dokumen wajib tidak lengkap",
 
-  uploadRequiredDocuments:
-    "Sila muat naik semua dokumen wajib sebelum penghantaran.",
-requiredBeforeSubmission:
-  "Diperlukan sebelum penghantaran",
-},
+    uploadRequiredDocuments:
+      "Sila muat naik semua dokumen wajib sebelum penghantaran.",
+    requiredBeforeSubmission: "Diperlukan sebelum penghantaran",
+  },
 };
 
 export default finance;

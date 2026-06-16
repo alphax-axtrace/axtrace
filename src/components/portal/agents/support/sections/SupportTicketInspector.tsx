@@ -2,6 +2,7 @@
 import { useState } from "react";
 
 import CruDocumentPreviewDrawer from "@/components/shared/cruDocuments/CruDocumentPreviewDrawer";
+import AxStatusFlow from "@/components/shared/ui/AxStatusFlow";
 
 import {
   getPriorityClass,
@@ -11,10 +12,7 @@ import {
   getSupportLevelLabelKey,
   getTypeLabelKey,
 } from "../selectors";
-import type {
-  SupportTicketDetail,
-  SupportTicketStatus,
-} from "../types";
+import type { SupportTicketDetail, SupportTicketStatus } from "../types";
 
 import {
   canStartWork,
@@ -24,6 +22,8 @@ import {
   canCloseTicket,
   isTerminalTicketStatus,
 } from "../engine/status";
+
+import { buildSupportTicketStatusFlow } from "../status/buildSupportTicketStatusFlow";
 import SupportCommentComposer from "./SupportCommentComposer";
 import SupportResolutionComposer from "./SupportResolutionComposer";
 import SupportCollapsibleSection from "./SupportCollapsibleSection";
@@ -34,29 +34,17 @@ type Props = {
   loading: boolean;
   error: string;
 
-  onChangeStatus: (
-    ticketRef: string,
-    status: SupportTicketStatus,
-  ) => void;
+  onChangeStatus: (ticketRef: string, status: SupportTicketStatus) => void;
 
-  onAddComment: (
-    ticketRef: string,
-    comment: string,
-  ) => void;
+  onAddComment: (ticketRef: string, comment: string) => void;
 
-onResolveTicket: (
-  ticketRef: string,
-  resolutionSummary: string,
-) => void;
+  onResolveTicket: (ticketRef: string, resolutionSummary: string) => void;
 
-onUploadDocuments: (
-  ticketRef: string,
-  files: File[],
-) => Promise<void>;
+  onUploadDocuments: (ticketRef: string, files: File[]) => Promise<void>;
 
-uploadingDocuments?: boolean;
-uploadStatusText?: string;
-  
+  uploadingDocuments?: boolean;
+  uploadStatusText?: string;
+
   t: (key: string) => string;
 };
 
@@ -206,13 +194,7 @@ function translateOrFormat(
   return translated;
 }
 
-function Chip({
-  label,
-  className,
-}: {
-  label: string;
-  className: string;
-}) {
+function Chip({ label, className }: { label: string; className: string }) {
   return (
     <span
       className={[
@@ -225,13 +207,7 @@ function Chip({
   );
 }
 
-function InfoBlock({
-  label,
-  value,
-}: {
-  label: string;
-  value?: string;
-}) {
+function InfoBlock({ label, value }: { label: string; value?: string }) {
   return (
     <div className="rounded-2xl border border-slate-100 bg-slate-50 px-3 py-2">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
@@ -251,14 +227,12 @@ export default function SupportTicketInspector({
   onChangeStatus,
   onAddComment,
   onResolveTicket,
-onUploadDocuments,
-uploadingDocuments = false,
-uploadStatusText,
-t,
+  onUploadDocuments,
+  uploadingDocuments = false,
+  uploadStatusText,
+  t,
 }: Props) {
-
-const [previewDoc, setPreviewDoc] =
-  useState<
+  const [previewDoc, setPreviewDoc] = useState<
     NonNullable<SupportTicketDetail["documents"]>[number] | null
   >(null);
 
@@ -313,9 +287,12 @@ const [previewDoc, setPreviewDoc] =
   const supportLevelLabel = ticket.support_level
     ? t(getSupportLevelLabelKey(ticket.support_level))
     : "-";
-const isClosed = isTerminalTicketStatus(ticket.status);
-return (
-  <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)] lg:min-h-0 lg:overflow-y-auto">
+
+  const statusFlowSteps = buildSupportTicketStatusFlow(ticket.status, t);
+
+  const isClosed = isTerminalTicketStatus(ticket.status);
+  return (
+    <div className="rounded-[24px] border border-[rgba(148,163,184,0.18)] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.05)] lg:min-h-0 lg:overflow-y-auto">
       <div className="border-b border-slate-100 p-4">
         <div className="text-xs font-semibold text-slate-500">
           {ticket.ticket_ref}
@@ -348,276 +325,269 @@ return (
       </div>
 
       <div className="space-y-4 p-4">
-<section>
-  <div className="mb-2 text-sm font-bold">
-    {t("supportHub.ticketActions")}
-  </div>
+        <section>
+          <div className="mb-2 text-sm font-bold">
+            {t("supportHub.ticketActions")}
+          </div>
 
-  <div className="flex flex-wrap gap-2">
-    {canStartWork(ticket.status) && (
-      <button
-        type="button"
-        onClick={() =>
-          onChangeStatus(ticket.ticket_ref, "in_progress")
-        }
-        className="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white"
-      >
-        {t("supportHub.startWork")}
-      </button>
-    )}
+          <div className="flex flex-wrap gap-2">
+            {canStartWork(ticket.status) && (
+              <button
+                type="button"
+                onClick={() => onChangeStatus(ticket.ticket_ref, "in_progress")}
+                className="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                {t("supportHub.startWork")}
+              </button>
+            )}
 
-    {canWaitRequester(ticket.status) && (
-      <button
-        type="button"
-        onClick={() =>
-          onChangeStatus(ticket.ticket_ref, "waiting_requester")
-        }
-        className="rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white"
-      >
-        {t("supportHub.waitingRequester")}
-      </button>
-    )}
+            {canWaitRequester(ticket.status) && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeStatus(ticket.ticket_ref, "waiting_requester")
+                }
+                className="rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                {t("supportHub.waitingRequester")}
+              </button>
+            )}
 
-    {canResumeWork(ticket.status) && (
-      <button
-        type="button"
-        onClick={() =>
-          onChangeStatus(ticket.ticket_ref, "in_progress")
-        }
-        className="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white"
-      >
-        {t("supportHub.resumeWork")}
-      </button>
-    )}
+            {canResumeWork(ticket.status) && (
+              <button
+                type="button"
+                onClick={() => onChangeStatus(ticket.ticket_ref, "in_progress")}
+                className="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                {t("supportHub.resumeWork")}
+              </button>
+            )}
 
-    {canCloseTicket(ticket.status) && (
-      <button
-        type="button"
-        onClick={() =>
-          onChangeStatus(ticket.ticket_ref, "closed")
-        }
-        className="rounded-full bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white"
-      >
-        {t("supportHub.closeTicket")}
-      </button>
-    )}
-  </div>
-</section>
+            {canCloseTicket(ticket.status) && (
+              <button
+                type="button"
+                onClick={() => onChangeStatus(ticket.ticket_ref, "closed")}
+                className="rounded-full bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                {t("supportHub.closeTicket")}
+              </button>
+            )}
+          </div>
+        </section>
 
-<SupportCollapsibleSection
-  title="Conversation"
-  badge={(ticket.comments?.length ?? 0) + 1}
-  defaultOpen
->
-  <div className="space-y-3">
-    <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
-      <div className="mb-2 text-xs font-bold uppercase tracking-wide text-blue-700">
-        Customer Request
-      </div>
-
-      <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-800">
-        {ticket.description || "-"}
-      </div>
-
-      <div className="mt-3 text-xs text-slate-500">
-        {ticket.requester_name || "-"} ·{" "}
-        {formatDate(ticket.created_at)}
-      </div>
-    </div>
-
-    {!ticket.comments?.length ? (
-      <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm text-slate-500">
-        {t("supportHub.noComments")}
-      </div>
-    ) : (
-      ticket.comments.map((comment, index) => (
-        <div
-          key={`${comment.created_at}-${index}`}
-          className="rounded-2xl border border-slate-100 bg-white p-4"
+        <SupportCollapsibleSection
+          title={t("supportHub.workflow")}
+          defaultOpen
+          headerRight={
+            <Chip
+              label={t(getStatusLabelKey(ticket.status))}
+              className={getStatusClass(ticket.status)}
+            />
+          }
         >
-          <div className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-            Support Reply
-          </div>
+          <AxStatusFlow steps={statusFlowSteps} compact />
+        </SupportCollapsibleSection>
 
-          <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
-            {comment.comment || "-"}
-          </div>
+        <SupportCollapsibleSection
+          title={t("supportHub.conversation")}
+          badge={(ticket.comments?.length ?? 0) + 1}
+          defaultOpen
+        >
+          <div className="space-y-3">
+            <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
+              <div className="mb-2 text-xs font-bold uppercase tracking-wide text-blue-700">
+                {t("supportHub.customerRequest")}
+              </div>
 
-          <div className="mt-3 text-xs text-slate-500">
-            {comment.author || comment.author_email || "-"} ·{" "}
-            {formatDate(comment.created_at)}
-          </div>
-        </div>
-      ))
-    )}
-  </div>
-</SupportCollapsibleSection>
+              <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-800">
+                {ticket.description || "-"}
+              </div>
 
-{!isClosed ? (
-  <>
-    <SupportCommentComposer
-      ticketRef={ticket.ticket_ref}
-      onAddComment={onAddComment}
-      t={t}
-    />
+              <div className="mt-3 text-xs text-slate-500">
+                {ticket.requester_name || "-"} · {formatDate(ticket.created_at)}
+              </div>
+            </div>
 
-    {canResolveTicket(ticket.status) && (
-      <SupportResolutionComposer
-        ticketRef={ticket.ticket_ref}
-        onResolve={onResolveTicket}
-        t={t}
-      />
-    )}
-  </>
-) : null}
-
-
-{ticket.resolution_summary ? (
-  <SupportCollapsibleSection
-    title={t("supportHub.resolutionSummary")}
-    defaultOpen
-  >
-    <div className="rounded-xl bg-emerald-50 p-3 text-sm leading-relaxed text-emerald-900">
-      {ticket.resolution_summary}
-    </div>
-  </SupportCollapsibleSection>
-) : null}
-
-<SupportCollapsibleSection
-  title={t("supportHub.details")}
-  defaultOpen={false}
->
-  <div className="grid gap-2 sm:grid-cols-2">
-          <InfoBlock
-            label={t("supportHub.requesterName")}
-            value={ticket.requester_name}
-          />
-          <InfoBlock
-            label={t("supportHub.requesterEmail")}
-            value={ticket.requester_email}
-          />
-          <InfoBlock
-            label={t("supportHub.location")}
-            value={ticket.location}
-          />
-          <InfoBlock
-            label={t("supportHub.category")}
-            value={categoryLabel}
-          />
-          <InfoBlock
-            label={t("supportHub.assignedGroup")}
-            value={assignedGroupLabel}
-          />
-          <InfoBlock
-            label={t("supportHub.coordinatorGroup")}
-            value={coordinatorGroupLabel}
-          />
-          <InfoBlock
-            label={t("supportHub.watcherGroup")}
-            value={watcherGroupLabel}
-          />
-          <InfoBlock
-            label={t("supportHub.supportLevel")}
-            value={supportLevelLabel}
-          />
-</div>
-</SupportCollapsibleSection>
-
-<SupportCollapsibleSection
-  title={t("supportHub.documents")}
-  badge={ticket.documents?.length ?? 0}
-  defaultOpen={false}
->
-  <div className="mb-2 text-xs text-slate-500">
-    {t("supportHub.documentPreviewEnabled")}
-  </div>
-
-<div className="mb-3 space-y-2">
-  <input
-    type="file"
-    multiple
-    disabled={uploadingDocuments}
-    onChange={(event) => {
-      const files = Array.from(
-        event.target.files ?? [],
-      );
-
-      if (!files.length) {
-        return;
-      }
-
-      void onUploadDocuments(
-        ticket.ticket_ref,
-        files,
-      );
-
-      event.currentTarget.value = "";
-    }}
-    className="block w-full text-sm disabled:cursor-not-allowed disabled:opacity-50"
-  />
-
-{uploadingDocuments ? (
-  <AxIndeterminateProgress
-    label={
-      uploadStatusText ||
-      t("supportHub.cruDocuments.uploading")
-    }
-  />
-) : null}
-</div>
-
-  {!ticket.documents?.length ? (
-    <div className="text-sm text-slate-500">
-      {t("supportHub.noDocuments")}
-    </div>
-  ) : (
-            <div className="space-y-2">
-{ticket.documents.map((doc, index) => {
-  const documentKey =
-    doc.s3_key ?? doc.filename ?? String(index);
-
-  const isSelected =
-    previewDoc &&
-    (previewDoc.s3_key ??
-      previewDoc.filename) === documentKey;
-
-  return (
-    <button
-      key={`${documentKey}-${index}`}
-      type="button"
-      onClick={() => setPreviewDoc(doc)}
-      className={[
-        "w-full rounded-2xl border p-3 text-left transition",
-        isSelected
-          ? "border-blue-500 bg-blue-50"
-          : "border-slate-100 hover:border-blue-200 hover:bg-blue-50/40",
-      ].join(" ")}
-    >
-      <div className="text-sm font-semibold text-slate-900">
-        {doc.filename || "-"}
-      </div>
-                  <div className="mt-1 text-xs text-slate-500">
-                    {formatRawValue(doc.document_type)} ·{" "}
-                    {doc.content_type || "-"}
+            {!ticket.comments?.length ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm text-slate-500">
+                {t("supportHub.noComments")}
+              </div>
+            ) : (
+              ticket.comments.map((comment, index) => (
+                <div
+                  key={`${comment.created_at}-${index}`}
+                  className="rounded-2xl border border-slate-100 bg-white p-4"
+                >
+                  <div className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+                    {t("supportHub.supportReply")}
                   </div>
-<div className="mt-1 flex items-center justify-between gap-2">
-  <div className="text-xs text-slate-400">
-    {doc.uploaded_by || "-"} ·{" "}
-    {formatDate(doc.uploaded_at)}
-  </div>
-</div>
-    </button>
-  );
-})}
+
+                  <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
+                    {comment.comment || "-"}
+                  </div>
+
+                  <div className="mt-3 text-xs text-slate-500">
+                    {comment.author || comment.author_email || "-"} ·{" "}
+                    {formatDate(comment.created_at)}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </SupportCollapsibleSection>
+
+        {!isClosed ? (
+          <>
+            <SupportCommentComposer
+              ticketRef={ticket.ticket_ref}
+              onAddComment={onAddComment}
+              t={t}
+            />
+
+            {canResolveTicket(ticket.status) && (
+              <SupportResolutionComposer
+                ticketRef={ticket.ticket_ref}
+                onResolve={onResolveTicket}
+                t={t}
+              />
+            )}
+          </>
+        ) : null}
+
+        {ticket.resolution_summary ? (
+          <SupportCollapsibleSection
+            title={t("supportHub.resolutionSummary")}
+            defaultOpen
+          >
+            <div className="rounded-xl bg-emerald-50 p-3 text-sm leading-relaxed text-emerald-900">
+              {ticket.resolution_summary}
+            </div>
+          </SupportCollapsibleSection>
+        ) : null}
+
+        <SupportCollapsibleSection
+          title={t("supportHub.details")}
+          defaultOpen={false}
+        >
+          <div className="grid gap-2 sm:grid-cols-2">
+            <InfoBlock
+              label={t("supportHub.requesterName")}
+              value={ticket.requester_name}
+            />
+            <InfoBlock
+              label={t("supportHub.requesterEmail")}
+              value={ticket.requester_email}
+            />
+            <InfoBlock
+              label={t("supportHub.location")}
+              value={ticket.location}
+            />
+            <InfoBlock label={t("supportHub.category")} value={categoryLabel} />
+            <InfoBlock
+              label={t("supportHub.assignedGroup")}
+              value={assignedGroupLabel}
+            />
+            <InfoBlock
+              label={t("supportHub.coordinatorGroup")}
+              value={coordinatorGroupLabel}
+            />
+            <InfoBlock
+              label={t("supportHub.watcherGroup")}
+              value={watcherGroupLabel}
+            />
+            <InfoBlock
+              label={t("supportHub.supportLevel")}
+              value={supportLevelLabel}
+            />
+          </div>
+        </SupportCollapsibleSection>
+
+        <SupportCollapsibleSection
+          title={t("supportHub.documents")}
+          badge={ticket.documents?.length ?? 0}
+          defaultOpen={false}
+        >
+          <div className="mb-2 text-xs text-slate-500">
+            {t("supportHub.documentPreviewEnabled")}
+          </div>
+
+          <div className="mb-3 space-y-2">
+            <input
+              type="file"
+              multiple
+              disabled={uploadingDocuments}
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+
+                if (!files.length) {
+                  return;
+                }
+
+                void onUploadDocuments(ticket.ticket_ref, files);
+
+                event.currentTarget.value = "";
+              }}
+              className="block w-full text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            />
+
+            {uploadingDocuments ? (
+              <AxIndeterminateProgress
+                label={
+                  uploadStatusText || t("supportHub.cruDocuments.uploading")
+                }
+              />
+            ) : null}
+          </div>
+
+          {!ticket.documents?.length ? (
+            <div className="text-sm text-slate-500">
+              {t("supportHub.noDocuments")}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {ticket.documents.map((doc, index) => {
+                const documentKey = doc.s3_key ?? doc.filename ?? String(index);
+
+                const isSelected =
+                  previewDoc &&
+                  (previewDoc.s3_key ?? previewDoc.filename) === documentKey;
+
+                return (
+                  <button
+                    key={`${documentKey}-${index}`}
+                    type="button"
+                    onClick={() => setPreviewDoc(doc)}
+                    className={[
+                      "w-full rounded-2xl border p-3 text-left transition",
+                      isSelected
+                        ? "border-blue-500 bg-blue-50"
+                        : "border-slate-100 hover:border-blue-200 hover:bg-blue-50/40",
+                    ].join(" ")}
+                  >
+                    <div className="text-sm font-semibold text-slate-900">
+                      {doc.filename || "-"}
+                    </div>
+                    <div className="mt-1 text-xs text-slate-500">
+                      {formatRawValue(doc.document_type)} ·{" "}
+                      {doc.content_type || "-"}
+                    </div>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <div className="text-xs text-slate-400">
+                        {doc.uploaded_by || "-"} · {formatDate(doc.uploaded_at)}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
-</SupportCollapsibleSection>
+        </SupportCollapsibleSection>
 
-<SupportCollapsibleSection
-  title={t("supportHub.timeline")}
-  badge={ticket.timeline?.length ?? 0}
-  defaultOpen={false}
->
+        <SupportCollapsibleSection
+          title={t("supportHub.timeline")}
+          badge={ticket.timeline?.length ?? 0}
+          defaultOpen={false}
+        >
           {!ticket.timeline?.length ? (
             <div className="text-sm text-slate-500">
               {t("supportHub.noTimeline")}
@@ -633,16 +603,13 @@ return (
                     {event.summary || formatRawValue(event.event_type)}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    {event.actor || "-"} ·{" "}
-                    {formatDate(event.event_time)}
+                    {event.actor || "-"} · {formatDate(event.event_time)}
                   </div>
                 </div>
               ))}
             </div>
           )}
-</SupportCollapsibleSection>
-
-
+        </SupportCollapsibleSection>
       </div>
 
       <CruDocumentPreviewDrawer

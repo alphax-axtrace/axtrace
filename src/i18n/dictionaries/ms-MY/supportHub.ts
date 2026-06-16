@@ -36,6 +36,11 @@ const supportHub = {
   resolution: "Penyelesaian",
   customerFeedback: "Maklum Balas Pelanggan",
 
+  workflow: "Aliran Kerja",
+  conversation: "Perbualan",
+  customerRequest: "Permintaan Pelanggan",
+  supportReply: "Maklum Balas Sokongan",
+
   createTicket: "Cipta Tiket",
   updateTicket: "Kemas Kini Tiket",
   selectTicket: "Pilih tiket",
@@ -43,22 +48,23 @@ const supportHub = {
   loadingTickets: "Memuatkan tiket sokongan…",
   loadingTicket: "Memuatkan butiran tiket…",
 
-  documentMetadataOnly: "MVP ini hanya memaparkan metadata dokumen. Muat naik dan pratonton belum disokong.",
+  documentMetadataOnly:
+    "MVP ini hanya memaparkan metadata dokumen. Muat naik dan pratonton belum disokong.",
   noDocuments: "Tiada dokumen.",
 
-preview: "Pratonton",
-previewDocument: "Pratonton Dokumen",
-documentPreview: "Pratonton Dokumen",
-loadingPreview: "Memuatkan pratonton…",
-previewUnavailable: "Pratonton tidak tersedia.",
-pdfPreviewUnavailable: "Pratonton PDF tidak tersedia.",
-previewNotSupported: "Jenis dokumen ini tidak menyokong pratonton",
-openDocument: "Buka Dokumen",
-failedToLoadPreview: "Gagal memuatkan pratonton.",
-missingDocumentReference: "Rujukan dokumen tiada.",
-documentPreviewEnabled:
-  "Pratonton tersedia. Anda boleh memuat naik dokumen tambahan ke tiket ini.",
-  
+  preview: "Pratonton",
+  previewDocument: "Pratonton Dokumen",
+  documentPreview: "Pratonton Dokumen",
+  loadingPreview: "Memuatkan pratonton…",
+  previewUnavailable: "Pratonton tidak tersedia.",
+  pdfPreviewUnavailable: "Pratonton PDF tidak tersedia.",
+  previewNotSupported: "Jenis dokumen ini tidak menyokong pratonton",
+  openDocument: "Buka Dokumen",
+  failedToLoadPreview: "Gagal memuatkan pratonton.",
+  missingDocumentReference: "Rujukan dokumen tiada.",
+  documentPreviewEnabled:
+    "Pratonton tersedia. Anda boleh memuat naik dokumen tambahan ke tiket ini.",
+
   noTimeline: "Tiada rekod garis masa.",
   noComments: "Tiada komen.",
 
@@ -89,84 +95,83 @@ documentPreviewEnabled:
   groupIntegrationSupport: "Kumpulan Sokongan Integrasi",
   groupServiceDelivery: "Kumpulan Penyampaian Perkhidmatan",
   groupServiceManager: "Kumpulan Pengurusan Perkhidmatan",
-attachments: "Lampiran",
-attachmentsHelp: "Pilih satu atau lebih fail. Muat naik akan bermula selepas tiket berjaya dicipta.",
-addFiles: "Tambah Fail",
-details: "Butiran",
-
-addComment: "Tambah Komen",
-
-commentPlaceholder:
-  "Tulis kemas kini, siasatan, komunikasi pelanggan atau aktiviti sokongan...",
-
-resolutionSummary: "Ringkasan Penyelesaian",
-
-resolutionPlaceholder:
-  "Terangkan pembaikan, pengesahan atau tindakan yang telah diselesaikan.",
-categories: {
-generalSupport: "Sokongan Umum",
-  application: "Aplikasi",
-  mesReporting: "Laporan MES",
-  integration: "Integrasi",
-  dataSync: "Penyegerakan Data",
-  access: "Akses / Log Masuk",
-
-  scheduler: "Penjadualan",
-  availability: "Ketersediaan",
-  whatsapp: "WhatsApp",
-  payroll: "Gaji",
-
-  salesTraction: "Jualan",
-  supportHub: "Pusat Sokongan",
-  platform: "Platform",
-
-  qualityValidation: "Pengesahan Kualiti",
-  controlTower: "Menara Kawalan",
-  productionOrder: "Pesanan Pengeluaran",
-  reporting: "Pelaporan",
-},
-ticketActions: "Tindakan Tiket",
-
-startWork: "Mulakan Kerja",
-waitingRequester: "Menunggu Maklum Balas Peminta",
-resumeWork: "Sambung Kerja",
-resolveTicket: "Selesai",
-closeTicket: "Tutup Tiket",
-timelineStatusChanged: "Status dikemas kini",
-timelineCommentAdded: "Komen ditambah",
-timelineTicketResolved: "Tiket diselesaikan",
-timelineTicketClosed: "Tiket ditutup",
-timelineWaitingRequester: "Menunggu maklum balas peminta",
-timelineWorkStarted: "Kerja dimulakan",
-timelineWorkResumed: "Kerja disambung semula",
-cruDocuments: {
-  attachments: "Dokumen",
+  attachments: "Lampiran",
   attachmentsHelp:
-    "Muat naik invois, sebut harga, tangkapan skrin atau dokumen sokongan.",
-
+    "Pilih satu atau lebih fail. Muat naik akan bermula selepas tiket berjaya dicipta.",
   addFiles: "Tambah Fail",
+  details: "Butiran",
 
-  dropzoneTitle: "Pilih Dokumen",
-  dropzoneHelp:
-    "Pilih beberapa fail dan pratonton semasa mengisi borang.",
+  addComment: "Tambah Komen",
 
-  preview: "Pratonton",
-  previewPanel: "Pratonton",
+  commentPlaceholder:
+    "Tulis kemas kini, siasatan, komunikasi pelanggan atau aktiviti sokongan...",
 
-  noDocumentSelected:
-    "Tiada dokumen dipilih",
+  resolutionSummary: "Ringkasan Penyelesaian",
 
-  selectDocumentToPreview:
-    "Pilih dokumen untuk dipratonton di sini.",
-uploading: "Sedang memuat naik dokumen...",
-refreshingInspector: "Sedang menyegarkan senarai dokumen...",
-},
-profilePending: "Profil Belum Lengkap",
-raiseOnBehalf: "Hantar Bagi Pihak",
-onBehalfRequesterName: "Nama Pemohon",
-onBehalfRequesterEmail: "E-mel Pemohon",
-raiseOnBehalfHelp: "Dayakan apabila menghantar tiket bagi pihak pekerja, pelanggan atau pihak ketiga.",
-selectLocation: "Pilih Lokasi",
+  resolutionPlaceholder:
+    "Terangkan pembaikan, pengesahan atau tindakan yang telah diselesaikan.",
+  categories: {
+    generalSupport: "Sokongan Umum",
+    application: "Aplikasi",
+    mesReporting: "Laporan MES",
+    integration: "Integrasi",
+    dataSync: "Penyegerakan Data",
+    access: "Akses / Log Masuk",
+
+    scheduler: "Penjadualan",
+    availability: "Ketersediaan",
+    whatsapp: "WhatsApp",
+    payroll: "Gaji",
+
+    salesTraction: "Jualan",
+    supportHub: "Pusat Sokongan",
+    platform: "Platform",
+
+    qualityValidation: "Pengesahan Kualiti",
+    controlTower: "Menara Kawalan",
+    productionOrder: "Pesanan Pengeluaran",
+    reporting: "Pelaporan",
+  },
+  ticketActions: "Tindakan Tiket",
+
+  startWork: "Mulakan Kerja",
+  waitingRequester: "Menunggu Maklum Balas Peminta",
+  resumeWork: "Sambung Kerja",
+  resolveTicket: "Selesai",
+  closeTicket: "Tutup Tiket",
+  timelineStatusChanged: "Status dikemas kini",
+  timelineCommentAdded: "Komen ditambah",
+  timelineTicketResolved: "Tiket diselesaikan",
+  timelineTicketClosed: "Tiket ditutup",
+  timelineWaitingRequester: "Menunggu maklum balas peminta",
+  timelineWorkStarted: "Kerja dimulakan",
+  timelineWorkResumed: "Kerja disambung semula",
+  cruDocuments: {
+    attachments: "Dokumen",
+    attachmentsHelp:
+      "Muat naik invois, sebut harga, tangkapan skrin atau dokumen sokongan.",
+
+    addFiles: "Tambah Fail",
+
+    dropzoneTitle: "Pilih Dokumen",
+    dropzoneHelp: "Pilih beberapa fail dan pratonton semasa mengisi borang.",
+
+    preview: "Pratonton",
+    previewPanel: "Pratonton",
+
+    noDocumentSelected: "Tiada dokumen dipilih",
+
+    selectDocumentToPreview: "Pilih dokumen untuk dipratonton di sini.",
+    uploading: "Sedang memuat naik dokumen...",
+    refreshingInspector: "Sedang menyegarkan senarai dokumen...",
+  },
+  profilePending: "Profil Belum Lengkap",
+  raiseOnBehalf: "Hantar Bagi Pihak",
+  onBehalfRequesterName: "Nama Pemohon",
+  onBehalfRequesterEmail: "E-mel Pemohon",
+  raiseOnBehalfHelp:
+    "Dayakan apabila menghantar tiket bagi pihak pekerja, pelanggan atau pihak ketiga.",
+  selectLocation: "Pilih Lokasi",
 };
 
 export default supportHub;

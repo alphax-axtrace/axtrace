@@ -36,6 +36,11 @@ const supportHub = {
   resolution: "แนวทางแก้ไข",
   customerFeedback: "ความคิดเห็นลูกค้า",
 
+  workflow: "เวิร์กโฟลว์",
+  conversation: "การสนทนา",
+  customerRequest: "คำขอจากลูกค้า",
+  supportReply: "การตอบกลับจากฝ่ายสนับสนุน",
+
   createTicket: "สร้างทิกเก็ต",
   updateTicket: "อัปเดตทิกเก็ต",
   selectTicket: "เลือกทิกเก็ต",
@@ -43,22 +48,23 @@ const supportHub = {
   loadingTickets: "กำลังโหลดทิกเก็ต…",
   loadingTicket: "กำลังโหลดรายละเอียดทิกเก็ต…",
 
-  documentMetadataOnly: "MVP นี้แสดงเฉพาะข้อมูลเอกสาร ยังไม่รองรับการอัปโหลดหรือดูตัวอย่าง",
+  documentMetadataOnly:
+    "MVP นี้แสดงเฉพาะข้อมูลเอกสาร ยังไม่รองรับการอัปโหลดหรือดูตัวอย่าง",
   noDocuments: "ไม่มีเอกสาร",
 
-preview: "ดูตัวอย่าง",
-previewDocument: "ดูตัวอย่างเอกสาร",
-documentPreview: "ตัวอย่างเอกสาร",
-loadingPreview: "กำลังโหลดตัวอย่าง...",
-previewUnavailable: "ไม่สามารถแสดงตัวอย่างเอกสารได้",
-pdfPreviewUnavailable: "ไม่สามารถแสดงตัวอย่าง PDF ได้",
-previewNotSupported: "ไม่รองรับการแสดงตัวอย่างเอกสารประเภทนี้",
-openDocument: "เปิดเอกสาร",
-failedToLoadPreview: "โหลดตัวอย่างเอกสารไม่สำเร็จ",
-missingDocumentReference: "ไม่พบข้อมูลอ้างอิงเอกสาร",
-documentPreviewEnabled:
-  "สามารถดูตัวอย่างเอกสารได้ และสามารถอัปโหลดเอกสารเพิ่มเติมให้กับทิกเก็ตนี้ได้",
-  
+  preview: "ดูตัวอย่าง",
+  previewDocument: "ดูตัวอย่างเอกสาร",
+  documentPreview: "ตัวอย่างเอกสาร",
+  loadingPreview: "กำลังโหลดตัวอย่าง...",
+  previewUnavailable: "ไม่สามารถแสดงตัวอย่างเอกสารได้",
+  pdfPreviewUnavailable: "ไม่สามารถแสดงตัวอย่าง PDF ได้",
+  previewNotSupported: "ไม่รองรับการแสดงตัวอย่างเอกสารประเภทนี้",
+  openDocument: "เปิดเอกสาร",
+  failedToLoadPreview: "โหลดตัวอย่างเอกสารไม่สำเร็จ",
+  missingDocumentReference: "ไม่พบข้อมูลอ้างอิงเอกสาร",
+  documentPreviewEnabled:
+    "สามารถดูตัวอย่างเอกสารได้ และสามารถอัปโหลดเอกสารเพิ่มเติมให้กับทิกเก็ตนี้ได้",
+
   noTimeline: "ไม่มีเหตุการณ์ในไทม์ไลน์",
   noComments: "ไม่มีความคิดเห็น",
 
@@ -89,87 +95,85 @@ documentPreviewEnabled:
   groupIntegrationSupport: "ทีมสนับสนุนการเชื่อมต่อ",
   groupServiceDelivery: "ทีมส่งมอบบริการ",
   groupServiceManager: "ทีมบริหารบริการ",
-attachments: "ไฟล์แนบ",
-attachmentsHelp: "เลือกไฟล์หนึ่งไฟล์หรือหลายไฟล์ การอัปโหลดจะเริ่มหลังจากสร้างคำขอสำเร็จ",
-addFiles: "เพิ่มไฟล์",
-details: "รายละเอียด",
-
-addComment: "เพิ่มความคิดเห็น",
-
-commentPlaceholder:
-  "บันทึกความคืบหน้า ผลการตรวจสอบ การสื่อสารกับลูกค้า หรือกิจกรรมการสนับสนุน...",
-
-resolutionSummary: "สรุปการแก้ไข",
-
-resolutionPlaceholder:
-  "อธิบายสิ่งที่ได้รับการแก้ไข ตรวจสอบ หรือดำเนินการเสร็จสิ้นแล้ว",
-categories: {
-generalSupport: "การสนับสนุนทั่วไป",
-  application: "แอปพลิเคชัน",
-  mesReporting: "รายงาน MES",
-  integration: "การเชื่อมต่อระบบ",
-  dataSync: "ซิงค์ข้อมูล",
-  access: "การเข้าถึง / เข้าสู่ระบบ",
-
-  scheduler: "ตารางงาน",
-  availability: "ความพร้อม",
-  whatsapp: "WhatsApp",
-  payroll: "เงินเดือน",
-
-  salesTraction: "การขาย",
-  supportHub: "ศูนย์ช่วยเหลือ",
-  platform: "แพลตฟอร์ม",
-
-  qualityValidation: "การตรวจสอบคุณภาพ",
-  controlTower: "ศูนย์ควบคุม",
-  productionOrder: "คำสั่งผลิต",
-  reporting: "รายงาน",
-},
-ticketActions: "การดำเนินการตั๋ว",
-
-startWork: "เริ่มดำเนินการ",
-waitingRequester: "รอการตอบกลับจากผู้แจ้ง",
-resumeWork: "ดำเนินการต่อ",
-resolveTicket: "แก้ไขแล้ว",
-closeTicket: "ปิดตั๋ว",
-timelineStatusChanged: "อัปเดตสถานะแล้ว",
-timelineCommentAdded: "เพิ่มความคิดเห็นแล้ว",
-timelineTicketResolved: "แก้ไขตั๋วแล้ว",
-timelineTicketClosed: "ปิดตั๋วแล้ว",
-timelineWaitingRequester: "รอการตอบกลับจากผู้แจ้ง",
-timelineWorkStarted: "เริ่มดำเนินการ",
-timelineWorkResumed: "ดำเนินการต่อ",
-cruDocuments: {
-  attachments: "เอกสาร",
-
+  attachments: "ไฟล์แนบ",
   attachmentsHelp:
-    "อัปโหลดใบแจ้งหนี้ ใบเสนอราคา ภาพหน้าจอ หรือเอกสารประกอบอื่น ๆ",
-
+    "เลือกไฟล์หนึ่งไฟล์หรือหลายไฟล์ การอัปโหลดจะเริ่มหลังจากสร้างคำขอสำเร็จ",
   addFiles: "เพิ่มไฟล์",
+  details: "รายละเอียด",
 
-  dropzoneTitle: "เลือกเอกสาร",
+  addComment: "เพิ่มความคิดเห็น",
 
-  dropzoneHelp:
-    "เลือกหลายไฟล์และดูตัวอย่างขณะกรอกแบบฟอร์ม",
+  commentPlaceholder:
+    "บันทึกความคืบหน้า ผลการตรวจสอบ การสื่อสารกับลูกค้า หรือกิจกรรมการสนับสนุน...",
 
-  preview: "ดูตัวอย่าง",
+  resolutionSummary: "สรุปการแก้ไข",
 
-  previewPanel: "ตัวอย่างเอกสาร",
+  resolutionPlaceholder:
+    "อธิบายสิ่งที่ได้รับการแก้ไข ตรวจสอบ หรือดำเนินการเสร็จสิ้นแล้ว",
+  categories: {
+    generalSupport: "การสนับสนุนทั่วไป",
+    application: "แอปพลิเคชัน",
+    mesReporting: "รายงาน MES",
+    integration: "การเชื่อมต่อระบบ",
+    dataSync: "ซิงค์ข้อมูล",
+    access: "การเข้าถึง / เข้าสู่ระบบ",
 
-  noDocumentSelected:
-    "ยังไม่ได้เลือกเอกสาร",
+    scheduler: "ตารางงาน",
+    availability: "ความพร้อม",
+    whatsapp: "WhatsApp",
+    payroll: "เงินเดือน",
 
-  selectDocumentToPreview:
-    "เลือกเอกสารเพื่อดูตัวอย่างที่นี่",
-uploading: "กำลังอัปโหลดเอกสาร...",
-refreshingInspector: "กำลังรีเฟรชรายการเอกสาร...",
-},
-profilePending: "โปรไฟล์ยังไม่สมบูรณ์",
-raiseOnBehalf: "ส่งคำขอแทนผู้อื่น",
-onBehalfRequesterName: "ชื่อผู้ร้องขอ",
-onBehalfRequesterEmail: "อีเมลผู้ร้องขอ",
-raiseOnBehalfHelp: "เปิดใช้งานเมื่อส่งคำขอแทนพนักงาน ลูกค้า หรือบุคคลที่สาม",
-selectLocation: "เลือกสถานที่",
+    salesTraction: "การขาย",
+    supportHub: "ศูนย์ช่วยเหลือ",
+    platform: "แพลตฟอร์ม",
+
+    qualityValidation: "การตรวจสอบคุณภาพ",
+    controlTower: "ศูนย์ควบคุม",
+    productionOrder: "คำสั่งผลิต",
+    reporting: "รายงาน",
+  },
+  ticketActions: "การดำเนินการตั๋ว",
+
+  startWork: "เริ่มดำเนินการ",
+  waitingRequester: "รอการตอบกลับจากผู้แจ้ง",
+  resumeWork: "ดำเนินการต่อ",
+  resolveTicket: "แก้ไขแล้ว",
+  closeTicket: "ปิดตั๋ว",
+  timelineStatusChanged: "อัปเดตสถานะแล้ว",
+  timelineCommentAdded: "เพิ่มความคิดเห็นแล้ว",
+  timelineTicketResolved: "แก้ไขตั๋วแล้ว",
+  timelineTicketClosed: "ปิดตั๋วแล้ว",
+  timelineWaitingRequester: "รอการตอบกลับจากผู้แจ้ง",
+  timelineWorkStarted: "เริ่มดำเนินการ",
+  timelineWorkResumed: "ดำเนินการต่อ",
+  cruDocuments: {
+    attachments: "เอกสาร",
+
+    attachmentsHelp:
+      "อัปโหลดใบแจ้งหนี้ ใบเสนอราคา ภาพหน้าจอ หรือเอกสารประกอบอื่น ๆ",
+
+    addFiles: "เพิ่มไฟล์",
+
+    dropzoneTitle: "เลือกเอกสาร",
+
+    dropzoneHelp: "เลือกหลายไฟล์และดูตัวอย่างขณะกรอกแบบฟอร์ม",
+
+    preview: "ดูตัวอย่าง",
+
+    previewPanel: "ตัวอย่างเอกสาร",
+
+    noDocumentSelected: "ยังไม่ได้เลือกเอกสาร",
+
+    selectDocumentToPreview: "เลือกเอกสารเพื่อดูตัวอย่างที่นี่",
+    uploading: "กำลังอัปโหลดเอกสาร...",
+    refreshingInspector: "กำลังรีเฟรชรายการเอกสาร...",
+  },
+  profilePending: "โปรไฟล์ยังไม่สมบูรณ์",
+  raiseOnBehalf: "ส่งคำขอแทนผู้อื่น",
+  onBehalfRequesterName: "ชื่อผู้ร้องขอ",
+  onBehalfRequesterEmail: "อีเมลผู้ร้องขอ",
+  raiseOnBehalfHelp: "เปิดใช้งานเมื่อส่งคำขอแทนพนักงาน ลูกค้า หรือบุคคลที่สาม",
+  selectLocation: "เลือกสถานที่",
 };
 
 export default supportHub;
