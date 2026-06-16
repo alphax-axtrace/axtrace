@@ -416,6 +416,8 @@ const masterData = {
     removed: "ลบแล้ว",
     undoFailed: "ไม่สามารถยกเลิก Auto Assign ได้",
     skipped: "ข้าม",
+    refreshing: "กำลังรีเฟรช",
+    waitForRefresh: "ระบบจัดตารางกำลังรีเฟรช กรุณาลองอีกครั้งเมื่อบอร์ดพร้อมใช้งาน",
   },
 };
 

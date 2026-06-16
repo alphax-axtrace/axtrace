@@ -745,9 +745,9 @@ function SchedulerWorkspaceViewContent(props: {
   const tenantLocked = Boolean(tenantId);
 
   const rehydrateRuntimeAssignments = useCallback(async () => {
-    console.count("[runtime_rehydrate][invoke]");
     if (runtimeRehydrateInFlightRef.current) {
       pendingRuntimeRehydrateRef.current = true;
+
       return;
     }
 
@@ -907,7 +907,7 @@ function SchedulerWorkspaceViewContent(props: {
 
     initialRuntimeRehydrateKeyRef.current = rehydrateKey;
 
-    void rehydrateRuntimeAssignments();
+    setRuntimeInitialHydrated(true);
   }, [
     tenantId,
     scheduleStartDate,
@@ -2821,6 +2821,16 @@ function SchedulerWorkspaceViewContent(props: {
   async function handlePrepopulateAutoAssign() {
     if (autoAssignLoading) return;
 
+    if (runtimeRehydrateInFlightRef.current) {
+      toast.info({
+        title: t("scheduler.status.refreshing"),
+        description: t(
+          "scheduler.masterData.scheduleGeneration.waitForRefresh",
+        ),
+      });
+      return;
+    }
+
     if (!tenantId || !scheduleStartDate) {
       toast.error({
         title: t("scheduler.masterData.scheduleGeneration.failedTitle"),
@@ -2894,12 +2904,12 @@ function SchedulerWorkspaceViewContent(props: {
 
       const generationRunId = result.generation_run_id || "";
 
+      await rehydrateRuntimeAssignments();
+
       setLastGenerationRunId(generationRunId);
       setAutoAssignFeedbackMessage(successMessage);
       setAutoAssignFeedbackTone("success");
       setAutoAssignUndoVisible(Boolean(generationRunId));
-
-      await rehydrateRuntimeAssignments();
     } catch (error: unknown) {
       toast.error({
         title: t("scheduler.masterData.scheduleGeneration.failedTitle"),
@@ -2916,6 +2926,16 @@ function SchedulerWorkspaceViewContent(props: {
   async function handleUndoLastAutoAssign() {
     if (undoAutoAssignLoading) return;
     if (!tenantId || !lastGenerationRunId) return;
+
+    if (runtimeRehydrateInFlightRef.current) {
+      toast.info({
+        title: t("scheduler.status.refreshing"),
+        description: t(
+          "scheduler.masterData.scheduleGeneration.waitForRefresh",
+        ),
+      });
+      return;
+    }
 
     const confirmed = window.confirm(
       t("scheduler.masterData.scheduleGeneration.undoConfirm"),

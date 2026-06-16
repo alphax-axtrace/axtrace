@@ -416,6 +416,8 @@ const masterData = {
     removed: "已移除",
     undoFailed: "撤销 Auto Assign 失败",
     skipped: "已跳过",
+    refreshing: "刷新中",
+    waitForRefresh: "排班系统正在刷新，请在看板准备完成后再试。",
   },
 };
 

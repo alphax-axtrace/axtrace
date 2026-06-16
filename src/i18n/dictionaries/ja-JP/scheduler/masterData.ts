@@ -416,6 +416,8 @@ const masterData = {
     removed: "削除済み",
     undoFailed: "Auto Assign の取り消しに失敗しました",
     skipped: "スキップ",
+    refreshing: "更新中",
+    waitForRefresh: "スケジューラーを更新中です。ボードの準備が完了してからもう一度お試しください。",
   },
 };
 

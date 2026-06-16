@@ -415,9 +415,11 @@ const masterData = {
     undoLoading: "Undoing...",
     undoConfirm: "Undo the last Auto Assign generated schedule?",
     undoSuccess: "Auto Assign rolled back",
-    removed:"Removed",
+    removed: "Removed",
     undoFailed: "Failed to undo Auto Assign",
     skipped: "Skipped",
+    refreshing: "Refreshing",
+    waitForRefresh: "Scheduler is refreshing. Please try again after the board is ready.",
   }
 };
 

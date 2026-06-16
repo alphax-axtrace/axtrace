@@ -416,6 +416,8 @@ const masterData = {
     removed: "Dibuang",
     undoFailed: "Gagal membatalkan Auto Assign",
     skipped: "Dilangkau",
+    refreshing: "Sedang Menyegar Semula",
+    waitForRefresh: "Penjadual sedang menyegar semula. Sila cuba lagi selepas papan sedia.",
   },
 };
 

@@ -134,7 +134,7 @@ function isSlotInsideDateRange(
 
   return date >= startDate && date <= endDate;
 }
-const lastWorkspaceOffSlotMap = new Map<string, JobSlot>();
+// const lastWorkspaceOffSlotMap = new Map<string, JobSlot>();
 
 function scheduleQuickLoadRuntimeTask(task: () => void): () => void {
   const taskId = window.setTimeout(task, 0);
@@ -172,50 +172,15 @@ function isRuntimeManagedOffSource(value: unknown): boolean {
   return source === "QUICK_ADD" || source === "FT_OFF_AUTO_CREATE";
 }
 
+
 function buildQuickLoadSchedulerStateWithOffFallback(
   state: SchedulerState,
-  startDate: string,
-  endDate: string
+  _startDate: string,
+  _endDate: string
 ): SchedulerState {
-  const slotMap = new Map<string, JobSlot>();
-
-  for (const slotItem of state.slots) {
-    const key = getWorkspaceQuickLoadSlotKey(slotItem);
-    slotMap.set(key, slotItem);
-
-    if (isWorkspaceOffSlot(slotItem)) {
-      const slotRecord = slotItem as unknown as Record<string, unknown>;
-      const source = getString(slotRecord["source"])?.trim().toUpperCase() || "";
-
-      if (!isRuntimeManagedOffSource(source)) {
-        lastWorkspaceOffSlotMap.set(key, slotItem);
-      }
-    }
-  }
-
-  const currentStateKeys = new Set(slotMap.keys());
-
-  for (const [key, offSlot] of lastWorkspaceOffSlotMap.entries()) {
-    if (!isSlotInsideDateRange(offSlot, startDate, endDate)) {
-      lastWorkspaceOffSlotMap.delete(key);
-      continue;
-    }
-
-    if (!slotMap.has(key)) {
-      const offRecord = offSlot as unknown as Record<string, unknown>;
-
-      if (isRuntimeManagedOffSource(offRecord["source"])) {
-        lastWorkspaceOffSlotMap.delete(key);
-        continue;
-      }
-
-      slotMap.set(key, offSlot);
-    }
-  }
-
   return {
     ...state,
-    slots: Array.from(slotMap.values()),
+    slots: state.slots,
   };
 }
 
