@@ -1357,6 +1357,8 @@ export function QuickLoadRoot({
                   quickCreateDraft.payRate.trim() === ""
                     ? undefined
                     : Number(quickCreateDraft.payRate);
+                const shouldClearPayRate =
+                  quickCreateDraft.payRate.trim() === "";
 
                 const result = await updateRuntimeAssignment({
                   tenant_id: tenantId,
@@ -1368,6 +1370,7 @@ export function QuickLoadRoot({
                   remarks: quickCreateDraft.remarks || undefined,
                   pay_rate: payRate,
                   pay_rate_source: payRate === undefined ? undefined : "MANUAL",
+                  clear_pay_rate: shouldClearPayRate,
                 });
 
                 if (!result.ok) {
