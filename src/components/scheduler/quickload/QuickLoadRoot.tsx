@@ -386,15 +386,13 @@ export function QuickLoadRoot({
       baseRows,
     );
 
-    const normalizedSlots = projectBoardRows({
-      baseRows: projectedRows,
-      injectedRows: [],
-      optimisticDeletedRowIds: [],
-    });
-
     const normalizedSchedulerState = {
       ...record,
-      slots: normalizedSlots,
+      slots: projectBoardRows({
+        baseRows: projectedRows,
+        injectedRows: [],
+        optimisticDeletedRowIds: [],
+      }),
     };
 
     const nextQuickLoadState = buildQuickLoadState(
@@ -403,8 +401,6 @@ export function QuickLoadRoot({
 
     return nextQuickLoadState;
   }, [schedulerState, runtimeReplacementSlices]);
-
-
 
   const availabilityOverlays = useMemo(() => {
     const record =
@@ -697,6 +693,8 @@ export function QuickLoadRoot({
     shiftId: string;
     pk?: string;
     sk?: string;
+    source_pk?: string;
+    source_sk?: string;
     workerId: string;
     workerName: string;
     date: string;
@@ -704,15 +702,48 @@ export function QuickLoadRoot({
     if (!tenantId) {
       return;
     }
-    if (!input.pk || !input.sk) {
-      console.error("[QuickLoadRoot] missing pk/sk for runtime delete", input);
+
+    const matchedShift = quickLoadState.shifts.find((shift) => {
+      const record = shift as unknown as Record<string, unknown>;
+
+      return (
+        String(record["id"] ?? "").trim() === input.shiftId ||
+        String(record["slot_id"] ?? "").trim() === input.shiftId ||
+        String(record["source_sk"] ?? "").trim() === input.shiftId ||
+        String(record["sk"] ?? "").trim() === input.shiftId
+      );
+    });
+
+    const matchedRecord =
+      matchedShift as unknown as Record<string, unknown> | undefined;
+
+    const pk =
+      input.source_pk ||
+      input.pk ||
+      String(matchedRecord?.["source_pk"] ?? "").trim() ||
+      String(matchedRecord?.["pk"] ?? "").trim();
+
+    const sk =
+      input.source_sk ||
+      input.sk ||
+      String(matchedRecord?.["source_sk"] ?? "").trim() ||
+      String(matchedRecord?.["sk"] ?? "").trim();
+
+    if (!pk || !sk) {
+      console.error("[QuickLoadRoot] missing pk/sk for runtime delete", {
+        ...input,
+        resolvedPk: pk,
+        resolvedSk: sk,
+        matchedShift,
+      });
       return;
     }
+
     try {
       const result = await updateRuntimeDeleteStatus({
         tenant_id: tenantId,
-        pk: input.pk,
-        sk: input.sk,
+        pk,
+        sk,
         is_deleted: true,
         delete_reason: "runtime_quick_delete",
       });
@@ -1143,8 +1174,8 @@ export function QuickLoadRoot({
       <div className="relative shrink-0 border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-950">
         <div
           className={`relative transition-all duration-300 ease-in-out ${showFilters
-            ? "max-h-[520px] overflow-visible opacity-100 py-1 sm:max-h-[360px] lg:max-h-[220px]"
-            : "max-h-0 overflow-hidden opacity-0"
+              ? "max-h-[520px] overflow-visible opacity-100 py-1 sm:max-h-[360px] lg:max-h-[220px]"
+              : "max-h-0 overflow-hidden opacity-0"
             }`}
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
