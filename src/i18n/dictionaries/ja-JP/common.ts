@@ -158,6 +158,19 @@ const common = {
     clearFilters: "フィルターをクリア",
     activeFilters: "適用中のフィルター",
   },
+
+  sortBy: "並び替え",
+
+  sortNewest: "新しい順",
+  sortOldest: "古い順",
+  sortRecentlyUpdated: "更新日時順",
+
+  sortPriority: "優先度",
+  sortStatus: "ステータス",
+
+  sortAmount: "金額",
+  sortDueDate: "支払期限",
+  sortStage: "承認段階",
 };
 
 export default common;

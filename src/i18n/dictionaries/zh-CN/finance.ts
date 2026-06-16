@@ -11,6 +11,8 @@ const finance = {
     allStatuses: "所有状态",
     allStages: "所有阶段",
     allCurrencies: "所有币种",
+    allEntities: "所有实体",
+    allDepartments: "所有部门",
   },
 
   sections: {

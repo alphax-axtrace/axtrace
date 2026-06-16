@@ -11,6 +11,8 @@ const finance = {
     allStatuses: "All statuses",
     allStages: "All stages",
     allCurrencies: "All currencies",
+    allEntities: "All entities",
+    allDepartments: "All departments",
   },
 
   sections: {

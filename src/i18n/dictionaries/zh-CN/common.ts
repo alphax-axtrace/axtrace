@@ -180,6 +180,19 @@ const common = {
     clearFilters: "清除筛选",
     activeFilters: "已启用筛选",
   },
+
+  sortBy: "排序方式",
+
+  sortNewest: "最新优先",
+  sortOldest: "最旧优先",
+  sortRecentlyUpdated: "最近更新",
+
+  sortPriority: "优先级",
+  sortStatus: "状态",
+
+  sortAmount: "金额",
+  sortDueDate: "到期日",
+  sortStage: "审批阶段",
 };
 
 export default common;

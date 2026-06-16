@@ -170,6 +170,19 @@ const common = {
     clearFilters: "Kosongkan penapis",
     activeFilters: "Penapis aktif",
   },
+
+  sortBy: "Susun Mengikut",
+
+  sortNewest: "Terbaharu Dahulu",
+  sortOldest: "Terlama Dahulu",
+  sortRecentlyUpdated: "Dikemas Kini Terkini",
+
+  sortPriority: "Keutamaan",
+  sortStatus: "Status",
+
+  sortAmount: "Jumlah",
+  sortDueDate: "Tarikh Tamat Bayaran",
+  sortStage: "Peringkat Kelulusan",
 };
 
 export default common;

@@ -4,10 +4,11 @@ import AxFilterPanel, {
   type AxFilterOption,
 } from "@/components/shared/ui/AxFilterPanel";
 
+import { FINANCE_STATUS_OPTIONS, formatFinanceRaw } from "../selectors";
 import {
-  FINANCE_STATUS_OPTIONS,
-  formatFinanceRaw,
-} from "../selectors";
+  FINANCE_SORT_OPTIONS,
+  type FinanceSortMode,
+} from "../utils/financeSort";
 
 type Props = {
   searchQuery: string;
@@ -22,8 +23,19 @@ type Props = {
   currencyFilter: string;
   onCurrencyFilterChange: (value: string) => void;
 
+  entityFilter: string;
+  onEntityFilterChange: (value: string) => void;
+
+  departmentFilter: string;
+  onDepartmentFilterChange: (value: string) => void;
+
+  sortMode: FinanceSortMode;
+  onSortModeChange: (value: FinanceSortMode) => void;
+
   stageOptions: string[];
   currencyOptions: string[];
+  entityOptions: string[];
+  departmentOptions: string[];
 
   t: (key: string) => string;
 };
@@ -51,8 +63,16 @@ export default function FinanceRuntimeControls({
   onStageFilterChange,
   currencyFilter,
   onCurrencyFilterChange,
+  entityFilter,
+  onEntityFilterChange,
+  departmentFilter,
+  onDepartmentFilterChange,
+  sortMode,
+  onSortModeChange,
   stageOptions,
   currencyOptions,
+  entityOptions,
+  departmentOptions,
   t,
 }: Props) {
   const statusOptions: AxFilterOption[] = [
@@ -92,6 +112,33 @@ export default function FinanceRuntimeControls({
     })),
   ];
 
+  const resolvedEntityOptions: AxFilterOption[] = [
+    {
+      value: "all",
+      label: t("finance.filters.allEntities"),
+    },
+    ...entityOptions.map((entity) => ({
+      value: entity,
+      label: entity,
+    })),
+  ];
+
+  const resolvedDepartmentOptions: AxFilterOption[] = [
+    {
+      value: "all",
+      label: t("finance.filters.allDepartments"),
+    },
+    ...departmentOptions.map((department) => ({
+      value: department,
+      label: department,
+    })),
+  ];
+
+  const sortOptions: AxFilterOption[] = FINANCE_SORT_OPTIONS.map((option) => ({
+    value: option.value,
+    label: t(option.labelKey),
+  }));
+
   return (
     <AxFilterPanel
       searchValue={searchQuery}
@@ -118,6 +165,27 @@ export default function FinanceRuntimeControls({
           onChange: onCurrencyFilterChange,
           options: resolvedCurrencyOptions,
           ariaLabel: t("finance.filters.allCurrencies"),
+        },
+        {
+          key: "entity",
+          value: entityFilter,
+          onChange: onEntityFilterChange,
+          options: resolvedEntityOptions,
+          ariaLabel: t("finance.filters.allEntities"),
+        },
+        {
+          key: "department",
+          value: departmentFilter,
+          onChange: onDepartmentFilterChange,
+          options: resolvedDepartmentOptions,
+          ariaLabel: t("finance.filters.allDepartments"),
+        },
+        {
+          key: "sort",
+          value: sortMode,
+          onChange: (value) => onSortModeChange(value as FinanceSortMode),
+          options: sortOptions,
+          ariaLabel: t("common.sortBy"),
         },
       ]}
     />

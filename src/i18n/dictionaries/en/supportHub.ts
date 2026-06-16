@@ -7,6 +7,7 @@ const supportHub = {
   allStatuses: "All statuses",
   allPriorities: "All priorities",
   allTypes: "All types",
+  allCategories: "All categories",
 
   ticket: "Ticket",
   ticketRef: "Ticket Ref",
@@ -110,7 +111,7 @@ const supportHub = {
   resolutionPlaceholder:
     "Describe what was fixed, verified, or completed before resolving this ticket.",
   categories: {
-    generalSupport: "General Support",
+    general_support: "General Support",
     application: "Application",
     mesReporting: "MES Reporting",
     integration: "Integration",
@@ -122,12 +123,12 @@ const supportHub = {
     whatsapp: "WhatsApp",
     payroll: "Payroll",
 
-    salesTraction: "Sales Traction",
-    supportHub: "Support Hub",
+    sales_traction: "Sales Traction",
+    support_hub: "Support Hub",
     platform: "Platform",
 
-    qualityValidation: "Quality Validation",
-    controlTower: "Control Tower",
+    quality_validation: "Quality Validation",
+    control_tower: "Control Tower",
     productionOrder: "Production Order",
     reporting: "Reporting",
     mes: "MES",

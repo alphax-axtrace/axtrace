@@ -11,6 +11,8 @@ const finance = {
     allStatuses: "すべてのステータス",
     allStages: "すべてのステージ",
     allCurrencies: "すべての通貨",
+    allEntities: "すべての事業体",
+    allDepartments: "すべての部門",
   },
 
   sections: {

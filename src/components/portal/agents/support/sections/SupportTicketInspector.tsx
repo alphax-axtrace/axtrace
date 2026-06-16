@@ -304,10 +304,6 @@ export default function SupportTicketInspector({
 
         <div className="mt-3 flex flex-wrap gap-2">
           <Chip
-            label={t(getStatusLabelKey(ticket.status))}
-            className={getStatusClass(ticket.status)}
-          />
-          <Chip
             label={t(getPriorityLabelKey(ticket.priority))}
             className={getPriorityClass(ticket.priority)}
           />
@@ -315,9 +311,9 @@ export default function SupportTicketInspector({
             label={t(getTypeLabelKey(ticket.ticket_type))}
             className="bg-slate-50 text-slate-700 ring-slate-100"
           />
-          {ticket.support_level ? (
+          {ticket.category ? (
             <Chip
-              label={supportLevelLabel}
+              label={categoryLabel}
               className="bg-indigo-50 text-indigo-700 ring-indigo-100"
             />
           ) : null}

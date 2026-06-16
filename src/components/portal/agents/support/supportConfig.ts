@@ -17,7 +17,7 @@ export type SupportTenantConfig = {
 export const DEFAULT_SUPPORT_CATEGORIES: SupportCategoryOption[] = [
   {
     value: "general_support",
-    labelKey: "supportHub.categories.generalSupport",
+    labelKey: "supportHub.categories.general_support",
   },
   {
     value: "application",
@@ -48,11 +48,11 @@ export const SUPPORT_TENANT_CONFIG: Partial<
     categories: [
       {
         value: "sales_traction",
-        labelKey: "supportHub.categories.salesTraction",
+        labelKey: "supportHub.categories.sales_traction",
       },
       {
         value: "support_hub",
-        labelKey: "supportHub.categories.supportHub",
+        labelKey: "supportHub.categories.support_hub",
       },
       {
         value: "platform",
@@ -88,7 +88,7 @@ export const SUPPORT_TENANT_CONFIG: Partial<
   },
 
   armstrong: {
-    defaultCategory: "quality_validation",
+    defaultCategory: "MES",
     locations: ["AEM (JB)", "AOC (Chang Chun)"],
     categories: [
       {
@@ -101,11 +101,11 @@ export const SUPPORT_TENANT_CONFIG: Partial<
       },
       {
         value: "quality_validation",
-        labelKey: "supportHub.categories.qualityValidation",
+        labelKey: "supportHub.categories.quality_validation",
       },
       {
         value: "control_tower",
-        labelKey: "supportHub.categories.controlTower",
+        labelKey: "supportHub.categories.control_tower",
       },
       {
         value: "axtrace",
@@ -113,7 +113,7 @@ export const SUPPORT_TENANT_CONFIG: Partial<
       },
       {
         value: "support_hub",
-        labelKey: "supportHub.categories.supportHub",
+        labelKey: "supportHub.categories.support_hub",
       },
     ],
   },

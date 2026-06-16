@@ -4,13 +4,7 @@
    src/components/portal/agents/support/hooks/useSupportData.ts
    ====================================================================== */
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   SupportTicketCompact,
@@ -19,6 +13,10 @@ import type {
   SupportTicketStatus,
   SupportTicketUpdateInput,
 } from "../types";
+import {
+  sortSupportTickets,
+  type SupportTicketSortMode,
+} from "../utils/ticketSort";
 import { uploadDocuments } from "@/lib/cruDocuments/uploadDocuments";
 
 export type SupportFilterValue = "all" | string;
@@ -84,6 +82,9 @@ type UseSupportDataResult = {
   tickets: SupportTicketCompact[];
   visibleTickets: SupportTicketCompact[];
 
+  sortMode: SupportTicketSortMode;
+  setSortMode: (value: SupportTicketSortMode) => void;
+
   selectedTicketRef: string | null;
   selectedTicket: SupportTicketDetail | null;
 
@@ -99,6 +100,9 @@ type UseSupportDataResult = {
   typeFilter: SupportFilterValue;
   setTypeFilter: (value: SupportFilterValue) => void;
 
+  categoryFilter: SupportFilterValue;
+  setCategoryFilter: (value: SupportFilterValue) => void;
+
   loading: boolean;
   detailLoading: boolean;
   saving: boolean;
@@ -109,30 +113,14 @@ type UseSupportDataResult = {
   refresh: () => void;
   selectTicket: (ticketRef: string) => void;
 
-createTicket: (
-  input: SupportTicketCreateInput,
-  files?: File[],
-) => void;
+  createTicket: (input: SupportTicketCreateInput, files?: File[]) => void;
   updateTicket: (input: SupportTicketUpdateInput) => void;
 
-uploadTicketDocuments: (
-  ticketRef: string,
-  files: File[],
-) => void;
+  uploadTicketDocuments: (ticketRef: string, files: File[]) => void;
 
-changeTicketStatus: (
-  ticketRef: string,
-  status: SupportTicketStatus,
-) => void;  
-addComment: (
-  ticketRef: string,
-  comment: string,
-) => void;
-resolveTicket: (
-  ticketRef: string,
-  resolutionSummary: string,
-) => void;
-
+  changeTicketStatus: (ticketRef: string, status: SupportTicketStatus) => void;
+  addComment: (ticketRef: string, comment: string) => void;
+  resolveTicket: (ticketRef: string, resolutionSummary: string) => void;
 };
 
 const PAGE_LIMIT = 25;
@@ -150,11 +138,7 @@ function resolveErrorMessage(error: unknown): string {
     return error;
   }
 
-  if (
-    error &&
-    typeof error === "object" &&
-    "message" in error
-  ) {
+  if (error && typeof error === "object" && "message" in error) {
     const message = (error as { message?: unknown }).message;
 
     if (typeof message === "string") {
@@ -285,11 +269,7 @@ async function upsertTicket(
 
   return (await response.json()) as SupportUpsertResponse;
 }
-function buildTimelineEvent(
-  eventType: string,
-  summary: string,
-  actor: string,
-) {
+function buildTimelineEvent(eventType: string, summary: string, actor: string) {
   return {
     event_type: eventType,
     summary,
@@ -303,18 +283,20 @@ export function useSupportData(): UseSupportDataResult {
   const nextCursorRef = useRef<SupportCursor | undefined>(undefined);
 
   const [tickets, setTickets] = useState<SupportTicketCompact[]>([]);
-  const [selectedTicketRef, setSelectedTicketRef] =
-    useState<string | null>(null);
+  const [selectedTicketRef, setSelectedTicketRef] = useState<string | null>(
+    null,
+  );
   const [selectedTicket, setSelectedTicket] =
     useState<SupportTicketDetail | null>(null);
 
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [statusFilter, setStatusFilter] =
-    useState<SupportFilterValue>("all");
+  const [statusFilter, setStatusFilter] = useState<SupportFilterValue>("all");
   const [priorityFilter, setPriorityFilter] =
     useState<SupportFilterValue>("all");
-  const [typeFilter, setTypeFilter] =
+  const [typeFilter, setTypeFilter] = useState<SupportFilterValue>("all");
+  const [categoryFilter, setCategoryFilter] =
     useState<SupportFilterValue>("all");
+  const [sortMode, setSortMode] = useState<SupportTicketSortMode>("newest");
 
   const [loading, setLoading] = useState<boolean>(true);
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
@@ -328,100 +310,98 @@ export function useSupportData(): UseSupportDataResult {
   }, [tickets]);
 
   const visibleTickets = useMemo(() => {
-    return tickets.filter((ticket) => {
-      if (
-        statusFilter !== "all" &&
-        ticket.status !== statusFilter
-      ) {
+    const filteredTickets = tickets.filter((ticket) => {
+      if (statusFilter !== "all" && ticket.status !== statusFilter) {
         return false;
       }
 
-      if (
-        priorityFilter !== "all" &&
-        ticket.priority !== priorityFilter
-      ) {
+      if (priorityFilter !== "all" && ticket.priority !== priorityFilter) {
         return false;
       }
 
-      if (
-        typeFilter !== "all" &&
-        ticket.ticket_type !== typeFilter
-      ) {
+      if (typeFilter !== "all" && ticket.ticket_type !== typeFilter) {
+        return false;
+      }
+      if (categoryFilter !== "all" && ticket.category !== categoryFilter) {
         return false;
       }
 
       return matchesSearch(ticket, searchQuery);
     });
+
+    return sortSupportTickets(filteredTickets, sortMode);
   }, [
     tickets,
     searchQuery,
     statusFilter,
     priorityFilter,
     typeFilter,
+    sortMode,
+    categoryFilter,
   ]);
 
-  const loadTickets = useCallback(async (mode: "refresh" | "more") => {
-    if (mode === "more" && !nextCursorRef.current) {
-      return;
-    }
-
-    try {
-      if (mode === "refresh") {
-        setLoading(true);
-        setTickets([]);
-        setError("");
-        nextCursorRef.current = undefined;
-      }
-
-      const result = await fetchTickets(
-        mode === "more" ? nextCursorRef.current : undefined,
-      );
-
-      if (!result.ok) {
-        setError(
-          result.error
-            ? resolveErrorMessage(result.error)
-            : "SUPPORT_LIST_FAILED",
-        );
+  const loadTickets = useCallback(
+    async (mode: "refresh" | "more") => {
+      if (mode === "more" && !nextCursorRef.current) {
         return;
       }
 
-      const incoming = result.data?.items ?? [];
+      try {
+        if (mode === "refresh") {
+          setLoading(true);
+          setTickets([]);
+          setError("");
+          nextCursorRef.current = undefined;
+        }
 
-const nextSelectedTicketRef =
-  selectedTicketRef &&
-  incoming.some(
-    (item) => item.ticket_ref === selectedTicketRef,
-  )
-    ? selectedTicketRef
-    : incoming[0]?.ticket_ref ?? null;
+        const result = await fetchTickets(
+          mode === "more" ? nextCursorRef.current : undefined,
+        );
 
-      setTickets((current) =>
-        mode === "more"
-          ? mergeTickets(current, incoming)
-          : incoming,
-      );
+        if (!result.ok) {
+          setError(
+            result.error
+              ? resolveErrorMessage(result.error)
+              : "SUPPORT_LIST_FAILED",
+          );
+          return;
+        }
 
-      nextCursorRef.current =
-        result.data?.next_cursor ?? undefined;
+        const incoming = sortSupportTickets(result.data?.items ?? [], sortMode);
 
-if (mode === "refresh") {
-  setSelectedTicketRef(nextSelectedTicketRef);
+        const nextSelectedTicketRef =
+          selectedTicketRef &&
+          incoming.some((item) => item.ticket_ref === selectedTicketRef)
+            ? selectedTicketRef
+            : (incoming[0]?.ticket_ref ?? null);
 
-  if (!nextSelectedTicketRef) {
-    setSelectedTicket(null);
-  }
-}
-    } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "SUPPORT_LIST_FAILED",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedTicketRef]);
+        setTickets((current) =>
+          mode === "more"
+            ? sortSupportTickets(mergeTickets(current, incoming), sortMode)
+            : incoming,
+        );
+
+        nextCursorRef.current = result.data?.next_cursor ?? undefined;
+
+        if (mode === "refresh") {
+          setSelectedTicketRef(nextSelectedTicketRef);
+
+          if (!nextSelectedTicketRef) {
+            setSelectedTicket(null);
+          }
+        }
+      } catch (loadError) {
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : "SUPPORT_LIST_FAILED",
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [selectedTicketRef, sortMode],
+  );
 
   const selectTicket = useCallback((ticketRef: string) => {
     setSelectedTicketRef(ticketRef);
@@ -471,79 +451,73 @@ if (mode === "refresh") {
     }
 
     selectTicket(selectedTicketRef);
-  }, [
-    selectedTicketRef,
-    selectTicket,
-  ]);
+  }, [selectedTicketRef, selectTicket]);
 
-const createTicket = useCallback(
-  (
-    input: SupportTicketCreateInput,
-    files: File[] = [],
-  ): void => {
-    setSaving(true);
-    setError("");
+  const createTicket = useCallback(
+    (input: SupportTicketCreateInput, files: File[] = []): void => {
+      setSaving(true);
+      setError("");
 
-    void (async () => {
-      try {
-        const result = await upsertTicket(input);
+      void (async () => {
+        try {
+          const result = await upsertTicket(input);
 
-        if (!result.ok || result.data?.ok === false) {
-          throw new Error(
-            result.error
-              ? resolveErrorMessage(result.error)
-              : "SUPPORT_CREATE_FAILED",
-          );
-        }
-
-        const ticketRef = result.data?.ticket?.ticket_ref;
-
-        if (files.length > 0 && !ticketRef) {
-          throw new Error("SUPPORT_UPLOAD_MISSING_TICKET_REF");
-        }
-
-        if (ticketRef && files.length > 0) {
-          const uploadResult = await uploadDocuments({
-            targetAgent: "support",
-            targetEntity: "ticket",
-            targetEntityId: ticketRef,
-            files,
-          });
-
-          const updateResult = await upsertTicket({
-            ticket_ref: ticketRef,
-            updates: {
-              documents: uploadResult.documents,
-            },
-          });
-
-          if (!updateResult.ok || updateResult.data?.ok === false) {
+          if (!result.ok || result.data?.ok === false) {
             throw new Error(
-              updateResult.error
-                ? resolveErrorMessage(updateResult.error)
-                : "SUPPORT_DOCUMENT_UPDATE_FAILED",
+              result.error
+                ? resolveErrorMessage(result.error)
+                : "SUPPORT_CREATE_FAILED",
             );
           }
-        }
 
-        await loadTickets("refresh");
+          const ticketRef = result.data?.ticket?.ticket_ref;
 
-        if (ticketRef) {
-          selectTicket(ticketRef);
+          if (files.length > 0 && !ticketRef) {
+            throw new Error("SUPPORT_UPLOAD_MISSING_TICKET_REF");
+          }
+
+          if (ticketRef && files.length > 0) {
+            const uploadResult = await uploadDocuments({
+              targetAgent: "support",
+              targetEntity: "ticket",
+              targetEntityId: ticketRef,
+              files,
+            });
+
+            const updateResult = await upsertTicket({
+              ticket_ref: ticketRef,
+              updates: {
+                documents: uploadResult.documents,
+              },
+            });
+
+            if (!updateResult.ok || updateResult.data?.ok === false) {
+              throw new Error(
+                updateResult.error
+                  ? resolveErrorMessage(updateResult.error)
+                  : "SUPPORT_DOCUMENT_UPDATE_FAILED",
+              );
+            }
+          }
+
+          await loadTickets("refresh");
+
+          if (ticketRef) {
+            selectTicket(ticketRef);
+          }
+        } catch (saveError) {
+          setError(
+            saveError instanceof Error
+              ? saveError.message
+              : "SUPPORT_CREATE_FAILED",
+          );
+        } finally {
+          setSaving(false);
         }
-      } catch (saveError) {
-        setError(
-          saveError instanceof Error
-            ? saveError.message
-            : "SUPPORT_CREATE_FAILED",
-        );
-      } finally {
-        setSaving(false);
-      }
-    })();
-  },
-  [loadTickets, selectTicket],
-);
+      })();
+    },
+    [loadTickets, selectTicket],
+  );
 
   const updateTicket = useCallback(
     (input: SupportTicketUpdateInput): void => {
@@ -564,8 +538,7 @@ const createTicket = useCallback(
 
           await loadTickets("refresh");
 
-          const ticketRef =
-            result.data?.ticket?.ticket_ref || input.ticket_ref;
+          const ticketRef = result.data?.ticket?.ticket_ref || input.ticket_ref;
 
           if (ticketRef) {
             selectTicket(ticketRef);
@@ -584,207 +557,174 @@ const createTicket = useCallback(
     [loadTickets, selectTicket],
   );
 
-const uploadTicketDocuments = useCallback(
-  (
-    ticketRef: string,
-    files: File[],
-  ): void => {
-    if (!ticketRef || !files.length) {
-      return;
-    }
-
-    setSaving(true);
-    setDetailError("");
-
-    void (async () => {
-      try {
-        const latestResult =
-          await fetchTicketDetail(ticketRef);
-
-        if (!latestResult.ok) {
-          throw new Error(
-            latestResult.error
-              ? resolveErrorMessage(latestResult.error)
-              : "SUPPORT_GET_FAILED",
-          );
-        }
-
-        const latestTicket =
-          latestResult.data?.item ?? selectedTicket;
-
-        const existingDocuments =
-          latestTicket?.documents ?? [];
-
-        const uploadResult = await uploadDocuments({
-          targetAgent: "support",
-          targetEntity: "ticket",
-          targetEntityId: ticketRef,
-          files,
-        });
-
-        const updateResult = await upsertTicket({
-          ticket_ref: ticketRef,
-          updates: {
-            documents: [
-              ...existingDocuments,
-              ...uploadResult.documents,
-            ],
-          },
-        });
-
-        if (!updateResult.ok || updateResult.data?.ok === false) {
-          throw new Error(
-            updateResult.error
-              ? resolveErrorMessage(updateResult.error)
-              : "SUPPORT_DOCUMENT_UPDATE_FAILED",
-          );
-        }
-
-        const detailResult =
-          await fetchTicketDetail(ticketRef);
-
-        if (detailResult.ok) {
-          setSelectedTicket(
-            detailResult.data?.item ?? null,
-          );
-        }
-
-        void loadTickets("refresh");
-      } catch (uploadError) {
-        setDetailError(
-          uploadError instanceof Error
-            ? uploadError.message
-            : "SUPPORT_DOCUMENT_UPLOAD_FAILED",
-        );
-      } finally {
-        setSaving(false);
+  const uploadTicketDocuments = useCallback(
+    (ticketRef: string, files: File[]): void => {
+      if (!ticketRef || !files.length) {
+        return;
       }
-    })();
-  },
-  [loadTickets, selectedTicket],
-);
 
-const changeTicketStatus = useCallback(
-  (
-    ticketRef: string,
-    status: SupportTicketStatus,
-  ): void => {
-    if (!selectedTicket) {
-      return;
-    }
+      setSaving(true);
+      setDetailError("");
 
-    let summary = "Status changed";
+      void (async () => {
+        try {
+          const latestResult = await fetchTicketDetail(ticketRef);
 
-    if (status === "in_progress") {
-      summary = "Work started";
-    } else if (
-      status === "waiting_requester"
-    ) {
-      summary = "Waiting for requester response";
-    } else if (status === "resolved") {
-      summary = "Ticket resolved";
-    } else if (status === "closed") {
-      summary = "Ticket closed";
-    }
+          if (!latestResult.ok) {
+            throw new Error(
+              latestResult.error
+                ? resolveErrorMessage(latestResult.error)
+                : "SUPPORT_GET_FAILED",
+            );
+          }
 
-    updateTicket({
-      ticket_ref: ticketRef,
+          const latestTicket = latestResult.data?.item ?? selectedTicket;
 
-      updates: {
-        status,
+          const existingDocuments = latestTicket?.documents ?? [];
 
-timeline: [
-  ...(selectedTicket.timeline ?? []),
+          const uploadResult = await uploadDocuments({
+            targetAgent: "support",
+            targetEntity: "ticket",
+            targetEntityId: ticketRef,
+            files,
+          });
 
-buildTimelineEvent(
-  "status_changed",
-  summary,
-  selectedTicket.updated_by || "Current User",
-),
-],
-      },
-    });
-  },
-  [
-    selectedTicket,
-    updateTicket,
-  ],
-);
-const addComment = useCallback(
-  (
-    ticketRef: string,
-    commentText: string,
-  ): void => {
-    if (!selectedTicket) {
-      return;
-    }
+          const updateResult = await upsertTicket({
+            ticket_ref: ticketRef,
+            updates: {
+              documents: [...existingDocuments, ...uploadResult.documents],
+            },
+          });
 
-    const comments = [
-      ...(selectedTicket.comments ?? []),
+          if (!updateResult.ok || updateResult.data?.ok === false) {
+            throw new Error(
+              updateResult.error
+                ? resolveErrorMessage(updateResult.error)
+                : "SUPPORT_DOCUMENT_UPDATE_FAILED",
+            );
+          }
 
-      {
-        author: "Current User",
-        comment: commentText,
-        created_at: new Date().toISOString(),
-      },
-    ];
+          const detailResult = await fetchTicketDetail(ticketRef);
 
-    updateTicket({
-      ticket_ref: ticketRef,
+          if (detailResult.ok) {
+            setSelectedTicket(detailResult.data?.item ?? null);
+          }
 
-updates: {
-  comments,
+          void loadTickets("refresh");
+        } catch (uploadError) {
+          setDetailError(
+            uploadError instanceof Error
+              ? uploadError.message
+              : "SUPPORT_DOCUMENT_UPLOAD_FAILED",
+          );
+        } finally {
+          setSaving(false);
+        }
+      })();
+    },
+    [loadTickets, selectedTicket],
+  );
 
-timeline: [
-  ...(selectedTicket.timeline ?? []),
+  const changeTicketStatus = useCallback(
+    (ticketRef: string, status: SupportTicketStatus): void => {
+      if (!selectedTicket) {
+        return;
+      }
 
-  buildTimelineEvent(
-    "comment_added",
-    "Comment added",
-    selectedTicket.updated_by || "Current User",
-  ),
-],
-},
-    });
-  },
-  [
-    selectedTicket,
-    updateTicket,
-  ],
-);
-const resolveTicket = useCallback(
-  (
-    ticketRef: string,
-    resolutionSummary: string,
-  ): void => {
-    if (!selectedTicket) {
-      return;
-    }
+      let summary = "Status changed";
 
-    updateTicket({
-      ticket_ref: ticketRef,
-updates: {
-  status: "resolved",
-  resolution_summary:
-    resolutionSummary,
+      if (status === "in_progress") {
+        summary = "Work started";
+      } else if (status === "waiting_requester") {
+        summary = "Waiting for requester response";
+      } else if (status === "resolved") {
+        summary = "Ticket resolved";
+      } else if (status === "closed") {
+        summary = "Ticket closed";
+      }
 
-timeline: [
-  ...(selectedTicket.timeline ?? []),
+      updateTicket({
+        ticket_ref: ticketRef,
 
-  buildTimelineEvent(
-    "ticket_resolved",
-    "Ticket resolved",
-    selectedTicket.updated_by || "Current User",
-  ),
-],
-},
-    });
-  },
-  [
-    selectedTicket,
-    updateTicket,
-  ],
-);
+        updates: {
+          status,
+
+          timeline: [
+            ...(selectedTicket.timeline ?? []),
+
+            buildTimelineEvent(
+              "status_changed",
+              summary,
+              selectedTicket.updated_by || "Current User",
+            ),
+          ],
+        },
+      });
+    },
+    [selectedTicket, updateTicket],
+  );
+  const addComment = useCallback(
+    (ticketRef: string, commentText: string): void => {
+      if (!selectedTicket) {
+        return;
+      }
+
+      const comments = [
+        ...(selectedTicket.comments ?? []),
+
+        {
+          author: "Current User",
+          comment: commentText,
+          created_at: new Date().toISOString(),
+        },
+      ];
+
+      updateTicket({
+        ticket_ref: ticketRef,
+
+        updates: {
+          comments,
+
+          timeline: [
+            ...(selectedTicket.timeline ?? []),
+
+            buildTimelineEvent(
+              "comment_added",
+              "Comment added",
+              selectedTicket.updated_by || "Current User",
+            ),
+          ],
+        },
+      });
+    },
+    [selectedTicket, updateTicket],
+  );
+  const resolveTicket = useCallback(
+    (ticketRef: string, resolutionSummary: string): void => {
+      if (!selectedTicket) {
+        return;
+      }
+
+      updateTicket({
+        ticket_ref: ticketRef,
+        updates: {
+          status: "resolved",
+          resolution_summary: resolutionSummary,
+
+          timeline: [
+            ...(selectedTicket.timeline ?? []),
+
+            buildTimelineEvent(
+              "ticket_resolved",
+              "Ticket resolved",
+              selectedTicket.updated_by || "Current User",
+            ),
+          ],
+        },
+      });
+    },
+    [selectedTicket, updateTicket],
+  );
   return {
     tickets,
     visibleTickets,
@@ -804,6 +744,12 @@ timeline: [
     typeFilter,
     setTypeFilter,
 
+    categoryFilter,
+    setCategoryFilter,
+
+    sortMode,
+    setSortMode,
+
     loading,
     detailLoading,
     saving,
@@ -817,11 +763,11 @@ timeline: [
 
     selectTicket,
 
-createTicket,
-updateTicket,
-uploadTicketDocuments,
-changeTicketStatus,
-addComment,
-resolveTicket,
+    createTicket,
+    updateTicket,
+    uploadTicketDocuments,
+    changeTicketStatus,
+    addComment,
+    resolveTicket,
   };
 }

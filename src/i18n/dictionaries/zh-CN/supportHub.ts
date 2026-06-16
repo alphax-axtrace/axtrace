@@ -7,6 +7,7 @@ const supportHub = {
   allStatuses: "全部状态",
   allPriorities: "全部优先级",
   allTypes: "全部类型",
+  allCategories: "所有类别",
 
   ticket: "工单",
   ticketRef: "工单编号",
@@ -106,7 +107,7 @@ const supportHub = {
 
   resolutionPlaceholder: "说明已完成的修复、验证结果或解决方式。",
   categories: {
-    generalSupport: "一般支持",
+    general_support: "一般支持",
     application: "应用程序",
     mesReporting: "MES报表",
     integration: "系统集成",
@@ -118,12 +119,12 @@ const supportHub = {
     whatsapp: "WhatsApp",
     payroll: "薪资",
 
-    salesTraction: "销售跟进",
-    supportHub: "支持中心",
+    sales_traction: "销售跟进",
+    support_hub: "支持中心",
     platform: "平台",
 
-    qualityValidation: "质量验证",
-    controlTower: "控制塔",
+    quality_validation: "质量验证",
+    control_tower: "控制塔",
     productionOrder: "生产订单",
     reporting: "报表",
     mes: "MES",

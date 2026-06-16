@@ -170,6 +170,19 @@ const common = {
     clearFilters: "ล้างตัวกรอง",
     activeFilters: "ตัวกรองที่ใช้งานอยู่",
   },
+
+  sortBy: "เรียงตาม",
+
+  sortNewest: "ใหม่ล่าสุด",
+  sortOldest: "เก่าสุด",
+  sortRecentlyUpdated: "อัปเดตล่าสุด",
+
+  sortPriority: "ลำดับความสำคัญ",
+  sortStatus: "สถานะ",
+
+  sortAmount: "จำนวนเงิน",
+  sortDueDate: "วันครบกำหนดชำระ",
+  sortStage: "ขั้นตอนการอนุมัติ",
 };
 
 export default common;
