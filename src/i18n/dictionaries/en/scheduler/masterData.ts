@@ -414,7 +414,8 @@ const masterData = {
     undo: "Undo",
     undoLoading: "Undoing...",
     undoConfirm: "Undo the last Auto Assign generated schedule?",
-    undoSuccess: "Auto Assign undone",
+    undoSuccess: "Auto Assign rolled back",
+    removed:"Removed",
     undoFailed: "Failed to undo Auto Assign",
     skipped: "Skipped",
   }

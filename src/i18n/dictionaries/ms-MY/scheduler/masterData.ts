@@ -285,7 +285,7 @@ const masterData = {
         workingPackage: "Pakej Kerja",
         annualLeaveEntitlementDays: "Cuti Tahunan",
         medicalLeaveEntitlementDays: "Cuti Sakit",
-        
+
       },
 
       hints: {
@@ -413,6 +413,7 @@ const masterData = {
     undoLoading: "Sedang membuat asal...",
     undoConfirm: "Buat asal jadual yang dijana oleh Auto Assign yang terakhir?",
     undoSuccess: "Auto Assign berjaya dibatalkan",
+    removed: "Dibuang",
     undoFailed: "Gagal membatalkan Auto Assign",
     skipped: "Dilangkau",
   },

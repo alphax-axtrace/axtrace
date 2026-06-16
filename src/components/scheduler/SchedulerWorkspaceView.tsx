@@ -465,9 +465,9 @@ function resolveWorkspaceRuntimeWorkerId(
 ): string {
   return String(
     record["worker_id"] ??
-      record["assigned_worker_id"] ??
-      record["source_worker_id"] ??
-      "",
+    record["assigned_worker_id"] ??
+    record["source_worker_id"] ??
+    "",
   ).trim();
 }
 
@@ -747,6 +747,7 @@ function SchedulerWorkspaceViewContent(props: {
   const rehydrateRuntimeAssignments = useCallback(async () => {
     console.count("[runtime_rehydrate][invoke]");
     if (runtimeRehydrateInFlightRef.current) {
+      pendingRuntimeRehydrateRef.current = true;
       return;
     }
 
@@ -843,8 +844,6 @@ function SchedulerWorkspaceViewContent(props: {
         results.push(...batchResults);
       }
 
-      const slices = results.filter((slice) => slice.rows.length > 0);
-
       setRuntimeReplacementSlices((current) => {
         const replacementKeys = new Set(
           results.map((slice) => `${slice.workerId}#${slice.date}`),
@@ -854,11 +853,16 @@ function SchedulerWorkspaceViewContent(props: {
           (slice) => !replacementKeys.has(`${slice.workerId}#${slice.date}`),
         );
 
-        return [...otherSlices, ...slices];
+        return [...otherSlices, ...results];
       });
     } finally {
       runtimeRehydrateInFlightRef.current = false;
       setRuntimeInitialHydrated(true);
+
+      if (pendingRuntimeRehydrateRef.current) {
+        pendingRuntimeRehydrateRef.current = false;
+        void rehydrateRuntimeAssignments();
+      }
     }
   }, [tenantId, scheduleStartDate, scheduleEndDate, state.workers]);
 
@@ -1659,8 +1663,8 @@ function SchedulerWorkspaceViewContent(props: {
 
       const assignmentStatus = normalizeAssignmentStatusForDispatch(
         getString(record["status"]) ||
-          getString(record["assignment_status"]) ||
-          slotItem.status,
+        getString(record["assignment_status"]) ||
+        slotItem.status,
       );
 
       return assignmentStatus === "ASSIGNED" && dispatchStatus === "pending";
@@ -1732,8 +1736,8 @@ function SchedulerWorkspaceViewContent(props: {
       dispatch_scope: input.scope,
       options: input.phoneOverride
         ? {
-            phone_override: input.phoneOverride.trim(),
-          }
+          phone_override: input.phoneOverride.trim(),
+        }
         : undefined,
     };
   }
@@ -1882,8 +1886,8 @@ function SchedulerWorkspaceViewContent(props: {
 
     const overrides = normalizedPhoneOverride
       ? {
-          [`slot:${normalizedSlotId}`]: normalizedPhoneOverride,
-        }
+        [`slot:${normalizedSlotId}`]: normalizedPhoneOverride,
+      }
       : undefined;
 
     return await previewDispatchAssignments({
@@ -2268,8 +2272,8 @@ function SchedulerWorkspaceViewContent(props: {
       title: "Worker rejected assignment",
       description: rejectedSlot
         ? `${getOutletLabel(rejectedSlot)} • ${formatSlotTimeLabel(
-            rejectedSlot,
-          )} • ready for reassignment`
+          rejectedSlot,
+        )} • ready for reassignment`
         : "Rejected assignment opened for reassignment",
     });
 
@@ -2390,15 +2394,15 @@ function SchedulerWorkspaceViewContent(props: {
           slots:
             action === "accepted"
               ? prev.slots.map((slotItem) =>
-                  allowedSlotIds.includes(slotItem.id)
-                    ? ({
-                        ...slotItem,
-                        dispatch_status: "accepted",
-                        worker_response: "accepted",
-                        response_status: "accepted",
-                      } as JobSlot)
-                    : slotItem,
-                )
+                allowedSlotIds.includes(slotItem.id)
+                  ? ({
+                    ...slotItem,
+                    dispatch_status: "accepted",
+                    worker_response: "accepted",
+                    response_status: "accepted",
+                  } as JobSlot)
+                  : slotItem,
+              )
               : applyRejectedOutcomeToSlots(prev.slots, allowedSlotIds),
         }));
       }
@@ -2439,11 +2443,10 @@ function SchedulerWorkspaceViewContent(props: {
 
       toast.success({
         title: action === "accepted" ? "Worker confirmed" : "Worker rejected",
-        description: `${legacyRequests.length} assignment(s) updated${
-          blockedReasons.length > 0
-            ? ` • blocked: ${blockedReasons.length}`
-            : ""
-        }`,
+        description: `${legacyRequests.length} assignment(s) updated${blockedReasons.length > 0
+          ? ` • blocked: ${blockedReasons.length}`
+          : ""
+          }`,
       });
 
       if (blockedReasons.length > 0) {
@@ -2789,8 +2792,8 @@ function SchedulerWorkspaceViewContent(props: {
     toast.info({
       title: nextSlot
         ? `${t("scheduler.toast.movedToNextOpenShift")} • ${getOutletLabel(
-            nextSlot,
-          )} • ${formatSlotTimeLabel(nextSlot)}`
+          nextSlot,
+        )} • ${formatSlotTimeLabel(nextSlot)}`
         : t("scheduler.toast.movedToNextOpenShift"),
     });
   }
@@ -2852,7 +2855,7 @@ function SchedulerWorkspaceViewContent(props: {
       if (!result.ok) {
         throw new Error(
           result.reason ||
-            t("scheduler.masterData.scheduleGeneration.failedDescription"),
+          t("scheduler.masterData.scheduleGeneration.failedDescription"),
         );
       }
 
@@ -2895,6 +2898,8 @@ function SchedulerWorkspaceViewContent(props: {
       setAutoAssignFeedbackMessage(successMessage);
       setAutoAssignFeedbackTone("success");
       setAutoAssignUndoVisible(Boolean(generationRunId));
+
+      await rehydrateRuntimeAssignments();
     } catch (error: unknown) {
       toast.error({
         title: t("scheduler.masterData.scheduleGeneration.failedTitle"),
@@ -2929,29 +2934,28 @@ function SchedulerWorkspaceViewContent(props: {
       if (!result.ok) {
         throw new Error(
           result.reason ||
-            t("scheduler.masterData.scheduleGeneration.undoFailed"),
+          t("scheduler.masterData.scheduleGeneration.undoFailed"),
         );
       }
 
       const rollbackCount = result.rollback_count ?? 0;
       const skippedCount = result.skipped_count ?? 0;
 
-      setLastGenerationRunId("");
-      setAutoAssignUndoVisible(false);
-      setAutoAssignFeedbackMessage(
-        `${t("scheduler.masterData.scheduleGeneration.undoSuccess")} • ${rollbackCount} • ${t(
-          "scheduler.masterData.scheduleGeneration.skipped",
-        )}: ${skippedCount}`,
-      );
-      setAutoAssignFeedbackTone("success");
-
       appendAuditItem({
         title: t("scheduler.masterData.scheduleGeneration.undoSuccess"),
         detail: `${tenantId} • ${scheduleStartDate} → ${scheduleEndDate} • rollback: ${rollbackCount} • skipped: ${skippedCount}`,
       });
 
-      await Promise.resolve(onRefresh?.());
-      await refreshDispatchStatuses("manual");
+      await rehydrateRuntimeAssignments();
+
+      setLastGenerationRunId("");
+      setAutoAssignUndoVisible(false);
+      setAutoAssignFeedbackMessage(
+        `${t("scheduler.masterData.scheduleGeneration.undoSuccess")} • ${t("scheduler.masterData.scheduleGeneration.removed")}: ${rollbackCount} • ${t(
+          "scheduler.masterData.scheduleGeneration.skipped",
+        )}: ${skippedCount}`,
+      );
+      setAutoAssignFeedbackTone("success");
     } catch (error: unknown) {
       setAutoAssignFeedbackMessage(
         error instanceof Error
@@ -3121,8 +3125,8 @@ function SchedulerWorkspaceViewContent(props: {
       getString(record["assignment_slot_id"]) ||
       getString(record["job_slot_id"]) ||
       (rawId &&
-      !rawId.startsWith("RESTAURANT#") &&
-      !rawId.startsWith("ATTEMPT#")
+        !rawId.startsWith("RESTAURANT#") &&
+        !rawId.startsWith("ATTEMPT#")
         ? rawId
         : "") ||
       ""
@@ -3250,8 +3254,8 @@ function SchedulerWorkspaceViewContent(props: {
         worker_response: isOpen
           ? undefined
           : getString(row["worker_response"]) ||
-            getString(row["response_status"]) ||
-            undefined,
+          getString(row["response_status"]) ||
+          undefined,
         response_status: isOpen
           ? undefined
           : getString(row["response_status"]) || undefined,
@@ -3272,20 +3276,20 @@ function SchedulerWorkspaceViewContent(props: {
             : undefined,
         ...(isOpen
           ? {
-              assigned_worker_id: undefined,
-              assigned_worker_name: undefined,
-              assigned_worker_label: undefined,
-              worker_response: undefined,
-              response_status: undefined,
-              whatsapp_status: undefined,
-            }
+            assigned_worker_id: undefined,
+            assigned_worker_name: undefined,
+            assigned_worker_label: undefined,
+            worker_response: undefined,
+            response_status: undefined,
+            whatsapp_status: undefined,
+          }
           : {
-              ...(rowWorkerId ? { assigned_worker_id: rowWorkerId } : {}),
-              ...(rowWorkerName ? { assigned_worker_name: rowWorkerName } : {}),
-              ...(rowWorkerLabel
-                ? { assigned_worker_label: rowWorkerLabel }
-                : {}),
-            }),
+            ...(rowWorkerId ? { assigned_worker_id: rowWorkerId } : {}),
+            ...(rowWorkerName ? { assigned_worker_name: rowWorkerName } : {}),
+            ...(rowWorkerLabel
+              ? { assigned_worker_label: rowWorkerLabel }
+              : {}),
+          }),
       } as DispatchOverlayPatch;
 
       for (const key of buildRefreshIdentityKeys(row)) {
@@ -3350,8 +3354,8 @@ function SchedulerWorkspaceViewContent(props: {
     const nextDispatchStatus = isOpen
       ? "not_sent"
       : getString(row["dispatch_status"]) ||
-        getString(slotRecord["dispatch_status"]) ||
-        "not_sent";
+      getString(slotRecord["dispatch_status"]) ||
+      "not_sent";
 
     return {
       ...slotItem,
@@ -3381,23 +3385,23 @@ function SchedulerWorkspaceViewContent(props: {
       assigned_worker_id: isOpen
         ? undefined
         : getString(row["worker_id"]) ||
-          getString(row["assigned_worker_id"]) ||
-          getString(slotRecord["assigned_worker_id"]) ||
-          undefined,
+        getString(row["assigned_worker_id"]) ||
+        getString(slotRecord["assigned_worker_id"]) ||
+        undefined,
 
       assigned_worker_name: isOpen
         ? undefined
         : getString(row["worker_name"]) ||
-          getString(slotRecord["assigned_worker_name"]) ||
-          undefined,
+        getString(slotRecord["assigned_worker_name"]) ||
+        undefined,
 
       assigned_worker_label: isOpen
         ? undefined
         : getString(row["worker_label"]) ||
-          getString(row["assigned_worker_label"]) ||
-          getString(row["worker_name"]) ||
-          getString(slotRecord["assigned_worker_label"]) ||
-          undefined,
+        getString(row["assigned_worker_label"]) ||
+        getString(row["worker_name"]) ||
+        getString(slotRecord["assigned_worker_label"]) ||
+        undefined,
 
       worker_phone:
         getString(row["worker_phone"]) ||
@@ -3409,21 +3413,21 @@ function SchedulerWorkspaceViewContent(props: {
       worker_response: isOpen
         ? undefined
         : getString(row["worker_response"]) ||
-          getString(row["response_status"]) ||
-          getString(slotRecord["worker_response"]) ||
-          undefined,
+        getString(row["response_status"]) ||
+        getString(slotRecord["worker_response"]) ||
+        undefined,
 
       response_status: isOpen
         ? undefined
         : getString(row["response_status"]) ||
-          getString(slotRecord["response_status"]) ||
-          undefined,
+        getString(slotRecord["response_status"]) ||
+        undefined,
 
       whatsapp_status: isOpen
         ? undefined
         : getString(row["whatsapp_status"]) ||
-          getString(slotRecord["whatsapp_status"]) ||
-          undefined,
+        getString(slotRecord["whatsapp_status"]) ||
+        undefined,
 
       dispatch_responded_at:
         getString(row["dispatch_responded_at"]) ||
@@ -3451,51 +3455,51 @@ function SchedulerWorkspaceViewContent(props: {
 
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(
-        <SchedulerWorkspaceHeaderActions
-          viewMode={viewMode}
-          onViewModeChange={(mode) => {
-            setViewMode(mode);
+      <SchedulerWorkspaceHeaderActions
+        viewMode={viewMode}
+        onViewModeChange={(mode) => {
+          setViewMode(mode);
 
-            if (mode === "quickload") {
-              void reloadWorkspaceResults("tab_return");
-            }
-          }}
-          onRefresh={handleWorkspaceRefresh}
-          refreshLoading={refreshLoading}
-          onToggleFilter={() => setShowBoardFilters((v) => !v)}
-          onOpenMasterData={() => {
-            onOpenMasterData?.();
-          }}
-          onRerun={handleRerun}
-          onAutoAssign={handlePrepopulateAutoAssign}
-          onConfirmNotify={async () => {
-            await refreshDispatchStatuses("publish");
-            await handleOpenNotifyPreview();
-          }}
-          rerunLoading={rerunLoading}
-          autoAssignLoading={autoAssignLoading}
-          confirmNotifyLoading={notifyPreviewLoading}
-          autoAssignDisabled={!tenantId || autoAssignLoading || refreshLoading}
-          confirmNotifyDisabled={
-            DISABLE_NOTIFY || notifyPreviewLoading || sendLoading
+          if (mode === "quickload") {
+            void reloadWorkspaceResults("tab_return");
           }
-          notifyReadyCount={notifyReadyCount}
-          labels={{
-            runtime: t("scheduler.quickload.quickLoadView"),
-            plan: t("scheduler.quickload.boardView"),
-            refresh: t("scheduler.actions.refresh"),
-            filter: t("scheduler.actions.filter"),
-            masterData: t("scheduler.masterData.title"),
-            rerun: t("scheduler.actions.rerun"),
-            rerunning: t("scheduler.status.rerunning"),
-            autoAssign: t("scheduler.autoAssign"),
-            assigning: t("scheduler.status.assigning"),
-            confirmNotify: t("scheduler.confirmNotify"),
-            loadingPreview: t("scheduler.status.loadingPreview"),
-          }}
-        />,
-        headerActionsTarget,
-      )
+        }}
+        onRefresh={handleWorkspaceRefresh}
+        refreshLoading={refreshLoading}
+        onToggleFilter={() => setShowBoardFilters((v) => !v)}
+        onOpenMasterData={() => {
+          onOpenMasterData?.();
+        }}
+        onRerun={handleRerun}
+        onAutoAssign={handlePrepopulateAutoAssign}
+        onConfirmNotify={async () => {
+          await refreshDispatchStatuses("publish");
+          await handleOpenNotifyPreview();
+        }}
+        rerunLoading={rerunLoading}
+        autoAssignLoading={autoAssignLoading}
+        confirmNotifyLoading={notifyPreviewLoading}
+        autoAssignDisabled={!tenantId || autoAssignLoading || refreshLoading}
+        confirmNotifyDisabled={
+          DISABLE_NOTIFY || notifyPreviewLoading || sendLoading
+        }
+        notifyReadyCount={notifyReadyCount}
+        labels={{
+          runtime: t("scheduler.quickload.quickLoadView"),
+          plan: t("scheduler.quickload.boardView"),
+          refresh: t("scheduler.actions.refresh"),
+          filter: t("scheduler.actions.filter"),
+          masterData: t("scheduler.masterData.title"),
+          rerun: t("scheduler.actions.rerun"),
+          rerunning: t("scheduler.status.rerunning"),
+          autoAssign: t("scheduler.autoAssign"),
+          assigning: t("scheduler.status.assigning"),
+          confirmNotify: t("scheduler.confirmNotify"),
+          loadingPreview: t("scheduler.status.loadingPreview"),
+        }}
+      />,
+      headerActionsTarget,
+    )
     : null;
 
   const mobileQuickLoadState = useMemo(() => {
@@ -3840,8 +3844,8 @@ function SchedulerWorkspaceViewContent(props: {
                       cutoffLabel="Wed 23:59"
                       policy={policy}
                       setPolicy={setPolicy}
-                      onLoadDemo={() => {}}
-                      onGenerateSlots={() => {}}
+                      onLoadDemo={() => { }}
+                      onGenerateSlots={() => { }}
                       onAutoAssign={onLegacyAutoAssign}
                       onRerun={handleRerun}
                       tenantId={tenantId}
@@ -4122,8 +4126,8 @@ function SchedulerWorkspaceViewContent(props: {
         onAssign={() => {
           if (!miniDetail) return;
         }}
-        onSwap={() => {}}
-        onOverride={() => {}}
+        onSwap={() => { }}
+        onOverride={() => { }}
       />
 
       <SchedulerMiniWeekPickerSheet
