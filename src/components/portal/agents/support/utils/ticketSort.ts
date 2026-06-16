@@ -13,6 +13,32 @@ export type SupportTicketSortMode =
   | "priority"
   | "status";
 
+export const SUPPORT_TICKET_SORT_OPTIONS: {
+  value: SupportTicketSortMode;
+  labelKey: string;
+}[] = [
+  {
+    value: "newest",
+    labelKey: "common.sortNewest",
+  },
+  {
+    value: "oldest",
+    labelKey: "common.sortOldest",
+  },
+  {
+    value: "recently_updated",
+    labelKey: "common.sortRecentlyUpdated",
+  },
+  {
+    value: "priority",
+    labelKey: "common.sortPriority",
+  },
+  {
+    value: "status",
+    labelKey: "common.sortStatus",
+  },
+];
+
 const SUPPORT_PRIORITY_RANK: Record<string, number> = {
   critical: 1,
   high: 2,

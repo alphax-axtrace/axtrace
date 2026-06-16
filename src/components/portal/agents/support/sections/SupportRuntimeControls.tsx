@@ -12,6 +12,10 @@ import {
   getStatusLabelKey,
   getTypeLabelKey,
 } from "../selectors";
+import {
+  SUPPORT_TICKET_SORT_OPTIONS,
+  type SupportTicketSortMode,
+} from "../utils/ticketSort";
 
 type Props = {
   searchQuery: string;
@@ -26,6 +30,9 @@ type Props = {
   typeFilter: string;
   onTypeFilterChange: (value: string) => void;
 
+  sortMode: SupportTicketSortMode;
+  onSortModeChange: (value: SupportTicketSortMode) => void;
+
   t: (key: string) => string;
 };
 
@@ -38,6 +45,8 @@ export default function SupportRuntimeControls({
   onPriorityFilterChange,
   typeFilter,
   onTypeFilterChange,
+  sortMode,
+  onSortModeChange,
   t,
 }: Props) {
   const statusOptions: AxFilterOption[] = [
@@ -73,6 +82,13 @@ export default function SupportRuntimeControls({
     })),
   ];
 
+  const sortOptions: AxFilterOption[] = SUPPORT_TICKET_SORT_OPTIONS.map(
+    (option) => ({
+      value: option.value,
+      label: t(option.labelKey),
+    }),
+  );
+
   return (
     <AxFilterPanel
       searchValue={searchQuery}
@@ -99,6 +115,13 @@ export default function SupportRuntimeControls({
           onChange: onTypeFilterChange,
           options: typeOptions,
           ariaLabel: t("supportHub.allTypes"),
+        },
+        {
+          key: "sort",
+          value: sortMode,
+          onChange: (value) => onSortModeChange(value as SupportTicketSortMode),
+          options: sortOptions,
+          ariaLabel: t("common.sortBy"),
         },
       ]}
     />

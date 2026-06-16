@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { uploadDocuments } from "@/lib/cruDocuments/uploadDocuments";
 
@@ -28,11 +22,16 @@ import type {
   FinanceApprovalEvent,
 } from "@/lib/finance/types";
 
+import {
+  sortFinanceInvoices,
+  type FinanceSortMode,
+} from "../utils/financeSort";
+
 export type FinanceFilterValue = "all" | string;
 
 type UseFinanceDataResult = {
-createOpen: boolean;
-setCreateOpen: (value: boolean) => void;
+  createOpen: boolean;
+  setCreateOpen: (value: boolean) => void;
   invoices: ApInvoiceCompact[];
   visibleInvoices: ApInvoiceCompact[];
 
@@ -53,6 +52,15 @@ setCreateOpen: (value: boolean) => void;
   currencyFilter: FinanceFilterValue;
   setCurrencyFilter: (value: FinanceFilterValue) => void;
 
+  entityFilter: FinanceFilterValue;
+  setEntityFilter: (value: FinanceFilterValue) => void;
+
+  departmentFilter: FinanceFilterValue;
+  setDepartmentFilter: (value: FinanceFilterValue) => void;
+
+  sortMode: FinanceSortMode;
+  setSortMode: (value: FinanceSortMode) => void;
+
   loading: boolean;
   detailLoading: boolean;
   timelineLoading: boolean;
@@ -65,10 +73,7 @@ setCreateOpen: (value: boolean) => void;
   refresh: () => void;
   selectInvoice: (invoiceId: string) => void;
 
-  createInvoice: (
-    input: ApInvoiceCreateInput,
-    files: File[],
-  ) => Promise<void>;
+  createInvoice: (input: ApInvoiceCreateInput, files: File[]) => Promise<void>;
 
   saveInvoice: (
     input: ApInvoiceCreateInput & {
@@ -140,76 +145,86 @@ function matchesSearch(
 export function useFinanceData(): UseFinanceDataResult {
   const mountedRef = useRef(false);
 
-  const [invoices, setInvoices] = useState<
-    ApInvoiceCompact[]
-  >([]);
+  const [invoices, setInvoices] = useState<ApInvoiceCompact[]>([]);
 
-  const [selectedInvoiceId, setSelectedInvoiceId] =
-    useState<string | null>(null);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(
+    null,
+  );
 
   const [selectedInvoice, setSelectedInvoice] =
     useState<ApInvoiceDetail | null>(null);
 
-  const [approvalEvents, setApprovalEvents] =
-    useState<FinanceApprovalEvent[]>([]);
+  const [approvalEvents, setApprovalEvents] = useState<FinanceApprovalEvent[]>(
+    [],
+  );
 
-const [createOpen, setCreateOpen] =
-  useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
 
-  const [statusFilter, setStatusFilter] =
-    useState<FinanceFilterValue>("all");
+  const [statusFilter, setStatusFilter] = useState<FinanceFilterValue>("all");
 
-  const [stageFilter, setStageFilter] =
-    useState<FinanceFilterValue>("all");
+  const [stageFilter, setStageFilter] = useState<FinanceFilterValue>("all");
 
   const [currencyFilter, setCurrencyFilter] =
     useState<FinanceFilterValue>("all");
 
+  const [entityFilter, setEntityFilter] = useState<FinanceFilterValue>("all");
+
+  const [departmentFilter, setDepartmentFilter] =
+    useState<FinanceFilterValue>("all");
+
+  const [sortMode, setSortMode] = useState<FinanceSortMode>("newest");
+
   const [loading, setLoading] = useState(true);
-  const [detailLoading, setDetailLoading] =
-    useState(false);
-  const [timelineLoading, setTimelineLoading] =
-    useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [timelineLoading, setTimelineLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [error, setError] = useState("");
   const [detailError, setDetailError] = useState("");
-  const [timelineError, setTimelineError] =
-    useState("");
+  const [timelineError, setTimelineError] = useState("");
 
   const visibleInvoices = useMemo(() => {
-    return invoices.filter((invoice) => {
-      if (
-        statusFilter !== "all" &&
-        invoice.status !== statusFilter
-      ) {
+    const filteredInvoices = invoices.filter((invoice) => {
+      if (statusFilter !== "all" && invoice.status !== statusFilter) {
+        return false;
+      }
+
+      if (stageFilter !== "all" && invoice.current_stage !== stageFilter) {
+        return false;
+      }
+
+      if (currencyFilter !== "all" && invoice.currency !== currencyFilter) {
+        return false;
+      }
+
+      if (entityFilter !== "all" && invoice.entity !== entityFilter) {
         return false;
       }
 
       if (
-        stageFilter !== "all" &&
-        invoice.current_stage !== stageFilter
-      ) {
-        return false;
-      }
-
-      if (
-        currencyFilter !== "all" &&
-        invoice.currency !== currencyFilter
+        departmentFilter !== "all" &&
+        invoice.department !== departmentFilter
       ) {
         return false;
       }
 
       return matchesSearch(invoice, searchQuery);
+
+      return matchesSearch(invoice, searchQuery);
     });
+
+    return sortFinanceInvoices(filteredInvoices, sortMode);
   }, [
     invoices,
     searchQuery,
     statusFilter,
     stageFilter,
     currencyFilter,
+    entityFilter,
+    departmentFilter,
+    sortMode,
   ]);
 
   const loadApprovalEvents = useCallback(
@@ -226,9 +241,7 @@ const [createOpen, setCreateOpen] =
         setApprovalEvents(result.items);
       } catch (loadError) {
         setApprovalEvents([]);
-        setTimelineError(
-          resolveErrorMessage(loadError),
-        );
+        setTimelineError(resolveErrorMessage(loadError));
       } finally {
         setTimelineLoading(false);
       }
@@ -236,8 +249,8 @@ const [createOpen, setCreateOpen] =
     [],
   );
 
-const selectInvoice = useCallback(
-  (invoiceId: string): void => {
+  const selectInvoice = useCallback(
+    (invoiceId: string): void => {
       setSelectedInvoiceId(invoiceId);
       setDetailLoading(true);
       setDetailError("");
@@ -254,9 +267,7 @@ const selectInvoice = useCallback(
           await loadApprovalEvents(invoiceId);
         } catch (loadError) {
           setSelectedInvoice(null);
-          setDetailError(
-            resolveErrorMessage(loadError),
-          );
+          setDetailError(resolveErrorMessage(loadError));
         } finally {
           setDetailLoading(false);
         }
@@ -274,16 +285,15 @@ const selectInvoice = useCallback(
         limit: PAGE_LIMIT,
       });
 
-      setInvoices(result.items);
+      const incoming = sortFinanceInvoices(result.items, sortMode);
+
+      setInvoices(incoming);
 
       const nextSelectedInvoiceId =
         selectedInvoiceId &&
-        result.items.some(
-          (item) =>
-            item.invoice_id === selectedInvoiceId,
-        )
+        incoming.some((item) => item.invoice_id === selectedInvoiceId)
           ? selectedInvoiceId
-          : result.items[0]?.invoice_id ?? null;
+          : (incoming[0]?.invoice_id ?? null);
 
       setSelectedInvoiceId(nextSelectedInvoiceId);
 
@@ -302,13 +312,10 @@ const selectInvoice = useCallback(
     } finally {
       setLoading(false);
     }
-  }, [selectedInvoiceId, selectInvoice]);
+  }, [selectedInvoiceId, selectInvoice, sortMode]);
 
   const createInvoice = useCallback(
-    async (
-      input: ApInvoiceCreateInput,
-      files: File[] = [],
-    ): Promise<void> => {
+    async (input: ApInvoiceCreateInput, files: File[] = []): Promise<void> => {
       setSaving(true);
       setDetailError("");
       setError("");
@@ -316,36 +323,30 @@ const selectInvoice = useCallback(
       try {
         const created = await createApInvoice(input);
 
-        const invoiceId =
-          created.item.invoice_id;
+        const invoiceId = created.item.invoice_id;
 
         if (!invoiceId) {
-          throw new Error(
-            "FINANCE_CREATE_MISSING_INVOICE_ID",
-          );
+          throw new Error("FINANCE_CREATE_MISSING_INVOICE_ID");
         }
 
         if (files.length > 0) {
-          const uploadResult =
-            await uploadDocuments({
-              targetAgent: "finance",
-              targetEntity: "ap_invoice",
-              targetEntityId: invoiceId,
-              files,
-            });
+          const uploadResult = await uploadDocuments({
+            targetAgent: "finance",
+            targetEntity: "ap_invoice",
+            targetEntityId: invoiceId,
+            files,
+          });
 
           await updateApInvoiceDocuments({
             invoiceId,
-            documents:
-              uploadResult.documents,
+            documents: uploadResult.documents,
           });
         }
 
         await loadInvoices();
         selectInvoice(invoiceId);
       } catch (saveError) {
-        const message =
-          resolveErrorMessage(saveError);
+        const message = resolveErrorMessage(saveError);
 
         setError(message);
         setDetailError(message);
@@ -377,10 +378,7 @@ const selectInvoice = useCallback(
       try {
         const invoiceId = input.invoice_id;
 
-        const {
-          invoice_id: _invoiceId,
-          ...updates
-        } = input;
+        const { invoice_id: _invoiceId, ...updates } = input;
 
         await updateApInvoice({
           invoiceId,
@@ -388,31 +386,25 @@ const selectInvoice = useCallback(
         });
 
         if (files.length > 0) {
-          const uploadResult =
-            await uploadDocuments({
-              targetAgent: "finance",
-              targetEntity: "ap_invoice",
-              targetEntityId: invoiceId,
-              files,
-            });
+          const uploadResult = await uploadDocuments({
+            targetAgent: "finance",
+            targetEntity: "ap_invoice",
+            targetEntityId: invoiceId,
+            files,
+          });
 
-          const existingDocuments =
-            selectedInvoice?.documents ?? [];
+          const existingDocuments = selectedInvoice?.documents ?? [];
 
           await updateApInvoiceDocuments({
             invoiceId,
-            documents: [
-              ...existingDocuments,
-              ...uploadResult.documents,
-            ],
+            documents: [...existingDocuments, ...uploadResult.documents],
           });
         }
 
         await loadInvoices();
         selectInvoice(invoiceId);
       } catch (saveError) {
-        const message =
-          resolveErrorMessage(saveError);
+        const message = resolveErrorMessage(saveError);
 
         setError(message);
         setDetailError(message);
@@ -422,12 +414,7 @@ const selectInvoice = useCallback(
         setSaving(false);
       }
     },
-    [
-      createInvoice,
-      loadInvoices,
-      selectInvoice,
-      selectedInvoice,
-    ],
+    [createInvoice, loadInvoices, selectInvoice, selectedInvoice],
   );
 
   const runTransition = useCallback(
@@ -454,9 +441,7 @@ const selectInvoice = useCallback(
           await loadApprovalEvents(invoiceId);
           await loadInvoices();
         } catch (saveError) {
-          setDetailError(
-            resolveErrorMessage(saveError),
-          );
+          setDetailError(resolveErrorMessage(saveError));
         } finally {
           setSaving(false);
         }
@@ -475,8 +460,8 @@ const selectInvoice = useCallback(
   }, [loadInvoices]);
 
   return {
-createOpen,
-setCreateOpen,
+    createOpen,
+    setCreateOpen,
     invoices,
     visibleInvoices,
 
@@ -497,6 +482,14 @@ setCreateOpen,
     currencyFilter,
     setCurrencyFilter,
 
+    entityFilter,
+    setEntityFilter,
+
+    departmentFilter,
+    setDepartmentFilter,
+
+    sortMode,
+    setSortMode,
     loading,
     detailLoading,
     timelineLoading,

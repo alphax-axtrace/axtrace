@@ -11,6 +11,8 @@ const finance = {
     allStatuses: "Semua status",
     allStages: "Semua peringkat",
     allCurrencies: "Semua mata wang",
+    allEntities: "Semua Entiti",
+    allDepartments: "Semua Jabatan",
   },
 
   sections: {

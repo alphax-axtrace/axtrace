@@ -11,6 +11,8 @@ const finance = {
     allStatuses: "ทุกสถานะ",
     allStages: "ทุกขั้นตอน",
     allCurrencies: "ทุกสกุลเงิน",
+    allEntities: "ทุกนิติบุคคล",
+    allDepartments: "ทุกแผนก",
   },
 
   sections: {

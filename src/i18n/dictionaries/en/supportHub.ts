@@ -8,6 +8,13 @@ const supportHub = {
   allPriorities: "All priorities",
   allTypes: "All types",
 
+  sortBy: "Sort by",
+  sortNewest: "Newest First",
+  sortOldest: "Oldest First",
+  sortRecentlyUpdated: "Recently Updated",
+  sortPriority: "Priority",
+  sortStatus: "Status",
+
   ticket: "Ticket",
   ticketRef: "Ticket Ref",
   ticketType: "Ticket Type",

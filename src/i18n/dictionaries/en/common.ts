@@ -190,6 +190,19 @@ const common = {
     clearFilters: "Clear filters",
     activeFilters: "Active filters",
   },
+
+  sortBy: "Sort By",
+
+  sortNewest: "Newest First",
+  sortOldest: "Oldest First",
+  sortRecentlyUpdated: "Recently Updated",
+
+  sortPriority: "Priority",
+  sortStatus: "Status",
+
+  sortAmount: "Amount",
+  sortDueDate: "Due Date",
+  sortStage: "Stage",
 };
 
 export default common;

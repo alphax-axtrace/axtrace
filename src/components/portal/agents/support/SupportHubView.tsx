@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useState,
-} from "react";
+import { useEffect, useState } from "react";
 
 import { getTenantBadgeLabelFromBrowser } from "@/components/portal/TenantBadge";
 import AxMasterDetailLayout from "@/components/shared/ui/AxMasterDetailLayout";
@@ -15,87 +12,66 @@ import SupportCreateTicketDialog from "./sections/SupportCreateTicketDialog";
 import SupportRuntimeControls from "./sections/SupportRuntimeControls";
 import SupportTicketInspector from "./sections/SupportTicketInspector";
 import SupportTicketList from "./sections/SupportTicketList";
-import {
-  getCurrentUser,
-} from "@/lib/auth/getCurrentUser";
+import { getCurrentUser } from "@/lib/auth/getCurrentUser";
 function isMobileViewport(): boolean {
   if (typeof window === "undefined") {
     return false;
   }
 
-  return window.matchMedia(
-    "(max-width: 1023px)",
-  ).matches;
+  return window.matchMedia("(max-width: 1023px)").matches;
 }
 
 export default function SupportHubView() {
   const { t } = useI18n();
   const support = useSupportData();
-const [requesterName, setRequesterName] =
-  useState("");
+  const [requesterName, setRequesterName] = useState("");
 
-const [requesterEmail, setRequesterEmail] =
-  useState("");
+  const [requesterEmail, setRequesterEmail] = useState("");
 
-useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-  async function loadCurrentUser() {
-    try {
-const result =
-  await getCurrentUser();
+    async function loadCurrentUser() {
+      try {
+        const result = await getCurrentUser();
 
-if (
-  cancelled ||
-  !result ||
-  !result.ok
-) {
-  return;
-}
+        if (cancelled || !result || !result.ok) {
+          return;
+        }
 
-const profile = result.userProfile;
+        const profile = result.userProfile;
 
-const email =
-  profile?.email ??
-  result.currentEmail ??
-  result.context?.sessionUser?.email ??
-  "";
+        const email =
+          profile?.email ??
+          result.currentEmail ??
+          result.context?.sessionUser?.email ??
+          "";
 
-const name =
-  profile?.displayName ??
-  result.context?.sessionUser?.userId ??
-  email;
+        const name =
+          profile?.displayName ?? result.context?.sessionUser?.userId ?? email;
 
-setRequesterName(name);
-setRequesterEmail(email);
-
-    } catch {
-      if (!cancelled) {
-        setRequesterName("");
-        setRequesterEmail("");
+        setRequesterName(name);
+        setRequesterEmail(email);
+      } catch {
+        if (!cancelled) {
+          setRequesterName("");
+          setRequesterEmail("");
+        }
       }
     }
-  }
 
-  void loadCurrentUser();
+    void loadCurrentUser();
 
-  return () => {
-    cancelled = true;
-  };
-}, []);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  const [createOpen, setCreateOpen] =
-    useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
-  const [
-    mobileDetailOpen,
-    setMobileDetailOpen,
-  ] = useState(false);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
-const [
-  uploadingDocuments,
-  setUploadingDocuments,
-] = useState(false);
+  const [uploadingDocuments, setUploadingDocuments] = useState(false);
 
   useEffect(() => {
     if (!mobileDetailOpen) {
@@ -105,8 +81,7 @@ const [
     function closeIfDesktop() {
       if (
         typeof window !== "undefined" &&
-        window.matchMedia("(min-width: 1024px)")
-          .matches
+        window.matchMedia("(min-width: 1024px)").matches
       ) {
         setMobileDetailOpen(false);
       }
@@ -114,52 +89,37 @@ const [
 
     closeIfDesktop();
 
-    window.addEventListener(
-      "resize",
-      closeIfDesktop,
-    );
+    window.addEventListener("resize", closeIfDesktop);
 
     return () => {
-      window.removeEventListener(
-        "resize",
-        closeIfDesktop,
-      );
+      window.removeEventListener("resize", closeIfDesktop);
     };
   }, [mobileDetailOpen]);
 
   const tenantSlug =
-    getTenantBadgeLabelFromBrowser()
-      .split("•")[0]
-      ?.trim()
-      .toLowerCase() || "";
+    getTenantBadgeLabelFromBrowser().split("•")[0]?.trim().toLowerCase() || "";
 
-  const supportTenantConfig =
-    getSupportTenantConfig(tenantSlug);
+  const supportTenantConfig = getSupportTenantConfig(tenantSlug);
 
-  function handleSelectTicket(
-    ticketRef: string,
-  ) {
+  function handleSelectTicket(ticketRef: string) {
     support.selectTicket(ticketRef);
 
     if (isMobileViewport()) {
       setMobileDetailOpen(true);
     }
   }
-async function handleUploadDocuments(
-  ticketRef: string,
-  files: File[],
-): Promise<void> {
-  setUploadingDocuments(true);
+  async function handleUploadDocuments(
+    ticketRef: string,
+    files: File[],
+  ): Promise<void> {
+    setUploadingDocuments(true);
 
-  try {
-    await support.uploadTicketDocuments(
-      ticketRef,
-      files,
-    );
-  } finally {
-    setUploadingDocuments(false);
+    try {
+      await support.uploadTicketDocuments(ticketRef, files);
+    } finally {
+      setUploadingDocuments(false);
+    }
   }
-}
 
   return (
     <div className="min-h-full w-full bg-[#f6f8fc] text-[#0f172a] lg:flex lg:h-full lg:min-h-0 lg:flex-col">
@@ -199,85 +159,65 @@ async function handleUploadDocuments(
             statusFilter={support.statusFilter}
             onStatusFilterChange={support.setStatusFilter}
             priorityFilter={support.priorityFilter}
-            onPriorityFilterChange={
-              support.setPriorityFilter
-            }
+            onPriorityFilterChange={support.setPriorityFilter}
             typeFilter={support.typeFilter}
-            onTypeFilterChange={
-              support.setTypeFilter
-            }
+            onTypeFilterChange={support.setTypeFilter}
+            sortMode={support.sortMode}
+            onSortModeChange={support.setSortMode}
             t={t}
           />
         </div>
 
         <AxMasterDetailLayout
           mobileMode="drawer"
-          detailOpen={
-            mobileDetailOpen &&
-            Boolean(support.selectedTicketRef)
-          }
-          detailTitle={
-            support.selectedTicketRef ??
-            t("supportHub.ticket")
-          }
-          detailSubtitle={
-            support.selectedTicket?.title
-          }
+          detailOpen={mobileDetailOpen && Boolean(support.selectedTicketRef)}
+          detailTitle={support.selectedTicketRef ?? t("supportHub.ticket")}
+          detailSubtitle={support.selectedTicket?.title}
           closeLabel={t("common.close")}
-          onCloseDetail={() =>
-            setMobileDetailOpen(false)
-          }
+          onCloseDetail={() => setMobileDetailOpen(false)}
           master={
             <SupportTicketList
               tickets={support.visibleTickets}
-              selectedTicketRef={
-                support.selectedTicketRef
-              }
+              selectedTicketRef={support.selectedTicketRef}
               loading={support.loading}
               onSelectTicket={handleSelectTicket}
               t={t}
             />
           }
           detail={
-<SupportTicketInspector
-  ticket={support.selectedTicket}
-  loading={support.detailLoading}
-  error={support.detailError}
-  onChangeStatus={
-    support.changeTicketStatus
-  }
-  onAddComment={support.addComment}
-  onResolveTicket={
-    support.resolveTicket
-  }
-  onUploadDocuments={
-    handleUploadDocuments
-  }
-  uploadingDocuments={uploadingDocuments}
-uploadStatusText={
-  uploadingDocuments
-    ? t("supportHub.cruDocuments.uploading")
-    : undefined
-}
-  t={t}
-/>
+            <SupportTicketInspector
+              ticket={support.selectedTicket}
+              loading={support.detailLoading}
+              error={support.detailError}
+              onChangeStatus={support.changeTicketStatus}
+              onAddComment={support.addComment}
+              onResolveTicket={support.resolveTicket}
+              onUploadDocuments={handleUploadDocuments}
+              uploadingDocuments={uploadingDocuments}
+              uploadStatusText={
+                uploadingDocuments
+                  ? t("supportHub.cruDocuments.uploading")
+                  : undefined
+              }
+              t={t}
+            />
           }
         />
       </div>
 
-<SupportCreateTicketDialog
-  open={createOpen}
-  saving={support.saving}
-  tenantConfig={supportTenantConfig}
-  requesterName={requesterName}
-  requesterEmail={requesterEmail}
-  onClose={() => setCreateOpen(false)}
-  onSubmit={(input, files) => {
-    support.createTicket(input, files);
-    setCreateOpen(false);
-  }}
-  t={t}
-/>
+      <SupportCreateTicketDialog
+        open={createOpen}
+        saving={support.saving}
+        tenantConfig={supportTenantConfig}
+        requesterName={requesterName}
+        requesterEmail={requesterEmail}
+        onClose={() => setCreateOpen(false)}
+        onSubmit={(input, files) => {
+          support.createTicket(input, files);
+          setCreateOpen(false);
+        }}
+        t={t}
+      />
     </div>
   );
 }

@@ -13,7 +13,10 @@ import type {
   SupportTicketStatus,
   SupportTicketUpdateInput,
 } from "../types";
-import { sortSupportTickets } from "../utils/ticketSort";
+import {
+  sortSupportTickets,
+  type SupportTicketSortMode,
+} from "../utils/ticketSort";
 import { uploadDocuments } from "@/lib/cruDocuments/uploadDocuments";
 
 export type SupportFilterValue = "all" | string;
@@ -78,6 +81,9 @@ type SupportUpsertResponse = {
 type UseSupportDataResult = {
   tickets: SupportTicketCompact[];
   visibleTickets: SupportTicketCompact[];
+
+  sortMode: SupportTicketSortMode;
+  setSortMode: (value: SupportTicketSortMode) => void;
 
   selectedTicketRef: string | null;
   selectedTicket: SupportTicketDetail | null;
@@ -285,6 +291,7 @@ export function useSupportData(): UseSupportDataResult {
   const [priorityFilter, setPriorityFilter] =
     useState<SupportFilterValue>("all");
   const [typeFilter, setTypeFilter] = useState<SupportFilterValue>("all");
+  const [sortMode, setSortMode] = useState<SupportTicketSortMode>("newest");
 
   const [loading, setLoading] = useState<boolean>(true);
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
@@ -298,7 +305,7 @@ export function useSupportData(): UseSupportDataResult {
   }, [tickets]);
 
   const visibleTickets = useMemo(() => {
-    return tickets.filter((ticket) => {
+    const filteredTickets = tickets.filter((ticket) => {
       if (statusFilter !== "all" && ticket.status !== statusFilter) {
         return false;
       }
@@ -313,7 +320,16 @@ export function useSupportData(): UseSupportDataResult {
 
       return matchesSearch(ticket, searchQuery);
     });
-  }, [tickets, searchQuery, statusFilter, priorityFilter, typeFilter]);
+
+    return sortSupportTickets(filteredTickets, sortMode);
+  }, [
+    tickets,
+    searchQuery,
+    statusFilter,
+    priorityFilter,
+    typeFilter,
+    sortMode,
+  ]);
 
   const loadTickets = useCallback(
     async (mode: "refresh" | "more") => {
@@ -342,7 +358,7 @@ export function useSupportData(): UseSupportDataResult {
           return;
         }
 
-        const incoming = sortSupportTickets(result.data?.items ?? [], "newest");
+        const incoming = sortSupportTickets(result.data?.items ?? [], sortMode);
 
         const nextSelectedTicketRef =
           selectedTicketRef &&
@@ -352,7 +368,7 @@ export function useSupportData(): UseSupportDataResult {
 
         setTickets((current) =>
           mode === "more"
-            ? sortSupportTickets(mergeTickets(current, incoming), "newest")
+            ? sortSupportTickets(mergeTickets(current, incoming), sortMode)
             : incoming,
         );
 
@@ -375,7 +391,7 @@ export function useSupportData(): UseSupportDataResult {
         setLoading(false);
       }
     },
-    [selectedTicketRef],
+    [selectedTicketRef, sortMode],
   );
 
   const selectTicket = useCallback((ticketRef: string) => {
@@ -718,6 +734,9 @@ export function useSupportData(): UseSupportDataResult {
 
     typeFilter,
     setTypeFilter,
+
+    sortMode,
+    setSortMode,
 
     loading,
     detailLoading,
