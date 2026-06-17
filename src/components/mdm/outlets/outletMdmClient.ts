@@ -13,6 +13,10 @@ type LocationUpsertResponse = {
   reason?: string;
 };
 
+function normalizeLocationId(value: string): string {
+  return value.trim().toUpperCase();
+}
+
 export async function fetchOutlets(
   tenantId: string,
 ): Promise<OutletLocationRecord[]> {
@@ -40,6 +44,8 @@ export async function upsertOutlet(
   tenantId: string,
   payload: OutletLocationRecord,
 ): Promise<OutletLocationRecord | null> {
+  const normalizedLocationId = normalizeLocationId(payload.location_id);
+
   const res = await fetch("/api/scheduler/run", {
     method: "POST",
     headers: {
@@ -51,6 +57,7 @@ export async function upsertOutlet(
       payload: {
         ...payload,
         tenant_id: tenantId,
+        location_id: normalizedLocationId,
       },
     }),
   });

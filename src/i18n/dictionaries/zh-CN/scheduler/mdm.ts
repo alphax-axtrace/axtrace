@@ -17,14 +17,11 @@ const mdm = {
       location: "地址 / 地理信息",
       locationSubtitle: "地址、国家、时区和邮编信息。",
       operating: "营业信息",
-      operatingSubtitle:
-        "营业日期、营业时间和 Excel 行级营业时段。",
+      operatingSubtitle: "营业日期、营业时间和 Excel 行级营业时段。",
       requirement: "需求信息",
-      requirementSubtitle:
-        "来源文件中的技能、人数需求和需求备注。",
+      requirementSubtitle: "来源文件中的技能、人数需求和需求备注。",
       alias: "搜索别名",
-      requirementSubtitleMatching:
-        "门店偏好、技能和员工匹配属性。",
+      requirementSubtitleMatching: "门店偏好、技能和员工匹配属性。",
       coverage: "覆盖要求",
       coverageSubtitle: "营业人力覆盖配置。",
     },
@@ -39,6 +36,9 @@ const mdm = {
       days: "营业日期",
       notConfigured: "尚未配置覆盖要求。",
       selectSkill: "选择技能",
+      time: "时间",
+      skillPlaceholder: "技能",
+      requiredWorkersPlaceholder: "所需人力 / 备注",
     },
     basic: {
       outletName: "门店名称",
@@ -76,8 +76,7 @@ const mdm = {
       endTime: "22:00",
       searchAliases: "IFM、Chin Chin、餐厅名称",
       operatingSlots: "周一至周日 | 10:00-22:00 | DW | 男 & 女",
-      rawRequirementNotes:
-        "洗碗、收银员、男女要求",
+      rawRequirementNotes: "洗碗、收银员、男女要求",
       typeSkill: "输入技能后按 Enter",
       addAnotherSkill: "添加其他技能",
     },

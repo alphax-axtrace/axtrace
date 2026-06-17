@@ -39,6 +39,9 @@ const mdm = {
       days: "Hari Operasi",
       notConfigured: "Keperluan liputan belum dikonfigurasikan.",
       selectSkill: "Pilih kemahiran",
+      time: "Masa",
+      skillPlaceholder: "Kemahiran",
+      requiredWorkersPlaceholder: "Keperluan pekerja / nota",
     },
     basic: {
       outletName: "Nama Outlet",
@@ -75,9 +78,9 @@ const mdm = {
       startTime: "10:00",
       endTime: "22:00",
       searchAliases: "IFM, Chin Chin, Nama Restoran",
-      operatingSlots: "Isnin hingga Ahad | 10:00-22:00 | DW | lelaki & perempuan",
-      rawRequirementNotes:
-        "Cuci pinggan, juruwang, keperluan lelaki/perempuan",
+      operatingSlots:
+        "Isnin hingga Ahad | 10:00-22:00 | DW | lelaki & perempuan",
+      rawRequirementNotes: "Cuci pinggan, juruwang, keperluan lelaki/perempuan",
       typeSkill: "Taip kemahiran dan tekan Enter",
       addAnotherSkill: "Tambah kemahiran lain",
     },
