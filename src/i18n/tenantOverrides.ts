@@ -13,7 +13,7 @@
    ====================================================================== */
 
 import type { AppLanguage } from "./config";
-
+import { TENANT_OVERRIDES } from "./tenantOverrides/index";
 export type TenantOverrideValue =
   | string
   | number
@@ -26,21 +26,12 @@ export type TenantOverrideMap = {
   [key: string]: TenantOverrideValue;
 };
 
-type TenantLanguageOverrideRegistry = Partial<
+export type TenantLanguageOverrideRegistry = Partial<
   Record<AppLanguage, TenantOverrideMap>
 >;
 
-const MOCK_TENANT_OVERRIDES: Record<string, TenantLanguageOverrideRegistry> = {
-  infinix: {
-    en: {
-      scheduler: {
-        boardUI: {
-          worker: "Crew",
-        },
-      },
-    },
-  },
-};
+const MOCK_TENANT_OVERRIDES: Record<string, TenantLanguageOverrideRegistry> =
+  TENANT_OVERRIDES;
 
 function normalizeTenantId(tenantId: string | null | undefined): string {
   return String(tenantId ?? "")
@@ -50,7 +41,7 @@ function normalizeTenantId(tenantId: string | null | undefined): string {
 
 export function getTenantOverrides(
   tenantId: string | null | undefined,
-  lang: AppLanguage
+  lang: AppLanguage,
 ): TenantOverrideMap | null {
   const normalizedTenantId = normalizeTenantId(tenantId);
 

@@ -6,10 +6,20 @@ const masterData = {
     requirements: "要件",
   },
   outlets: {
-    title: "拠点マスター",
-    recordsLoaded: "{{count}} 件の LOCATION レコードを読込済み",
-    addOutlet: "+ 拠点追加",
-    searchPlaceholder: "拠点名またはIDで検索...",
+    title: "店舗マスター",
+    recordsLoaded: "{{count}} 件のロケーションレコードを読み込みました",
+    addOutlet: "+ 店舗を追加",
+    searchPlaceholder: "店舗名または店舗IDで検索...",
+
+    table: {
+      outlet: "店舗",
+      outletId: "店舗ID",
+      address: "住所",
+      operating: "営業時間",
+      requirement: "要件",
+      status: "ステータス",
+      actions: "操作",
+    },
   },
   requirements: {
     title: "要件",
@@ -79,8 +89,7 @@ const masterData = {
       primary: "主要",
       noFixedOutlet: "固定拠点なし",
     },
-    searchPlaceholder:
-      "従業員名、ID、電話番号、拠点、スキルで検索...",
+    searchPlaceholder: "従業員名、ID、電話番号、拠点、スキルで検索...",
     indexed: "件の従業員をインデックス済み",
     filters: {
       title: "フィルター",
@@ -101,7 +110,7 @@ const masterData = {
       allStatuses: "すべての状態",
       allSignals: "すべてのシグナル",
       allLocations: "すべての拠点",
-      all: "すべて"
+      all: "すべて",
     },
 
     quickFilters: {
@@ -117,8 +126,7 @@ const masterData = {
     },
     records: {
       title: "従業員レコード",
-      subtitle:
-        "従業員レコード、適格性、管理シグナルを確認します。",
+      subtitle: "従業員レコード、適格性、管理シグナルを確認します。",
     },
     noSkillsRecorded: "登録済みスキルなし",
     emptyStates: {
@@ -137,21 +145,20 @@ const masterData = {
       requiredNameAndId: "従業員名と従業員IDは必須です。",
       createAvailabilityLinkFailed: "勤務可能時間リンクの作成に失敗しました。",
       availabilityLinkMissing: "勤務可能時間リンクが見つかりません。",
-      sendAvailabilityRequestFailed: "勤務可能時間リクエストの送信に失敗しました。",
+      sendAvailabilityRequestFailed:
+        "勤務可能時間リクエストの送信に失敗しました。",
       phoneMissing: "電話番号が未登録です",
     },
     drawer: {
       profile: "従業員プロフィール",
-      profileSubtitle:
-        "人員管理のための構造化された従業員詳細ビュー。",
+      profileSubtitle: "人員管理のための構造化された従業員詳細ビュー。",
       scheduling: "スケジューリング",
       eligible: "スケジュール対象",
       excluded: "スケジュール対象外",
       governance: "管理",
       skillsRecorded: "登録済みスキル",
       profileOverview: "プロフィール概要",
-      profileOverviewSubtitle:
-        "従業員の基本情報と管理者向け参照項目。",
+      profileOverviewSubtitle: "従業員の基本情報と管理者向け参照項目。",
       employmentMatching: "雇用・マッチング",
       employmentMatchingSubtitle:
         "配置、管理者確認、従業員マッチングに使用される属性。",
@@ -170,18 +177,15 @@ const masterData = {
       schedulingStatus: "スケジュール状態",
       reliabilityDiscipline: "信頼性・規律",
       reliabilityScore: "信頼性スコア",
-      reliabilityDisciplineSubtitle:
-        "人員管理と確認のための管理サマリー。",
+      reliabilityDisciplineSubtitle: "人員管理と確認のための管理サマリー。",
       complaints: "苦情",
       noResponse: "未応答",
       attendance: "出勤",
       notes: "備考",
-      notesSubtitle:
-        "人員対応のための管理者メモと補足情報。",
+      notesSubtitle: "人員対応のための管理者メモと補足情報。",
       noRemarks: "管理者メモは登録されていません。",
       timeline: "活動タイムライン",
-      timelineSubtitle:
-        "管理者が素早く確認できる最近の従業員管理シグナル。",
+      timelineSubtitle: "管理者が素早く確認できる最近の従業員管理シグナル。",
       editWorker: "従業員編集",
       disabling: "無効化中...",
       disable: "無効化",
@@ -193,8 +197,7 @@ const masterData = {
     form: {
       fixedAssignments: {
         title: "固定配置",
-        subtitle:
-          "この従業員の固定拠点、シフト、勤務日を設定します。",
+        subtitle: "この従業員の固定拠点、シフト、勤務日を設定します。",
 
         empty: "固定配置はまだ追加されていません。",
 
@@ -232,13 +235,11 @@ const masterData = {
         },
         employment: {
           title: "雇用情報",
-          subtitle:
-            "雇用情報、許可種別、雇用主、連絡項目。",
+          subtitle: "雇用情報、許可種別、雇用主、連絡項目。",
         },
         matching: {
           title: "マッチング情報",
-          subtitle:
-            "拠点希望、スキル、従業員マッチング属性。",
+          subtitle: "拠点希望、スキル、従業員マッチング属性。",
         },
         preferences: {
           title: "設定",
@@ -251,8 +252,7 @@ const masterData = {
         },
         notes: {
           title: "備考",
-          subtitle:
-            "管理者専用の補足情報、運用メモ、特記事項。",
+          subtitle: "管理者専用の補足情報、運用メモ、特記事項。",
         },
       },
 
@@ -334,7 +334,8 @@ const masterData = {
       },
 
       footer: {
-        createHint: "シフトを割り当てる前に、整った従業員プロフィールを作成してください。",
+        createHint:
+          "シフトを割り当てる前に、整った従業員プロフィールを作成してください。",
         editHint: "変更内容は従業員マスタープロフィールに反映されます。",
       },
 
@@ -395,7 +396,7 @@ const masterData = {
         noSupervisorNotes: "管理者メモはありません。",
         mvpPlaceholder: "MVPプレースホルダー",
       },
-    }
+    },
   },
   scheduleGeneration: {
     confirmTitle: "スケジュール自動生成",
@@ -417,7 +418,8 @@ const masterData = {
     undoFailed: "Auto Assign の取り消しに失敗しました",
     skipped: "スキップ",
     refreshing: "更新中",
-    waitForRefresh: "スケジューラーを更新中です。ボードの準備が完了してからもう一度お試しください。",
+    waitForRefresh:
+      "スケジューラーを更新中です。ボードの準備が完了してからもう一度お試しください。",
   },
 };
 

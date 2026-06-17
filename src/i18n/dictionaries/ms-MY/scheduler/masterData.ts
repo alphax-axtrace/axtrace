@@ -7,9 +7,19 @@ const masterData = {
   },
   outlets: {
     title: "Master Outlet",
-    recordsLoaded: "{{count}} rekod LOCATION dimuatkan",
+    recordsLoaded: "{{count}} rekod lokasi dimuatkan",
     addOutlet: "+ Tambah Outlet",
-    searchPlaceholder: "Cari nama atau ID outlet...",
+    searchPlaceholder: "Cari nama outlet atau ID outlet...",
+
+    table: {
+      outlet: "Outlet",
+      outletId: "ID Outlet",
+      address: "Alamat",
+      operating: "Waktu Operasi",
+      requirement: "Keperluan",
+      status: "Status",
+      actions: "Tindakan",
+    },
   },
   requirements: {
     title: "Keperluan",
@@ -101,7 +111,7 @@ const masterData = {
       allStatuses: "Semua Status",
       allSignals: "Semua Isyarat",
       allLocations: "Semua Lokasi",
-      all: "Semua"
+      all: "Semua",
     },
 
     quickFilters: {
@@ -117,8 +127,7 @@ const masterData = {
     },
     records: {
       title: "Rekod Pekerja",
-      subtitle:
-        "Semak rekod tenaga kerja, kelayakan dan isyarat tadbir urus.",
+      subtitle: "Semak rekod tenaga kerja, kelayakan dan isyarat tadbir urus.",
     },
     noSkillsRecorded: "Tiada kemahiran direkodkan",
     emptyStates: {
@@ -137,7 +146,8 @@ const masterData = {
       requiredNameAndId: "Nama Pekerja dan ID Pekerja diperlukan.",
       createAvailabilityLinkFailed: "Gagal mencipta pautan ketersediaan.",
       availabilityLinkMissing: "Pautan ketersediaan tidak ditemui.",
-      sendAvailabilityRequestFailed: "Gagal menghantar permintaan ketersediaan.",
+      sendAvailabilityRequestFailed:
+        "Gagal menghantar permintaan ketersediaan.",
       phoneMissing: "Nombor telefon belum diisi",
     },
     drawer: {
@@ -233,13 +243,11 @@ const masterData = {
         },
         employment: {
           title: "Maklumat Pekerjaan",
-          subtitle:
-            "Identiti pekerjaan, permit, majikan dan medan komunikasi.",
+          subtitle: "Identiti pekerjaan, permit, majikan dan medan komunikasi.",
         },
         matching: {
           title: "Maklumat Padanan",
-          subtitle:
-            "Pilihan outlet, kemahiran dan atribut padanan pekerja.",
+          subtitle: "Pilihan outlet, kemahiran dan atribut padanan pekerja.",
         },
         preferences: {
           title: "Keutamaan",
@@ -251,8 +259,7 @@ const masterData = {
         },
         notes: {
           title: "Nota",
-          subtitle:
-            "Konteks pengurus sahaja, nota operasi atau catatan khas.",
+          subtitle: "Konteks pengurus sahaja, nota operasi atau catatan khas.",
         },
       },
 
@@ -285,7 +292,6 @@ const masterData = {
         workingPackage: "Pakej Kerja",
         annualLeaveEntitlementDays: "Cuti Tahunan",
         medicalLeaveEntitlementDays: "Cuti Sakit",
-
       },
 
       hints: {
@@ -395,7 +401,7 @@ const masterData = {
         noSupervisorNotes: "Tiada nota penyelia.",
         mvpPlaceholder: "Tempat letak MVP",
       },
-    }
+    },
   },
   scheduleGeneration: {
     confirmTitle: "Jana Jadual Automatik",
@@ -417,7 +423,8 @@ const masterData = {
     undoFailed: "Gagal membatalkan Auto Assign",
     skipped: "Dilangkau",
     refreshing: "Sedang Menyegar Semula",
-    waitForRefresh: "Penjadual sedang menyegar semula. Sila cuba lagi selepas papan sedia.",
+    waitForRefresh:
+      "Penjadual sedang menyegar semula. Sila cuba lagi selepas papan sedia.",
   },
 };
 

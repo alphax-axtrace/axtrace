@@ -65,7 +65,7 @@ function normalizeOperatingDays(value: unknown): OperatingDayCode[] {
 }
 
 function normalizeCoverageRequirement(
-  value: unknown
+  value: unknown,
 ): OutletCoverageRequirement | null {
   if (!value || typeof value !== "object") return null;
 
@@ -106,19 +106,17 @@ function normalizeCoverageRequirement(
 }
 
 function normalizeCoverageRequirements(
-  value: unknown
+  value: unknown,
 ): OutletCoverageRequirement[] {
   if (!Array.isArray(value)) return [];
 
   return value
     .map(normalizeCoverageRequirement)
-    .filter(
-      (item): item is OutletCoverageRequirement => item !== null
-    );
+    .filter((item): item is OutletCoverageRequirement => item !== null);
 }
 
 export function normalizeOutletRecord(
-  outlet: Partial<OutletLocationRecord> | null | undefined
+  outlet: Partial<OutletLocationRecord> | null | undefined,
 ): OutletLocationRecord {
   const recordStatus = outlet?.record_status ?? "ACTIVE";
   const countryCode = outlet?.country_code ?? "SG";
@@ -131,12 +129,13 @@ export function normalizeOutletRecord(
     pk: outlet?.pk,
     sk: outlet?.sk,
 
-    tenant_id: outlet?.tenant_id ?? "INFINIX",
+    tenant_id: outlet?.tenant_id ?? "",
     entity_type: "LOCATION",
 
     location_id: outlet?.location_id ?? "",
     location_label: outlet?.location_label ?? "",
-    location_name_raw: outlet?.location_name_raw ?? outlet?.location_label ?? "",
+    location_name_raw:
+      outlet?.location_name_raw ?? outlet?.location_label ?? "",
 
     record_status: isLocationRecordStatus(recordStatus)
       ? recordStatus
@@ -166,7 +165,7 @@ export function normalizeOutletRecord(
     source_notes: outlet?.source_notes ?? "",
 
     coverage_requirements: normalizeCoverageRequirements(
-      outlet?.coverage_requirements
+      outlet?.coverage_requirements,
     ),
     coverage_notes: outlet?.coverage_notes ?? "",
     coverage_updated_at: outlet?.coverage_updated_at,

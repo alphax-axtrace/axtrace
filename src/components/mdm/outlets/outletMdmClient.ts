@@ -14,7 +14,7 @@ type LocationUpsertResponse = {
 };
 
 export async function fetchOutlets(
-  tenantId: string
+  tenantId: string,
 ): Promise<OutletLocationRecord[]> {
   const res = await fetch("/api/mdm/run", {
     method: "POST",
@@ -37,7 +37,8 @@ export async function fetchOutlets(
 }
 
 export async function upsertOutlet(
-  payload: OutletLocationRecord
+  tenantId: string,
+  payload: OutletLocationRecord,
 ): Promise<OutletLocationRecord | null> {
   const res = await fetch("/api/scheduler/run", {
     method: "POST",
@@ -46,8 +47,11 @@ export async function upsertOutlet(
     },
     body: JSON.stringify({
       action: "location.upsert",
-      tenant_id: payload.tenant_id,
-      payload,
+      tenant_id: tenantId,
+      payload: {
+        ...payload,
+        tenant_id: tenantId,
+      },
     }),
   });
 

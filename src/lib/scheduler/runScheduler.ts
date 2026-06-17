@@ -128,7 +128,11 @@ type GatewayRunResponse = {
   scheduler_mode?: string;
   run_mode?: string;
   payload?: GatewayRunPayload | JsonObject | JsonValue[] | JsonPrimitive;
-  output_json?: SchedulerDemoOutputJson | JsonObject | JsonValue[] | JsonPrimitive;
+  output_json?:
+    | SchedulerDemoOutputJson
+    | JsonObject
+    | JsonValue[]
+    | JsonPrimitive;
   reason?: string;
   message?: string;
   error?: string;
@@ -161,7 +165,7 @@ type DemoSlot = {
   end: string;
   status: string;
   assigned_worker_id?: string;
-  assigned_worker_name?: string;   // ✅ ADD THIS
+  assigned_worker_name?: string; // ✅ ADD THIS
   assigned_worker_label?: string;
   flags: string[];
 };
@@ -222,41 +226,60 @@ type RuntimeContext = {
 };
 
 export async function runScheduler(
-  req: Request
+  req: Request,
 ): Promise<{ status: number; body: SchedulerRunApiResponse }> {
   const rawBody = (await req.json()) as unknown;
   const body = normalizeRequestBody(rawBody);
 
   const runtime = resolveRuntimeContext(req, body);
 
-  let tenantId =
-    asString(body.tenant_id || body.tenant).toLowerCase() || "infinix";
+  let tenantId = asString(body.tenant_id || body.tenant).toLowerCase();
 
   if (runtime.isDemo) {
     tenantId = "demo";
   }
 
-const scheduleDate = asString(body.schedule_date || body.date);
-let weekLabel = asString(body.week_label);
+  if (!tenantId) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        reason: "tenant_id is required",
+      },
+    };
+  }
 
-if (body.action === "location.upsert") {
-  const gatewayBase = resolveGatewayBaseFromRuntime(runtime);
-  const upstream = await fetchGatewayRun(gatewayBase, {
-    ...body,
-    tenant_id: tenantId,
-    tenant: tenantId,
-  });
+  const scheduleDate = asString(body.schedule_date || body.date);
+  let weekLabel = asString(body.week_label);
 
-  return {
-    status: upstream.status,
-    body: (upstream.data ?? {
-      ok: false,
-      reason: "Location upsert failed",
-    }) as SchedulerRunApiResponse,
-  };
-}
+  if (body.action === "location.upsert") {
+    const gatewayBase = resolveGatewayBaseFromRuntime(runtime);
+    const upstream = await fetchGatewayRun(gatewayBase, {
+      ...body,
+      tenant_id: tenantId,
+      tenant: tenantId,
+      payload:
+        body.payload &&
+        typeof body.payload === "object" &&
+        !Array.isArray(body.payload)
+          ? {
+              ...body.payload,
+              tenant_id: tenantId,
+              tenant: tenantId,
+            }
+          : body.payload,
+    });
 
-if (!scheduleDate) {
+    return {
+      status: upstream.status,
+      body: (upstream.data ?? {
+        ok: false,
+        reason: "Location upsert failed",
+      }) as SchedulerRunApiResponse,
+    };
+  }
+
+  if (!scheduleDate) {
     return {
       status: 400,
       body: {
@@ -277,7 +300,7 @@ if (!scheduleDate) {
         tenantId,
         scheduleDate,
         weekLabel,
-        normalizeMode(body.mode)
+        normalizeMode(body.mode),
       ),
     };
   }
@@ -287,7 +310,7 @@ if (!scheduleDate) {
     body,
     tenantId,
     scheduleDate,
-    weekLabel
+    weekLabel,
   );
 
   const upstream = await fetchGatewayRun(gatewayBase, upstreamBody);
@@ -297,7 +320,7 @@ if (!scheduleDate) {
       tenantId,
       scheduleDate,
       weekLabel,
-      normalizeMode(body.mode)
+      normalizeMode(body.mode),
     );
 
     return {
@@ -307,7 +330,7 @@ if (!scheduleDate) {
         source: "gateway_fallback_demo",
         reason: extractErrorMessage(
           upstream.data,
-          "Scheduler run failed. Falling back to demo calendar."
+          "Scheduler run failed. Falling back to demo calendar.",
         ),
       },
     };
@@ -317,7 +340,7 @@ if (!scheduleDate) {
     upstream.data,
     tenantId,
     scheduleDate,
-    weekLabel
+    weekLabel,
   );
 
   return {
@@ -421,7 +444,7 @@ function addDays(dateText: string, days: number): string {
   date.setUTCDate(date.getUTCDate() + days);
 
   return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(
-    date.getUTCDate()
+    date.getUTCDate(),
   )}`;
 }
 
@@ -462,8 +485,8 @@ function normalizeRequestBody(value: unknown): SchedulerRunRequest {
   return {
     tenant_id: asString(obj.tenant_id),
     tenant: asString(obj.tenant),
-  action: asString(obj.action),
-  payload: obj.payload,
+    action: asString(obj.action),
+    payload: obj.payload,
     schedule_date: asString(obj.schedule_date),
     date: asString(obj.date),
     week_label: asString(obj.week_label),
@@ -493,7 +516,7 @@ function isLocalHost(host: string): boolean {
 function getDevHostFromRequest(req: Request): string {
   const requestUrl = new URL(req.url);
   const directDevHost = normalizeHost(
-    asString(requestUrl.searchParams.get("dev_host"))
+    asString(requestUrl.searchParams.get("dev_host")),
   );
 
   if (directDevHost) {
@@ -538,7 +561,7 @@ function isStagingHost(host: string): boolean {
 
 function resolveRuntimeContext(
   req: Request,
-  body?: SchedulerRunRequest
+  body?: SchedulerRunRequest,
 ): RuntimeContext {
   const requestHost = getRequestHost(req);
   const bodyDevHost = normalizeHost(asString(body?.dev_host));
@@ -562,10 +585,7 @@ function resolveRuntimeContext(
   };
 }
 
-function shouldUseDemoData(
-  runtime: RuntimeContext,
-  tenantId: string
-): boolean {
+function shouldUseDemoData(runtime: RuntimeContext, tenantId: string): boolean {
   if (runtime.isDemo) {
     return true;
   }
@@ -583,8 +603,8 @@ function resolveGatewayBaseFromRuntime(runtime: RuntimeContext): string {
       process.env.AXTRACE_API_BASE ||
         process.env.AUTH_GATEWAY_BASE_URL ||
         process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
-        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL
-    )
+        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL,
+    ),
   );
 
   if (envOverride) {
@@ -622,7 +642,7 @@ function resolveGatewayBaseFromRuntime(runtime: RuntimeContext): string {
 
 function runSchedulerDemo(
   mode: SchedulerRunMode,
-  scheduleDate: string
+  scheduleDate: string,
 ): SchedulerDemoRunResult {
   const baseDate = isIsoDate(scheduleDate) ? scheduleDate : "2026-03-16";
   const weekLabel = deriveWeekLabel(baseDate);
@@ -641,7 +661,7 @@ function runSchedulerDemo(
   ];
 
   const dates = Array.from({ length: 7 }, (_, index) =>
-    addDays(baseDate, index)
+    addDays(baseDate, index),
   );
 
   const autoAssigned = mode === "auto_assign";
@@ -774,7 +794,7 @@ function runSchedulerDemo(
   ];
 
   const assignedSlots = slots.filter(
-    (slot) => asString(slot.assigned_worker_id) && slot.status !== "UNASSIGNED"
+    (slot) => asString(slot.assigned_worker_id) && slot.status !== "UNASSIGNED",
   ).length;
 
   return {
@@ -827,7 +847,7 @@ function buildDemoRunResponse(
   tenantId: string,
   scheduleDate: string,
   weekLabel: string,
-  mode: SchedulerRunMode
+  mode: SchedulerRunMode,
 ): SchedulerRunApiResponse {
   const demo = runSchedulerDemo(mode, scheduleDate);
 
@@ -845,7 +865,7 @@ function buildGatewayRequestBody(
   body: SchedulerRunRequest,
   tenantId: string,
   scheduleDate: string,
-  weekLabel: string
+  weekLabel: string,
 ): SchedulerRunRequest {
   return {
     ...body,
@@ -858,7 +878,10 @@ function buildGatewayRequestBody(
   };
 }
 
-function normalizeShiftTimeParts(shift: string): { start: string; end: string } {
+function normalizeShiftTimeParts(shift: string): {
+  start: string;
+  end: string;
+} {
   const normalized = asString(shift);
 
   if (!normalized.includes("-")) {
@@ -905,52 +928,55 @@ function mapGatewayPayloadToOutputJson(args: {
   tenantId: string;
   scheduleDate: string;
   weekLabel: string;
-  payload: GatewayRunPayload | JsonObject | JsonValue[] | JsonPrimitive | unknown;
+  payload:
+    | GatewayRunPayload
+    | JsonObject
+    | JsonValue[]
+    | JsonPrimitive
+    | unknown;
 }): SchedulerDemoOutputJson | null {
+  const payload = args.payload;
 
-const payload = args.payload;
+  if (!payload || typeof payload !== "object") {
+    return null;
+  }
 
-if (!payload || typeof payload !== "object") {
-  return null;
-}
+  let schedule: GatewayScheduleItem[] | null = null;
 
-let schedule: GatewayScheduleItem[] | null = null;
+  if (Array.isArray(payload)) {
+    // FLOWCONTROL_IMPORT style: payload is already an array
+    schedule = payload as GatewayScheduleItem[];
+  } else if (Array.isArray((payload as GatewayRunPayload).schedule)) {
+    // gateway style: payload.schedule
+    schedule = (payload as GatewayRunPayload).schedule as GatewayScheduleItem[];
+  }
 
-if (Array.isArray(payload)) {
-  // FLOWCONTROL_IMPORT style: payload is already an array
-  schedule = payload as GatewayScheduleItem[];
-} else if (Array.isArray((payload as GatewayRunPayload).schedule)) {
-  // gateway style: payload.schedule
-  schedule = (payload as GatewayRunPayload).schedule as GatewayScheduleItem[];
-}
-
-if (!schedule || schedule.length === 0) {
-  return null;
-}
+  if (!schedule || schedule.length === 0) {
+    return null;
+  }
 
   const workerMap = new Map<string, DemoWorker>();
   const outletMap = new Map<string, DemoOutlet>();
   const slots: DemoSlot[] = [];
 
   for (const item of schedule) {
+    const itemRecord = item as Record<string, unknown>;
 
-const itemRecord = item as Record<string, unknown>;
+    const date = asDdbString(itemRecord["date"]) || args.scheduleDate;
+    const outletId =
+      asDdbString(itemRecord["outlet_id"]) ||
+      asDdbString(itemRecord["restaurant_id"]) ||
+      "outlet_unknown";
 
-const date = asDdbString(itemRecord["date"]) || args.scheduleDate;
-const outletId =
-  asDdbString(itemRecord["outlet_id"]) ||
-  asDdbString(itemRecord["restaurant_id"]) ||
-  "outlet_unknown";
+    const outletName =
+      asDdbString(itemRecord["outlet_name"]) ||
+      asDdbString(itemRecord["restaurant_name"]) ||
+      outletId;
 
-const outletName =
-  asDdbString(itemRecord["outlet_name"]) ||
-  asDdbString(itemRecord["restaurant_name"]) ||
-  outletId;
-
-const shiftLabel = asDdbString(itemRecord["shift"]) || "Shift";
-const requiredSkill = asDdbString(itemRecord["required_skill"]);
-const explicitStart = asDdbString(itemRecord["start"]);
-const explicitEnd = asDdbString(itemRecord["end"]);
+    const shiftLabel = asDdbString(itemRecord["shift"]) || "Shift";
+    const requiredSkill = asDdbString(itemRecord["required_skill"]);
+    const explicitStart = asDdbString(itemRecord["start"]);
+    const explicitEnd = asDdbString(itemRecord["end"]);
 
     const shiftParts = normalizeShiftTimeParts(shiftLabel);
 
@@ -964,20 +990,20 @@ const explicitEnd = asDdbString(itemRecord["end"]);
       });
     }
 
-const assignedWorkers = Array.isArray(item.assigned_workers)
-  ? item.assigned_workers
-  : [];
+    const assignedWorkers = Array.isArray(item.assigned_workers)
+      ? item.assigned_workers
+      : [];
 
-// 🔥 NEW: support FLOWCONTROL_IMPORT style (single worker)
-const fallbackWorkerId = asDdbString(itemRecord["worker_id"]);
-const fallbackWorkerName = asDdbString(itemRecord["worker_name"]);
+    // 🔥 NEW: support FLOWCONTROL_IMPORT style (single worker)
+    const fallbackWorkerId = asDdbString(itemRecord["worker_id"]);
+    const fallbackWorkerName = asDdbString(itemRecord["worker_name"]);
 
-if (assignedWorkers.length === 0 && fallbackWorkerId) {
-  assignedWorkers.push({
-    worker_id: fallbackWorkerId,
-    worker_name: fallbackWorkerName || fallbackWorkerId,
-  });
-}
+    if (assignedWorkers.length === 0 && fallbackWorkerId) {
+      assignedWorkers.push({
+        worker_id: fallbackWorkerId,
+        worker_name: fallbackWorkerName || fallbackWorkerId,
+      });
+    }
 
     const requiredWorkers = toPositiveInt(item.required_workers, 1);
     const assignedCount = assignedWorkers.length;
@@ -994,29 +1020,29 @@ if (assignedWorkers.length === 0 && fallbackWorkerId) {
         });
       }
 
-const rawStatus = asDdbString(itemRecord["status"]).toLowerCase();
+      const rawStatus = asDdbString(itemRecord["status"]).toLowerCase();
 
-const isOff =
-  rawStatus === "off" ||
-  shiftLabel.toUpperCase() === "OFF" ||
-  outletId.toUpperCase() === "OFF";
+      const isOff =
+        rawStatus === "off" ||
+        shiftLabel.toUpperCase() === "OFF" ||
+        outletId.toUpperCase() === "OFF";
 
-slots.push({
-  id: `slot-${date}-${outletId}-${shiftLabel}-${workerId}`,
-  date,
-  dow: getDowFromDate(date),
-  outlet_id: outletId,
-  outlet_name: outletName,
-  shift: shiftLabel,
-  required_skill: requiredSkill || undefined,
-  start,
-  end,
-  status: isOff ? "OFF" : "ASSIGNED",   // ✅ FIXED
-  assigned_worker_id: workerId,
-  assigned_worker_name: workerName,     // ✅ add this (important)
-  assigned_worker_label: `${workerId} — ${workerName}`,
-  flags: [],
-});
+      slots.push({
+        id: `slot-${date}-${outletId}-${shiftLabel}-${workerId}`,
+        date,
+        dow: getDowFromDate(date),
+        outlet_id: outletId,
+        outlet_name: outletName,
+        shift: shiftLabel,
+        required_skill: requiredSkill || undefined,
+        start,
+        end,
+        status: isOff ? "OFF" : "ASSIGNED", // ✅ FIXED
+        assigned_worker_id: workerId,
+        assigned_worker_name: workerName, // ✅ add this (important)
+        assigned_worker_label: `${workerId} — ${workerName}`,
+        flags: [],
+      });
     });
 
     for (let i = 0; i < unassignedCount; i += 1) {
@@ -1036,9 +1062,9 @@ slots.push({
     }
   }
 
-const assignedSlots = slots.filter(
-  (slot) => slot.status === "ASSIGNED" || slot.status === "OFF"
-).length;
+  const assignedSlots = slots.filter(
+    (slot) => slot.status === "ASSIGNED" || slot.status === "OFF",
+  ).length;
 
   return {
     kind: "scheduler_gateway_v1",
@@ -1071,7 +1097,7 @@ function mapGatewayRunResponse(
   data: GatewayRunResponse | null,
   tenantId: string,
   scheduleDate: string,
-  weekLabel: string
+  weekLabel: string,
 ): SchedulerRunApiResponse {
   const resolvedTenantId =
     asString(data?.tenant_id) || asString(data?.tenant) || tenantId;
@@ -1079,19 +1105,19 @@ function mapGatewayRunResponse(
   const resolvedScheduleDate = asString(data?.schedule_date) || scheduleDate;
   const resolvedWeekLabel = asString(data?.week_label) || weekLabel;
 
-const directOutputJson =
-  typeof data?.output_json !== "undefined" ? data.output_json : undefined;
+  const directOutputJson =
+    typeof data?.output_json !== "undefined" ? data.output_json : undefined;
 
-const mappedPayloadOutput = mapGatewayPayloadToOutputJson({
-  tenantId: resolvedTenantId,
-  scheduleDate: resolvedScheduleDate,
-  weekLabel: resolvedWeekLabel,
-  payload: data?.payload,
-});
+  const mappedPayloadOutput = mapGatewayPayloadToOutputJson({
+    tenantId: resolvedTenantId,
+    scheduleDate: resolvedScheduleDate,
+    weekLabel: resolvedWeekLabel,
+    payload: data?.payload,
+  });
 
-// ✅ FIX: Always prefer upstream output_json (source of truth)
-// Only fallback to payload mapping if upstream does NOT provide output_json
-const finalOutputJson = directOutputJson ?? mappedPayloadOutput;
+  // ✅ FIX: Always prefer upstream output_json (source of truth)
+  // Only fallback to payload mapping if upstream does NOT provide output_json
+  const finalOutputJson = directOutputJson ?? mappedPayloadOutput;
 
   if (!finalOutputJson) {
     throw new Error("Missing output_json from scheduler run");
@@ -1109,7 +1135,7 @@ const finalOutputJson = directOutputJson ?? mappedPayloadOutput;
 
 async function fetchGatewayRun(
   gatewayBase: string,
-  upstreamBody: SchedulerRunRequest
+  upstreamBody: SchedulerRunRequest,
 ): Promise<{
   ok: boolean;
   status: number;

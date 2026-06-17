@@ -30,17 +30,16 @@ type GatewayLocation = Partial<OutletLocationRecord> & {
   genderRequirement?: string;
   rawRequirementNotes?: string[];
 
-coverageRequirements?: OutletLocationRecord["coverage_requirements"];
-coverageNotes?: string;
-coverageUpdatedAt?: string;
-coverageUpdatedBy?: string;
+  coverageRequirements?: OutletLocationRecord["coverage_requirements"];
+  coverageNotes?: string;
+  coverageUpdatedAt?: string;
+  coverageUpdatedBy?: string;
 
   aliases?: string[];
   postalDistrictCode?: string;
   postalDistrictLabel?: string;
   postalDistrictConfidence?: string;
   postalDistrictSource?: string;
-
 };
 
 type GatewayLocationListResponse = {
@@ -70,8 +69,8 @@ function resolveGatewayBase(): string {
       process.env.AXTRACE_API_BASE ||
         process.env.AUTH_GATEWAY_BASE_URL ||
         process.env.NEXT_PUBLIC_AXTRACE_API_BASE ||
-        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL
-    )
+        process.env.NEXT_PUBLIC_AUTH_GATEWAY_BASE_URL,
+    ),
   );
 }
 
@@ -145,7 +144,7 @@ function extractItems(payload: GatewayLocationListResponse): GatewayLocation[] {
 
 function normalizeLocation(
   item: GatewayLocation,
-  tenantId: string
+  tenantId: string,
 ): OutletLocationRecord | null {
   const locationId = asString(item.location_id) || asString(item.locationId);
 
@@ -184,10 +183,10 @@ function normalizeLocation(
           : [];
 
   return {
-    pk: asString(item.pk) || `TENANT#${tenantId.toUpperCase()}`,
-    sk: asString(item.sk) || `LOCATION#${locationId}`,
+    pk: asString(item.pk),
+    sk: asString(item.sk),
 
-    tenant_id: asString(item.tenant_id) || tenantId,
+    tenant_id: tenantId,
     entity_type: "LOCATION",
 
     location_id: locationId,
@@ -200,21 +199,20 @@ function normalizeLocation(
     country_code: isCountryCode(countryCodeRaw) ? countryCodeRaw : "SG",
     time_zone: isTimeZoneCode(timeZoneRaw) ? timeZoneRaw : "Asia/Singapore",
 
-postal_district_code:
-  asString(item.postal_district_code) ||
-  asString(item.postalDistrictCode),
+    postal_district_code:
+      asString(item.postal_district_code) || asString(item.postalDistrictCode),
 
-postal_district_label:
-  asString(item.postal_district_label) ||
-  asString(item.postalDistrictLabel),
+    postal_district_label:
+      asString(item.postal_district_label) ||
+      asString(item.postalDistrictLabel),
 
-postal_district_confidence:
-  asString(item.postal_district_confidence) ||
-  asString(item.postalDistrictConfidence),
+    postal_district_confidence:
+      asString(item.postal_district_confidence) ||
+      asString(item.postalDistrictConfidence),
 
-postal_district_source:
-  asString(item.postal_district_source) ||
-  asString(item.postalDistrictSource),
+    postal_district_source:
+      asString(item.postal_district_source) ||
+      asString(item.postalDistrictSource),
 
     operating_days:
       toStringArray(item.operating_days).length > 0
@@ -232,7 +230,8 @@ postal_district_source:
         ? toStringArray(item.operating_slots)
         : toStringArray(item.operatingSlots),
 
-    required_skill: asString(item.required_skill) || asString(item.requiredSkill),
+    required_skill:
+      asString(item.required_skill) || asString(item.requiredSkill),
     required_skills: requiredSkills,
 
     gender_requirement:
@@ -243,21 +242,17 @@ postal_district_source:
         ? toStringArray(item.raw_requirement_notes)
         : toStringArray(item.rawRequirementNotes),
 
-coverage_requirements:
-  Array.isArray(item.coverage_requirements)
-    ? item.coverage_requirements
-    : Array.isArray(item.coverageRequirements)
-      ? item.coverageRequirements
-      : [],
+    coverage_requirements: Array.isArray(item.coverage_requirements)
+      ? item.coverage_requirements
+      : Array.isArray(item.coverageRequirements)
+        ? item.coverageRequirements
+        : [],
 
-    coverage_notes:
-      asString(item.coverage_notes),
+    coverage_notes: asString(item.coverage_notes),
 
-    coverage_updated_at:
-      asString(item.coverage_updated_at),
+    coverage_updated_at: asString(item.coverage_updated_at),
 
-    coverage_updated_by:
-      asString(item.coverage_updated_by),
+    coverage_updated_by: asString(item.coverage_updated_by),
 
     search_aliases:
       toStringArray(item.search_aliases).length > 0
@@ -271,7 +266,7 @@ coverage_requirements:
 
 async function fetchLocationList(
   gatewayBase: string,
-  tenantId: string
+  tenantId: string,
 ): Promise<GatewayLocationListResponse> {
   const attempts = [
     `/mdm/locations?tenant_id=${encodeURIComponent(tenantId)}`,
@@ -290,9 +285,9 @@ async function fetchLocationList(
       },
     });
 
-    const json = (await res.json().catch(() => null)) as
-      | GatewayLocationListResponse
-      | null;
+    const json = (await res
+      .json()
+      .catch(() => null)) as GatewayLocationListResponse | null;
 
     if (res.ok && json) return json;
 
@@ -310,7 +305,7 @@ async function fetchLocationList(
 }
 
 export async function getLocationList(
-  tenantId: string
+  tenantId: string,
 ): Promise<OutletLocationRecord[]> {
   const normalizedTenantId = tenantId.trim().toLowerCase();
   const gatewayBase = resolveGatewayBase();

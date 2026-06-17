@@ -7,9 +7,19 @@ const masterData = {
   },
   outlets: {
     title: "门店主数据",
-    recordsLoaded: "已加载 {{count}} 条 LOCATION 记录",
+    recordsLoaded: "已加载 {{count}} 条地点记录",
     addOutlet: "+ 新增门店",
-    searchPlaceholder: "搜索门店名称或ID...",
+    searchPlaceholder: "搜索门店名称或门店ID...",
+
+    table: {
+      outlet: "门店",
+      outletId: "门店ID",
+      address: "地址",
+      operating: "营业时间",
+      requirement: "需求",
+      status: "状态",
+      actions: "操作",
+    },
   },
   requirements: {
     title: "需求配置",
@@ -79,8 +89,7 @@ const masterData = {
       primary: "主要",
       noFixedOutlet: "无固定门店",
     },
-    searchPlaceholder:
-      "按员工姓名、ID、电话、地点或技能搜索...",
+    searchPlaceholder: "按员工姓名、ID、电话、地点或技能搜索...",
     indexed: "名员工已索引",
     filters: {
       title: "筛选",
@@ -101,7 +110,7 @@ const masterData = {
       allStatuses: "全部状态",
       allSignals: "全部信号",
       allLocations: "全部地点",
-      all: "全部"
+      all: "全部",
     },
 
     quickFilters: {
@@ -117,8 +126,7 @@ const masterData = {
     },
     records: {
       title: "员工记录",
-      subtitle:
-        "查看员工记录、资格状态和治理信号。",
+      subtitle: "查看员工记录、资格状态和治理信号。",
     },
     noSkillsRecorded: "暂无技能记录",
     emptyStates: {
@@ -142,19 +150,16 @@ const masterData = {
     },
     drawer: {
       profile: "员工档案",
-      profileSubtitle:
-        "用于人力治理的结构化员工详情视图。",
+      profileSubtitle: "用于人力治理的结构化员工详情视图。",
       scheduling: "排班",
       eligible: "可参与排班",
       excluded: "已排除排班",
       governance: "治理",
       skillsRecorded: "已记录技能",
       profileOverview: "档案概览",
-      profileOverviewSubtitle:
-        "员工核心身份信息与管理者参考字段。",
+      profileOverviewSubtitle: "员工核心身份信息与管理者参考字段。",
       employmentMatching: "雇佣与匹配",
-      employmentMatchingSubtitle:
-        "用于排位、管理审核和员工匹配的属性。",
+      employmentMatchingSubtitle: "用于排位、管理审核和员工匹配的属性。",
       workerId: "员工ID",
       employment: "雇佣",
       permitType: "准证类型",
@@ -170,18 +175,15 @@ const masterData = {
       schedulingStatus: "排班状态",
       reliabilityDiscipline: "可靠性与纪律",
       reliabilityScore: "可靠性评分",
-      reliabilityDisciplineSubtitle:
-        "用于人力管控和审核的治理摘要。",
+      reliabilityDisciplineSubtitle: "用于人力管控和审核的治理摘要。",
       complaints: "投诉",
       noResponse: "未回复",
       attendance: "出勤",
       notes: "备注",
-      notesSubtitle:
-        "用于人力处理的管理备注和上下文说明。",
+      notesSubtitle: "用于人力处理的管理备注和上下文说明。",
       noRemarks: "暂无管理备注。",
       timeline: "活动时间线",
-      timelineSubtitle:
-        "便于管理者快速查看的近期员工治理信号。",
+      timelineSubtitle: "便于管理者快速查看的近期员工治理信号。",
       editWorker: "编辑员工",
       disabling: "停用中...",
       disable: "停用",
@@ -193,8 +195,7 @@ const masterData = {
     form: {
       fixedAssignments: {
         title: "固定分配",
-        subtitle:
-          "为此员工设置固定门店、班次和工作日。",
+        subtitle: "为此员工设置固定门店、班次和工作日。",
 
         empty: "尚未添加固定分配。",
 
@@ -217,15 +218,13 @@ const masterData = {
         workerProfile: "员工档案",
         createTitle: "创建员工档案",
         editTitle: "编辑员工档案",
-        subtitle:
-          "用于雇佣、匹配与沟通准备度的结构化员工主数据编辑器。",
+        subtitle: "用于雇佣、匹配与沟通准备度的结构化员工主数据编辑器。",
       },
 
       sections: {
         fixedAssignmentShifts: {
           title: "固定分配班次",
-          subtitle:
-            "为全职员工配置周期性固定门店班次。",
+          subtitle: "为全职员工配置周期性固定门店班次。",
         },
         basic: {
           title: "基本信息",
@@ -233,13 +232,11 @@ const masterData = {
         },
         employment: {
           title: "雇佣信息",
-          subtitle:
-            "雇佣身份、准证、雇主与沟通字段。",
+          subtitle: "雇佣身份、准证、雇主与沟通字段。",
         },
         matching: {
           title: "匹配信息",
-          subtitle:
-            "门店偏好、技能与员工匹配属性。",
+          subtitle: "门店偏好、技能与员工匹配属性。",
         },
         preferences: {
           title: "偏好设置",
@@ -251,8 +248,7 @@ const masterData = {
         },
         notes: {
           title: "备注",
-          subtitle:
-            "仅供管理层使用的上下文、运营备注或特殊说明。",
+          subtitle: "仅供管理层使用的上下文、运营备注或特殊说明。",
         },
       },
 
@@ -353,10 +349,8 @@ const masterData = {
       primary: "主要",
       add: "添加",
       addMore: "继续添加...",
-      preferredLocationsHelp:
-        "第一个标签将作为主要偏好地点，以兼容后端处理。",
-      skillsHelp:
-        "技能可提升员工与班次匹配质量及未来推荐准确度。",
+      preferredLocationsHelp: "第一个标签将作为主要偏好地点，以兼容后端处理。",
+      skillsHelp: "技能可提升员工与班次匹配质量及未来推荐准确度。",
       removeItemAria: "移除 {{item}}",
     },
     profile: {
@@ -395,13 +389,12 @@ const masterData = {
         noSupervisorNotes: "暂无主管备注。",
         mvpPlaceholder: "MVP 占位内容",
       },
-    }
+    },
   },
   scheduleGeneration: {
     confirmTitle: "自动生成排班",
     confirmWeek: "周次",
-    confirmDescription:
-      "根据覆盖需求和固定分配生成草稿排班？",
+    confirmDescription: "根据覆盖需求和固定分配生成草稿排班？",
     successTitle: "排班已生成",
     failedTitle: "排班生成失败",
     failedDescription: "生成排班失败。",

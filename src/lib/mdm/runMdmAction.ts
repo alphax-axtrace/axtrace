@@ -1,10 +1,16 @@
 import { getLocationList } from "./getLocationList";
 import type { MdmRunInput, MdmRunResult } from "./mdmTypes";
 
-export async function runMdmAction(
-  input: MdmRunInput
-): Promise<MdmRunResult> {
-  const tenantId = (input.tenant_id ?? "infinix").toLowerCase();
+export async function runMdmAction(input: MdmRunInput): Promise<MdmRunResult> {
+  const tenantId = input.tenant_id.trim().toLowerCase();
+
+  if (!tenantId) {
+    return {
+      ok: false,
+      tenant_id: "",
+      error: "tenant_id is required",
+    };
+  }
 
   if (input.action === "location.list") {
     const data = await getLocationList(tenantId);

@@ -18,7 +18,7 @@ function buildOperating(item: OutletLocationRecord): string[] {
       .filter((row) => row.record_status === "ACTIVE")
       .map(
         (row) =>
-          `${row.operating_start_time} → ${row.operating_end_time} / ${row.operating_days.join(", ")}`
+          `${row.operating_start_time} → ${row.operating_end_time} / ${row.operating_days.join(", ")}`,
       );
   }
 
@@ -36,7 +36,7 @@ function buildRequirement(item: OutletLocationRecord): string[] {
       .map((row) =>
         [row.required_skill, row.required_workers, row.gender_requirement]
           .filter(Boolean)
-          .join(" / ")
+          .join(" / "),
       )
       .filter(Boolean);
   }
@@ -54,45 +54,47 @@ export function createOutletMdmConfig({
   return {
     title: t("scheduler.masterData.outlets.title"),
 
-    recordsLoadedLabel: (count) => `${count} outlets loaded`,
-
+    recordsLoadedLabel: (count) =>
+      t("scheduler.masterData.outlets.recordsLoaded").replace(
+        "{{count}}",
+        String(count),
+      ),
     createButtonLabel: t("scheduler.masterData.outlets.addOutlet"),
     searchPlaceholder: t("scheduler.masterData.outlets.searchPlaceholder"),
 
     tableLabels: {
-      primary: "Outlet",
-      address: "Address",
-      operating: "Operating",
-      requirement: "Requirement",
-      status: "Status",
-      actions: "Actions",
+      primary: t("scheduler.masterData.outlets.table.outlet"),
+      address: t("scheduler.masterData.outlets.table.address"),
+      operating: t("scheduler.masterData.outlets.table.operating"),
+      requirement: t("scheduler.masterData.outlets.table.requirement"),
+      status: t("scheduler.masterData.outlets.table.status"),
+      actions: t("scheduler.masterData.outlets.table.actions"),
     },
-
     columns: [
       {
         key: "name",
-        label: "Outlet",
+        label: t("scheduler.masterData.outlets.table.outlet"),
         sortable: true,
         render: (item) => safe(item.location_label || item.location_id),
         getSortValue: (item) => item.location_label || item.location_id,
       },
       {
         key: "id",
-        label: "Outlet ID",
+        label: t("scheduler.masterData.outlets.table.outletId"),
         sortable: true,
         render: (item) => safe(item.location_id),
         getSortValue: (item) => item.location_id,
       },
       {
         key: "address",
-        label: "Address",
+        label: t("scheduler.masterData.outlets.table.address"),
         sortable: true,
         render: (item) => safe(item.address),
         getSortValue: (item) => item.address || "",
       },
       {
         key: "operating",
-        label: "Operating",
+        label: t("scheduler.masterData.outlets.table.operating"),
         sortable: true,
         render: (item) => {
           const rows = buildOperating(item);
@@ -102,7 +104,7 @@ export function createOutletMdmConfig({
       },
       {
         key: "requirement",
-        label: "Requirement",
+        label: t("scheduler.masterData.outlets.table.requirement"),
         sortable: true,
         render: (item) => {
           const rows = buildRequirement(item);
@@ -112,7 +114,7 @@ export function createOutletMdmConfig({
       },
       {
         key: "status",
-        label: "Status",
+        label: t("scheduler.masterData.outlets.table.status"),
         sortable: true,
         render: (item) => item.record_status,
         getSortValue: (item) => item.record_status,
@@ -122,11 +124,11 @@ export function createOutletMdmConfig({
     fetchItems: () => fetchOutlets(tenantId),
 
     saveItem: async (item) => {
-      await upsertOutlet(item);
+      await upsertOutlet(tenantId, item);
     },
 
     toggleItemStatus: async (item, nextStatus) => {
-      await upsertOutlet({
+      await upsertOutlet(tenantId, {
         ...item,
         record_status: nextStatus,
       });

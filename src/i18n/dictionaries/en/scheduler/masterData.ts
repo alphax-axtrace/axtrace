@@ -10,6 +10,16 @@ const masterData = {
     recordsLoaded: "{{count}} LOCATION records loaded",
     addOutlet: "+ Add Outlet",
     searchPlaceholder: "Search outlet name or ID...",
+
+    table: {
+      outlet: "Outlet",
+      outletId: "Outlet ID",
+      address: "Address",
+      operating: "Operating",
+      requirement: "Requirement",
+      status: "Status",
+      actions: "Actions",
+    },
   },
   requirements: {
     title: "Requirements",
@@ -101,7 +111,7 @@ const masterData = {
       allStatuses: "All Statuses",
       allSignals: "All Signals",
       allLocations: "All Locations",
-      all: "All"
+      all: "All",
     },
 
     quickFilters: {
@@ -243,18 +253,18 @@ const masterData = {
         },
         preferences: {
           title: "Preferences",
-          subtitle: "Outlet preference, skills, and worker matching attributes.",
+          subtitle:
+            "Outlet preference, skills, and worker matching attributes.",
         },
         compensation: {
           title: "Compensation",
-          subtitle:
-            "Worker salary profile for payroll master data.",
+          subtitle: "Worker salary profile for payroll master data.",
         },
         notes: {
           title: "Notes",
           subtitle:
             "Manager-only context, operational notes, or special remarks.",
-        }
+        },
       },
 
       fields: {
@@ -397,7 +407,7 @@ const masterData = {
         noSupervisorNotes: "No supervisor notes.",
         mvpPlaceholder: "MVP placeholder",
       },
-    }
+    },
   },
   scheduleGeneration: {
     confirmTitle: "Auto Generate Schedule",
@@ -419,8 +429,9 @@ const masterData = {
     undoFailed: "Failed to undo Auto Assign",
     skipped: "Skipped",
     refreshing: "Refreshing",
-    waitForRefresh: "Scheduler is refreshing. Please try again after the board is ready.",
-  }
+    waitForRefresh:
+      "Scheduler is refreshing. Please try again after the board is ready.",
+  },
 };
 
 export default masterData;

@@ -7,9 +7,19 @@ const masterData = {
   },
   outlets: {
     title: "ข้อมูลหลักสาขา",
-    recordsLoaded: "โหลดข้อมูล LOCATION {{count}} รายการแล้ว",
+    recordsLoaded: "โหลดข้อมูลสถานที่แล้ว {{count}} รายการ",
     addOutlet: "+ เพิ่มสาขา",
-    searchPlaceholder: "ค้นหาชื่อหรือรหัสสาขา...",
+    searchPlaceholder: "ค้นหาชื่อสาขาหรือรหัสสาขา...",
+
+    table: {
+      outlet: "สาขา",
+      outletId: "รหัสสาขา",
+      address: "ที่อยู่",
+      operating: "เวลาทำการ",
+      requirement: "ความต้องการ",
+      status: "สถานะ",
+      actions: "การดำเนินการ",
+    },
   },
   requirements: {
     title: "ข้อกำหนด",
@@ -79,8 +89,7 @@ const masterData = {
       primary: "หลัก",
       noFixedOutlet: "ไม่มีสาขาประจำ",
     },
-    searchPlaceholder:
-      "ค้นหาจากชื่อพนักงาน รหัส โทรศัพท์ สาขา หรือทักษะ...",
+    searchPlaceholder: "ค้นหาจากชื่อพนักงาน รหัส โทรศัพท์ สาขา หรือทักษะ...",
     indexed: "พนักงานที่จัดทำดัชนี",
     filters: {
       title: "ตัวกรอง",
@@ -101,7 +110,7 @@ const masterData = {
       allStatuses: "ทุกสถานะ",
       allSignals: "ทุกสัญญาณ",
       allLocations: "ทุกสาขา",
-      all: "ทั้งหมด"
+      all: "ทั้งหมด",
     },
 
     quickFilters: {
@@ -117,8 +126,7 @@ const masterData = {
     },
     records: {
       title: "ข้อมูลพนักงาน",
-      subtitle:
-        "ตรวจสอบข้อมูลพนักงาน สิทธิ์ และสัญญาณด้านการกำกับดูแล",
+      subtitle: "ตรวจสอบข้อมูลพนักงาน สิทธิ์ และสัญญาณด้านการกำกับดูแล",
     },
     noSkillsRecorded: "ยังไม่มีการบันทึกทักษะ",
     emptyStates: {
@@ -176,8 +184,7 @@ const masterData = {
       noResponse: "ไม่มีการตอบกลับ",
       attendance: "การเข้างาน",
       notes: "หมายเหตุ",
-      notesSubtitle:
-        "บันทึกจากผู้จัดการและข้อมูลประกอบสำหรับการจัดการกำลังคน",
+      notesSubtitle: "บันทึกจากผู้จัดการและข้อมูลประกอบสำหรับการจัดการกำลังคน",
       noRemarks: "ยังไม่มีบันทึกจากผู้จัดการ",
       timeline: "ไทม์ไลน์กิจกรรม",
       timelineSubtitle:
@@ -193,8 +200,7 @@ const masterData = {
     form: {
       fixedAssignments: {
         title: "การมอบหมายประจำ",
-        subtitle:
-          "กำหนดสาขา กะ และวันทำงานประจำสำหรับพนักงานคนนี้",
+        subtitle: "กำหนดสาขา กะ และวันทำงานประจำสำหรับพนักงานคนนี้",
 
         empty: "ยังไม่ได้เพิ่มการมอบหมายประจำ",
 
@@ -224,8 +230,7 @@ const masterData = {
       sections: {
         fixedAssignmentShifts: {
           title: "กะมอบหมายประจำ",
-          subtitle:
-            "ตั้งค่ากะประจำที่สาขาสำหรับพนักงานเต็มเวลา",
+          subtitle: "ตั้งค่ากะประจำที่สาขาสำหรับพนักงานเต็มเวลา",
         },
         basic: {
           title: "ข้อมูลพื้นฐาน",
@@ -233,13 +238,11 @@ const masterData = {
         },
         employment: {
           title: "ข้อมูลการจ้างงาน",
-          subtitle:
-            "ข้อมูลการจ้างงาน ใบอนุญาต นายจ้าง และข้อมูลการสื่อสาร",
+          subtitle: "ข้อมูลการจ้างงาน ใบอนุญาต นายจ้าง และข้อมูลการสื่อสาร",
         },
         matching: {
           title: "ข้อมูลการจับคู่",
-          subtitle:
-            "สาขาที่ต้องการ ทักษะ และคุณสมบัติสำหรับการจับคู่พนักงาน",
+          subtitle: "สาขาที่ต้องการ ทักษะ และคุณสมบัติสำหรับการจับคู่พนักงาน",
         },
         preferences: {
           title: "การตั้งค่า",
@@ -395,7 +398,7 @@ const masterData = {
         noSupervisorNotes: "ไม่มีบันทึกจากหัวหน้างาน",
         mvpPlaceholder: "พื้นที่สำหรับ MVP",
       },
-    }
+    },
   },
   scheduleGeneration: {
     confirmTitle: "สร้างตารางงานอัตโนมัติ",
@@ -417,7 +420,8 @@ const masterData = {
     undoFailed: "ไม่สามารถยกเลิก Auto Assign ได้",
     skipped: "ข้าม",
     refreshing: "กำลังรีเฟรช",
-    waitForRefresh: "ระบบจัดตารางกำลังรีเฟรช กรุณาลองอีกครั้งเมื่อบอร์ดพร้อมใช้งาน",
+    waitForRefresh:
+      "ระบบจัดตารางกำลังรีเฟรช กรุณาลองอีกครั้งเมื่อบอร์ดพร้อมใช้งาน",
   },
 };
 
