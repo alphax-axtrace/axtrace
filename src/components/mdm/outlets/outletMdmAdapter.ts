@@ -50,6 +50,10 @@ function normalizeString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function normalizeLocationId(value: unknown): string {
+  return normalizeString(value).toUpperCase();
+}
+
 function normalizeStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
 
@@ -132,7 +136,7 @@ export function normalizeOutletRecord(
     tenant_id: outlet?.tenant_id ?? "",
     entity_type: "LOCATION",
 
-    location_id: outlet?.location_id ?? "",
+    location_id: normalizeLocationId(outlet?.location_id),
     location_label: outlet?.location_label ?? "",
     location_name_raw:
       outlet?.location_name_raw ?? outlet?.location_label ?? "",

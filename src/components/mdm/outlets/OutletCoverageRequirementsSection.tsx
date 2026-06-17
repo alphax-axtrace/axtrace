@@ -28,20 +28,13 @@ const dayOptions: OperatingDayCode[] = [
 
 type DayCode = (typeof dayOptions)[number];
 
-function buildCoverageId(row: OutletCoverageRequirement): string {
-  const skill = row.required_skill?.trim() || "GEN";
-  const days = row.operating_days?.length
-    ? row.operating_days.join("_")
-    : "ALL";
-  const start = row.operating_start_time.replace(":", "") || "0000";
-  const end = row.operating_end_time.replace(":", "") || "0000";
-
-  return `${skill}_${days}_${start}_${end}`;
+function createCoverageId(): string {
+  return `COV_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function createEmptyRow(): OutletCoverageRequirement {
   return {
-    coverage_id: `NEW_${Date.now()}`,
+    coverage_id: createCoverageId(),
     operating_start_time: "11:00",
     operating_end_time: "23:00",
     operating_days: ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
@@ -62,7 +55,7 @@ export function OutletCoverageRequirementsSection({
 
   function updateRow(
     index: number,
-    patch: Partial<OutletCoverageRequirement>
+    patch: Partial<OutletCoverageRequirement>,
   ): void {
     if (!onChange) return;
 
@@ -74,10 +67,7 @@ export function OutletCoverageRequirementsSection({
         ...patch,
       };
 
-      return {
-        ...nextRow,
-        coverage_id: buildCoverageId(nextRow),
-      };
+      return nextRow;
     });
 
     onChange(nextRows);
@@ -132,7 +122,7 @@ export function OutletCoverageRequirementsSection({
         <div className="space-y-2">
           {rows.map((row, index) => (
             <div
-              key={row.coverage_id || index}
+              key={`${row.coverage_id || "coverage-row"}-${index}`}
               className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900"
             >
               <div className="flex items-start justify-between gap-3">
@@ -140,7 +130,7 @@ export function OutletCoverageRequirementsSection({
                   <div className="grid gap-3 xl:grid-cols-[280px_1fr_1.3fr]">
                     <div>
                       <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Time
+                        {t("scheduler.mdm.outlets.coverage.time")}
                       </div>
 
                       <div className="flex items-center gap-1.5">
@@ -205,7 +195,9 @@ export function OutletCoverageRequirementsSection({
                               required_skill: event.target.value.toUpperCase(),
                             })
                           }
-                          placeholder="Skill"
+                          placeholder={t(
+                            "scheduler.mdm.outlets.coverage.skillPlaceholder",
+                          )}
                           className="h-7 w-[140px] rounded-full border border-slate-200 bg-white px-3 text-[11px] outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                         />
                       </div>
@@ -252,7 +244,9 @@ export function OutletCoverageRequirementsSection({
                             required_workers: event.target.value,
                           })
                         }
-                        placeholder="Required workers / notes"
+                        placeholder={t(
+                          "scheduler.mdm.outlets.coverage.requiredWorkersPlaceholder",
+                        )}
                         className="h-8 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </label>

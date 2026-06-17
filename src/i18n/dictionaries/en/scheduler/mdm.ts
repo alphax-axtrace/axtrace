@@ -18,7 +18,8 @@ const mdm = {
       location: "Address / Geo Info",
       locationSubtitle: "Address, country, timezone and postal reference.",
       operating: "Operating Info",
-      operatingSubtitle: "Opening days, hours and Excel row-level operating slots.",
+      operatingSubtitle:
+        "Opening days, hours and Excel row-level operating slots.",
       requirement: "Requirement Info",
       requirementSubtitle:
         "Skills, headcount and requirement notes from the source file.",
@@ -34,10 +35,19 @@ const mdm = {
       remove: "Remove",
       startTime: "Start Time",
       endTime: "End Time",
+
+      time: "Time",
+
       skill: "Skill",
+      skillPlaceholder: "Skill",
+
       gender: "Gender Requirement",
+
       requiredWorkers: "Required Workers",
+      requiredWorkersPlaceholder: "Required workers / notes",
+
       days: "Operating Days",
+
       notConfigured: "Coverage requirements not configured.",
       selectSkill: "Select skill",
     },
@@ -77,8 +87,7 @@ const mdm = {
       endTime: "22:00",
       searchAliases: "IFM, Chin Chin, Restaurant name",
       operatingSlots: "Monday to Sunday | 10:00-22:00 | DW | male & female",
-      rawRequirementNotes:
-        "Dish washing, cashier, male/female requirement",
+      rawRequirementNotes: "Dish washing, cashier, male/female requirement",
       typeSkill: "Type a skill and press Enter",
       addAnotherSkill: "Add another skill",
     },

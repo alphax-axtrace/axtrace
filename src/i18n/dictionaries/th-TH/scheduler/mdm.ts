@@ -17,11 +17,9 @@ const mdm = {
       location: "ที่อยู่ / ข้อมูลตำแหน่ง",
       locationSubtitle: "ที่อยู่ ประเทศ เขตเวลา และรหัสไปรษณีย์",
       operating: "ข้อมูลการดำเนินงาน",
-      operatingSubtitle:
-        "วันทำการ เวลาทำการ และช่วงเวลาจากแต่ละแถวใน Excel",
+      operatingSubtitle: "วันทำการ เวลาทำการ และช่วงเวลาจากแต่ละแถวใน Excel",
       requirement: "ข้อมูลความต้องการ",
-      requirementSubtitle:
-        "ทักษะ จำนวนพนักงาน และหมายเหตุจากไฟล์ต้นทาง",
+      requirementSubtitle: "ทักษะ จำนวนพนักงาน และหมายเหตุจากไฟล์ต้นทาง",
       alias: "ชื่อค้นหาเพิ่มเติม",
       requirementSubtitleMatching:
         "ความชอบสาขา ทักษะ และคุณสมบัติการจับคู่พนักงาน",
@@ -39,6 +37,9 @@ const mdm = {
       days: "วันทำการ",
       notConfigured: "ยังไม่ได้ตั้งค่าข้อกำหนดการครอบคลุม",
       selectSkill: "เลือกทักษะ",
+      time: "เวลา",
+      skillPlaceholder: "ทักษะ",
+      requiredWorkersPlaceholder: "จำนวนพนักงาน / หมายเหตุ",
     },
     basic: {
       outletName: "ชื่อสาขา",
@@ -76,8 +77,7 @@ const mdm = {
       endTime: "22:00",
       searchAliases: "IFM, Chin Chin, ชื่อร้านอาหาร",
       operatingSlots: "จันทร์ถึงอาทิตย์ | 10:00-22:00 | DW | ชาย & หญิง",
-      rawRequirementNotes:
-        "ล้างจาน, แคชเชียร์, ข้อกำหนดชาย/หญิง",
+      rawRequirementNotes: "ล้างจาน, แคชเชียร์, ข้อกำหนดชาย/หญิง",
       typeSkill: "พิมพ์ทักษะแล้วกด Enter",
       addAnotherSkill: "เพิ่มทักษะอื่น",
     },

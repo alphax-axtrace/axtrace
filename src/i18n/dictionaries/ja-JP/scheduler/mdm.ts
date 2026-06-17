@@ -17,14 +17,11 @@ const mdm = {
       location: "住所 / 地理情報",
       locationSubtitle: "住所、国、タイムゾーン、郵便番号情報。",
       operating: "営業情報",
-      operatingSubtitle:
-        "営業日、営業時間、Excel行単位の営業スロット。",
+      operatingSubtitle: "営業日、営業時間、Excel行単位の営業スロット。",
       requirement: "要件情報",
-      requirementSubtitle:
-        "元ファイルからのスキル、必要人数、要件メモ。",
+      requirementSubtitle: "元ファイルからのスキル、必要人数、要件メモ。",
       alias: "検索エイリアス",
-      requirementSubtitleMatching:
-        "店舗希望、スキル、スタッフマッチング属性。",
+      requirementSubtitleMatching: "店舗希望、スキル、スタッフマッチング属性。",
       coverage: "カバレッジ要件",
       coverageSubtitle: "営業人員カバレッジ設定。",
     },
@@ -39,6 +36,9 @@ const mdm = {
       days: "営業日",
       notConfigured: "カバレッジ要件が設定されていません。",
       selectSkill: "スキルを選択",
+      time: "時間",
+      skillPlaceholder: "スキル",
+      requiredWorkersPlaceholder: "必要人数 / 備考",
     },
     basic: {
       outletName: "店舗名",
@@ -76,8 +76,7 @@ const mdm = {
       endTime: "22:00",
       searchAliases: "IFM、Chin Chin、レストラン名",
       operatingSlots: "月曜〜日曜 | 10:00-22:00 | DW | 男性・女性",
-      rawRequirementNotes:
-        "皿洗い、レジ担当、男女要件",
+      rawRequirementNotes: "皿洗い、レジ担当、男女要件",
       typeSkill: "スキルを入力して Enter を押してください",
       addAnotherSkill: "別のスキルを追加",
     },
