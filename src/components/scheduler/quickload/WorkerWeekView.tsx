@@ -388,7 +388,7 @@ export function WorkerWeekView({
               className={[
                 "border-b px-1 py-1 text-center",
                 day.isToday
-                  ? "border-blue-500 bg-blue-600 text-white"
+                  ? "border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
                   : "border-slate-100 bg-slate-100 dark:border-slate-800 dark:bg-slate-900",
               ].join(" ")}
             >
@@ -396,7 +396,7 @@ export function WorkerWeekView({
                 className={[
                   "text-xs font-bold uppercase tracking-wide",
                   day.isToday
-                    ? "text-white"
+                    ? "text-amber-900 dark:text-amber-200"
                     : "text-slate-700 dark:text-slate-200",
                 ].join(" ")}
               >
@@ -573,7 +573,7 @@ export function WorkerWeekView({
                       className={[
                         "group relative min-h-[44px] overflow-hidden border-b p-0.5 transition-all duration-150",
                         day.date === getTodayIsoDate()
-                          ? "bg-blue-50 dark:bg-blue-950/20"
+                          ? "bg-amber-50/60 dark:bg-amber-950/10"
                           : "",
                         recommendationTier === "best" &&
                         cutShiftId &&
