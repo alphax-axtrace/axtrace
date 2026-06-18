@@ -87,7 +87,7 @@ type QuickLoadToolbarProps = {
   variant?: QuickLoadToolbarVariant;
 
   filters?: QuickLoadFilters;
-  workers?: QuickLoadWorker[];
+  workers?: QuickLoadOption[];
   outlets?: QuickLoadOption[];
   outletGroups?: QuickLoadOutletGroup[];
   onChange?: (next: QuickLoadFilters) => void;
