@@ -52,7 +52,7 @@ const quickload = {
   selected: "dipilih",
 
   searchPlaceholder: "Cari...",
-
+  remarksSearch: "Cari catatan...",
   availabilityPrefix: "AVAIL",
 
   misc: "Kru Misc",
@@ -64,6 +64,8 @@ const quickload = {
   responseAll: "Semua",
   responseResponded: "Respons",
   responseNoResponse: "Tiada Respons",
+  payRateFilter: "Kadar Gaji",
+  payRateAll: "Semua Kadar Gaji",
 };
 
 export default quickload;

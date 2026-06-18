@@ -62,6 +62,11 @@ import type {
   QuickLoadWorker,
 } from "./types";
 import { buildQuickLoadWorkerDisplayLabel } from "./quickLoadWorkerDisplayConfig";
+import {
+  getQuickLoadPayRateOptions,
+  type QuickLoadPayRateOption,
+} from "./quickLoadPayRateConfig";
+import { AxTagInput } from "@/components/shared/ui/AxTagInput";
 
 type QuickLoadOption = {
   id: string;
@@ -107,6 +112,7 @@ type QuickLoadToolbarProps = {
   copyPreviousWeekAllLoading?: boolean;
   copyPreviousWeekAllDisabled?: boolean;
   tenantId?: string;
+  remarkOptions?: { value: string; label: string }[];
 };
 
 type MultiSelectDropdownProps = {
@@ -117,32 +123,6 @@ type MultiSelectDropdownProps = {
   onChange: (nextIds: string[]) => void;
   tenantId?: string;
 };
-
-function normalizeSelection(nextIds: string[]): string[] {
-  const cleanIds = Array.from(new Set(nextIds.filter(Boolean)));
-
-  if (cleanIds.length === 0 || cleanIds.includes("all")) {
-    return ["all"];
-  }
-
-  return cleanIds;
-}
-
-function getSummaryLabel(
-  allLabel: string,
-  selectedIds: string[],
-  options: QuickLoadOption[],
-): string {
-  if (selectedIds.includes("all")) return allLabel;
-
-  if (selectedIds.length === 1) {
-    return (
-      options.find((option) => option.id === selectedIds[0])?.name || allLabel
-    );
-  }
-
-  return `${selectedIds.length} selected`;
-}
 
 function MultiSelectDropdown({
   label,
@@ -348,6 +328,7 @@ export function QuickLoadToolbar({
   filters,
   workers = [],
   outlets = [],
+  remarkOptions = [],
   onChange,
 
   startDate,
@@ -366,7 +347,9 @@ export function QuickLoadToolbar({
   copyPreviousWeekAllDisabled = false,
 }: QuickLoadToolbarProps) {
   const { t } = useI18n();
-
+  const payRateOptions = useMemo<QuickLoadPayRateOption[]>(() => {
+    return getQuickLoadPayRateOptions(tenantId);
+  }, [tenantId]);
   const resolvedStartDate =
     startDate ??
     filters?.weekStartDate ??
@@ -469,7 +452,23 @@ export function QuickLoadToolbar({
               tenantId={tenantId}
               onChange={(outletIds) => updateFilter({ outletIds })}
             />
+            <select
+              value={filters.payRateFilter ?? "all"}
+              onChange={(event) =>
+                updateFilter({
+                  payRateFilter: event.target.value,
+                })
+              }
+              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <option value="all">{t("scheduler.quickload.payRateAll")}</option>
 
+              {payRateOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {t("scheduler.quickload.payRateFilter")}: {option.label}
+                </option>
+              ))}
+            </select>
             <ToggleChip
               label={t("scheduler.quickload.availability")}
               checked={filters.showAvailability ?? false}
@@ -533,6 +532,31 @@ export function QuickLoadToolbar({
                     {t("scheduler.quickload.responseNoResponse")}
                   </option>
                 </select>
+                <div className="min-w-[220px]">
+                  <AxTagInput
+                    value={
+                      filters.remarksFilter
+                        ? filters.remarksFilter
+                            .split(",")
+                            .map((item) => item.trim())
+                            .filter(Boolean)
+                        : []
+                    }
+                    options={remarkOptions}
+                    placeholder={t("scheduler.quickload.remarksSearch")}
+                    addLabel={t("common.add")}
+                    allowCustom
+                    hideOptionValue
+                    dropdownPlacement="bottom"
+                    dropdownClassName="max-h-72"
+                    density="inline"
+                    onChange={(nextValue) =>
+                      updateFilter({
+                        remarksFilter: nextValue.join(", "),
+                      })
+                    }
+                  />
+                </div>
               </>
             )}
           </>

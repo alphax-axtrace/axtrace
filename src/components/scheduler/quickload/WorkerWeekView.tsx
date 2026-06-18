@@ -94,7 +94,9 @@ function getDateFromIsoDate(isoDate: string): Date {
   const [year, month, day] = isoDate.split("-").map(Number);
   return new Date(year, month - 1, day);
 }
-
+function getTodayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
 function formatDuration(hours: number | null | undefined): string {
   if (typeof hours !== "number" || !Number.isFinite(hours)) return "-";
 
@@ -330,7 +332,10 @@ export function WorkerWeekView({
       const date = getDateFromIsoDate(isoDate);
       return {
         date: isoDate,
-        shortLabel: date.toLocaleDateString("en-GB", { weekday: "short" }),
+        shortLabel: date.toLocaleDateString("en-GB", {
+          weekday: "short",
+        }),
+        isToday: isoDate === getTodayIsoDate(),
       };
     });
   }, [startDate]);
@@ -380,9 +385,21 @@ export function WorkerWeekView({
           {weekDays.map((day) => (
             <div
               key={day.date.slice(5)}
-              className="border-b border-slate-100 bg-slate-100 px-1 py-1 text-center dark:border-slate-800 dark:bg-slate-900"
+              className={[
+                "border-b px-1 py-1 text-center",
+                day.isToday
+                  ? "border-blue-500 bg-blue-600 text-white"
+                  : "border-slate-100 bg-slate-100 dark:border-slate-800 dark:bg-slate-900",
+              ].join(" ")}
             >
-              <div className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+              <div
+                className={[
+                  "text-xs font-bold uppercase tracking-wide",
+                  day.isToday
+                    ? "text-white"
+                    : "text-slate-700 dark:text-slate-200",
+                ].join(" ")}
+              >
                 {day.shortLabel} {day.date.slice(8)}
               </div>
             </div>
@@ -555,7 +572,9 @@ export function WorkerWeekView({
                       title={recommendation?.reasons?.join(" • ") || undefined}
                       className={[
                         "group relative min-h-[44px] overflow-hidden border-b p-0.5 transition-all duration-150",
-
+                        day.date === getTodayIsoDate()
+                          ? "bg-blue-50 dark:bg-blue-950/20"
+                          : "",
                         recommendationTier === "best" &&
                         cutShiftId &&
                         isMoveTargetDate

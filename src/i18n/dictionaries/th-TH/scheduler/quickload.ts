@@ -52,7 +52,7 @@ const quickload = {
   selected: "เลือกแล้ว",
 
   searchPlaceholder: "ค้นหา...",
-
+  remarksSearch: "ค้นหาหมายเหตุ...",
   availabilityPrefix: "AVAIL",
 
   misc: "พนักงานสำรอง",
@@ -64,6 +64,8 @@ const quickload = {
   responseAll: "ทั้งหมด",
   responseResponded: "ตอบกลับแล้ว",
   responseNoResponse: "ไม่ตอบกลับ",
+  payRateFilter: "อัตราค่าจ้าง",
+  payRateAll: "อัตราค่าจ้างทั้งหมด",
 };
 
 export default quickload;

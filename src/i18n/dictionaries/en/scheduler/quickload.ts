@@ -52,7 +52,7 @@ const quickload = {
   selected: "selected",
 
   searchPlaceholder: "Search...",
-
+  remarksSearch: "Search remarks...",
   availabilityPrefix: "AVAIL",
 
   misc: "Misc Crew",
@@ -64,6 +64,9 @@ const quickload = {
   responseAll: "All",
   responseResponded: "Response",
   responseNoResponse: "No Response",
+
+  payRateFilter: "Pay Rate",
+  payRateAll: "All Pay Rates",
 };
 
 export default quickload;

@@ -119,6 +119,8 @@ export type QuickLoadFilters = {
   showAvailability?: boolean;
   responseFilter?: "all" | "responded" | "no_response";
   employmentFilter?: QuickLoadEmploymentFilter;
+  payRateFilter?: string;
+  remarksFilter?: string;
 };
 
 export type MoveRecommendationTier =

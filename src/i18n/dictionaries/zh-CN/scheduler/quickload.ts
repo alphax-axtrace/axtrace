@@ -52,7 +52,7 @@ const quickload = {
   selected: "已选择",
 
   searchPlaceholder: "搜索...",
-
+  remarksSearch: "搜索备注...",
   availabilityPrefix: "可用",
 
   misc: "临时员工",
@@ -64,6 +64,8 @@ const quickload = {
   responseAll: "全部",
   responseResponded: "已回复",
   responseNoResponse: "未回复",
+  payRateFilter: "时薪",
+  payRateAll: "所有时薪",
 };
 
 export default quickload;

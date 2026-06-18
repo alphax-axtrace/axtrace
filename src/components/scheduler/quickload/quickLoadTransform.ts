@@ -429,6 +429,7 @@ function normalizeWorkers(rawWorkers: RawWorker[]): QuickLoadWorker[] {
         name;
 
       const derivedDetails = deriveWorkerSearchDetails(worker);
+
       return {
         id,
         name,

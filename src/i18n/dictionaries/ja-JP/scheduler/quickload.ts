@@ -52,7 +52,7 @@ const quickload = {
   selected: "選択中",
 
   searchPlaceholder: "検索...",
-
+  remarksSearch: "備考を検索...",
   availabilityPrefix: "可用",
 
   misc: "臨時要員",
@@ -64,6 +64,8 @@ const quickload = {
   responseAll: "すべて",
   responseResponded: "応答済",
   responseNoResponse: "未応答",
+  payRateFilter: "時給",
+  payRateAll: "すべての時給",
 };
 
 export default quickload;

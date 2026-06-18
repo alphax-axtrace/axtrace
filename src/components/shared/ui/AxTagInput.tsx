@@ -19,6 +19,7 @@ type AxTagInputProps = {
   dropdownClassName?: string;
   dropdownPlacement?: "top" | "bottom";
   density?: "default" | "inline";
+  hideOptionValue?: boolean;
 };
 
 function normalizeTagValue(value: string): string {
@@ -54,6 +55,7 @@ export function AxTagInput({
   dropdownClassName = "max-h-56",
   dropdownPlacement = "bottom",
   density = "default",
+  hideOptionValue = false,
 }: AxTagInputProps) {
   const [draft, setDraft] = useState("");
   const [isFocused, setIsFocused] = useState(false);
@@ -120,7 +122,7 @@ export function AxTagInput({
     (filteredOptions.length > 0 || (allowCustom && draft.trim().length > 0));
 
   return (
-    <div className="relative">
+    <div className="relative min-w-0">
       <div
         className={[
           isInline ? "rounded-xl px-2 py-1" : "rounded-2xl px-3.5 py-3",
@@ -130,7 +132,12 @@ export function AxTagInput({
             : "border-slate-200 bg-white focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-blue-950/40",
         ].join(" ")}
       >
-        <div className="flex flex-wrap gap-2">
+        <div
+          className={[
+            "min-w-0 gap-2",
+            isInline ? "flex items-center overflow-hidden" : "flex flex-wrap",
+          ].join(" ")}
+        >
           {selectedValues.map((item) => (
             <span
               key={item}
@@ -215,8 +222,8 @@ export function AxTagInput({
         <div
           className={[
             dropdownPlacement === "top"
-              ? "absolute left-0 right-0 bottom-full z-30 mb-2 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"
-              : "absolute left-0 right-0 top-full z-30 mt-2 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900",
+              ? "absolute left-0 right-0 bottom-full z-[80] mb-2 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"
+              : "absolute left-0 right-0 top-full z-[80] mt-2 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900",
             dropdownClassName,
           ].join(" ")}
         >
@@ -227,7 +234,7 @@ export function AxTagInput({
               onClick={() => commitValue(draft)}
               className="flex w-full items-center justify-between px-3 py-3 text-left text-sm text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
             >
-              <span>{draft.trim()}</span>
+              <span className="min-w-0 truncate">{draft.trim()}</span>
               <span className="text-xs text-slate-400">{addLabel}</span>
             </button>
           ) : null}
@@ -241,9 +248,14 @@ export function AxTagInput({
               className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left text-sm text-slate-700 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
             >
               <span className="min-w-0 truncate">{option.label}</span>
-              <span className="shrink-0 text-xs text-slate-400">
-                {option.value}
-              </span>
+              {!hideOptionValue && option.value !== option.label ? (
+                <span
+                  className="max-w-[120px] shrink-0 truncate text-right text-xs text-slate-400"
+                  title={option.value}
+                >
+                  {option.value}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>

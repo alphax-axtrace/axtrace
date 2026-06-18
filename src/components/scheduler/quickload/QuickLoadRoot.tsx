@@ -311,6 +311,20 @@ function extractAvailabilityEntriesForWorkerDate(
 
   return entries;
 }
+function normalizePayRateFilterValue(value: unknown): string | null {
+  const amount =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? Number(value)
+        : NaN;
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return null;
+  }
+
+  return amount.toFixed(2);
+}
 
 export function QuickLoadRoot({
   schedulerState,
@@ -472,6 +486,8 @@ export function QuickLoadRoot({
     showMisc: false,
     showAvailability: false,
     responseFilter: "all",
+    payRateFilter: "all",
+    remarksFilter: "",
   }));
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
 
@@ -876,6 +892,44 @@ export function QuickLoadRoot({
         return false;
       }
 
+      const selectedPayRate = normalizePayRateFilterValue(
+        filters.payRateFilter,
+      );
+
+      const matchesPayRate =
+        selectedPayRate === null ||
+        row.days.some((day) =>
+          day.shifts.some(
+            (shift) =>
+              normalizePayRateFilterValue(shift.payRate) === selectedPayRate,
+          ),
+        );
+
+      if (!isMiscCrew && !matchesPayRate) {
+        return false;
+      }
+
+      const selectedRemarks = (filters.remarksFilter ?? "")
+        .split(",")
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean);
+
+      const matchesRemarks =
+        selectedRemarks.length === 0 ||
+        row.days.some((day) =>
+          day.shifts.some((shift) => {
+            const remarks = (shift.remarks ?? "").toLowerCase();
+
+            return selectedRemarks.some((selectedRemark) =>
+              remarks.includes(selectedRemark),
+            );
+          }),
+        );
+
+      if (!isMiscCrew && !matchesRemarks) {
+        return false;
+      }
+
       if (!isMiscCrew) {
         if (filters.responseFilter === "responded") {
           return hasAvailabilityResponse;
@@ -897,6 +951,8 @@ export function QuickLoadRoot({
     filters.outletIds,
     filters.responseFilter,
     filters.employmentFilter,
+    filters.payRateFilter,
+    filters.remarksFilter,
     availabilityOverlays,
   ]);
 
@@ -1193,6 +1249,7 @@ export function QuickLoadRoot({
                 workers={quickLoadState.workers}
                 outlets={quickLoadState.outlets}
                 outletGroups={quickLoadState.outletGroups}
+                remarkOptions={remarkOptions}
                 onChange={setFilters}
                 onDateRangeChange={onDateRangeChange}
               />
