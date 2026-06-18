@@ -557,6 +557,9 @@ function SchedulerWorkspaceViewContent(props: {
   const [runtimeInitialHydrated, setRuntimeInitialHydrated] =
     useState<boolean>(false);
 
+  const [runtimeRehydrateLoading, setRuntimeRehydrateLoading] =
+    useState<boolean>(false);
+
   const [scheduleStartDate, setScheduleStartDate] = useState<string>(() => {
     return resolveInitialDateRange({
       outputJson,
@@ -647,6 +650,7 @@ function SchedulerWorkspaceViewContent(props: {
     setDispatchOverlayByKey({});
     setRuntimeReplacementSlices((current) => current);
     setRuntimeInitialHydrated(false);
+    setRuntimeRehydrateLoading(false);
     setPolicy(buildSafePolicy(outputJson.policy));
     setLastAutoSummary("");
     setPublishMessage("");
@@ -779,6 +783,7 @@ function SchedulerWorkspaceViewContent(props: {
     }
 
     runtimeRehydrateInFlightRef.current = true;
+    setRuntimeRehydrateLoading(true);
 
     try {
       const requests = workerIds.flatMap((workerId) =>
@@ -858,6 +863,7 @@ function SchedulerWorkspaceViewContent(props: {
     } finally {
       runtimeRehydrateInFlightRef.current = false;
       setRuntimeInitialHydrated(true);
+      setRuntimeRehydrateLoading(false);
 
       if (pendingRuntimeRehydrateRef.current) {
         pendingRuntimeRehydrateRef.current = false;
@@ -3472,7 +3478,7 @@ function SchedulerWorkspaceViewContent(props: {
         : (slotItem.flags ?? []),
     } as JobSlot;
   }
-
+  const effectiveRefreshLoading = refreshLoading || runtimeRehydrateLoading;
   const desktopHeaderActions = headerActionsTarget
     ? createPortal(
       <SchedulerWorkspaceHeaderActions
@@ -3485,7 +3491,7 @@ function SchedulerWorkspaceViewContent(props: {
           }
         }}
         onRefresh={handleWorkspaceRefresh}
-        refreshLoading={refreshLoading}
+        refreshLoading={effectiveRefreshLoading}
         onToggleFilter={() => setShowBoardFilters((v) => !v)}
         onOpenMasterData={() => {
           onOpenMasterData?.();
@@ -3499,7 +3505,7 @@ function SchedulerWorkspaceViewContent(props: {
         rerunLoading={rerunLoading}
         autoAssignLoading={autoAssignLoading}
         confirmNotifyLoading={notifyPreviewLoading}
-        autoAssignDisabled={!tenantId || autoAssignLoading || refreshLoading}
+        autoAssignDisabled={!tenantId || autoAssignLoading || effectiveRefreshLoading}
         confirmNotifyDisabled={
           DISABLE_NOTIFY || notifyPreviewLoading || sendLoading
         }

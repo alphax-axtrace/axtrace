@@ -1405,7 +1405,7 @@ export function QuickLoadRoot({
                   worker_id: target.workerId,
                   worker_name: target.workerName,
                   worker_label: `${target.workerId} — ${target.workerName}`,
-                  remarks: quickCreateDraft.remarks || undefined,
+                  remarks: quickCreateDraft.remarks,
                   start: quickCreateDraft.startTime,
                   end: quickCreateDraft.endTime,
                   shift: `${quickCreateDraft.startTime}-${quickCreateDraft.endTime}`,
